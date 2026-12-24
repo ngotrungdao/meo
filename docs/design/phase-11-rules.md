@@ -1,4 +1,5 @@
 # 11.2 — V1 rule and implementation review
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 **Decision.** Preserve the language and ABI at the [11.1 source revision](phase-11-baseline.md).
 One leading-digit case violates the written rule. Two other Unicode cases
@@ -17,7 +18,7 @@ Keep the [L1–L36 IDs](../../urgent_refactor.md#limitations-after-8610) and
 
 Implementation names below are stems under [frontend](../../compiler/src/frontend),
 [sema](../../compiler/src/sema), [C emission](../../compiler/src/codegen/c)
-or [runtime](../../compiler/runtime). Each evidence pair gives an accepted
+or [runtime](../../runtime). Each evidence pair gives an accepted
 program followed by a rejection or runtime failure. Names refer to
 [fixtures](../../tests/fixtures) or inline cases in the harness. The
 [result ledger](phase-11-rules.json) identifies exactly what ran. A dagger
@@ -90,9 +91,9 @@ alone could not infer the weak list element type.
 | [CL, captures preserve ownership](functions-and-closures.md) | sema_callable, emit_c_closure, emit_c_statement_bindings | closure_owner_scope, generic_ownership_effects / reject_closure_rebind_inner |
 
 An owner enters the cleanup stack before failure can leave an attached child
-untracked. [vo_link_child](../../compiler/runtime/object_runtime.h#L494)
-prepends each child. [vo_destroy_subtree](../../compiler/runtime/object_runtime.h#L609)
-invalidates weak observations before reclamation. [vo_reclaim_subtree](../../compiler/runtime/object_runtime.h#L548)
+untracked. [vo_link_child](../../runtime/object_runtime.h#L494)
+prepends each child. [vo_destroy_subtree](../../runtime/object_runtime.h#L609)
+invalidates weak observations before reclamation. [vo_reclaim_subtree](../../runtime/object_runtime.h#L548)
 descends through first_child and unlinks a leaf before releasing derived
 then base fields. This yields newest-child-first postorder even when construction
 stops early. The order is established by source inspection. The probes check
@@ -131,7 +132,7 @@ release. This check covers c_take_if_true only.
 
 The [callback probe](../../tests/fixtures/retained_callback_probe.h) waits for
 provider drain, joins threads and checks live registrations, pending I/O and
-heap charges. The [runtime](../../compiler/runtime/retained_callback_runtime.h)
+heap charges. The [runtime](../../runtime/retained_callback_runtime.h)
 separates abandoning a wait from the provider's final acknowledgement.
 A stop request or timeout never grants permission to free active storage.
 All hosts reached cancelled then native drained.

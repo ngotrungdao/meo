@@ -24,7 +24,7 @@ using the console need no direct native import.
 | [net](../../stdlib/net/src/net/net.vo4) | Module declaration only | Installed exception, socket types, factories and readiness backend |
 
 `NativeBuffer`, `NativeView`, `NativeResource` and `NativeCallback` have
-no module owner in the [runtime type table](../../compiler/src/compiler_modules.c).
+no module owner in the [runtime type table](../../compiler/src/core/compiler_modules.c).
 Using them alone does not establish a dependency on the `std.native`
 package. Shared use of UTF-8, strings or asynchronous I/O likewise does
 not establish an import. Neither `std.text` nor `std.collections` ships
@@ -33,21 +33,21 @@ today. The other packages do not import console to report errors.
 ## Resolution and hidden dependencies
 
 1. [Parser imports](../../compiler/src/frontend/parser_headers.c) route
-   both spellings through `module_standard` in [compiler_modules.c](../../compiler/src/compiler_modules.c).
+   both spellings through `module_standard` in [compiler_modules.c](../../compiler/src/core/compiler_modules.c).
    CLI builds resolve installed providers and share their identity. Legacy
    compiler-only imports can use [generated Vo4 sources and include paths](../../scripts/embed_basic.py).
    Replacing installed C does not update that fallback's Vo4 declarations.
-2. [package_graph.c](../../compiler/src/driver/common/package_graph.c)
+2. [package_graph.c](../../driver/common/package_graph.c)
    resolves `std.*` and records the provider on the requesting package
-   unless already present. [package_native.c](../../compiler/src/driver/common/package_native.c)
+   unless already present. [package_native.c](../../driver/common/package_native.c)
    traverses declared dependencies and import edges for native ordering.
    An explicit standard import therefore already creates a resolver edge.
    Do not add relative-path dependencies solely to duplicate that edge.
-3. [Manifest parsing](../../compiler/src/driver/common/package_manifest.c)
+3. [Manifest parsing](../../driver/common/package_manifest.c)
    accepts one `native.source` string plus `headers` and `libraries` arrays.
    `package_load_source` reads the source inside the package root for the
    same-named module. The graph frees it. [C emission](../../compiler/src/codegen/c/emit_c_runtime.c)
-   inserts it before the managed runtime. [source_external](../../compiler/src/compiler_internal.h)
+   inserts it before the managed runtime. [source_external](../../compiler/src/core/compiler_internal.h)
    classifies externs by module, so [declaration emission](../../compiler/src/codegen/c/emit_c.c)
    skips separate archive validation for those functions. Mixed source and
    archive declarations in one module need review before wider use.
@@ -66,9 +66,9 @@ today. The other packages do not import console to report errors.
 declarations. Both are synchronous `atomic_safe` promises called inside
 `unsafe` blocks. They borrow local buffers. The package C uses the C
 library and Windows terminal APIs. No console-specific C emitter remains.
-[Construction](../../compiler/src/codegen/c/emit_c_statement_bindings.c)
+[Construction](../../compiler/src/lowering/emit_c_statement_bindings.c)
 still creates `VoUtf8Decoder` with a tracked owner. The
-[embedded runtime](../../compiler/runtime/embedded_runtime.h) implements
+[embedded runtime](../../runtime/embedded_runtime.h) implements
 `vo_utf8_decode`, `vo_utf8_finish` and `vo_utf8_encode`.
 The [network package](../../stdlib/net/src/net/api.vo4) now supplies
 `NetworkError`. The native exception and `StreamReady` come from Vo4.
@@ -77,7 +77,7 @@ The [network package](../../stdlib/net/src/net/api.vo4) now supplies
 
 For revision 11, see the [package entry points](filesystem-adapters.md#package-entry-points) that replaced the first five bindings below. Revision 12 also moved [synchronous text operations](filesystem-adapters.md#846-synchronous-text-files) into the package.
 
-The [provider table](../../compiler/src/compiler_modules.c) and
+The [provider table](../../compiler/src/core/compiler_modules.c) and
 former installer account for 16 public
 signatures backed by 13 C entry points. Both read APIs have two arities.
 The removal APIs share one target with different directory flags.
@@ -108,17 +108,17 @@ to the same package. There is no child runtime type tag or receiver lowering.
 ### Network and shared async runtime
 
 [Semantic lookup](../../compiler/src/sema/sema.c) recognizes `listen`
-and `connectAsync` by module identity. [Expression checks](../../compiler/src/codegen/c/emit_c_expressions.c)
+and `connectAsync` by module identity. [Expression checks](../../compiler/src/lowering/emit_c_expressions.c)
 restrict initializers. Receiver lowering creates owned `TcpListener` and
 `TcpStream` values via `vo_tcp_new` and calls `vo_tcp_listen`, `vo_tcp_connect`,
 `vo_tcp_accept`, `vo_tcp_port`, `vo_tcp_read`, `vo_tcp_write` and
-`vo_tcp_close`. [TCP readiness](../../compiler/runtime/readiness_runtime.h) uses
+`vo_tcp_close`. [TCP readiness](../../runtime/readiness_runtime.h) uses
 `vo_io_start`, `vo_io_wait_ready` and `vo_io_complete`.
 
 [Program emission](../../compiler/src/codegen/c/emit_c.c) selects file
-and TCP code separately. [Isolate startup](../../compiler/runtime/isolate_runtime.h)
+and TCP code separately. [Isolate startup](../../runtime/isolate_runtime.h)
 installs `vo_file_backend` and `vo_tcp_backend` explicitly. The
-[shared async runtime](../../compiler/runtime/async_operation_runtime.h)
+[shared async runtime](../../runtime/async_operation_runtime.h)
 already has internal registration, admission, cancellation and completion
 machinery. A package interface must preserve acknowledgement before
 storage release, shutdown ordering, deadlines and operation limits.

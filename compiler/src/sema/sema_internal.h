@@ -1,7 +1,7 @@
 #ifndef VO4_SEMA_INTERNAL_H
 #define VO4_SEMA_INTERNAL_H
 
-#include "compiler_internal.h"
+#include "core/compiler_internal.h"
 #include "compiler.h"
 
 void require_capture(Function *lambda, Binding *local);
@@ -48,6 +48,33 @@ void order_classes(void);
 void validate_inheritance(Class *class_type);
 void validate_contracts(Class *class_type);
 void validate_class_members(Class *class_type);
+
+void sema_effects_begin_function(Function *function);
+void sema_effects_end_function(void);
+void sema_effects_enter_function_scope(Function *function);
+void sema_effects_leave_function_scope(void);
+void sema_effects_enter_static(Binding *field);
+void sema_effects_leave_static(void);
+void sema_effects_set_statement(Statement *statement);
+void sema_effects_enter_finally(void);
+void sema_effects_leave_finally(void);
+void sema_effects_enter_atomic(void);
+void sema_effects_leave_atomic(void);
+void sema_effects_suspension(const char *operation);
+void sema_effects_atomic_restriction(const char *operation);
+void sema_effects_native(Function *function);
+void sema_effects_call(Expression *expression, Function *function, CallArgument *arguments);
+void sema_effects_constructor_call(Expression *expression, Function *function, CallArgument *arguments);
+void sema_effects_callable(Expression *expression, StructType *signature);
+void sema_effects_task(Function *body);
+void sema_effects_builtin_method(Expression *expression);
+int sema_effects_exact_receiver(Expression *expression, Binding *receiver);
+void sema_check_static_cycles(void);
+int sema_program_dump(FILE *output, const char *entry_path);
+void sema_effects_dump(FILE *output, Function *function);
+void sema_effects_dump_calls(FILE *output, const char *indent, struct SuspensionCall *call);
+int sema_effects_validate(Function *function);
+Function *sema_effects_expression_target(Expression *expression);
 
 CollectionShape collection_shape(int tag, Class *leaf);
 typedef struct {

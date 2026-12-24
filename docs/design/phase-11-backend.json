@@ -1,0 +1,11 @@
+{
+  "emitted_c": {
+    "phase96_scalar": {"bytes": 237245, "sha256": "A284B629B00377A480E4E14B2E4C66519C9929F5789A73C51D6082A275A8F9A9"},
+    "static_atomic": {"bytes": 352215, "sha256": "B65F8D37FE3D1E95101B1F1D944ABA7B2615583D08E6DBCDE9EABD17581FA5E9"},
+    "suspend_proofs": {"bytes": 283568, "sha256": "86AEFD06B44622298E2B0A8E2A071601DDA90703A0069AE515FAA5825E05A808"},
+    "suspension_cleanup": {"bytes": 364563, "sha256": "947D04F9265A8098EB4B2DC112CDD16EE970CAC3123EC40D5F0F9E0C0F1755D2"}
+  },
+  "byte_identical": true,
+  "executable": {"bytes": 82432, "status": 0, "behavior": "same", "native_linking": "pass"},
+  "architecture": {"inputs": 254, "dependencies": 5150, "policy_entries": 662}
+}

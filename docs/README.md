@@ -9,8 +9,10 @@ specification, followed by or alongside links to syntax, code, and tests.
 
 | Topic | Guide |
 | --- | --- |
+| Current installation and build commands | [Installation and builds](installation.md) |
+| Current implementation status and platform scope | [Implementation status](status.md), [platform matrix](implementation/platform-support.md#current-platform-matrix) |
 | Ownership, weak references, construction, and cleanup | [Ownership and lifetime](design/ownership.md) |
-| Explicit copies of eligible plain-data classes | [Class copying and field prefixes](design/class-copy-and-field-prefixes.md#implemented-copy-contract) |
+| Explicit copies of eligible classes, including inherited/generic fields | [Class copying and field prefixes](design/class-copy-and-field-prefixes.md#implemented-copy-contract) |
 | Primitive types, structs, enums, flags, and conversions | [Types and values](design/types.md) |
 | Strings, lists, maps, and sets | [Strings and collections](design/collections.md) |
 | Functions, closures, control flow, and exceptions | [Functions and control flow](design/functions-and-closures.md) |
@@ -23,6 +25,7 @@ specification, followed by or alongside links to syntax, code, and tests.
 | Supported and planned platforms | [Platform support](implementation/platform-support.md) |
 | Planned features and open issues | [Roadmap](roadmap.md) |
 | Design limits and possible improvements | [Design boundaries and possible improvements](design/improvements.md) |
+| Verification tiers and test inventory | [Verification](design/phase-11-verification.md), [test inventory](../tests/test_inventory.json) |
 
 ## How to interpret the documents
 
@@ -44,6 +47,10 @@ specification, followed by or alongside links to syntax, code, and tests.
    design conflicts. Implementation and tests describe what is currently
    exercised, not automatic approval to change the design. Flag unresolved
    conflicts rather than inventing a rule or dropping planned features.
+5. For current installation and commands use the [installation guide](installation.md).
+   Revision records under `docs/design/phase-*`, `phase-10-*`, `phase-9-*`
+   and the old README build sections are historical evidence; their paths,
+   tool versions or commands may be superseded.
 
 For example, the older [strong/weak/embedded overview](history/strong-weak-embedded.md)
 prohibits static strong properties, but the

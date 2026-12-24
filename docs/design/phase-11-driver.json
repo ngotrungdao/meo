@@ -1,0 +1,17 @@
+{
+  "shared_cli_option_table": true,
+  "package_plan_host_independent": true,
+  "architecture": {"inputs": 257, "dependencies": 5164, "policy_entries": 662},
+  "verification": {
+    "windows_build": true,
+    "windows_package_build_tests": true,
+    "windows_cli_tests": true,
+    "wsl_build": true,
+    "macos_build": true
+  },
+  "hosts": {
+    "windows": {"wide_arguments": true, "target_options": []},
+    "linux": {"target_options": ["linux-x86_64", "linux-arm64", "android-x86_64", "android-arm64"]},
+    "macos": {"target_options": ["ios-arm64-simulator"], "native_sources": true}
+  }
+}

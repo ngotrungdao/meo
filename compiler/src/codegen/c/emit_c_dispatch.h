@@ -1,7 +1,7 @@
 #ifndef VO4_EMIT_C_DISPATCH_H
 #define VO4_EMIT_C_DISPATCH_H
 
-#include "compiler_internal.h"
+#include "core/compiler_internal.h"
 
 typedef struct InterfaceCast InterfaceCast;
 

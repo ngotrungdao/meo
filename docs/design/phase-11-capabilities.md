@@ -1,4 +1,5 @@
 # 11.8 — Symbols and type capabilities
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 The [type capability tables](type-capabilities.md) and [ownership rules](ownership.md)
 remain authoritative. No syntax, layout, public API or library revision changed.
@@ -7,7 +8,7 @@ and 11.8 candidate by compiler and library hashes.
 
 ## 11.8.1 — Identity within a compilation
 
-A [DeclarationName](../../compiler/src/compiler_internal.h) pairs a resolved
+A [DeclarationName](../../compiler/src/core/compiler_internal.h) pairs a resolved
 module with exact spelling. The loader interns modules by package and module
 name. A qualified alias and a selective import therefore converge on the same
 declaration, while two packages with the same module name remain distinct.
@@ -43,8 +44,8 @@ Moving their invocation earlier requires the diagnostic-order comparisons in 11.
 
 ## 11.8.3 — Storage representation
 
-[Storage helpers](../../compiler/src/type_storage.h) separate tag classification
-from the [interning and conversion routines](../../compiler/src/sema/sema_types.c).
+[Storage helpers](../../compiler/src/types/type_storage.h) separate tag classification
+from the [interning and conversion routines](../../compiler/src/types/sema_types.c).
 Primitive optional IDs, the separate char4 optional, negative optional struct
 IDs, positive list tags and negative map and set tags retain their V1 meanings.
 A runtime owner is never a collection tag. The optional structure decoder checks

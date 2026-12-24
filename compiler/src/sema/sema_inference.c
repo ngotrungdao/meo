@@ -541,6 +541,19 @@ Function *specialize_reference(Expression *expression, Function *method, StructT
 static TypeArgument *infer_arguments(Expression *call, GenericSignature *signature,
                                      Type expected, Class *expected_class, int required, Inference *probe);
 
+static void report_invalid_generic_arguments(Expression *call) {
+    for (Expression *argument = call->arguments; argument; argument = argument->next) {
+        if (argument->kind == TRANSFER)
+            fail("transfer is only supported for a native transfer parameter");
+        if (argument->kind != CALL)
+            continue;
+        Function *target = find_function_call(argument);
+        if (!target) target = find_function(argument->token);
+        if (target && !target->generic_template)
+            bind_call_arguments(argument->arguments, target, parameter_count(target));
+    }
+}
+
 static StructType *finish_constructor(Expression *call, TypeArgument *arguments) {
     Token name = inferred_type_use(call->token, arguments);
     StructType *result = resolve_generic_struct(name.generic_type);
@@ -721,6 +734,7 @@ static TypeArgument *infer_arguments(Expression *call, GenericSignature *signatu
     if (!complete_tuple(arguments, signature->type_count)) {
         if (!required)
             return NULL;
+        report_invalid_generic_arguments(call);
         locate(call->token);
         fail("cannot infer type arguments for '%s'; supply them explicitly", call->token.text);
     }

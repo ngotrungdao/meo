@@ -59,7 +59,7 @@ def main():
             generated = package / "generated.c"
             run([compiler, "--emit-c", source, generated])
             flags = ["-O2", "-fno-omit-frame-pointer", "-I", package, "-I", bundle,
-                     "-I", ROOT / "compiler" / "runtime", "-pthread"]
+                     "-I", ROOT / "runtime", "-pthread"]
             if not args.apple_leaks:
                 flags.extend(["-fsanitize=address,undefined", "-fno-sanitize-recover=all"])
             probe = package / "allocation"

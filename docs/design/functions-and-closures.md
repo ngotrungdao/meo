@@ -19,10 +19,10 @@ and scope cleanup.
 
 ## Implementation and evidence
 
-- [Function lowering](../../compiler/src/codegen/c/emit_c_functions.c),
+- [Function lowering](../../compiler/src/lowering/emit_c_functions.c),
   [capture and signature checks](../../compiler/src/sema/sema_callable.c),
-  [closure lowering](../../compiler/src/codegen/c/emit_c_closure.c), and
-  [exception lowering](../../compiler/src/codegen/c/emit_c_exceptions.c).
+  [closure lowering](../../compiler/src/lowering/emit_c_closure.c), and
+  [exception lowering](../../compiler/src/lowering/emit_c_exceptions.c).
 - [Runtime cases](../../tests/harness/runtime_cases.json),
   [rejection cases](../../tests/harness/rejection_cases.json), and
   [cleanup probes](../../tests/harness/run_probes.py).

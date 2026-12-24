@@ -1,4 +1,5 @@
 # Phase 10.8 host package review
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 ## 10.8.1 Declaration inventory
 
@@ -65,7 +66,7 @@ charge. The fallback retains staging until the worker acknowledges.
 
 The three implicit spellings and failure reasons live in
 [conversions.toml](../../stdlib/native/conversions.toml).
-[Resolution](../../compiler/src/compiler_modules.c) checks receiver type
+[Resolution](../../compiler/src/core/compiler_modules.c) checks receiver type
 before loading the canonical error adapter. A namesake method or a
 renamed decoder cannot claim that identity. Keep bounded storage access,
 resource revalidation, weak expiry and borrow scope in core. The decoder

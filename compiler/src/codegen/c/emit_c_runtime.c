@@ -1,14 +1,14 @@
-#include "compiler_internal.h"
+#include "core/compiler_internal.h"
 #include "compiler.h"
 #include "emit_c_runtime.h"
 #include "emit_c_lowering.h"
-#include "runtime.h"
-#include "object_runtime.h"
-#include "embedded_runtime.h"
-#include "process_runtime.h"
-#include "string_runtime.h"
-#include "string_sink_runtime.h"
-#include "map_runtime.h"
+#include "../../../../runtime/exceptions/runtime.h"
+#include "../../../../runtime/memory/object_runtime.h"
+#include "../../../../runtime/collections/embedded_runtime.h"
+#include "../../../../runtime/platform/process_runtime.h"
+#include "../../../../runtime/memory/string_runtime.h"
+#include "../../../../runtime/memory/string_sink_runtime.h"
+#include "../../../../runtime/collections/map_runtime.h"
 
 void emit_c_runtime_prefix(FILE *output, const char *late_source, unsigned features) {
     StructType *oom = find_struct((Token){NAME, "OutOfMemoryException"});

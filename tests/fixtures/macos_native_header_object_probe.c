@@ -1,6 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include "../../compiler/src/driver/native/macho64/native_macho_dylib.h"
+#include "../../driver/native/macho64/native_macho_dylib.h"
 
 int main(int argc, char **argv) {
     if (argc != 3)

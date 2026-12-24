@@ -68,8 +68,8 @@ def main():
         other.write_text("#include <stdint.h>\n", encoding="utf-8")
         run(compiler, "--emit-c", "--c-header", header, "--c-header", other, source, output)
         probe = root / "header-allocation-probe"
-        driver = ROOT / "compiler" / "src" / "driver"
-        run(cc, "-std=c99", "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
+        driver = ROOT / "driver"
+        run(cc, "-std=c99", "-I", ROOT / "driver", "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_header_probe.c",
             driver / "toolchain" / "clang_linux.c", driver / "target" / "linux.c",
             driver / "native" / "archive" / "native_archive.c",

@@ -1,4 +1,5 @@
 # Phase 10.6 TCP declarations in source
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 ## Contract and ownership
 

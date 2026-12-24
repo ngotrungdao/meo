@@ -317,7 +317,7 @@ select ordinary overloads by arity and validate full signature identity.
 Generic references use the [same inference rules](../../compiler/src/sema/sema_inference.c)
 as calls. A specialized method retains its enclosing type arguments.
 Capture analysis selects only free bindings and clears ownership on copied
-callable handles. [C generation](../../compiler/src/codegen/c/emit_c_closure.c)
+callable handles. [C generation](../../compiler/src/lowering/emit_c_closure.c)
 constructs the environment and emits cleanup. See the
 [callable tests](../../tests/fixtures/generic_callable_context.vo4)
 and [module tests](../../tests/fixtures/modules/generic_callable_app/main.vo4).
@@ -360,7 +360,7 @@ satisfy `hashable`. Ownership qualifiers must match at every level. A class
 that owns a resource can itself be embedded where classes are legal.
 
 **7.5.7 — Collections and messages.** The shared
-[collection shape](../../compiler/src/sema/sema_types.c) exposes each
+[collection shape](../../compiler/src/types/sema_types.c) exposes each
 member's type, nested collection and class referent. Inference, argument
 discovery, struct copy checks and channel snapshot validation read that
 same shape. The rules differ by operation. A struct can copy a weak
@@ -417,12 +417,12 @@ exercise the generic and isolate boundaries alongside ordinary task results.
 | Table | Code checked | Current evidence |
 |---|---|---|
 | Storage and ownership | [Bindings](../../compiler/src/frontend/parser_statements.c), [declarations](../../compiler/src/frontend/parser_declarations.c), [class checks](../../compiler/src/sema/sema_classes.c) | Strong instance field rejected. Weak interface field accepted, embedded interface rejected. Static native owner rejected, static wrapper with embedded typed resource accepted. See A1. |
-| Copy, assignment and transfer | [Assignment policy](../../compiler/src/sema/sema_capabilities.c), [assignment lowering](../../compiler/src/codegen/c/emit_c_assignment.c), [managed struct lowering](../../compiler/src/codegen/c/emit_c_struct.c), [return cleanup](../../compiler/src/codegen/c/emit_c_statement_jumps.c) | `require_reassignable` checks both object and closure ownership. Resource results use staging. The struct validator accepts weak fields and copyable embedded lists and rejects owned class fields. See [ownership tests](../../tests/fixtures/native_owner_returns_tests.py). |
+| Copy, assignment and transfer | [Assignment policy](../../compiler/src/sema/sema_capabilities.c), [assignment lowering](../../compiler/src/lowering/emit_c_assignment.c), [managed struct lowering](../../compiler/src/codegen/c/emit_c_struct.c), [return cleanup](../../compiler/src/lowering/emit_c_statement_jumps.c) | `require_reassignable` checks both object and closure ownership. Resource results use staging. The struct validator accepts weak fields and copyable embedded lists and rejects owned class fields. See [ownership tests](../../tests/fixtures/native_owner_returns_tests.py). |
 | Parameters and results | [Parameter parsing](../../compiler/src/frontend/parser_declarations.c), [specialization](../../compiler/src/frontend/generic_instances.c), [resource argument checks](../../compiler/src/sema/sema.c) | Weak class result and weak task/isolate parameters accepted. Weak list result rejected. Concrete typed resource parameter accepted. Capturing or suspending with it remains forbidden. See A2 and A7. |
 | Argument eligibility | [Type argument parsing](../../compiler/src/frontend/parser_types.c), [concrete validation](../../compiler/src/frontend/parser_generic_validation.c), [layout checks](../../compiler/src/sema/sema_structs.c) | Nullable integer accepted for unmanaged, rejected for numeric. A string-containing record satisfies value and hashable and fails unmanaged. A callable satisfies value only among these three. See A3 and A6. |
 | Implication and declarations | [Declaration gates](../../compiler/src/frontend/parser_generics.c), [constraint proofs](../../compiler/src/frontend/parser_constraints.c), [constraint kinds](../../compiler/src/frontend/parser_generic_internal.h) | Built-in implications are used for interface implementation checks. Declaration gates share the built-in proof rules. See A4 and A5. |
-| Collection elements | [Member syntax](../../compiler/src/frontend/parser_types.c), [map and set validation](../../compiler/src/sema/sema.c), [hashability](../../compiler/src/sema/sema_types.c), [referents](../../compiler/src/sema/sema_lookup.c) | Value keys recurse through nullable storage and record fields. Identity keys follow a separate path. List of callables accepted, set of callables rejected. See A3. |
-| Capture and communication | [Closure construction](../../compiler/src/sema/sema_callable.c), [capture, result and message policy](../../compiler/src/sema/sema_capabilities.c), [suspension analysis](../../compiler/src/codegen/c/emit_c_suspension.c) | A string-containing struct was accepted as channel payload and task result and rejected as isolate result. Endpoint payloads were rejected directly and inside a struct. A weak resource parameter plus yield was rejected. See A6. |
+| Collection elements | [Member syntax](../../compiler/src/frontend/parser_types.c), [map and set validation](../../compiler/src/sema/sema.c), [hashability](../../compiler/src/types/sema_types.c), [referents](../../compiler/src/symbols/sema_lookup.c) | Value keys recurse through nullable storage and record fields. Identity keys follow a separate path. List of callables accepted, set of callables rejected. See A3. |
+| Capture and communication | [Closure construction](../../compiler/src/sema/sema_callable.c), [capture, result and message policy](../../compiler/src/sema/sema_capabilities.c), [suspension analysis](../../compiler/src/lowering/emit_c_suspension.c) | A string-containing struct was accepted as channel payload and task result and rejected as isolate result. Endpoint payloads were rejected directly and inside a struct. A weak resource parameter plus yield was rejected. See A6. |
 
 ### Findings and reproductions
 
@@ -440,7 +440,7 @@ void main() {}
 ```
 
 Supplying `(2, 80)` previously produced a constructor arity error.
-[Local lowering](../../compiler/src/codegen/c/emit_c_statement_bindings.c)
+[Local lowering](../../compiler/src/lowering/emit_c_statement_bindings.c)
 calls `vo_channel_init`. [Static lowering](../../compiler/src/codegen/c/emit_c_statics.c)
 takes the ordinary class path. Static strong and weak channel declarations
 are now rejected in the parser before either initializer can run.
@@ -602,7 +602,7 @@ and suspension restriction before the backend runs.
 checks known resource arguments and closure returns. Calls using transferred
 fields or resource-returning calls can require the final local binding.
 Lowering invokes the same semantic checks with those bindings. The
-[suspension analysis](../../compiler/src/codegen/c/emit_c_suspension.c)
+[suspension analysis](../../compiler/src/lowering/emit_c_suspension.c)
 uses the concrete function's restriction and follows its direct, interface
 and callable targets. Runtime checks still guard weak expiry, aliasing
 through native code and exactly-once release.

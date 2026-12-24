@@ -30,9 +30,9 @@ Indexing, construction, destruction and iteration are separate paths.
 
 The essential runtime work is storage and bounds, equality and hashing,
 ordered traversal, tracked weak references, checked mutation, staged commit
-and unwind. See [list storage](../../compiler/runtime/embedded_runtime.h),
-[map and set storage](../../compiler/runtime/map_runtime.h) and
-[set lowering](../../compiler/src/codegen/c/emit_c_map_operations.c).
+and unwind. See [list storage](../../runtime/embedded_runtime.h),
+[map and set storage](../../runtime/map_runtime.h) and
+[set lowering](../../compiler/src/lowering/emit_c_map_operations.c).
 A retained method need not become a separate runtime primitive.
 
 **Arrays and bytes.** The fixed `Array<T>` and endian operations in the
@@ -173,9 +173,9 @@ the extraction criteria in revision 44.
 
 ### 9.7.6 and 9.7.7 — Lifetime and helper checks
 
-[Stored-list lowering](../../compiler/src/codegen/c/emit_c_list_stored.c)
+[Stored-list lowering](../../compiler/src/lowering/emit_c_list_stored.c)
 shares typed equality with remove and stable removeAll compaction.
-[Identity lookup](../../compiler/src/codegen/c/emit_c_collections.c)
+[Identity lookup](../../compiler/src/lowering/emit_c_collections.c)
 also serves remove. The string list view is still selected only by live
 join lowering. No helper selection became obsolete.
 

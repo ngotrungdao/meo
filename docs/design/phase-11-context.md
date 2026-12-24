@@ -1,4 +1,5 @@
 # 11.4 — One context per compiler invocation
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 **All nine steps complete.** The [11.1 closure reproducer](phase-11-baseline.md#closure-reproducer)
 now emits identical C before and after rejection on Windows x64, Linux x64
@@ -16,13 +17,13 @@ own runtime ownership and cancellation rules.
 
 | Step | Owner and lifetime |
 | --- | --- |
-| 11.4.1 | [compiler_generate_source_build](../../compiler/src/compiler.c) passes a request to compiler_with_context. Each call owns a zero-initialized [CompilerContext](../../compiler/src/compiler_context.h). The thread-local vo4_context pointer provides scoped access for existing passes. Save and restore its previous binding, including when a loader invokes the compiler. |
+| 11.4.1 | [compiler_generate_source_build](../../compiler/src/core/compiler.c) passes a request to compiler_with_context. Each call owns a zero-initialized [CompilerContext](../../compiler/src/core/context/compiler_context.h). The thread-local vo4_context pointer provides scoped access for existing passes. Save and restore its previous binding, including when a loader invokes the compiler. |
 | 11.4.2 | CompilerResources owns the arena chain, scratch FILE and Windows path. The caller retains destination streams. On every return, unpublish the context, close scratch, remove the named Windows file and free each arena block. Cleanup failure makes the call fail. |
 | 11.4.3 | Context stores path and line. The recovery buffer and mutable state live in the outer frame. Only run_protected executes setjmp. Thus longjmp never requires reading a changed nonvolatile local of the recovery frame. Diagnostics still use stderr and the original file/line format. |
-| 11.4.4 | [Module resolution](../../compiler/src/compiler_modules.c) borrows package identities, loader callbacks, readiness text and inputs from the current graph. Module lists, units, default bindings, readiness declarations, provider caches and feature mask are invocation-local. The immutable embedded snapshot remains shared. |
+| 11.4.4 | [Module resolution](../../compiler/src/core/compiler_modules.c) borrows package identities, loader callbacks, readiness text and inputs from the current graph. Module lists, units, default bindings, readiness declarations, provider caches and feature mask are invocation-local. The immutable embedded snapshot remains shared. |
 | 11.4.5 | Functions, classes, layouts, nested lists, maps, buckets, lexical bindings, receiver state and flow proofs belong to the context. The first unindexed link points at this call's function list. Scope resets within one function remain in place. |
 | 11.4.6 | [Generic expansion](../../compiler/src/frontend/generic_instances.c) keeps pending calls, type uses, bounds, counters, active expansion and sealing in the context. Queue cursors point into the new context. The [lambda counter](../../compiler/src/frontend/parser_expressions.c) and iteration numbering also start fresh. |
-| 11.4.7 | EmitCContext remains local to emission. The [source driver](../../compiler/src/driver/common/source_build.c) and [package driver](../../compiler/src/driver/common/package_compile.c) save, clear and restore the thread-local native unit descriptor around each build. Its paths remain driver-owned through publication. The static suspension unknown marker carries no per-build data. |
+| 11.4.7 | EmitCContext remains local to emission. The [source driver](../../driver/common/source_build.c) and [package driver](../../driver/common/package_compile.c) save, clear and restore the thread-local native unit descriptor around each build. Its paths remain driver-owned through publication. The static suspension unknown marker carries no per-build data. |
 
 The [architecture guard](../../scripts/check_architecture.py) now distinguishes
 direct field uses through vo4_context from shared names. Its reviewed

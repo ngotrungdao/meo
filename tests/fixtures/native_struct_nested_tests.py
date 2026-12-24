@@ -301,7 +301,11 @@ void main() {
         # A pointer result may forward-reference a native struct whose nested
         # by-value fields are defined in order later in the source.
         declaration = 'extern "C" const c_borrow COuter nested_borrow(c_inout COuter? v_outer, c_int v_kind);\n'
-        source.write_text(declaration + DECL.replace(declaration, "") +
+        body = DECL.replace(declaration, "")
+        import_line = "import std.console { print }; "
+        if not body.startswith(import_line):
+            raise RuntimeError("nested native struct test lost its import")
+        source.write_text(import_line + declaration + body[len(import_line):] +
                           'void main() { unsafe { nested_borrow(null, 1); } }',
                           encoding="utf-8")
         run(*command)

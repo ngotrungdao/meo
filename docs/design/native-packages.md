@@ -207,7 +207,7 @@ source = "native/console.h"
   `stdlib_revision` when testing an ordinary third-party copy.
 - Omit `[native]` for pure Vo4. Omit empty `[dependencies]` tables.
   Place package metadata before either table. The
-  [manifest reader](../../compiler/src/driver/common/package_manifest.c)
+  [manifest reader](../../driver/common/package_manifest.c)
   rejects unknown keys.
 - Import the standard APIs a module uses. Console already imports
   `builtin.native` without a manifest dependency. Use the existing
@@ -306,8 +306,8 @@ Choose the smallest supported arrangement that meets the API contract.
 | Single source | Use `source = "native/<name>.h"` on its own line with this exact spacing for the current fallback generator. The driver inserts one self-contained C implementation into generated C for the same-named module. Use static definitions, package-specific symbol prefixes, include guards and system headers. Keep platform branches inside this file. |
 | Header and library | Use `headers` and `libraries` arrays of package-relative paths for existing prebuilt providers. Standard adapter paths may use one `{target}` placeholder per path, for example `native/{target}/codec.a`. Ordinary packages use literal paths. Keep archive declarations in a separate module from source-backed externs. |
 
-[Source loading](../../compiler/src/driver/common/package_graph.c) and
-[archive path resolution](../../compiler/src/driver/common/package_native.c)
+[Source loading](../../driver/common/package_graph.c) and
+[archive path resolution](../../driver/common/package_native.c)
 check canonical containment. Use literal paths for `native.source`.
 The distribution stages `.h`, `.inc`, `.a`, `.lib`, `.dll`, `.so` and
 `.dylib` files. Staging a file does not compile, link or load it.
@@ -394,8 +394,8 @@ size, leak rates or cross-target compatibility.
 | Organize a larger implementation into reviewable fragments while retaining the same CLI output | Assemble before packaging, if necessary | Still one translation unit. The package author must define deterministic order, track inputs and verify the shipped header is current. No automatic assembly step exists today. |
 | Isolate private helpers, compile files separately or reuse a native library | Build the library separately and declare `headers` and `libraries` | One deliverable per supported target and ABI. Give entry points unique external names, keep helpers private, and account for linker inputs and dynamic library deployment. |
 
-The [manifest parser](../../compiler/src/driver/common/package_manifest.c)
-reads a single string. [Source loading](../../compiler/src/driver/common/package_graph.c)
+The [manifest parser](../../driver/common/package_manifest.c)
+reads a single string. [Source loading](../../driver/common/package_graph.c)
 reads that file and [C emission](../../compiler/src/codegen/c/emit_c_runtime.c)
 copies its contents into generated C. Quoted includes then resolve from
 the generated file's context. Staging a sibling header does not put its
@@ -407,7 +407,7 @@ Library-backed externs participate in [native declaration and symbol checks](../
 Source-backed externs are classified per module. Avoid mixing the two
 routes in that module. [Legacy fallback generation](../../scripts/embed_basic.py)
 records a single include path. The [distribution builder](../../scripts/build.py)
-does not ship loose C compilation units. The [macOS library reader](../../compiler/src/driver/host/macos/native_macos_libraries.c)
+does not ship loose C compilation units. The [macOS library reader](../../driver/host/macos/native_macos_libraries.c)
 explicitly diagnoses static archive linking. The tested dynamic library
 is an alternative for this host, subject to normal deployment checks.
 
@@ -449,10 +449,10 @@ tables and new compiler switches. Clang remains the default.
 | Standard `native.headers` and `native.libraries` | Driver resolves each path against the selected target before validation and linking. | Use zero or one `{target}` per path. All listed inputs are required. A missing input fails the build without searching other targets. |
 | Ordinary dependency | Driver treats paths literally. | Use a portable source or prepare a target-specific manifest with concrete paths before the build. Retest renamed packages without the standard resolver privilege. |
 
-The [manifest reader](../../compiler/src/driver/common/package_manifest.c)
+The [manifest reader](../../driver/common/package_manifest.c)
 accepts `source`, `headers` and `libraries` under `[native]`. The
-[source loader](../../compiler/src/driver/common/package_graph.c) and
-[adapter resolver](../../compiler/src/driver/common/package_native.c)
+[source loader](../../driver/common/package_graph.c) and
+[adapter resolver](../../driver/common/package_native.c)
 check containment inside the owning package. The resolver deduplicates
 canonical paths. Copying a package cannot grant special language rules.
 
@@ -488,13 +488,13 @@ ABI validation, dynamic library deployment and target restrictions intact.
 | `linux-arm64`, `android-x86_64`, `android-arm64` | Linux `--target` and `--emit-c` path selection | Missing target library diagnosed despite an available host library. No cross-target linking or execution. |
 | `ios-arm64-simulator` | macOS standalone driver selected the simulator directory | Missing library diagnosed first. With a file present, the driver rejected native library inputs before linking. No simulator execution. |
 
-Driver references include the [Windows package build](../../compiler/src/driver/host/windows/package_build.c),
-[Windows source build](../../compiler/src/driver/host/windows/driver_compile.c),
-[Linux and Android target mapping](../../compiler/src/driver/target/target.h),
-[Linux CLI](../../compiler/src/driver/cli/main_linux.c),
-[macOS package build](../../compiler/src/driver/host/macos/package_macos.c),
-[macOS CLI](../../compiler/src/driver/cli/main_macos.c) and
-[simulator input check](../../compiler/src/driver/common/source_build.c).
+Driver references include the [Windows package build](../../driver/host/windows/package_build.c),
+[Windows source build](../../driver/host/windows/driver_compile.c),
+[Linux and Android target mapping](../../driver/target/target.h),
+[Linux CLI](../../driver/cli/main_linux.c),
+[macOS package build](../../driver/host/macos/package_macos.c),
+[macOS CLI](../../driver/cli/main_macos.c) and
+[simulator input check](../../driver/common/source_build.c).
 
 ### Experiment and acceptance limits
 
@@ -616,7 +616,7 @@ its previous value.
 
 - Use `cstring` only for a terminated API whose input excludes NUL. If a
   wrapper promises a catchable path error, validate before conversion.
-  [The C string conversion](../../compiler/runtime/string_runtime.h) treats
+  [The C string conversion](../../runtime/string_runtime.h) treats
   embedded NUL as fatal. Silently truncating at the first zero changes
   the path or payload.
 - For arbitrary bytes or text containing NUL, pass a buffer and explicit
@@ -638,7 +638,7 @@ its previous value.
 
 1. Finish expressions that can mutate the buffer. Then read its current
    byte count, compute offsets and lengths, and make the call without
-   intervening mutation. [Argument lowering](../../compiler/src/codegen/c/emit_c_construction.c)
+   intervening mutation. [Argument lowering](../../compiler/src/lowering/emit_c_construction.c)
    resolves the address at call time. It cannot repair a previously
    evaluated length if a later argument resizes the buffer.
 2. Require `0 <= offset <= capacity` and
@@ -669,7 +669,7 @@ operation needs another managed root.
 
 ### Invalidation and suspension
 
-[Buffer resizing and view checks](../../compiler/runtime/embedded_runtime.h)
+[Buffer resizing and view checks](../../runtime/embedded_runtime.h)
 preserve the storage epoch on a same-size resize or allocation failure.
 A successful size change invalidates every earlier view, even after a
 resize back to the original length. Destruction expires weak backing.
@@ -679,7 +679,7 @@ borrow for each call.
 
 A synchronous pointer cannot cross a suspension point. For
 [scoped blocking work](async-runtime.md#package-operations-789), use a
-strong local buffer, which may be empty. The [library backend](../../compiler/runtime/async_library_runtime.h)
+strong local buffer, which may be empty. The [library backend](../../runtime/async_library_runtime.h)
 copies the input into staging before submission. Only a valid completed
 prefix may be copied back, after destination identity, epoch and bounds
 checks. An oversized result is invalid. A lost destination cannot receive
@@ -754,8 +754,8 @@ The release binding must consume the handle even on error, return normally
 and avoid suspension, reentry or nonlocal exit. Mandatory cleanup must
 remain allocation-free. Existing automatic release diagnostics preserve
 the primary outcome. See [release priority](ownership.md#release-and-failure-priority),
-[output and transfer lowering](../../compiler/src/codegen/c/emit_c_construction.c)
-and [owner operations](../../compiler/runtime/embedded_runtime.h).
+[output and transfer lowering](../../compiler/src/lowering/emit_c_construction.c)
+and [owner operations](../../runtime/embedded_runtime.h).
 
 For extraction, document the acquisition sentinel, eligibility predicate,
 release binding, dependency order and close commit point. Check null and
@@ -809,8 +809,8 @@ can persist.
 A worker blocked in native code can delay shutdown. Preserve the existing
 fail-stop safeguards if safe retirement cannot be established. See
 [cancellation and shutdown](async-runtime.md#cancellation-and-shutdown-785),
-[operation accounting](../../compiler/runtime/async_operation_runtime.h)
-and [scoped worker execution](../../compiler/runtime/async_library_runtime.h).
+[operation accounting](../../runtime/async_operation_runtime.h)
+and [scoped worker execution](../../runtime/async_library_runtime.h).
 
 Exercise early completion, rejection, timeout, cancellation before and
 after worker start, late completion, invalidated destinations and shutdown.
@@ -1172,7 +1172,7 @@ See the [host review](phase-9-host-services.md) and the
 
 ### Readiness provider contract
 
-The [runtime](../../compiler/runtime/readiness_runtime.h) emits the
+The [runtime](../../runtime/readiness_runtime.h) emits the
 internal adapter types before including native source. A
 `Vo4ReadyProvider` supplies an invalid handle sentinel, error codes,
 a cleanup diagnostic label, release, arm, disarm and drain callbacks.
@@ -1268,7 +1268,7 @@ The compiler knows neither field names nor their positions. Preserve
 public exception names and fields for source compatibility. Only test
 providers should change them without a separate migration plan.
 
-The [shared emitter](../../compiler/src/codegen/c/emit_c_builtin_receiver.c)
+The [shared emitter](../../compiler/src/lowering/emit_c_builtin_receiver.c)
 records an ordinary call edge and calls the function only on failure.
 The package receives a literal label with no owned backing allocation.
 Normal Vo4 string copies, throw storage and unwinding govern the payload.
@@ -1484,7 +1484,7 @@ provider supplies the private error adapter and `NativeStringError`.
 
 A method name schedules a semantic visit. Only a resolved `NativeBuffer`
 read or write, or a bounded copy on a native pointer or resource, requests
-the adapter. [Resolution](../../compiler/src/compiler_modules.c) reuses
+the adapter. [Resolution](../../compiler/src/core/compiler_modules.c) reuses
 explicit, legacy and transitive imports before falling back to the embedded
 API. It binds the exception before flow analysis and keeps the source
 location of the call. Uninstantiated generics request nothing. Reachable

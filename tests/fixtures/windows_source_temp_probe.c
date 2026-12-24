@@ -55,7 +55,7 @@ static BOOL probe_delete(const wchar_t *path) {
 #define _wfopen probe_wfopen
 #define fclose probe_fclose
 #define DeleteFileW probe_delete
-#include "../../compiler/src/driver/host/windows/driver_windows_temp.c"
+#include "../../driver/host/windows/driver_windows_temp.c"
 #undef GetTempPathW
 #undef GetTempFileNameW
 #undef _wfopen

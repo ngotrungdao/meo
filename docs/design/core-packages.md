@@ -6,6 +6,7 @@ Existing `builtin.*` imports remain supported. [Printing](#printing-after-838)
 requires an explicit import from `std.console`.
 
 See [Phase 9 distribution, extension and rollback](phase-9-verification.md) for the revision 45 installation and default method rules.
+For current setup and build commands use the [installation guide](../installation.md).
 
 ## What an application author does
 
@@ -447,7 +448,7 @@ returns the installed package identity. The module loader receives the bare
 entry name. The current installer supplies the API and the compiler parses
 the package sources once, even if a built-in import appeared first.
 
-The [package graph](../../compiler/src/driver/common/package_graph.c)
+The [package graph](../../driver/common/package_graph.c)
 locates `stdlib` relative to the compiler executable. It validates the
 catalog name, library manifest, source directory and entry module. Ordinary
 imports in a provider see its own modules and declared dependencies.
@@ -678,11 +679,11 @@ The following observations describe the code before extraction.
 | Current code | Consequence for the design |
 | --- | --- |
 | [Import parser](../../compiler/src/frontend/parser_headers.c) recognizes `builtin.` and binds the last name, an alias or selected symbols. | Reuse the binding logic. Add the import origin to resolution. Preserve the distinction between `std` and `std.name`. |
-| [Module registry](../../compiler/src/compiler_modules.c) keys modules by package identity and name. Each catalog entry has a distinct registry address. Installers and platform gates are optional. | Resolve both spellings to one canonical identity before loading. Do not create a second exception type or static owner for an alias. |
-| [Provider resolution](../../compiler/src/compiler_modules.c) loads package declarations and checks private error adapter signatures. [Typed discovery](../../compiler/src/sema/sema_specialization.c) requests implicit native support after receiver resolution. | Route implicit requests through the same identity. Switch providers one module at a time. Avoid installing duplicate declarations when a module is only partly extracted. |
-| [Manifest parser](../../compiler/src/driver/common/package_manifest.c) validates package, dependency and native tables. [Package graph](../../compiler/src/driver/common/package_graph.c) resolves the current package and direct dependencies and rejects visible name collisions. | Use a separate lookup origin for standard imports. Adding all standard packages as ordinary dependencies would break valid user module names. |
-| [Package compilation](../../compiler/src/driver/common/package_compile.c) collects native paths and prepares the build before the compiler discovers source imports. [Native path ordering](../../compiler/src/driver/common/package_native.c) walks dependencies from the root. | Loading a standard module during parsing alone would discover its native files too late. Integrate reachable providers before native preparation and preserve dependency order. |
-| [Standalone compilation](../../compiler/src/driver/common/source_build.c) retains its local loader. | Both paths share standard discovery. Test executable builds and C emission separately. |
+| [Module registry](../../compiler/src/core/compiler_modules.c) keys modules by package identity and name. Each catalog entry has a distinct registry address. Installers and platform gates are optional. | Resolve both spellings to one canonical identity before loading. Do not create a second exception type or static owner for an alias. |
+| [Provider resolution](../../compiler/src/core/compiler_modules.c) loads package declarations and checks private error adapter signatures. [Typed discovery](../../compiler/src/sema/sema_specialization.c) requests implicit native support after receiver resolution. | Route implicit requests through the same identity. Switch providers one module at a time. Avoid installing duplicate declarations when a module is only partly extracted. |
+| [Manifest parser](../../driver/common/package_manifest.c) validates package, dependency and native tables. [Package graph](../../driver/common/package_graph.c) resolves the current package and direct dependencies and rejects visible name collisions. | Use a separate lookup origin for standard imports. Adding all standard packages as ordinary dependencies would break valid user module names. |
+| [Package compilation](../../driver/common/package_compile.c) collects native paths and prepares the build before the compiler discovers source imports. [Native path ordering](../../driver/common/package_native.c) walks dependencies from the root. | Loading a standard module during parsing alone would discover its native files too late. Integrate reachable providers before native preparation and preserve dependency order. |
+| [Standalone compilation](../../driver/common/source_build.c) retains its local loader. | Both paths share standard discovery. Test executable builds and C emission separately. |
 | [Runtime generation](../../compiler/src/codegen/c/emit_c_runtime.c) selects some fragments from installed functions and emits string and Unicode support unconditionally. | Import resolution alone cannot ensure a smaller executable. Measure generated C and linked output before retiring each built-in. |
 
 ### Build sequence

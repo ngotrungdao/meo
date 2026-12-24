@@ -16,12 +16,11 @@ ROOT = Path(__file__).resolve().parents[2]
 WINDOWS = sys.platform == "win32"
 PHASES = {
     "common/source_build.c": ["driver_run_source_build", "prepare_source"],
-    "../compiler_modules.c": ["compiler_default_binding", "compiler_select_sources"],
-    "../frontend/parser.c": ["parse_program"],
-    "../sema/sema_specialization.c": ["discover_specializations"],
-    "../codegen/c/emit_c.c": ["emit_program"],
-    "../codegen/c/emit_c_functions.c": ["emit_c_lower_program_functions"],
-    "../codegen/c/emit_c_suspension.c": ["emit_c_check_suspension"],
+    "../compiler/src/core/compiler_modules.c": ["compiler_default_binding", "compiler_select_sources"],
+    "../compiler/src/frontend/parser.c": ["parse_program"],
+    "../compiler/src/sema/sema_specialization.c": ["discover_specializations"],
+    "../compiler/src/codegen/c/emit_c.c": ["emit_program"],
+    "../compiler/src/lowering/emit_c_functions.c": ["emit_c_lower_program_functions"],
     "common/package_graph.c": ["package_resolve_module", "package_load_module",
                                "package_load_default_binding", "load_binding_index", "load_catalog"],
     ("host/windows/package_build.c" if WINDOWS else "host/linux/package_linux_paths.c"):
@@ -85,10 +84,10 @@ void profile_leave(int *parent) {
 
 
 def instrument(root):
-    for part in ("compiler", "scripts", "stdlib", "third_party/tomlc17"):
+    for part in ("compiler", "driver", "runtime", "scripts", "stdlib", "third_party/tomlc17"):
         shutil.copytree(ROOT / part, root / part, ignore=shutil.ignore_patterns("__pycache__"))
     for filename, names in PHASES.items():
-        path = root / "compiler/src/driver" / filename
+        path = root / "driver" / filename
         code = path.read_text(encoding="utf-8")
         for name in names:
             pattern = rf"(?m)^[\w *]+\b{name}\([^;{{}}]*\)\s*{{"

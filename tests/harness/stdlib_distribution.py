@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 from build import publish_compiler, stage_stdlib
 from compiler_sources import sources
+from distribution import MANIFEST, verify_install
 from embed_basic import HEADER, render
 
 
@@ -222,10 +223,10 @@ int main(void) {
         "io.write(s_d.decode(s_b, 0, 1)); s_d.finish(); }", stdout, 1);
 }
 """)
-    includes = [arg for name in ("include", "src", "runtime") for arg in ("-I", ROOT / "compiler" / name)]
+    includes = [arg for name in ("compiler/include", "compiler/src", "compiler/src/core", "driver", "runtime") for arg in ("-I", ROOT / name)]
     units = [path for group in ("core", "frontend", "sema", "codegen") for path in sources(group)]
     generator = root / "host.exe"
-    subprocess.run([cc, "-std=c99", *includes, host, ROOT / "compiler/src/compiler.c",
+    subprocess.run([cc, "-std=c99", *includes, host, ROOT / "compiler/src/core/compiler.c",
                     *units, "-o", generator], check=True)
     output = root / "legacy.c"
     with output.open("wb") as stream:
@@ -253,7 +254,12 @@ def main():
     with tempfile.TemporaryDirectory(prefix="vo4 distribution ") as tmp:
         root = Path(tmp).resolve()
         check_publish(root)
-        assert snapshot(root / "stdlib") == snapshot(compiler.parent / "stdlib")
+        installed_snapshot = snapshot(root / "stdlib")
+        installed_snapshot.pop(Path(MANIFEST))
+        reference_snapshot = snapshot(compiler.parent / "stdlib")
+        reference_snapshot.pop(Path(MANIFEST))
+        assert installed_snapshot == reference_snapshot
+        verify_install(root, ROOT)
         if args.cc:
             check_legacy_host(root, args.cc.resolve())
         check_standalone(root, compiler)

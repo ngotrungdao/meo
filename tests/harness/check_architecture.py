@@ -27,7 +27,7 @@ def main():
         report = root / "graph.txt"
         check(ROOT, report=report)
         print("Graph SHA-256", hashlib.sha256(report.read_bytes()).hexdigest())
-        for tree in ("compiler", "scripts", "stdlib"):
+        for tree in ("compiler", "scripts", "stdlib", "driver", "runtime"):
             shutil.copytree(ROOT / tree, root / tree, ignore=shutil.ignore_patterns("__pycache__"))
         lexer = root / "compiler/src/frontend/lexer.c"
         original = lexer.read_bytes()
@@ -41,11 +41,11 @@ void boundary_probe(void) {
     system("clang");
 }
 ''')
-        runtime = root / "compiler/runtime/task_runtime.h"
+        runtime = root / "runtime/concurrency/task_runtime.h"
         saved = runtime.read_bytes()
         with runtime.open("a", encoding="utf8") as f:
             f.write('\n"void runtime_probe(void) { emit_program(0); }\\n"\n')
-        check(root, "unapproved include compiler/src/frontend/lexer.c compiler/src/driver/common/source_build.h",
+        check(root, "unapproved include compiler/src/frontend/lexer.c driver/common/source_build.h",
               "boundary_probe->emit_program", "unapproved context compiler/src/frontend/lexer.c boundary_probe->functions",
               "boundary_probe->system",
               "runtime_probe->emit_program")

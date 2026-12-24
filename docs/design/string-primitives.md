@@ -6,7 +6,7 @@ between managed storage and library algorithms. It adds no Vo4 syntax, implicit 
 
 ## Value and lifetime
 
-A Vo4 string is an immutable UTF-8 value. A [VoString](../../compiler/runtime/string_runtime.h)
+A Vo4 string is an immutable UTF-8 value. A [VoString](../../runtime/string_runtime.h)
 stores a byte pointer, byte length and capacity. Length excludes the
 terminator and can include embedded NULs. All-zero storage is a valid
 empty string. Absence uses separate nullable state.
@@ -45,10 +45,10 @@ builder before fallible work and transfer the completed value only once.
 A successful append invalidates old borrows. Do not retain a pointer
 into a builder across another append.
 
-[Native buffer reads](../../compiler/runtime/embedded_runtime.h) validate
+[Native buffer reads](../../runtime/embedded_runtime.h) validate
 ranges and UTF-8 before materialization. Empty reads return the empty
 value without allocating. Bounded C input must have a terminator within
-its bound. [Message snapshots](../../compiler/runtime/channel_runtime.h)
+its bound. [Message snapshots](../../runtime/channel_runtime.h)
 keep their own heap and restore the caller's heap on completion or unwind.
 
 ## Outside this boundary

@@ -20,8 +20,8 @@ roots as an approved exception; older historical descriptions may not.
 
 ## Implementation and evidence
 
-- Runtime: [objects](../../compiler/runtime/object_runtime.h) and
-  [embedded ownership](../../compiler/runtime/embedded_runtime.h).
+- Runtime: [objects](../../runtime/object_runtime.h) and
+  [embedded ownership](../../runtime/embedded_runtime.h).
 - Tests: [weak lifetimes](../../tests/runtime/weak_lifetime),
   [weak returns](../../tests/runtime/weak_returns),
   [allocation probe](../../tests/fixtures/allocation_probe.c), and
@@ -33,7 +33,7 @@ roots as an approved exception; older historical descriptions may not.
 
 - Every managed object has exactly one logical owner. A function-local root is owned for its lexical scope; a class static strong property is an isolate-owned root, initialized lazily and destroyed at isolate shutdown. An embedded child is owned by its parent, without a separate user-visible strong pointer. Strong parameters, returns, and top-level strong globals are prohibited.
 - Strong binding is permanent; no copy, move, reassignment, transfer, adoption or reparenting. Fresh construction occurs directly in the intended owner. Instance class object-reference properties are weak or explicitly embedded; strong instance fields are prohibited. A static strong property is the sole class-level ownership exception and must initialize from a fresh constructor. Value properties (e.g. int, string, unmanaged struct) remain allowed. An embedded property is an ownership slot, not a transferable strong pointer.
-- An eligible plain-data class can be explicitly copied with `new Class.copy(source)` into a fresh strong local. This creates a separate ownership tree: owned fields and embedded children are copied, while weak observations still refer to their original targets. It is not an ownership transfer or a second owner for the source. A weak source requires the explicit `?? new Class()` fallback; it still creates a new owner and never promotes the observed target. See [class copies](syntax.md#class-copies).
+- An eligible class can be explicitly copied with `new Class.copy(source)` into a fresh strong local. This creates a separate ownership tree: inherited and own fields, owned fields and embedded children are copied, while weak observations still refer to their original targets. Generic classes and concrete classes derived from generic bases are eligible; each copied object has the concrete destination class and its dispatch behavior. It is not an ownership transfer or a second owner for the source. A weak source requires the explicit `?? new Class()` fallback; it still creates a new owner and never promotes the observed target. See [class copies](syntax.md#class-copies).
 - The [explicit resource transfer rules](syntax.md#explicit-resource-transfers) apply only to native resource ownership slots. A transfer preserves the handle identity and its live views. These rules do not permit strong managed-object fields, general managed-object moves/reparenting, or native resource handles in exported C signatures.
 - [Scoped buffer parameters](syntax.md#scoped-buffer-parameters) preserve the caller's single local owner. A synchronous callee can read or update bytes within its access mode. It cannot resize, retain or release the backing buffer.
 - [Weak resource parameters](syntax.md#weak-resource-parameters) use `w_` and `?.`. The caller keeps ownership. Only the pointee can be modified through a mutable parameter. A `const` parameter permits shared reads. Neither form can escape or suspend.
@@ -59,9 +59,9 @@ releases its embedded children. Weak observations never keep the target alive.
 | Native resource | Exactly one owner holds the release obligation for each open handle. Explicit moves change that owner and leave the source closed. |
 | Exported native buffer | The adapter owns a temporary copy. The C caller releases the returned buffer with the library's release function. |
 
-The [assignment check](../../compiler/src/codegen/c/emit_c_assignment.c)
+The [assignment check](../../compiler/src/lowering/emit_c_assignment.c)
 uses the closure owner flag as well as object type. This matters because
-[direct calls](../../compiler/src/codegen/c/emit_c_callable.c) assume that
+[direct calls](../../compiler/src/lowering/emit_c_callable.c) assume that
 the strong closure is live. Rebinding it to a shorter-lived environment
 would invalidate that assumption. Copies remain assignable and may expire.
 
@@ -74,7 +74,7 @@ be the other's only child and pass that test. The
 that invalid state directly in C. No source-level way to construct it was
 found. A second case omits a child from its parent's list.
 
-With `VO4_RUNTIME_VALIDATE`, the [validator](../../compiler/runtime/embedded_runtime.h)
+With `VO4_RUNTIME_VALIDATE`, the [validator](../../runtime/embedded_runtime.h)
 checks live child pointers, sibling order and back-links, then walks each
 parentless allocation's tree without recursion or allocation. The total must
 equal the live registry count. A separate check rejects a strong cleanup
@@ -84,7 +84,7 @@ allocation may be held by a managed value or temporary. Reachability alone
 cannot prove every root has a matching cleanup action. The allocation
 ledger and native handle accounting check final release independently.
 
-The [unlink operation](../../compiler/runtime/object_runtime.h) clears
+The [unlink operation](../../runtime/object_runtime.h) clears
 parent and sibling links in one place. Reordering a dependent resource,
 replacing a native field, clearing a collection and retiring expired weak
 entries use the same operation. It preserves the detached node's children.

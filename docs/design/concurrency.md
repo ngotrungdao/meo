@@ -134,7 +134,7 @@ void main() {
 ```
 
 Changing the last call to `run(v_job)` makes the program invalid.
-The [compiler analysis](../../compiler/src/codegen/c/emit_c_suspension.c)
+The [compiler analysis](../../compiler/src/lowering/emit_c_suspension.c)
 tracks callable assignments, parameters, return values and captures by
 value. It follows calls through constructors, generic specializations and
 recursion. It combines possible targets at branches and repeats loop

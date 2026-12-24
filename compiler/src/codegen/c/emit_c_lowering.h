@@ -53,12 +53,10 @@ void emit_c_note_native(EmitCContext *ctx, Function *function);
 int emit_c_exact_receiver(Expression *expression, Binding *receiver);
 int emit_c_resource_targets(Expression *call, Expression *arg, Function *indirect,
                             ResourceTarget visit, void *context);
-int emit_c_reads_only(Function *fn);
 void emit_c_note_call(EmitCContext *ctx, Function *function, CallArgument *arguments, Expression *result);
 void emit_c_note_callable_call(EmitCContext *ctx, StructType *signature, Expression *call);
 void emit_c_note_task(EmitCContext *ctx, Function *body);
 void emit_c_note_dispatch_target(Function *root, Function *target);
-void emit_c_check_suspension(EmitCContext *ctx);
 
 Value emit_c_lowering_temporary(EmitCContext *ctx, Value value);
 int emit_c_lowering_nullable(Value value);

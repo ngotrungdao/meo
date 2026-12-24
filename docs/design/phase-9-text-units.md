@@ -1,4 +1,5 @@
 # 9.6F — Grouped std.text declarations
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 Install the compiler and standard library together at revision 44. Earlier
 compilers expect a different declaration layout. V1 calls, interpolation

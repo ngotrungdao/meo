@@ -46,6 +46,9 @@ jobs:
       - name: Build the macOS Clang compiler
         id: compiler
         run: python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/vo4c"
+      - name: Verify versioned distribution
+        if: ${{ steps.compiler.outcome == 'success' }}
+        run: python3 scripts/distribution.py --verify "$RUNNER_TEMP" --source-root .
       - name: Test macOS source builds
         if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |

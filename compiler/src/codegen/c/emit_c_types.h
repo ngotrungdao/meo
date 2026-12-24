@@ -1,7 +1,7 @@
 #ifndef VO4_EMIT_C_TYPES_H
 #define VO4_EMIT_C_TYPES_H
 
-#include "compiler_internal.h"
+#include "core/compiler_internal.h"
 
 const char *emit_c_type(Type type);
 int64_t emit_c_integer_min(Type type);

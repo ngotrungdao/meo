@@ -37,7 +37,7 @@ def main():
         cc += ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-g"]
         env["ASAN_OPTIONS"] = "detect_leaks=1"
     cc += ["-std=c99", "-DVO4_COUNT_ATTEMPTS", "-DVO4_REPORT_LIVE_BYTES"]
-    for path in (ROOT / "compiler/include", SRC, SRC / "driver", ROOT / "compiler/runtime",
+    for path in (ROOT / "compiler/include", SRC, ROOT / "driver", ROOT / "runtime",
                  ROOT / "third_party/tomlc17", FIX):
         cc.extend(["-I", path])
 
@@ -69,9 +69,14 @@ def main():
     for path in ("repeat.c", "nested.c"):
         if first != (out / path).read_bytes():
             raise RuntimeError("same project changed: " + path)
-    probe("source_build_probe", [SRC / "driver/common/source_build.c"])
+    probe("source_build_probe", [ROOT / "driver/common/source_build.c"])
     probe("package_compile_probe", [])
-    probe("generic_pattern_probe", [SRC / "compiler.c", *units])
+    probe("generic_pattern_probe", [SRC / "core" / "compiler.c", *units])
+    probe("analysis_probe", units)
+    analysis_log = (out / "analysis_probe.log").read_text(encoding="utf8")
+    if "PASS reusable analysis context, overrides, diagnostics and symbols" not in analysis_log or \
+            "final 0" not in analysis_log or "unknown callable function 'missing'" not in analysis_log:
+        raise RuntimeError(analysis_log)
 
 
 if __name__ == "__main__":

@@ -25,10 +25,33 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-clang=23.1.8-1
+            mingw-w64-x86_64-lld=23.1.8-1
+            mingw-w64-x86_64-gcc
+      - name: Stage pinned MSYS2 toolchain layout
+        shell: pwsh
+        run: |
+          $msys = "C:\msys64\mingw64"
+          if (-not (Test-Path "$msys\bin\clang.exe") -or
+              -not (Test-Path "$msys\bin\ld.lld.exe")) {
+            throw "Pinned MSYS2 Clang/LLD tools were not installed"
+          }
+          New-Item -ItemType Directory -Force -Path "dist\llvm", "dist\mingw" | Out-Null
+          Copy-Item -LiteralPath "$msys\bin" -Destination "dist\llvm\bin" -Recurse
+          Copy-Item -LiteralPath "$msys\lib" -Destination "dist\llvm\lib" -Recurse
+          Copy-Item -LiteralPath "$msys\include" -Destination "dist\mingw\include" -Recurse
+          Copy-Item -LiteralPath "$msys\lib" -Destination "dist\mingw\lib" -Recurse
       - name: Build compiler
         run: |
           python scripts\build.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify versioned distribution
+        run: python scripts\distribution.py --verify dist --source-root .
       - name: Test CLI, packages and native providers
         run: |
           $compiler = "$PWD\dist\vo4c.exe"
@@ -45,6 +68,7 @@ jobs:
               ('--sysroot="' + $sysrootArg + '"')
               ('--ld-path="' + $linkerArg + '"')
               "-rtlib=libgcc"
+              "--unwindlib=libgcc"
               "-static"
               "-Wl,--dynamicbase"
             ) | Set-Content -LiteralPath $config -Encoding ascii
@@ -80,6 +104,8 @@ jobs:
           sudo apt-get install -y clang lld gcc
       - name: Build compiler
         run: python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/vo4c"
+      - name: Verify versioned distribution
+        run: python3 scripts/distribution.py --verify "$RUNNER_TEMP" --source-root .
       - name: Test CLI, packages, native providers and cleanup
         run: |
           asan=(--asan)

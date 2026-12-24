@@ -76,7 +76,7 @@ def main():
                     process.kill()
                     process.communicate()
 
-        driver = ROOT / "compiler" / "src" / "driver"
+        driver = ROOT / "driver"
         probe = root / "header-object-probe"
         run(cc, "-std=c99", "-o", probe,
             ROOT / "tests" / "fixtures" / "macos_native_header_object_probe.c",
@@ -1303,7 +1303,7 @@ def main():
         if run(executable).stdout != "3\n":
             raise RuntimeError("Retired unsafe flag did not preserve deferred native binding")
         library_probe = root / "library-allocation-probe"
-        driver = ROOT / "compiler" / "src" / "driver"
+        driver = ROOT / "driver"
         run(cc, "-std=c99", "-I", driver, "-o", library_probe,
             ROOT / "tests" / "fixtures" / "macos_native_library_probe.c",
             driver / "toolchain" / "clang_linux.c")
@@ -1828,7 +1828,7 @@ def main():
         if generated.read_text(encoding="utf-8") != "preserved":
             raise RuntimeError("Invalid native provider replaced generated output")
         probe = root / "header-allocation-probe"
-        driver = ROOT / "compiler" / "src" / "driver"
+        driver = ROOT / "driver"
         run(cc, "-std=c99", "-I", driver, "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_header_probe.c",
             driver / "native" / "macho64" / "native_macho_dylib.c",

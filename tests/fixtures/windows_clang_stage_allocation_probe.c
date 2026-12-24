@@ -45,8 +45,8 @@ static void probe_free(void *pointer) {
 #define malloc probe_malloc
 #define calloc probe_calloc
 #define free probe_free
-#include "../../compiler/src/driver/host/windows/clang_staging.c"
-#include "../../compiler/src/driver/host/windows/clang_temp.c"
+#include "../../driver/host/windows/clang_staging.c"
+#include "../../driver/host/windows/clang_temp.c"
 #undef malloc
 #undef calloc
 #undef free

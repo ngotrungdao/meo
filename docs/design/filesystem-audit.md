@@ -57,7 +57,7 @@ runtime currently returns numeric kinds. Both lowering paths construct
   and reports its name. After commit a close failure can accompany **new
   destination contents**. No rollback or crash-durability guarantee follows
   from a successful rename.
-- The [async backend](../../compiler/runtime/async_stream_runtime.h) copies
+- The [async backend](../../runtime/async_stream_runtime.h) copies
   the request into the operation and charges result chunks to its
   budget. Admission or chunk pressure can report `busy`. Startup failure
   can report `worker`. The worker closes the file before publishing.

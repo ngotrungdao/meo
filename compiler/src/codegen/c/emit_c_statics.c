@@ -4,7 +4,7 @@
 #include "emit_c_literals.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
-#include "library_runtime.h"
+#include "../../../../runtime/platform/library_runtime.h"
 
 static const char *static_field_name(Binding *field) {
     return emit_c_format("%s_%s", emit_c_symbol("vo_static_", field->declaring_class->name),

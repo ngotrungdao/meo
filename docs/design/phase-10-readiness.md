@@ -1,4 +1,5 @@
 # Phase 10.4 source declarations for native readiness
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 **Decision approved by the project owner under [section 17](../roadmap.md#17-open-issues-and-approval-gates).**
 The [10.5 implementation](phase-10-readiness-implementation.md) accepts the following module-level form. The contextual words
@@ -26,7 +27,7 @@ have the same capabilities as installed ones.
 
 Recognize the context only at a module declaration beginning with
 `extern "C" readiness {`. Retain ordinary extern parsing elsewhere. Parse
-the same clauses as [the current metadata reader](../../compiler/src/compiler_modules.c#L501).
+the same clauses as [the current metadata reader](../../compiler/src/core/compiler_modules.c#L501).
 One provider precedes the owner declarations and operations. Each clause
 ends in a semicolon. Closing the block requires no trailing semicolon.
 The table uses O for an owner, R for a result owner, f for the source name,
@@ -144,7 +145,7 @@ modules under the [provider rules](native-packages.md#package-readiness-declarat
 3. Interest requests a watch. Check single-watch ownership and admission,
    reserve an operation ID, install unwind cleanup and arm. Mark partial
    registration so a failed arm still disarms. Publish IDs outside the
-   scheduler lock. [Wait registration](../../compiler/runtime/async_operation_runtime.h#L816)
+   scheduler lock. [Wait registration](../../runtime/async_operation_runtime.h#L816)
    checks completion under the lock before parking. A wake during arm
    therefore survives. Ignore stale IDs. Notification alone publishes no result.
 4. Ordinary wakeups withdraw the registration before retry. An opening
@@ -164,7 +165,7 @@ modules under the [provider rules](native-packages.md#package-readiness-declarat
    Mandatory and deferred failures go through the existing secondary
    diagnostic path. Preserve the primary exception or cancellation.
    Drain each provider once and join its workers. See the
-   [runtime](../../compiler/runtime/readiness_runtime.h#L295) and
+   [runtime](../../runtime/readiness_runtime.h#L295) and
    [lifetime rules](native-packages.md#1024-ownership-and-failure-protocol).
 
 ## 10.4.6 Examples and diagnostic locations

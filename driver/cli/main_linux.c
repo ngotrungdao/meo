@@ -1,0 +1,102 @@
+#define _XOPEN_SOURCE 700
+#include "compiler.h"
+#include "../host/linux/driver_linux_backend.h"
+#include "../host/linux/driver_linux_sources.h"
+#include "../host/linux/native_linux_validation.h"
+#include "../host/linux/package_linux.h"
+#include "../target/target.h"
+#include <stdio.h>
+#include "../common/cli_options.h"
+#include <stdlib.h>
+#include <string.h>
+
+int main(int argc, char **argv) {
+    int emit_only = 0, count = 0, status = 1;
+    unsigned disabled = 0;
+    if (argc > 1 && (!strcmp(argv[1], "build") || !strcmp(argv[1], "update"))) {
+        int update = !strcmp(argv[1], "update"), locked = 0, offline = 0;
+        const char *target = NULL, *platform = NULL;
+        for (int i = 2; i < argc; ++i) {
+            if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_LOCKED && !locked)
+                locked = 1;
+            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_OFFLINE && !offline)
+                offline = 1;
+            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_SETS && !(disabled & VO4_DISABLE_WEAK_SETS))
+                disabled |= VO4_DISABLE_WEAK_SETS;
+            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled & VO4_DISABLE_WEAK_MAP_KEYS))
+                disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
+            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_TARGET && !platform && i + 1 < argc && argv[i + 1][0] != '-')
+                platform = argv[++i];
+            else if (update && !target && argv[i][0] != '-')
+                target = argv[i];
+            else {
+                fputs("usage: vo4c build [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
+                      "       vo4c update [dependency.path]\n", stderr);
+                return 2;
+            }
+        }
+        if (platform && !vo4_select_linux_target(platform)) {
+            fprintf(stderr, "unsupported target '%s'\n", platform);
+            return 2;
+        }
+        return vo4_build_linux_package(locked, update, target, disabled, driver_linux_build_executable,
+                                       driver_linux_build_native_executable, vo4_validate_linux_native_build);
+    }
+    const char **inputs = calloc((size_t)argc, sizeof(*inputs));
+    const char **headers = calloc((size_t)argc, sizeof(*headers));
+    const char **libraries = calloc((size_t)argc, sizeof(*libraries));
+    size_t header_count = 0, library_count = 0;
+    const char *destination = NULL, *platform = NULL;
+    if (!inputs || !headers || !libraries) {
+        fputs("could not allocate compiler arguments\n", stderr);
+        goto cleanup;
+    }
+    for (int i = 1; i < argc; ++i) {
+        if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_EMIT_C && !emit_only)
+            emit_only = 1;
+        else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_SETS && !(disabled & VO4_DISABLE_WEAK_SETS))
+            disabled |= VO4_DISABLE_WEAK_SETS;
+        else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled & VO4_DISABLE_WEAK_MAP_KEYS))
+            disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
+        else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_TARGET && !platform && i + 1 < argc && argv[i + 1][0] != '-')
+            platform = argv[++i];
+        else if (!strcmp(argv[i], "build") || !strcmp(argv[i], "update")) {
+            fputs("package commands must be the first argument\n", stderr);
+            goto cleanup;
+        } else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_C_HEADER) {
+            if (++i == argc)
+                goto usage;
+            headers[header_count++] = argv[i];
+        } else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NATIVE_LIB) {
+            if (++i == argc)
+                goto usage;
+            libraries[library_count++] = argv[i];
+        } else if (argv[i][0] == '-')
+            goto usage;
+        else
+            inputs[count++] = argv[i];
+    }
+    if (emit_only && count > 1 && driver_linux_has_extension(inputs[count - 1], ".c"))
+        destination = inputs[--count];
+    if (!count)
+        goto usage;
+    for (int i = 0; i < count; ++i)
+        if (!driver_linux_has_extension(inputs[i], ".vo4"))
+            goto usage;
+    if (platform && !vo4_select_linux_target(platform)) {
+        fprintf(stderr, "unsupported target '%s'\n", platform);
+        status = 2;
+        goto cleanup;
+    }
+    status = driver_linux_compile_sources(inputs, (size_t)count, headers, header_count,
+                                          libraries, library_count, destination, emit_only, disabled);
+    goto cleanup;
+usage:
+    fputs("usage: vo4c [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--emit-c] [--c-header path] [--native-lib path] [--no-weak-sets] [--no-weak-map-keys] source.vo4 [more.vo4 ...] [output.c]\n", stderr);
+    status = 2;
+cleanup:
+    free(libraries);
+    free(headers);
+    free(inputs);
+    return status;
+}

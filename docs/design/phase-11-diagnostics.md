@@ -1,4 +1,5 @@
 # 11.6 — Structured compiler diagnostics
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 All seven steps passed the focused checks on Windows, Linux WSL and macOS.
 See the [measurements and installation hashes](phase-11-diagnostics.json),
@@ -6,8 +7,8 @@ See the [measurements and installation hashes](phase-11-diagnostics.json),
 
 ## Collection and lifetime
 
-The internal [compiler_check_sources entry](../../compiler/src/compiler.c)
-takes borrowed in-memory sources and a caller-owned [DiagnosticReport](../../compiler/src/compiler_context.h).
+The internal [compiler_check_sources entry](../../compiler/src/core/compiler.c)
+takes borrowed in-memory sources and a caller-owned [DiagnosticReport](../../compiler/src/core/context/compiler_context.h).
 It resets that report for each invocation and runs the existing front end
 through specialization sealing. It has no output destination and never
 enters emit_program. Success covers only the checks reached by this entry.

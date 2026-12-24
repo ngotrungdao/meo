@@ -1,4 +1,5 @@
 # Phase 10.3 Unicode in std.text
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 Install **revision 46** as one compiler and standard library pair. This
 changes the installed layout and resolver-free snapshot. There is no new

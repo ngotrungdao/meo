@@ -268,7 +268,7 @@ Each specialization has a concrete signature. The closure captures `v_prefix` by
   would provide a practical foundation, not complete C interoperability. Callbacks,
   unions, function pointers, and other advanced cases remain future work.
   1. **Scalars and enums:** External declarations map non-null fixed-width signed and unsigned integers to their corresponding C `intN_t`/`uintN_t` types, `bool` to C `_Bool`, `float32`/`float64` to `float`/`double`, and non-null `char4` to C `uint32_t` containing a Unicode scalar. Standalone-library exports support the fixed-width integers and `char4`, and exported `bool` uses C `_Bool` (`vo4_bool` in the generated header, C++ `bool`). Export ABI version `0x00020000` (major 2) intentionally breaks compatibility with the earlier `uint8_t` bool representation; headers reject mixed major versions and dynamically loaded libraries must pass the runtime version check. Imported external `bool` remains C `_Bool`. The 17 C integer pseudo-types listed in the syntax contract are implemented for external function parameters, results, and C struct fields with C type checks and target-range guards; none is a library-export type. Focused scalar and alias paths have been checked on Windows x86-64, WSL Linux x86-64, and Apple Silicon macOS; these are not full-suite passes or C ABI certification. No 32-bit or real greater-than-64-bit target was tested; width-guard tests simulate limits beyond the mapped Vo4 `int64`/`uint64` ranges, with guard gaps noted in the syntax contract. Direct nullable primitive arguments/results are outside the C ABI scope; the explicit `c_borrow` result handles nullable pointers by immediate scalar copy. Other C optionality conventions require an API-specific wrapper/conversion. No universal generated option struct is planned. C enum representations and their conversions still require target-header and compiler validation.
-  The intended compiler/runtime ABI contract preserves existing ABI behavior
+  The intended runtime ABI contract preserves existing ABI behavior
   within a major, but does not freeze application-specific exports: library
   developers can change their own names, signatures, and behavior separately.
   Frozen C and C++ clients in `tests/fixtures/abi_v2` provide a representative
@@ -571,7 +571,7 @@ See the [desktop checks](implementation/platform-support.md#step-733-static-init
 
 **7.3.4 — Pending return ownership during fatal cleanup.** Reproduced and
 fixed a leak when a fatal failure interrupted a managed return inside
-`finally`. The [compiler](../compiler/src/codegen/c/emit_c_exceptions.c)
+`finally`. The [compiler](../compiler/src/lowering/emit_c_exceptions.c)
 now registers the pending value on the owner stack during each finalizer
 and disarms that guard on success. See the [desktop checks](implementation/platform-support.md#step-734-pending-returns).
 
@@ -582,7 +582,7 @@ fatal failure takes priority over cancellation and ordinary exceptions.
 See the [desktop checks](implementation/platform-support.md#step-735-fatal-unwinding).
 
 **7.3.6 — Cancellation and termination budgets.**
-The [scheduler](../compiler/runtime/task_runtime.h) reads `VO4_CLEANUP_BUDGET`
+The [scheduler](../runtime/task_runtime.h) reads `VO4_CLEANUP_BUDGET`
 at startup. Each cancelled task gets its own allowance, including during
 isolate termination. Exhaustion stops user finalizers while mandatory
 releases continue. See the [desktop checks](implementation/platform-support.md#step-736-cleanup-budgets).
@@ -602,7 +602,7 @@ preallocated await history for emergency failures in each runtime.
 See the [desktop checks](implementation/platform-support.md#step-738-exception-traces).
 
 **7.3.9 — Cleanup control-flow corrections and final verification.**
-The [jump check](../compiler/src/codegen/c/emit_c_statement_jumps.c) resolves
+The [jump check](../compiler/src/lowering/emit_c_statement_jumps.c) resolves
 `break` and `continue` within the innermost finalizer. A jump cannot leave
 that finalizer, even when its enclosing `try` follows an unconditional exit.
 See the [desktop checks](implementation/platform-support.md#step-739-cleanup-control-flow).
@@ -614,8 +614,8 @@ remains open for wider containment and reporting of blocked calls.
 
 **7.4.1 — [Unified resource ownership semantics](design/syntax.md#native-resource-ownership).**
 The compiler validates release contracts and derives owner metadata in
-[one place](../compiler/src/codegen/c/emit_c_statement_bindings.c).
-The [runtime](../compiler/runtime/embedded_runtime.h) registers acquired
+[one place](../compiler/src/lowering/emit_c_statement_bindings.c).
+The [runtime](../runtime/embedded_runtime.h) registers acquired
 handles, invalidates views on consumption and commits staged replacements.
 The [owner tests](../tests/fixtures/native_owner_returns_tests.py) check
 handle balances and preservation of live owners on failure.
@@ -623,7 +623,7 @@ See the [desktop checks](implementation/platform-support.md#step-741-resource-ow
 
 **7.4.2 — Compile-time ownership flow analysis.** Implemented.
 
-The [ownership pass](../compiler/src/sema/sema_resource_flow.c)
+The [ownership pass](../compiler/src/ownership/sema_resource_flow.c)
 tracks locals and unexposed fields through branches, loops and exception
 handlers. It rejects definite ownership violations and preserves runtime
 checks for uncertain paths. See the [flow rules](design/syntax.md#compile-time-resource-flow)
@@ -2681,7 +2681,7 @@ The live stages were on hold at this checkpoint and were later retired at closur
 
 #### L8.8.1 Socket release accounting
 
-- [x] L8.8.1.1 Trace creation, accept, setup failure, transfer, explicit close, deferred close and scope exit through [address.h](../stdlib/net/native/address.h), [lifetime.h](../stdlib/net/native/lifetime.h) and [the readiness runtime](../compiler/runtime/readiness_runtime.h). Name each release owner.
+- [x] L8.8.1.1 Trace creation, accept, setup failure, transfer, explicit close, deferred close and scope exit through [address.h](../stdlib/net/native/address.h), [lifetime.h](../stdlib/net/native/lifetime.h) and [the readiness runtime](../runtime/readiness_runtime.h). Name each release owner.
 - [x] L8.8.1.2 Count acquisitions, live owners, deferred releases, close attempts, successes and errors separately. Record peaks and distinguish successive uses of the same descriptor.
 - [x] L8.8.1.3 Capture the OS error immediately. Preserve explicit errors and cleanup diagnostics. Retire the owner once and flag uncertain outcomes without retrying the descriptor.
 - [x] L8.8.1.4 Update [the reuse probe](../tests/harness/check_tcp_split.py) to observe the close result. Require one attempt per acquisition and one outcome per attempt. Require zero unexpected errors and outstanding owners at clean drain.
@@ -2703,7 +2703,7 @@ the [Windows reactor](../stdlib/net/native/windows/reactor.h).
 Follow [shutdown semantics](design/async-runtime.md#scheduling-failure-and-shutdown)
 and [TCP shutdown order](design/phase-10-tcp-native.md#1074-registration-and-shutdown).
 
-- [x] L8.8.3.1 Compare static installation and dynamic registration in [async operations](../compiler/runtime/async_operation_runtime.h) and [isolate shutdown](../compiler/runtime/isolate_runtime.h). Identify when readiness-only programs lack a reporter.
+- [x] L8.8.3.1 Compare static installation and dynamic registration in [async operations](../runtime/async_operation_runtime.h) and [isolate shutdown](../runtime/isolate_runtime.h). Identify when readiness-only programs lack a reporter.
 - [x] L8.8.3.2 Cover static providers in the generic warning path. Allow reporting during a blocked drain without creating a worker during shutdown or holding the scheduler lock across a join.
 - [x] L8.8.3.3 Record admission stop, cancellation, wake, acknowledgement, join and disposal. Report provider, phase, elapsed time, outstanding IDs and charges without retaining owner pointers or payloads.
 - [x] L8.8.3.4 Review Windows stop events, Linux eventfd and macOS user events for lost wakeups, interrupted calls, failed startup, join errors and repeated drain. Dispose of queues and events only after worker exit.

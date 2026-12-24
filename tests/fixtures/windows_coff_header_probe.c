@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../../compiler/src/driver/target/target.h"
+#include "../../driver/target/target.h"
 
 static void put16(unsigned char *p, unsigned value) {
     p[0] = (unsigned char)value;

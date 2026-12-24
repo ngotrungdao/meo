@@ -22,17 +22,17 @@ sometimes completes immediately.
 
 | Path before 7.8.2 | Evidence | Consolidation decision |
 |---|---|---|
-| Operation registry | [Operation runtime](../../compiler/runtime/async_operation_runtime.h) assigns non-reused IDs. `vo_io_finish` publishes under the scheduler lock. `vo_io_receive` unlinks and copies on the owning isolate. | Keep one registry and one decision about who can consume a result. Separate notification from result storage. |
-| Scheduling | [Task cancellation](../../compiler/runtime/task_runtime.h) unlinks parked waits. [Isolate turns](../../compiler/runtime/isolate_runtime.h) collect completions and drain deferred releases. | Retain pinned workers and the existing deadline list. Centralize the guard and wait sequence. |
-| Native handles | [Resource cleanup](../../compiler/runtime/embedded_runtime.h) invalidates views and defers release through `VoIoLifetime`. [The probe](../../tests/fixtures/async_operation_probe.h) exercises `vo_native_resource_begin_io`. | Keep the per-generation count and owner-side release. The private helper is not a public C borrowing API. |
-| Files | The [package](filesystem-adapters.md) provides file operations and encoding policy. | The [stream runtime](../../compiler/runtime/async_stream_runtime.h) handles admission, staging, cancellation and retirement. |
-| TCP | [TCP watches](../../compiler/runtime/readiness_runtime.h) use an ID to signal readiness. The owner retries the socket call, checks buffer epochs and commits bytes. | A ready watch allows a retry. It does not establish a transfer count. Keep platform polling and retries in the adapter. |
-| Retained callbacks | [Registration runtime](../../compiler/runtime/retained_callback_runtime.h) queues copied messages, wakes an individual wait and requires provider acknowledgement after stop. | Finishing one wait leaves the registration alive. Only the provider's final acknowledgement permits reclaiming its context. |
-| Compiler | [Receiver calls](../../compiler/src/codegen/c/emit_c_builtin_receiver.c) recognize scoped workers. | Suspension analysis follows package calls to `runAsync`. |
+| Operation registry | [Operation runtime](../../runtime/async_operation_runtime.h) assigns non-reused IDs. `vo_io_finish` publishes under the scheduler lock. `vo_io_receive` unlinks and copies on the owning isolate. | Keep one registry and one decision about who can consume a result. Separate notification from result storage. |
+| Scheduling | [Task cancellation](../../runtime/task_runtime.h) unlinks parked waits. [Isolate turns](../../runtime/isolate_runtime.h) collect completions and drain deferred releases. | Retain pinned workers and the existing deadline list. Centralize the guard and wait sequence. |
+| Native handles | [Resource cleanup](../../runtime/embedded_runtime.h) invalidates views and defers release through `VoIoLifetime`. [The probe](../../tests/fixtures/async_operation_probe.h) exercises `vo_native_resource_begin_io`. | Keep the per-generation count and owner-side release. The private helper is not a public C borrowing API. |
+| Files | The [package](filesystem-adapters.md) provides file operations and encoding policy. | The [stream runtime](../../runtime/async_stream_runtime.h) handles admission, staging, cancellation and retirement. |
+| TCP | [TCP watches](../../runtime/readiness_runtime.h) use an ID to signal readiness. The owner retries the socket call, checks buffer epochs and commits bytes. | A ready watch allows a retry. It does not establish a transfer count. Keep platform polling and retries in the adapter. |
+| Retained callbacks | [Registration runtime](../../runtime/retained_callback_runtime.h) queues copied messages, wakes an individual wait and requires provider acknowledgement after stop. | Finishing one wait leaves the registration alive. Only the provider's final acknowledgement permits reclaiming its context. |
+| Compiler | [Receiver calls](../../compiler/src/lowering/emit_c_builtin_receiver.c) recognize scoped workers. | Suspension analysis follows package calls to `runAsync`. |
 
 ## Unified operation lifecycle (7.8.2)
 
-The [operation runtime](../../compiler/runtime/async_operation_runtime.h)
+The [operation runtime](../../runtime/async_operation_runtime.h)
 contains no file-specific fields or conditional file logic. The private
 `VoIoBackend` descriptor selects the record size, queue, charging policy
 and disposal hook. A custom result embeds the common operation header.
@@ -66,7 +66,7 @@ operation bytes after the case.
 
 ## Private backend interface (7.8.3)
 
-The [runtime](../../compiler/runtime/async_operation_runtime.h) registers
+The [runtime](../../runtime/async_operation_runtime.h) registers
 each `VoIoBackend` once per executable scheduler. Registration is by
 descriptor identity. Use a zero-initialized native descriptor with stable
 storage through drain, including its context and any thread array. Configure
@@ -122,7 +122,7 @@ The [independent adapters](../../tests/fixtures/async_backend_probe.h)
 exercise admission failure, inline completion, an acknowledgement inside
 cancellation, wrong-provider notices, queue saturation, queued removal,
 running cancellation and a timeout acknowledged during drain. The
-[stream pool](../../compiler/runtime/async_stream_runtime.h) shares the queue,
+[stream pool](../../runtime/async_stream_runtime.h) shares the queue,
 worker startup and join implementation. Files retain their own result
 format and budgets. See [package operations](#package-operations-789) for the Vo4 interface.
 
@@ -457,7 +457,7 @@ a worker to return. No cancellation can detach a live worker.
 
 ## Buffers and resource transfers (7.8.6)
 
-The [operation runtime](../../compiler/runtime/async_operation_runtime.h)
+The [operation runtime](../../runtime/async_operation_runtime.h)
 checks allocation arithmetic and makes bounded copies for workers.
 A retry advances by the accepted prefix. Neither cancellation nor a later
 error can undo bytes the peer has already received.

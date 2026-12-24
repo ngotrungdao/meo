@@ -1,4 +1,5 @@
 # 11.3 — Architecture and extraction order
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 **Decision.** Keep the current physical layout. Start 11.4 behind the public
 compiler API. The largest cycle crosses compilation, parsing, semantic
@@ -20,16 +21,16 @@ registries, borrowed callbacks, temporary streams and reset functions.
 | Rules and data | Responsible owner | Current source and handoff |
 | --- | --- | --- |
 | Public compiler API, source descriptors and callback signatures | Embedding API | [compiler.h](../../compiler/include/compiler.h). Driver and embedding caller supply source buffers and destinations. |
-| Build lifetime, diagnostic recovery, arena, feature mask, scratch output | Compiler context, 11.4–6 | [compiler.c](../../compiler/src/compiler.c). Hold the recovery frame through cleanup and detach borrowed driver data before freeing blocks. |
+| Build lifetime, diagnostic recovery, arena, feature mask, scratch output | Compiler context, 11.4–6 | [compiler.c](../../compiler/src/core/compiler.c). Hold the recovery frame through cleanup and detach borrowed driver data before freeing blocks. |
 | Lexical rules, paths, tokens, declarations and syntax | Source manager and frontend, 11.5–7 | [lexer](../../compiler/src/frontend/lexer.c), [parser](../../compiler/src/frontend). Parser cursors are temporary. Token text, source origins, Expression and Statement nodes live through analysis and emission. |
-| Package identity, Module, SourceUnit, import edges, provider and method bindings | Module resolver | [compiler_modules.c](../../compiler/src/compiler_modules.c). Cache resolved identity per compilation. The driver owns underlying package bytes. |
-| Values, nullable proofs, casts, constraints, inference, aliases, dispatch, visibility and classes | Symbols and types, 11.8–9 | [shared declarations](../../compiler/src/compiler_internal.h) include Type, TypeArgument, Binding, Function, Class and StructType. Semantic analysis owns lookup, layout and substitution decisions. |
-| Strong roots, weak and embedded access, captures, borrows, transfer and resource flow | Ownership analysis, 11.10 | [resource flow](../../compiler/src/sema/sema_resource_flow.c) currently consumes lowered statements. Runtime owns actual invalidation, release and destruction. |
-| Effects, suspension, isolation, atomic restrictions and static cycles | Effects analysis, 11.11 | [suspension](../../compiler/src/codegen/c/emit_c_suspension.c) and [static cycles](../../compiler/src/codegen/c/emit_c_static_cycles.c) consume dispatch and initializer edges. |
+| Package identity, Module, SourceUnit, import edges, provider and method bindings | Module resolver | [compiler_modules.c](../../compiler/src/core/compiler_modules.c). Cache resolved identity per compilation. The driver owns underlying package bytes. |
+| Values, nullable proofs, casts, constraints, inference, aliases, dispatch, visibility and classes | Symbols and types, 11.8–9 | [shared declarations](../../compiler/src/core/compiler_internal.h) include Type, TypeArgument, Binding, Function, Class and StructType. Semantic analysis owns lookup, layout and substitution decisions. |
+| Strong roots, weak and embedded access, captures, borrows, transfer and resource flow | Ownership analysis, 11.10 | [resource flow](../../compiler/src/ownership/sema_resource_flow.c) currently consumes lowered statements. Runtime owns actual invalidation, release and destruction. |
+| Effects, suspension, isolation, atomic restrictions and static cycles | Effects analysis, 11.11 | [suspension](../../compiler/src/lowering/emit_c_suspension.c) and [static cycles](../../compiler/src/codegen/c/emit_c_static_cycles.c) consume dispatch and initializer edges. |
 | Evaluation order, branches, exceptions, return values and cleanup | Lowering, 11.12 | [EmitBody and EmitCContext](../../compiler/src/codegen/c/emit_c_lowering.h) currently mix temporary IDs, resource bodies, active scopes and C stream offsets. Separate decisions from formatting. |
 | C symbols, representation, ABI, runtime feature selection and declarations | C backend, 11.13 | [emit_program](../../compiler/src/codegen/c/emit_c.c). Own rendering and native use lists. Preserve source sites and checked arithmetic. |
-| Storage, weak identity, task scheduling, isolate heaps, channels, pending work and acknowledgement | Runtime, 11.14 | [runtime fragments](../../compiler/runtime). Runtime objects have no need for compiler AST pointers. Respect [single ownership](ownership.md) and [final access](async-runtime.md#cancellation-and-shutdown-785). |
-| CLI, manifests, graph, lockfiles, targets, toolchains, native inputs and publication | Driver, 11.15 | [driver](../../compiler/src/driver). Own PackageGraph storage, native path arrays and staged files. Host callbacks return status to the publishing layer. |
+| Storage, weak identity, task scheduling, isolate heaps, channels, pending work and acknowledgement | Runtime, 11.14 | [runtime fragments](../../runtime). Runtime objects have no need for compiler AST pointers. Respect [single ownership](ownership.md) and [final access](async-runtime.md#cancellation-and-shutdown-785). |
+| CLI, manifests, graph, lockfiles, targets, toolchains, native inputs and publication | Driver, 11.15 | [driver](../../driver). Own PackageGraph storage, native path arrays and staged files. Host callbacks return status to the publishing layer. |
 | Public algorithms and native adapters | Each [standard package](../../stdlib) | Keep text operations in std.text, socket policy in std.net and host services with their declared providers. The compiler consumes declarations and resolved capabilities. |
 | Queries, diagnostics presentation and future editor integration | Analysis API and tools, 11.16 onward | Keep immutable results independent of mutable parser state. No editor dependencies in the compiler or runtime. |
 
@@ -90,7 +91,7 @@ one binary. These numbers describe file dependencies, not runtime recursion.
 | Driver packages, five files | package_run_build requests platform entry sources. Graph resolution and platform loading exchange package identities, source vectors and paths. | Keep graph ownership with the driver. Remove compiler dependence on the host build descriptor before reorganizing package loaders. |
 | Driver targets, four files with includes | target.h and elf64_object.h combine target selection and object inspection with Linux and Windows target implementations. | Pass selected target metadata to inspection. Verify each target separately before concluding both platform definitions coexist. |
 
-A second, indirect dependency runs through [Vo4SourceBuild](../../compiler/src/driver/common/source_build.h).
+A second, indirect dependency runs through [Vo4SourceBuild](../../driver/common/source_build.h).
 The host supplies prepare, readiness, default binding, validation and publication
 callbacks. The compiler invokes a subset during generation. Direct-call counts
 cannot infer their targets. Preserve [the existing lifecycle](phase-11-baseline.md#build-path)

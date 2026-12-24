@@ -86,7 +86,9 @@ def main():
             status, text = run_command([probe, failure], root)
             if status == 0 and text == data["expected"]:
                 break
-            if status != 1 or not re.search(r"^VO4 (string allocation|exception storage) failed$", text, re.MULTILINE):
+            if status != 1 or not re.search(
+                    r"^VO4 (object allocation|string allocation|native buffer allocation|exception storage) failed$",
+                    text, re.MULTILINE):
                 raise RuntimeError(f"Pointer allocation failure {failure} was not cleaned up: {text}")
         else:
             raise RuntimeError("Pointer allocation failure sweep exceeded its limit")

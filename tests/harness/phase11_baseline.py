@@ -64,7 +64,7 @@ int main(int argc, char **argv) {
     return 0;
 }
 ''', encoding="utf8")
-    includes = ["compiler/include", "compiler/src", "compiler/src/driver", "compiler/runtime",
+    includes = ["compiler/include", "compiler/src", "driver", "runtime",
                 "third_party/tomlc17", "tests/fixtures"]
     units = [p for group in ("core", "frontend", "sema", "codegen") for p in sources(group)]
     exe = folder / "sequence.exe"

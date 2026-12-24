@@ -1,4 +1,5 @@
 # Phase 10.5 readiness implementation and memory gate
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 The compiler accepts the [approved module declaration](phase-10-readiness.md)
 and the existing manifest syntax. Install this compiler with the same revision
@@ -18,7 +19,7 @@ or package-specific operation into the compiler.
 
 ## 10.5.2 Discovery and diagnostics
 
-[Module loading](../../compiler/src/compiler_modules.c) reads the import
+[Module loading](../../compiler/src/core/compiler_modules.c) reads the import
 graph and queues declaration parsers in source order. This lets an importer
 use an owner defined in a later unit, including a forward reference in the
 owner's own module. A token walk looks for the contextual sequence at
@@ -48,7 +49,7 @@ provider interfaces during a native build. Emitting C alone does not
 type-check arbitrary C bodies. A mismatched query callback in a locked
 build must leave the old executable and lock intact.
 
-[Existing lowering](../../compiler/src/codegen/c/emit_c_builtin_receiver.c)
+[Existing lowering](../../compiler/src/lowering/emit_c_builtin_receiver.c)
 tracks the owner before acquisition and evaluates arguments once in
 source order. Temporary text stays managed across retries. Only a counted
 view is borrowed during a step. A throwing argument prevents submission.
@@ -71,7 +72,7 @@ host.** Do not accept a timing improvement in place of cleanup evidence.
 - The [Signal provider](../../tests/fixtures/ready_signal.h) rejects double
   acquisition, double release, release while armed and unbalanced registration.
   Require zero live handles and subscriptions at drain. The runtime's
-  [shutdown checks](../../compiler/runtime/isolate_runtime.h) cover pending
+  [shutdown checks](../../runtime/isolate_runtime.h) cover pending
   waits, operations, heap charges, request slots and buffer bytes.
 - [Stress](../../tests/fixtures/ready_stress.vo4) exercises a throwing
   argument, rejection before acquisition, partial acquisition, partial arm,

@@ -64,7 +64,7 @@ def check(cc):
             assert snapshot.index("<text/shared.h>") < snapshot.index("<supportdata/shared.h>")
         finally:
             embed_basic.ROOT = saved
-        prefix = '#include "compiler_internal.h"\n' + '#include <stdio.h>\ntypedef struct {const char *a,*b;} Vo4Source;\n'
+        prefix = '#include "core/compiler_internal.h"\n' + '#include <stdio.h>\ntypedef struct {const char *a,*b;} Vo4Source;\n'
         (root / "snapshot.c").write_text(prefix + snapshot +
             'int main(void) {return fputs(embedded_providers[0].includes,stdout)<0;}\n')
         exe = root / ("test.exe" if os.name == "nt" else "test")

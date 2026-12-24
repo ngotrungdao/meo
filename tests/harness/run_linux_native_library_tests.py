@@ -46,7 +46,7 @@ def main():
             run("ar", "rcs", archive, obj)
             return archive
 
-        driver = ROOT / "compiler" / "src" / "driver"
+        driver = ROOT / "driver"
         toolchain_probe = root / "toolchain-probe"
         run(cc, "-std=c99", "-I", driver, "-o", toolchain_probe,
             ROOT / "tests" / "fixtures" / "linux_toolchain_probe.c", driver / "toolchain" / "clang_linux.c")
@@ -89,11 +89,11 @@ def main():
                 raise RuntimeError("Native build using backend PATH fallback produced incorrect output")
         probe = root / "library-allocation-probe"
         flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
-        run(cc, "-std=c99", *flags, "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
+        run(cc, "-std=c99", *flags, "-I", ROOT / "driver", "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_library_probe.c",
-            ROOT / "compiler" / "src" / "driver" / "target" / "linux.c",
-            ROOT / "compiler" / "src" / "driver" / "native" / "elf64" / "native_linux_origin.c",
-            ROOT / "compiler" / "src" / "driver" / "native" / "elf64" / "native_header_object.c")
+            ROOT / "driver" / "target" / "linux.c",
+            ROOT / "driver" / "native" / "elf64" / "native_linux_origin.c",
+            ROOT / "driver" / "native" / "elf64" / "native_header_object.c")
         succeeded, export_attempts = map(int, run(probe, "--exports", 0).stdout.split())
         if not succeeded or not export_attempts:
             raise RuntimeError("Library export parser allocation probe did not exercise success")
@@ -173,7 +173,7 @@ def main():
             if result.returncode or int(result.stdout.split()[0]) != expected or list(tmp.iterdir()):
                 raise RuntimeError(f"Snapshot descriptor handling failed for {behavior}: {result.stderr}")
         snapshot_probe = root / "snapshot-probe"
-        driver = ROOT / "compiler" / "src" / "driver"
+        driver = ROOT / "driver"
         run(cc, "-std=c99", "-I", driver, "-o", snapshot_probe,
             ROOT / "tests" / "fixtures" / "linux_native_snapshot_probe.c",
             driver / "host" / "linux" / "native_linux_libraries.c",

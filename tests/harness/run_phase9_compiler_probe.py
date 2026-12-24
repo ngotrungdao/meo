@@ -34,8 +34,8 @@ def main():
         shutil.copyfile(fixtures / "compiler_cleanup_probe.h",
                         root / "compiler_cleanup_probe.h")
         probe = root / "compiler-probe.exe"
-        includes = [ROOT / "compiler/include", ROOT / "compiler/src",
-                    ROOT / "compiler/src/driver", ROOT / "compiler/runtime",
+        includes = [ROOT / "compiler/include", ROOT / "compiler/src", ROOT / "compiler/src/core",
+                    ROOT / "driver", ROOT / "runtime",
                     ROOT / "third_party/tomlc17", root]
         command = [args.cc.resolve(), "-std=c99", "-DCOMPILER_PROBE"]
         for path in includes:

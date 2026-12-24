@@ -42,6 +42,10 @@ def owner(path):
     parts = PurePosixPath(path).parts
     if parts[0] == "stdlib":
         return "std." + parts[1]
+    if parts[0] == "driver":
+        return "driver"
+    if parts[0] == "runtime":
+        return "runtime"
     if path == SNAPSHOT:
         return "snapshot"
     if parts[1] == "include":
@@ -49,9 +53,17 @@ def owner(path):
     if parts[1] == "runtime":
         return "runtime"
     if parts[1] == "src":
-        if len(parts) == 3 and parts[2] in {"compiler.c", "compiler_modules.c", "compiler_internal.h",
-                                            "compiler_core_internal.h", "compiler_context.h", "type_storage.h",
-                                            "standard_packages.h"}:
+        if parts[2] == "core":
+            if len(parts) == 4 and parts[3] in {"compiler.c", "compiler_modules.c", "analysis.c"}:
+                return "core"
+            return "model"
+        if parts[2] == "source":
+            return "frontend"
+        if parts[2] in ("symbols", "types", "ownership", "effects"):
+            return "model" if path.endswith(".h") else "sema"
+        if parts[2] == "lowering":
+            return "backend"
+        if len(parts) == 3 and parts[2] == "standard_packages.h":
             return "model" if path.endswith(".h") else "core"
         if parts[2] in ("frontend", "sema", "driver"):
             return parts[2]
@@ -62,7 +74,7 @@ def owner(path):
 
 def inputs():
     paths = {}
-    for tree in ("compiler", "stdlib"):
+    for tree in ("compiler", "stdlib", "driver", "runtime"):
         for p in sorted((ROOT / tree).rglob("*")):
             if p.suffix in (".c", ".h"):
                 path = p.relative_to(ROOT).as_posix()
@@ -131,7 +143,7 @@ def inspect(files):
         if dst in ALLOWED.get(src, set()):
             return
         if kind == "call" and src in {"frontend", "sema", "backend", "model"}:
-            if target == "compiler/src/compiler.c" and detail.split("->")[1] in {
+            if target == "compiler/src/core/compiler.c" and detail.split("->")[1] in {
                     "allocate", "fail", "locate", "equal"}:
                 return
         debt.add(item)
@@ -140,7 +152,7 @@ def inspect(files):
         for match in INCLUDE.finditer(text):
             name = match[2].replace("\\", "/")
             candidates = (posixpath.dirname(path), "compiler/src", "compiler/include",
-                          "compiler/src/driver", "compiler/runtime", "")
+                          "driver", "runtime", "")
             target = next((p for p in (posixpath.normpath(posixpath.join(d, name))
                                         for d in candidates) if p in files), None)
             if not target and len(headers[name]) == 1:
@@ -174,7 +186,7 @@ def inspect(files):
 def check_inputs(files):
     listed = {p.relative_to(ROOT).as_posix() for g in GROUPS for p in sources(g)}
     actual = {p for p in files if p.endswith(".c") and owner(p) in
-              ("frontend", "sema", "backend", "core")} - {"compiler/src/compiler.c"}
+              ("frontend", "sema", "backend", "core")} - {"compiler/src/core/compiler.c"}
     if listed != actual:
         raise ValueError("compiler_sources.py mismatch: " + str(sorted(listed ^ actual)))
     if HEADER.read_text(encoding="utf8") != render():

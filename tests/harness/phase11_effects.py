@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Check-only effect and static-cycle diagnostics for phase 11.11."""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "tests" / "fixtures"
+
+
+def run(command, cwd):
+    result = subprocess.run(command, cwd=cwd, text=True, capture_output=True)
+    return result.returncode, result.stdout + result.stderr
+
+
+def selected(name, expected):
+    if name.startswith(("reject_atomic", "reject_suspend", "reject_static_cycle", "reject_static_init")):
+        return True
+    return any(text in expected for text in (
+        "may suspend", "yield is not allowed", "await is not allowed", "send is not allowed",
+        "isolate creation", "blocking channel operations", "circular static initialization",
+        "without atomic_safe", "is not allowed in static initialization",
+    ))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--probe", type=Path, required=True)
+    parser.add_argument("--compiler", type=Path)
+    parser.add_argument("--save", type=Path, required=True)
+    args = parser.parse_args()
+    probe = args.probe.resolve()
+    compiler = args.compiler.resolve() if args.compiler else None
+    args.save.mkdir(parents=True)
+    cases = json.loads((ROOT / "tests" / "harness" / "rejection_cases.json").read_text(encoding="utf-8"))
+    observations = []
+    for name, expected in cases["rejections"].items():
+        if not selected(name, expected):
+            continue
+        source = FIXTURES / (name + ".vo4")
+        if not source.exists():
+            continue
+        directory = args.save / name
+        directory.mkdir()
+        code, text = run([str(probe), "--check", str(source)], directory)
+        if code == 0 or expected not in text:
+            raise RuntimeError(f"{name}: check-only mismatch ({code}): {text}")
+        if list(directory.iterdir()):
+            raise RuntimeError(f"{name}: check-only path created files: {list(directory.iterdir())}")
+        entry = {"name": name, "expected": expected, "check_only": True}
+        if compiler:
+            emitted = directory / "program.c"
+            code, text = run([str(compiler), "--emit-c", str(source), str(emitted)], directory)
+            if code == 0 or expected not in text:
+                raise RuntimeError(f"{name}: CLI mismatch ({code}): {text}")
+            entry["cli"] = True
+        observations.append(entry)
+    unreachable = args.save / "unreachable"
+    unreachable.mkdir()
+    source = unreachable / "unreachable.vo4"
+    source.write_text("void dead() { atomic { yield(); } }\nvoid main() {}\n", encoding="utf-8")
+    code, text = run([str(probe), "--check", str(source)], unreachable)
+    if code == 0 or "yield is not allowed in atomic blocks" not in text:
+        raise RuntimeError(f"unreachable effect was not checked: {text}")
+    if list(unreachable.iterdir()) != [source]:
+        raise RuntimeError("unreachable check created output")
+    observations.append({"name": "unreachable_effect", "check_only": True})
+    cycle = args.save / "unreachable_cycle"
+    cycle.mkdir()
+    source = cycle / "unreachable_cycle.vo4"
+    source.write_text(
+        "class Cycle { static int64 v_a = Cycle.v_b; static int64 v_b = Cycle.v_a; }\nvoid main() {}\n",
+        encoding="utf-8",
+    )
+    code, text = run([str(probe), "--check", str(source)], cycle)
+    if code == 0 or "circular static initialization" not in text:
+        raise RuntimeError(f"unreachable cycle was not checked: {text}")
+    observations.append({"name": "unreachable_cycle", "check_only": True})
+    (args.save / "phase11_effects.json").write_text(
+        json.dumps({"observations": observations, "count": len(observations)}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    print(f"PASS {len(observations)} check-only effect and static-cycle diagnostics", flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        print(error, file=sys.stderr)
+        raise

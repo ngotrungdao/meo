@@ -180,7 +180,7 @@ def main():
                 defines.append("-DVO4_IO_BYTES=1")
             if name == "async_socket":
                 defines.append("-DVO4_SOCKET_PROBE")
-                shutil.copy(ROOT / "compiler" / "runtime" / "socket_pilot.h", scratch)
+                shutil.copy(ROOT / "runtime" / "socket_pilot.h", scratch)
                 shutil.copy(FIXTURES / "async_socket_probe.h", scratch)
             if name == "async_mixed":
                 # The default share of three process slots is two.

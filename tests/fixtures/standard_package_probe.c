@@ -15,7 +15,7 @@ static void *tracked_calloc(size_t count, size_t size) {
 #define realloc tracked_realloc
 #define calloc tracked_calloc
 #define free tracked_free
-#include "compiler.c"
+#include "core/compiler.c"
 #include "host/windows/package_paths.c"
 #include "host/windows/package_sources.c"
 #include "common/package_graph.c"

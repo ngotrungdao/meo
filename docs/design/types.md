@@ -19,7 +19,7 @@ as well as implemented subsets.
 
 ## Implementation and evidence
 
-- [Semantic type analysis](../../compiler/src/sema/sema_types.c) and
+- [Semantic type analysis](../../compiler/src/types/sema_types.c) and
   [type lowering](../../compiler/src/codegen/c/emit_c_types.c).
 - [Numeric conversion probe](../../tests/fixtures/numeric_conversion_probe.c),
   [integer-width matrix](../../tests/fixtures/integer_width_matrix.vo4),

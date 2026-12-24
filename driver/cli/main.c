@@ -1,0 +1,100 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shellapi.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
+#include "../host/windows/driver_internal.h"
+#include "../common/package_build.h"
+#include "../common/cli_options.h"
+
+static int compile_file(int argc, wchar_t **argv) {
+    int emit_only = 0;
+    unsigned disabled_features = 0;
+    int status = 1;
+    int source_count = 0, header_count = 0, library_count = 0;
+    const wchar_t *destination = NULL;
+    const wchar_t **inputs = NULL, **headers = NULL, **libraries = NULL;
+    inputs = calloc((size_t)argc, sizeof(*inputs));
+    headers = calloc((size_t)argc, sizeof(*headers));
+    libraries = calloc((size_t)argc, sizeof(*libraries));
+    if (!inputs || !headers || !libraries) {
+        fputs("could not allocate compiler arguments\n", stderr);
+        goto cleanup;
+    }
+    for (int i = 1; i < argc; i++) {
+        if (vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_EMIT_C && !emit_only) {
+            emit_only = 1;
+        } else if (vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_NO_WEAK_SETS && !(disabled_features & VO4_DISABLE_WEAK_SETS)) {
+            disabled_features |= VO4_DISABLE_WEAK_SETS;
+        } else if (vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled_features & VO4_DISABLE_WEAK_MAP_KEYS)) {
+            disabled_features |= VO4_DISABLE_WEAK_MAP_KEYS;
+        } else if (vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_C_HEADER && i + 1 < argc && argv[i + 1][0] != L'-') {
+            headers[header_count++] = argv[++i];
+        } else if (vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_NATIVE_LIB && i + 1 < argc && argv[i + 1][0] != L'-') {
+            libraries[library_count++] = argv[++i];
+        } else if (argv[i][0] == L'-') {
+            goto usage;
+        } else {
+            inputs[source_count++] = argv[i];
+        }
+    }
+    if (emit_only && source_count > 1 && driver_has_extension(inputs[source_count - 1], L".c"))
+        destination = inputs[--source_count];
+    if (!source_count)
+        goto usage;
+    for (int i = 0; i < source_count; ++i)
+        if (!driver_has_extension(inputs[i], L".vo4"))
+            goto usage;
+    status = driver_compile_sources(inputs, (size_t)source_count, headers, (size_t)header_count,
+                                    libraries, (size_t)library_count, destination, emit_only, disabled_features);
+cleanup:
+    free(inputs);
+    free(headers);
+    free(libraries);
+    return status;
+usage:
+    fputs("usage: vo4c [--no-weak-sets] [--no-weak-map-keys] [--c-header header.h ...] [--native-lib library ...] source.vo4 [more.vo4 ...]\n"
+          "       vo4c --emit-c [--no-weak-sets] [--no-weak-map-keys] [--c-header header.h ...] [--native-lib library ...] source.vo4 [more.vo4 ...] [output.c]\n", stderr);
+    status = 2;
+    goto cleanup;
+}
+
+int main(void) {
+    int argc, status;
+    wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv)
+        return 1;
+    if (argc > 1 && (!wcscmp(argv[1], L"build") || !wcscmp(argv[1], L"update"))) {
+        int update = !wcscmp(argv[1], L"update");
+        int locked = 0, offline = 0, valid = 1;
+        unsigned disabled_features = 0;
+        const wchar_t *target = NULL;
+        for (int i = 2; i < argc; i++) {
+            if (!update && vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_LOCKED && !locked)
+                locked = 1;
+            else if (!update && vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_OFFLINE && !offline)
+                offline = 1;
+            else if (!update && vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_NO_WEAK_SETS && !(disabled_features & VO4_DISABLE_WEAK_SETS))
+                disabled_features |= VO4_DISABLE_WEAK_SETS;
+            else if (!update && vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled_features & VO4_DISABLE_WEAK_MAP_KEYS))
+                disabled_features |= VO4_DISABLE_WEAK_MAP_KEYS;
+            else if (update && !target && argv[i][0] != L'-')
+                target = argv[i];
+            else
+                valid = 0;
+        }
+        if (!valid) {
+            fputs("usage: vo4c build [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
+                  "       vo4c update [dependency.path]\n", stderr);
+            status = 2;
+        } else {
+            status = vo4_build_package(driver_build_native_package, locked, offline, update, target, disabled_features);
+        }
+    } else {
+        status = compile_file(argc, argv);
+    }
+    LocalFree(argv);
+    return status;
+}

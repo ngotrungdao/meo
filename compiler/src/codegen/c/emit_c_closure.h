@@ -1,7 +1,7 @@
 #ifndef VO4_EMIT_C_CLOSURE_H
 #define VO4_EMIT_C_CLOSURE_H
 
-#include "compiler_internal.h"
+#include "core/compiler_internal.h"
 
 struct EmitCContext;
 

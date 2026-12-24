@@ -46,7 +46,7 @@ def main():
         for name in ("package_compile_probe", "package_path_probe"):
             probe = root / name
             subprocess.run([str(cc), "-std=c99", "-I", str(ROOT / "compiler" / "include"),
-                            "-I", str(ROOT / "compiler" / "src" / "driver"),
+                            "-I", str(ROOT / "driver"),
                             "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(probe),
                             str(ROOT / "tests" / "fixtures" / f"{name}.c"), "-liconv"],
                            check=True, capture_output=True, timeout=60)

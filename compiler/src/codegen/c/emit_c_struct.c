@@ -238,6 +238,9 @@ void emit_c_class_copies(FILE *out) {
         const char *type = emit_c_symbol("vo_class_", owner->name);
         fprintf(out, "static void %s(%s *dst, const %s *src) {\n",
                 emit_c_symbol("vo_copy_fields_", owner->name), type, type);
+        if (owner->base)
+            fprintf(out, "    %s(&dst->base, &src->base);\n",
+                    emit_c_symbol("vo_copy_fields_", owner->base->name));
         for (Binding *field = owner->fields; field; field = field->next) {
             const char *member = emit_c_name("vo_field_", field->name);
             const char *to = emit_c_format("dst->%s", member);
@@ -522,4 +525,3 @@ void emit_c_exception_type(FILE *output, StructType *structure) {
             (unsigned)structure->type,
             emit_c_quoted_text(structure->name.text, structure->name.text + strlen(structure->name.text)), drop);
 }
-

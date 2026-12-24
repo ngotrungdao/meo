@@ -122,7 +122,7 @@
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "division",
-        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { int64 v_a = 4; unsafe { print(add(v_a: 2, 1)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { int64 v_a = 4; unsafe { print(add(v_a, 2)); } }"
     },
     {
         "Error":  "cannot be used as a callable value",

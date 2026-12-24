@@ -29,15 +29,11 @@ REJECT = [
      "weak copy fallback must be 'new Data()'"),
     (DATA % "Data w_a; Data s_b = new Data.copy(w_a) ?? new Data(1);",
      "weak copy fallback must be 'new Data()'"),
-    ("""class Data { constructor() {} }
-void main() { Data s_a = new Data(); Data s_b = new Data.copy(s_a); }""", "plain data"),
-    ("""class Base {} class Data extends Base {}
-void main() { Data s_a = new Data(); Data s_b = new Data.copy(s_a); }""", "plain data"),
+    ("""class Data { constructor(int64 v_n) {} }
+void main() { Data w_a; Data s_b = new Data.copy(w_a) ?? new Data(); }""",
+     "no-argument constructor"),
     ("""class Node { Node e_next; }
 void main() { Node s_a = new Node(); Node s_b = new Node.copy(s_a); }""", "recursive embedded"),
-    ("""class Box<T : value> { T v_item; }
-void main() { Box<int64> s_a = new Box<int64>(); Box<int64> s_b = new Box<int64>.copy(s_a); }""",
-     "plain data"),
 ]
 
 for decl, field in [
@@ -51,6 +47,135 @@ for decl, field in [
     REJECT.append((decl + " class Inner { " + field + """ } class Outer { Inner e_child; }
 void main() { Outer s_a = new Outer(); Outer s_b = new Outer.copy(s_a); }""",
                    "cannot duplicate field"))
+
+GENERIC_CLASS_COPY = """import std.console { print };
+class Box<T : value> {
+    T v_item;
+    string v_label;
+    constructor(T v_item, string v_label) { this.v_item = v_item; this.v_label = v_label; }
+}
+void main() {
+    Box<int64> s_a = new Box<int64>(42, "original");
+    Box<int64> s_b = new Box<int64>.copy(s_a);
+    s_a.v_item = 7;
+    s_a.v_label = "changed";
+    print(s_b.v_item);
+    print(s_b.v_label);
+}
+"""
+
+INHERITED_GENERIC_COPY = """import std.console { print };
+class Base<T : value> {
+    T v_item;
+    string v_label;
+}
+class Child extends Base<int64> {
+    string v_extra;
+}
+void main() {
+    Child s_a = new Child();
+    s_a.v_item = 10;
+    s_a.v_label = "base";
+    s_a.v_extra = "child";
+    Child s_b = new Child.copy(s_a);
+    s_a.v_item = 99;
+    s_a.v_label = "changed";
+    s_a.v_extra = "changed";
+    print(s_b.v_item);
+    print(s_b.v_label);
+    print(s_b.v_extra);
+}
+"""
+
+CONSTRUCTOR_WEAK_COPY = """import std.console { print };
+class Data {
+    int64 v_value;
+    constructor() { this.v_value = 5; }
+}
+void main() {
+    Data s_owner = new Data();
+    s_owner.v_value = 42;
+    Data w_live = s_owner;
+    Data s_live = new Data.copy(w_live) ?? new Data();
+    print(s_live.v_value);
+    Data w_gone;
+    Data s_fallback = new Data.copy(w_gone) ?? new Data();
+    print(s_fallback.v_value);
+}
+"""
+
+GENERIC_HIERARCHY_COPY = """import std.console { print };
+
+interface Scorer<T : object> { int64 score(T w_item); }
+interface Describer { string describe(); }
+
+class Note {
+    int64 v_number;
+    string v_label;
+    constructor(int64 v_number) { this.v_number = v_number; this.v_label = `n:${v_number}`; }
+}
+
+class Base<T : object> implements Describer {
+    T e_item;
+    string v_tag;
+    constructor(int64 v_n) {
+        this.e_item = new T(v_n);
+        this.v_tag = `base:${v_n}`;
+    }
+    virtual string describe() { return this?.v_tag ?? "gone"; }
+    virtual int64 score(T w_item) { return (w_item?.v_number ?? -1) + 10; }
+}
+
+class Middle<T : object> extends Base<T> implements Scorer<T> {
+    constructor(int64 v_n) { super(v_n); }
+    override string describe() { return this?.v_tag ?? "gone"; }
+    override int64 score(T w_item) { return (w_item?.v_number ?? -1) + 20; }
+}
+
+class Leaf<T : object> extends Middle<T> {
+    constructor(int64 v_n) { super(v_n); }
+    override string describe() { return `leaf:${this?.e_item?.v_label ?? "?"}:${this?.v_tag ?? "?"}`; }
+}
+
+class NoteLeaf extends Leaf<Note> {
+    constructor(int64 v_n) { super(v_n); }
+    override string describe() { return `note-leaf:${this?.e_item?.v_label ?? "?"}`; }
+    override int64 score(Note w_item) { return (w_item?.v_number ?? -1) + 30; }
+}
+
+int64 read_score<T : object>(Scorer<T> w_scorer, T w_item) {
+    return w_scorer?.score(w_item) ?? -2;
+}
+
+void main() {
+    Note s_note = new Note(7);
+    NoteLeaf s_leaf = new NoteLeaf(5);
+    Leaf<Note> w_leaf = s_leaf;
+    Base<Note> w_base = s_leaf;
+    Middle<Note> w_mid = s_leaf;
+    Scorer<Note> w_score = s_leaf;
+    Describer w_desc = s_leaf;
+    print(s_leaf.describe());
+    print(w_leaf?.describe() ?? "expired");
+    print(w_base?.describe() ?? "expired");
+    print(w_desc?.describe() ?? "expired");
+    print(w_score?.score(s_note) ?? -1);
+    print(read_score<Note>(s_leaf, s_note));
+    print(w_mid?.score(s_note) ?? -1);
+    print(s_leaf.e_item?.v_label ?? "missing");
+    NoteLeaf s_copy = new NoteLeaf.copy(s_leaf);
+    Describer w_copy_desc = s_copy;
+    Scorer<Note> w_copy_score = s_copy;
+    print(w_copy_desc?.describe() ?? "expired-copy");
+    print(w_copy_score?.score(s_note) ?? -1);
+    s_leaf.e_item?.v_number = 99;
+    s_leaf.e_item?.v_label = "changed-item";
+    s_leaf.v_tag = "changed-base";
+    print(s_copy.e_item?.v_label ?? "missing-copy");
+    print(s_copy.v_tag);
+    print(s_leaf.e_item?.v_label ?? "missing-source");
+}
+"""
 
 NESTED = """import std.console { print };
 struct Label { string v_text; }
@@ -258,6 +383,12 @@ def main():
         ("deep", DEEP, "true\n2\n1\nfalse\ntrue\n0\n2"),
         ("nullable_strings", NULLABLE_STRINGS, "true\nset\ntrue"),
         ("weak_copy", WEAK_COPY, "42\n7\n7\n0\n0\n0"),
+        ("generic_class_copy", GENERIC_CLASS_COPY, "42\noriginal"),
+        ("inherited_generic_copy", INHERITED_GENERIC_COPY, "10\nbase\nchild"),
+        ("constructor_weak_copy", CONSTRUCTOR_WEAK_COPY, "42\n5"),
+        ("generic_hierarchy_copy", GENERIC_HIERARCHY_COPY,
+         "note-leaf:n:5\nnote-leaf:n:5\nnote-leaf:n:5\nnote-leaf:n:5\n37\n37\n37\n"
+         "n:5\nnote-leaf:n:5\n37\nn:5\nbase:5\nchanged-item"),
     ]:
         src.write_text(body)
         run(cli, folder)

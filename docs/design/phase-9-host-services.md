@@ -1,4 +1,5 @@
 # 9.9 — Host services and readiness factories
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 The compiler and standard library remain compatible at revision 45.
 Existing packages need no edits. The typed factory syntax requires a
@@ -9,11 +10,11 @@ generated translation unit. The exported C ABI is unchanged.
 
 | Adapter | Host dependencies | Package responsibilities |
 | --- | --- | --- |
-| [Process](../../stdlib/process/native/process.h) | The [startup runtime](../../compiler/runtime/process_runtime.h) stores argc and argv on Linux and macOS for `vo4HostArgc` and `vo4HostArgv`. `vo_process_set_exit_code` records the requested status. The host returns it through `vo_process_return_status`. | Windows reads the wide command line and releases the parsed arguments. The package owns argument conversion, range checking and process errors. |
+| [Process](../../stdlib/process/native/process.h) | The [startup runtime](../../runtime/process_runtime.h) stores argc and argv on Linux and macOS for `vo4HostArgc` and `vo4HostArgv`. `vo_process_set_exit_code` records the requested status. The host returns it through `vo_process_return_status`. | Windows reads the wide command line and releases the parsed arguments. The package owns argument conversion, range checking and process errors. |
 | Child operations in process | `vo4HostAllocationFailure` raises the runtime allocation failure. `vo4HostReleaseError` reports cleanup failures. `vo4_event_arm` and `vo4_event_disarm` manage event subscriptions for a logical operation ID. | Launch, pipes, jobs or groups, termination, deferred reaping, interest masks and withdrawing all registrations before freeing watch storage. |
 | [Console](../../stdlib/console/native/console.h) | `vo4_ready_reserve` charges staging. `vo4_ready_oom` reports allocation failure. `vo4_ready_notify` publishes the operation ID. `vo4_ready_cleanup` registers shutdown and `vo4_ready_report` records release errors. | Encoding, redirected and terminal I/O, partial writes, pending input, worker wakeup and joining the shared workers. |
 | [Filesystem](../../stdlib/filesystem/native/filesystem.h) | Checked native buffers, scoped resources, ordinary adapter results and worker completion. The synchronous file operations require no process startup or socket registration. | Decode paths, preserve primary and close errors, stage output, replace at commit, remove temporary files on failure and close file and directory handles. See [rollback rules](filesystem-audit.md). |
-| [Network](../../stdlib/net/vo4.toml) | [Readiness](../../compiler/runtime/readiness_runtime.h) tracks operation IDs, leases, deadline, disarm and final release. Provider coordination uses ready lock, unlock, notify and report services. | Socket setup, nonblocking steps, OS-specific interest registration, error translation, shutdown and reactor drain. |
+| [Network](../../stdlib/net/vo4.toml) | [Readiness](../../runtime/readiness_runtime.h) tracks operation IDs, leases, deadline, disarm and final release. Provider coordination uses ready lock, unlock, notify and report services. | Socket setup, nonblocking steps, OS-specific interest registration, error translation, shutdown and reactor drain. |
 
 ## 9.9.2 — Feature masks
 
@@ -39,7 +40,7 @@ executables for empty, console and unused network cases already omitted
 the Winsock import.
 
 Production standalone and package builds compile generated C to COFF.
-[The backend](../../compiler/src/driver/host/windows/clang_backend.c)
+[The backend](../../driver/host/windows/clang_backend.c)
 uses the checked object's undefined external symbols and the bundled
 GNU import archive's first linker index to decide whether to request
 Winsock. Matching is exact and includes import-pointer symbols. The

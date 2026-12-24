@@ -1,0 +1,14 @@
+{
+  "effect_checks": {
+    "windows": {"passed": 79},
+    "wsl": {"passed": 79},
+    "macos": {"passed": 79}
+  },
+  "wsl": {"linux_core": "pass", "linux_cli": "pass"},
+  "architecture": {"inputs": 251, "dependencies": 5119, "policy_entries": 658},
+  "known_pre_existing": [
+    "windows external_declaration wrong_count diagnostic order",
+    "windows native_typed_pointer allocation sweep",
+    "macos runtime allocation sweep"
+  ]
+}

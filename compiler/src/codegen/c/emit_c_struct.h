@@ -1,7 +1,7 @@
 #ifndef VO4_EMIT_C_STRUCT_H
 #define VO4_EMIT_C_STRUCT_H
 
-#include "compiler_internal.h"
+#include "core/compiler_internal.h"
 
 void emit_c_struct(FILE *output, StructType *structure);
 void emit_c_struct_collection_copies(FILE *output);

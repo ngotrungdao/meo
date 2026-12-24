@@ -69,7 +69,7 @@ def main():
         probe = root / "package-compile-probe.exe"
         status, text = run_command(
             [cc, "-std=c99", "-I", repository / "compiler" / "include",
-             "-I", repository / "compiler" / "src" / "driver",
+             "-I", repository / "driver",
              "-I", repository / "third_party" / "tomlc17", "-o", probe,
              FIXTURES / "package_compile_probe.c"], root)
         if status:
@@ -81,7 +81,7 @@ def main():
         path_probe = root / "package-path-probe.exe"
         status, text = run_command(
             [cc, "-std=c99", "-I", repository / "compiler" / "include",
-             "-I", repository / "compiler" / "src" / "driver",
+             "-I", repository / "driver",
              "-I", repository / "third_party" / "tomlc17", "-o", path_probe,
              FIXTURES / "package_path_probe.c"], root)
         if status:

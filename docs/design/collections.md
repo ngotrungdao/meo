@@ -17,8 +17,8 @@ iteration, and failure cleanup.
 
 ## Implementation and evidence
 
-- Runtime: [strings](../../compiler/runtime/string_runtime.h) and
-  [maps and sets](../../compiler/runtime/map_runtime.h).
+- Runtime: [strings](../../runtime/string_runtime.h) and
+  [maps and sets](../../runtime/map_runtime.h).
 - [Weak sets fixture](../../tests/fixtures/weak_sets.vo4),
   [weak-key maps fixture](../../tests/fixtures/weak_key_maps.vo4),
   [embedded set algebra fixture](../../tests/fixtures/embedded_set_algebra.vo4),

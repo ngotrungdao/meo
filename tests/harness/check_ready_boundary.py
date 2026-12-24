@@ -52,7 +52,7 @@ def legacy_probe(cc):
             manifest.write("\n" + (FIXTURES / "net_legacy.toml").read_text())
         with patch.object(embed_basic, "ROOT", root):
             (root / "embedded_basic.h").write_bytes(embed_basic.render().encode())
-        shutil.copy2(ROOT / "compiler/src/compiler_modules.c", root)
+        shutil.copy2(ROOT / "compiler/src/core/compiler_modules.c", root)
         import run_phase9_compiler_probe as probe
         original = probe.sources
 

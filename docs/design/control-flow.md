@@ -143,7 +143,7 @@ runtime ownership model unchanged.
 
 ## Stable binding identities
 
-Implemented in 7.6.1.3. A [BindingId](../../compiler/src/compiler_internal.h#L251)
+Implemented in 7.6.1.3. A [BindingId](../../compiler/src/core/compiler_internal.h#L251)
 identifies one lexical declaration within a single compilation. Compare
 identities for equality only. Never serialize them, order them by address,
 or emit them into generated C. They are independent of runtime instances,
@@ -158,7 +158,7 @@ loop iterations and resource generations.
 | Implicit receiver | Concrete function containing the receiver |
 | Closure, task or isolate capture | Its own capture descriptor, separate from the source |
 
-[Binding creation](../../compiler/src/sema/sema_lookup.c#L52) uses existing
+[Binding creation](../../compiler/src/symbols/sema_lookup.c#L52) uses existing
 compiler-owned nodes. No identity table, runtime handle or independent
 allocation is needed. Each specialization has its own parsed declarations.
 A narrowed lookup copies the ID. Re-emitting a finalizer after leaving
@@ -180,7 +180,7 @@ A snapshot shares an immutable chain of changes. The newest entry for an ID
 wins. A cleared entry hides an older proof. Taking a snapshot or restoring
 one for the other arm requires no allocation. Adding a proof or invalidating
 a known one uses compilation storage, released on success or failure.
-[Lambda scopes](../../compiler/src/sema/sema_lookup.c#L147) save the outer
+[Lambda scopes](../../compiler/src/symbols/sema_lookup.c#L147) save the outer
 state and start empty, including during inference probes.
 
 Each arm starts with the proofs from its corresponding condition outcome.
@@ -190,7 +190,7 @@ describes a possible path. Suspension analysis retains its own facts.
 ## Effective weak references
 
 In 7.6.2, a direct positive `is` test builds an effective read for the
-declaration ID. [Lookup](../../compiler/src/sema/sema_lookup.c) reuses that
+declaration ID. [Lookup](../../compiler/src/symbols/sema_lookup.c) reuses that
 read throughout its scope. The declared binding remains the assignment
 destination and the source of capture contracts. Clearing a binding hides
 all its proven views. A sibling branch starts with the original snapshot.
@@ -239,14 +239,14 @@ presence on every reachable incoming edge. Tests of mutable fields,
 collection elements and weak handles never supply this proof.
 
 [Semantic reads](../../compiler/src/sema/sema_expressions.c) expose the
-payload type to generic inference. [Lowering](../../compiler/src/codegen/c/emit_c_expressions.c)
+payload type to generic inference. [Lowering](../../compiler/src/lowering/emit_c_expressions.c)
 keeps the optional representation and the original presence bit for null
 comparisons and `??`. Managed reads still use ordinary copy and cleanup.
 A mutable struct receiver uses the proven payload slot. The declaration,
 capture contract and native pointer rules stay unchanged.
 
 A direct store invalidates the proof. Conditional assignment evaluates its
-fallback once on absence and [rechecks the destination](../../compiler/src/codegen/c/emit_c_assignment.c)
+fallback once on absence and [rechecks the destination](../../compiler/src/lowering/emit_c_assignment.c)
 before committing. A non-null fallback proves presence for the remainder
 of the block until a write. A possibly absent fallback supplies no proof.
 Facts about block-local declarations expire at scope exit. A skipped loop,
@@ -257,7 +257,7 @@ nested strings, weak handles, interrupted fallback and discarded copies.
 ## Branch merging and guard clauses
 
 In 7.6.5, [generic discovery](../../compiler/src/sema/sema_specialization.c)
-and [C lowering](../../compiler/src/codegen/c/emit_c_statements.c) use the
+and [C lowering](../../compiler/src/lowering/emit_c_statements.c) use the
 same [exit and join rules](../../compiler/src/sema/sema_flow.c). Both check
 all source statements, including unreachable ones. Only a normal exit
 feeds the following statement. A function that requires a result cannot
@@ -344,7 +344,7 @@ to generic arguments on a back edge. A [nullable function result](../../tests/fi
 can still be unmatched after both Boolean cases. A [store](../../tests/fixtures/reject_coverage_reset.vo4)
 cancels the earlier presence proof.
 
-Expression inference, specialization discovery and [both C switch forms](../../compiler/src/codegen/c/emit_c_switch.c)
+Expression inference, specialization discovery and [both C switch forms](../../compiler/src/lowering/emit_c_switch.c)
 apply the same arm facts. Expression arms contribute a result without
 promoting the enclosing scope. Generated code evaluates the subject once.
 Each arm owns its pattern copies and weak handles until automatic cleanup.
@@ -355,7 +355,7 @@ See [weak expiry](../../tests/fixtures/pattern_flow.vo4) and
 
 In 7.6.8 the [shared walker](../../compiler/src/sema/sema_paths.c)
 separates normal completion, failure, return, break and continue. Generic
-discovery and [C lowering](../../compiler/src/codegen/c/emit_c_exceptions.c)
+discovery and [C lowering](../../compiler/src/lowering/emit_c_exceptions.c)
 use the same [protected-region plan](../../compiler/src/sema/sema_flow.c).
 
 A local store commits after evaluation. An exception during staging sees
@@ -454,14 +454,14 @@ implemented behavior from the target rules above.
 
 | Area | Source evidence | Gap and next action |
 |---|---|---|
-| Binding identity | [Bindings](../../compiler/src/compiler_internal.h#L251) carry a declaration ID. [Local lookup](../../compiler/src/sema/sema_lookup.c#L45) searches by spelling. [Narrowed lookup](../../compiler/src/sema/sema_lookup.c#L363) copies a binding. | Resolved in [7.6.1.3](#stable-binding-identities). Copies preserve the origin. |
+| Binding identity | [Bindings](../../compiler/src/core/compiler_internal.h#L251) carry a declaration ID. [Local lookup](../../compiler/src/symbols/sema_lookup.c#L45) searches by spelling. [Narrowed lookup](../../compiler/src/symbols/sema_lookup.c#L363) copies a binding. | Resolved in [7.6.1.3](#stable-binding-identities). Copies preserve the origin. |
 | Direct tests and joins | [Direct tests](../../compiler/src/sema/sema_flow.c) retain compatible views in nested true branches. | Implemented [continuation joins](#branch-merging-and-guard-clauses). |
-| Conditions | [Discovery](../../compiler/src/sema/sema_specialization.c) and [operators](../../compiler/src/codegen/c/emit_c_operators.c) share [condition outcomes](#boolean-condition-outcomes). | Presence facts reuse these outcomes. |
+| Conditions | [Discovery](../../compiler/src/sema/sema_specialization.c) and [operators](../../compiler/src/lowering/emit_c_operators.c) share [condition outcomes](#boolean-condition-outcomes). | Presence facts reuse these outcomes. |
 | Nullable reads | [Presence proofs](#nullable-value-promotion) cover guarded locals, parameters and conditional assignment. | Both arms can establish presence independently. |
 | Mutation and control structures | [Control planning](../../compiler/src/sema/sema_flow.c) shares entry, handler and exit proofs across discovery and lowering. | Unknown calls contribute to every possible handler. |
-| Ownership flow | [Resource analysis](../../compiler/src/sema/sema_resource_flow.c) uses shared exit routing and convergence. | Resource states, aliases and release checks stay independent of type facts. |
+| Ownership flow | [Resource analysis](../../compiler/src/ownership/sema_resource_flow.c) uses shared exit routing and convergence. | Resource states, aliases and release checks stay independent of type facts. |
 | Suspension and capture | [Capture construction](../../compiler/src/sema/sema_callable.c) separates slot identities. [Discovery](../../compiler/src/sema/sema_specialization.c) checks skipped expressions for receiver effects. | [Suspension tests](../../tests/fixtures/suspend_proofs.vo4) exercise live and expired weak observations. [Capture tests](../../tests/fixtures/capture_proofs.vo4) exercise independent invocation slots. |
-| Return and cleanup | [Block lowering](../../compiler/src/codegen/c/emit_c_statements.c) uses shared exit sets. [Jump lowering](../../compiler/src/codegen/c/emit_c_statement_jumps.c) enforces finalizer boundaries. | 7.6.8 applies cleanup per exit and uses a common input for inlined finalizers. |
+| Return and cleanup | [Block lowering](../../compiler/src/lowering/emit_c_statements.c) uses shared exit sets. [Jump lowering](../../compiler/src/lowering/emit_c_statement_jumps.c) enforces finalizer boundaries. | 7.6.8 applies cleanup per exit and uses a common input for inlined finalizers. |
 
 ### Final consolidation audit
 
@@ -493,7 +493,7 @@ inside a shared cleanup body or extend the receiver's lifetime. See also
 the [switch receiver tests](../../tests/fixtures/switch_receiver.vo4).
 
 [Generic discovery](../../compiler/src/sema/sema_specialization.c) and
-[C generation](../../compiler/src/codegen/c/emit_c_switch.c) use the same
+[C generation](../../compiler/src/lowering/emit_c_switch.c) use the same
 arm scopes as result type queries. Scopes restore local bindings while
 retaining function-wide duplicate declaration checks. The compiler
 also shares iteration and catch bindings and the entry rules for loops,

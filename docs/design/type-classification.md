@@ -69,7 +69,7 @@ clients passed. These results cover the tested paths on Windows only.
 ## Collection storage in 8.1.11
 
 The eight runtime owner tags left the collection encoding in 8.1.3.
-The [collection predicates](../../compiler/src/compiler_internal.h) now
+The [collection predicates](../../compiler/src/core/compiler_internal.h) now
 keep the remaining sign and range checks out of semantic callers and C
 generation. `map_or_set_tag` selects interned maps and sets. `list_tag`
 selects lists. `stored_list` includes both weak and value slots, while
@@ -83,7 +83,7 @@ element. These checks require no new runtime allocation or cleanup.
 
 ## Construction and destruction in 8.1.10
 
-[Resource construction](../../compiler/src/codegen/c/emit_c_statement_bindings.c)
+[Resource construction](../../compiler/src/lowering/emit_c_statement_bindings.c)
 registers a closed owner before acquisition. Named locals, staged assignment
 results and pending returns use the same choice of ordinary or status-reporting
 release callback. Moving from a local preserves both callback slots from the
@@ -95,7 +95,7 @@ the new owner, releases the argument temporaries and puts the owner back on
 the surrounding scope's cleanup stack. Constructors that already register
 below the temporaries, including TCP initialization, keep their original order.
 
-[TCP, UTF-8 and process methods](../../compiler/src/codegen/c/emit_c_builtin_receiver.c)
+[TCP, UTF-8 and process methods](../../compiler/src/lowering/emit_c_builtin_receiver.c)
 check the buffer once and evaluate offset then length once each. Each method
 still checks its own arity and handles errors and suspension separately.
 
@@ -104,7 +104,7 @@ still checks its own arity and handles errors and suspension separately.
 [Method resolution](../../compiler/src/sema/sema_expressions.c) classifies
 a wait by receiver identity and operation. Type probes only read the
 signature. Evaluating a call records its effect for the existing
-[suspension analysis](../../compiler/src/codegen/c/emit_c_suspension.c).
+[suspension analysis](../../compiler/src/lowering/emit_c_suspension.c).
 
 | Operation | Where the compiler identifies the wait |
 | --- | --- |
@@ -121,7 +121,7 @@ A resource passed to a buffer job must remain a strong local owner.
 
 ## Ownership and borrowing in 8.1.8
 
-The [binding checks](../../compiler/src/compiler_internal.h) use both runtime
+The [binding checks](../../compiler/src/core/compiler_internal.h) use both runtime
 identity and the declared resource mode. A checked native pointer still
 belongs to the original binding. Passing a weak parameter to C preserves
 its read-only or mutable access and never creates a second owner.
@@ -141,7 +141,7 @@ tracks closed, moved and conditional states.
 
 ## Operation capabilities in 8.1.7
 
-The [classifier](../../compiler/src/sema/sema_types.c) gives built-in
+The [classifier](../../compiler/src/types/sema_types.c) gives built-in
 references separate read, write and iteration permissions. A permitted
 operation still needs a valid receiver and compatible arguments.
 
@@ -185,7 +185,7 @@ semantic probe passed with WSL sanitizers and macOS `leaks`.
 
 ## Receiver resolution in 8.1.6
 
-[Receiver checks](../../compiler/src/sema/sema_lookup.c) classify built-in
+[Receiver checks](../../compiler/src/symbols/sema_lookup.c) classify built-in
 receivers and enforce access syntax. A method call proceeds directly to
 class, collection or runtime handling. Indexing a user-defined type still
 requires an explicit indexed contract. Only collection indexing decodes
@@ -198,7 +198,7 @@ can influence generic inference. A child process keeps the declaring
 module for resolving the built-in `StreamReady` flags. The existing
 `acceptAsync` rule still requires a strong stream initializer.
 
-[Byte access](../../compiler/src/codegen/c/emit_c_builtin_receiver.c)
+[Byte access](../../compiler/src/lowering/emit_c_builtin_receiver.c)
 handles buffers and views separately from collection storage. Both read
 and write paths evaluate the index once. Writes validate the destination
 before evaluating the right-hand side and use the checked setter afterward.
@@ -222,7 +222,7 @@ passed under WSL sanitizers with leak detection and macOS `leaks`.
 
 The [generic eligibility table](type-capabilities.md#generic-eligibility)
 applies to explicit, inferred and forwarded arguments. The shared
-[eligibility checks](../../compiler/src/sema/sema_types.c) reject runtime
+[eligibility checks](../../compiler/src/types/sema_types.c) reject runtime
 owners and synthetic task, isolate and channel classes. Primitive and
 struct candidates still undergo constraint, layout and message validation.
 A nullable value keeps its distinct storage identity.
@@ -257,7 +257,7 @@ for all 499 pre-existing runtime fixtures compared with 8.1.4.
 
 ## Runtime type recognition in 8.1.4
 
-The [runtime type table](../../compiler/src/compiler_modules.c) associates
+The [runtime type table](../../compiler/src/core/compiler_modules.c) associates
 each runtime identity with its spelling, package and built-in capabilities.
 The four reserved native names require no import. Revision 18 gives
 [readiness owners](native-packages.md#package-readiness-declarations)
@@ -297,8 +297,8 @@ with leak detection enabled. Windows AddressSanitizer checks passed.
 
 ## Shared query and representation in 8.1.2–3
 
-[reference_traits](../../compiler/src/sema/sema_types.c) accepts a collection
-tag and a `RuntimeType`. It returns a [ReferenceTraits](../../compiler/src/compiler_internal.h)
+[reference_traits](../../compiler/src/types/sema_types.c) accepts a collection
+tag and a `RuntimeType`. It returns a [ReferenceTraits](../../compiler/src/core/compiler_internal.h)
 value with a kind, a diagnostic name, built-in capabilities and, for maps
 and sets, a pointer to their existing interned description. The query
 allocates nothing. Its names are literals and the interned description
@@ -444,20 +444,20 @@ Paths below are relative to [compiler/src](../../compiler/src/).
 
 | Finding | Current implementation and consequence | Follow-up |
 | --- | --- | --- |
-| A1. Identity shares an integer with shape | [compiler_internal.h](../../compiler/src/compiler_internal.h) uses zero for ordinary class references, negative IDs for maps and sets, and positive ranges for list shapes and all eight special owners. `LIST_NATIVE_BUFFER` also bounds the weak and nested list predicates. Changing the enum alone changes those predicates. | 8.1.2–3, 8.1.11 |
+| A1. Identity shares an integer with shape | [compiler_internal.h](../../compiler/src/core/compiler_internal.h) uses zero for ordinary class references, negative IDs for maps and sets, and positive ranges for list shapes and all eight special owners. `LIST_NATIVE_BUFFER` also bounds the weak and nested list predicates. Changing the enum alone changes those predicates. | 8.1.2–3, 8.1.11 |
 | A2. Recognition and storage checks repeat | [parser_types.c](../../compiler/src/frontend/parser_types.c) recognizes four native names directly and four through package-aware `builtin_handle`. [parser_statements.c](../../compiler/src/frontend/parser_statements.c) checks fields and local prefixes. [parser_declarations.c](../../compiler/src/frontend/parser_declarations.c) handles statics, weak resource parameters and exported buffers separately. Preserve package identity and exceptional parameter forms. | 8.1.4, 8.1.8 |
 | A3. Generic parsing has multiple paths | `parser_types.c` handles call-site collection patterns, forwarded arguments and owner rejection separately. `frontend/parser_generics.c` also recognizes resource syntax by name. [sema_specialization.c](../../compiler/src/sema/sema_specialization.c) consults resource tags during discovery. Keep legal weak collection patterns distinct from prohibited owner substitutions. | 8.1.4–5 |
-| A4. Shape decoding already exists | [sema_types.c](../../compiler/src/sema/sema_types.c) decodes nested lists and maps in `collection_shape`. Sets use a void map value. Runtime tags currently yield an empty shape. [sema_iteration.c](../../compiler/src/sema/sema_iteration.c) then enumerates the special owners for diagnostics. Reuse the decoder and preserve the separate enum and user protocol paths. | 8.1.5–7 |
-| A5. Receiver dispatch assumes a list | [sema_lookup.c](../../compiler/src/sema/sema_lookup.c) uses `checked_list_receiver` to rule out invalid indexing. [emit_c_methods.c](../../compiler/src/codegen/c/emit_c_methods.c) routes nonzero tags to `emit_c_lower_index` and tests a numeric range to reach the built-in receiver. Clearing the tag prematurely sends methods through ordinary class lookup. | 8.1.6–7 |
-| A6. Result hints and final validation differ | [sema_expressions.c](../../compiler/src/sema/sema_expressions.c) gives an integer fallback for unrecognized child methods and a void fallback for non-decode decoder methods. [emit_c_builtin_receiver.c](../../compiler/src/codegen/c/emit_c_builtin_receiver.c) checks specific method names and arguments. The hints alone do not establish that an invalid call compiles. Test direct and inferred calls against one operation definition. | 8.1.5–7 |
-| A7. Construction depends on branch order | [emit_c_statement_bindings.c](../../compiler/src/codegen/c/emit_c_statement_bindings.c) handles special owners before generic list storage and class construction. `emit_c_types.c` spells out eight names. `emit_c_construction.c` and `emit_c_methods.c` check concrete buffer arguments. Keep owner registration ahead of fallible work and preserve diagnostic names. | 8.1.6, 8.1.10 |
+| A4. Shape decoding already exists | [sema_types.c](../../compiler/src/types/sema_types.c) decodes nested lists and maps in `collection_shape`. Sets use a void map value. Runtime tags currently yield an empty shape. [sema_iteration.c](../../compiler/src/sema/sema_iteration.c) then enumerates the special owners for diagnostics. Reuse the decoder and preserve the separate enum and user protocol paths. | 8.1.5–7 |
+| A5. Receiver dispatch assumes a list | [sema_lookup.c](../../compiler/src/symbols/sema_lookup.c) uses `checked_list_receiver` to rule out invalid indexing. [emit_c_methods.c](../../compiler/src/lowering/emit_c_methods.c) routes nonzero tags to `emit_c_lower_index` and tests a numeric range to reach the built-in receiver. Clearing the tag prematurely sends methods through ordinary class lookup. | 8.1.6–7 |
+| A6. Result hints and final validation differ | [sema_expressions.c](../../compiler/src/sema/sema_expressions.c) gives an integer fallback for unrecognized child methods and a void fallback for non-decode decoder methods. [emit_c_builtin_receiver.c](../../compiler/src/lowering/emit_c_builtin_receiver.c) checks specific method names and arguments. The hints alone do not establish that an invalid call compiles. Test direct and inferred calls against one operation definition. | 8.1.5–7 |
+| A7. Construction depends on branch order | [emit_c_statement_bindings.c](../../compiler/src/lowering/emit_c_statement_bindings.c) handles special owners before generic list storage and class construction. `emit_c_types.c` spells out eight names. `emit_c_construction.c` and `emit_c_methods.c` check concrete buffer arguments. Keep owner registration ahead of fallible work and preserve diagnostic names. | 8.1.6, 8.1.10 |
 | A8. Resource and view checks cross phases | `sema/sema.c` checks factories and borrows. Closed-state analysis lives in `sema/sema_resource_flow.c`. In `codegen/c/`, `emit_c_construction.c`, `emit_c_assignment.c` and `emit_c_statement_jumps.c` use tags for arguments, transfers, writes and returns. Keep flow state separate from identity. | 8.1.8, 8.1.10 |
 | A9. Effects are recorded during lowering | `emit_c_builtin_receiver.c` marks buffer jobs, callback dispatch and TCP waits, including waits reached through construction. Async reads use the same buffer jobs. `emit_c_suspension.c` follows reachable call targets. Preserve these checks when changing dispatch. | 8.1.9 |
 | A10. C exports have a specific buffer path | `parser_declarations.c`, `sema/sema.c`, `emit_c_dispatch.c` and [emit_c.c](../../compiler/src/codegen/c/emit_c.c) distinguish exported buffers from collection adapters. Keep C signatures, copyback, status handling and cleanup unchanged. | 8.1.8, 8.1.10–12 |
 
 The runtime already has independent mechanisms for [view and resource
-validation](../../compiler/runtime/embedded_runtime.h), [owner unwinding](../../compiler/runtime/object_runtime.h)
-and [asynchronous retirement](../../compiler/runtime/async_operation_runtime.h).
+validation](../../runtime/embedded_runtime.h), [owner unwinding](../../runtime/object_runtime.h)
+and [asynchronous retirement](../../runtime/async_operation_runtime.h).
 The audit found no reason to change those mechanisms for classification.
 Source inspection alone cannot establish leak freedom.
 

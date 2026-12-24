@@ -1,6 +1,6 @@
 # Clean House 1 — Phase 11 VO4 stabilization strategy
 
-**Status** — [11.1](design/phase-11-baseline.md), [11.2](design/phase-11-rules.md), [11.3](design/phase-11-boundaries.md), [11.4](design/phase-11-context.md), [11.5](design/phase-11-source.md), [11.6](design/phase-11-diagnostics.md), [11.7](design/phase-11-frontend.md), [11.8](design/phase-11-capabilities.md), [11.9](design/phase-11-validation.md) and [11.10](design/phase-11-ownership.md) complete. Next is 11.11 effects, suspension and initialization. Track accepted milestones in the [roadmap](roadmap.md).
+**Status** — [11.1](design/phase-11-baseline.md), [11.2](design/phase-11-rules.md), [11.3](design/phase-11-boundaries.md), [11.4](design/phase-11-context.md), [11.5](design/phase-11-source.md), [11.6](design/phase-11-diagnostics.md), [11.7](design/phase-11-frontend.md), [11.8](design/phase-11-capabilities.md), [11.9](design/phase-11-validation.md), [11.10](design/phase-11-ownership.md), [11.11](design/phase-11-effects.md), [11.12](design/phase-11-program.md), [11.13](design/phase-11-backend.md) and [11.14](design/phase-11-runtime.md) complete. Track accepted milestones in the [roadmap](roadmap.md).
 
 Jump to [3. Proposed architecture after cleanup](#3-proposed-architecture-after-cleanup).
 
@@ -42,12 +42,12 @@ paths. Reproduce these observations against the pinned 11.1 candidate.
 | --- | --- |
 | The [Windows 10.10 rerun](roadmap_LEGACY.md#windows-1010-rerun-and-l88-closure) passed against retained revisions 45 and 49. Subsequent working-tree runtime and TCP changes have separate evidence. | Identify the exact candidate before assigning any passing result to it. |
 | The [Windows workflow](../.github/workflows/driver-regression.yml) invokes [build.py](../scripts/build.py), which expects LLVM and MinGW under the output directory by default. [Git excludes dist](../.gitignore). | Verify how a clean runner obtains the bundle. Treat the apparent provisioning gap as a hypothesis until reproduced. |
-| [Compiler state](../compiler/src/compiler.c), [module resolution](../compiler/src/compiler_modules.c) and [generic specialization](../compiler/src/frontend/parser_generics.c) depend on mutable globals and explicit resets. | Inventory owners, borrowed references and reset order before introducing long-lived compiler sessions. |
-| [Tokens](../compiler/src/compiler_internal.h) record file and line. The [lexer](../compiler/src/frontend/lexer.c) skips comments, and the compiler reports the first failure through stderr and longjmp. | Add source ranges and diagnostic storage before parser recovery or editor queries. |
+| [Compiler state](../compiler/src/core/compiler.c), [module resolution](../compiler/src/core/compiler_modules.c) and [generic specialization](../compiler/src/frontend/parser_generics.c) depend on mutable globals and explicit resets. | Inventory owners, borrowed references and reset order before introducing long-lived compiler sessions. |
+| [Tokens](../compiler/src/core/compiler_internal.h) record file and line. The [lexer](../compiler/src/frontend/lexer.c) skips comments, and the compiler reports the first failure through stderr and longjmp. | Add source ranges and diagnostic storage before parser recovery or editor queries. |
 | [Identifier rules](design/syntax.md#identifier-rules) discuss Unicode letters and digits. The lexer and [module validator](../compiler/src/frontend/parser_names.c) previously accepted every valid non-ASCII scalar at the start of a name. | Test the complete path for non-ASCII digits, symbols and combining marks. See the [11.7 decision](design/phase-11-frontend.md) for the approved leading-digit correction. |
-| The review counted 311 calls matching `fail(...)` under C code generation. [Assignment](../compiler/src/codegen/c/emit_c_assignment.c) and [expression](../compiler/src/codegen/c/emit_c_expressions.c) checks include user-facing language decisions. | Classify each site. Keep backend invariants and target ABI diagnostics with their owners. The count is an inventory, not a defect total. |
+| The review counted 311 calls matching `fail(...)` under C code generation. [Assignment](../compiler/src/lowering/emit_c_assignment.c) and [expression](../compiler/src/lowering/emit_c_expressions.c) checks include user-facing language decisions. | Classify each site. Keep backend invariants and target ABI diagnostics with their owners. The count is an inventory, not a defect total. |
 | [emit_program](../compiler/src/codegen/c/emit_c.c) discovers dispatch and effects during lowering, then checks resource flow, suspension and static cycles. | Extract the information those analyses consume before moving them. Stopping immediately before C emission would miss real errors. |
-| [Runtime fragments](../compiler/runtime/async_operation_runtime.h) are maintained as escaped C strings. [Standard library embedding](../scripts/embed_basic.py) already has a generator. | Pilot ordinary C as the editable source of one runtime fragment while preserving selection and emitted bytes. |
+| [Runtime fragments](../runtime/async_operation_runtime.h) are maintained as escaped C strings. [Standard library embedding](../scripts/embed_basic.py) already has a generator. | Pilot ordinary C as the editable source of one runtime fragment while preserving selection and emitted bytes. |
 
 The initial count covered about 52,927 physical C and header lines under
 `compiler/`, excluding `embedded_basic.h`. The driver accounted for 17,945
@@ -276,7 +276,7 @@ Windows, WSL and macOS passed 15 ownership programs, 89 resource diagnostics, 46
 - [x] 11.10.1 Trace each acquisition to its release obligation, including partially built objects, failed arguments and temporaries.
 - [x] 11.10.2 Centralize weak revalidation across aliases, calls, mutations, iteration and suspension.
 - [x] 11.10.3 Preserve lexical and isolate ownership, embedded identities and cleanup order through exceptional exits.
-- [x] 11.10.4 Extract native resource flow decisions from C lowering into [semantic analysis](../compiler/src/sema/sema_resource_flow.c). Cover conditional transfers, borrowed storage and duplicate release controls.
+- [x] 11.10.4 Extract native resource flow decisions from C lowering into [semantic analysis](../compiler/src/ownership/sema_resource_flow.c). Cover conditional transfers, borrowed storage and duplicate release controls.
 
 **Exit condition.** For each covered path, exactly one owner releases each
 acquired resource. Expired weak references stay expired and no borrow outlives
@@ -284,10 +284,10 @@ its permitted scope.
 
 ### 11.11 — Separate effects, suspension and initialization checks
 
-- [ ] 11.11.1 Build call and dispatch information before C emission. Include closures, generic methods, external calls and unreachable declarations that still require checking.
-- [ ] 11.11.2 Extract [suspension analysis](../compiler/src/codegen/c/emit_c_suspension.c) and preserve conservative handling of unknown targets.
-- [ ] 11.11.3 Extract [static cycle detection](../compiler/src/codegen/c/emit_c_static_cycles.c) and preserve initialization order and failure cleanup.
-- [ ] 11.11.4 Verify atomic restrictions, cancellation, native disarm and final-access acknowledgement. Never free storage solely because a timeout expired.
+- [x] 11.11.1 Build call and dispatch information before C emission. Include closures, generic methods, external calls and unreachable declarations that still require checking.
+- [x] 11.11.2 Extract suspension analysis into [semantic effects](../compiler/src/effects/sema_effects.c) and preserve conservative handling of unknown targets.
+- [x] 11.11.3 Extract [static cycle detection](../compiler/src/effects/sema_initialization.c) and preserve initialization order and failure cleanup.
+- [x] 11.11.4 Verify atomic restrictions, cancellation, native disarm and final-access acknowledgement. Never free storage solely because a timeout expired.
 
 **Exit condition.** Semantic analysis detects restricted suspension and static
 cycles without running the C writer. Reachability optimizations do not silence
@@ -297,31 +297,33 @@ required diagnostics.
 
 ### 11.12 — Define the typed program and cleanup representation
 
-- [ ] 11.12.1 Consolidate the resolved facts introduced in 11.8–11.11. Reuse existing structures where their lifetime and invariants are clear.
-- [ ] 11.12.2 Express evaluation order, resolved calls, conversions, temporaries and source origins explicitly.
-- [ ] 11.12.3 Record cleanup obligations on ordinary, exceptional and suspension paths. Preserve final-access requirements.
-- [ ] 11.12.4 Add consistency checks and deterministic dumps for representative programs.
+- [x] 11.12.1 Consolidate the resolved facts introduced in 11.8–11.11. Reuse existing structures where their lifetime and invariants are clear.
+- [x] 11.12.2 Express evaluation order, resolved calls, conversions, temporaries and source origins explicitly.
+- [x] 11.12.3 Record cleanup obligations on ordinary, exceptional and suspension paths. Preserve final-access requirements.
+- [x] 11.12.4 Add consistency checks and deterministic dumps for representative programs.
 
 **Exit condition.** Reviewers can trace a source operation through type,
 effects, lifetime and cleanup decisions before inspecting generated C.
 
 ### 11.13 — Simplify the C backend
 
-- [ ] 11.13.1 Consume the resolved program and remove superseded language decisions.
-- [ ] 11.13.2 Separate function bodies, declarations, exported ABI adapters and runtime selection.
-- [ ] 11.13.3 Consolidate C naming, escaping and source-origin handling. Preserve public symbols.
-- [ ] 11.13.4 Compare emitted C, reachable helpers, executable behavior, output size and native linking against the baseline.
+- [x] 11.13.1 Consume the resolved program and remove superseded language decisions.
+- [x] 11.13.2 Separate function bodies, declarations, exported ABI adapters and runtime selection.
+- [x] 11.13.3 Consolidate C naming, escaping and source-origin handling. Preserve public symbols.
+- [x] 11.13.4 Compare emitted C, reachable helpers, executable behavior, output size and native linking against the baseline.
 
 **Exit condition.** Every intentional output difference is explained.
 Unused helpers stay excluded and frozen C/C++ clients remain compatible.
 
 ### 11.14 — Make runtime sources readable
 
-- [ ] 11.14.1 Inventory embedded strings, feature guards, substitutions, includes and ordering constraints.
-- [ ] 11.14.2 Pilot one small fragment as readable C with a deterministic generator. Compare generated bytes before expanding the migration.
-- [ ] 11.14.3 Migrate memory, exception and collection support in independent changes.
-- [ ] 11.14.4 Migrate concurrency, asynchronous and platform support separately. Preserve selective inclusion and native package ownership.
-- [ ] 11.14.5 Add regeneration checks, compilation checks and a documented rollback for each family.
+- [x] 11.14.1 Inventory embedded strings, feature guards, substitutions, includes and ordering constraints.
+- [x] 11.14.2 Pilot one small fragment as readable C with a deterministic generator. Compare generated bytes before expanding the migration.
+- [x] 11.14.3 Migrate memory, exception and collection support in independent changes.
+- [x] 11.14.4 Migrate concurrency, asynchronous and platform support separately. Preserve selective inclusion and native package ownership.
+- [x] 11.14.5 Add regeneration checks, compilation checks and a documented rollback for each family.
+- [x] 11.14.6 Restructure the code base similar to the proposed file structure: compiler `core/source/frontend/symbols/types/sema/ownership/effects/lowering/codegen/c` and runtime `memory/exceptions/collections/concurrency/async/platform`.
+- [x] 11.14.7 Follow up the structural review: promote `driver/` and `runtime/` to top-level components, place context under `core/context`, include them in architecture enforcement, and rerun build, probe and leak checks.
 
 **Exit condition.** Each migrated fragment has one editable source. Clean
 regeneration is deterministic and does not silently enlarge minimal programs.
@@ -330,32 +332,32 @@ regeneration is deterministic and does not silently enlarge minimal programs.
 
 ### 11.15 — Simplify driver and package infrastructure
 
-- [ ] 11.15.1 Compare CLI option behavior across hosts. Share definitions where semantics agree.
-- [ ] 11.15.2 Separate build plans from host path, process and temporary file operations.
-- [ ] 11.15.3 Preserve provider identity, lockfiles, native input ordering, target validation and rejection of incompatible artifacts.
-- [ ] 11.15.4 Verify atomic output publication, cleanup after failed linking and compiler/library revision checks.
+- [x] 11.15.1 Compare CLI option behavior across hosts. Share definitions where semantics agree.
+- [x] 11.15.2 Separate build plans from host path, process and temporary file operations.
+- [x] 11.15.3 Preserve provider identity, lockfiles, native input ordering, target validation and rejection of incompatible artifacts.
+- [x] 11.15.4 Verify atomic output publication, cleanup after failed linking and compiler/library revision checks.
 
 **Exit condition.** Ordinary source, package, locked and library builds retain
 their contracts on each supported host. A failed build preserves prior output.
 
 ### 11.16 — Expose reusable analysis
 
-- [ ] 11.16.1 Define creation, reset and destruction for analysis contexts behind a narrow API.
-- [ ] 11.16.2 Support in-memory source overrides while retaining project and package identity.
-- [ ] 11.16.3 Return structured diagnostics, resolved symbols and types with explicit result lifetimes.
-- [ ] 11.16.4 Verify analysis without C output, native compilation, linking, package mutation or program execution.
-- [ ] 11.16.5 Compare language diagnostics with ordinary builds. Clearly identify checks that still require target headers or linking.
-- [ ] 11.16.6 Review a possible `vo4c check` interface separately. Exercise repeated analysis, cancelled queries and project closure.
+- [x] 11.16.1 Define creation, reset and destruction for analysis contexts behind a narrow API.
+- [x] 11.16.2 Support in-memory source overrides while retaining project and package identity.
+- [x] 11.16.3 Return structured diagnostics, resolved symbols and types with explicit result lifetimes.
+- [x] 11.16.4 Verify analysis without C output, native compilation, linking, package mutation or program execution.
+- [x] 11.16.5 Compare language diagnostics with ordinary builds. Clearly identify checks that still require target headers or linking.
+- [x] 11.16.6 Review a possible `vo4c check` interface separately. Exercise repeated analysis, cancelled queries and project closure.
 
 **Exit condition.** Analysis and compilation agree on language legality for
 the conformance corpus. Query results cannot silently survive invalidation.
 
 ### 11.17 — Make distribution reproducible
 
-- [ ] 11.17.1 Document and provision pinned build prerequisites for clean local and CI environments. Fix immediate blockers uncovered in 11.1 earlier.
-- [ ] 11.17.2 Build from a clean checkout and run from a separate installation without repository-relative dependencies.
-- [ ] 11.17.3 Verify compiler, runtime, provider catalog, bindings, embedded snapshot and installed library as a versioned set.
-- [ ] 11.17.4 Inventory dependencies and licenses. Measure installed and compressed sizes separately. Test proposed removals against ordinary and native package clients.
+- [x] 11.17.1 Document and provision pinned build prerequisites for clean local and CI environments. Fix immediate blockers uncovered in 11.1 earlier.
+- [x] 11.17.2 Build from a clean checkout and run from a separate installation without repository-relative dependencies.
+- [x] 11.17.3 Verify compiler, runtime, provider catalog, bindings, embedded snapshot and installed library as a versioned set.
+- [x] 11.17.4 Inventory dependencies and licenses. Measure installed and compressed sizes separately. Test proposed removals against ordinary and native package clients.
 
 **Exit condition.** Documented steps reproduce the distribution contents
 and explain platform differences. No default toolchain change is implied.
@@ -364,30 +366,30 @@ and explain platform differences. No default toolchain change is implied.
 
 ### 11.18 — Consolidate verification
 
-- [ ] 11.18.1 Publish a test inventory by subsystem, rule, target, prerequisites, cost and expected result.
-- [ ] 11.18.2 Define a lightweight development suite. Keep fault sweeps, scale tests and resource-intensive audits explicitly separate.
-- [ ] 11.18.3 Consolidate duplicated helpers only after comparing their platform and failure behavior.
-- [ ] 11.18.4 Add negative controls for dependency checks, leak detection and output preservation. Retain the first failure and cleanup evidence.
+- [x] 11.18.1 Publish a test inventory by subsystem, rule, target, prerequisites, cost and expected result.
+- [x] 11.18.2 Define a lightweight development suite. Keep fault sweeps, scale tests and resource-intensive audits explicitly separate.
+- [x] 11.18.3 Consolidate duplicated helpers only after comparing their platform and failure behavior.
+- [x] 11.18.4 Add negative controls for dependency checks, leak detection and output preservation. Retain the first failure and cleanup evidence.
 
 **Exit condition.** A contributor can find the tests for a rule, run the
 appropriate subset and identify missing or unsupported coverage.
 
 ### 11.19 — Consolidate documentation
 
-- [ ] 11.19.1 Establish one current installation guide and point older revision records to it.
-- [ ] 11.19.2 Update the V1 index, compiler architecture, implementation status and platform matrix together.
-- [ ] 11.19.3 Preserve decision history, evidence and limitation IDs. Label superseded instructions as historical.
-- [ ] 11.19.4 Keep [AGENTS.md](../AGENTS.md) focused on active instructions and link to detailed verification records.
+- [x] 11.19.1 Establish one current installation guide and point older revision records to it.
+- [x] 11.19.2 Update the V1 index, compiler architecture, implementation status and platform matrix together.
+- [x] 11.19.3 Preserve decision history, evidence and limitation IDs. Label superseded instructions as historical.
+- [x] 11.19.4 Keep [AGENTS.md](../AGENTS.md) focused on active instructions and link to detailed verification records.
 
 **Exit condition.** The README, design index, roadmap and work instructions
 agree on supported behavior, current installation and remaining gaps.
 
 ### 11.20 — Verify the stabilization candidate
 
-- [ ] 11.20.1 Compare accepted programs, rejected programs, diagnostic locations, generated output and runtime results against 11.1.
-- [ ] 11.20.2 Review ownership, allocation accounting, failure cleanup, native resources, ABI compatibility and standard library independence.
-- [ ] 11.20.3 Compare phase timings, memory peaks and artifact sizes on matched hosts and toolchains.
-- [ ] 11.20.4 Verify clean installation and rollback. Publish exact revisions, commands, results, exclusions and unresolved risks.
+- [x] 11.20.1 Compare accepted programs, rejected programs, diagnostic locations, generated output and runtime results against 11.1.
+- [x] 11.20.2 Review ownership, allocation accounting, failure cleanup, native resources, ABI compatibility and standard library independence.
+- [x] 11.20.3 Compare phase timings, memory peaks and artifact sizes on matched hosts and toolchains.
+- [x] 11.20.4 Verify clean installation and rollback. Publish exact revisions, commands, results, exclusions and unresolved risks.
 
 **Exit condition.** Each stabilization claim is tied to evidence for the
 actual candidate. Unrun checks remain unverified. Any unresolved safety

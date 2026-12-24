@@ -21,9 +21,9 @@ from compiler_sources import sources
 SHARED = {
     "frontend/parser_declarations.c": Counter(count=2),
     "sema/sema_expressions.c": Counter(count=5, contains=1, replace=1, indexOf=1, lastIndexOf=1),
-    "codegen/c/emit_c_fields.c": Counter(count=1),
-    "codegen/c/emit_c_methods.c": Counter(count=1),
-    "codegen/c/emit_c_builtin_receiver.c": Counter(count=1),
+    "lowering/emit_c_fields.c": Counter(count=1),
+    "lowering/emit_c_methods.c": Counter(count=1),
+    "lowering/emit_c_builtin_receiver.c": Counter(count=1),
 }
 FORBIDDEN = re.compile(
     r"vo_text_\w*|VoTextSpan|compiler_text_source|text_uses|USE_TEXT\b|"
@@ -121,7 +121,7 @@ def embedded_driver(root, cc):
         embed_basic.ROOT = old
     (root / "embedded_basic.h").write_text(snapshot, encoding="utf-8")
     units = [p for group in ("core", "sema", "frontend", "codegen") for p in sources(group)]
-    module = ROOT / "compiler/src/compiler_modules.c"
+    module = ROOT / "compiler/src/core/compiler_modules.c"
     units[units.index(module)] = shutil.copy2(module, root)
     driver = root / "driver.c"
     driver.write_text("""#include "compiler.h"
@@ -133,11 +133,11 @@ int main(void) {
     return !vo4_generate("probe.vo4", source, stdout, 1);
 }
 """)
-    includes = [arg for name in ("compiler/include", "compiler/src", "compiler/src/driver",
-                                 "compiler/runtime", "third_party/tomlc17") for arg in ("-I", ROOT / name)]
+    includes = [arg for name in ("compiler/include", "compiler/src", "compiler/src/core", "driver",
+                                 "runtime", "third_party/tomlc17") for arg in ("-I", ROOT / name)]
     exe = root / "embedded.exe"
     libs = ["-liconv"] if sys.platform == "darwin" else []
-    subprocess.run([cc, "-std=c99", *includes, driver, ROOT / "compiler/src/compiler.c",
+    subprocess.run([cc, "-std=c99", *includes, driver, ROOT / "compiler/src/core/compiler.c",
                     *units, "-lm", *libs, "-o", exe], check=True)
     return exe
 

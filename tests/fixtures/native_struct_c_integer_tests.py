@@ -228,7 +228,7 @@ def main():
             "-o", probe, Path(__file__).resolve().parent / "allocation_probe.c",
             api_source, *([] if os.name == "nt" else ["-lm"]))
         failed_after_call = False
-        for failure in range(1, 65):
+        for failure in range(1, 257):
             result = subprocess.run([str(probe), str(failure)], cwd=root, env=env,
                                     capture_output=True, text=True, timeout=120)
             text = result.stdout + result.stderr

@@ -35,8 +35,8 @@ def check_library(compiler, cc):
 
         suffix = ".exe" if os.name == "nt" else ""
         generator = root / ("generate" + suffix)
-        includes = [ROOT / "compiler" / p for p in ("include", "src", "runtime")]
-        units = [ROOT / "compiler" / "src" / "compiler.c"]
+        includes = [ROOT / "compiler" / "include", ROOT / "compiler" / "src", ROOT / "compiler" / "src" / "core", ROOT / "driver", ROOT / "runtime"]
+        units = [ROOT / "compiler" / "src" / "core" / "compiler.c"]
         units += [path for group in ("core", "sema", "frontend", "codegen") for path in sources(group)]
         build(generator, [FIXTURES / "native_resource_alias_generate.c", *units], includes)
         run([generator])

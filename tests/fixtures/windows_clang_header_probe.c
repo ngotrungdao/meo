@@ -2,7 +2,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "../../compiler/src/driver/host/windows/native_headers.h"
+#include "../../driver/host/windows/native_headers.h"
 
 static int file_is_write_locked(const wchar_t *path) {
     HANDLE file = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,

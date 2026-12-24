@@ -1,0 +1,34 @@
+{
+  "status": "verified_with_exclusions",
+  "head": "01d969804ab4e6263fad735cf61f02b476350fe8",
+  "working_tree_dirty": true,
+  "baseline_commit": "55811e5f041e9418c7a7f61f5824cd96abbb6ac0",
+  "windows_distribution_set": "fe4cba8b1619e09e9979ed5d7746cde3c62c9b216b15013efe541a0761cf678d",
+  "windows_distribution": {"installed_bytes": 757643628, "compressed_bytes": 191553512, "files": 12532},
+  "wsl_pair": {
+    "candidate_compiler": "7d628f32295dba15a29d37c2a4d8a1449bf43ef48feb1ac80db9f62a5373bf4b",
+    "candidate_library": "c0a52c753c710cbd3c26455fdc48d0ebf6e0b7e9d0e50c91bee8ff566de47c93",
+    "reference_compiler": "ac334591a31cf72604f84676d942f8bbafb8a952b8a3c41710962cb46c76df88",
+    "reference_library": "2b4b09c2ba0ea98cd23074a4a36a3c1d797bb848a9cf72ba2c291f61fbf3f7d2",
+    "basic_output_parity": true,
+    "text_output_parity": true,
+    "basic_diagnostic_parity": true,
+    "text_diagnostic_parity": true,
+    "generated_c_identical": false,
+    "final_bytes_basic_text": [0, 0]
+  },
+  "verification": {
+    "wsl_baseline_comparison": true,
+    "windows_quick_tier": true,
+    "fresh_context_analysis_probe": true,
+    "class_copy_fault_sweeps": true,
+    "clean_install_separate_run": true,
+    "negative_controls": true
+  },
+  "unrun": [
+    "Windows/macOS fresh 11.1 reference comparison",
+    "complete three-host regression after every late change",
+    "stress/live TCP/10.10/network/Android/iOS",
+    "clean commit-bound release artifact"
+  ]
+}

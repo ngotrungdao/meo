@@ -1,4 +1,5 @@
 # Phase 9.5 text and formatting migration
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 ## 9.5J final verification
 
@@ -644,14 +645,14 @@ after changing the table or declarations.
 
 String methods and scalar `toString()` share receiver-aware declaration
 lookup, call validation and reachability. The source receiver is evaluated
-once. [Scalar lowering](../../compiler/src/codegen/c/emit_c_methods.c)
-tracks a new owned string. [Template lowering](../../compiler/src/codegen/c/emit_c_strings.c)
+once. [Scalar lowering](../../compiler/src/lowering/emit_c_methods.c)
+tracks a new owned string. [Template lowering](../../compiler/src/lowering/emit_c_strings.c)
 uses the existing destination. Both call `emit_c_append_value`.
 `std.console.print` writes an interpolated line and retains console I/O
 responsibility. 9.6C retired the last use of `emit_c_text_helper`.
 9.6B covers literal assembly and null rendering.
 
-The [sink](../../compiler/runtime/string_sink_runtime.h) borrows the output
+The [sink](../../runtime/string_sink_runtime.h) borrows the output
 for one call. Track scratch before native entry and release it at the
 cleanup boundary, including on failure. Validate only the newly appended
 suffix so successive scalars do not rescan a growing prefix. The checked
@@ -817,7 +818,7 @@ No public syntax or C ABI changed.
 1. Track the destination before evaluating the separator. An absent weak
    receiver skips the argument. A live receiver evaluates it once. A throw
    unwinds temporaries before any view opens.
-2. [Revalidate](../../compiler/src/codegen/c/emit_c_list_stored.c) a weak
+2. [Revalidate](../../compiler/src/lowering/emit_c_list_stored.c) a weak
    receiver after the argument. Replacement or clearing expires the original
    observer. In-place mutation before the borrow is visible to the join.
 3. Check element size, text destructor, storage, count and capacity before
@@ -825,7 +826,7 @@ No public syntax or C ABI changed.
    scope in the active runtime. Generation exhaustion fails before reuse.
    The token contains no list address. Count and indexed reads check the
    active scope and index before returning a counted UTF-8 span.
-4. The [runtime](../../compiler/runtime/embedded_runtime.h) registers a
+4. The [runtime](../../runtime/embedded_runtime.h) registers a
    cleanup entry and increments the existing iteration guard. It blocks
    structural mutation, replacement of stored elements, reserve and nested
    views. A view cannot cross a Vo4 suspension point. The declaration admits

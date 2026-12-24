@@ -173,7 +173,8 @@ def main():
             status, text = run_command([exe, failure], root)
             if status == 0 and text == EXPECTED:
                 break
-            if status != 1 or not re.search(r"VO4 (object allocation|string allocation|out of memory)", text):
+            if status != 1 or not re.search(
+                    r"VO4 (object allocation|string allocation|native buffer allocation|out of memory)", text):
                 raise RuntimeError(f"allocation failure {failure}: {status}\n{text}")
         else:
             raise RuntimeError("opaque pointer allocation sweep exceeded limit")

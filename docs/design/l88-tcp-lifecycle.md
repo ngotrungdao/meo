@@ -15,7 +15,7 @@ manifest inputs, V1 declarations, public ABI and package identity are unchanged.
 | --- | --- |
 | Listen or connect | [Open](../../stdlib/net/native/address.h) obtains one descriptor. Setup counts it before flags can fail. Windows phase one rebuilds only the address. The step copies the descriptor to the created field even on setup failure. |
 | Accept | [Take](../../stdlib/net/native/accept.h) leaves the listener with its original owner. A successful accept gives the output guard a separate descriptor, including on subsequent setup error. A retry has no new descriptor. |
-| Create or transfer | [Create](../../compiler/runtime/readiness_runtime.h) copies the created field to the guarded output before testing for errors. Unwind releases a failed output. Success transfers that single owner to the caller. Reads and writes borrow the existing stream. |
+| Create or transfer | [Create](../../runtime/readiness_runtime.h) copies the created field to the guarded output before testing for errors. Unwind releases a failed output. Success transfers that single owner to the caller. Reads and writes borrow the existing stream. |
 | Explicit close and scope exit | Invalidate the handle before calling [release](../../stdlib/net/native/lifetime.h). Repeated close is inert. Explicit close returns the saved OS error. Unwind reports the cleanup error and restores ambient error state. An uncertain close retires ownership once. Never retry it. |
 | Close with a watch | Detach both owner links and publish a wake by ID. Only the watch retains the handle. Its guard synchronously disarms, abandons the ID and then releases the descriptor. A deferred failure is a cleanup diagnostic. |
 
@@ -66,8 +66,8 @@ now reserves an existing or new scheduler worker before native work. Failure
 returns the busy status before acquisition. This can add one scheduler thread
 to a single-isolate program. Measure its cost before release.
 
-[Shutdown](../../compiler/runtime/isolate_runtime.h) closes admission and wakes
-workers. [Backend progress](../../compiler/runtime/async_operation_runtime.h)
+[Shutdown](../../runtime/isolate_runtime.h) closes admission and wakes
+workers. [Backend progress](../../runtime/async_operation_runtime.h)
 records stop, join/drain, one-based provider ordinal and acknowledgement.
 Worker zero warns once after the configured deadline even with zero pending
 operations. It snapshots elapsed time, pending count, bytes and up to eight

@@ -42,7 +42,7 @@ def trace_compiler(root, compiler):
     repo = Path(__file__).resolve().parents[2]
     for name in ("compiler", "stdlib", "scripts", "third_party/tomlc17"):
         shutil.copytree(repo / name, root / name)
-    backend = root / "compiler/src/driver/host/windows/clang_backend.c"
+    backend = root / "driver/host/windows/clang_backend.c"
     text = backend.read_text()
     point = "!append_c_units(command, 32768) ||"
     assert text.count(point) == 1

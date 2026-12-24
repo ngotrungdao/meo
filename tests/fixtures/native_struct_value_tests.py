@@ -181,7 +181,8 @@ def main():
 
         header.write_text(HEADER + "\nstruct Later { int64_t value; };\n"
                           "struct Later later(struct Later);\n", encoding="utf-8")
-        source.write_text('extern "C" Later later(Later v_value); '
+        source.write_text('import std.console { print }; '
+                          'extern "C" Later later(Later v_value); '
                           'extern "C" struct Later { int64 v_value as "value"; } '
                           'void main() { Later v_value; unsafe { v_value = later(Later(8)); } '
                           'print(v_value.v_value); }', encoding="utf-8")

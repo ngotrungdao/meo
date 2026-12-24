@@ -1,0 +1,14 @@
+{
+  "installation_guide": "docs/installation.md",
+  "status": "docs/status.md",
+  "compiler_architecture": "docs/implementation/compiler.md",
+  "platform_matrix": "docs/implementation/platform-support.md#current-platform-matrix",
+  "v1_index": "docs/design/v1-specification.md",
+  "historical_banner_phase_records": 37,
+  "historical_driver_layout": "docs/history/compiler-layout-migration.md",
+  "agents_active_instructions": true,
+  "verification": {
+    "documentation_links": true,
+    "quick_tier": true
+  }
+}

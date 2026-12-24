@@ -10,6 +10,27 @@ are the user's responsibility. See the
 The primary Vo4 build and executable pipeline target Windows. Experimental
 Linux and macOS drivers do not establish full platform support.
 
+## Current platform matrix
+
+**Current scope summary.** For current build and test commands use the
+[installation guide](../installation.md). Revision-specific details below are
+historical evidence and do not override the current guide.
+
+| Target | Current status | Evidence / limits |
+| --- | --- | --- |
+| Windows x64 | Primary verified host; source, package, native library and native provider paths | Compiler/package/native regression workflows and Windows distribution |
+| WSL/Linux x64 | Experimental, supported source/package and native-library paths | WSL CLI/package/native tests and Linux CI jobs |
+| Linux arm64 | Experimental target, including native-runner CI evidence | `run_linux_arm64_tests.py`, cross/QEMU and native ARM64 CI jobs |
+| macOS arm64 | Experimental source/package and native-header/library paths | Apple Clang workflow and platform records below |
+| Android x86_64 / arm64 | Feasibility targets through Android NDK Clang/sysroot, not a general product-support claim | Android feasibility workflow; emulator/ARM translation availability varies |
+| iOS simulator / Apple clang smoke | Feasibility smoke path | macOS workflow artifacts and smoke tests |
+| Pico 2 / RP2350 | Feasibility experiments only | No validated target support |
+
+Cross-target builds require a separately configured matching C compiler and
+sysroot; the target selector does not install a toolchain. Allocation-failure
+and sanitizer evidence is regression evidence for the exercised paths, not a
+formal memory-safety proof or a general platform claim.
+
 ### Coroutine platform feasibility
 
 The standalone [probe](../../tests/fixtures/coroutine_platform_probe.c) is
@@ -137,7 +158,7 @@ alone is not a general solution. Windows sanitizer results have not been
 established; an unsupported candidate build or runtime failure is reported
 rather than counted as a pass.
 
-The [current exception runtime](../../compiler/runtime/object_runtime.h)
+The [current exception runtime](../../runtime/memory/object_runtime.h)
 uses `setjmp`/`longjmp`. C and POSIX make a `longjmp` to a context saved on
 another thread undefined; see the [Linux manual](https://man7.org/linux/man-pages/man3/longjmp.3.html#CAVEATS).
 The probes deliberately do not perform that jump. A mechanically successful
@@ -148,7 +169,7 @@ case.
 #### Migration and exception design investigation
 
 The issue is not limited to a source-level `try`: the
-[function lowering](../../compiler/src/codegen/c/emit_c_functions.c) emits a
+[function lowering](../../compiler/src/lowering/emit_c_functions.c) emits a
 `setjmp` exception frame for each generated function. `try`, `catch` and
 some `finally` paths add further frames, and the C export wrapper has its
 own exception and fatal boundaries. Consequently, simply avoiding migration

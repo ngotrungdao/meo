@@ -431,7 +431,7 @@ void main() {
             if result.returncode == 0:
                 break
             if result.returncode != 1 or not re.search(
-                    r"VO4 (object allocation|native buffer allocation|exception storage) failed", result.stderr):
+                    r"VO4 (object allocation|string allocation|native buffer allocation|exception storage) failed", result.stderr):
                 raise RuntimeError(f"pointer copy allocation failure {failure}: {result.stderr}")
         else:
             raise RuntimeError("pointer copy allocation sweep exceeded limit")

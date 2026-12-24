@@ -8,6 +8,11 @@ of the final checks.
 
 See the [Phase 8 compatibility baseline](v1-library-baseline.md) for
 standard imports, compiler-only hosts, migration and measured costs.
+For current setup use the [installation guide](../installation.md); current
+implemented scope and target limits are in [implementation status](../status.md)
+and the [platform matrix](../implementation/platform-support.md#current-platform-matrix).
+Verification tiers are recorded in the [test inventory](../../tests/test_inventory.json)
+and [verification record](phase-11-verification.md).
 
 ## Which rule governs?
 
@@ -39,7 +44,7 @@ standard imports, compiler-only hosts, migration and measured costs.
 | What may suspend or cross an isolate? | [Concurrency](concurrency.md), [asynchronous operations](async-runtime.md) |
 | What crosses the native boundary? | [Static state and native I/O](io-and-native.md), [resource transfers](syntax.md#explicit-resource-transfers) |
 | Which APIs can move to packages? | [Core language and standard library boundary](core-library-boundary.md) |
-| How is the language implemented and tested? | [Compiler](../implementation/compiler.md), [runtime](../implementation/runtime.md), [platform support](../implementation/platform-support.md), [macOS linker audit](../implementation/macos-lld-trace-audit.md) |
+| How is the language implemented and tested? | [Compiler](../implementation/compiler.md), [runtime](../implementation/runtime.md), [current status](../status.md), [platform matrix](../implementation/platform-support.md#current-platform-matrix), [test inventory](../../tests/test_inventory.json), [macOS linker audit](../implementation/macos-lld-trace-audit.md) |
 
 ## Status and conflict register
 
@@ -47,7 +52,7 @@ standard imports, compiler-only hosts, migration and measured costs.
 | --- | --- |
 | Implemented and verified | The specific claim has a passing check. Examples include rejection of strong instance fields, permanent closure bindings and catchable dynamic initialization failures. |
 | Implemented with limits | The supported subset is explicit. A timed-out package adapter can keep native storage until it returns. A callable with unproven effects can be rejected in cleanup. |
-| Approved but unfinished | The Windows verification record covers one target. The WSL and macOS sanitizer runs remain outstanding. Use the [ABI baseline](io-and-native.md#abi-v2-compatibility-baseline) for compatibility checks. |
+| Approved but unfinished | The [current implementation status](../status.md) and [platform matrix](../implementation/platform-support.md#current-platform-matrix) identify the tested target slices; go beyond an exercised slice only as a separate platform/design decision. Use the [ABI baseline](io-and-native.md#abi-v2-compatibility-baseline) for compatibility checks. |
 | Proposed | Phase 8 extraction candidates and the candidate coordinated fatal cleanup design require separate decisions. |
 | Deferred | Remote Git dependencies, asynchronous iteration and effect-constrained callable signatures are outside the verified subset. |
 | Superseded | Earlier TCC selection and the blanket ban on static roots have explicit replacements. Historical binding examples using `strong Person owner` are illustrative. Use `Person s_owner`. |
@@ -94,7 +99,7 @@ the responsible review. An example is evidence only for the path it exercises.
 | Flow and iteration grant no new owner | `src/sema/sema_flow.c` separates alternative paths. `src/sema/sema_iteration.c` requires a weak source parameter and value or weak cursor result. | `flow_consolidation`, `iterator_lifetime` | 7.9.3, 7.9.4 |
 | Private fields stay inside their declaring type | `check_member_access` in `src/sema/sema_lookup.c` compares the declaring class. Struct lookup checks the current struct. | `reject_inherited_private`, `reject_static_private_write` | 7.9.5 |
 | Cleanup follows ownership on failure | `vo_cleanup_to`, `vo_release_owner` and `vo_co_unwind` in `runtime/object_runtime.h` manage scope exit and unwinding. | `fatal_unwind`, `oom_recovery`, `static_initializer_failure` | 7.9.6 |
-| Atomic and cleanup paths cannot suspend | `src/codegen/c/emit_c_suspension.c` checks direct operations and reaching call targets. `atomic_safe` is a native promise. | `atomic_blocks`, `suspension_cleanup`, `modules/reject_async_library_finally/main` | 7.9.7 |
+| Atomic and cleanup paths cannot suspend | `src/lowering/emit_c_suspension.c` checks direct operations and reaching call targets. `atomic_safe` is a native promise. | `atomic_blocks`, `suspension_cleanup`, `modules/reject_async_library_finally/main` | 7.9.7 |
 | No shared mutable managed heap | `sema_capabilities.c` restricts isolate capture. `src/frontend/parser_types.c` excludes native pointers from message types. `runtime/task_runtime.h` unlinks waits on cancellation. | `reject_message_weak`, `channel_generic_collections`, `generic_ownership_cancel` | 7.9.7 |
 | Exactly one release obligation | `src/sema/sema_resource_flow.c` checks known closed or moved state. `vo_native_resource_consumed` detaches the handle and can defer release. | `native_resource_wrapper`, `modules/reject_async_library_moved/main` | 7.9.2, 7.9.8 |
 | Asynchronous cancellation cannot free active storage | `vo_io_run_scoped` in `runtime/async_operation_runtime.h` guards the ID until claim. `runtime/async_library_runtime.h` snapshots data and resolves the destination before copyback. | `modules/async_library/main`, `async_operation_probe.h` | 7.9.7, 7.9.8 |

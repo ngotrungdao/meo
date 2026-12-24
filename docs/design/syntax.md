@@ -791,7 +791,7 @@ void main() {
 
 ## Class copies
 
-An eligible plain-data class can be copied into a fresh strong local with
+An eligible class can be copied into a fresh strong local with
 `new Class.copy(source)`:
 
 ```vo4
@@ -834,17 +834,20 @@ normal value semantics. Present owned collections are copied recursively;
 an absent collection stays absent. An embedded child is duplicated with a
 fresh identity and a new owner. Weak fields in the copy still observe the
 original targets, even when those targets are also copied as children.
-Static properties are not copied, and no user constructor runs. Allocation
-failure while creating a copy or its fallback does not choose the fallback
-path.
+Static properties are not copied, and no user constructor runs. The copy
+includes the complete base-class field layout. Generic classes and concrete
+classes derived from generic bases are eligible; virtual dispatch and
+interface implementations remain those of the concrete destination class.
+Allocation failure while creating a copy or its fallback does not choose the
+fallback path.
 
-Only classes with a plain data layout are eligible: classes declared abstract
-or as interfaces, classes with a custom constructor or base class, generated
-capture/task/channel/isolate types, and generic specializations are rejected.
-Every instance field must be recursively copyable. Callable fields, native
-resources, buffers, pointers, tasks, isolates, and owned collections of class
-instances are rejected. Recursive embedded class layouts and copies exceeding
-64 embedded levels are rejected. These checks apply to embedded children too.
+Abstract classes, interface declarations, generated capture/task/channel/isolate
+types, and classes with an ineligible field are not copyable. Every instance
+field, including inherited fields, must be recursively copyable. Callable
+fields, native resources, buffers, pointers, tasks, isolates, and owned
+collections of class instances are rejected. Recursive embedded class layouts
+and copies exceeding 64 embedded/base levels are rejected. These checks apply
+to embedded children and base classes too.
 
 ## Single class inheritance
 
@@ -2303,7 +2306,7 @@ dynamic callers must reject a major-1 library version. ABI versioning does not
 check that individual package exports are present or compatible. This ABI is
 still experimental; incompatible changes must increment the major, while
 additive compatible changes increment the minor.
-Within a major, the intended compiler/runtime ABI contract preserves existing
+Within a major, the intended runtime ABI contract preserves existing
 types, calling conventions, ownership and behavior for old clients; a new
 major is not backward-compatible merely because an earlier major was.
 This does not freeze an application's exported functions: library authors

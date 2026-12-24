@@ -1,4 +1,5 @@
 # Phase 11.1 — Reproducible compiler baseline
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 All three hosts built from one source archive and ran the same bounded comparison.
 The [measurements](phase-11-baseline.json) cover fresh runs of both installations.
@@ -35,14 +36,14 @@ candidate build. The original rollback build environments were not reconstructed
 
 ## Build path
 
-1. [Host CLI](../../compiler/src/driver/cli) selects inputs, target and output mode.
-   [driver_run_source_build](../../compiler/src/driver/common/source_build.c) wires a
-   graph and native adapters for loose sources. [package_run_build](../../compiler/src/driver/common/package_compile.c)
+1. [Host CLI](../../driver/cli) selects inputs, target and output mode.
+   [driver_run_source_build](../../driver/common/source_build.c) wires a
+   graph and native adapters for loose sources. [package_run_build](../../driver/common/package_compile.c)
    obtains entry sources from a package graph and configures library or executable output.
-2. The in-memory `vo4_generate_*` family in [compiler.c](../../compiler/src/compiler.c)
+2. The in-memory `vo4_generate_*` family in [compiler.c](../../compiler/src/core/compiler.c)
    supplies caller streams, loaders and optional native callbacks to the same
    `compiler_generate_source_build`. Embedding alone does not launch a linker.
-3. [compiler_load_modules](../../compiler/src/compiler_modules.c) resolves imports,
+3. [compiler_load_modules](../../compiler/src/core/compiler_modules.c) resolves imports,
    parses units and associates provider identities. The driver can load native
    source and mark linked externs in their declaring module. Validate generic
    names and selective imports, specialize functions, validate bodies and
@@ -54,7 +55,7 @@ candidate build. The original rollback build environments were not reconstructed
    for native validation. Skipping lowering loses language diagnostics.
 5. The source driver saves successful output and calls the host executable builder
    unless emitting C only. Package builds finish streams and delegate publication
-   to the host. [Toolchain adapters](../../compiler/src/driver/toolchain) supply
+   to the host. [Toolchain adapters](../../driver/toolchain) supply
    target, libraries and native units to Clang. The comparison times explicit
    C compilation and linking together, separately from VO4 emission.
 

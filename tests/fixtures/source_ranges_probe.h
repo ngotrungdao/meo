@@ -24,7 +24,7 @@ static const char *observe_arguments(EmitCContext *ctx, Expression *result, Expr
 }
 
 #define emit_c_lowering_arguments observe_arguments
-#include "codegen/c/emit_c_strings.c"
+#include "lowering/emit_c_strings.c"
 #undef emit_c_lowering_arguments
 
 static int positions(void *unused) {

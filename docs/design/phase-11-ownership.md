@@ -1,4 +1,5 @@
 # 11.10 — Ownership and lifetime analysis
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 The [ownership contract](ownership.md) governs lifetime and destruction.
 The [native contract](native-packages.md) governs borrowed storage and final
@@ -7,7 +8,7 @@ unchanged. The matched reference is 78dff4a.
 
 ## 11.10.1 and 11.10.3 — Release obligations
 
-[Owner stack and weak controls](../../compiler/runtime/object_runtime.h)
+[Owner stack and weak controls](../../runtime/object_runtime.h)
 implement lexical cleanup. A saved boundary marks the previous owner stack
 head. On exit vo_cleanup_to repeatedly calls vo_release_owner until it reaches
 that boundary. A transfer must disarm the old obligation exactly once.
@@ -25,10 +26,10 @@ The following table traces the paths exercised by the ownership matrix.
 | Task and isolate | Suspending frames retain their own locals. Endpoints pass messages across isolate boundaries | Resume with fresh receiver validity. Await both isolate exits and unwind each owner stack | suspension_weak, channel_isolates |
 | Conditional native handoff | The caller owns the handle until the take predicate succeeds | False leaves release to scope cleanup. True lets the provider release and closes the source. The test provider aborts on an unexpected owner or duplicate release | transfer |
 
-See [binding staging](../../compiler/src/codegen/c/emit_c_statement_bindings.c),
-[assignment](../../compiler/src/codegen/c/emit_c_assignment.c),
-[temporary tracking](../../compiler/src/codegen/c/emit_c_values.c) and
-[iteration](../../compiler/src/codegen/c/emit_c_statement_control.c).
+See [binding staging](../../compiler/src/lowering/emit_c_statement_bindings.c),
+[assignment](../../compiler/src/lowering/emit_c_assignment.c),
+[temporary tracking](../../compiler/src/lowering/emit_c_values.c) and
+[iteration](../../compiler/src/lowering/emit_c_statement_control.c).
 
 ## 11.10.2 — Weak revalidation
 
@@ -48,7 +49,7 @@ Specialized field, cursor and dispatch code retains its original branching.
 
 ## 11.10.4 — Native flow
 
-[Resource analysis](../../compiler/src/sema/sema_resource_flow.c) depends
+[Resource analysis](../../compiler/src/ownership/sema_resource_flow.c) depends
 on the semantic flow engine and a target enumeration callback. It owns the
 alias proof, open, closed and moved states, result correlation, exceptional
 edges and first invalid-use diagnostic. Every argument is checked against
@@ -59,7 +60,7 @@ arena. The pass neither emits C nor owns a native handle.
 
 **Remaining dependency for 11.11.** The driver still schedules this check
 after recording virtual targets and before suspension and static-cycle checks.
-[Dispatch enumeration](../../compiler/src/codegen/c/emit_c_suspension.c)
+[Dispatch enumeration](../../compiler/src/lowering/emit_c_suspension.c)
 supplies the exact call target set and argument permutation. The current
 check-only frontend lacks those facts. Move their production before emission
 before moving the scheduling point. Runtime checks for aliases, busy handles,

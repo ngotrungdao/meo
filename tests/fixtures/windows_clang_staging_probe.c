@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
-#include "../../compiler/src/driver/host/windows/clang_staging.h"
+#include "../../driver/host/windows/clang_staging.h"
 
 static int restricted_write_denied(const wchar_t *path) {
     HANDLE directory = INVALID_HANDLE_VALUE, token = NULL, restricted = NULL, impersonation = NULL;

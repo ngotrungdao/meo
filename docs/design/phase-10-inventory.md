@@ -1,4 +1,5 @@
 # Phase 10.1 source inventory
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 Frozen at 940f92b, revision 45. [Boundary audit](phase-10-native-audit.md) covers metadata-only operations, callback contracts and test evidence. Links point to the original source lines, with [Unicode paths updated for revision 46](phase-10-unicode.md). Use the frozen tree when files move.
 

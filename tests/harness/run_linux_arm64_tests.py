@@ -223,7 +223,7 @@ def main():
                 raise RuntimeError(f"ARM64 package provider {library.name} returned the wrong result")
 
         probe = root / "archive-probe"
-        run(cc, "-std=c99", "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
+        run(cc, "-std=c99", "-I", ROOT / "driver", "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_archive_probe.c")
         succeeded, definitions, attempts, *_ = map(int, run(*guest, probe, archive, "add", "archive", 0).stdout.split())
         if not succeeded or definitions != 1 or not attempts:
@@ -231,7 +231,7 @@ def main():
         for failure in range(1, attempts + 1):
             if int(run(*guest, probe, archive, "add", "archive", failure).stdout.split()[0]):
                 raise RuntimeError(f"ARM64 archive allocation failure {failure} was not propagated")
-        driver = ROOT / "compiler" / "src" / "driver"
+        driver = ROOT / "driver"
         library_probe = root / "library-probe"
         run(cc, "-std=c99", "-I", driver, "-o", library_probe,
             ROOT / "tests" / "fixtures" / "linux_native_library_probe.c",

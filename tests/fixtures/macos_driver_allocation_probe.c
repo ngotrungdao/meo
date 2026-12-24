@@ -148,10 +148,10 @@ static void probe_free(void *pointer) {
 #define tmpfile probe_tmpfile
 #define fcntl probe_fcntl
 #define main vo4_instrumented_main
-#include "../../compiler/src/driver/cli/main_macos.c"
-#include "../../compiler/src/driver/host/macos/package_macos.c"
-#include "../../compiler/src/driver/host/macos/native_macos_image.c"
-#include "../../compiler/src/driver/native/macho64/native_macho_dylib.c"
+#include "../../driver/cli/main_macos.c"
+#include "../../driver/host/macos/package_macos.c"
+#include "../../driver/host/macos/native_macos_image.c"
+#include "../../driver/native/macho64/native_macho_dylib.c"
 #undef main
 #undef fcntl
 #undef tmpfile

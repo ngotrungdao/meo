@@ -27,7 +27,7 @@ def main():
 
         flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
         boundary = root / "archive-boundary"
-        driver = ROOT / "compiler" / "src" / "driver"
+        driver = ROOT / "driver"
         run(cc, "-std=c99", *flags, "-I", driver, "-o", boundary,
             ROOT / "tests" / "fixtures" / "native_archive_boundary_probe.c",
             driver / "native" / "archive" / "native_archive.c")
@@ -38,7 +38,7 @@ def main():
             driver / "native" / "pe-x64" / "native_pe.c",
             driver / "common" / "native_symbols.c")
         run(pe_boundary)
-        run(cc, "-std=c99", *flags, "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
+        run(cc, "-std=c99", *flags, "-I", ROOT / "driver", "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_archive_probe.c")
 
         def inspect(path, symbol="add", kind="archive", fail_at=0):

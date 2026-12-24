@@ -1,7 +1,7 @@
 #ifndef VO4_PARSER_INTERNAL_H
 #define VO4_PARSER_INTERNAL_H
 
-#include "compiler_internal.h"
+#include "core/compiler_internal.h"
 
 /* Exclude trivia skipped while obtaining the next lookahead token. */
 static inline SourceRange consumed(Parser *p, SourceRange first) {

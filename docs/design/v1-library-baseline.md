@@ -250,7 +250,7 @@ Individual medians need not add to the median total.
 The L8 cases are minimal, list, case (uppercase) and task. The controls
 are unused (console import only), literal (print a constant) and upper
 (uppercase without printing). Both literal and case invoked
-[reference scanning](../../compiler/src/driver/common/package_native.c)
+[reference scanning](../../driver/common/package_native.c)
 47 times. List and task invoked it 55 times. Upper made no such calls.
 For literal, scans consumed 68–86% of measured native time. A call
 can stop at the first match. These counts do not represent full passes.
@@ -310,7 +310,7 @@ references, function pointers, unreachable cycles and malformed blocks.
 
 ## L8.3 package filesystem work
 
-The [shared loader](../../compiler/src/driver/common/package_graph.c)
+The [shared loader](../../driver/common/package_graph.c)
 keeps the canonical standard library root for the life of the build graph.
 A completed dependency can satisfy an import only when it is the canonical
 catalog entry. Ordinary packages, nested namesakes and loading packages
@@ -356,7 +356,7 @@ selection of conditional native sources and first-use initialization of
 static roots. Revision 29 needs no compiler or language change.
 
 The [parser](../../compiler/src/frontend/parser_headers.c) records each
-binding in file scope. The [module loader](../../compiler/src/compiler_modules.c)
+binding in file scope. The [module loader](../../compiler/src/core/compiler_modules.c)
 loads transitive sources and checks cycles. The [semantic pass](../../compiler/src/sema/sema.c)
 requires a public declaration for every selected name, even an unused one,
 as specified in [the syntax reference](syntax.md). A scan for uses of an
@@ -365,7 +365,7 @@ dependency, an illegal strong field or a type error in a function that is
 never called. Postponing all checks until the end still incurs the work
 and can reorder diagnostics.
 
-The [package loader](../../compiler/src/driver/common/package_graph.c)
+The [package loader](../../driver/common/package_graph.c)
 can defer an inline source when the manifest opts into native selection.
 [Reachability](../../compiler/src/codegen/c/emit_c.c) then determines which
 providers are needed. This does not cover unconditional native sources.
@@ -688,12 +688,12 @@ sample. Use the balanced uninstrumented comparison below for sign-off.
 | macOS before | 243 | 541 | 180 | 180 | 1044 |
 | macOS after | 35 | 460 | 152 | 161 | 942 |
 
-- [POSIX package paths](../../compiler/src/driver/host/linux/package_linux_paths.c)
+- [POSIX package paths](../../driver/host/linux/package_linux_paths.c)
   copy ASCII paths directly and retain iconv for non-ASCII validation.
   Read regular files with fstat and bounded reads, retry interrupted reads
   and close the descriptor on all paths. Directory and containment checks
   remain in the resolver.
-- [Windows package paths](../../compiler/src/driver/host/windows/package_paths.c)
+- [Windows package paths](../../driver/host/windows/package_paths.c)
   query a short final path once and retry with a larger buffer for long
   paths. Use GetFileSizeEx and ReadFile. Rooted reads validate the same
   handle used for input. Both hosts reject short reads, embedded NULs

@@ -1,4 +1,5 @@
 # Phase 9 reference builds
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 ## 9.1.1 — Compiler and standard library pairs
 
@@ -68,7 +69,7 @@ use the full pinned archive on all hosts.
 | macOS 27.2.1 (26B131) | Python 3.9.6, Apple Clang 21.0.0 (clang-2100.4.1.1), ld-27106.1, SDK 27.2 | `-std=c99 -Wall`, link `-lm -liconv` |
 
 The script supplies the translation units and includes `compiler/include`,
-`compiler/src`, `compiler/runtime` and `third_party/tomlc17`. No optimization
+`compiler/src`, `runtime` and `third_party/tomlc17`. No optimization
 or sanitizer flags were added. Equivalent commands below assume the extracted
 `source/` directory and fresh output paths. Replace `BUNDLE` with the original
 Windows distribution root containing LLVM and MinGW.

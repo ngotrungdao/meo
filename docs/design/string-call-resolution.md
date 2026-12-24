@@ -15,7 +15,7 @@ package declarations.
 | Resource and suspension analysis | A checked expression or generated call has established its receiver and evaluated arguments. | String calls borrow their receiver and string arguments synchronously and have no intrinsic suspension or resource target. Generic argument and callable checks still run. The existing resource and suspension walkers require no string-specific dispatch branch. |
 | `emit_c_lower_string_method` | Semantic analysis has checked a `TEXT` receiver. | Provider, helper, parameter and result types, parse mode and workspace need drive C emission and helper selection. Reachability still prevents dead methods from selecting native code. |
 
-The [resolved record](../../compiler/src/compiler_internal.h) is embedded in
+The [resolved record](../../compiler/src/core/compiler_internal.h) is embedded in
 the call expression. `resolve_string_call` validates the name, generic
 arguments, nullable access, labels and arity in the same order as V1, then
 copies the table's provider, helper, result and parameter types into that
@@ -29,7 +29,7 @@ Specialization copies carry their own record in their AST copy.
 No record allocation, global target cache or package pointer was added.
 Each source build owns its expressions through the existing compiler arena.
 Successful and failed builds release the arena in
-[compiler.c](../../compiler/src/compiler.c). String operations have no
+[compiler.c](../../compiler/src/core/compiler.c). String operations have no
 intrinsic suspension or resource ownership transfer. The flow pass keeps
 its conservative allocation-failure edge for the entire method expression,
 including receiver and argument evaluation.

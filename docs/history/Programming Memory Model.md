@@ -19023,7 +19023,7 @@ Agreed. **User-defined cleanup will have a bounded execution budget during cance
 |--------|--------|
 | EX-40 | Cancellation activates a cleanup execution budget. |
 | EX-41 | Isolate termination activates a cleanup execution budget. |
-| EX-42 | Budget consumption is measured using compiler/runtime checkpoints. |
+| EX-42 | Budget consumption is measured using runtime checkpoints. |
 | EX-43 | Nested function calls share the same budget. |
 | EX-44 | Nested `finally` blocks cannot reset the budget. |
 | EX-45 | Budget exhaustion aborts remaining user-defined cleanup. |

@@ -31,11 +31,11 @@ def main():
         units = [path for group in ("core", "frontend", "sema", "codegen") for path in sources(group)]
         probe = tools / "discovery.exe"
         subprocess.run([args.cc.resolve(), "-std=c99", "-I", repo / "compiler/include",
-                        "-I", repo / "compiler/src", "-I", repo / "compiler/src/driver",
-                        "-I", repo / "third_party/tomlc17", "-I", repo / "compiler/runtime", "-o", probe,
+                        "-I", repo / "compiler/src", "-I", repo / "driver",
+                        "-I", repo / "third_party/tomlc17", "-I", repo / "runtime", "-o", probe,
                         *units,
                         repo / "tests/fixtures/standard_package_probe.c",
-                        repo / "compiler/src/driver/common/package_manifest.c",
+                        repo / "driver/common/package_manifest.c",
                         repo / "third_party/tomlc17/tomlc17.c"], check=True)
         with junction(tools / "llvm", installed.parent / "llvm"), \
              junction(tools / "mingw", installed.parent / "mingw"):

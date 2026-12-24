@@ -121,8 +121,23 @@ static int check_file(const char *path) {
     return ok ? 0 : 1;
 }
 
+/* Read-only semantic projection: no C destination is opened. */
+static int program_file(const char *path) {
+    char text[8192];
+    FILE *file = fopen(path, "rb");
+    if (!file) return 90;
+    size_t n = fread(text, 1, sizeof text, file);
+    int bad = ferror(file) || n == sizeof text;
+    if (fclose(file) || bad) return 91;
+    text[n] = 0;
+    Vo4Source input = {path, text};
+    setvbuf(stdout, NULL, _IONBF, 0);
+    return vo4_dump_resolved_program(&input, 1, stdout) && clean() ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
     if (argc == 3 && !strcmp(argv[1], "--check")) return check_file(argv[2]);
+    if (argc == 3 && !strcmp(argv[1], "--program")) return program_file(argv[2]);
     Project a = {{"helpers/main.vo4", "module helpers; public int64 number() { return 42; }"}};
     Project b = {{"helpers/main.vo4", "module helpers; public int64 number() { return 17; }"}};
     if (atexit(check_cleanup)) return 90;

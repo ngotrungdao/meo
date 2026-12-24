@@ -1106,10 +1106,10 @@ def check_library(compiler, root, cbuild, checked):
     sys.path.insert(0, str(ROOT / "scripts"))
     from compiler_sources import sources
     generator = root / "generate.exe"
-    units = [ROOT / "compiler" / "src" / "compiler.c"]
+    units = [ROOT / "compiler" / "src" / "core" / "compiler.c"]
     units += [path for group in ("core", "sema", "frontend", "codegen") for path in sources(group)]
     cbuild(generator, [FIXTURES / "native_transfer_generate.c", *units],
-           [ROOT / "compiler" / p for p in ("include", "src", "runtime")])
+           [ROOT / "compiler" / "include", ROOT / "compiler" / "src", ROOT / "compiler" / "src" / "core", ROOT / "driver", ROOT / "runtime"])
     checked([generator])
     probe = root / "library-probe.exe"
     cbuild(probe, [FIXTURES / "native_transfer_library_probe.c"], [root])

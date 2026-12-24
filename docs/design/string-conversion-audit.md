@@ -11,7 +11,7 @@ changes tests and documentation only. It introduces no new syntax or ABI.
 The [semantic table](../../compiler/src/sema/sema_expressions.c) defines
 50 string methods. [Specialization](../../compiler/src/sema/sema_specialization.c)
 uses the same parameter types. Since [8.6.9](string-primitives.md#869-method-compatibility),
-the semantic resolver checks call syntax and arity. [C lowering](../../compiler/src/codegen/c/emit_c_strings.c)
+the semantic resolver checks call syntax and arity. [C lowering](../../compiler/src/lowering/emit_c_strings.c)
 checks operand types and nullability and prepares the result storage and error path.
 
 | Count | Methods | Recommended boundary |
@@ -50,7 +50,7 @@ checks operand types and nullability and prepares the result storage and error p
   [Unicode 16.0.0 data](../../stdlib/text/native/unicode/unicode_case_data.h).
   Preserve multi-scalar mappings, contextual lowercasing and streaming
   case-fold comparison. Title mapping operates on scalars.
-- [Primitive conversions](../../compiler/src/codegen/c/emit_c_methods.c)
+- [Primitive conversions](../../compiler/src/lowering/emit_c_methods.c)
   are separate from the 50 string methods. Keep numeric narrowing,
   float-to-integer checks, Char4 validation, nullable `tryTo` results
   and throwing conversions in the compiler. Bool supports formatting
@@ -61,7 +61,7 @@ checks operand types and nullability and prepares the result storage and error p
 
 ## Ownership and native boundaries
 
-[VoString](../../compiler/runtime/string_runtime.h) stores bytes, length
+[VoString](../../runtime/string_runtime.h) stores bytes, length
 and capacity. Zero capacity means the value does not free the bytes.
 Static literals and transient views both use this representation. A
 borrowed view cannot be returned as an independent owned value.
@@ -74,10 +74,10 @@ borrowed view cannot be returned as an independent owned value.
 | Fields, collections and tasks | Maintain existing embedded ownership, weak expiry, snapshot copies and deterministic destruction. Do not capture a scoped borrow in a task or retain it across suspension. |
 | C interoperability | Keep counted input distinct from NUL-terminated input. The latter rejects embedded NUL and needs a terminated copy. Preserve UTF-8 validation, bounds and caller-owned release obligations at ABI crossings. |
 
-Relevant implementations include [temporary tracking](../../compiler/src/codegen/c/emit_c_values.c),
-[assignment](../../compiler/src/codegen/c/emit_c_assignment.c),
-[operators](../../compiler/src/codegen/c/emit_c_operators.c),
-[buffer conversions](../../compiler/runtime/embedded_runtime.h) and
+Relevant implementations include [temporary tracking](../../compiler/src/lowering/emit_c_values.c),
+[assignment](../../compiler/src/lowering/emit_c_assignment.c),
+[operators](../../compiler/src/lowering/emit_c_operators.c),
+[buffer conversions](../../runtime/embedded_runtime.h) and
 [C export validation](../../compiler/src/codegen/c/emit_c.c).
 
 ## Simplification opportunities

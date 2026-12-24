@@ -1,0 +1,203 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "id": "architecture",
+      "subsystem": "compiler boundaries",
+      "rules": ["11.3.5", "dependency ownership"],
+      "targets": ["host"],
+      "prerequisites": ["Python"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS inputs, dependencies, policy entries, forbidden edges and stale artifacts",
+      "command": ["{python}", "-B", "tests/harness/check_architecture.py"]
+    },
+    {
+      "id": "runtime-fragments",
+      "subsystem": "runtime generators",
+      "rules": ["11.14.5"],
+      "targets": ["host"],
+      "prerequisites": ["Python"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS runtime headers match readable sources",
+      "command": ["{python}", "scripts/embed_runtime.py", "--check"]
+    },
+    {
+      "id": "embedded-snapshot",
+      "subsystem": "standard-package snapshot",
+      "rules": ["11.14.5"],
+      "targets": ["host"],
+      "prerequisites": ["Python"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "embedded_basic.h equals render()",
+      "command": ["{python}", "-c", "import sys; sys.path.insert(0, 'scripts'); from embed_basic import HEADER, render; assert HEADER.read_text(encoding='utf-8') == render(); print('PASS embedded snapshot fresh')"]
+    },
+    {
+      "id": "default-bindings",
+      "subsystem": "standard bindings",
+      "rules": ["provider and binding identity"],
+      "targets": ["host", "installed stdlib"],
+      "prerequisites": ["Python", "compiler installation"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS default bindings",
+      "command": ["{python}", "tests/harness/check_default_bindings.py", "--stdlib", "{stdlib}"]
+    },
+    {
+      "id": "distribution-manifest",
+      "subsystem": "distribution",
+      "rules": ["11.17.3"],
+      "targets": ["host", "installed distribution"],
+      "prerequisites": ["Python", "built installation"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS distribution set with stdlib revision",
+      "command": ["{python}", "scripts/distribution.py", "--verify", "{install}", "--source-root", "{root}"]
+    },
+    {
+      "id": "external-declarations",
+      "subsystem": "native contracts",
+      "rules": ["external ABI", "first-error diagnostics"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS external declarations and unsafe calls",
+      "command": ["{python}", "tests/fixtures/external_declaration_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "negative-controls",
+      "subsystem": "verification controls",
+      "rules": ["11.18.4"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler", "Clang/GCC"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS intentional leak detection and failed-build output preservation",
+      "command": ["{python}", "tests/harness/check_negative_controls.py", "--compiler", "{compiler}", "--cc", "{cc}", "--sysroot", "{install}/mingw"]
+    },
+    {
+      "id": "context-leaks",
+      "subsystem": "compiler isolation and analysis API",
+      "rules": ["11.4", "11.16"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "Clang", "compiler sources"],
+      "cost": "minutes",
+      "tier": "standard",
+      "expected": "PASS context probes and analysis probe with final 0",
+      "command": ["{python}", "tests/harness/phase11_context.py", "--save", "{scratch}/context", "--llvm-root", "{dist}"]
+    },
+    {
+      "id": "diagnostics-parity",
+      "subsystem": "diagnostics",
+      "rules": ["11.6", "11.16.5"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler", "reference/candidate installs"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "first-error parity and zero tracked bytes",
+      "command": ["{python}", "tests/harness/phase11_diagnostics.py", "--help"]
+    },
+    {
+      "id": "native-resource-flow",
+      "subsystem": "ownership",
+      "rules": ["11.10", "native ownership"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "PASS resource flow 89 diagnostics and 46 accepted cases",
+      "command": ["{python}", "tests/fixtures/native_resource_flow_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "cli-status",
+      "subsystem": "driver and runtime",
+      "rules": ["CLI status", "allocation cleanup"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler", "Clang", "GCC on Linux"],
+      "cost": "minutes",
+      "tier": "fault",
+      "expected": "PASS CLI statuses and allocation failures",
+      "command": ["{python}", "tests/fixtures/cli_status_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+    },
+    {
+      "id": "package-builds",
+      "subsystem": "packages",
+      "rules": ["11.15", "provider identity", "atomic output"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler", "Clang/GCC"],
+      "cost": "tens of minutes",
+      "tier": "matrix",
+      "expected": "PASS package builds and failure handling",
+      "command": ["{python}", "tests/fixtures/package_build_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+    },
+    {
+      "id": "stdlib-distribution",
+      "subsystem": "distribution",
+      "rules": ["11.17", "provider identity"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler", "Clang/GCC"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "PASS standard library distribution, package loading and rollback",
+      "command": ["{python}", "tests/harness/stdlib_distribution.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+    },
+    {
+      "id": "class-copy-fault-sweep",
+      "subsystem": "class copy",
+      "rules": ["class copy", "allocation cleanup"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler", "Clang/GCC"],
+      "cost": "tens of minutes",
+      "tier": "fault",
+      "expected": "PASS copy cases and zero final tracked bytes at every allocation site",
+      "command": ["{python}", "tests/harness/class_copy.py", "--compiler", "{compiler}", "--save", "{scratch}/class-copy"]
+    },
+    {
+      "id": "generic-matrix",
+      "subsystem": "generics",
+      "rules": ["generic inference and constraints"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler"],
+      "cost": "tens of minutes",
+      "tier": "scale",
+      "expected": "PASS generic matrix counts",
+      "command": ["{python}", "tests/harness/generic_matrix.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "linux-cli-platform",
+      "subsystem": "platform driver",
+      "rules": ["Linux host", "allocation cleanup"],
+      "targets": ["Linux"],
+      "prerequisites": ["Python", "Clang", "GCC", "LLD"],
+      "cost": "tens of minutes",
+      "tier": "platform",
+      "expected": "PASS Linux CLI and native cleanup",
+      "command": ["{python}", "tests/harness/run_linux_cli_tests.py", "--clang", "/usr/bin/clang", "--cc", "/usr/bin/gcc"]
+    },
+    {
+      "id": "macos-cli-platform",
+      "subsystem": "platform driver",
+      "rules": ["macOS host", "allocation cleanup"],
+      "targets": ["macOS arm64"],
+      "prerequisites": ["Python", "Apple Clang"],
+      "cost": "tens of minutes",
+      "tier": "platform",
+      "expected": "PASS macOS CLI tests",
+      "command": ["{python}", "tests/harness/run_macos_cli_tests.py", "--compiler", "{compiler}", "--clang", "/usr/bin/clang", "--cc", "/usr/bin/clang"]
+    },
+    {
+      "id": "android-platform",
+      "subsystem": "platform driver",
+      "rules": ["Android targets", "NDK toolchain"],
+      "targets": ["Android x86_64", "Android arm64"],
+      "prerequisites": ["Python", "Android NDK", "Android emulator/KVM"],
+      "cost": "tens of minutes",
+      "tier": "platform",
+      "expected": "PASS Android feasibility and driver tests when KVM is available",
+      "command": ["{python}", "tests/harness/run_android_feasibility.py", "--help"]
+    }
+  ]
+}

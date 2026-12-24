@@ -32,7 +32,7 @@ def main():
         compile_probe = root / "package-compile-probe"
         flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
         subprocess.run([str(cc), "-std=c99", *flags, "-I", str(ROOT / "compiler" / "include"),
-                        "-I", str(ROOT / "compiler" / "src" / "driver"),
+                        "-I", str(ROOT / "driver"),
                         "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(compile_probe),
                         str(ROOT / "tests" / "fixtures" / "package_compile_probe.c")], check=True)
         result = subprocess.run([str(compile_probe)], cwd=root, capture_output=True, text=True, timeout=30)
@@ -41,7 +41,7 @@ def main():
             raise RuntimeError(f"Package compilation cleanup probe failed: {result.stderr}")
         path_probe = root / "package-path-probe"
         subprocess.run([str(cc), "-std=c99", *flags, "-I", str(ROOT / "compiler" / "include"),
-                        "-I", str(ROOT / "compiler" / "src" / "driver"),
+                        "-I", str(ROOT / "driver"),
                         "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(path_probe),
                         str(ROOT / "tests" / "fixtures" / "package_path_probe.c")], check=True)
         subprocess.run([str(path_probe)], cwd=root, check=True, capture_output=True, timeout=30)
@@ -233,7 +233,7 @@ def main():
         probe = root / "package-native-probe"
         flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
         subprocess.run([str(cc), "-std=c99", *flags, "-I", str(ROOT / "compiler" / "include"),
-                        "-I", str(ROOT / "compiler" / "src" / "driver"),
+                        "-I", str(ROOT / "driver"),
                         "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(probe),
                         str(ROOT / "tests" / "fixtures" / "linux_package_native_probe.c")],
                        check=True, capture_output=True, timeout=60)

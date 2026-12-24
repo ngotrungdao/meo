@@ -1,4 +1,5 @@
 # 9.6D String construction experiments
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 ## Build comparison
 
@@ -139,8 +140,8 @@ valid fixture. No-scan disables the finish-time scan while retaining the
 package calls. Direct replaces the four calls with two runtime appends.
 Neither substitution is a compiler option or a general optimization.
 
-The [emitter](../../compiler/src/codegen/c/emit_c_strings.c) passes the evaluated
-string or literal to the [scoped sink](../../compiler/runtime/string_sink_runtime.h)
+The [emitter](../../compiler/src/lowering/emit_c_strings.c) passes the evaluated
+string or literal to the [scoped sink](../../runtime/string_sink_runtime.h)
 once. The package still supplies the template policy and receives the same
 borrowed view. After a successful append, the sink advances the validated
 boundary only when the write starts at that boundary and exactly matches the

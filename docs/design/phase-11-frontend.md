@@ -1,4 +1,5 @@
 # 11.7 — Lexer, parser and syntax tree
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 ## 11.7.1 — Identifier decision and migration
 

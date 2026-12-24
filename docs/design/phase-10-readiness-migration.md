@@ -1,13 +1,14 @@
 # Phase 10.9 readiness migration
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 ## 10.9.1 Readers and writers
 
 | Input or consumer | Responsibility |
 | --- | --- |
 | [std.net](../../stdlib/net/src/net/ready.vo4) | Sole shipped readiness declaration. The [manifest](../../stdlib/net/vo4.toml) orders native inputs. |
-| [Package reader](../../compiler/src/driver/common/package_manifest.c) | Read optional V1 native.readiness with an inline source or sources. [Graph lookup](../../compiler/src/driver/common/package_graph.c) restricts it to the owning entry module. |
-| [Direct driver](../../compiler/src/driver/common/source_build.c) and [package driver](../../compiler/src/driver/common/package_compile.c) | Supply the same build-scoped metadata callback, including locked builds. No generated lockfile declaration. |
-| [Module loader](../../compiler/src/compiler_modules.c) | Discover source blocks before parsing callers. Both inputs feed parse_readiness and the same ReadyOp list. The [parser](../../compiler/src/frontend/parser.c) skips the already checked block. |
+| [Package reader](../../driver/common/package_manifest.c) | Read optional V1 native.readiness with an inline source or sources. [Graph lookup](../../driver/common/package_graph.c) restricts it to the owning entry module. |
+| [Direct driver](../../driver/common/source_build.c) and [package driver](../../driver/common/package_compile.c) | Supply the same build-scoped metadata callback, including locked builds. No generated lockfile declaration. |
+| [Module loader](../../compiler/src/core/compiler_modules.c) | Discover source blocks before parsing callers. Both inputs feed parse_readiness and the same ReadyOp list. The [parser](../../compiler/src/frontend/parser.c) skips the already checked block. |
 | [Embedding generator](../../scripts/embed_basic.py) | Emit module units and target includes. Generate legacy lookup data only for a distribution containing a legacy declaration. Resolver-free hosts use the generated snapshot. |
 | [Signal fixtures](../../tests/harness/check_ready_factory.py), [TCP control](../../tests/fixtures/net_legacy.toml) and [renamed packages](../../tests/fixtures/package_independence_tests.py) | Deliberately retain V1 writers. The design experiment and phase10_baseline use the Signal staging helper. The [TCP comparison](../../tests/harness/check_net_source.py) swaps forms in a disposable installation. |
 
@@ -57,7 +58,7 @@ Do not mix generated private headers between compiler trees.
 ## 10.9.4–10.9.5 Compiler and distribution
 
 [Method resolution](../../compiler/src/sema/sema_expressions.c) carries
-the selected operation into [lowering](../../compiler/src/codegen/c/emit_c_builtin_receiver.c).
+the selected operation into [lowering](../../compiler/src/lowering/emit_c_builtin_receiver.c).
 Direct derived initializers retain the factory diagnostic. A single
 ready_waits predicate supplies the effect for all shapes. Evaluate
 arguments once, then record the effect, check the timeout and emit one

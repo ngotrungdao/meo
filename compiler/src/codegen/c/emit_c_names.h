@@ -1,7 +1,7 @@
 #ifndef VO4_EMIT_C_NAMES_H
 #define VO4_EMIT_C_NAMES_H
 
-#include "compiler_internal.h"
+#include "core/compiler_internal.h"
 
 const char *emit_c_format(const char *pattern, ...);
 const char *emit_c_name(const char *prefix, const char *name);

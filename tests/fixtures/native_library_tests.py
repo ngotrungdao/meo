@@ -1183,7 +1183,7 @@ def main():
         emit = ["--emit-c", "--c-header", header, source, output]
         add_source = 'import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(1, 2)); } }'
         add_header = "#include <stdint.h>\nint64_t add(int64_t, int64_t);"
-        driver = FIXTURES.parent.parent / "compiler" / "src" / "driver"
+        driver = FIXTURES.parent.parent / "driver"
         for name, sources in (
             ("archive-boundary", (FIXTURES / "native_archive_boundary_probe.c",
                                   driver / "native" / "archive" / "native_archive.c")),

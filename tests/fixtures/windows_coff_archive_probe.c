@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../../compiler/src/driver/native/pe-x64/native_pe.h"
+#include "../../driver/native/pe-x64/native_pe.h"
 
 static int matches_provider(const NativeSymbol *symbol, const char *name) {
     return !strcmp(symbol->provider_context, name);

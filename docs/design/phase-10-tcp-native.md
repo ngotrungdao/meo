@@ -1,4 +1,5 @@
 # Phase 10.7 TCP native implementation
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 Revision 48 pairs the compiler's [embedded inputs](../../compiler/src/embedded_basic.h)
 with the installed [std.net manifest](../../stdlib/net/vo4.toml). Rebuild using

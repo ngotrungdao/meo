@@ -41,10 +41,10 @@ def main():
     sysroot = args.sysroot or ROOT / "dist" / "mingw"
     cc = clang.resolve()
     atexit.register(install_windows_clang_probe_config(cc, sysroot))
-    includes = [part for path in ("compiler/include", "compiler/src", "compiler/src/driver",
-                                   "compiler/runtime", "third_party/tomlc17")
+    includes = [part for path in ("compiler/include", "compiler/src", "driver",
+                                   "runtime", "third_party/tomlc17")
                 for part in ("-I", ROOT.joinpath(*path.split("/")))]
-    units = [ROOT / "compiler" / "src" / "compiler.c"]
+    units = [ROOT / "compiler" / "src" / "core" / "compiler.c"]
     units += [path for group in ("core", "sema", "frontend", "codegen") for path in sources(group)]
     with tempfile.TemporaryDirectory(prefix="vo4-tests-") as directory:
         scratch = Path(directory)
@@ -88,7 +88,7 @@ def main():
             python(FIXTURES / "native_contract_tests.py", "--compiler", compiler, "--cc", cc)
             manifest = scratch / "package-manifest-probe.exe"
             checked([cc, "-std=c99", *includes, "-o", manifest, FIXTURES / "package_manifest_probe.c",
-                     ROOT / "compiler" / "src" / "driver" / "common" / "package_manifest.c",
+                     ROOT / "driver" / "common" / "package_manifest.c",
                      ROOT / "third_party" / "tomlc17" / "tomlc17.c"])
             text = checked([manifest, ROOT / "stdlib"])
             if "PASS package manifest schema" not in text:

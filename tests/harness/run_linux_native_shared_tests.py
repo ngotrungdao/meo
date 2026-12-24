@@ -27,7 +27,7 @@ def main():
                                   capture_output=True, text=True, timeout=30)
 
         flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
-        run(cc, "-std=c99", *flags, "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
+        run(cc, "-std=c99", *flags, "-I", ROOT / "driver", "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_archive_probe.c")
 
         def inspect(path, symbol="add"):

@@ -1,4 +1,5 @@
 # 11.5 — Source management
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 All six steps passed on Windows, Linux WSL and macOS. The [host record](phase-11-source.json)
 pairs each candidate with its [11.4 installation](phase-11-context.json).
@@ -7,7 +8,7 @@ The public compiler ABI, revision 49 library, [V1 syntax](syntax.md) and
 
 ## Identity and lifetime
 
-Each [registration](../../compiler/src/frontend/source.c) creates an arena-owned
+Each [registration](../../compiler/src/source/source.c) creates an arena-owned
 SourceFile. Its address identifies that input in the active CompilerContext.
 The path is a display label. Two in-memory buffers with the same label can have
 distinct identities. The existing module loader still deduplicates by package

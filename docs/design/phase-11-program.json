@@ -1,0 +1,9 @@
+{
+  "program_dumps": {
+    "windows": {"passed": 4},
+    "wsl": {"passed": 4},
+    "macos": {"passed": 4}
+  },
+  "deterministic": true,
+  "architecture": {"inputs": 252, "dependencies": 5139, "policy_entries": 661}
+}

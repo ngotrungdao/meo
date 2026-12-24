@@ -1,7 +1,7 @@
 #ifndef VO4_EMIT_C_VALUES_H
 #define VO4_EMIT_C_VALUES_H
 
-#include "compiler_internal.h"
+#include "core/compiler_internal.h"
 
 int emit_c_managed_struct(Type type);
 int emit_c_is_null(Expression *expression);

@@ -1,0 +1,21 @@
+{
+  "public_api": "compiler/include/compiler.h",
+  "implementation": "compiler/src/core/analysis.c",
+  "structured_diagnostics": true,
+  "structured_symbols_and_types": true,
+  "source_overrides": "exact project path; caller source unchanged",
+  "check_only": true,
+  "emits_c": false,
+  "native_validation": false,
+  "verification": {
+    "windows_context_probe": true,
+    "allocation_final_bytes": 0,
+    "repeated_queries": 3,
+    "reset_restores_diagnostic": true,
+    "result_survives_context_destroy": true,
+    "ordinary_build_diagnostic_parity": true,
+    "wsl_build": true,
+    "macos_build": true
+  },
+  "architecture": {"inputs": 258, "dependencies": 5171, "policy_entries": 666}
+}

@@ -38,7 +38,7 @@ def main():
         parser.error(f"C compiler not found or not executable: {cc}")
 
     includes = [ROOT / "compiler" / "include", ROOT / "compiler" / "src",
-                ROOT / "compiler" / "src" / "driver", ROOT / "compiler" / "runtime",
+                ROOT / "driver", ROOT / "runtime",
                 ROOT / "third_party" / "tomlc17"]
     flags = [value for path in includes for value in ("-I", path)]
     units = [path for group in ("core", "sema", "frontend", "codegen") for path in sources(group)]
@@ -66,7 +66,7 @@ def main():
 
         scope, program = scratch / "scope", scratch / "program"
         run([cc, "-std=c99", *flags, "-o", scope, FIXTURES / "package_scope_probe.c",
-             ROOT / "compiler" / "src" / "compiler.c", *units, "-lm"])
+             ROOT / "compiler" / "src" / "core" / "compiler.c", *units, "-lm"])
         run([scope, "program.c"], expected="")
         run([cc, "-std=c99", "-I", ROOT / "stdlib", "-o", program, "program.c", "-lm"])
         run([program], expected="42")
@@ -79,7 +79,7 @@ def main():
         library = scratch / "libexports.so"
         consumer = scratch / "c-consumer"
         run([cc, "-std=c99", *flags, "-o", library_compiler,
-             FIXTURES / "c_library_compiler_probe.c", ROOT / "compiler" / "src" / "compiler.c",
+             FIXTURES / "c_library_compiler_probe.c", ROOT / "compiler" / "src" / "core" / "compiler.c",
              *units, "-lm"])
         run([library_compiler, FIXTURES / "c_exports.vo4", scratch / "library.c",
              scratch / "generated.h", scratch / "declarations.c", scratch / "symbols.txt"])

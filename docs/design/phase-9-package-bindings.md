@@ -1,4 +1,5 @@
 # Phase 9.3 package binding contract
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 For revision 45, use the [provider catalog](phase-9-catalog.md) and
 [grouped default declarations](phase-9-text-units.md). The

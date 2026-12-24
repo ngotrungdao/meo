@@ -108,11 +108,15 @@ static int class_copy_depth(Class *owner, int depth) {
     if (depth >= 64 || owner->copy_depth > 64 - depth)
         fail("class copy exceeds 64 levels of embedded objects");
     if (owner->copy_depth) return owner->copy_depth;
-    if (owner->constructor || owner->base || owner->abstract_class || owner->interface_type ||
-        owner->generated_closure || owner->task_result || owner->channel_message || owner->generic_instance)
+    if ((owner->abstract_class && depth == 0) || owner->interface_type ||
+        owner->generated_closure || owner->task_result || owner->channel_message)
         fail("class '%s' requires a plain data layout for automatic copying", owner->name.text);
     owner->copy_depth = -1;
     int height = 1;
+    if (owner->base) {
+        int base_height = class_copy_depth(owner->base, depth + 1);
+        if (base_height + 1 > height) height = base_height + 1;
+    }
     for (Binding *f = owner->fields; f; f = f->next) {
         if (f->runtime_type || f->callable_signature || f->native_resource_contract.text ||
             (f->type == EMBEDDED && f->class_type && f->class_type->task_result))
@@ -154,6 +158,8 @@ Binding *class_copy_source(Statement *s, Class *owner) {
             fallback->type_arguments || fallback->arguments ||
             reference_class(fallback->token, 0) != owner)
             fail("weak copy fallback must be 'new %s()'", owner->name.text);
+        if (owner->constructor && owner->constructor->parameters)
+            fail("weak copy fallback requires a no-argument constructor");
     }
     class_copy_depth(owner, 0);
     return source;

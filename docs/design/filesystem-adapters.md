@@ -141,7 +141,7 @@ fallback. Each path uses separate caller-owned storage.
 ## 8.4.9 asynchronous reads
 
 Both `readTextAsync` overloads submit one scoped `NativeBuffer.runAsync`
-operation. The [generic stream worker](../../compiler/runtime/async_stream_runtime.h)
+operation. The [generic stream worker](../../runtime/async_stream_runtime.h)
 copies the request, grows private output, checks cancellation and
 refunds all charges on retirement. The worker receives a private byte
 copy and an opaque append callback. It checks cancellation between reads.

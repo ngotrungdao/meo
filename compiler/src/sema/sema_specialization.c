@@ -97,7 +97,7 @@ static int needs_expression(Expression *e) {
 /* Commit effects only when skipping discovery. Otherwise visit in
    evaluation order, after arguments. Lambda bodies have their own scope. */
 static int needs_visit(Expression *e) {
-    if (vo4_context->report) return e != NULL;
+    if (vo4_context->report || vo4_context->effect_discovery) return e != NULL;
     int live = vo4_context->current_this_live;
     if (scan_expression(e, &live)) return 1;
     vo4_context->current_this_live = live;
@@ -173,6 +173,7 @@ static void discover_value(Expression *e, Type expected, Class *weak) {
     if (e->kind != VARIABLE && e->kind != FIELD && e->kind != LITERAL && e->kind != CALL &&
         e->kind != METHOD) return;
     if (e->kind == LITERAL && equal(e->token.text, "null") && e->token.kind == NAME) return;
+    if (e->kind == FIELD && e->callable_target) return;
     Type base = base_value_type(expected);
     Type actual = expression_value_type(e);
     if (e->kind == LITERAL && e->token.kind == NUMBER &&
@@ -190,6 +191,15 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
         CallArgument *bound = bind_call_arguments(args, target, count);
         for (unsigned i = 0; i < count; ++i) {
             Binding *p = bound[i].parameter;
+            if (vo4_context->effect_discovery && p->type == WEAK &&
+                bound[i].input->kind == VARIABLE) {
+                Binding *source = find_local(bound[i].input->token.text);
+                if (source && source->type == OBJECT && source->local_owner) {
+                    source->local_owner->owner_exposed = 1;
+                    if (!sema_reads_only(target))
+                        source->local_owner->callback_exposed = 1;
+                }
+            }
             if (p->resource_mode) {
                 /* Transferred fields and call results acquire their final
                    binding during lowering. Check known owners here too. */
@@ -239,6 +249,13 @@ static void discover_index(Expression *e, Statement *assignment) {
         assignment->value = e;
     }
     arguments(e->arguments, method, NULL);
+    if (vo4_context->effect_discovery) {
+        Binding *receiver = object_binding(e->left);
+        e->exact_receiver = receiver && sema_effects_exact_receiver(e, receiver);
+        CallArgument *bound = method->external ? NULL :
+            bind_call_arguments(e->arguments, method, parameter_count(method));
+        sema_effects_call(e, method, bound);
+    }
     flow_invalidate_receiver();
 }
 
@@ -319,12 +336,18 @@ static void discover(Expression *e, Type expected, Class *weak) {
             analyze_task_closure(e->lambda, weak->task_result);
         else if (!e->lambda->task_body && callable && callable->callable_type)
             analyze_closure(e->lambda, callable);
+        if (vo4_context->effect_discovery) {
+            if (e->lambda->task_body && weak && weak->task_result)
+                sema_effects_task(e->lambda);
+            sema_effects_enter_function_scope(e->lambda);
+        }
         SemanticScope scope = enter_lambda_scope(e->lambda);
         if (callable && callable->callable_type)
             discover_block(e->lambda->body, callable->callable_result, callable->callable_result_class);
         else
             discover_block(e->lambda->body, weak ? weak->task_result : INVALID, NULL);
         restore_scope(scope);
+        if (vo4_context->effect_discovery) sema_effects_leave_function_scope();
         return;
     }
     case CALL: {
@@ -365,6 +388,33 @@ static void discover(Expression *e, Type expected, Class *weak) {
         return;
     case METHOD:
         discover(e->left, INVALID, NULL);
+        {
+            Binding *channel = e->left->kind == VARIABLE ? find_local(e->left->token.text) : NULL;
+            StructType *enum_type = struct_for_type(channel ? channel->type : hint(e->left));
+            if (enum_type && enum_type->enum_type) {
+                for (Expression *arg = e->arguments; arg; arg = arg->next)
+                    discover(arg, INVALID, NULL);
+                flow_invalidate_receiver();
+                return;
+            }
+            if (channel && channel->class_type && channel->class_type->channel_message &&
+                (equal(e->token.text, "sender") || equal(e->token.text, "receiver") ||
+                 equal(e->token.text, "close"))) {
+                if (vo4_context->effect_discovery) sema_effects_builtin_method(e);
+                for (Expression *arg = e->arguments; arg; arg = arg->next)
+                    discover(arg, INVALID, NULL);
+                flow_invalidate_receiver();
+                return;
+            }
+            StructType *endpoint = struct_for_type(channel ? channel->type : hint(e->left));
+            if (endpoint && endpoint->endpoint_message) {
+                if (vo4_context->effect_discovery) sema_effects_builtin_method(e);
+                for (Expression *arg = e->arguments; arg; arg = arg->next)
+                    discover(arg, endpoint->sender ? endpoint->endpoint_message->type : INVALID, NULL);
+                flow_invalidate_receiver();
+                return;
+            }
+        }
         if (equal(e->token.text, "create") && e->left->kind == FIELD) {
             Binding *field = resolve_field(e->left);
             if (field->callable_signature) {
@@ -374,6 +424,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
         }
         if (vo4_context->report) locate(e->token);
         if (builtin_arguments(e)) {
+            if (vo4_context->effect_discovery) sema_effects_builtin_method(e);
             flow_invalidate_receiver();
             return;
         }
@@ -383,6 +434,14 @@ static void discover(Expression *e, Type expected, Class *weak) {
         break;
     case FIELD: {
         discover(e->left, INVALID, NULL);
+        if (vo4_context->effect_discovery && e->left->kind == VARIABLE &&
+            !find_local(e->left->token.text)) {
+            Class *class_type = find_class(e->left->token);
+            if (class_type) {
+                Binding *field = find_static_field(class_type, e->token.text);
+                if (field) e->static_access = field;
+            }
+        }
         callable = struct_for_type(expected);
         if (callable && callable->callable_type)
             resolve_callable_reference(e, callable, NULL);
@@ -419,6 +478,11 @@ static void discover(Expression *e, Type expected, Class *weak) {
     case LOGICAL_NOT:
         discover(e->left, BOOL, NULL);
         return;
+    case AWAIT:
+        if (vo4_context->effect_discovery) sema_effects_suspension("await");
+        discover(e->left, INVALID, NULL);
+        if (vo4_context->effect_discovery) flow_invalidate_receiver();
+        return;
     case BINARY: {
         if (e->coalesce_throw_line) {
             discover(e->left, nullable_type(base_value_type(expected)), NULL);
@@ -454,6 +518,38 @@ static void discover(Expression *e, Type expected, Class *weak) {
         discover(e->right, INTEGER, NULL);
         break;
     }
+    if (vo4_context->effect_discovery) {
+        if (e->kind == CALL) {
+            if (callable) {
+                sema_effects_callable(e, callable);
+            } else if (target) {
+                CallArgument *bound = target->external ? NULL :
+                    bind_call_arguments(e->arguments, target, parameter_count(target));
+                if (target->struct_owner)
+                    sema_effects_constructor_call(e, target, bound);
+                else
+                    sema_effects_call(e, target, bound);
+            }
+        } else if (e->kind == METHOD) {
+            sema_effects_builtin_method(e);
+            if (target) {
+                if (target->owner && !target->static_method && !target->struct_owner) {
+                    Binding *receiver = object_binding(e->left);
+                    e->exact_receiver = receiver && sema_effects_exact_receiver(e, receiver);
+                }
+                CallArgument *bound = target->external ? NULL :
+                    bind_call_arguments(e->arguments, target, parameter_count(target));
+                if (target->struct_owner)
+                    sema_effects_constructor_call(e, target, bound);
+                else
+                    sema_effects_call(e, target, bound);
+            }
+        } else if (e->kind == NEW_OBJECT && target) {
+            CallArgument *bound = target->external ? NULL :
+                bind_call_arguments(e->arguments, target, parameter_count(target));
+            sema_effects_call(NULL, target, bound);
+        }
+    }
     arguments(e->arguments, target, callable);
     if (flow_receiver_boundary(e)) flow_invalidate_receiver();
 }
@@ -465,19 +561,56 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
     for (Statement *s = body; s; s = s->next) {
         FlowRoutes nested = FLOW_NEXT;
         locate(s->token);
+        if (vo4_context->effect_discovery) sema_effects_set_statement(s);
+        if (s->kind == INVOKE && s->value && s->value->kind == CALL &&
+            equal(s->value->token.text, "yield") && !s->value->token.qualified &&
+            !find_function(s->value->token) && !find_local("yield")) {
+            if (vo4_context->effect_discovery) {
+                sema_effects_suspension("yield");
+                flow_invalidate_receiver();
+            }
+            if (s->value->arguments) discover(s->value->arguments, INTEGER, NULL);
+            routes = flow_append(routes, s->kind, nested);
+            continue;
+        }
         switch (s->kind) {
         case DECLARE:
         case OWN:
         case OBSERVE: {
             Class *owner = NULL;
             Type type = declaration_type(s, &owner);
+            if (vo4_context->effect_discovery && s->kind == OWN && owner && !s->list_type)
+                s->resource_class = owner;
+            if (vo4_context->effect_discovery && s->kind == OWN && ready_owner(s->runtime_type)) {
+                Expression *e = s->value;
+                Binding *source = e->kind == METHOD && e->left->kind == VARIABLE ?
+                    find_local(e->left->token.text) : NULL;
+                ReadyOp *op = source && source->type == OBJECT && ready_owner(source->runtime_type) ?
+                    ready_operation(NULL, source->runtime_type, e->token.text) :
+                    e->kind == CALL ? ready_operation(token_module(e->token), RT_NONE, e->token.text) : NULL;
+                if (op && ready_waits(op)) sema_effects_suspension(op->name);
+            }
+            if (vo4_context->effect_discovery && s->kind == OBSERVE &&
+                s->value && s->value->kind == VARIABLE) {
+                Binding *source = find_local(s->value->token.text);
+                if (source && source->type == OBJECT && source->local_owner) {
+                    source->local_owner->owner_exposed = 1;
+                    source->local_owner->callback_exposed = 1;
+                }
+            }
             if (s->copy_constructor) {
                 class_copy_source(s, owner);
-            } else if (s->kind == OWN && s->constructor.text && (vo4_context->report || needs_expression(s->value))) {
+            } else if (s->kind == OWN && s->constructor.text &&
+                       (vo4_context->report || vo4_context->effect_discovery || needs_expression(s->value))) {
                 Function *ctor = owner && !s->list_type ? owner->constructor : NULL;
                 if (vo4_context->report && !ctor && !s->runtime_type &&
                     !(owner && (owner->channel_message || owner->task_result)))
                     require_default_constructor(s->value->arguments);
+                if (vo4_context->effect_discovery && ctor) {
+                    CallArgument *bound = ctor->external ? NULL :
+                        bind_call_arguments(s->value->arguments, ctor, parameter_count(ctor));
+                    sema_effects_constructor_call(s->value, ctor, bound);
+                }
                 arguments(s->value->arguments, ctor, NULL);
             } else if (s->kind == DECLARE)
                 discover_value(s->value, type, owner);
@@ -497,7 +630,12 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             }
             if (s->kind == OWN && (release || (owner && owner->constructor)))
                 flow_invalidate_receiver();
+            if (vo4_context->effect_discovery && s->kind == OWN &&
+                s->runtime_type == RT_NATIVE_RESOURCE && release)
+                sema_effects_native(release);
             bind_declaration(s, type, owner);
+            if (vo4_context->effect_discovery && s->kind == OWN && vo4_context->locals)
+                vo4_context->locals->local_owner = s;
             if (release)
                 bind_resource_contract(vo4_context->locals, release);
             break;
@@ -533,6 +671,14 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                 discover_value(s->value, binding ? binding->type : INVALID, binding ? binding->class_type : NULL);
             if (binding && binding->type == EMBEDDED)
                 flow_invalidate_receiver();
+            if (vo4_context->effect_discovery && binding && binding->type == WEAK &&
+                s->value && s->value->kind == VARIABLE) {
+                Binding *source = find_local(s->value->token.text);
+                if (source && source->type == OBJECT && source->local_owner) {
+                    source->local_owner->owner_exposed = 1;
+                    source->local_owner->callback_exposed = 1;
+                }
+            }
             Type rhs = s->assign_if_absent && dest->kind == VARIABLE && binding &&
                        has_nullable_storage(binding->type) && s->value->kind != SWITCH_EXPRESSION &&
                        !is_null_literal(s->value)
@@ -560,6 +706,13 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             break;
         }
         case SUPER:
+            if (vo4_context->effect_discovery && vo4_context->current_class &&
+                vo4_context->current_class->base && vo4_context->current_class->base->constructor) {
+                Function *base_ctor = vo4_context->current_class->base->constructor;
+                CallArgument *bound = base_ctor->external ? NULL :
+                    bind_call_arguments(s->value->arguments, base_ctor, parameter_count(base_ctor));
+                sema_effects_call(NULL, base_ctor, bound);
+            }
             arguments(s->value->arguments, vo4_context->current_class && vo4_context->current_class->base ?
                       vo4_context->current_class->base->constructor : NULL, NULL);
             break;
@@ -573,7 +726,9 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             break;
         }
         case BLOCK:
+            if (vo4_context->effect_discovery && s->atomic_block) sema_effects_enter_atomic();
             nested = discover_sequence(s->body, result, result_class);
+            if (vo4_context->effect_discovery && s->atomic_block) sema_effects_leave_atomic();
             break;
         case SWITCH: {
             discover(s->value, INVALID, NULL);
@@ -607,7 +762,9 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                 flow_pop_locals(before);
             }
             flow_enter_region(plan.cleanup);
+            if (vo4_context->effect_discovery) sema_effects_enter_finally();
             discover_sequence(s->finally_body, result, result_class);
+            if (vo4_context->effect_discovery) sema_effects_leave_finally();
             nested = flow_finish_control(plan);
             break;
         }
@@ -634,8 +791,10 @@ static void visit_function(Function *function) {
         return;
     if (function->generic_origin)
         validate_parameters(function);
-    if (!vo4_context->report && !function->generic_origin && !needs_block(function->body))
+    if (!vo4_context->report && !vo4_context->effect_discovery &&
+        !function->generic_origin && !needs_block(function->body))
         return;
+    if (vo4_context->effect_discovery) sema_effects_begin_function(function);
     reset_bindings();
     vo4_context->current_class = function->owner;
     vo4_context->current_struct = function->struct_owner;
@@ -649,6 +808,7 @@ static void visit_function(Function *function) {
         vo4_context->current_class ? vo4_context->current_class->generic_instance : vo4_context->current_struct ? vo4_context->current_struct->generic_instance : NULL);
     bind_parameters(function);
     discover_block(function->body, function->type, function->result_class);
+    if (vo4_context->effect_discovery) sema_effects_end_function();
     set_specialization_context(previous);
 }
 
@@ -672,8 +832,18 @@ void discover_specializations(void) {
             vo4_context->current_struct = NULL;
             reset_bindings();
             Specialization *previous = set_specialization_context(type->generic_instance);
-            for (Binding *field = type->static_fields; field; field = field->next)
+            for (Binding *field = type->static_fields; field; field = field->next) {
+                if (vo4_context->effect_discovery) sema_effects_enter_static(field);
                 discover_value(field->initializer, field->type, field->class_type);
+                if (vo4_context->effect_discovery && field->initializer &&
+                    field->initializer->kind == NEW_OBJECT && !field->initializer->list_type &&
+                    !field->initializer->runtime_type) {
+                    Class *actual = reference_class(field->initializer->token, 0);
+                    if (actual && actual->constructor)
+                        field->initializer->direct_call = actual->constructor;
+                }
+                if (vo4_context->effect_discovery) sema_effects_leave_static();
+            }
             set_specialization_context(previous);
             visit_function(type->constructor);
             for (Function *m = type->methods; m; m = m->next)

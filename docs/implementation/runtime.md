@@ -2,10 +2,12 @@
 
 This page contains the runtime memory and verification design. Current
 implementation behavior must be checked against the runtime and tests.
+For current build/test commands use the [installation guide](../installation.md)
+and the [verification tiers](../design/phase-11-verification.md).
 
 ## Implementation and evidence
 
-- [Runtime fragments](../../compiler/runtime) are embedded in generated C.
+- [Runtime fragments](../../runtime) are embedded in generated C.
 - [Allocation probe](../../tests/fixtures/allocation_probe.c),
   [cleanup probes](../../tests/harness/run_probes.py), and
   [ASan runner](../../tests/harness/run_asan_tests.py) exercise failure and
@@ -62,7 +64,7 @@ See [platform evidence](platform-support.md#step-2-coroutine-state-groundwork).
 
 ### Single-isolate task scheduler
 
-Programs using `Task<T>` include the [task runtime](../../compiler/runtime/task_runtime.h).
+Programs using `Task<T>` include the [task runtime](../../runtime/task_runtime.h).
 The executable entry runs as a root coroutine. One scheduler stack dispatches
 an intrusive FIFO queue, giving cancellation priority. Explicit yield and
 compiler polls at block boundaries, including loop iterations, switch stacks;
@@ -122,7 +124,7 @@ not enabled. See [language examples](../design/concurrency.md#using-tasks).
 
 ### Pinned isolate workers
 
-Executables using `Isolate<T>` add the [isolate runtime](../../compiler/runtime/isolate_runtime.h).
+Executables using `Isolate<T>` add the [isolate runtime](../../runtime/isolate_runtime.h).
 The main isolate runs on the entry thread. Child isolates are assigned
 round-robin to lazily created workers. Each worker dispatches one task turn
 per runnable isolate before requeueing it. A waiting isolate occupies no
@@ -185,7 +187,7 @@ or a failed copy. Shutdown checks the registry and heap balances after joins.
 ### Async operation lifetime pilot
 
 The simulated backend, file reads, TCP watches and callback waits share
-the [operation runtime](../../compiler/runtime/async_operation_runtime.h).
+the [operation runtime](../../runtime/async_operation_runtime.h).
 The [7.8.2 lifecycle](../design/async-runtime.md#unified-operation-lifecycle-782)
 separates contiguous transfer bounds from adapter storage and charges.
 An operation and its native storage are charged to a process-lifetime
@@ -354,7 +356,7 @@ the registry. If a native call blocks, the runtime warns after
 
 ### Internal TCP loopback
 
-The [socket pilot](../../compiler/runtime/socket_pilot.h) is compiled only by
+The [socket pilot](../../runtime/socket_pilot.h) is compiled only by
 the `async_socket` probe. The fixture establishes a local TCP pair synchronously;
 only connected reads and writes are asynchronous. One reactor services one
 read and one write slot, each accepting up to 64 KiB per operation. A second
@@ -376,7 +378,7 @@ and joins the reactor, then closes the pair before registry and heap checks.
 ### Public TCP
 
 The [std.net adapter](../../stdlib/net/native/reactor.h) starts one lazy
-readiness thread per native provider. The [shared runtime](../../compiler/runtime/readiness_runtime.h)
+readiness thread per native provider. The [shared runtime](../../runtime/readiness_runtime.h)
 keeps managed buffer access inside each nonblocking step. Windows uses
 `WSAEventSelect` and one wait set (63 simultaneous watches plus shutdown;
 exhaustion raises `NetworkError` with `watch` and `WSAENOBUFS`). This
@@ -400,7 +402,7 @@ See [public TCP syntax](../design/syntax.md#built-in-tcp).
 
 ### Retained callback pilot
 
-The [shared adapter](../../compiler/runtime/retained_callback_runtime.h)
+The [shared adapter](../../runtime/retained_callback_runtime.h)
 backs both the internal byte probe and [public int64 callbacks](../design/syntax.md#retained-native-callbacks).
 The provider receives a C function pointer, opaque registration pointer
 and completion function. Posting takes the pool lock and copies one value
@@ -429,7 +431,7 @@ A provider that never acknowledges can prevent shutdown.
 
 When a weak map entry expires, dropping its value can request destruction
 of another subtree, for example when a stored struct owns a collection.
-The [object runtime](../../compiler/runtime/object_runtime.h) uses a
+The [object runtime](../../runtime/object_runtime.h) uses a
 per-runtime guard while weak invalidation walks the ownership links. A nested
 destruction request uses the existing pending-expiration queue without
 allocating, unlinking, or reclaiming the requested subtree during that walk.
@@ -446,4 +448,3 @@ or a guarantee of general reentrancy. See the
 - Built-in per-isolate memory stats, debug allocation tracking/stack traces, ownership and weak-count validation, memory poisoning, snapshots and leak assertions, allocation failure injection, randomized tests, sanitizer testing where supported, debug shutdown leak reporting. Release essential safety remains; optional expensive diagnostics.
 - Distinguish live allocations, expired weak metadata, pending reclamation, native buffers/handles, coroutine stacks, channel snapshots, allocator cached/reserved pages. Quiescent leak tests account for intended survivors and pending native operations. Validate ownership tree, counts, exactly-once cleanup, no cross-isolate refs.
 - Test failed allocations, partial construction, exceptions, cancellation, deep trees, self-destruction, weak expiry/reuse, channel commit races, shutdown. ASan/LSan/UBSan/TSan where supported; custom allocator hooks as needed. Tests do not constitute a proof of leak freedom.
-

@@ -64,9 +64,9 @@ static void probe_free(void *pointer) {
 #define calloc probe_calloc
 #define realloc probe_realloc
 #define free probe_free
-#include "../../compiler/src/driver/common/native_symbols.c"
-#include "../../compiler/src/driver/host/windows/clang_staging.c"
-#include "../../compiler/src/driver/host/windows/native_headers.c"
+#include "../../driver/common/native_symbols.c"
+#include "../../driver/host/windows/clang_staging.c"
+#include "../../driver/host/windows/native_headers.c"
 #undef malloc
 #undef calloc
 #undef realloc

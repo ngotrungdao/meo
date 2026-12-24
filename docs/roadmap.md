@@ -47,10 +47,10 @@ separates expected faults, source inspection and platform leak checks.
 
 **9 of 9 complete.** [Windows, WSL and macOS](design/phase-11-context.md) matched 88 language cases each. The original closure discrepancy is fixed. The [paired record](design/phase-11-context.json) retains hashes, sizes, timings and memory results.
 
-- [x] 11.4.1 Introduce [CompilerContext](../compiler/src/compiler_context.h) behind the unchanged public API.
-- [x] 11.4.2 Scope arena and temporary resources to the [invocation](../compiler/src/compiler.c).
+- [x] 11.4.1 Introduce [CompilerContext](../compiler/src/core/context/compiler_context.h) behind the unchanged public API.
+- [x] 11.4.2 Scope arena and temporary resources to the [invocation](../compiler/src/core/compiler.c).
 - [x] 11.4.3 Isolate source location, diagnostics and recovery.
-- [x] 11.4.4 Scope [provider identities, caches and callbacks](../compiler/src/compiler_modules.c).
+- [x] 11.4.4 Scope [provider identities, caches and callbacks](../compiler/src/core/compiler_modules.c).
 - [x] 11.4.5 Move declarations, type registries, proof state and indexes.
 - [x] 11.4.6 Isolate [generic expansion](../compiler/src/frontend/parser_generics.c), iteration and closure numbering.
 - [x] 11.4.7 Scope emission scratch and save, clear and restore driver link units.
@@ -121,9 +121,120 @@ Windows, WSL and macOS passed 15 ownership programs, 89 resource diagnostics, 46
 - [x] 11.10.1 Trace each acquisition to its release obligation, including partially built objects, failed arguments and temporaries.
 - [x] 11.10.2 Centralize weak revalidation across aliases, calls, mutations, iteration and suspension.
 - [x] 11.10.3 Preserve lexical and isolate ownership, embedded identities and cleanup order through exceptional exits.
-- [x] 11.10.4 Extract native resource flow decisions from C lowering into [semantic analysis](../compiler/src/sema/sema_resource_flow.c). Cover conditional transfers, borrowed storage and duplicate release controls.
+- [x] 11.10.4 Extract native resource flow decisions from C lowering into [semantic analysis](../compiler/src/ownership/sema_resource_flow.c). Cover conditional transfers, borrowed storage and duplicate release controls.
+
+## 11.11 — Separate effects, suspension and initialization checks
+
+**11.11 complete.** [Semantic effects, suspension and initialization](design/phase-11-effects.md) · [Measurements](design/phase-11-effects.json).
+Windows, WSL and macOS each passed 79 check-only effect and static-cycle checks with no output from the checker. The old initialization check was removed from codegen; resource flow remains after lowering pending the typed-program cleanup.
+
+- [x] 11.11.1 Build call and dispatch information before C emission.
+- [x] 11.11.2 Extract suspension analysis and keep unknown targets conservative.
+- [x] 11.11.3 Extract static-cycle detection and preserve initialization order.
+- [x] 11.11.4 Verify atomic restrictions, cancellation, native disarm and final access.
 
 ## Next decision
 
-Start [11.11 — Separate effects, suspension and initialization checks](clean_house_1.md#1111--separate-effects-suspension-and-initialization-checks). Build call and dispatch facts before emission. Preserve the conservative handling of unresolved targets.
-Keep builds serialized. Track Windows toolchain provisioning separately.
+## 11.12 — Define the typed program and cleanup representation
+
+**11.12 complete.** [Resolved program and cleanup trace](design/phase-11-program.md) · [Measurements](design/phase-11-program.json).
+Windows, WSL and macOS each produced four byte-identical resolved-program dumps covering calls, conversions, temporaries, effects, cleanup paths and source origins. The projection is read-only and the C writer is not invoked. Architecture passed 252 inputs, 5,139 dependencies and 661 policy entries.
+
+- [x] 11.12.1 Consolidate the resolved facts introduced in 11.8–11.11.
+- [x] 11.12.2 Express evaluation order, resolved calls, conversions, temporaries and source origins explicitly.
+- [x] 11.12.3 Record cleanup obligations on ordinary, exceptional and suspension paths and preserve final-access requirements.
+- [x] 11.12.4 Add consistency checks and deterministic dumps for representative programs.
+
+## Next decision
+
+## 11.13 — Simplify the C backend
+
+**11.13 complete.** [C backend simplification and comparison](design/phase-11-backend.md) · [Measurements](design/phase-11-backend.json).
+The export ABI adapters moved to `emit_c_library.c`; declarations, function bodies and runtime selection keep separate owners. The duplicate C-written suspension legality checker was removed. Four baseline programs produced byte-identical C, and the linked executable matched size and behavior. No public symbol changed. Architecture passed 254 inputs, 5,150 dependencies and 662 policy entries.
+
+- [x] 11.13.1 Consume resolved semantic facts and remove superseded language decisions from lowering.
+- [x] 11.13.2 Separate function bodies, declarations, exported ABI adapters and runtime selection.
+- [x] 11.13.3 Consolidate C naming, escaping and source-origin helpers while preserving public symbols.
+- [x] 11.13.4 Compare emitted C, reachable helpers, executable behavior, output size and native linking with the baseline.
+
+## Next decision
+
+## 11.14 — Make runtime sources readable
+
+**11.14 complete.** [Readable runtime fragments and generator](design/phase-11-runtime.md) · [Measurements](design/phase-11-runtime.json).
+All 22 embedded arrays across 15 runtime headers now generate from readable ordered `.inc` fragments with deterministic freshness checks. The process startup fragment was the pilot; all decoded bytes matched before expansion. The compiler was regrouped into `core/source/frontend/symbols/types/sema/ownership/effects/lowering/codegen/c`. The 11.14.7 follow-up promoted `driver/` and `runtime/` to top-level components (including runtime headers, `socket_pilot.h` and `string_sink_runtime.h`), moved context to `core/context`, and added both trees to architecture enforcement. Source lists, probes and architecture ownership were updated without renaming public symbols. Four representative emitted C outputs remained byte-identical to 11.13, and Windows, WSL and macOS builds passed with clean context/runtime probes.
+
+- [x] 11.14.1 Inventory embedded strings, guards, substitutions, includes and ordering.
+- [x] 11.14.2 Pilot a small readable fragment and compare generated bytes.
+- [x] 11.14.3 Migrate memory, exception and collection support.
+- [x] 11.14.4 Migrate concurrency, async and platform support independently.
+- [x] 11.14.5 Add regeneration checks, compilation checks and documented rollback.
+- [x] 11.14.6 Restructure the code base similar to the proposed responsibility layout.
+- [x] 11.14.7 Complete the structural follow-up with top-level `driver/` and `runtime/` ownership, context grouping and rechecked cleanup.
+
+## 11.15 — Simplify driver and package infrastructure
+
+**11.15 complete.** [Shared CLI definitions and package plans](design/phase-11-driver.md) Â· [Measurements](design/phase-11-driver.json).
+The driver now has one shared option-spelling table and one host-independent package build plan. Linux, macOS and Windows still own their path, target, process, lock and temporary-file rules. Provider identity, lockfiles, native input ordering, target validation, staged publication and failed-build cleanup are unchanged.
+
+- [x] 11.15.1 Compare CLI option behavior across hosts. Share definitions where semantics agree.
+- [x] 11.15.2 Separate build plans from host path, process and temporary file operations.
+- [x] 11.15.3 Preserve provider identity, lockfiles, native input ordering, target validation and rejection of incompatible artifacts.
+- [x] 11.15.4 Verify atomic output publication, cleanup after failed linking and compiler/library revision checks.
+
+## 11.16 — Expose reusable analysis
+
+**11.16 complete.** [Reusable analysis API](design/phase-11-analysis.md) Â· [Measurements](design/phase-11-analysis.json).
+The compiler exposes an opaque analysis context with reset/destroy lifecycle, exact-path in-memory source overrides, copied structured diagnostics and resolved symbol/type records with explicit result ownership. Each query uses the existing check-only front end and cannot emit C, invoke native tools, mutate packages or execute programs. Native target/header and linking checks remain outside this API and require the ordinary driver path; no `vo4c check` subcommand was added.
+
+- [x] 11.16.1 Define creation, reset and destruction for analysis contexts behind a narrow API.
+- [x] 11.16.2 Support in-memory source overrides while retaining project and package identity.
+- [x] 11.16.3 Return structured diagnostics, resolved symbols and types with explicit result lifetimes.
+- [x] 11.16.4 Verify analysis without C output, native compilation, linking, package mutation or program execution.
+- [x] 11.16.5 Compare language diagnostics with ordinary builds. Clearly identify checks that still require target headers or linking.
+- [x] 11.16.6 Review a possible `vo4c check` interface separately. Exercise repeated analysis, cancelled queries and project closure.
+
+## 11.17 — Make distribution reproducible
+
+**11.17 complete.** [Distribution manifest and inventory](design/phase-11-distribution.md) Â· [Measurements](design/phase-11-distribution.json).
+`scripts/distribution.py` writes a versioned install manifest with compiler, runtime snapshot, provider catalog, default bindings and installed-library hashes plus a combined set digest. The compiler build publishes it atomically with the stdlib. A clean source-only build into a separate installation compiled and ran a console program outside the repository; Windows, WSL and macOS installations verified. Dependencies/licenses and installed versus compressed sizes are recorded.
+
+- [x] 11.17.1 Document and provision pinned build prerequisites for clean local and CI environments. Fix immediate blockers uncovered in 11.1 earlier.
+- [x] 11.17.2 Build from a clean checkout and run from a separate installation without repository-relative dependencies.
+- [x] 11.17.3 Verify compiler, runtime, provider catalog, bindings, embedded snapshot and installed library as a versioned set.
+- [x] 11.17.4 Inventory dependencies and licenses. Measure installed and compressed sizes separately. Test proposed removals against ordinary and native package clients.
+
+## 11.18 — Consolidate verification
+
+**11.18 complete.** [Test inventory and quick suite](design/phase-11-verification.md) · [Measurements](design/phase-11-verification.json).
+The test inventory records subsystem, rules, targets, prerequisites, cost, tier and expected result. The lightweight runner runs only the quick tier, stops on the first failure and retains its full evidence log. Fault sweeps, scale matrices and platform/toolchain audits remain separate tiers. Negative controls cover dependency boundaries, intentional leak detection and failed-build output preservation.
+
+- [x] 11.18.1 Publish a test inventory by subsystem, rule, target, prerequisites, cost and expected result.
+- [x] 11.18.2 Define a lightweight development suite. Keep fault sweeps, scale tests and resource-intensive audits explicitly separate.
+- [x] 11.18.3 Consolidate duplicated helpers only after comparing their platform and failure behavior.
+- [x] 11.18.4 Add negative controls for dependency checks, leak detection and output preservation. Retain the first failure and cleanup evidence.
+
+## 11.19 — Consolidate documentation
+
+**11.19 complete.** [Documentation consolidation record](design/phase-11-documentation.md) Â· [Measurements](design/phase-11-documentation.json).
+[Installation](installation.md) is the single current build/install guide; [status](status.md), [compiler architecture](implementation/compiler.md), the [platform matrix](implementation/platform-support.md#current-platform-matrix), the V1 index and docs index now point to it and agree on current limits. Historical phase records are labeled, superseded layout notes moved to history, and `AGENTS.md` is limited to active instructions plus verification links. A local-link checker covers current docs.
+
+- [x] 11.19.1 Establish one current installation guide and point older revision records to it.
+- [x] 11.19.2 Update the V1 index, compiler architecture, implementation status and platform matrix together.
+- [x] 11.19.3 Preserve decision history, evidence and limitation IDs. Label superseded instructions as historical.
+- [x] 11.19.4 Keep [AGENTS.md](../AGENTS.md) focused on active instructions and link to detailed verification records.
+
+## 11.20 — Verify the stabilization candidate
+
+**11.20 complete within recorded scope.** [Stabilization verification](design/phase-11-stabilization.md) · [Measurements](design/phase-11-stabilization.json).
+The actual current WSL candidate was compared with retained 11.1: accepted output, first diagnostics, executable sizes and allocation counts/peaks matched, while generated C bytes differed. Windows quick/context/analysis/cleanup checks passed, and the clean separate installation and rollback evidence is recorded. Windows/macOS fresh 11.1 comparisons, the full three-host matrix after every late change, stress/live TCP/10.10, Android/iOS and a committed release artifact remain explicitly unverified.
+
+- [x] 11.20.1 Compare accepted programs, rejected programs, diagnostic locations, generated output and runtime results against 11.1.
+- [x] 11.20.2 Review ownership, allocation accounting, failure cleanup, native resources, ABI compatibility and standard library independence.
+- [x] 11.20.3 Compare phase timings, memory peaks and artifact sizes on matched hosts and toolchains.
+- [x] 11.20.4 Verify clean installation and rollback. Publish exact revisions, commands, results, exclusions and unresolved risks.
+
+## Next decision
+
+No further Phase 11 milestone is scheduled. [Phase 12 deferred work](clean_house_1.md#deferred-work)
+requires separate approval. Keep builds serialized. Track Windows toolchain provisioning separately.

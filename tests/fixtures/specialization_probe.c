@@ -1,7 +1,7 @@
 /* Exercise all three budgets together, without generating thousands of
    C bodies. A failed build must leave a fresh cache for the next build. */
 #include "compiler.h"
-#include "compiler_internal.h"
+#include "core/compiler_internal.h"
 
 static int completed;
 

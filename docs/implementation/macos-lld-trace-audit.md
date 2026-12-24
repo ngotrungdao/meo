@@ -141,7 +141,7 @@ Separately, the existing worktree's stream/map probe was compiled with:
 
 ```sh
 /usr/bin/clang -std=c99 -g -O1 -fsanitize=address,undefined \
-  -fno-omit-frame-pointer -Icompiler/src/driver \
+  -fno-omit-frame-pointer -Idriver \
   tests/fixtures/macos_stream_link_probe.c -o trace-stream-asan
 ```
 

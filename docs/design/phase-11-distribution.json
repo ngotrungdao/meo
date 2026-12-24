@@ -1,0 +1,35 @@
+{
+  "manifest_format": 1,
+  "stdlib_revision": 49,
+  "manifest": "stdlib/.vo4-distribution.json",
+  "verification": {
+    "windows_manifest": true,
+    "windows_clean_build": true,
+    "windows_separate_install_run": true,
+    "wsl_build_and_manifest": true,
+    "macos_build_and_manifest": true,
+    "stdlib_distribution_harness": true
+  },
+  "windows_dist": {
+    "installed_bytes": 443294623,
+    "compressed_bytes": 97140587,
+    "files": 3443,
+    "compiler_bytes": 1329152,
+    "stdlib_files": 70,
+    "stdlib_bytes_with_marker_and_manifest": 659029,
+    "llvm_bytes": 205583357,
+    "mingw_bytes": 235723085
+  },
+  "prerequisites": {
+    "python_tested": ["3.9.6", "3.14.4", "3.15.2"],
+    "windows_llvm": "23.1.5",
+    "wsl_clang": "21.1.8",
+    "macos_clang": "21.0.0"
+  },
+  "licenses": {
+    "project": "Apache-2.0 LICENSE",
+    "tomlc17": "MIT third_party/tomlc17/LICENSE",
+    "llvm": "dist/llvm/LICENSE.TXT",
+    "mingw": "dist/mingw/share/licenses"
+  }
+}

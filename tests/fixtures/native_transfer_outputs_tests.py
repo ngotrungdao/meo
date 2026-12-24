@@ -253,11 +253,11 @@ int main(void) {
     fclose(d); fclose(s); return !ok;
 }
 '''.replace("PROGRAM", json.dumps(program)), encoding="utf-8")
-        units = [ROOT / "compiler" / "src" / "compiler.c"]
+        units = [ROOT / "compiler" / "src" / "core" / "compiler.c"]
         units += [p for group in ("core", "sema", "frontend", "codegen") for p in sources(group)]
         gen_exe = root / "generate.exe"
         cbuild(gen_exe, [generator, *units],
-               [ROOT / "compiler" / p for p in ("include", "src", "runtime")])
+               [ROOT / "compiler" / "include", ROOT / "compiler" / "src", ROOT / "compiler" / "src" / "core", ROOT / "driver", ROOT / "runtime"])
         checked([gen_exe])
         simulate_wide_copyback(root / "combo.c")
         # Run every case with deterministic immediate reuse AND real malloc.
@@ -280,7 +280,7 @@ int main(void) {
         generator.write_text(generator.read_text(encoding="utf-8").replace(
             json.dumps(program), json.dumps(invalid)), encoding="utf-8")
         cbuild(gen_exe, [generator, *units],
-               [ROOT / "compiler" / p for p in ("include", "src", "runtime")])
+               [ROOT / "compiler" / "include", ROOT / "compiler" / "src", ROOT / "compiler" / "src" / "core", ROOT / "driver", ROOT / "runtime"])
         checked([gen_exe])
         consumer = root / "consumer.c"
         consumer.write_text("int main(void) { return 0; }\n", encoding="utf-8")

@@ -24,7 +24,7 @@ and [TCP clients and servers](syntax.md#built-in-tcp).
 
 - Runtime: [console adapter](../../stdlib/console/native/console.h),
   [filesystem](../../stdlib/filesystem/native/filesystem.h),
-  [process](../../compiler/runtime/process_runtime.h), and
+  [process](../../runtime/process_runtime.h), and
   [process streams](../../stdlib/process/native/process.h).
 - Tests: [filesystem](../../tests/fixtures/filesystem_tests.py),
   [console](../../tests/fixtures/console_input_tests.py),
@@ -568,12 +568,12 @@ runtime guarantees before it can be exposed.
   existing native borrows or change ownership mid-call.
 - **Suspension.** A helper called by the handler can yield or await even
   when the handler contains no explicit suspension. In the
-  [task runtime](../../compiler/runtime/task_runtime.h), `vo_task_park`
+  [task runtime](../../runtime/task_runtime.h), `vo_task_park`
   can switch stacks while the native caller still holds locks. Some waits
   have already linked a waiter at this point. Enforce the restriction
   before publishing a wait or changing scheduler state, including through
   indirect calls.
-- **Failure and cancellation.** The [object runtime](../../compiler/runtime/object_runtime.h)
+- **Failure and cancellation.** The [object runtime](../../runtime/object_runtime.h)
   uses `longjmp` to reach the current exception frame. An outer Vo4 catch
   would skip intervening C cleanup. Generated statement checkpoints can
   also initiate cancellation, and fatal failures use coroutine unwind.

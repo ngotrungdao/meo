@@ -80,13 +80,13 @@ callable parameters and results. [Callable matching](../../compiler/src/sema/sem
 and [generic inference](../../compiler/src/sema/sema_inference.c) would
 need to preserve the qualifier. Record conversion obligations during
 semantic checking and discharge them with the existing
-[suspension solver](../../compiler/src/codegen/c/emit_c_suspension.c).
+[suspension solver](../../compiler/src/lowering/emit_c_suspension.c).
 Today that solver can skip programs with no restricted calls. A future
 implementation must also run for checked writes in otherwise unrestricted
 code. Keep the independent atomic restriction when handling unknown targets.
 
 Use compile-time metadata only. Preserve the existing
-[callable invocation and weak target checks](../../compiler/src/codegen/c/emit_c_callable.c)
+[callable invocation and weak target checks](../../compiler/src/lowering/emit_c_callable.c)
 and [ownership rules](type-capabilities.md). A checked handle cannot root
 a closure, extend a receiver's lifetime, revive an expired target or transfer
 ownership. Add no runtime wrapper, registry, allocation or retained reference.

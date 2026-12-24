@@ -94,11 +94,11 @@ def main():
             print("PASS child negative control: " + diagnostic, flush=True)
 
         includes = [ROOT / "compiler" / "include", ROOT / "compiler" / "src",
-                    ROOT / "compiler" / "runtime"]
+                    ROOT / "runtime"]
         units = [p for group in ("core", "sema", "frontend", "codegen") for p in sources(group)]
         probe = root / ("compiler.exe" if windows else "compiler")
         run([*base, "-std=c99", *[x for p in includes for x in ("-I", p)],
-             FIXTURES / "c_library_compiler_probe.c", ROOT / "compiler" / "src" / "compiler.c",
+             FIXTURES / "c_library_compiler_probe.c", ROOT / "compiler" / "src" / "core" / "compiler.c",
              *units, "-o", probe, *([] if windows else ["-lm"])])
 
         def generate(source, source_path=None):

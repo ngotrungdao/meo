@@ -1,4 +1,5 @@
 # 9.8 — Standard provider discovery
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 Install the compiler and stdlib at revision 45 together. The language,
 public C ABI and project lock format are unchanged.
@@ -47,7 +48,7 @@ does not acquire any implicit method, intrinsic type or host capability.
 
 ## 9.8.2 and 9.8.3 — Graph ownership
 
-The [graph](../../compiler/src/driver/common/package_graph.c) opens the
+The [graph](../../driver/common/package_graph.c) opens the
 catalog inside the canonical installed root on demand. It retains the
 parsed document, indexes providers in catalog order and allocates import
 slots only for importing packages. Each distinct edge occupies at most

@@ -40,11 +40,11 @@ If any other historical rule conflicts with this section, this section wins; do 
 
 - Simple, safe, native-compiled, statically typed language with deterministic memory management and Dart-like syntax.
 - Prevent lost ownership, ownership cycles, dangling managed references and cleanup omissions by construction. No tracing GC or reference-counted object ownership. Weak metadata may use reference counts.
-- Use existing mechanisms first, then compiler/runtime implementation or standard library. Do not overengineer V1. Defer nonessential optimizations and benchmark before optimizing.
+- Use existing mechanisms first, then runtime implementation or standard library. Do not overengineer V1. Defer nonessential optimizations and benchmark before optimizing.
 - Obtain explicit designer approval before introducing any new language mechanism, keyword, syntax or ownership rule. Internal engineering decisions may be made independently.
 - Safety and deterministic cleanup outrank performance; performance remains a primary goal. Release builds retain essential safety checks; proven redundant checks may be removed.
 - Do not prohibit a useful capability solely because it needs careful design when it can preserve ownership and cleanup guarantees. Object-identity map keys and set elements are planned for investigation rather than permanently prohibited.
-- No claim of absolute leak freedom: legitimate retained objects, weak metadata, compiler/runtime defects and arbitrary native code remain possible sources of memory consumption or leaks.
+- No claim of absolute leak freedom: legitimate retained objects, weak metadata, runtime defects and arbitrary native code remain possible sources of memory consumption or leaks.
 
 ## 2. Initial language design and syntax
 

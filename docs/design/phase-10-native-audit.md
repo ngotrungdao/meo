@@ -1,4 +1,5 @@
 # Phase 10.1 native package audit
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 Revision 45 has two distinct discovery problems. Eight network operations exist only in readiness metadata. Unicode already has checked private C declarations in std.text, but the implementing headers live in a separate private dependency. Preserve both call paths as controls for [10.2](../roadmap.md#102--define-the-native-package-contract). This audit changes no shipped code or syntax.
 
@@ -48,7 +49,7 @@ Additional metadata-only spellings come from [conversions.toml](../../stdlib/nat
 
 ## 10.1.3 TCP trace
 
-The [frozen manifest declaration](../../tests/fixtures/net_legacy.toml) supplied provider voNet, both owner names and all operations. [Module loading](../../compiler/src/compiler_modules.c#L501) parses seven shapes. [Semantic analysis](../../compiler/src/sema/sema_expressions.c#L149) binds methods by owner. [C emission](../../compiler/src/codegen/c/emit_c_builtin_receiver.c#L155) checks the receiver and orders operands. The final column gives Windows `audit/tcp.c` call sites. Timeouts below are optional int64 values.
+The [frozen manifest declaration](../../tests/fixtures/net_legacy.toml) supplied provider voNet, both owner names and all operations. [Module loading](../../compiler/src/core/compiler_modules.c#L501) parses seven shapes. [Semantic analysis](../../compiler/src/sema/sema_expressions.c#L149) binds methods by owner. [C emission](../../compiler/src/lowering/emit_c_builtin_receiver.c#L155) checks the receiver and orders operands. The final column gives Windows `audit/tcp.c` call sites. Timeouts below are optional int64 values.
 
 | Manifest shape and call | Result and effect | Runtime and [TCP adapter](phase-10-tcp-native.md) | C line |
 | --- | --- | --- | --- |
@@ -61,13 +62,13 @@ The [frozen manifest declaration](../../tests/fixtures/net_legacy.toml) supplied
 | read TcpStream.readAsync(NativeBuffer buffer, int64 offset, int64 length, timeout) | int64, may suspend, writable lease | vo_ready_transfer / voNetRead | 9170, 9237 |
 | write TcpStream.writeAsync(const NativeBuffer buffer, int64 offset, int64 length, timeout) | int64, may suspend, read lease | vo_ready_transfer / voNetWrite | 9615 |
 
-[Readiness runtime](../../compiler/runtime/readiness_runtime.h#L295) guards acquisition and partial initialization. A pending step registers interest, waits via vo_io_wait_ready and retries according to phase and deadline. Keep the owner and buffer live through final access. On completion, cancellation or unwind, disarm and drain before release. Explicit close and scope exit share one release path. Route failures through the package error adapter. Preserve [direct ownership](ownership.md), copy and escape rejection, and [asynchronous cleanup](async-runtime.md). The independent Signal fixture exercises generic factories without sockets.
+[Readiness runtime](../../runtime/readiness_runtime.h#L295) guards acquisition and partial initialization. A pending step registers interest, waits via vo_io_wait_ready and retries according to phase and deadline. Keep the owner and buffer live through final access. On completion, cancellation or unwind, disarm and drain before release. Explicit close and scope exit share one release path. Route failures through the package error adapter. Preserve [direct ownership](ownership.md), copy and escape rejection, and [asynchronous cleanup](async-runtime.md). The independent Signal fixture exercises generic factories without sockets.
 
 ## 10.1.4 Unicode trace
 
 This trace describes revision 45. Header links follow the [revision 46 move](phase-10-unicode.md).
 
-[case.vo4](../../stdlib/text/src/text/case.vo4) and [normalization.vo4](../../stdlib/text/src/text/normalization.vo4) call private externs directly. [std.text](../../stdlib/text/vo4.toml) depends on ../textcase. [Package resolution](../../compiler/src/driver/common/package_graph.c#L618) and [native selection](../../compiler/src/driver/common/package_native.c#L340) follow reachable symbols into [the old textcase selection matrix](#1014-unicode-trace). Windows `audit/unicode.c` calls vo_text_to_upper at 17084, vo_text_lower_locale at 17153, vo_text_equal_fold at 17213 and vo_text_nfc at 17280. Word title helpers remain absent.
+[case.vo4](../../stdlib/text/src/text/case.vo4) and [normalization.vo4](../../stdlib/text/src/text/normalization.vo4) call private externs directly. [std.text](../../stdlib/text/vo4.toml) depends on ../textcase. [Package resolution](../../driver/common/package_graph.c#L618) and [native selection](../../driver/common/package_native.c#L340) follow reachable symbols into [the old textcase selection matrix](#1014-unicode-trace). Windows `audit/unicode.c` calls vo_text_to_upper at 17084, vo_text_lower_locale at 17153, vo_text_equal_fold at 17213 and vo_text_nfc at 17280. Word title helpers remain absent.
 
 | Header | Selection roots (omit vo_text_ prefix) |
 | --- | --- |
@@ -89,11 +90,11 @@ Search `rg -n 'TcpListener|TcpStream|voNet|std\.net|vo_text_|textcase' compiler 
 
 | Location | Guarantee and retained coupling | Regression control |
 | --- | --- | --- |
-| [compiler_modules.c](../../compiler/src/compiler_modules.c#L54), [package graph](../../compiler/src/driver/common/package_graph.c#L258) | Default declarations still require module text and template role identity. Keep no-import method resolution, type checks, evaluation order and omission of dead helpers. | string_method_tests.py, check_text_boundary.py, check_template_bindings.py |
+| [compiler_modules.c](../../compiler/src/core/compiler_modules.c#L54), [package graph](../../driver/common/package_graph.c#L258) | Default declarations still require module text and template role identity. Keep no-import method resolution, type checks, evaluation order and omission of dead helpers. | string_method_tests.py, check_text_boundary.py, check_template_bindings.py |
 | [compiler.h](../../compiler/include/compiler.h), [host audit](phase-9-host-services.md) | Bits 1 and 2 protect weak collection behavior, 4 and 8 select filesystem and process support, 16 stays reserved and 32 selects child support. Keep layout and cleanup available when needed. | runtime_selection.py, standard_package_tests.py, process_reactor_tests.py |
-| [module adapters](../../compiler/src/compiler_modules.c#L697) | Private raiseRuntimeError must contain the checked throw. Conversion metadata binds bounded storage operations by spelling and receiver. Preserve unsafe and open checks. | embedded_native_tests.py, standard_package_tests.py |
-| [readiness shapes](../../compiler/src/compiler_modules.c#L501), [runtime](../../compiler/runtime/readiness_runtime.h#L356) | Factory arguments and fixed shapes determine suspension, direct ownership and buffer access. Keep scheduling generic. | check_ready_factory.py, tcp, tcp_async, tcp_flow |
-| [live externs](../../compiler/src/compiler_modules.c#L248), [native rules](native-packages.md) | Preserve provider identity, checked signatures, transitive selection and snapshot parity. | package_independence_tests.py, check_phase95_private_dependency.py, run_phase9_compiler_probe.py |
+| [module adapters](../../compiler/src/core/compiler_modules.c#L697) | Private raiseRuntimeError must contain the checked throw. Conversion metadata binds bounded storage operations by spelling and receiver. Preserve unsafe and open checks. | embedded_native_tests.py, standard_package_tests.py |
+| [readiness shapes](../../compiler/src/core/compiler_modules.c#L501), [runtime](../../runtime/readiness_runtime.h#L356) | Factory arguments and fixed shapes determine suspension, direct ownership and buffer access. Keep scheduling generic. | check_ready_factory.py, tcp, tcp_async, tcp_flow |
+| [live externs](../../compiler/src/core/compiler_modules.c#L248), [native rules](native-packages.md) | Preserve provider identity, checked signatures, transitive selection and snapshot parity. | package_independence_tests.py, check_phase95_private_dependency.py, run_phase9_compiler_probe.py |
 
 ## 10.1.6 Executable baseline
 

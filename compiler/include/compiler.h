@@ -1,6 +1,7 @@
 #ifndef VO4_COMPILER_H
 #define VO4_COMPILER_H
 
+#include <stddef.h>
 #include <stdio.h>
 
 typedef struct Vo4Source {
@@ -62,5 +63,53 @@ int vo4_generate_scoped_native_library_with_options(const Vo4Source *sources, si
                                                     Vo4ValidateNative validate, void *validation_context,
                                                     unsigned disabled_features);
 int vo4_valid_module_name(const char *name);
+/* Write the resolved source program as deterministic text without emitting C. */
+int vo4_dump_resolved_program(const Vo4Source *sources, size_t count, FILE *output);
+
+/*
+ * Reusable check-only analysis. A context owns only in-memory source
+ * overrides; each query creates and destroys its own compiler invocation.
+ * Results own their copied strings until vo4_analysis_result_destroy.
+ */
+typedef struct Vo4AnalysisContext Vo4AnalysisContext;
+typedef struct {
+    size_t source_id, begin, end;
+    char path[256];
+} Vo4AnalysisSpan;
+typedef struct {
+    unsigned id;
+    int severity;
+    int legacy_line;
+    int truncated;
+    Vo4AnalysisSpan primary, declaration, origin;
+    char message[512];
+} Vo4AnalysisDiagnostic;
+typedef struct {
+    char *kind;
+    char *name;
+    char *type;
+    char *owner;
+    char *path;
+    size_t line, begin, end;
+} Vo4AnalysisSymbol;
+typedef struct {
+    int success;
+    size_t diagnostic_count;
+    int diagnostics_truncated;
+    Vo4AnalysisDiagnostic diagnostics[16];
+    size_t symbol_count;
+    Vo4AnalysisSymbol *symbols;
+} Vo4AnalysisResult;
+
+Vo4AnalysisContext *vo4_analysis_create(void);
+int vo4_analysis_override_source(Vo4AnalysisContext *context, const char *path,
+                                 const char *text);
+void vo4_analysis_reset(Vo4AnalysisContext *context);
+void vo4_analysis_destroy(Vo4AnalysisContext *context);
+/* The result must be zero-initialized. Returns 1 when a decision was
+   produced; result->success reports whether the program was accepted. */
+int vo4_analysis_analyze(Vo4AnalysisContext *context, const Vo4Source *sources,
+                         size_t count, Vo4AnalysisResult *result);
+void vo4_analysis_result_destroy(Vo4AnalysisResult *result);
 
 #endif

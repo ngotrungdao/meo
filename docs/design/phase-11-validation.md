@@ -1,4 +1,5 @@
 # 11.9 — Language validation without C output
+> **Historical revision record.** Current installation and build commands are in the [installation guide](../installation.md). The commands, paths, versions and sizes below are evidence for this revision, not current setup instructions.
 
 ## Scope and inventory
 

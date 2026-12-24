@@ -3,8 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
-#include "../../compiler/src/driver/toolchain/clang_windows.h"
-#include "../../compiler/src/driver/host/windows/native_libraries.h"
+#include "../../driver/toolchain/clang_windows.h"
+#include "../../driver/host/windows/native_libraries.h"
 
 int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const char *prefix,
                                         const unsigned char marker[32]) {
@@ -113,10 +113,10 @@ static int probe_toolchain(Vo4WindowsClang *toolchain, wchar_t *clang, wchar_t *
 #define realloc probe_realloc
 #define free probe_free
 #define vo4_windows_clang_toolchain probe_toolchain
-#include "../../compiler/src/driver/common/native_symbols.c"
-#include "../../compiler/src/driver/native/pe-x64/native_pe.c"
-#include "../../compiler/src/driver/host/windows/clang_staging.c"
-#include "../../compiler/src/driver/host/windows/clang_backend.c"
+#include "../../driver/common/native_symbols.c"
+#include "../../driver/native/pe-x64/native_pe.c"
+#include "../../driver/host/windows/clang_staging.c"
+#include "../../driver/host/windows/clang_backend.c"
 _Thread_local NativeUnits vo4_link_units;
 #undef vo4_windows_clang_toolchain
 #undef malloc

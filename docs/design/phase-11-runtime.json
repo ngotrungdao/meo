@@ -1,0 +1,15 @@
+{
+  "runtime": {"headers": 15, "arrays": 22, "readable_fragments": 22, "encoded_bytes": 312893},
+  "pilot": "process_runtime.h",
+  "excluded": {"socket_pilot.h": "already readable C", "string_sink_runtime.h": "public header declaration bridge"},
+  "emitted_c": "byte-identical to 11.13 baseline for four representative programs",
+  "restructure": {
+    "compiler_groups": ["core", "source", "frontend", "symbols", "types", "sema", "ownership", "effects", "lowering", "codegen/c"],
+    "runtime_groups": ["memory", "exceptions", "collections", "concurrency", "async", "platform"],
+    "top_level_runtime_and_driver": true,
+    "context_group": "core/context",
+    "public_symbols_changed": false,
+    "emitted_c_changed": false
+  },
+  "architecture": {"inputs": 254, "dependencies": 5150, "policy_entries": 662}
+}

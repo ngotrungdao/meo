@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 from compiler_sources import ROOT, sources
+from distribution import write_manifest
 from embed_basic import HEADER, render
 
 
@@ -64,6 +65,7 @@ def publish_compiler(built, output):
         return
     staged = built.parent / "stdlib"
     stage_stdlib(source, staged)
+    write_manifest(staged, built, output.name)
     previous = built.parent / "previous-stdlib"
     if installed.exists():
         marker = installed / ".vo4-stdlib"
@@ -98,9 +100,9 @@ def build(llvm_root, destination):
     if not any(key.upper() == "SYSTEMROOT" for key in environment):
         raise RuntimeError("SystemRoot is required to run the Windows LLVM toolchain")
     compiler = ROOT / "compiler" / "src"
-    frontend = [compiler / "driver" / "cli" / "main.c", compiler / "compiler.c"]
+    frontend = [ROOT / "driver" / "cli" / "main.c", compiler / "core" / "compiler.c"]
     frontend += sources("core") + sources("frontend") + sources("sema")
-    drivers = [compiler.joinpath("driver", *parts) for parts in (
+    drivers = [ROOT.joinpath("driver", *parts) for parts in (
         ("host", "windows", "driver_sources.c"), ("host", "windows", "driver_backend.c"),
         ("host", "windows", "driver_compile.c"),
         ("host", "windows", "driver_windows_temp.c"),
@@ -114,13 +116,13 @@ def build(llvm_root, destination):
         ("native", "pe-x64", "native_pe.c"),
         ("host", "windows", "native_snapshots.c"), ("common", "package_manifest.c"),
         ("host", "windows", "package_build.c"), ("common", "package_graph.c"),
-        ("common", "package_compile.c"),
+        ("common", "package_compile.c"), ("common", "package_plan.c"),
         ("host", "windows", "package_sources.c"), ("common", "package_lock.c"),
         ("host", "windows", "package_windows_lock.c"),
         ("common", "package_native.c"), ("host", "windows", "package_paths.c"),
     )]
     units = frontend + sources("codegen") + drivers + [ROOT / "third_party" / "tomlc17" / "tomlc17.c"]
-    includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime",
+    includes = [ROOT / "compiler" / "include", compiler, ROOT / "runtime",
                 ROOT / "third_party" / "tomlc17"]
     destination.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="vo4-build-", dir=destination) as directory:
@@ -157,9 +159,9 @@ def build_linux(clang, output):
     if not output.parent.is_dir():
         raise RuntimeError(f"Output directory does not exist: {output.parent}")
     compiler = ROOT / "compiler" / "src"
-    units = [compiler / "driver" / "cli" / "main_linux.c", compiler / "compiler.c"]
+    units = [ROOT / "driver" / "cli" / "main_linux.c", compiler / "core" / "compiler.c"]
     units += [unit for group in ("core", "frontend", "sema", "codegen") for unit in sources(group)]
-    units += [compiler.joinpath("driver", *parts) for parts in (
+    units += [ROOT.joinpath("driver", *parts) for parts in (
         ("common", "native_symbols.c"), ("common", "source_build.c"),
         ("native", "elf64", "native_header_object.c"),
         ("host", "linux", "driver_linux_backend.c"), ("host", "linux", "driver_linux_sources.c"),
@@ -170,14 +172,14 @@ def build_linux(clang, output):
         ("native", "archive", "native_archive.c"), ("native", "elf64", "native_elf_object.c"),
         ("native", "elf64", "native_linux_shared.c"), ("host", "linux", "native_linux_libraries.c"),
         ("native", "elf64", "native_linux_origin.c"), ("host", "linux", "native_linux_link.c"),
-        ("common", "package_graph.c"), ("common", "package_compile.c"),
+        ("common", "package_graph.c"), ("common", "package_compile.c"), ("common", "package_plan.c"),
         ("common", "package_manifest.c"), ("common", "package_lock.c"),
         ("host", "linux", "package_linux_lock.c"),
         ("common", "package_native.c"), ("host", "linux", "package_linux.c"),
         ("host", "linux", "package_linux_paths.c"), ("host", "linux", "package_linux_sources.c"),
     )]
     units.append(ROOT / "third_party" / "tomlc17" / "tomlc17.c")
-    includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime",
+    includes = [ROOT / "compiler" / "include", compiler, ROOT / "runtime",
                 ROOT / "third_party" / "tomlc17"]
     with tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as directory:
         built = Path(directory) / "vo4c"
@@ -205,9 +207,9 @@ def build_macos(clang, output):
     if not output.parent.is_dir():
         raise RuntimeError(f"Output directory does not exist: {output.parent}")
     compiler = ROOT / "compiler" / "src"
-    units = [compiler / "driver" / "cli" / "main_macos.c", compiler / "compiler.c"]
+    units = [ROOT / "driver" / "cli" / "main_macos.c", compiler / "core" / "compiler.c"]
     units += [unit for group in ("core", "frontend", "sema", "codegen") for unit in sources(group)]
-    units += [compiler.joinpath("driver", *parts) for parts in (
+    units += [ROOT.joinpath("driver", *parts) for parts in (
         ("common", "source_build.c"), ("common", "native_symbols.c"),
         ("toolchain", "clang_linux.c"), ("native", "elf64", "native_header_object.c"),
         ("native", "macho64", "native_macho_dylib.c"), ("native", "macho64", "native_macho_archive.c"),
@@ -217,13 +219,13 @@ def build_macos(clang, output):
         ("host", "macos", "package_macos.c"),
         ("host", "linux", "native_linux_headers.c"), ("host", "linux", "driver_linux_sources.c"),
         ("host", "linux", "driver_linux_temp.c"),
-        ("common", "package_graph.c"), ("common", "package_compile.c"),
+        ("common", "package_graph.c"), ("common", "package_compile.c"), ("common", "package_plan.c"),
         ("common", "package_manifest.c"), ("common", "package_lock.c"),
         ("common", "package_native.c"), ("host", "linux", "package_linux_lock.c"),
         ("host", "linux", "package_linux_paths.c"), ("host", "linux", "package_linux_sources.c"),
     )]
     units.append(ROOT / "third_party" / "tomlc17" / "tomlc17.c")
-    includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime",
+    includes = [ROOT / "compiler" / "include", compiler, ROOT / "runtime",
                 ROOT / "third_party" / "tomlc17"]
     with tempfile.TemporaryDirectory(prefix="vo4-build-", dir="/tmp") as directory, \
             tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as stage:

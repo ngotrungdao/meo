@@ -2,9 +2,9 @@
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "../../compiler/src/driver/host/windows/native_libraries.h"
-#include "../../compiler/src/driver/host/windows/wide_format.h"
-#include "../../compiler/src/driver/native/pe-x64/native_pe.h"
+#include "../../driver/host/windows/native_libraries.h"
+#include "../../driver/host/windows/wide_format.h"
+#include "../../driver/native/pe-x64/native_pe.h"
 
 static int verify_output(Vo4NativeSnapshots *snapshots, const wchar_t *path) {
     FILE *file = _wfopen(path, L"rb");

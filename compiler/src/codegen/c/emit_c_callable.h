@@ -1,7 +1,7 @@
 #ifndef VO4_EMIT_C_CALLABLE_H
 #define VO4_EMIT_C_CALLABLE_H
 
-#include "compiler_internal.h"
+#include "core/compiler_internal.h"
 
 typedef struct CallableWrapper CallableWrapper;
 struct EmitCContext;

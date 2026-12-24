@@ -12,7 +12,7 @@ from profile_packages import ROOT, WINDOWS
 def check(root, compiler, cc):
     for part in ("compiler", "scripts", "stdlib", "third_party/tomlc17"):
         shutil.copytree(ROOT / part, root / part, ignore=shutil.ignore_patterns("__pycache__"))
-    unit = root / "compiler/src/driver/common/package_native.c"
+    unit = root / "driver/common/package_native.c"
     code = unit.read_text(encoding="utf8")
     read = "char *part = package_read_file(paths[i], &length);"
     assert code.count(read) == 1

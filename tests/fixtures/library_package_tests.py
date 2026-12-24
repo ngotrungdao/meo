@@ -252,7 +252,7 @@ def main():
         allocation_probe = root / ("array-allocation" + (".exe" if windows else ""))
         allocation_flags = [] if windows else ["-pthread"]
         run([backend, "-O2", "-std=c11", "-I", root, "-I", struct_bundle,
-             "-I", ROOT / "compiler" / "runtime", "-o", allocation_probe,
+             "-I", ROOT / "runtime", "-o", allocation_probe,
              FIXTURES / "c_export_array_allocation_probe.c", *allocation_flags])
         result = run([allocation_probe])
         if "PASS typed array result allocation-failure sweep" not in result.stdout:
@@ -298,7 +298,7 @@ def main():
         nested_allocation = root / ("nested-allocation" + (".exe" if windows else ""))
         nested_allocation_flags = [] if windows else ["-pthread"]
         run([backend, "-O2", "-std=c11", "-I", root, "-I", nested_bundle,
-             "-I", ROOT / "compiler" / "runtime", "-o", nested_allocation,
+             "-I", ROOT / "runtime", "-o", nested_allocation,
              FIXTURES / "c_export_nested_allocation.c", *nested_allocation_flags])
         result = run([nested_allocation])
         if "PASS nested C array allocation-failure sweep" not in result.stdout:
@@ -332,7 +332,7 @@ def main():
             run([compiler, "--emit-c", source / "src" / name / "lib.vo4", root / "generated.c"])
             allocation = root / (name + "-allocation" + (".exe" if windows else ""))
             run([backend, "-O2", "-std=c11", "-I", root, "-I", bundle,
-                 "-I", ROOT / "compiler" / "runtime", "-o", allocation,
+                 "-I", ROOT / "runtime", "-o", allocation,
                  FIXTURES / f"c_export_{name}_allocation.c", *nested_allocation_flags])
             run([allocation])
             if windows:

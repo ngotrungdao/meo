@@ -12,7 +12,7 @@ NET = ROOT / "stdlib/net/native"
 
 
 def runtime(name):
-    lines = (ROOT / f"compiler/runtime/{name}_runtime.h").read_text().splitlines()
+    lines = (ROOT / f"runtime/{name}_runtime.h").read_text().splitlines()
     return "".join(json.loads(line.strip().rstrip(";")) for line in lines
                    if line.strip().startswith('"'))
 

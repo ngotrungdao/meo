@@ -1,7 +1,7 @@
 #ifndef VO4_SEMA_FLOW_H
 #define VO4_SEMA_FLOW_H
 
-#include "compiler_internal.h"
+#include "core/compiler_internal.h"
 
 /* NULL is unreachable. A live path owns an independent, fixed-size
    snapshot, even when every fact is unknown. Snapshots must be safe to

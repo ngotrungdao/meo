@@ -133,6 +133,7 @@ def install_windows_clang_probe_config(compiler, sysroot):
             f'--sysroot="{sysroot.as_posix()}"',
             f'--ld-path="{linker.as_posix()}"',
             "-rtlib=libgcc",
+            "--unwindlib=libgcc",
             "-static",
             "-Wl,--dynamicbase",
         )) + "\n", encoding="utf-8")

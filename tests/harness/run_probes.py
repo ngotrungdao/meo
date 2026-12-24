@@ -233,12 +233,12 @@ def main():
             header = library_scratch / "generated.h"
             library = library_scratch / "exports.dll"
             includes = [ROOT / "compiler" / "include", ROOT / "compiler" / "src",
-                        ROOT / "compiler" / "runtime"]
+                        ROOT / "runtime"]
             flags = [value for path in includes for value in ("-I", path)]
             units = [path for group in ("core", "sema", "frontend", "codegen")
                      for path in sources(group)]
             checked([cc, "-std=c99", *flags, "-o", probe,
-                     FIXTURES / "c_library_compiler_probe.c", ROOT / "compiler" / "src" / "compiler.c",
+                     FIXTURES / "c_library_compiler_probe.c", ROOT / "compiler" / "src" / "core" / "compiler.c",
                      *units], "C library compiler probe build failed")
             checked([probe, FIXTURES / "c_exports.vo4", generated, header,
                      library_scratch / "declarations.c", library_scratch / "symbols.txt"],
@@ -349,16 +349,16 @@ def main():
 
         copy("compiler_cleanup_probe.h")
         includes = []
-        for path in ("compiler/include", "compiler/src", "compiler/src/driver", "compiler/runtime", "third_party/tomlc17"):
+        for path in ("compiler/include", "compiler/src", "driver", "runtime", "third_party/tomlc17"):
             includes.extend(["-I", ROOT.joinpath(*path.split("/"))])
         units = [path for group in ("core", "sema", "frontend", "codegen") for path in sources(group)]
         semantic_units = [path for group in ("core", "sema", "frontend") for path in sources(group)]
         semantic = build("semantic-expression-probe", includes, FIXTURES / "semantic_expression_probe.c",
-                         [ROOT / "compiler" / "src" / "compiler.c", *semantic_units])
+                         [ROOT / "compiler" / "src" / "core" / "compiler.c", *semantic_units])
         checked([semantic], "Expression inference without C generation failed", "")
         print("PASS semantic expression inference without C generation", flush=True)
         lifecycle = build("specialization-probe", includes, FIXTURES / "specialization_probe.c",
-                          [ROOT / "compiler" / "src" / "compiler.c", *semantic_units])
+                          [ROOT / "compiler" / "src" / "core" / "compiler.c", *semantic_units])
         text = checked([lifecycle], "Specialization limit or recovery failed")
         if "generic specialization limit exceeded (1024)" not in text:
             raise RuntimeError(f"Missing specialization limit diagnostic: {text}")

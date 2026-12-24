@@ -9,10 +9,10 @@ Phase 7.7.2 resolves the built-in forms before C generation. Phase 7.7.3 shares 
 | Area | Current implementation | Invariant |
 |---|---|---|
 | Syntax | [Parser](../../compiler/src/frontend/parser_statements.c) reads one or two typed bindings, a source expression and a braced body. | Keep existing loop syntax and binding prefixes. |
-| Types | [Collection shapes](../../compiler/src/sema/sema_types.c) describe one or two members with their storage mode, nested collection tag and referent. [Iteration resolution](../../compiler/src/sema/sema_iteration.c) binds iteration variables. | Keep member compatibility shared with generic inference. |
-| Resolution | [Iteration resolution](../../compiler/src/sema/sema_iteration.c) validates sources and binding types. [C lowering](../../compiler/src/codegen/c/emit_c_statement_control.c) consumes the resolved descriptor. | Expand custom loops before C generation and keep direct built-in access. |
-| Runtime | [Lists](../../compiler/runtime/embedded_runtime.h) and [maps including sets](../../compiler/runtime/map_runtime.h) register active positions, adjust them on automatic removal and unlink them during cleanup. | Preserve ordering, weak expiration, mutation checks and cleanup cost. |
-| Control flow | [Loop analysis](../../compiler/src/sema/sema_paths.c) visits the source once and merges exhaustion, breaks and back edges. [Suspension analysis](../../compiler/src/codegen/c/emit_c_suspension.c) follows recorded calls. | Include implicit construction, advancement and item access in effect and failure analysis. |
+| Types | [Collection shapes](../../compiler/src/types/sema_types.c) describe one or two members with their storage mode, nested collection tag and referent. [Iteration resolution](../../compiler/src/sema/sema_iteration.c) binds iteration variables. | Keep member compatibility shared with generic inference. |
+| Resolution | [Iteration resolution](../../compiler/src/sema/sema_iteration.c) validates sources and binding types. [C lowering](../../compiler/src/lowering/emit_c_statement_control.c) consumes the resolved descriptor. | Expand custom loops before C generation and keep direct built-in access. |
+| Runtime | [Lists](../../runtime/embedded_runtime.h) and [maps including sets](../../runtime/map_runtime.h) register active positions, adjust them on automatic removal and unlink them during cleanup. | Preserve ordering, weak expiration, mutation checks and cleanup cost. |
+| Control flow | [Loop analysis](../../compiler/src/sema/sema_paths.c) visits the source once and merges exhaustion, breaks and back edges. [Suspension analysis](../../compiler/src/lowering/emit_c_suspension.c) follows recorded calls. | Include implicit construction, advancement and item access in effect and failure analysis. |
 | Generics | [Discovery](../../compiler/src/sema/sema_specialization.c) visits the source and binds the declared loop variables. | Resolve protocol operations and their concrete targets before sealing specializations. |
 
 Existing [syntax](syntax.md), [type capabilities](type-capabilities.md),
@@ -226,12 +226,12 @@ See the [built-in](../../tests/fixtures/iterator_generic.vo4),
 The [loop expansion](../../compiler/src/sema/sema_iteration.c) evaluates
 the source once. Its hidden weak slot registers with the original object
 before cursor construction. A second loop registers independently.
-[Scope cleanup](../../compiler/runtime/object_runtime.h) unregisters each
+[Scope cleanup](../../runtime/object_runtime.h) unregisters each
 loop, including after a failed constructor. Source destruction detaches
 all registrations. Replacing the source through its owner ends existing
 traversals. They never follow the replacement.
 
-The [runtime](../../compiler/runtime/embedded_runtime.h) uses the existing
+The [runtime](../../runtime/embedded_runtime.h) uses the existing
 weak cleanup entry and iterator links. Registration needs no extra heap
 allocation. Validation checks the links, live source count and weak slots.
 
@@ -350,7 +350,7 @@ A successful proof still allows allocation failure. Snapshot independence
 remains a separate, stricter check. Neither proof changes source lifetime
 or cleanup.
 
-[Suspension analysis](../../compiler/src/codegen/c/emit_c_suspension.c)
+[Suspension analysis](../../compiler/src/lowering/emit_c_suspension.c)
 checks implicit calls transitively in atomic blocks and finalizers. It
 evaluates the effects of a built-in source only at entry. Reassigning a
 callable in the body cannot change the [already evaluated source](../../tests/fixtures/iterator_once.vo4).
@@ -453,7 +453,7 @@ compares inferred and explicit calls for value and reference elements.
 
 ### Built-in traversal in 7.7.3
 
-[Loop generation](../../compiler/src/codegen/c/emit_c_statement_control.c)
+[Loop generation](../../compiler/src/lowering/emit_c_statement_control.c)
 uses one body and exit path for every built-in source. Enum traversal reads
 static metadata directly. Collection traversal observes the source once
 and checks the weak target before each step. Lists read the current index.
@@ -489,7 +489,7 @@ weak observations. Enums retain their declaration-order path. For a
 custom source the compiler expands the validated contract into ordinary
 scoped calls. Built-in loops keep direct storage access.
 
-[Index resolution](../../compiler/src/sema/sema_lookup.c) checks the
+[Index resolution](../../compiler/src/symbols/sema_lookup.c) checks the
 receiver and returns the chosen method or the built-in key and item
 types. Probes leave the tree unchanged. Discovery alone rewrites custom
 index expressions. Indexing a map selects the value even though a

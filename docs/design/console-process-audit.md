@@ -2,7 +2,7 @@
 
 This records behavior before extraction. See the [8.3.4 operations](core-packages.md#console-operations-in-834-and-8313) and [8.3.5 process functions](core-packages.md#process-arguments-and-exit-status-in-835) for the current providers. The [package design](core-packages.md)
 defines the destination. The installed console and process modules originally
-supplied module declarations. [Module resolution](../../compiler/src/compiler_modules.c)
+supplied module declarations. [Module resolution](../../compiler/src/core/compiler_modules.c)
 and the former built-in installer supplied
 the API. For CLI builds, `std.console` and `std.process` share declarations
 and exception identities with their respective `builtin` imports. Preserve

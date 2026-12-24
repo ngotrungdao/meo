@@ -1,0 +1,27 @@
+{
+  "inventory": "tests/test_inventory.json",
+  "schema": 1,
+  "quick_runner": "tests/harness/run_quick.py",
+  "tiers": ["quick", "standard", "matrix", "fault", "scale", "platform"],
+  "quick_entries": [
+    "architecture",
+    "runtime-fragments",
+    "embedded-snapshot",
+    "default-bindings",
+    "distribution-manifest",
+    "external-declarations",
+    "negative-controls"
+  ],
+  "negative_controls": {
+    "dependency_boundaries": "tests/harness/check_architecture.py",
+    "intentional_leak": true,
+    "leak_exit_status": 98,
+    "failed_build_preserves_output": true,
+    "first_failure_evidence": "first-failure.log"
+  },
+  "verification": {
+    "windows_quick_tier": true,
+    "quick_exit_status": 0
+  },
+  "architecture": {"inputs": 258, "dependencies": 5171, "policy_entries": 666}
+}

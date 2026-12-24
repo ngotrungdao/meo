@@ -237,7 +237,7 @@ static void *locked_realloc(void *ptr, size_t size) {
 #ifdef GENERIC_CONTRACT_PROBE
 #define emit_program probe_emit_program
 #endif
-#include "compiler.c"
+#include "core/compiler.c"
 #ifdef GENERIC_CONTRACT_PROBE
 #undef emit_program
 void emit_program(Vo4SourceBuild *build);

@@ -31,7 +31,7 @@ CASES = (
 
 
 def check_clang_staging(root, repository, clang, sysroot, cc):
-    driver = repository / "compiler" / "src" / "driver"
+    driver = repository / "driver"
     probe = root / "clang-staging-probe.exe"
     flags = ["--no-default-config", "--target=x86_64-w64-windows-gnu",
              f"--sysroot={sysroot}", f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc", "-static"]
@@ -85,12 +85,12 @@ def check_clang_staging(root, repository, clang, sysroot, cc):
 
     compiler_probe = root / "library-compiler-probe.exe"
     includes = [repository / "compiler" / "include", repository / "compiler" / "src",
-                repository / "compiler" / "runtime"]
+                repository / "runtime"]
     units = [path for group in ("core", "sema", "frontend", "codegen") for path in sources(group)]
     status, text = run_command(
         [cc, "-std=c99", *(value for path in includes for value in ("-I", path)),
          "-o", compiler_probe, repository / "tests" / "fixtures" / "c_library_compiler_probe.c",
-         repository / "compiler" / "src" / "compiler.c", *units], root)
+         repository / "compiler" / "src" / "core" / "compiler.c", *units], root)
     if status:
         raise RuntimeError(f"Could not build library compiler probe: {text}")
     generated, header = root / "library.c", root / "generated.h"
@@ -226,9 +226,9 @@ def main():
         probe = root / "source-build-probe.exe"
         status, text = run_command(
             [cc, "-std=c99", "-I", repository / "compiler" / "include",
-             "-I", repository / "compiler" / "src" / "driver", "-I", repository / "third_party" / "tomlc17", "-o", probe,
+             "-I", repository / "driver", "-I", repository / "third_party" / "tomlc17", "-o", probe,
              repository / "tests" / "fixtures" / "source_build_probe.c",
-             repository / "compiler" / "src" / "driver" / "common" / "source_build.c"], root)
+             repository / "driver" / "common" / "source_build.c"], root)
         if status:
             raise RuntimeError(f"Could not build source coordination probe: {text}")
         status, text = run_command([probe], root)
@@ -237,14 +237,14 @@ def main():
         if os.name == "nt":
             coff_probe = root / "coff-header-probe.exe"
             status, text = run_command(
-                [cc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
+                [cc, "-std=c99", "-I", repository / "driver",
                  "-o", coff_probe, repository / "tests" / "fixtures" / "windows_coff_header_probe.c",
-                 repository / "compiler" / "src" / "driver" / "target" / "windows_x64.c",
-                 repository / "compiler" / "src" / "driver" / "native" / "pe-x64" / "native_pe.c",
-                 repository / "compiler" / "src" / "driver" / "native" / "archive" / "native_archive.c",
-                 repository / "compiler" / "src" / "driver" / "native" / "elf64" / "native_elf_object.c",
-                 repository / "compiler" / "src" / "driver" / "native" / "elf64" / "native_header_object.c",
-                 repository / "compiler" / "src" / "driver" / "common" / "native_symbols.c"], root)
+                 repository / "driver" / "target" / "windows_x64.c",
+                 repository / "driver" / "native" / "pe-x64" / "native_pe.c",
+                 repository / "driver" / "native" / "archive" / "native_archive.c",
+                 repository / "driver" / "native" / "elf64" / "native_elf_object.c",
+                 repository / "driver" / "native" / "elf64" / "native_header_object.c",
+                 repository / "driver" / "common" / "native_symbols.c"], root)
             if status:
                 raise RuntimeError(f"Could not build Windows COFF header probe: {text}")
             status, text = run_command([coff_probe], root)
@@ -252,9 +252,9 @@ def main():
                 raise RuntimeError(f"Windows COFF header probe failed: {text}")
             toolchain_probe = root / "toolchain-probe.exe"
             status, text = run_command(
-                [cc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
+                [cc, "-std=c99", "-I", repository / "driver",
                  "-o", toolchain_probe, repository / "tests" / "fixtures" / "windows_toolchain_probe.c",
-                 repository / "compiler" / "src" / "driver" / "toolchain" / "clang_windows.c"], root)
+                 repository / "driver" / "toolchain" / "clang_windows.c"], root)
             if status:
                 raise RuntimeError(f"Could not build Windows toolchain probe: {text}")
             status, text = run_command([toolchain_probe], root)
@@ -312,7 +312,7 @@ def main():
                     if (status == 0) != expected:
                         raise RuntimeError(f"Clang arity validation {name!r} failed: {text}")
                 clang_header_probe = root / "clang-header-probe.exe"
-                driver = repository / "compiler" / "src" / "driver"
+                driver = repository / "driver"
                 status, text = run_command(
                     [clang, "--no-default-config", "--target=x86_64-w64-windows-gnu",
                      f"--sysroot={args.sysroot.resolve()}", f"--ld-path={clang.parent / 'ld.lld.exe'}",
@@ -495,7 +495,7 @@ def main():
                     raise RuntimeError(f"Clang compile failure did not preserve the executable: {text}")
             temp_probe = root / "source-temp-probe.exe"
             status, text = run_command(
-                [cc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
+                [cc, "-std=c99", "-I", repository / "driver",
                  "-o", temp_probe, repository / "tests" / "fixtures" / "windows_source_temp_probe.c"], root)
             if status:
                 raise RuntimeError(f"Could not build Windows temporary-file probe: {text}")

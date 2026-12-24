@@ -8,40 +8,44 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GROUPS = {
     "core": (
-        "compiler_modules.c",
+        "core/analysis.c", "core/compiler_modules.c",
     ),
     "frontend": (
-        "source.c", "lexer.c", "parser.c", "parser_constraints.c", "parser_declarations.c", "parser_enum.c",
-        "parser_expressions.c", "parser_external.c", "parser_generic_validation.c", "parser_generics.c",
-        "generic_instances.c",
-        "parser_headers.c", "parser_names.c", "parser_statements.c", "parser_switch.c", "parser_types.c",
+        "source/source.c", "frontend/generic_instances.c", "frontend/lexer.c", "frontend/parser.c",
+        "frontend/parser_constraints.c", "frontend/parser_declarations.c", "frontend/parser_enum.c",
+        "frontend/parser_expressions.c", "frontend/parser_external.c",
+        "frontend/parser_generic_validation.c", "frontend/parser_generics.c",
+        "frontend/parser_headers.c", "frontend/parser_names.c", "frontend/parser_statements.c",
+        "frontend/parser_switch.c", "frontend/parser_types.c",
     ),
     "sema": (
-        "sema.c", "sema_callable.c", "sema_capabilities.c", "sema_classes.c", "sema_expressions.c", "sema_flow.c", "sema_inference.c", "sema_iteration.c", "sema_lookup.c", "sema_paths.c", "sema_resource_flow.c", "sema_specialization.c", "sema_structs.c", "sema_types.c", "sema_validation.c",
+        "sema/sema.c", "sema/sema_callable.c", "sema/sema_capabilities.c", "sema/sema_classes.c",
+        "sema/sema_expressions.c", "sema/sema_flow.c", "sema/sema_inference.c", "sema/sema_iteration.c",
+        "sema/sema_paths.c", "sema/sema_specialization.c", "sema/sema_structs.c", "sema/sema_validation.c",
+        "symbols/sema_lookup.c", "types/sema_types.c", "ownership/sema_resource_flow.c",
+        "effects/sema_effects.c", "effects/sema_initialization.c", "effects/sema_program.c",
     ),
     "codegen": (
-        "emit_c.c", "emit_c_assignment.c",
-        "emit_c_builtin_receiver.c", "emit_c_callable.c", "emit_c_class.c", "emit_c_closure.c",
-        "emit_c_collections.c", "emit_c_construction.c", "emit_c_dispatch.c", "emit_c_exceptions.c",
-        "emit_c_expressions.c", "emit_c_fields.c", "emit_c_functions.c",
-        "emit_c_literals.c", "emit_c_list_stored.c", "emit_c_map.c", "emit_c_map_construction.c",
-        "emit_c_map_operations.c", "emit_c_methods.c", "emit_c_names.c", "emit_c_operators.c",
-        "emit_c_runtime.c", "emit_c_statements.c", "emit_c_statement_bindings.c",
-        "emit_c_statement_control.c", "emit_c_statement_jumps.c", "emit_c_statics.c", "emit_c_static_cycles.c", "emit_c_strings.c",
-        "emit_c_struct.c", "emit_c_suspension.c", "emit_c_switch.c", "emit_c_types.c", "emit_c_values.c",
+        "codegen/c/emit_c.c", "codegen/c/emit_c_class.c", "codegen/c/emit_c_dispatch.c",
+        "codegen/c/emit_c_library.c", "codegen/c/emit_c_names.c", "codegen/c/emit_c_runtime.c",
+        "codegen/c/emit_c_statics.c", "codegen/c/emit_c_struct.c", "codegen/c/emit_c_types.c",
+        "lowering/emit_c_assignment.c", "lowering/emit_c_builtin_receiver.c",
+        "lowering/emit_c_callable.c", "lowering/emit_c_closure.c", "lowering/emit_c_collections.c",
+        "lowering/emit_c_construction.c", "lowering/emit_c_exceptions.c", "lowering/emit_c_expressions.c",
+        "lowering/emit_c_fields.c", "lowering/emit_c_functions.c", "lowering/emit_c_list_stored.c",
+        "lowering/emit_c_literals.c", "lowering/emit_c_map.c", "lowering/emit_c_map_construction.c",
+        "lowering/emit_c_map_operations.c", "lowering/emit_c_methods.c", "lowering/emit_c_operators.c",
+        "lowering/emit_c_statement_bindings.c", "lowering/emit_c_statement_control.c",
+        "lowering/emit_c_statement_jumps.c", "lowering/emit_c_statements.c",
+        "lowering/emit_c_strings.c", "lowering/emit_c_suspension.c", "lowering/emit_c_switch.c",
+        "lowering/emit_c_values.c",
     ),
 }
 COMPILER = ROOT / "compiler" / "src"
-DIRECTORIES = {
-    "core": COMPILER,
-    "frontend": COMPILER / "frontend",
-    "sema": COMPILER / "sema",
-    "codegen": COMPILER / "codegen" / "c",
-}
 
 
 def sources(group):
-    return [DIRECTORIES[group] / name for name in GROUPS[group]]
+    return [COMPILER / name for name in GROUPS[group]]
 
 
 def main():

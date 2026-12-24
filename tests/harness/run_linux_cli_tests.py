@@ -38,14 +38,14 @@ def main():
 
         probe = root / "source-build-probe"
         subprocess.run([str(cc), "-std=c99", "-I", str(ROOT / "compiler" / "include"),
-                        "-I", str(ROOT / "compiler" / "src" / "driver"), "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(probe),
+                        "-I", str(ROOT / "driver"), "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(probe),
                         str(ROOT / "tests" / "fixtures" / "source_build_probe.c"),
-                        str(ROOT / "compiler" / "src" / "driver" / "common" / "source_build.c")],
+                        str(ROOT / "driver" / "common" / "source_build.c")],
                        check=True, cwd=root)
         subprocess.run([str(probe)], check=True, cwd=root)
 
         temp_probe = root / "source-temp-probe"
-        subprocess.run([str(cc), "-std=c99", "-I", str(ROOT / "compiler" / "src" / "driver"),
+        subprocess.run([str(cc), "-std=c99", "-I", str(ROOT / "driver"),
                         "-o", str(temp_probe),
                         str(ROOT / "tests" / "fixtures" / "linux_source_temp_probe.c")],
                        check=True, cwd=root)

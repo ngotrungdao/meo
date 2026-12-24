@@ -1,214 +1,203 @@
 # Reviewed at 55811e5. See docs/design/phase-11-boundaries.md. No wildcards.
 
 # Existing header bridges
-include compiler/runtime/string_sink_runtime.h compiler/include/vo4_string_sink.h
-include compiler/src/codegen/c/emit_c.c compiler/src/driver/common/source_build.h
-include compiler/src/compiler.c compiler/src/driver/common/source_build.h
-include compiler/src/compiler_modules.c compiler/src/driver/common/source_build.h
-include compiler/src/compiler_modules.c compiler/src/embedded_basic.h
-include compiler/src/driver/common/package_build_internal.h compiler/src/standard_packages.h
+include compiler/src/core/compiler_modules.c compiler/src/embedded_basic.h
 
 # Direct caller to callee bridges
-call compiler/src/codegen/c/emit_c.c compiler/src/compiler.c emit_program->open_function_output
-call compiler/src/codegen/c/emit_c.c compiler/src/compiler_modules.c emit_ios_application_callbacks->token_module
-call compiler/src/codegen/c/emit_c.c compiler/src/compiler_modules.c emit_program->first_module
-call compiler/src/codegen/c/emit_c.c compiler/src/compiler_modules.c needs_native_units->first_module
-call compiler/src/codegen/c/emit_c.c compiler/src/compiler_modules.c provider->token_module
-call compiler/src/codegen/c/emit_c.c compiler/src/compiler_modules.c select_functions->compiler_select_sources
-call compiler/src/codegen/c/emit_c.c compiler/src/compiler_modules.c select_functions->first_module
-call compiler/src/codegen/c/emit_c.c compiler/src/compiler_modules.c select_functions->token_module
-call compiler/src/codegen/c/emit_c.c compiler/src/compiler_modules.c uses_native_symbol->compiler_uses_helper
-call compiler/src/codegen/c/emit_c.c compiler/src/compiler_modules.c uses_native_symbol->first_module
-call compiler/src/codegen/c/emit_c.c compiler/src/compiler_modules.c uses_native_symbol->ready_declares
-call compiler/src/codegen/c/emit_c_builtin_receiver.c compiler/src/compiler_modules.c emit_c_ready_local->ready_operation
-call compiler/src/codegen/c/emit_c_builtin_receiver.c compiler/src/compiler_modules.c emit_c_ready_local->ready_owner
-call compiler/src/codegen/c/emit_c_builtin_receiver.c compiler/src/compiler_modules.c emit_c_ready_local->token_module
-call compiler/src/codegen/c/emit_c_builtin_receiver.c compiler/src/compiler_modules.c emit_c_runtime_method->ready_owner
-call compiler/src/codegen/c/emit_c_builtin_receiver.c compiler/src/compiler_modules.c ready_method->token_module
-call compiler/src/codegen/c/emit_c_dispatch.c compiler/src/compiler_modules.c emit_c_has_call_site->token_module
-call compiler/src/codegen/c/emit_c_expressions.c compiler/src/compiler_modules.c emit_c_lowering_lower->ready_operation
-call compiler/src/codegen/c/emit_c_expressions.c compiler/src/compiler_modules.c emit_c_lowering_lower->require_visible
-call compiler/src/codegen/c/emit_c_expressions.c compiler/src/compiler_modules.c emit_c_lowering_lower->runtime_traits
-call compiler/src/codegen/c/emit_c_expressions.c compiler/src/compiler_modules.c emit_c_lowering_lower->token_module
-call compiler/src/codegen/c/emit_c_fields.c compiler/src/compiler_modules.c emit_c_lower_field->require_visible
-call compiler/src/codegen/c/emit_c_list_stored.c compiler/src/compiler_modules.c emit_c_lowering_stored_list->compiler_default_binding
-call compiler/src/codegen/c/emit_c_methods.c compiler/src/compiler_modules.c emit_c_lower_method_expression->resolve_native_conversion
-call compiler/src/codegen/c/emit_c_names.c compiler/src/compiler_modules.c emit_c_symbol->token_module
-call compiler/src/codegen/c/emit_c_runtime.c compiler/src/compiler_modules.c emit_c_runtime_prefix->first_module
-call compiler/src/codegen/c/emit_c_runtime.c compiler/src/compiler_modules.c emit_c_runtime_prefix->token_module
-call compiler/src/codegen/c/emit_c_statement_bindings.c compiler/src/compiler_modules.c callback_function->require_visible
-call compiler/src/codegen/c/emit_c_statement_bindings.c compiler/src/compiler_modules.c emit_c_statement_own->ready_owner
-call compiler/src/codegen/c/emit_c_statement_jumps.c compiler/src/compiler_modules.c emit_c_throw->token_module
-call compiler/src/codegen/c/emit_c_strings.c compiler/src/compiler_modules.c emit_c_lower_template->compiler_default_binding
-call compiler/src/codegen/c/emit_c_strings.c compiler/src/compiler_modules.c template_operation->compiler_default_binding
-call compiler/src/codegen/c/emit_c_switch.c compiler/src/compiler_modules.c emit_c_validate_switch_patterns->require_visible
-call compiler/src/codegen/c/emit_c_switch.c compiler/src/compiler_modules.c validate_struct_pattern->require_visible
-call compiler/src/compiler.c compiler/src/codegen/c/emit_c.c generate_source->emit_program
-call compiler/src/compiler_internal.h compiler/src/compiler_modules.c declaration_name->token_module
-call compiler/src/compiler_internal.h compiler/src/compiler_modules.c source_external->token_module
-call compiler/src/compiler_internal.h compiler/src/sema/sema_types.c snapshot_value->base_value_type
-call compiler/src/driver/common/package_compile.c compiler/src/compiler.c package_run_build->compiler_generate_source_build
-call compiler/src/driver/common/package_graph.c compiler/src/compiler_modules.c load_catalog->standard_feature_gate
-call compiler/src/driver/common/package_graph.c compiler/src/frontend/parser_names.c package_load->vo4_valid_module_name
-call compiler/src/driver/common/source_build.c compiler/src/compiler.c driver_run_source_build->compiler_generate_source_build
-call compiler/src/driver/host/linux/package_linux_sources.c compiler/src/frontend/parser_names.c package_entry_sources->vo4_valid_module_name
-call compiler/src/driver/host/windows/package_sources.c compiler/src/frontend/parser_names.c package_entry_sources->vo4_valid_module_name
-call compiler/src/frontend/parser.c compiler/src/compiler_modules.c parser_declarations->require_visible
-call compiler/src/frontend/parser.c compiler/src/sema/sema_types.c ensure_builtin_exception->find_struct
-call compiler/src/frontend/parser.c compiler/src/sema/sema_types.c ensure_builtin_exception->intern_struct
-call compiler/src/frontend/parser.c compiler/src/sema/sema_types.c parser_declarations->find_struct
-call compiler/src/frontend/parser.c compiler/src/sema/sema_types.c parser_declarations->intern_struct
-call compiler/src/frontend/parser_constraints.c compiler/src/compiler_modules.c check_bound_arguments->require_visible
-call compiler/src/frontend/parser_constraints.c compiler/src/compiler_modules.c same_pattern_name->runtime_type_named
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_lookup.c check_base->find_class
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_lookup.c check_bound_arguments->require_class
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_lookup.c implies_named_bound_depth->reference_assignable
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_lookup.c pattern_class->find_class
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_lookup.c possible_base->find_class
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_lookup.c possible_base->is_subclass
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_lookup.c validate_bound_patterns->require_class
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_types.c check_bound_arguments->find_struct
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_types.c check_bound_arguments->nullable_type
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_types.c check_bound_arguments->type_of
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_types.c implied_constraints->map_key_supported
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_types.c same_concrete_pattern->base_value_type
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_types.c same_concrete_pattern->has_nullable_storage
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_types.c same_concrete_pattern->nullable_type
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_types.c same_concrete_pattern->struct_for_type
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_types.c same_concrete_pattern->type_of
-call compiler/src/frontend/parser_constraints.c compiler/src/sema/sema_types.c same_type_pattern->type_of
-call compiler/src/frontend/parser_declarations.c compiler/src/compiler_modules.c parser_enum->require_visible
-call compiler/src/frontend/parser_declarations.c compiler/src/compiler_modules.c parser_exception->require_visible
-call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_types.c parser_class_body->intern_struct
-call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_types.c parser_class_body->struct_for_type
-call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_types.c parser_enum->find_struct
-call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_types.c parser_enum->intern_struct
-call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_types.c parser_exception->base_value_type
-call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_types.c parser_exception->find_struct
-call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_types.c parser_exception->intern_struct
-call compiler/src/frontend/parser_expressions.c compiler/src/compiler_modules.c parse_expression->imported_module
-call compiler/src/frontend/parser_expressions.c compiler/src/compiler_modules.c parse_expression->selective_module
-call compiler/src/frontend/parser_external.c compiler/src/sema/sema_types.c parse_external_type->intern_struct
-call compiler/src/frontend/parser_external.c compiler/src/sema/sema_types.c parse_external_type->type_of
-call compiler/src/frontend/parser_external.c compiler/src/sema/sema_types.c parser_external->intern_struct
-call compiler/src/frontend/parser_external.c compiler/src/sema/sema_types.c parser_external->nullable_type
-call compiler/src/frontend/parser_external.c compiler/src/sema/sema_types.c parser_external->struct_for_type
-call compiler/src/frontend/parser_external.c compiler/src/sema/sema_types.c parser_external->type_of
-call compiler/src/frontend/parser_external.c compiler/src/sema/sema_types.c parser_native_struct->find_struct
-call compiler/src/frontend/parser_external.c compiler/src/sema/sema_types.c parser_native_struct->intern_struct
-call compiler/src/frontend/parser_external.c compiler/src/sema/sema_types.c parser_native_struct->type_of
-call compiler/src/frontend/parser_generic_validation.c compiler/src/compiler_modules.c validate_type_argument->require_visible
+call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler.c emit_program->open_function_output
+call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c emit_ios_application_callbacks->token_module
+call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c emit_program->first_module
+call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c needs_native_units->first_module
+call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c provider->token_module
+call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c select_functions->compiler_select_sources
+call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c select_functions->first_module
+call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c select_functions->token_module
+call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c uses_native_symbol->compiler_uses_helper
+call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c uses_native_symbol->first_module
+call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c uses_native_symbol->ready_declares
+call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c emit_c_ready_local->ready_operation
+call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c emit_c_ready_local->ready_owner
+call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c emit_c_ready_local->token_module
+call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c emit_c_runtime_method->ready_owner
+call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c ready_method->token_module
+call compiler/src/codegen/c/emit_c_dispatch.c compiler/src/core/compiler_modules.c emit_c_has_call_site->token_module
+call compiler/src/lowering/emit_c_expressions.c compiler/src/core/compiler_modules.c emit_c_lowering_lower->ready_operation
+call compiler/src/lowering/emit_c_expressions.c compiler/src/core/compiler_modules.c emit_c_lowering_lower->require_visible
+call compiler/src/lowering/emit_c_expressions.c compiler/src/core/compiler_modules.c emit_c_lowering_lower->runtime_traits
+call compiler/src/lowering/emit_c_expressions.c compiler/src/core/compiler_modules.c emit_c_lowering_lower->token_module
+call compiler/src/lowering/emit_c_fields.c compiler/src/core/compiler_modules.c emit_c_lower_field->require_visible
+call compiler/src/lowering/emit_c_list_stored.c compiler/src/core/compiler_modules.c emit_c_lowering_stored_list->compiler_default_binding
+call compiler/src/lowering/emit_c_methods.c compiler/src/core/compiler_modules.c emit_c_lower_method_expression->resolve_native_conversion
+call compiler/src/codegen/c/emit_c_names.c compiler/src/core/compiler_modules.c emit_c_symbol->token_module
+call compiler/src/codegen/c/emit_c_runtime.c compiler/src/core/compiler_modules.c emit_c_runtime_prefix->first_module
+call compiler/src/codegen/c/emit_c_runtime.c compiler/src/core/compiler_modules.c emit_c_runtime_prefix->token_module
+call compiler/src/lowering/emit_c_statement_bindings.c compiler/src/core/compiler_modules.c callback_function->require_visible
+call compiler/src/lowering/emit_c_statement_bindings.c compiler/src/core/compiler_modules.c emit_c_statement_own->ready_owner
+call compiler/src/lowering/emit_c_statement_jumps.c compiler/src/core/compiler_modules.c emit_c_throw->token_module
+call compiler/src/lowering/emit_c_strings.c compiler/src/core/compiler_modules.c emit_c_lower_template->compiler_default_binding
+call compiler/src/lowering/emit_c_strings.c compiler/src/core/compiler_modules.c template_operation->compiler_default_binding
+call compiler/src/lowering/emit_c_switch.c compiler/src/core/compiler_modules.c emit_c_validate_switch_patterns->require_visible
+call compiler/src/lowering/emit_c_switch.c compiler/src/core/compiler_modules.c validate_struct_pattern->require_visible
+call compiler/src/core/compiler.c compiler/src/codegen/c/emit_c.c generate_source->emit_program
+call compiler/src/core/compiler_internal.h compiler/src/core/compiler_modules.c declaration_name->token_module
+call compiler/src/core/compiler_internal.h compiler/src/core/compiler_modules.c source_external->token_module
+call compiler/src/core/compiler_internal.h compiler/src/types/sema_types.c snapshot_value->base_value_type
+call compiler/src/frontend/parser.c compiler/src/core/compiler_modules.c parser_declarations->require_visible
+call compiler/src/frontend/parser.c compiler/src/types/sema_types.c ensure_builtin_exception->find_struct
+call compiler/src/frontend/parser.c compiler/src/types/sema_types.c ensure_builtin_exception->intern_struct
+call compiler/src/frontend/parser.c compiler/src/types/sema_types.c parser_declarations->find_struct
+call compiler/src/frontend/parser.c compiler/src/types/sema_types.c parser_declarations->intern_struct
+call compiler/src/frontend/parser_constraints.c compiler/src/core/compiler_modules.c check_bound_arguments->require_visible
+call compiler/src/frontend/parser_constraints.c compiler/src/core/compiler_modules.c same_pattern_name->runtime_type_named
+call compiler/src/frontend/parser_constraints.c compiler/src/symbols/sema_lookup.c check_base->find_class
+call compiler/src/frontend/parser_constraints.c compiler/src/symbols/sema_lookup.c check_bound_arguments->require_class
+call compiler/src/frontend/parser_constraints.c compiler/src/symbols/sema_lookup.c implies_named_bound_depth->reference_assignable
+call compiler/src/frontend/parser_constraints.c compiler/src/symbols/sema_lookup.c pattern_class->find_class
+call compiler/src/frontend/parser_constraints.c compiler/src/symbols/sema_lookup.c possible_base->find_class
+call compiler/src/frontend/parser_constraints.c compiler/src/symbols/sema_lookup.c possible_base->is_subclass
+call compiler/src/frontend/parser_constraints.c compiler/src/symbols/sema_lookup.c validate_bound_patterns->require_class
+call compiler/src/frontend/parser_constraints.c compiler/src/types/sema_types.c check_bound_arguments->find_struct
+call compiler/src/frontend/parser_constraints.c compiler/src/types/sema_types.c check_bound_arguments->nullable_type
+call compiler/src/frontend/parser_constraints.c compiler/src/types/sema_types.c check_bound_arguments->type_of
+call compiler/src/frontend/parser_constraints.c compiler/src/types/sema_types.c implied_constraints->map_key_supported
+call compiler/src/frontend/parser_constraints.c compiler/src/types/sema_types.c same_concrete_pattern->base_value_type
+call compiler/src/frontend/parser_constraints.c compiler/src/types/sema_types.c same_concrete_pattern->has_nullable_storage
+call compiler/src/frontend/parser_constraints.c compiler/src/types/sema_types.c same_concrete_pattern->nullable_type
+call compiler/src/frontend/parser_constraints.c compiler/src/types/sema_types.c same_concrete_pattern->struct_for_type
+call compiler/src/frontend/parser_constraints.c compiler/src/types/sema_types.c same_concrete_pattern->type_of
+call compiler/src/frontend/parser_constraints.c compiler/src/types/sema_types.c same_type_pattern->type_of
+call compiler/src/frontend/parser_declarations.c compiler/src/core/compiler_modules.c parser_enum->require_visible
+call compiler/src/frontend/parser_declarations.c compiler/src/core/compiler_modules.c parser_exception->require_visible
+call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_class_body->intern_struct
+call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_class_body->struct_for_type
+call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_enum->find_struct
+call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_enum->intern_struct
+call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_exception->base_value_type
+call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_exception->find_struct
+call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_exception->intern_struct
+call compiler/src/frontend/parser_expressions.c compiler/src/core/compiler_modules.c parse_expression->imported_module
+call compiler/src/frontend/parser_expressions.c compiler/src/core/compiler_modules.c parse_expression->selective_module
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c parse_external_type->intern_struct
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c parse_external_type->type_of
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c parser_external->intern_struct
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c parser_external->nullable_type
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c parser_external->struct_for_type
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c parser_external->type_of
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c parser_native_struct->find_struct
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c parser_native_struct->intern_struct
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c parser_native_struct->type_of
+call compiler/src/frontend/parser_generic_validation.c compiler/src/core/compiler_modules.c validate_type_argument->require_visible
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_iteration.c validate_generic_constraints->iterable_shape
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_lookup.c check_named_constraint->reference_assignable
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_lookup.c validate_generic_constraints->require_class
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_lookup.c validate_type_argument->find_class
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_lookup.c validate_type_argument->reference_class
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_lookup.c validate_type_argument->require_class
+call compiler/src/frontend/parser_generic_validation.c compiler/src/symbols/sema_lookup.c check_named_constraint->reference_assignable
+call compiler/src/frontend/parser_generic_validation.c compiler/src/symbols/sema_lookup.c validate_generic_constraints->require_class
+call compiler/src/frontend/parser_generic_validation.c compiler/src/symbols/sema_lookup.c validate_type_argument->find_class
+call compiler/src/frontend/parser_generic_validation.c compiler/src/symbols/sema_lookup.c validate_type_argument->reference_class
+call compiler/src/frontend/parser_generic_validation.c compiler/src/symbols/sema_lookup.c validate_type_argument->require_class
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_generic_layout->validate_generic_value_storage
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_generic_layout->validate_message_argument
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_type_argument->validate_generic_value_storage
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_type_argument->validate_message_argument
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_types.c satisfies_layout_bound->base_value_type
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_types.c satisfies_layout_bound->map_key_supported
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_types.c validate_type_argument->base_value_type
+call compiler/src/frontend/parser_generic_validation.c compiler/src/types/sema_types.c satisfies_layout_bound->base_value_type
+call compiler/src/frontend/parser_generic_validation.c compiler/src/types/sema_types.c satisfies_layout_bound->map_key_supported
+call compiler/src/frontend/parser_generic_validation.c compiler/src/types/sema_types.c validate_type_argument->base_value_type
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_type_argument->check_generic_reference
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_type_argument->value_type_candidate
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_types.c validate_type_argument->intern_struct
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_types.c validate_type_argument->struct_for_type
-call compiler/src/frontend/generic_instances.c compiler/src/compiler_modules.c intern_generic_struct->token_module
-call compiler/src/frontend/parser_generics.c compiler/src/compiler_modules.c parser_callable_alias->require_visible
-call compiler/src/frontend/parser_generics.c compiler/src/compiler_modules.c parser_generic->require_visible
-call compiler/src/frontend/parser_generics.c compiler/src/compiler_modules.c parser_struct->require_visible
-call compiler/src/frontend/generic_instances.c compiler/src/compiler_modules.c resolve_generic_class->require_visible
-call compiler/src/frontend/generic_instances.c compiler/src/compiler_modules.c resolve_generic_struct->require_visible
-call compiler/src/frontend/generic_instances.c compiler/src/compiler_modules.c specialize_generic->require_visible
+call compiler/src/frontend/parser_generic_validation.c compiler/src/types/sema_types.c validate_type_argument->intern_struct
+call compiler/src/frontend/parser_generic_validation.c compiler/src/types/sema_types.c validate_type_argument->struct_for_type
+call compiler/src/frontend/generic_instances.c compiler/src/core/compiler_modules.c intern_generic_struct->token_module
+call compiler/src/frontend/parser_generics.c compiler/src/core/compiler_modules.c parser_callable_alias->require_visible
+call compiler/src/frontend/parser_generics.c compiler/src/core/compiler_modules.c parser_generic->require_visible
+call compiler/src/frontend/parser_generics.c compiler/src/core/compiler_modules.c parser_struct->require_visible
+call compiler/src/frontend/generic_instances.c compiler/src/core/compiler_modules.c resolve_generic_class->require_visible
+call compiler/src/frontend/generic_instances.c compiler/src/core/compiler_modules.c resolve_generic_struct->require_visible
+call compiler/src/frontend/generic_instances.c compiler/src/core/compiler_modules.c specialize_generic->require_visible
 call compiler/src/frontend/generic_instances.c compiler/src/sema/sema.c specialize_generic->resolve_parameter
-call compiler/src/frontend/parser_generics.c compiler/src/sema/sema_lookup.c parser_callable_alias->find_class
-call compiler/src/frontend/parser_generics.c compiler/src/sema/sema_lookup.c parser_callable_alias->find_function
-call compiler/src/frontend/parser_generics.c compiler/src/sema/sema_lookup.c parser_generic_class->find_class
-call compiler/src/frontend/generic_instances.c compiler/src/sema/sema_lookup.c specialize_generic->require_class
-call compiler/src/frontend/parser_generics.c compiler/src/sema/sema_lookup.c validate_generic_struct_names->find_class
-call compiler/src/frontend/parser_generics.c compiler/src/sema/sema_lookup.c validate_generic_struct_names->find_function
-call compiler/src/frontend/generic_instances.c compiler/src/sema/sema_types.c generic_type_parts->base_value_type
-call compiler/src/frontend/generic_instances.c compiler/src/sema/sema_types.c generic_type_parts->struct_for_type
-call compiler/src/frontend/generic_instances.c compiler/src/sema/sema_types.c intern_generic_struct->intern_struct
-call compiler/src/frontend/parser_generics.c compiler/src/sema/sema_types.c parser_callable_alias->find_struct
-call compiler/src/frontend/parser_generics.c compiler/src/sema/sema_types.c parser_callable_alias->intern_struct
-call compiler/src/frontend/parser_generics.c compiler/src/sema/sema_types.c parser_struct->find_struct
-call compiler/src/frontend/parser_generics.c compiler/src/sema/sema_types.c parser_struct->intern_struct
-call compiler/src/frontend/generic_instances.c compiler/src/sema/sema_types.c same_type_arguments->struct_for_type
-call compiler/src/frontend/parser_generics.c compiler/src/sema/sema_types.c scan_generic_struct_body->type_of
-call compiler/src/frontend/parser_headers.c compiler/src/compiler_modules.c check_import_binding->imported_module
-call compiler/src/frontend/parser_headers.c compiler/src/compiler_modules.c check_import_binding->selective_module
-call compiler/src/frontend/parser_headers.c compiler/src/compiler_modules.c parser_headers->module_import
-call compiler/src/frontend/parser_headers.c compiler/src/compiler_modules.c parser_headers->module_named
-call compiler/src/frontend/parser_headers.c compiler/src/compiler_modules.c parser_headers->module_standard
-call compiler/src/frontend/parser_internal.h compiler/src/compiler_modules.c take_runtime->runtime_traits
-call compiler/src/frontend/parser_internal.h compiler/src/sema/sema_types.c check_runtime_storage->reference_traits
-call compiler/src/frontend/parser_names.c compiler/src/compiler_modules.c reserved_name->runtime_type_named
-call compiler/src/frontend/parser_names.c compiler/src/sema/sema_types.c reserved_name->type_of
-call compiler/src/frontend/parser_statements.c compiler/src/compiler_modules.c parse_object_local->ready_owner
-call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_types.c parse_iteration_binding->intern_struct
-call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_types.c parse_iteration_binding->nullable_type
-call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_types.c parse_object_local->intern_struct
-call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_types.c parse_object_local->struct_for_type
-call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_types.c parse_try->intern_struct
-call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_types.c parser_binding->intern_struct
-call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_types.c parser_binding->nullable_type
-call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_types.c parser_binding->struct_for_type
-call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_types.c parser_statement->struct_for_type
-call compiler/src/frontend/parser_switch.c compiler/src/compiler_modules.c starts_struct_pattern->imported_module
-call compiler/src/frontend/parser_switch.c compiler/src/sema/sema_types.c starts_struct_pattern->find_struct
-call compiler/src/frontend/parser_types.c compiler/src/compiler_modules.c parser_type_pattern->imported_module
-call compiler/src/frontend/parser_types.c compiler/src/compiler_modules.c parser_type_pattern->selective_module
-call compiler/src/frontend/parser_types.c compiler/src/compiler_modules.c reference_name->imported_module
-call compiler/src/frontend/parser_types.c compiler/src/compiler_modules.c reference_name->runtime_type_named
-call compiler/src/frontend/parser_types.c compiler/src/compiler_modules.c reference_name->selective_module
-call compiler/src/frontend/parser_types.c compiler/src/compiler_modules.c reference_name->token_module
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_lookup.c parser_nullable_named_struct->find_class
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c endpoint_type->intern_struct
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parse_object_type->intern_map_type
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parse_object_type->reference_list_type
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_current_type->find_struct
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_current_type->type_of
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_nullable_named_struct->intern_struct
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_nullable_named_struct->nullable_type
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_type->base_value_type
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_type->intern_struct
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_type->nullable_type
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_type->struct_for_type
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_type->type_name
+call compiler/src/frontend/parser_generics.c compiler/src/symbols/sema_lookup.c parser_callable_alias->find_class
+call compiler/src/frontend/parser_generics.c compiler/src/symbols/sema_lookup.c parser_callable_alias->find_function
+call compiler/src/frontend/parser_generics.c compiler/src/symbols/sema_lookup.c parser_generic_class->find_class
+call compiler/src/frontend/generic_instances.c compiler/src/symbols/sema_lookup.c specialize_generic->require_class
+call compiler/src/frontend/parser_generics.c compiler/src/symbols/sema_lookup.c validate_generic_struct_names->find_class
+call compiler/src/frontend/parser_generics.c compiler/src/symbols/sema_lookup.c validate_generic_struct_names->find_function
+call compiler/src/frontend/generic_instances.c compiler/src/types/sema_types.c generic_type_parts->base_value_type
+call compiler/src/frontend/generic_instances.c compiler/src/types/sema_types.c generic_type_parts->struct_for_type
+call compiler/src/frontend/generic_instances.c compiler/src/types/sema_types.c intern_generic_struct->intern_struct
+call compiler/src/frontend/parser_generics.c compiler/src/types/sema_types.c parser_callable_alias->find_struct
+call compiler/src/frontend/parser_generics.c compiler/src/types/sema_types.c parser_callable_alias->intern_struct
+call compiler/src/frontend/parser_generics.c compiler/src/types/sema_types.c parser_struct->find_struct
+call compiler/src/frontend/parser_generics.c compiler/src/types/sema_types.c parser_struct->intern_struct
+call compiler/src/frontend/generic_instances.c compiler/src/types/sema_types.c same_type_arguments->struct_for_type
+call compiler/src/frontend/parser_generics.c compiler/src/types/sema_types.c scan_generic_struct_body->type_of
+call compiler/src/frontend/parser_headers.c compiler/src/core/compiler_modules.c check_import_binding->imported_module
+call compiler/src/frontend/parser_headers.c compiler/src/core/compiler_modules.c check_import_binding->selective_module
+call compiler/src/frontend/parser_headers.c compiler/src/core/compiler_modules.c parser_headers->module_import
+call compiler/src/frontend/parser_headers.c compiler/src/core/compiler_modules.c parser_headers->module_named
+call compiler/src/frontend/parser_headers.c compiler/src/core/compiler_modules.c parser_headers->module_standard
+call compiler/src/frontend/parser_internal.h compiler/src/core/compiler_modules.c take_runtime->runtime_traits
+call compiler/src/frontend/parser_internal.h compiler/src/types/sema_types.c check_runtime_storage->reference_traits
+call compiler/src/frontend/parser_names.c compiler/src/core/compiler_modules.c reserved_name->runtime_type_named
+call compiler/src/frontend/parser_names.c compiler/src/types/sema_types.c reserved_name->type_of
+call compiler/src/frontend/parser_statements.c compiler/src/core/compiler_modules.c parse_object_local->ready_owner
+call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parse_iteration_binding->intern_struct
+call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parse_iteration_binding->nullable_type
+call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parse_object_local->intern_struct
+call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parse_object_local->struct_for_type
+call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parse_try->intern_struct
+call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parser_binding->intern_struct
+call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parser_binding->nullable_type
+call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parser_binding->struct_for_type
+call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parser_statement->struct_for_type
+call compiler/src/frontend/parser_switch.c compiler/src/core/compiler_modules.c starts_struct_pattern->imported_module
+call compiler/src/frontend/parser_switch.c compiler/src/types/sema_types.c starts_struct_pattern->find_struct
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parser_type_pattern->imported_module
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parser_type_pattern->selective_module
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c reference_name->imported_module
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c reference_name->runtime_type_named
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c reference_name->selective_module
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c reference_name->token_module
+call compiler/src/frontend/parser_types.c compiler/src/symbols/sema_lookup.c parser_nullable_named_struct->find_class
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c endpoint_type->intern_struct
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parse_object_type->intern_map_type
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parse_object_type->reference_list_type
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_current_type->find_struct
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_current_type->type_of
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_nullable_named_struct->intern_struct
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_nullable_named_struct->nullable_type
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_type->base_value_type
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_type->intern_struct
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_type->nullable_type
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_type->struct_for_type
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_type->type_name
 call compiler/src/frontend/parser_types.c compiler/src/sema/sema_capabilities.c parser_type_list->check_generic_reference
 call compiler/src/frontend/parser_types.c compiler/src/sema/sema_capabilities.c parser_type_list->value_type_candidate
 call compiler/src/frontend/parser_types.c compiler/src/sema/sema_capabilities.c parser_type_list->reject_owner_argument
-call compiler/src/sema/sema.c compiler/src/compiler_modules.c resolve_resource_release->require_visible
-call compiler/src/sema/sema.c compiler/src/compiler_modules.c validate_functions->token_module
-call compiler/src/sema/sema.c compiler/src/compiler_modules.c validate_selective_imports->ready_operation
-call compiler/src/sema/sema.c compiler/src/compiler_modules.c validate_selective_imports->require_visible
-call compiler/src/sema/sema.c compiler/src/compiler_modules.c validate_selective_imports->runtime_type_named
-call compiler/src/sema/sema.c compiler/src/compiler_modules.c validate_specialization_types->require_visible
+call compiler/src/sema/sema.c compiler/src/core/compiler_modules.c resolve_resource_release->require_visible
+call compiler/src/sema/sema.c compiler/src/core/compiler_modules.c validate_functions->token_module
+call compiler/src/sema/sema.c compiler/src/core/compiler_modules.c validate_selective_imports->ready_operation
+call compiler/src/sema/sema.c compiler/src/core/compiler_modules.c validate_selective_imports->require_visible
+call compiler/src/sema/sema.c compiler/src/core/compiler_modules.c validate_selective_imports->runtime_type_named
+call compiler/src/sema/sema.c compiler/src/core/compiler_modules.c validate_specialization_types->require_visible
 call compiler/src/sema/sema.c compiler/src/frontend/parser_generic_validation.c validate_functions->validate_generic_constraints
 call compiler/src/sema/sema.c compiler/src/frontend/parser_generics.c validate_functions->generic_function_export
 call compiler/src/sema/sema.c compiler/src/frontend/parser_generics.c validate_selective_imports->generic_class_export
 call compiler/src/sema/sema.c compiler/src/frontend/parser_generics.c validate_selective_imports->generic_function_export
 call compiler/src/sema/sema.c compiler/src/frontend/parser_generics.c validate_selective_imports->generic_struct_export
-call compiler/src/sema/sema_callable.c compiler/src/compiler_modules.c analyze_closure->require_visible
-call compiler/src/sema/sema_callable.c compiler/src/compiler_modules.c ordinary_reference->require_visible
+call compiler/src/sema/sema_callable.c compiler/src/core/compiler_modules.c analyze_closure->require_visible
+call compiler/src/sema/sema_callable.c compiler/src/core/compiler_modules.c ordinary_reference->require_visible
 call compiler/src/sema/sema_callable.c compiler/src/frontend/parser_generics.c resolve_callable_reference->generic_signature
 call compiler/src/sema/sema_classes.c compiler/src/frontend/parser_constraints.c matching_method_signature->generic_method_signature_matches
 call compiler/src/sema/sema_classes.c compiler/src/frontend/parser_constraints.c validate_contracts->generic_method_constraints_relation
 call compiler/src/sema/sema_classes.c compiler/src/frontend/parser_constraints.c validate_inheritance->generic_method_constraints_relation
 call compiler/src/sema/sema_classes.c compiler/src/frontend/parser_generic_validation.c validate_late_generic_classes->validate_generic_constraints
-call compiler/src/sema/sema_expressions.c compiler/src/compiler_modules.c expression_type->require_visible
-call compiler/src/sema/sema_expressions.c compiler/src/compiler_modules.c expression_type->resolve_native_conversion
-call compiler/src/sema/sema_expressions.c compiler/src/compiler_modules.c resolve_default_call->compiler_default_binding
-call compiler/src/sema/sema_expressions.c compiler/src/compiler_modules.c runtime_method_signature->ready_operation
-call compiler/src/sema/sema_expressions.c compiler/src/compiler_modules.c runtime_method_signature->resolve_native_conversion
-call compiler/src/sema/sema_expressions.c compiler/src/compiler_modules.c runtime_method_signature->runtime_traits
-call compiler/src/sema/sema_inference.c compiler/src/compiler_modules.c deferred_input->require_visible
-call compiler/src/sema/sema_inference.c compiler/src/compiler_modules.c infer_callable_input->require_visible
-call compiler/src/sema/sema_inference.c compiler/src/compiler_modules.c infer_struct_constructor->require_visible
-call compiler/src/sema/sema_inference.c compiler/src/compiler_modules.c resolve_call_target->require_visible
+call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c expression_type->require_visible
+call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c expression_type->resolve_native_conversion
+call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c resolve_default_call->compiler_default_binding
+call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c runtime_method_signature->ready_operation
+call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c runtime_method_signature->resolve_native_conversion
+call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c runtime_method_signature->runtime_traits
+call compiler/src/sema/sema_inference.c compiler/src/core/compiler_modules.c deferred_input->require_visible
+call compiler/src/sema/sema_inference.c compiler/src/core/compiler_modules.c infer_callable_input->require_visible
+call compiler/src/sema/sema_inference.c compiler/src/core/compiler_modules.c infer_struct_constructor->require_visible
+call compiler/src/sema/sema_inference.c compiler/src/core/compiler_modules.c resolve_call_target->require_visible
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_constraints.c infer_callable_input->callable_pattern
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_constraints.c matches_generic->same_pattern_name
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_constraints.c project_result->same_pattern_name
@@ -230,22 +219,22 @@ call compiler/src/sema/sema_inference.c compiler/src/frontend/generic_instances.
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_generics.c resolve_call_target->generic_signature
 call compiler/src/sema/sema_inference.c compiler/src/frontend/generic_instances.c specialize_reference->generic_method_signature
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_generics.c specialize_reference->generic_signature
-call compiler/src/sema/sema_iteration.c compiler/src/compiler_modules.c resolve_iteration->require_visible
-call compiler/src/sema/sema_iteration.c compiler/src/compiler_modules.c stable_static->first_module
+call compiler/src/sema/sema_iteration.c compiler/src/core/compiler_modules.c resolve_iteration->require_visible
+call compiler/src/sema/sema_iteration.c compiler/src/core/compiler_modules.c stable_static->first_module
 call compiler/src/sema/sema_iteration.c compiler/src/frontend/generic_instances.c declared_call->generic_method_signature
 call compiler/src/sema/sema_iteration.c compiler/src/frontend/parser_generics.c declared_call->generic_signature
-call compiler/src/sema/sema_lookup.c compiler/src/compiler_modules.c find_function_call->require_visible
-call compiler/src/sema/sema_lookup.c compiler/src/compiler_modules.c require_class->require_visible
-call compiler/src/sema/sema_lookup.c compiler/src/compiler_modules.c resolve_field->require_visible
-call compiler/src/sema/sema_lookup.c compiler/src/compiler_modules.c resolve_static_method->require_visible
-call compiler/src/sema/sema_lookup.c compiler/src/frontend/parser_generics.c declaration_type->generic_struct_export
-call compiler/src/sema/sema_lookup.c compiler/src/frontend/parser_generics.c find_class->generic_struct_export
-call compiler/src/sema/sema_lookup.c compiler/src/frontend/generic_instances.c find_class->resolve_generic_class
-call compiler/src/sema/sema_lookup.c compiler/src/frontend/parser_generics.c require_class->generic_class_export
-call compiler/src/sema/sema_lookup.c compiler/src/frontend/parser_generics.c require_class->generic_interface_export
-call compiler/src/sema/sema_specialization.c compiler/src/compiler_modules.c builtin_arguments->native_conversion_name
-call compiler/src/sema/sema_specialization.c compiler/src/compiler_modules.c builtin_arguments->resolve_native_conversion
-call compiler/src/sema/sema_specialization.c compiler/src/compiler_modules.c scan_expression->native_conversion_name
+call compiler/src/symbols/sema_lookup.c compiler/src/core/compiler_modules.c find_function_call->require_visible
+call compiler/src/symbols/sema_lookup.c compiler/src/core/compiler_modules.c require_class->require_visible
+call compiler/src/symbols/sema_lookup.c compiler/src/core/compiler_modules.c resolve_field->require_visible
+call compiler/src/symbols/sema_lookup.c compiler/src/core/compiler_modules.c resolve_static_method->require_visible
+call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c declaration_type->generic_struct_export
+call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c find_class->generic_struct_export
+call compiler/src/symbols/sema_lookup.c compiler/src/frontend/generic_instances.c find_class->resolve_generic_class
+call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c require_class->generic_class_export
+call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c require_class->generic_interface_export
+call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c builtin_arguments->native_conversion_name
+call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c builtin_arguments->resolve_native_conversion
+call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c scan_expression->native_conversion_name
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c discover->generic_type_parts
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c discover->inferred_type_use
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c discover_specializations->set_specialization_context
@@ -257,163 +246,121 @@ call compiler/src/sema/sema_specialization.c compiler/src/frontend/parser_generi
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/parser_generics.c scan_expression->generic_struct_export
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c validate_specializations->specialize_functions
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c visit_function->set_specialization_context
-call compiler/src/sema/sema_structs.c compiler/src/compiler_modules.c validate_structs->require_visible
+call compiler/src/sema/sema_structs.c compiler/src/core/compiler_modules.c validate_structs->require_visible
 call compiler/src/sema/sema_structs.c compiler/src/frontend/parser_generic_validation.c validate_structs->validate_generic_layout
 call compiler/src/sema/sema_structs.c compiler/src/frontend/parser_generics.c validate_structs->generic_class_export
-call compiler/src/sema/sema_types.c compiler/src/compiler_modules.c intern_struct->token_module
-call compiler/src/sema/sema_types.c compiler/src/compiler_modules.c reference_traits->runtime_traits
-call compiler/src/sema/sema_types.c compiler/src/frontend/parser_generics.c find_struct->generic_struct_export
-call compiler/src/sema/sema_types.c compiler/src/frontend/generic_instances.c find_struct->intern_generic_struct
-call compiler/src/sema/sema_types.c compiler/src/frontend/generic_instances.c intern_struct->intern_generic_struct
-call compiler/src/sema/sema_types.c compiler/src/frontend/generic_instances.c same_element->same_collection_referent
-call stdlib/process/native/process.h compiler/runtime/process_runtime.h vo4ProcessExit->vo_process_set_exit_code
-call stdlib/text/native/join.h compiler/runtime/embedded_runtime.h vo_text_join->vo_string_list_at
-call stdlib/text/native/join.h compiler/runtime/embedded_runtime.h vo_text_join->vo_string_list_count
-call stdlib/text/native/shared.h compiler/runtime/object_runtime.h vo_text_fail->vo_cleanup_and_exit
-call stdlib/text/native/shared.h compiler/runtime/string_runtime.h vo_text_decode->vo_string_decode
-call stdlib/text/native/shared.h compiler/runtime/string_runtime.h vo_text_fail->vo_string_failure
-call stdlib/text/native/shared.h compiler/runtime/string_runtime.h vo_text_valid->vo_string_valid_utf8
-call stdlib/text/native/shared.h compiler/runtime/string_runtime.h vo_text_valid->vo_string_view
-call stdlib/text/native/unicode/output.h compiler/runtime/string_runtime.h vo_text_append_scalar->vo_char4_encode
-call stdlib/text/native/utilities.h compiler/runtime/string_runtime.h vo_text_append_char4->vo_char4_encode
+call compiler/src/types/sema_types.c compiler/src/core/compiler_modules.c intern_struct->token_module
+call compiler/src/types/sema_types.c compiler/src/core/compiler_modules.c reference_traits->runtime_traits
+call compiler/src/types/sema_types.c compiler/src/frontend/parser_generics.c find_struct->generic_struct_export
+call compiler/src/types/sema_types.c compiler/src/frontend/generic_instances.c find_struct->intern_generic_struct
+call compiler/src/types/sema_types.c compiler/src/frontend/generic_instances.c intern_struct->intern_generic_struct
+call compiler/src/types/sema_types.c compiler/src/frontend/generic_instances.c same_element->same_collection_referent
 
 # Scoped TLS bindings and driver link-unit observations
-state compiler/src/compiler.c compiler_with_context->vo4_context
-state compiler/src/compiler.c generate_source->vo4_context
-state compiler/src/driver/cli/main_macos.c build_executable->vo4_link_units
-state compiler/src/driver/common/package_compile.c package_run_build->vo4_link_units
-state compiler/src/driver/common/package_compile.c prepare_output->vo4_link_units
-state compiler/src/driver/common/source_build.c driver_run_source_build->vo4_link_units
-state compiler/src/driver/common/source_build.c prepare_source->vo4_link_units
-state compiler/src/driver/host/linux/unit_arguments.h unit_arguments->vo4_link_units
-state compiler/src/driver/host/windows/clang_backend.c append_c_units->vo4_link_units
-state compiler/src/driver/host/windows/clang_backend.c build_output->vo4_link_units
+state compiler/src/core/compiler.c compiler_with_context->vo4_context
+state compiler/src/core/compiler.c generate_source->vo4_context
 
 # Direct per-build field use through the scoped compiler binding
-context compiler/src/codegen/c/emit_c.c emit_collection_inputs->functions
-context compiler/src/codegen/c/emit_c.c emit_collection_level->functions
 context compiler/src/codegen/c/emit_c.c emit_ios_application_callbacks->entry_module
 context compiler/src/codegen/c/emit_c.c emit_ios_application_callbacks->functions
-context compiler/src/codegen/c/emit_c.c emit_library_array_types->functions
-context compiler/src/codegen/c/emit_c.c emit_library_exports->functions
-context compiler/src/codegen/c/emit_c.c emit_library_exports->struct_layouts
-context compiler/src/codegen/c/emit_c.c emit_library_struct_declarations->struct_layouts
-context compiler/src/codegen/c/emit_c.c emit_managed_views->functions
-context compiler/src/codegen/c/emit_c.c emit_managed_views->struct_layouts
-context compiler/src/codegen/c/emit_c.c emit_native_transfer_literal_checks->functions
 context compiler/src/codegen/c/emit_c.c emit_program->classes
 context compiler/src/codegen/c/emit_c.c emit_program->functions
 context compiler/src/codegen/c/emit_c.c emit_program->map_types
 context compiler/src/codegen/c/emit_c.c emit_program->struct_layouts
 context compiler/src/codegen/c/emit_c.c emit_program->structs
-context compiler/src/codegen/c/emit_c.c library_abi_version->functions
-context compiler/src/codegen/c/emit_c.c library_abi_version->struct_layouts
-context compiler/src/codegen/c/emit_c.c library_export->entry_module
-context compiler/src/codegen/c/emit_c.c library_first_array_output->functions
-context compiler/src/codegen/c/emit_c.c library_has_nested_array->functions
-context compiler/src/codegen/c/emit_c.c library_has_string_array->functions
-context compiler/src/codegen/c/emit_c.c library_image_struct_type->functions
-context compiler/src/codegen/c/emit_c.c library_legacy_struct_type->functions
-context compiler/src/codegen/c/emit_c.c library_legacy_struct_type->structs
-context compiler/src/codegen/c/emit_c.c library_nested_array_helper_name->functions
-context compiler/src/codegen/c/emit_c.c library_prefix->entry_module
-context compiler/src/codegen/c/emit_c.c library_ranges_overlap_name->functions
-context compiler/src/codegen/c/emit_c.c library_struct_helper->functions
-context compiler/src/codegen/c/emit_c.c library_struct_is_public->functions
-context compiler/src/codegen/c/emit_c.c library_struct_type->entry_module
-context compiler/src/codegen/c/emit_c.c library_struct_type->structs
-context compiler/src/codegen/c/emit_c.c managed_result_exported->functions
 context compiler/src/codegen/c/emit_c.c needs_native_paths->functions
 context compiler/src/codegen/c/emit_c.c needs_native_paths->structs
 context compiler/src/codegen/c/emit_c.c select_functions->entry_module
 context compiler/src/codegen/c/emit_c.c select_functions->functions
 context compiler/src/codegen/c/emit_c.c uses_native_symbol->functions
 context compiler/src/codegen/c/emit_c.c uses_native_symbol->structs
-context compiler/src/codegen/c/emit_c_closure.c emit_c_prepare_closure->classes
-context compiler/src/codegen/c/emit_c_closure.c lower_environment->current_struct
+context compiler/src/lowering/emit_c_closure.c emit_c_prepare_closure->classes
+context compiler/src/lowering/emit_c_closure.c lower_environment->current_struct
 context compiler/src/codegen/c/emit_c_dispatch.c emit_c_inout_name->functions
 context compiler/src/codegen/c/emit_c_dispatch.c emit_c_interface_casts->classes
 context compiler/src/codegen/c/emit_c_dispatch.c emit_c_virtual_dispatch->classes
-context compiler/src/codegen/c/emit_c_exceptions.c emit_c_lower_try->locals
-context compiler/src/codegen/c/emit_c_exceptions.c emit_finally_inline->current_this_live
-context compiler/src/codegen/c/emit_c_exceptions.c emit_finally_inline->locals
-context compiler/src/codegen/c/emit_c_expressions.c emit_c_lowering_lower->current_struct
-context compiler/src/codegen/c/emit_c_fields.c emit_c_lower_field->current_struct
-context compiler/src/codegen/c/emit_c_fields.c emit_c_lowering_is_struct_this->current_struct
-context compiler/src/codegen/c/emit_c_functions.c emit_c_lower_program_functions->classes
-context compiler/src/codegen/c/emit_c_functions.c emit_c_lower_program_functions->current_class
-context compiler/src/codegen/c/emit_c_functions.c emit_c_lower_program_functions->current_struct
-context compiler/src/codegen/c/emit_c_functions.c emit_c_lower_program_functions->functions
-context compiler/src/codegen/c/emit_c_functions.c emit_c_lower_program_functions->struct_layouts
-context compiler/src/codegen/c/emit_c_functions.c lower_body->current_class
-context compiler/src/codegen/c/emit_c_functions.c lower_body->current_struct
-context compiler/src/codegen/c/emit_c_functions.c lower_body->current_this_live
-context compiler/src/codegen/c/emit_c_functions.c lower_body->locals
-context compiler/src/codegen/c/emit_c_methods.c lower_struct_method->current_struct
-context compiler/src/codegen/c/emit_c_operators.c emit_c_lower_operator->current_this_live
+context compiler/src/lowering/emit_c_exceptions.c emit_c_lower_try->locals
+context compiler/src/lowering/emit_c_exceptions.c emit_finally_inline->current_this_live
+context compiler/src/lowering/emit_c_exceptions.c emit_finally_inline->locals
+context compiler/src/lowering/emit_c_expressions.c emit_c_lowering_lower->current_struct
+context compiler/src/lowering/emit_c_fields.c emit_c_lower_field->current_struct
+context compiler/src/lowering/emit_c_fields.c emit_c_lowering_is_struct_this->current_struct
+context compiler/src/lowering/emit_c_functions.c emit_c_lower_program_functions->classes
+context compiler/src/lowering/emit_c_functions.c emit_c_lower_program_functions->current_class
+context compiler/src/lowering/emit_c_functions.c emit_c_lower_program_functions->current_struct
+context compiler/src/lowering/emit_c_functions.c emit_c_lower_program_functions->functions
+context compiler/src/lowering/emit_c_functions.c emit_c_lower_program_functions->struct_layouts
+context compiler/src/lowering/emit_c_functions.c lower_body->current_class
+context compiler/src/lowering/emit_c_functions.c lower_body->current_struct
+context compiler/src/lowering/emit_c_functions.c lower_body->current_this_live
+context compiler/src/lowering/emit_c_functions.c lower_body->locals
+context compiler/src/lowering/emit_c_methods.c lower_struct_method->current_struct
+context compiler/src/lowering/emit_c_operators.c emit_c_lower_operator->current_this_live
 context compiler/src/codegen/c/emit_c_runtime.c emit_c_runtime_after_types->map_types
 context compiler/src/codegen/c/emit_c_runtime.c emit_c_runtime_prefix->disabled_features
 context compiler/src/codegen/c/emit_c_runtime.c emit_c_runtime_prefix->functions
-context compiler/src/codegen/c/emit_c_statement_bindings.c emit_c_statement_own->locals
-context compiler/src/codegen/c/emit_c_statement_bindings.c emit_callback_local->locals
-context compiler/src/codegen/c/emit_c_statement_bindings.c emit_resource_local->locals
-context compiler/src/codegen/c/emit_c_statement_control.c emit_c_statement_for->locals
-context compiler/src/codegen/c/emit_c_statements.c emit_c_lower_sequence->current_this_live
-context compiler/src/codegen/c/emit_c_statements.c emit_c_lower_sequence->locals
-context compiler/src/codegen/c/emit_c_static_cycles.c emit_c_check_static_cycles->classes
+context compiler/src/lowering/emit_c_statement_bindings.c emit_c_statement_own->locals
+context compiler/src/lowering/emit_c_statement_bindings.c emit_callback_local->locals
+context compiler/src/lowering/emit_c_statement_bindings.c emit_resource_local->locals
+context compiler/src/lowering/emit_c_statement_control.c emit_c_statement_for->locals
+context compiler/src/lowering/emit_c_statements.c emit_c_lower_sequence->current_this_live
+context compiler/src/lowering/emit_c_statements.c emit_c_lower_sequence->locals
 context compiler/src/codegen/c/emit_c_statics.c emit_c_static_declarations->classes
 context compiler/src/codegen/c/emit_c_struct.c emit_c_struct->map_types
 context compiler/src/codegen/c/emit_c_struct.c emit_c_struct_collection_copies->struct_layouts
 context compiler/src/codegen/c/emit_c_struct.c emit_collection_visitors->map_types
 context compiler/src/codegen/c/emit_c_struct.c emit_collection_visitors->struct_layouts
-context compiler/src/compiler.c allocate->resources
-context compiler/src/compiler.c generate_source->functions
-context compiler/src/compiler.c locate->line
-context compiler/src/compiler.c locate->source_path
-context compiler/src/compiler.c mark_linked_external->functions
-context compiler/src/compiler.c open_function_output->resources
-context compiler/src/compiler_modules.c append_declaration->sink_units
-context compiler/src/compiler_modules.c check_import_cycles->modules
-context compiler/src/compiler_modules.c compiler_default_binding->default_binding_loader
-context compiler/src/compiler_modules.c compiler_default_binding->default_bindings
-context compiler/src/compiler_modules.c compiler_default_binding->functions
-context compiler/src/compiler_modules.c compiler_default_binding->package_context
-context compiler/src/compiler_modules.c compiler_load_modules->entry_module
-context compiler/src/compiler_modules.c compiler_load_modules->modules
-context compiler/src/compiler_modules.c compiler_load_modules->package_context
-context compiler/src/compiler_modules.c compiler_load_modules->ready_ops
-context compiler/src/compiler_modules.c compiler_load_modules->ready_types
-context compiler/src/compiler_modules.c compiler_load_modules->units
-context compiler/src/compiler_modules.c compiler_select_sources->functions
-context compiler/src/compiler_modules.c discover_readiness->package_context
-context compiler/src/compiler_modules.c discover_readiness->readiness
-context compiler/src/compiler_modules.c first_module->modules
-context compiler/src/compiler_modules.c identity_for->identities
-context compiler/src/compiler_modules.c inline_adapter->package_context
-context compiler/src/compiler_modules.c module_import->package_context
-context compiler/src/compiler_modules.c module_import->package_resolver
-context compiler/src/compiler_modules.c module_import->readiness
-context compiler/src/compiler_modules.c module_in_package->module_scope_count
-context compiler/src/compiler_modules.c module_in_package->modules
-context compiler/src/compiler_modules.c module_standard->package_context
-context compiler/src/compiler_modules.c module_standard->package_resolver
-context compiler/src/compiler_modules.c module_standard->readiness
-context compiler/src/compiler_modules.c module_standard->use_installed_providers
-context compiler/src/compiler_modules.c parse_readiness->ready_ops
-context compiler/src/compiler_modules.c parse_readiness->ready_types
-context compiler/src/compiler_modules.c parse_source->units
-context compiler/src/compiler_modules.c pending_import->units
-context compiler/src/compiler_modules.c provider_module->disabled_features
-context compiler/src/compiler_modules.c provider_module->identities
-context compiler/src/compiler_modules.c ready_declares->ready_ops
-context compiler/src/compiler_modules.c ready_operation->ready_ops
-context compiler/src/compiler_modules.c ready_type->ready_types
-context compiler/src/compiler_modules.c runtime_type_named->ready_types
-context compiler/src/compiler_modules.c select_module_sources->modules
-context compiler/src/compiler_modules.c select_module_sources->package_context
-context compiler/src/compiler_modules.c token_module->entry_module
+context compiler/src/core/analysis.c capture_symbols->classes
+context compiler/src/core/analysis.c capture_symbols->functions
+context compiler/src/core/analysis.c capture_symbols->structs
+context compiler/src/core/compiler.c allocate->resources
+context compiler/src/core/compiler.c generate_source->functions
+context compiler/src/core/compiler.c locate->line
+context compiler/src/core/compiler.c locate->source_path
+context compiler/src/core/compiler.c mark_linked_external->functions
+context compiler/src/core/compiler.c open_function_output->resources
+context compiler/src/core/compiler_modules.c append_declaration->sink_units
+context compiler/src/core/compiler_modules.c check_import_cycles->modules
+context compiler/src/core/compiler_modules.c compiler_default_binding->default_binding_loader
+context compiler/src/core/compiler_modules.c compiler_default_binding->default_bindings
+context compiler/src/core/compiler_modules.c compiler_default_binding->functions
+context compiler/src/core/compiler_modules.c compiler_default_binding->package_context
+context compiler/src/core/compiler_modules.c compiler_load_modules->entry_module
+context compiler/src/core/compiler_modules.c compiler_load_modules->modules
+context compiler/src/core/compiler_modules.c compiler_load_modules->package_context
+context compiler/src/core/compiler_modules.c compiler_load_modules->ready_ops
+context compiler/src/core/compiler_modules.c compiler_load_modules->ready_types
+context compiler/src/core/compiler_modules.c compiler_load_modules->units
+context compiler/src/core/compiler_modules.c compiler_select_sources->functions
+context compiler/src/core/compiler_modules.c discover_readiness->package_context
+context compiler/src/core/compiler_modules.c discover_readiness->readiness
+context compiler/src/core/compiler_modules.c first_module->modules
+context compiler/src/core/compiler_modules.c identity_for->identities
+context compiler/src/core/compiler_modules.c inline_adapter->package_context
+context compiler/src/core/compiler_modules.c module_import->package_context
+context compiler/src/core/compiler_modules.c module_import->package_resolver
+context compiler/src/core/compiler_modules.c module_import->readiness
+context compiler/src/core/compiler_modules.c module_in_package->module_scope_count
+context compiler/src/core/compiler_modules.c module_in_package->modules
+context compiler/src/core/compiler_modules.c module_standard->package_context
+context compiler/src/core/compiler_modules.c module_standard->package_resolver
+context compiler/src/core/compiler_modules.c module_standard->readiness
+context compiler/src/core/compiler_modules.c module_standard->use_installed_providers
+context compiler/src/core/compiler_modules.c parse_readiness->ready_ops
+context compiler/src/core/compiler_modules.c parse_readiness->ready_types
+context compiler/src/core/compiler_modules.c parse_source->units
+context compiler/src/core/compiler_modules.c pending_import->units
+context compiler/src/core/compiler_modules.c provider_module->disabled_features
+context compiler/src/core/compiler_modules.c provider_module->identities
+context compiler/src/core/compiler_modules.c ready_declares->ready_ops
+context compiler/src/core/compiler_modules.c ready_operation->ready_ops
+context compiler/src/core/compiler_modules.c ready_type->ready_types
+context compiler/src/core/compiler_modules.c runtime_type_named->ready_types
+context compiler/src/core/compiler_modules.c select_module_sources->modules
+context compiler/src/core/compiler_modules.c select_module_sources->package_context
+context compiler/src/core/compiler_modules.c token_module->entry_module
 context compiler/src/frontend/lexer.c advance->line
-context compiler/src/frontend/source.c source_register->sources
+context compiler/src/source/source.c source_register->sources
 context compiler/src/frontend/parser.c parser_declarations->classes
 context compiler/src/frontend/parser.c parser_declarations->functions
 context compiler/src/frontend/parser_declarations.c parser_function_parameters->disabled_features
@@ -513,32 +460,32 @@ context compiler/src/sema/sema_flow.c throw_errors->current_flow
 context compiler/src/sema/sema_flow.c unwind_pending->locals
 context compiler/src/sema/sema_iteration.c bind_iteration->locals
 context compiler/src/sema/sema_iteration.c snapshot_dispatch->classes
-context compiler/src/sema/sema_lookup.c access_class->current_class
-context compiler/src/sema/sema_lookup.c access_struct->current_class
-context compiler/src/sema/sema_lookup.c access_struct->current_struct
-context compiler/src/sema/sema_lookup.c bind_catch->locals
-context compiler/src/sema/sema_lookup.c bind_declaration->locals
-context compiler/src/sema/sema_lookup.c bind_local->declared
-context compiler/src/sema/sema_lookup.c bind_local->locals
-context compiler/src/sema/sema_lookup.c bind_parameter->locals
-context compiler/src/sema/sema_lookup.c bind_receiver->locals
-context compiler/src/sema/sema_lookup.c bind_switch_pattern->locals
-context compiler/src/sema/sema_lookup.c bucket_for->function_index
-context compiler/src/sema/sema_lookup.c enter_lambda_scope->locals
-context compiler/src/sema/sema_lookup.c find_class->classes
-context compiler/src/sema/sema_lookup.c find_local->locals
-context compiler/src/sema/sema_lookup.c function_bucket->unindexed
-context compiler/src/sema/sema_lookup.c reset_bindings->current_flow
-context compiler/src/sema/sema_lookup.c reset_bindings->declared
-context compiler/src/sema/sema_lookup.c reset_bindings->locals
-context compiler/src/sema/sema_lookup.c restore_scope->current_flow
-context compiler/src/sema/sema_lookup.c restore_scope->current_this_live
-context compiler/src/sema/sema_lookup.c restore_scope->declared
-context compiler/src/sema/sema_lookup.c restore_scope->locals
-context compiler/src/sema/sema_lookup.c save_scope->current_flow
-context compiler/src/sema/sema_lookup.c save_scope->current_this_live
-context compiler/src/sema/sema_lookup.c save_scope->declared
-context compiler/src/sema/sema_lookup.c save_scope->locals
+context compiler/src/symbols/sema_lookup.c access_class->current_class
+context compiler/src/symbols/sema_lookup.c access_struct->current_class
+context compiler/src/symbols/sema_lookup.c access_struct->current_struct
+context compiler/src/symbols/sema_lookup.c bind_catch->locals
+context compiler/src/symbols/sema_lookup.c bind_declaration->locals
+context compiler/src/symbols/sema_lookup.c bind_local->declared
+context compiler/src/symbols/sema_lookup.c bind_local->locals
+context compiler/src/symbols/sema_lookup.c bind_parameter->locals
+context compiler/src/symbols/sema_lookup.c bind_receiver->locals
+context compiler/src/symbols/sema_lookup.c bind_switch_pattern->locals
+context compiler/src/symbols/sema_lookup.c bucket_for->function_index
+context compiler/src/symbols/sema_lookup.c enter_lambda_scope->locals
+context compiler/src/symbols/sema_lookup.c find_class->classes
+context compiler/src/symbols/sema_lookup.c find_local->locals
+context compiler/src/symbols/sema_lookup.c function_bucket->unindexed
+context compiler/src/symbols/sema_lookup.c reset_bindings->current_flow
+context compiler/src/symbols/sema_lookup.c reset_bindings->declared
+context compiler/src/symbols/sema_lookup.c reset_bindings->locals
+context compiler/src/symbols/sema_lookup.c restore_scope->current_flow
+context compiler/src/symbols/sema_lookup.c restore_scope->current_this_live
+context compiler/src/symbols/sema_lookup.c restore_scope->declared
+context compiler/src/symbols/sema_lookup.c restore_scope->locals
+context compiler/src/symbols/sema_lookup.c save_scope->current_flow
+context compiler/src/symbols/sema_lookup.c save_scope->current_this_live
+context compiler/src/symbols/sema_lookup.c save_scope->declared
+context compiler/src/symbols/sema_lookup.c save_scope->locals
 context compiler/src/sema/sema_specialization.c discover->current_this_live
 context compiler/src/sema/sema_specialization.c discover_sequence->current_class
 context compiler/src/sema/sema_specialization.c discover_sequence->current_this_live
@@ -560,14 +507,14 @@ context compiler/src/sema/sema_structs.c infer_struct_mutation->structs
 context compiler/src/sema/sema_structs.c validate_late_generic_structs->structs
 context compiler/src/sema/sema_structs.c validate_structs->struct_layouts
 context compiler/src/sema/sema_structs.c validate_structs->structs
-context compiler/src/sema/sema_types.c find_struct->structs
-context compiler/src/sema/sema_types.c intern_map_type->disabled_features
-context compiler/src/sema/sema_types.c intern_map_type->map_types
-context compiler/src/sema/sema_types.c intern_nested_list->nested_lists
-context compiler/src/sema/sema_types.c intern_struct->structs
-context compiler/src/sema/sema_types.c map_type->map_types
-context compiler/src/sema/sema_types.c nested_list_child->nested_lists
-context compiler/src/sema/sema_types.c struct_for_type->structs
+context compiler/src/types/sema_types.c find_struct->structs
+context compiler/src/types/sema_types.c intern_map_type->disabled_features
+context compiler/src/types/sema_types.c intern_map_type->map_types
+context compiler/src/types/sema_types.c intern_nested_list->nested_lists
+context compiler/src/types/sema_types.c intern_struct->structs
+context compiler/src/types/sema_types.c map_type->map_types
+context compiler/src/types/sema_types.c nested_list_child->nested_lists
+context compiler/src/types/sema_types.c struct_for_type->structs
 
 # Package imports
 import stdlib/console/src/console/api.vo4 std.native
@@ -620,38 +567,38 @@ generated stdlib/text/native/unicode/unicode_case_data.h 25b84183e74c58ca7d13666
 generated stdlib/text/native/unicode/word_data.h cab7246f8935d9ed611f10da0e3e51c41d398041eb27920ae1d41f6508e1a160
 
 # 11.6 bounded diagnostic collection, statement recovery and fatal exits
-call compiler/src/codegen/c/emit_c_statement_control.c compiler/src/compiler.c emit_c_statement_for->fatal_error
-call compiler/src/codegen/c/emit_c_types.c compiler/src/compiler.c character_literal_value->fatal_error
-call compiler/src/codegen/c/emit_c_types.c compiler/src/compiler.c emit_c_integer_max->fatal_error
-call compiler/src/codegen/c/emit_c_types.c compiler/src/compiler.c emit_c_integer_min->fatal_error
-call compiler/src/codegen/c/emit_c_types.c compiler/src/compiler.c emit_c_native_field_read->fatal_error
-call compiler/src/codegen/c/emit_c_types.c compiler/src/compiler.c emit_c_native_field_write->fatal_error
-call compiler/src/frontend/generic_instances.c compiler/src/compiler.c specialization->fatal_error
-call compiler/src/frontend/generic_instances.c compiler/src/compiler.c specialize_generic->fatal_error
-call compiler/src/frontend/parser_internal.h compiler/src/compiler.c require->syntax_error
-call compiler/src/frontend/parser_names.c compiler/src/compiler.c parser_symbol->syntax_error
-call compiler/src/frontend/parser_statements.c compiler/src/compiler.c checked_block->compiler_stop
-call compiler/src/frontend/parser_statements.c compiler/src/compiler.c checked_block->try_statement
-call compiler/src/frontend/parser_statements.c compiler/src/compiler.c synchronize_statement->compiler_stop
-call compiler/src/sema/sema.c compiler/src/compiler.c validate_functions->declaration_error
-call compiler/src/sema/sema_specialization.c compiler/src/compiler.c resolved_specialization->fatal_error
-context compiler/src/compiler.c compiler_stop->resources
-context compiler/src/compiler.c fail->location
-context compiler/src/compiler.c fatal_error->location
-context compiler/src/compiler.c locate->location
-context compiler/src/compiler.c syntax_error->report
-context compiler/src/compiler.c syntax_error->resources
-context compiler/src/compiler.c try_statement->resources
+call compiler/src/lowering/emit_c_statement_control.c compiler/src/core/compiler.c emit_c_statement_for->fatal_error
+call compiler/src/codegen/c/emit_c_types.c compiler/src/core/compiler.c character_literal_value->fatal_error
+call compiler/src/codegen/c/emit_c_types.c compiler/src/core/compiler.c emit_c_integer_max->fatal_error
+call compiler/src/codegen/c/emit_c_types.c compiler/src/core/compiler.c emit_c_integer_min->fatal_error
+call compiler/src/codegen/c/emit_c_types.c compiler/src/core/compiler.c emit_c_native_field_read->fatal_error
+call compiler/src/codegen/c/emit_c_types.c compiler/src/core/compiler.c emit_c_native_field_write->fatal_error
+call compiler/src/frontend/generic_instances.c compiler/src/core/compiler.c specialization->fatal_error
+call compiler/src/frontend/generic_instances.c compiler/src/core/compiler.c specialize_generic->fatal_error
+call compiler/src/frontend/parser_internal.h compiler/src/core/compiler.c require->syntax_error
+call compiler/src/frontend/parser_names.c compiler/src/core/compiler.c parser_symbol->syntax_error
+call compiler/src/frontend/parser_statements.c compiler/src/core/compiler.c checked_block->compiler_stop
+call compiler/src/frontend/parser_statements.c compiler/src/core/compiler.c checked_block->try_statement
+call compiler/src/frontend/parser_statements.c compiler/src/core/compiler.c synchronize_statement->compiler_stop
+call compiler/src/sema/sema.c compiler/src/core/compiler.c validate_functions->declaration_error
+call compiler/src/sema/sema_specialization.c compiler/src/core/compiler.c resolved_specialization->fatal_error
+context compiler/src/core/compiler.c compiler_stop->resources
+context compiler/src/core/compiler.c fail->location
+context compiler/src/core/compiler.c fatal_error->location
+context compiler/src/core/compiler.c locate->location
+context compiler/src/core/compiler.c syntax_error->report
+context compiler/src/core/compiler.c syntax_error->resources
+context compiler/src/core/compiler.c try_statement->resources
 context compiler/src/frontend/parser_statements.c parser_block->report
-state compiler/src/compiler.c collect_error->vo4_context
+state compiler/src/core/compiler.c collect_error->vo4_context
 
 # 11.8 checked list tags and declaration lookup in the current scope
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parse_object_type->value_list_type
-call compiler/src/sema/sema_types.c compiler/src/compiler.c value_list_type->fatal_error
-context compiler/src/sema/sema_lookup.c find_local_declaration->locals
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parse_object_type->value_list_type
+call compiler/src/types/sema_types.c compiler/src/core/compiler.c value_list_type->fatal_error
+context compiler/src/symbols/sema_lookup.c find_local_declaration->locals
 
 # 11.9 diagnostic-only traversal and function visibility
-call compiler/src/sema/sema_validation.c compiler/src/compiler_modules.c require_function_target->require_visible
+call compiler/src/sema/sema_validation.c compiler/src/core/compiler_modules.c require_function_target->require_visible
 context compiler/src/sema/sema_specialization.c arguments->report
 context compiler/src/sema/sema_specialization.c builtin_arguments->report
 context compiler/src/sema/sema_specialization.c discover->report
@@ -662,3 +609,83 @@ context compiler/src/sema/sema_specialization.c visit_function->report
 
 # 11.10 receiver proof invalidation
 context compiler/src/sema/sema_flow.c flow_invalidate_receiver->current_this_live
+# 11.11 semantic effect facts and class-copy dependencies
+call compiler/src/frontend/parser_statements.c compiler/src/core/compiler_modules.c parse_object_local->imported_module
+call compiler/src/frontend/parser_statements.c compiler/src/core/compiler_modules.c parse_object_local->selective_module
+call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover_sequence->ready_operation
+call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover_sequence->ready_owner
+call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover_sequence->token_module
+context compiler/src/codegen/c/emit_c_struct.c emit_c_class_copies->classes
+context compiler/src/codegen/c/emit_c_struct.c emit_c_struct_collection_copies->classes
+context compiler/src/effects/sema_effects.c prepare_dispatch_targets->classes
+context compiler/src/effects/sema_effects.c sema_effects_check->classes
+context compiler/src/effects/sema_effects.c sema_effects_check->functions
+context compiler/src/effects/sema_initialization.c sema_check_static_cycles->classes
+context compiler/src/sema/sema_specialization.c arguments->effect_discovery
+context compiler/src/sema/sema_specialization.c discover->effect_discovery
+context compiler/src/sema/sema_specialization.c discover_index->effect_discovery
+context compiler/src/sema/sema_specialization.c discover_sequence->effect_discovery
+context compiler/src/sema/sema_specialization.c discover_specializations->effect_discovery
+context compiler/src/sema/sema_specialization.c needs_visit->effect_discovery
+context compiler/src/sema/sema_specialization.c visit_function->effect_discovery
+# 11.12 deterministic resolved program projection
+context compiler/src/effects/sema_program.c sema_program_dump->classes
+context compiler/src/effects/sema_program.c sema_program_dump->functions
+context compiler/src/effects/sema_program.c sema_program_dump->structs
+context compiler/src/codegen/c/emit_c_library.c emit_c_library_exports->functions
+context compiler/src/codegen/c/emit_c_library.c emit_c_library_exports->struct_layouts
+context compiler/src/codegen/c/emit_c_library.c emit_collection_inputs->functions
+context compiler/src/codegen/c/emit_c_library.c emit_collection_level->functions
+context compiler/src/codegen/c/emit_c_library.c emit_library_array_types->functions
+context compiler/src/codegen/c/emit_c_library.c emit_library_struct_declarations->struct_layouts
+context compiler/src/codegen/c/emit_c_library.c emit_managed_views->functions
+context compiler/src/codegen/c/emit_c_library.c emit_managed_views->struct_layouts
+context compiler/src/codegen/c/emit_c_library.c emit_native_transfer_literal_checks->functions
+context compiler/src/codegen/c/emit_c_library.c library_abi_version->functions
+context compiler/src/codegen/c/emit_c_library.c library_abi_version->struct_layouts
+context compiler/src/codegen/c/emit_c_library.c library_export->entry_module
+context compiler/src/codegen/c/emit_c_library.c library_first_array_output->functions
+context compiler/src/codegen/c/emit_c_library.c library_has_nested_array->functions
+context compiler/src/codegen/c/emit_c_library.c library_has_string_array->functions
+context compiler/src/codegen/c/emit_c_library.c library_image_struct_type->functions
+context compiler/src/codegen/c/emit_c_library.c library_legacy_struct_type->functions
+context compiler/src/codegen/c/emit_c_library.c library_legacy_struct_type->structs
+context compiler/src/codegen/c/emit_c_library.c library_nested_array_helper_name->functions
+context compiler/src/codegen/c/emit_c_library.c library_prefix->entry_module
+context compiler/src/codegen/c/emit_c_library.c library_ranges_overlap_name->functions
+context compiler/src/codegen/c/emit_c_library.c library_struct_helper->functions
+context compiler/src/codegen/c/emit_c_library.c library_struct_is_public->functions
+context compiler/src/codegen/c/emit_c_library.c library_struct_type->entry_module
+context compiler/src/codegen/c/emit_c_library.c library_struct_type->structs
+context compiler/src/codegen/c/emit_c_library.c managed_result_exported->functions
+call driver/common/package_compile.c compiler/src/core/compiler.c package_run_build->compiler_generate_source_build
+call driver/common/package_graph.c compiler/src/core/compiler_modules.c load_catalog->standard_feature_gate
+call driver/common/package_graph.c compiler/src/frontend/parser_names.c package_load->vo4_valid_module_name
+call driver/common/source_build.c compiler/src/core/compiler.c driver_run_source_build->compiler_generate_source_build
+call driver/host/linux/package_linux_sources.c compiler/src/frontend/parser_names.c package_entry_sources->vo4_valid_module_name
+call driver/host/windows/package_sources.c compiler/src/frontend/parser_names.c package_entry_sources->vo4_valid_module_name
+call stdlib/process/native/process.h runtime/platform/process_runtime.h vo4ProcessExit->vo_process_set_exit_code
+call stdlib/text/native/join.h runtime/collections/embedded_runtime.h vo_text_join->vo_string_list_at
+call stdlib/text/native/join.h runtime/collections/embedded_runtime.h vo_text_join->vo_string_list_count
+call stdlib/text/native/shared.h runtime/memory/object_runtime.h vo_text_fail->vo_cleanup_and_exit
+call stdlib/text/native/shared.h runtime/memory/string_runtime.h vo_text_decode->vo_string_decode
+call stdlib/text/native/shared.h runtime/memory/string_runtime.h vo_text_fail->vo_string_failure
+call stdlib/text/native/shared.h runtime/memory/string_runtime.h vo_text_valid->vo_string_valid_utf8
+call stdlib/text/native/shared.h runtime/memory/string_runtime.h vo_text_valid->vo_string_view
+call stdlib/text/native/unicode/output.h runtime/memory/string_runtime.h vo_text_append_scalar->vo_char4_encode
+call stdlib/text/native/utilities.h runtime/memory/string_runtime.h vo_text_append_char4->vo_char4_encode
+include compiler/src/codegen/c/emit_c.c driver/common/source_build.h
+include compiler/src/codegen/c/emit_c_library.c driver/common/source_build.h
+include compiler/src/core/analysis.c driver/common/source_build.h
+include compiler/src/core/compiler.c driver/common/source_build.h
+include compiler/src/core/compiler_modules.c driver/common/source_build.h
+include driver/common/package_build_internal.h compiler/src/standard_packages.h
+include runtime/memory/string_sink_runtime.h compiler/include/vo4_string_sink.h
+state driver/cli/main_macos.c build_executable->vo4_link_units
+state driver/common/package_compile.c package_run_build->vo4_link_units
+state driver/common/package_compile.c prepare_output->vo4_link_units
+state driver/common/source_build.c driver_run_source_build->vo4_link_units
+state driver/common/source_build.c prepare_source->vo4_link_units
+state driver/host/linux/unit_arguments.h unit_arguments->vo4_link_units
+state driver/host/windows/clang_backend.c append_c_units->vo4_link_units
+state driver/host/windows/clang_backend.c build_output->vo4_link_units

@@ -31,7 +31,7 @@ static int probe_fclose(FILE *stream) {
 #define tmpfile probe_tmpfile
 #define fcntl probe_fcntl
 #define fclose probe_fclose
-#include "../../compiler/src/driver/host/linux/driver_linux_temp.c"
+#include "../../driver/host/linux/driver_linux_temp.c"
 #undef tmpfile
 #undef fcntl
 #undef fclose
