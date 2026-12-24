@@ -37,6 +37,10 @@ ARCHITECTURE = {
     "compiler.md": "compiler", "runtime.md": "runtime", "platform-support.md": "platforms",
     "filesystem-adapters.md": "filesystem",
 }
+PROPOSED = {
+    "docs/architecture/cli-and-project-workflow.md": (
+        "proposed developer tooling design", "driver and CLI"),
+}
 
 
 def standard_banner(path):
@@ -102,19 +106,26 @@ def main():
                 if missing:
                     header += "\n\n" + "\n\n".join(missing)
         else:
-            if relative in CURRENT:
+            if relative in PROPOSED:
+                authority, owner = PROPOSED[relative]
+                status = "proposed"
+            elif relative in CURRENT:
                 authority, owner = CURRENT[relative]
+                status = "current"
             elif relative.startswith("docs/language/"):
                 authority = "normative language design"
                 owner = OWNERS.get(path.name, "language design")
+                status = "current"
             elif relative.startswith("docs/architecture/"):
                 authority = "current architecture"
                 owner = ARCHITECTURE.get(path.name, "architecture")
+                status = "current"
             elif relative == "docs/records/README.md":
                 authority, owner = "records navigation", "documentation"
+                status = "current"
             else:
                 raise ValueError("unclassified current document: " + relative)
-            header = f"> **Status:** current · **Authority:** {authority} · **Owner:** {owner}"
+            header = f"> **Status:** {status} · **Authority:** {authority} · **Owner:** {owner}"
         new = title + "\n\n" + header + "\n\n" + "\n".join(body).rstrip() + "\n"
         if new != path.read_text(encoding="utf-8"):
             path.write_text(new, encoding="utf-8")

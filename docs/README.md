@@ -55,6 +55,7 @@ precedence, and the implementation status for current platform scope.
 - [Runtime](architecture/runtime.md)
 - [Platform support](architecture/platform-support.md)
 - [Filesystem adapters](architecture/filesystem-adapters.md)
+- [CLI, project workflow and debugger integration](architecture/cli-and-project-workflow.md) — proposed developer commands
 
 ## Verification
 
