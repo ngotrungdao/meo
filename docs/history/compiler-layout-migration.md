@@ -1,6 +1,6 @@
 # Historical compiler/driver layout migration
 
-**Historical record.** This migration sequence is preserved as provenance. Current build and architecture guidance is in [installation](../../installation.md) and [compiler](compiler.md).
+> **Historical record.** This file preserves evidence or instructions for a past revision. Current installation and build commands are in the [installation guide](../guides/installation.md); current language rules start at the [language specification](../language/specification.md). Paths or commands below are historical.
 
 ## Driver layout
 
@@ -81,4 +81,3 @@ implementation.
 6. Add new targets one at a time, with their SDK, runtime profile, and hardware
    or emulator tests. Experimental Linux ARM64 is being migrated to Clang, with
    cross-target and native-runner validation. Other future targets remain.
-

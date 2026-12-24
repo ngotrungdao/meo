@@ -1,4 +1,4 @@
-"""Cross-check explicit substitutions against docs/design/type-capabilities.md."""
+"""Cross-check explicit substitutions against docs/language/type-capabilities.md."""
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor

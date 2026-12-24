@@ -1,9 +1,8 @@
 # Memory Management — Strong, Weak, and Embedded
 
-> Historical overview: this document predates the approved class static strong
-> root exception. Use the [ownership topic guide](../design/ownership.md) and
-> [corrected specification](../design/ownership.md#3-ownership-and-lifetime)
-> for current design and supersession; the text below is retained for context.
+> **Historical record.** This file preserves evidence or instructions for a past revision. Current installation and build commands are in the [installation guide](../guides/installation.md); current language rules start at the [language specification](../language/specification.md). Paths or commands below are historical.
+
+This overview predates the approved class static strong root exception. Use the [ownership guide](../language/ownership.md) for current design; the text below is retained for context.
 
 ## 1. Fundamental ownership model
 

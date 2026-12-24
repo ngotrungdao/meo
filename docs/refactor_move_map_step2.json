@@ -1,0 +1,298 @@
+{
+  "schema": 1,
+  "step": 2,
+  "moves": [
+    {
+      "source": "docs/clean_house_1.md",
+      "destination": "docs/records/phase-11/clean_house_1.md"
+    },
+    {
+      "source": "docs/design/c-interop-audit.md",
+      "destination": "docs/records/audits/c-interop-audit.md"
+    },
+    {
+      "source": "docs/design/c-interop-plan.md",
+      "destination": "docs/records/audits/c-interop-plan.md"
+    },
+    {
+      "source": "docs/design/collection-extraction.md",
+      "destination": "docs/records/audits/collection-extraction.md"
+    },
+    {
+      "source": "docs/design/console-process-audit.md",
+      "destination": "docs/records/audits/console-process-audit.md"
+    },
+    {
+      "source": "docs/design/filesystem-audit.md",
+      "destination": "docs/records/audits/filesystem-audit.md"
+    },
+    {
+      "source": "docs/design/l88-tcp-lifecycle.md",
+      "destination": "docs/records/audits/l88-tcp-lifecycle.md"
+    },
+    {
+      "source": "docs/design/native-cancellation-audit.md",
+      "destination": "docs/records/audits/native-cancellation-audit.md"
+    },
+    {
+      "source": "docs/design/native-package-audit.md",
+      "destination": "docs/records/audits/native-package-audit.md"
+    },
+    {
+      "source": "docs/design/phase-10-host-packages.md",
+      "destination": "docs/records/phase-10/phase-10-host-packages.md"
+    },
+    {
+      "source": "docs/design/phase-10-inventory.md",
+      "destination": "docs/records/phase-10/phase-10-inventory.md"
+    },
+    {
+      "source": "docs/design/phase-10-native-audit.md",
+      "destination": "docs/records/phase-10/phase-10-native-audit.md"
+    },
+    {
+      "source": "docs/design/phase-10-readiness-implementation.md",
+      "destination": "docs/records/phase-10/phase-10-readiness-implementation.md"
+    },
+    {
+      "source": "docs/design/phase-10-readiness-migration.md",
+      "destination": "docs/records/phase-10/phase-10-readiness-migration.md"
+    },
+    {
+      "source": "docs/design/phase-10-readiness.md",
+      "destination": "docs/records/phase-10/phase-10-readiness.md"
+    },
+    {
+      "source": "docs/design/phase-10-tcp-native.md",
+      "destination": "docs/records/phase-10/phase-10-tcp-native.md"
+    },
+    {
+      "source": "docs/design/phase-10-tcp-source.md",
+      "destination": "docs/records/phase-10/phase-10-tcp-source.md"
+    },
+    {
+      "source": "docs/design/phase-10-unicode.md",
+      "destination": "docs/records/phase-10/phase-10-unicode.md"
+    },
+    {
+      "source": "docs/design/phase-10-verification.md",
+      "destination": "docs/records/phase-10/phase-10-verification.md"
+    },
+    {
+      "source": "docs/design/phase-11-analysis.json",
+      "destination": "docs/records/phase-11/phase-11-analysis.json"
+    },
+    {
+      "source": "docs/design/phase-11-analysis.md",
+      "destination": "docs/records/phase-11/phase-11-analysis.md"
+    },
+    {
+      "source": "docs/design/phase-11-backend.json",
+      "destination": "docs/records/phase-11/phase-11-backend.json"
+    },
+    {
+      "source": "docs/design/phase-11-backend.md",
+      "destination": "docs/records/phase-11/phase-11-backend.md"
+    },
+    {
+      "source": "docs/design/phase-11-baseline.json",
+      "destination": "docs/records/phase-11/phase-11-baseline.json"
+    },
+    {
+      "source": "docs/design/phase-11-baseline.md",
+      "destination": "docs/records/phase-11/phase-11-baseline.md"
+    },
+    {
+      "source": "docs/design/phase-11-boundaries.md",
+      "destination": "docs/records/phase-11/phase-11-boundaries.md"
+    },
+    {
+      "source": "docs/design/phase-11-capabilities.json",
+      "destination": "docs/records/phase-11/phase-11-capabilities.json"
+    },
+    {
+      "source": "docs/design/phase-11-capabilities.md",
+      "destination": "docs/records/phase-11/phase-11-capabilities.md"
+    },
+    {
+      "source": "docs/design/phase-11-context.json",
+      "destination": "docs/records/phase-11/phase-11-context.json"
+    },
+    {
+      "source": "docs/design/phase-11-context.md",
+      "destination": "docs/records/phase-11/phase-11-context.md"
+    },
+    {
+      "source": "docs/design/phase-11-diagnostics.json",
+      "destination": "docs/records/phase-11/phase-11-diagnostics.json"
+    },
+    {
+      "source": "docs/design/phase-11-diagnostics.md",
+      "destination": "docs/records/phase-11/phase-11-diagnostics.md"
+    },
+    {
+      "source": "docs/design/phase-11-distribution.json",
+      "destination": "docs/records/phase-11/phase-11-distribution.json"
+    },
+    {
+      "source": "docs/design/phase-11-distribution.md",
+      "destination": "docs/records/phase-11/phase-11-distribution.md"
+    },
+    {
+      "source": "docs/design/phase-11-documentation.json",
+      "destination": "docs/records/phase-11/phase-11-documentation.json"
+    },
+    {
+      "source": "docs/design/phase-11-documentation.md",
+      "destination": "docs/records/phase-11/phase-11-documentation.md"
+    },
+    {
+      "source": "docs/design/phase-11-driver.json",
+      "destination": "docs/records/phase-11/phase-11-driver.json"
+    },
+    {
+      "source": "docs/design/phase-11-driver.md",
+      "destination": "docs/records/phase-11/phase-11-driver.md"
+    },
+    {
+      "source": "docs/design/phase-11-effects.json",
+      "destination": "docs/records/phase-11/phase-11-effects.json"
+    },
+    {
+      "source": "docs/design/phase-11-effects.md",
+      "destination": "docs/records/phase-11/phase-11-effects.md"
+    },
+    {
+      "source": "docs/design/phase-11-failure-sites.tsv",
+      "destination": "docs/records/phase-11/phase-11-failure-sites.tsv"
+    },
+    {
+      "source": "docs/design/phase-11-frontend.json",
+      "destination": "docs/records/phase-11/phase-11-frontend.json"
+    },
+    {
+      "source": "docs/design/phase-11-frontend.md",
+      "destination": "docs/records/phase-11/phase-11-frontend.md"
+    },
+    {
+      "source": "docs/design/phase-11-ownership.json",
+      "destination": "docs/records/phase-11/phase-11-ownership.json"
+    },
+    {
+      "source": "docs/design/phase-11-ownership.md",
+      "destination": "docs/records/phase-11/phase-11-ownership.md"
+    },
+    {
+      "source": "docs/design/phase-11-program.json",
+      "destination": "docs/records/phase-11/phase-11-program.json"
+    },
+    {
+      "source": "docs/design/phase-11-program.md",
+      "destination": "docs/records/phase-11/phase-11-program.md"
+    },
+    {
+      "source": "docs/design/phase-11-rules.json",
+      "destination": "docs/records/phase-11/phase-11-rules.json"
+    },
+    {
+      "source": "docs/design/phase-11-rules.md",
+      "destination": "docs/records/phase-11/phase-11-rules.md"
+    },
+    {
+      "source": "docs/design/phase-11-runtime.json",
+      "destination": "docs/records/phase-11/phase-11-runtime.json"
+    },
+    {
+      "source": "docs/design/phase-11-runtime.md",
+      "destination": "docs/records/phase-11/phase-11-runtime.md"
+    },
+    {
+      "source": "docs/design/phase-11-source.json",
+      "destination": "docs/records/phase-11/phase-11-source.json"
+    },
+    {
+      "source": "docs/design/phase-11-source.md",
+      "destination": "docs/records/phase-11/phase-11-source.md"
+    },
+    {
+      "source": "docs/design/phase-11-stabilization.json",
+      "destination": "docs/records/phase-11/phase-11-stabilization.json"
+    },
+    {
+      "source": "docs/design/phase-11-validation.json",
+      "destination": "docs/records/phase-11/phase-11-validation.json"
+    },
+    {
+      "source": "docs/design/phase-11-validation.md",
+      "destination": "docs/records/phase-11/phase-11-validation.md"
+    },
+    {
+      "source": "docs/design/phase-11-verification.json",
+      "destination": "docs/records/phase-11/phase-11-verification.json"
+    },
+    {
+      "source": "docs/design/phase-9-baseline.md",
+      "destination": "docs/records/phase-9/phase-9-baseline.md"
+    },
+    {
+      "source": "docs/design/phase-9-builder.md",
+      "destination": "docs/records/phase-9/phase-9-builder.md"
+    },
+    {
+      "source": "docs/design/phase-9-catalog.md",
+      "destination": "docs/records/phase-9/phase-9-catalog.md"
+    },
+    {
+      "source": "docs/design/phase-9-host-services.md",
+      "destination": "docs/records/phase-9/phase-9-host-services.md"
+    },
+    {
+      "source": "docs/design/phase-9-package-bindings.md",
+      "destination": "docs/records/phase-9/phase-9-package-bindings.md"
+    },
+    {
+      "source": "docs/design/phase-9-text-boundary.md",
+      "destination": "docs/records/phase-9/phase-9-text-boundary.md"
+    },
+    {
+      "source": "docs/design/phase-9-text-migration.md",
+      "destination": "docs/records/phase-9/phase-9-text-migration.md"
+    },
+    {
+      "source": "docs/design/phase-9-text-units.md",
+      "destination": "docs/records/phase-9/phase-9-text-units.md"
+    },
+    {
+      "source": "docs/design/phase-9-verification.md",
+      "destination": "docs/records/phase-9/phase-9-verification.md"
+    },
+    {
+      "source": "docs/design/remaining-stdlib-boundary.md",
+      "destination": "docs/records/audits/remaining-stdlib-boundary.md"
+    },
+    {
+      "source": "docs/design/string-conversion-audit.md",
+      "destination": "docs/records/audits/string-conversion-audit.md"
+    },
+    {
+      "source": "docs/design/string-owned-results.md",
+      "destination": "docs/records/audits/string-owned-results.md"
+    },
+    {
+      "source": "docs/design/type-classification.md",
+      "destination": "docs/records/audits/type-classification.md"
+    },
+    {
+      "source": "docs/design/v1-library-baseline.md",
+      "destination": "docs/records/audits/v1-library-baseline.md"
+    },
+    {
+      "source": "docs/implementation/macos-lld-trace-audit.md",
+      "destination": "docs/records/audits/macos-lld-trace-audit.md"
+    },
+    {
+      "source": "docs/roadmap_LEGACY.md",
+      "destination": "docs/history/legacy-roadmap.md"
+    }
+  ]
+}

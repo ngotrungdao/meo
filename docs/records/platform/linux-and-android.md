@@ -1,0 +1,168 @@
+# Linux and Android platform evidence
+
+> **Historical record.** This file preserves evidence or instructions for a past revision. Current installation and build commands are in the [installation guide](../../guides/installation.md); current language rules start at the [language specification](../../language/specification.md). Paths or commands below are historical.
+
+## Linux x86-64 C struct ABI probe
+
+On Ubuntu WSL2 x86-64, TinyCC 0.9.28rc `mob@6b8bc7f` and GCC 15.2.0
+each passed the C-only struct probe when used for both caller and provider.
+However, passing a struct containing `int64_t` and `double` by value failed
+when the caller and provider used different compilers, in both directions.
+An isolated probe observed the TinyCC provider receiving the wrong floating
+field from a GCC caller. This is a demonstrated blocker for that by-value
+interop combination, not proof that TinyCC is unsuitable for all targets.
+
+The historical [probe](../../../tests/harness/run_apple_clang_smoke.py) also checks struct
+alignment, pointer aliasing, and other by-value layouts; it tests C callers and
+providers, not Vo4 struct interop. Vo4 does not currently expose structs by
+value, so this finding is not a regression in the supported FFI. Investigate a
+TinyCC fix or another bundled backend before enabling the affected ABI. Apple
+architectures and compilers require separate testing.
+
+The checked-out current upstream revision was `6b8bc7f`, the same TinyCC
+revision used in the test. Its x86-64 System V argument classifier merges the
+classes of all struct fields into one class, rather than representing the two
+eightbyte classes independently. A correct fix needs to account for mixed
+register classes in arguments, returns, register exhaustion, and variadic
+calls; fixing only the tested round trip would not establish ABI correctness.
+The probe separately checks arguments and results as well as round trips.
+
+## Experimental Android targets
+
+Android is not a production-supported target. The Linux-hosted experimental
+driver accepts `--target android-x86_64` and `--target android-arm64` for
+source, local application packages, and experimental standalone library package
+builds. Set `VO4_CLANG` to the corresponding
+Linux NDK wrapper `x86_64-linux-android35-clang` or
+`aarch64-linux-android35-clang`. API 35 is currently required. The driver
+checks the generated executable's architecture and Android interpreter, and
+rejects an incompatible backend without replacing the existing executable.
+Library packages produce shared objects and C headers, not APKs.
+
+The NDK uses Clang with an Android target
+triple and minimum API level; Android's ARM64 ABI uses ELF but reserves register
+x18. See the [NDK toolchain guide](https://developer.android.com/ndk/guides/other_build_systems)
+and [ABI reference](https://developer.android.com/ndk/guides/abis).
+
+The experimental driver builds both architectures with static and shared
+native providers; source and package executables and C library consumers have run on an x86-64
+emulator. A disposable Android application has also loaded a standalone Vo4
+library through JNI and called numeric, string, buffer, and error-reporting
+exports on that emulator.
+Provider-linked standalone libraries have also been cross-built for x86-64 and
+ARM64, and both provider kinds have run on an x86-64 emulator. This does not
+establish their behavior on an ARM64 device. Provider-linked outputs disable the NDK's default packed
+dynamic relocations so the existing origin verifier can inspect them.
+The [stock example](../../../examples/95_stock_library) has also run through JNI
+on an x86-64 emulator, both natively and through its ARM64 translation bridge,
+using NDK-built generated C. That is not native ARM64 device validation.
+Shared providers still use normal dynamic-loader resolution and must be
+deployed separately; validation does not prevent runtime interposition.
+Run the driver tests on a Linux host with:
+
+```sh
+python3 tests/harness/run_android_driver_tests.py --compiler /path/to/vo4c --ndk /path/to/linux-ndk
+```
+
+Add `--adb /path/to/adb --serial DEVICE` to execute target binaries on a
+connected Android device or emulator.
+
+The Android feasibility workflow has compiled generated C with the NDK for
+API 35 ARM64 and x86-64, including static and shared C providers. An x86-64
+emulator ran both provider variants and a filesystem read/write example.
+It also ran child-process launch, error, descriptor-isolation and cleanup
+probes as the adb shell user.
+Separately, a disposable x86-64 emulator app loaded generated Vo4 code through
+a test-only JNI wrapper, exercised its private filesystem and launched a child.
+The same app also passed with an ARM64 library through the emulator's native
+translation bridge. This is translated execution on an x86-64 Android OS, not
+an ARM64 device or an ARM64 operating system. This wrapper
+calls the generated executable entry point once; it is not a Vo4 C export or a
+supported reusable library interface. Neither probe establishes production
+Android support or native ARM64 device behavior.
+
+The existing Linux driver seals snapshots with `memfd_create` and passes
+`/proc/self/fd` paths to its linker; these are host-side requirements and must
+be evaluated independently for each future compiler host. Generated Linux
+process code for non-Android Linux requires `posix_spawn_file_actions_addclosefrom_np`
+and reports a platform error if unavailable. Android API levels, app sandbox and
+linker behavior, executable and shared-library packaging, native-provider
+verification, and cleanup need further testing across Android devices.
+
+Android's `POSIX_SPAWN_CLOEXEC_DEFAULT` is not a drop-in replacement for the
+existing isolation contract: Bionic's fallback on kernels without
+`close_range` can miss descriptors above a lowered file-descriptor limit.
+Bionic also reports some child setup and exec failures as exit status 127
+rather than a launch error. The generated Android process code uses a
+close-on-exec error pipe and `close_range` instead; syscall errors are reported.
+A sandbox that terminates the child for a forbidden syscall can instead expose
+a signal exit status. The x86-64 emulator tests cover
+descriptors above a lowered limit and injected setup and allocation failures.
+They do not establish support on all Android kernels or devices.
+See the [Android 15 Bionic spawn implementation](https://android.googlesource.com/platform/bionic/+/android-15.0.0_r1/libc/bionic/spawn.cpp).
+
+## Linux
+
+- Linux x86-64 on Ubuntu WSL2 has exercised source-file compilation with local
+  modules, the compiler API, generated C, allocation accounting, runtime
+  allocation failures, and compiler arena cleanup. The Linux filesystem backend
+  supports file and directory operations, including staged saves. No-replace
+  rename requires kernel and filesystem support for `renameat2`; otherwise it
+  reports an error without a non-atomic fallback. Filesystem functions with
+  value-only signatures can be used as callables. Process arguments, exit
+  status, and child streams have been exercised on Ubuntu WSL2. Child launch
+  requires `posix_spawn_file_actions_addclosefrom_np` and reports a platform
+  error if unavailable. Local application package builds support scoped
+  dependencies, lockfiles, `update`, `--locked`, and `--offline`. Git
+  dependencies and targeted updates remain unsupported. On Linux x86-64,
+  `--emit-c --c-header` validates native declarations for separate C
+  compilation, and optional `--native-lib` inputs can inspect ELF shared-object
+  providers without loading them. Source-file and local package executable builds
+  can link indexed x86-64 ELF static archives and shared objects, requiring
+  exactly one explicit provider per declaration. The driver links sealed
+  snapshots. For static providers it checks final addresses, rejecting startup
+  or runtime overrides. Shared providers instead use normal Linux dynamic-loader
+  search and interposition, so the runtime library can differ from the inspected
+  snapshot. Deploy each shared object under its SONAME, or under its input
+  basename if it has no SONAME. Distinct shared inputs cannot use the same
+  dependency name. Clang/LLD is the production backend. Linking requires
+  `memfd_create` sealing, `/proc/self/fd`, a backend supporting relocatable links
+  and assembler input, and supported ELF dynamic relocations; unsupported formats,
+  including RELR, fail validation. Final executable dependency names are checked
+  for malformed entries and `/proc/self/fd/` or `/dev/fd/` paths. These checks do
+  not establish which shared object provides a symbol at runtime.
+  Earlier TinyCC experiments covered per-thread library state and exposed
+  backend-specific limitations in symbol-version metadata and unnamed shared
+  library linking. These are historical findings, not requirements of the
+  Clang/LLD path.
+  When a backend ignores strict shared-link undefined-symbol checks, native
+  library builds additionally require a successful non-executed dependency
+  check; backends without the required options fail instead of publishing an
+  unchecked library. Unresolved dynamic-symbol warnings in that check are
+  treated as errors, even when a transitive runtime dependency might resolve
+  them.
+  Run the tests with Clang/LLD as the backend and GCC for auxiliary C probes:
+
+  ```sh
+  python3 tests/harness/run_linux_cli_tests.py --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_package_tests.py --compiler /path/to/vo4c --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_core_tests.py --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_filesystem_tests.py --compiler /path/to/vo4c --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_process_tests.py --compiler /path/to/vo4c --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_native_archive_tests.py --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_native_origin_tests.py --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_native_shared_tests.py --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_native_header_tests.py --compiler /path/to/vo4c --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_native_library_tests.py --compiler /path/to/vo4c --clang /usr/bin/clang --cc /usr/bin/gcc
+  ```
+
+  GCC's `--asan` option on the package, native archive, shared, origin, and library test
+  harnesses enables AddressSanitizer for their respective probes.
+  The Linux compiler build requires an explicit output outside `dist/` and
+  `tiny/`.
+- [Experimental Linux build commands](../../guides/installation.md#experimental-linux-source-builds).
+- [Build and test commands](../../guides/installation.md#build-on-windows).
+- [Planned cross-platform work](../../history/legacy-roadmap.md#16-implementation-roadmap):
+  compiler and tooling, filesystem, process, native interop, and
+  runtime validation all require platform-specific work and verification.
+- [Compiler and tooling](../../architecture/compiler.md) and [runtime and verification](../../architecture/runtime.md).

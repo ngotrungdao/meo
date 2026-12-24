@@ -1,71 +1,101 @@
 # Documentation index
 
-Start with the [V1 specification guide and source audit](design/v1-specification.md)
-for rule precedence, current behavior and open review items. The topic pages
-contain the relevant sections of the corrected V1
-specification, followed by or alongside links to syntax, code, and tests.
+> **Status:** current · **Authority:** navigation · **Owner:** documentation navigation
 
-## Find a topic
+This is the single entry point to current documentation. Start with the
+installation guide for commands, the language specification for rule
+precedence, and the implementation status for current platform scope.
 
-| Topic | Guide |
-| --- | --- |
-| Current installation and build commands | [Installation and builds](installation.md) |
-| Current implementation status and platform scope | [Implementation status](status.md), [platform matrix](implementation/platform-support.md#current-platform-matrix) |
-| Ownership, weak references, construction, and cleanup | [Ownership and lifetime](design/ownership.md) |
-| Explicit copies of eligible classes, including inherited/generic fields | [Class copying and field prefixes](design/class-copy-and-field-prefixes.md#implemented-copy-contract) |
-| Primitive types, structs, enums, flags, and conversions | [Types and values](design/types.md) |
-| Strings, lists, maps, and sets | [Strings and collections](design/collections.md) |
-| Functions, closures, control flow, and exceptions | [Functions and control flow](design/functions-and-closures.md) |
-| Classes, interfaces, generics, modules, and packages | [Classes and modules](design/classes-and-modules.md) |
-| Tasks, coroutines, isolates, and channels | [Concurrency](design/concurrency.md) |
-| Console, filesystem, process, and native interop | [I/O and native interop](design/io-and-native.md) |
-| Core language, runtime and standard library | [Phase 9 checklist](roadmap.md#phase-9--independent-standard-library-apis), [boundary audit](design/remaining-stdlib-boundary.md), [string call resolution](design/string-call-resolution.md), [package binding pilot](design/phase-9-package-bindings.md) and [text migration](design/phase-9-text-migration.md) |
-| Compiler and tooling | [Compiler](implementation/compiler.md) |
-| Runtime, cleanup, and validation | [Runtime](implementation/runtime.md) |
-| Supported and planned platforms | [Platform support](implementation/platform-support.md) |
-| Planned features and open issues | [Roadmap](roadmap.md) |
-| Design limits and possible improvements | [Design boundaries and possible improvements](design/improvements.md) |
-| Verification tiers and test inventory | [Verification](design/phase-11-verification.md), [test inventory](../tests/test_inventory.json) |
+## Start here
 
-## How to interpret the documents
+- [Installation and builds](guides/installation.md) — prerequisites, Windows/WSL/macOS builds, verification and tests
+- [Current implementation status](guides/status.md) — implemented surface, limits and platform scope
+- [Language specification](language/specification.md) — V1 rule hierarchy and source audit
+- [Documentation maintenance work order](../urgent_refactor.md) — current documentation-refactor progress
 
-1. For intended language design, start with the relevant topic above and the
-   [foundational decisions](design/master-specification.md#0-the-foundational-decisions--read-these-first).
-   The original master specification now links to its sections in the topic
-   pages. Design includes planned behavior; not every rule is implemented.
-2. For documented syntax and implemented subsets, consult the linked
-   [syntax decisions](design/syntax.md) and
-   [implementation roadmap](roadmap.md#16-implementation-roadmap).
-   Status statements can become stale; verify current behavior in the compiler
-   and tests before relying on them.
+## Guides
+
+- [Installation and builds](guides/installation.md)
+- [Implementation status](guides/status.md)
+- [Verification tiers and test inventory](guides/verification.md)
+- [Stabilization candidate verification](guides/stabilization.md)
+- [Example catalogue](guides/examples.md)
+- [Contributing and repository workflow](guides/contributing.md)
+- [Roadmap](roadmap.md)
+
+## Language reference
+
+- [V1 specification guide](language/specification.md)
+- [Foundational decisions](language/master-specification.md)
+- [Syntax](language/syntax.md)
+- [Types and values](language/types.md)
+- [Type capabilities](language/type-capabilities.md)
+- [Ownership and lifetime](language/ownership.md)
+- [Class copying](language/class-copy-and-field-prefixes.md)
+- [Classes and modules](language/classes-and-modules.md)
+- [Functions and closures](language/functions-and-closures.md)
+- [Control flow](language/control-flow.md)
+- [Collections](language/collections.md)
+- [Iteration](language/iteration.md)
+- [Concurrency](language/concurrency.md)
+- [Asynchronous runtime](language/async-runtime.md)
+- [I/O and native interop](language/io-and-native.md)
+- [Native packages](language/native-packages.md)
+- [Native results](language/native-results.md)
+- [Core library boundary](language/core-library-boundary.md)
+- [Core packages](language/core-packages.md)
+- [String call resolution](language/string-call-resolution.md)
+- [String primitives](language/string-primitives.md)
+- [Callable contracts](language/callable-contracts.md)
+- [Design boundaries and improvements](language/improvements.md)
+
+## Architecture
+
+- [Compiler](architecture/compiler.md)
+- [Runtime](architecture/runtime.md)
+- [Platform support](architecture/platform-support.md)
+- [Filesystem adapters](architecture/filesystem-adapters.md)
+
+## Verification
+
+- [Verification tiers](guides/verification.md)
+- [Stabilization verification](guides/stabilization.md)
+- [Test inventory](../tests/test_inventory.json)
+- [Phase records and evidence](records/README.md)
+
+## Records
+
+- [Phase 9 records](records/phase-9/)
+- [Phase 10 records](records/phase-10/)
+- [Phase 11 records](records/phase-11/)
+- [Audits and research](records/audits/)
+- [Platform evidence](records/platform/)
+
+Records preserve historical instructions, measurements, audits and limitation
+IDs. They are not current setup or language instructions.
+
+## History
+
+- [Decision register](history/decisions.md)
+- [Original conversation export](history/Programming%20Memory%20Model.md)
+- [Legacy roadmap](history/legacy-roadmap.md)
+- [Historical compiler-layout migration](history/compiler-layout-migration.md)
+- [Historical strong/weak/embedded overview](history/strong-weak-embedded.md)
+- [Historical limitation-ID landings](history/urgent-refactor-limitations.md)
+
+## How to interpret these documents
+
+1. For intended language design start with the [V1 specification guide](language/specification.md)
+   and its [foundational decisions](language/master-specification.md#0-the-foundational-decisions--read-these-first).
+   Design includes planned behavior; not every rule is implemented.
+2. For current setup use only the [installation guide](guides/installation.md).
+   Historical phase records and the old README sections are evidence, not
+   instructions.
 3. Use the [decision register](history/decisions.md) and
    [original conversation export](history/Programming%20Memory%20Model.md) for
-   historical context and provenance, not as instructions or a list of
-   implemented features. Earlier proposals may have been superseded.
-4. If sources disagree, distinguish intended design from actual behavior.
-   The corrected specification's explicit supersession notes govern historical
-   design conflicts. Implementation and tests describe what is currently
-   exercised, not automatic approval to change the design. Flag unresolved
-   conflicts rather than inventing a rule or dropping planned features.
-5. For current installation and commands use the [installation guide](installation.md).
-   Revision records under `docs/design/phase-*`, `phase-10-*`, `phase-9-*`
-   and the old README build sections are historical evidence; their paths,
-   tool versions or commands may be superseded.
-
-For example, the older [strong/weak/embedded overview](history/strong-weak-embedded.md)
-prohibits static strong properties, but the
-[corrected specification](design/master-specification.md#0-the-foundational-decisions--read-these-first)
-records a later approved exception for class static strong roots. Instance
-strong fields and managed-object ownership transfer remain prohibited.
-
-## Working with these documents
-
-- Search the topic page and linked sections before reading the conversation
-  export. Historical message numbers and anchors are retained for traceability.
-- Keep approved but incomplete designs and open questions, labeled separately
-  from implemented behavior. Do not remove a feature merely because it has
-  not been implemented.
-- When changing a rule or its status, update its authoritative section and
-  affected links; avoid copying detailed rules into multiple topic guides.
-- The [root README](../README.md) contains build and test commands. Allocation
-  sweeps and sanitizer tests provide evidence, not a proof of leak freedom.
+   provenance, not as current behavior.
+4. When sources disagree, the explicit supersession notes in the current
+   specification govern. The compiler and tests establish what is currently
+   exercised; a passing test does not approve a design change.
+5. When a rule or its status changes, update its authoritative page and the
+   affected links. Do not copy detailed rules into multiple current guides.

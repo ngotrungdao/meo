@@ -1,5 +1,7 @@
 # Programming Memory Model
 
+> **Historical record.** This file preserves evidence or instructions for a past revision. Current installation and build commands are in the [installation guide](../guides/installation.md); current language rules start at the [language specification](../language/specification.md). Paths or commands below are historical.
+
 ## Export notes
 
 - Source: [Programming Memory Model](chatgpt-conversation://6b18e679-a72c-83ea-b7c4-43981aeb36e6).
@@ -32871,4 +32873,3 @@ The export request includes\:
 Any unavailable or truncated historical messages must be explicitly identified.
 
 This will be a **conversation transcript**, not another consolidated language specification. The file itself has not yet been verified as created.
-

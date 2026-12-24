@@ -1,14 +1,12 @@
 # Programming Language Design — V1 Decision Register
 
-> Historical decision record: later corrections, including the class static
-> strong root exception, are recorded in the
-> [corrected specification](../design/master-specification.md). For current
-> navigation and implementation-status guidance, start with the
-> [documentation index](../README.md).
+> **Historical record.** This file preserves evidence or instructions for a past revision. Current installation and build commands are in the [installation guide](../guides/installation.md); current language rules start at the [language specification](../language/specification.md). Paths or commands below are historical.
 
-This register consolidates the initial design, engineering guidelines, implementation roadmap, and detailed rules recorded through message 414 of [Programming Memory Model](Programming%20Memory%20Model.md). The narrative incorporates the [corrected V1 specification](../design/master-specification.md), including its historical context and provisions for issues still open.
+Later corrections, including the class static strong root exception, are recorded in the [corrected specification](../language/master-specification.md).
 
-Read §0 first. The designer's latest explicit corrections govern the whole document, especially [message 411](Programming%20Memory%20Model.md#411-user) on TCC and ownership and [message 403](Programming%20Memory%20Model.md#403-user) on new mechanisms. The numbered appendix preserves the transcript's finer-grained rules in message order. Rule IDs can recur, so use the message number as part of a citation. A rule's presence records its source. The narrative and the notes above each affected table govern its V1 interpretation.
+This register consolidates the initial design, engineering guidelines, implementation roadmap, and detailed rules recorded through message 414 of [Programming Memory Model](Programming Memory Model.md). The narrative incorporates the [corrected V1 specification](../language/master-specification.md), including its historical context and provisions for issues still open.
+
+Read §0 first. The designer's latest explicit corrections govern the whole document, especially [message 411](Programming Memory Model.md#411-user) on TCC and ownership and [message 403](Programming Memory Model.md#403-user) on new mechanisms. The numbered appendix preserves the transcript's finer-grained rules in message order. Rule IDs can recur, so use the message number as part of a citation. A rule's presence records its source. The narrative and the notes above each affected table govern its V1 interpretation.
 
 This is a design record. Implementation, platform validation, and memory-safety verification are pending.
 
@@ -45,17 +43,17 @@ If any other historical rule conflicts with this section, this section wins; do 
 
 ### 0.2 Decision trail
 
-* The designer returned to function-owned roots after testing whether a per-class owner list and counted references could prevent cycles. Composition was then settled through one dynamic embedding model for individual properties and collections. [Messages 7–26](Programming%20Memory%20Model.md#7-user)
+* The designer returned to function-owned roots after testing whether a per-class owner list and counted references could prevent cycles. Composition was then settled through one dynamic embedding model for individual properties and collections. [Messages 7–26](Programming Memory Model.md#7-user)
 
-* The designer required null-aware member access for every weak operation, accepted revalidation after an intervening call, and removed strong-pointer transfer. [Messages 47–62](Programming%20Memory%20Model.md#47-user)
+* The designer required null-aware member access for every weak operation, accepted revalidation after an intervening call, and removed strong-pointer transfer. [Messages 47–62](Programming Memory Model.md#47-user)
 
-* Closures use compiler-generated callable objects. Ordinary calls run on the current coroutine and can suspend. An explicit async block starts a separate task, and awaiting that task suspends the caller until completion. Task ownership can be function-local or embedded. Merely referencing a task has no waiting effect. [Messages 81–108](Programming%20Memory%20Model.md#81-user)
+* Closures use compiler-generated callable objects. Ordinary calls run on the current coroutine and can suspend. An explicit async block starts a separate task, and awaiting that task suspends the caller until completion. Task ownership can be function-local or embedded. Merely referencing a task has no waiting effect. [Messages 81–108](Programming Memory Model.md#81-user)
 
-* The designer made atomic blocks a day-one feature and accepted message snapshots, bounded channels, cancellation before send commit, and FIFO ordering. [Messages 127–158](Programming%20Memory%20Model.md#127-user)
+* The designer made atomic blocks a day-one feature and accepted message snapshots, bounded channels, cancellation before send commit, and FIFO ordering. [Messages 127–158](Programming Memory Model.md#127-user)
 
-* The designer selected unmanaged structs for V1 and requested automatic inference of struct receiver mutation. [Messages 293–304](Programming%20Memory%20Model.md#293-user)
+* The designer selected unmanaged structs for V1 and requested automatic inference of struct receiver mutation. [Messages 293–304](Programming Memory Model.md#293-user)
 
-* The designer directed the implementation to reuse existing mechanisms and ask before adding one, then reaffirmed TCC and the function-only strong-pointer rule. [Messages 401–411](Programming%20Memory%20Model.md#401-user)
+* The designer directed the implementation to reuse existing mechanisms and ask before adding one, then reaffirmed TCC and the function-only strong-pointer rule. [Messages 401–411](Programming Memory Model.md#401-user)
 
 ## 1. Philosophy and engineering guidelines
 
@@ -238,7 +236,7 @@ void main() {
 
 ### Weak control blocks (CB)
 
-The proposed C layout follows the [original memory-model discussion](Programming%20Memory%20Model.md#4-separate-ownership-metadata-from-weak-reference-metadata).
+The proposed C layout follows the [original memory-model discussion](Programming Memory Model.md#4-separate-ownership-metadata-from-weak-reference-metadata).
 
 ```c
 #include <stdint.h>
@@ -285,7 +283,7 @@ Weak handles stay within their owning isolate. Across a potentially invalidating
 
 * Enums default int32, explicit integer backing, auto increment, checked range, no duplicates or empty enum, first member default. Explicit checked/nullable conversions, immutable methods, name/iteration/count, exhaustive switch.
 
-* **Implemented flags:** distinct unsigned values with `uint32` default, unique powers of two, none/all, no unknown bits, masked NOT, bitwise operations, no arithmetic, checked conversion and default none; `.has()` checks all requested bits. See the [flags syntax](../design/syntax.md#flags).
+* **Implemented flags:** distinct unsigned values with `uint32` default, unique powers of two, none/all, no unknown bits, masked NOT, bitwise operations, no arithmetic, checked conversion and default none; `.has()` checks all requested bits. See the [flags syntax](../language/syntax.md#flags).
 
 * Type aliases preserve identity, including generic aliases. Distinct types unmanaged only, same layout but separate identity, explicit conversions, no inherited arithmetic/order/bitwise, equality same type, eligible keys and cross-isolate copy.
 
@@ -486,11 +484,11 @@ Weak sets and weak-key maps use shared weak-control-block identity and unregiste
 
 * Local dependencies are explicitly declared by paths relative to the declaring manifest, and each dependency key must match the target package's name. A package can import its own modules and those of directly declared dependencies, not automatically those of transitive dependencies. Module identities are package-scoped: identically named modules in separate dependency scopes may coexist, but duplicate names visible to the same package are errors. Existing module import syntax remains in use; missing packages and dependency cycles are errors. Discover visible module names for collision detection, but compile and validate only the entry module and modules reachable through imports. Resolve dependencies and sources deterministically.
 
-* `vo4c build`, run in the package directory, reads its manifest and writes an application executable under `build/` named after the package (`.exe` on Windows). Existing source-file compiler commands remain available. Applications build their local library dependencies as needed; standalone library output is not implemented in the first milestone and building a library directly reports that limitation. Missing application entries are errors. Incremental compilation remains a goal; remote registries, version solving and package publishing are deferred. See [package/build syntax](../design/syntax.md#packagebuild-milestone) for the illustrative manifest and remaining open details.
+* `vo4c build`, run in the package directory, reads its manifest and writes an application executable under `build/` named after the package (`.exe` on Windows). Existing source-file compiler commands remain available. Applications build their local library dependencies as needed; standalone library output is not implemented in the first milestone and building a library directly reports that limitation. Missing application entries are errors. Incremental compilation remains a goal; remote registries, version solving and package publishing are deferred. See [package/build syntax](../language/syntax.md#packagebuild-milestone) for the illustrative manifest and remaining open details.
 
 * Dependencies must be libraries and are identified by canonical filesystem location, including resolved symbolic links. A shared location is built once per build; distinct locations remain distinct even with the same package name. Application entries must be `.vo4` files directly inside their own `src/<module>/` directories. Manifest validation is strict, including invalid TOML, missing required or unknown fields, invalid kinds, dependency-name mismatches and library entries.
 
-* Planned, not implemented: Git dependencies use HTTPS or SSH, select a tag or full commit hash, and may specify a package subdirectory. Multiple commits may coexist with distinct module and named-type identities; matching exact URL, commit and resolved subdirectory share an instance. A versioned application-root `vo4.lock` records the graph and resolved commits. Updates are explicit and atomic, with whole-graph and targeted forms; builds support locked and offline modes. Local-only builds remain usable without a lockfile. Branches, version-range solving, Git submodules and LFS are deferred. See [planned Git dependencies](../design/syntax.md#planned-git-dependencies).
+* Planned, not implemented: Git dependencies use HTTPS or SSH, select a tag or full commit hash, and may specify a package subdirectory. Multiple commits may coexist with distinct module and named-type identities; matching exact URL, commit and resolved subdirectory share an instance. A versioned application-root `vo4.lock` records the graph and resolved commits. Updates are explicit and atomic, with whole-graph and targeted forms; builds support locked and offline modes. Local-only builds remain usable without a lockfile. Branches, version-range solving, Git submodules and LFS are deferred. See [planned Git dependencies](../language/syntax.md#planned-git-dependencies).
 
 * Manifests support TOML 1.0 before strict schema validation. `[package]` requires string `name` and `kind`; `version` and application `entry` are optional strings. `[dependencies]` is optional, with a required `path` string per dependency. A path is nonempty and names a package directory containing `vo4.toml`, relative to the declaring manifest; missing directories or manifests are errors. Version-format rules remain deferred.
 
@@ -506,7 +504,7 @@ Weak sets and weak-key maps use shared weak-control-block identity and unregiste
 
 * Generic class/struct/function/interface/method, multiple parameters, monomorphization, no mandatory boxing/runtime specialization. Specialized ownership validation/cleanup, equivalent code sharing, reject unbounded specialization recursion.
 
-* The current compiler supports top-level generic value functions such as `T identity<T : value>(T v_input)`. Calls can supply a full type tuple explicitly with `identity<string>("Bình")` or infer it with `identity("Bình")`. Inference uses argument types and expected result types under the current overload rules and rejects missing or conflicting type information. Both forms use the same concrete specialization and cleanup rules, including allocation-failure unwinding for strings. See the generic-functions section of [syntax_design_decision.md](../design/syntax.md) for the implemented syntax and scope.
+* The current compiler supports top-level generic value functions such as `T identity<T : value>(T v_input)`. Calls can supply a full type tuple explicitly with `identity<string>("Bình")` or infer it with `identity("Bình")`. Inference uses argument types and expected result types under the current overload rules and rejects missing or conflicting type information. Both forms use the same concrete specialization and cleanup rules, including allocation-failure unwinding for strings. See the generic-functions section of [syntax_design_decision.md](../language/syntax.md) for the implemented syntax and scope.
 
 * Generic functions also support `T : object` in weak parameters such as `T w_item`. Explicit calls supply a class, and inferred calls use the argument's static class even after its weak target expires. Specializations use the ordinary weak-call cleanup rules.
 * Generic functions and methods support `unmanaged`, `numeric`, and `integer`: unmanaged values exclude strings and managed structs; numeric currently accepts `int64`, `float32`, and `float64`, while integer accepts `int64`. Numeric and integer type arguments must be non-nullable.
@@ -594,7 +592,7 @@ Weak sets and weak-key maps use shared weak-control-block identity and unregiste
 
 * Async I/O suspends current coroutine, OS epoll/IOCP/kqueue etc and bounded blocking worker pool. Limits/backpressure for pending ops/buffers/network. Outgoing snapshot, incoming native buffer, no native pointer into managed heap across async. Revalidate destination/bounds, discard expired, no suspension final commit, cancel prevents later mutation, native buffers reclaimed only when access ends. No zero-copy V1 or suspending I/O in atomic.
 
-* **Implemented initial filesystem milestone:** Windows x64 supports bounded `readAt` and existing-file `writeAt`, exclusive `createFile`, existing-file `truncateFile`, metadata, directory creation and bounded listing, file and empty-directory removal, and rename without replacement. Its module-qualified `FileError` reports the primary operation and Windows code, plus any close failure. See the [filesystem syntax and cleanup contract](../design/syntax.md#built-in-filesystem). Non-Windows backends, async I/O, flushing and persistent handles remain future work.
+* **Implemented initial filesystem milestone:** Windows x64 supports bounded `readAt` and existing-file `writeAt`, exclusive `createFile`, existing-file `truncateFile`, metadata, directory creation and bounded listing, file and empty-directory removal, and rename without replacement. Its module-qualified `FileError` reports the primary operation and Windows code, plus any close failure. See the [filesystem syntax and cleanup contract](../language/syntax.md#built-in-filesystem). Non-Windows backends, async I/O, flushing and persistent handles remain future work.
 
 * External resources single owner, automatic runtime cleanup, idempotent explicit close, immediate logical invalidation and tracked deferred physical release, no cross-isolate/native handles exposed in safe code, no guaranteed flush on destruction.
 
@@ -602,9 +600,9 @@ Weak sets and weak-key maps use shared weak-control-block identity and unregiste
 
 * **Initial milestone, partially implemented:** Windows bundled-TCC source-file and package builds use module-private `extern "C"` declarations and explicit `unsafe` blocks for fixed-arity, direct, positional native calls. ABI values include `int64`/`int64_t`, checked `c_int`/C `int` and `c_size_t`/C `size_t` (both represented as Vo4 `int64`), `float32`/`float`, `float64`/`double`, opaque nullable non-owning `NativePtr`/`void *`, call-scoped `cstring`/`const char *`, `nativebuffer`/`void *` and `const nativebuffer`/`const void *` parameters, and `void` returns. Zero-initialized `NativeBuffer` strong locals support checked byte access, resizing and synchronous native calls. Calls are synchronous; unsafe blocks preserve normal Vo4 checks and cleanup. Broader native resource ownership, direct C string returns, `bool`, callbacks, variadics and other platform-specific C types are later work.
 * **Local native resource milestone:** `NativeResource` strong locals own a handle acquired by a direct external factory and released by a specified `void (NativePtr)` external function. Explicit idempotent close and scope/error cleanup release once; `nativeresource` parameters borrow open handles synchronously. Unsafe native code must honor the unique-ownership and non-retention contracts. Broader ownership, release errors and asynchronous access remain later work.
-* **Owned native strings:** `NativeResource.copyUtf8Z` performs an unsafe bounded UTF-8 copy to an independent Vo4 string; conversion errors are catchable as `builtin.native.NativeStringError`. The caller must guarantee the readable bound. Borrowed returned strings and direct `char *` returns remain deferred; see the [native string contract](../design/syntax.md#owned-native-strings).
+* **Owned native strings:** `NativeResource.copyUtf8Z` performs an unsafe bounded UTF-8 copy to an independent Vo4 string; conversion errors are catchable as `builtin.native.NativeStringError`. The caller must guarantee the readable bound. Borrowed returned strings and direct `char *` returns remain deferred; see the [native string contract](../language/syntax.md#owned-native-strings).
 
-* The source-file CLI uses repeatable `--c-header` and `--native-lib` inputs for precompiled DLLs and compatible static libraries, not user-provided C source. Packages may declare ordered `native.headers` and `native.libraries` paths. Explicit Vo4 declarations must match a supplied header and be provided by exactly one explicitly supplied library; macros and static inline implementations cannot serve as the external functions. `--emit-c` validates headers without linking or requiring libraries. Users deploy DLLs separately. See [initial C interoperability syntax](../design/syntax.md#initial-c-interoperability-milestone).
+* The source-file CLI uses repeatable `--c-header` and `--native-lib` inputs for precompiled DLLs and compatible static libraries, not user-provided C source. Packages may declare ordered `native.headers` and `native.libraries` paths. Explicit Vo4 declarations must match a supplied header and be provided by exactly one explicitly supplied library; macros and static inline implementations cannot serve as the external functions. `--emit-c` validates headers without linking or requiring libraries. Users deploy DLLs separately. See [initial C interoperability syntax](../language/syntax.md#initial-c-interoperability-milestone).
 
 * Compiling C sources included in packages is deferred; consider explicit opt-in support later, after defining toolchain, reproducibility and trust rules.
 
@@ -691,7 +689,7 @@ Language source files
 9. Async I/O and C interoperability; validate native library linking and shared-library/DLL support on intended targets.
 10. **Next:** local-only package/build support using `vo4.toml`, `vo4c build` and explicit local dependencies, followed by the standard library and broader developer tooling. Complete module discovery, manifest details and diagnostics before implementation. Incremental builds remain a goal; remote registries, version solving and package publishing are later decisions.
 
-Each phase must pass relevant tests before advancing. This list is the intended feature order, not a status report; see the [corrected V1 design](../design/master-specification.md) for current implementation status.
+Each phase must pass relevant tests before advancing. This list is the intended feature order, not a status report; see the [corrected V1 design](../language/master-specification.md) for current implementation status.
 
 ## 17. Open issues and approval gates
 
@@ -801,7 +799,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 66 — Constructor and destructor safety — Finalized
 
-[Transcript message 66](Programming%20Memory%20Model.md#66-assistant)
+[Transcript message 66](Programming Memory Model.md#66-assistant)
 
 | Rule  | Recorded decision                                                                         | V1 note |
 | ----- | ----------------------------------------------------------------------------------------- | ------- |
@@ -817,7 +815,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 70 — Control block reclamation rules
 
-[Transcript message 70](Programming%20Memory%20Model.md#70-assistant)
+[Transcript message 70](Programming Memory Model.md#70-assistant)
 
 | Rule  | Recorded decision                                                                                                  | V1 note                        |
 | ----- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
@@ -832,7 +830,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 72 — Proposed closure rules
 
-[Transcript message 72](Programming%20Memory%20Model.md#72-assistant)
+[Transcript message 72](Programming Memory Model.md#72-assistant)
 
 | Rule  | Recorded decision                                                              | V1 note                            |
 | ----- | ------------------------------------------------------------------------------ | ---------------------------------- |
@@ -846,7 +844,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 84 — Closure ownership rules
 
-[Transcript message 84](Programming%20Memory%20Model.md#84-assistant)
+[Transcript message 84](Programming Memory Model.md#84-assistant)
 
 | Rule  | Recorded decision                                                         | V1 note |
 | ----- | ------------------------------------------------------------------------- | ------- |
@@ -863,7 +861,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 86 — My proposed async safety rules
 
-[Transcript message 86](Programming%20Memory%20Model.md#86-assistant)
+[Transcript message 86](Programming Memory Model.md#86-assistant)
 
 | Rule  | Recorded decision                                                       | V1 note                     |
 | ----- | ----------------------------------------------------------------------- | --------------------------- |
@@ -880,7 +878,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 108 — Explicit task ownership
 
-[Transcript message 108](Programming%20Memory%20Model.md#108-assistant)
+[Transcript message 108](Programming Memory Model.md#108-assistant)
 
 | Rule  | Recorded decision                                                      | V1 note |
 | ----- | ---------------------------------------------------------------------- | ------- |
@@ -897,7 +895,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 110 — Proposed cancellation rules
 
-[Transcript message 110](Programming%20Memory%20Model.md#110-assistant)
+[Transcript message 110](Programming Memory Model.md#110-assistant)
 
 | Rule  | Recorded decision                                                        | V1 note |
 | ----- | ------------------------------------------------------------------------ | ------- |
@@ -915,7 +913,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 112 — Cancellation cleanup and deferred reclamation
 
-[Transcript message 112](Programming%20Memory%20Model.md#112-assistant)
+[Transcript message 112](Programming Memory Model.md#112-assistant)
 
 | Rule  | Recorded decision                                         | V1 note |
 | ----- | --------------------------------------------------------- | ------- |
@@ -926,7 +924,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 114 — Proposed rules
 
-[Transcript message 114](Programming%20Memory%20Model.md#114-assistant)
+[Transcript message 114](Programming Memory Model.md#114-assistant)
 
 | Rule  | Recorded decision                                             | V1 note                    |
 | ----- | ------------------------------------------------------------- | -------------------------- |
@@ -940,7 +938,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 116 — Finalized return-value rules
 
-[Transcript message 116](Programming%20Memory%20Model.md#116-assistant)
+[Transcript message 116](Programming Memory Model.md#116-assistant)
 
 | Rule  | Recorded decision                                                              | V1 note                                                       |
 | ----- | ------------------------------------------------------------------------------ | ------------------------------------------------------------- |
@@ -955,7 +953,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 128 — Finalized atomic rules
 
-[Transcript message 128](Programming%20Memory%20Model.md#128-assistant)
+[Transcript message 128](Programming Memory Model.md#128-assistant)
 
 | Rule  | Recorded decision                                                                   | V1 note |
 | ----- | ----------------------------------------------------------------------------------- | ------- |
@@ -973,7 +971,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 132 — Finalized additional atomic rules
 
-[Transcript message 132](Programming%20Memory%20Model.md#132-assistant)
+[Transcript message 132](Programming Memory Model.md#132-assistant)
 
 | Rule  | Recorded decision                                                                                    | V1 note |
 | ----- | ---------------------------------------------------------------------------------------------------- | ------- |
@@ -993,7 +991,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 138 — Finalized message rules
 
-[Transcript message 138](Programming%20Memory%20Model.md#138-assistant)
+[Transcript message 138](Programming Memory Model.md#138-assistant)
 
 | Rule  | Recorded decision                                                        | V1 note |
 | ----- | ------------------------------------------------------------------------ | ------- |
@@ -1014,7 +1012,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 142 — Proposed memory safety rules
 
-[Transcript message 142](Programming%20Memory%20Model.md#142-assistant)
+[Transcript message 142](Programming Memory Model.md#142-assistant)
 
 | Rule  | Recorded decision                                                        | V1 note |
 | ----- | ------------------------------------------------------------------------ | ------- |
@@ -1033,7 +1031,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 146 — Finalized channel capacity rules
 
-[Transcript message 146](Programming%20Memory%20Model.md#146-assistant)
+[Transcript message 146](Programming Memory Model.md#146-assistant)
 
 | Rule  | Recorded decision                                                                            | V1 note |
 | ----- | -------------------------------------------------------------------------------------------- | ------- |
@@ -1049,7 +1047,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 148 — Additional channel rules
 
-[Transcript message 148](Programming%20Memory%20Model.md#148-assistant)
+[Transcript message 148](Programming Memory Model.md#148-assistant)
 
 | Rule  | Recorded decision                                                   | V1 note |
 | ----- | ------------------------------------------------------------------- | ------- |
@@ -1066,7 +1064,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 150 — Finalized cancellation rules
 
-[Transcript message 150](Programming%20Memory%20Model.md#150-assistant)
+[Transcript message 150](Programming Memory Model.md#150-assistant)
 
 | Rule  | Recorded decision                                                       | V1 note |
 | ----- | ----------------------------------------------------------------------- | ------- |
@@ -1081,7 +1079,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 152 — Finalized receiving rules
 
-[Transcript message 152](Programming%20Memory%20Model.md#152-assistant)
+[Transcript message 152](Programming Memory Model.md#152-assistant)
 
 | Rule  | Recorded decision                                                                    | V1 note |
 | ----- | ------------------------------------------------------------------------------------ | ------- |
@@ -1098,7 +1096,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 154 — Finalized snapshot rules
 
-[Transcript message 154](Programming%20Memory%20Model.md#154-assistant)
+[Transcript message 154](Programming Memory Model.md#154-assistant)
 
 | Rule  | Recorded decision                                                           | V1 note |
 | ----- | --------------------------------------------------------------------------- | ------- |
@@ -1114,7 +1112,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 156 — Finalized ordering rules
 
-[Transcript message 156](Programming%20Memory%20Model.md#156-assistant)
+[Transcript message 156](Programming Memory Model.md#156-assistant)
 
 | Rule  | Recorded decision                                                                | V1 note |
 | ----- | -------------------------------------------------------------------------------- | ------- |
@@ -1129,7 +1127,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 158 — Finalized endpoint rules
 
-[Transcript message 158](Programming%20Memory%20Model.md#158-assistant)
+[Transcript message 158](Programming Memory Model.md#158-assistant)
 
 | Rule  | Recorded decision                                                     | V1 note |
 | ----- | --------------------------------------------------------------------- | ------- |
@@ -1147,7 +1145,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 160 — Finalized binary transfer rules
 
-[Transcript message 160](Programming%20Memory%20Model.md#160-assistant)
+[Transcript message 160](Programming Memory Model.md#160-assistant)
 
 | Rule  | Recorded decision                                         | V1 note |
 | ----- | --------------------------------------------------------- | ------- |
@@ -1160,7 +1158,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 162 — Finalized isolate ownership rules
 
-[Transcript message 162](Programming%20Memory%20Model.md#162-assistant)
+[Transcript message 162](Programming Memory Model.md#162-assistant)
 
 | Rule  | Recorded decision                                                                                      | V1 note |
 | ----- | ------------------------------------------------------------------------------------------------------ | ------- |
@@ -1177,7 +1175,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 166 — Additional isolate ownership rules
 
-[Transcript message 166](Programming%20Memory%20Model.md#166-assistant)
+[Transcript message 166](Programming Memory Model.md#166-assistant)
 
 | Rule  | Recorded decision                                                             | V1 note |
 | ----- | ----------------------------------------------------------------------------- | ------- |
@@ -1207,7 +1205,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 172 — Finalized atomic–isolate rules
 
-[Transcript message 172](Programming%20Memory%20Model.md#172-assistant)
+[Transcript message 172](Programming Memory Model.md#172-assistant)
 
 | Rule  | Recorded decision                                                                               | V1 note |
 | ----- | ----------------------------------------------------------------------------------------------- | ------- |
@@ -1225,7 +1223,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 174 — Finalized isolate capture rules
 
-[Transcript message 174](Programming%20Memory%20Model.md#174-assistant)
+[Transcript message 174](Programming Memory Model.md#174-assistant)
 
 | Rule  | Recorded decision                                                                   | V1 note |
 | ----- | ----------------------------------------------------------------------------------- | ------- |
@@ -1243,7 +1241,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 176 — Finalized isolate completion rules
 
-[Transcript message 176](Programming%20Memory%20Model.md#176-assistant)
+[Transcript message 176](Programming Memory Model.md#176-assistant)
 
 | Rule  | Recorded decision                                                           | V1 note                                                                |
 | ----- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -1261,7 +1259,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 178 — Finalized isolate exception rules
 
-[Transcript message 178](Programming%20Memory%20Model.md#178-assistant)
+[Transcript message 178](Programming Memory Model.md#178-assistant)
 
 | Rule  | Recorded decision                                                     | V1 note |
 | ----- | --------------------------------------------------------------------- | ------- |
@@ -1280,7 +1278,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 180 — Finalized nested isolate rules
 
-[Transcript message 180](Programming%20Memory%20Model.md#180-assistant)
+[Transcript message 180](Programming Memory Model.md#180-assistant)
 
 | Rule  | Recorded decision                                                       | V1 note |
 | ----- | ----------------------------------------------------------------------- | ------- |
@@ -1296,7 +1294,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 182 — Finalized isolate resource rules
 
-[Transcript message 182](Programming%20Memory%20Model.md#182-assistant)
+[Transcript message 182](Programming Memory Model.md#182-assistant)
 
 | Rule  | Recorded decision                                                                                    | V1 note |
 | ----- | ---------------------------------------------------------------------------------------------------- | ------- |
@@ -1315,7 +1313,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 184 — Finalized application shutdown rules
 
-[Transcript message 184](Programming%20Memory%20Model.md#184-assistant)
+[Transcript message 184](Programming Memory Model.md#184-assistant)
 
 | Rule  | Recorded decision                                                                               | V1 note |
 | ----- | ----------------------------------------------------------------------------------------------- | ------- |
@@ -1333,7 +1331,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 188 — Finalized static storage rules
 
-[Transcript message 188](Programming%20Memory%20Model.md#188-assistant)
+[Transcript message 188](Programming Memory Model.md#188-assistant)
 
 | Rule  | Recorded decision                                                  | V1 note                               |
 | ----- | ------------------------------------------------------------------ | ------------------------------------- |
@@ -1354,7 +1352,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 190 — Finalized static ownership rules
 
-[Transcript message 190](Programming%20Memory%20Model.md#190-assistant)
+[Transcript message 190](Programming Memory Model.md#190-assistant)
 
 | Rule  | Recorded decision                                              | V1 note                                                  |
 | ----- | -------------------------------------------------------------- | -------------------------------------------------------- |
@@ -1367,7 +1365,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 192 — Finalized static initialization rules
 
-[Transcript message 192](Programming%20Memory%20Model.md#192-assistant)
+[Transcript message 192](Programming Memory Model.md#192-assistant)
 
 | Rule  | Recorded decision                                                                              | V1 note                                                                |
 | ----- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -1384,7 +1382,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 194 — Finalized circular initialization rules
 
-[Transcript message 194](Programming%20Memory%20Model.md#194-assistant)
+[Transcript message 194](Programming Memory Model.md#194-assistant)
 
 | Rule  | Recorded decision                                                                        | V1 note |
 | ----- | ---------------------------------------------------------------------------------------- | ------- |
@@ -1399,7 +1397,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 196 — Finalized initialization failure rules
 
-[Transcript message 196](Programming%20Memory%20Model.md#196-assistant)
+[Transcript message 196](Programming Memory Model.md#196-assistant)
 
 | Rule  | Recorded decision                                                                | V1 note |
 | ----- | -------------------------------------------------------------------------------- | ------- |
@@ -1416,7 +1414,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 198 — Finalized static destruction rules
 
-[Transcript message 198](Programming%20Memory%20Model.md#198-assistant)
+[Transcript message 198](Programming Memory Model.md#198-assistant)
 
 | Rule  | Recorded decision                                                                     | V1 note                               |
 | ----- | ------------------------------------------------------------------------------------- | ------------------------------------- |
@@ -1436,7 +1434,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 200 — Finalized primitive rules
 
-[Transcript message 200](Programming%20Memory%20Model.md#200-assistant)
+[Transcript message 200](Programming Memory Model.md#200-assistant)
 
 | Rule  | Recorded decision                                           | V1 note |
 | ----- | ----------------------------------------------------------- | ------- |
@@ -1455,7 +1453,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 202 — Finalized integer arithmetic rules
 
-[Transcript message 202](Programming%20Memory%20Model.md#202-assistant)
+[Transcript message 202](Programming Memory Model.md#202-assistant)
 
 | Rule  | Recorded decision                                                      | V1 note |
 | ----- | ---------------------------------------------------------------------- | ------- |
@@ -1473,7 +1471,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 204 — Finalized conversion rules
 
-[Transcript message 204](Programming%20Memory%20Model.md#204-assistant)
+[Transcript message 204](Programming Memory Model.md#204-assistant)
 
 | Rule  | Recorded decision                                          | V1 note |
 | ----- | ---------------------------------------------------------- | ------- |
@@ -1486,7 +1484,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 206 — Finalized numeric conversion rules
 
-[Transcript message 206](Programming%20Memory%20Model.md#206-assistant)
+[Transcript message 206](Programming Memory Model.md#206-assistant)
 
 | Rule  | Recorded decision                                                        | V1 note |
 | ----- | ------------------------------------------------------------------------ | ------- |
@@ -1501,7 +1499,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 208 — Finalized floating-point rules
 
-[Transcript message 208](Programming%20Memory%20Model.md#208-assistant)
+[Transcript message 208](Programming Memory Model.md#208-assistant)
 
 | Rule  | Recorded decision                                                                 | V1 note |
 | ----- | --------------------------------------------------------------------------------- | ------- |
@@ -1518,7 +1516,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 210 — Finalized numeric rounding and conversion rules
 
-[Transcript message 210](Programming%20Memory%20Model.md#210-assistant)
+[Transcript message 210](Programming Memory Model.md#210-assistant)
 
 | Rule  | Recorded decision                                                       | V1 note |
 | ----- | ----------------------------------------------------------------------- | ------- |
@@ -1536,7 +1534,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 212 — Finalized nullable primitive rules
 
-[Transcript message 212](Programming%20Memory%20Model.md#212-assistant)
+[Transcript message 212](Programming Memory Model.md#212-assistant)
 
 | Rule  | Recorded decision                                               | V1 note |
 | ----- | --------------------------------------------------------------- | ------- |
@@ -1555,7 +1553,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 216 — Finalized string rules
 
-[Transcript message 216](Programming%20Memory%20Model.md#216-assistant)
+[Transcript message 216](Programming Memory Model.md#216-assistant)
 
 | Rule  | Recorded decision                                                        | V1 note |
 | ----- | ------------------------------------------------------------------------ | ------- |
@@ -1579,7 +1577,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 218 — Finalized string replacement rules
 
-[Transcript message 218](Programming%20Memory%20Model.md#218-assistant)
+[Transcript message 218](Programming Memory Model.md#218-assistant)
 
 | Rule  | Recorded decision                                                          | V1 note |
 | ----- | -------------------------------------------------------------------------- | ------- |
@@ -1596,7 +1594,7 @@ Each table links to its source message, which contains the original discussion, 
 
 ### Message 220 — Finalized Unicode rules
 
-[Transcript message 220](Programming%20Memory%20Model.md#220-assistant)
+[Transcript message 220](Programming Memory Model.md#220-assistant)
 
 | Rule  | Recorded decision                                           | V1 note |
 | ----- | ----------------------------------------------------------- | ------- |
@@ -1624,7 +1622,7 @@ Case operations use pinned Unicode 16.0 data. Uppercase and lowercase use defaul
 
 The compiler implements `string.slice(start, end)` with Unicode scalar offsets, inclusive start, and exclusive end. It validates both boundaries before copying the corresponding UTF-8 bytes into a tracked result buffer. Empty ranges return the empty string. Invalid bounds follow the runtime's automatic cleanup path.
 
-[Transcript message 222](Programming%20Memory%20Model.md#222-assistant)
+[Transcript message 222](Programming Memory Model.md#222-assistant)
 
 | Rule  | Recorded decision                                        | V1 note |
 | ----- | -------------------------------------------------------- | ------- |
@@ -1643,7 +1641,7 @@ The compiler implements `string.slice(start, end)` with Unicode scalar offsets, 
 
 ### Message 224 — Finalized StringBuilder rules
 
-[Transcript message 224](Programming%20Memory%20Model.md#224-assistant)
+[Transcript message 224](Programming Memory Model.md#224-assistant)
 
 | Rule  | Recorded decision                                                | V1 note |
 | ----- | ---------------------------------------------------------------- | ------- |
@@ -1662,7 +1660,7 @@ The compiler implements `string.slice(start, end)` with Unicode scalar offsets, 
 
 ### Message 226 — Finalized collection ownership rules
 
-[Transcript message 226](Programming%20Memory%20Model.md#226-assistant)
+[Transcript message 226](Programming Memory Model.md#226-assistant)
 
 | Rule  | Recorded decision                                                                  | V1 note |
 | ----- | ---------------------------------------------------------------------------------- | ------- |
@@ -1681,7 +1679,7 @@ The compiler implements `string.slice(start, end)` with Unicode scalar offsets, 
 
 ### Message 228 — Finalized array and list rules
 
-[Transcript message 228](Programming%20Memory%20Model.md#228-assistant)
+[Transcript message 228](Programming Memory Model.md#228-assistant)
 
 | Rule  | Recorded decision                                                      | V1 note |
 | ----- | ---------------------------------------------------------------------- | ------- |
@@ -1699,7 +1697,7 @@ The compiler implements `string.slice(start, end)` with Unicode scalar offsets, 
 
 ### Message 230 — Finalized collection initialization rules
 
-[Transcript message 230](Programming%20Memory%20Model.md#230-assistant)
+[Transcript message 230](Programming Memory Model.md#230-assistant)
 
 | Rule  | Recorded decision                                                | V1 note |
 | ----- | ---------------------------------------------------------------- | ------- |
@@ -1721,7 +1719,7 @@ The compiler implements `string.slice(start, end)` with Unicode scalar offsets, 
 
 ### Message 232 — Finalized collection access rules
 
-[Transcript message 232](Programming%20Memory%20Model.md#232-assistant)
+[Transcript message 232](Programming Memory Model.md#232-assistant)
 
 | Rule  | Recorded decision                                                                             | V1 note |
 | ----- | --------------------------------------------------------------------------------------------- | ------- |
@@ -1738,7 +1736,7 @@ The compiler implements `string.slice(start, end)` with Unicode scalar offsets, 
 
 ### Message 234 — Finalized compound assignment rules
 
-[Transcript message 234](Programming%20Memory%20Model.md#234-assistant)
+[Transcript message 234](Programming Memory Model.md#234-assistant)
 
 | Rule  | Recorded decision                                                                       | V1 note |
 | ----- | --------------------------------------------------------------------------------------- | ------- |
@@ -1756,7 +1754,7 @@ The compiler implements `string.slice(start, end)` with Unicode scalar offsets, 
 
 ### Message 236 — Finalized iteration rules
 
-[Transcript message 236](Programming%20Memory%20Model.md#236-assistant)
+[Transcript message 236](Programming Memory Model.md#236-assistant)
 
 | Rule  | Recorded decision                                                                | V1 note |
 | ----- | -------------------------------------------------------------------------------- | ------- |
@@ -1776,7 +1774,7 @@ The compiler implements `string.slice(start, end)` with Unicode scalar offsets, 
 
 ### Message 238 — Finalized iterator lifetime rules
 
-[Transcript message 238](Programming%20Memory%20Model.md#238-assistant)
+[Transcript message 238](Programming Memory Model.md#238-assistant)
 
 | Rule  | Recorded decision                                                   | V1 note |
 | ----- | ------------------------------------------------------------------- | ------- |
@@ -1798,7 +1796,7 @@ An attempted structural edit to a live list with active iterators raises a runti
 
 ### Message 240 — Finalized embedded collection rules
 
-[Transcript message 240](Programming%20Memory%20Model.md#240-assistant)
+[Transcript message 240](Programming Memory Model.md#240-assistant)
 
 | Rule  | Recorded decision                                                                             | V1 note |
 | ----- | --------------------------------------------------------------------------------------------- | ------- |
@@ -1817,7 +1815,7 @@ An attempted structural edit to a live list with active iterators raises a runti
 
 ### Message 242 — Finalized constructor rules
 
-[Transcript message 242](Programming%20Memory%20Model.md#242-assistant)
+[Transcript message 242](Programming Memory Model.md#242-assistant)
 
 | Rule  | Recorded decision                                                            | V1 note |
 | ----- | ---------------------------------------------------------------------------- | ------- |
@@ -1836,7 +1834,7 @@ An attempted structural edit to a live list with active iterators raises a runti
 
 ### Message 244 — Finalized constructor reference rules
 
-[Transcript message 244](Programming%20Memory%20Model.md#244-assistant)
+[Transcript message 244](Programming Memory Model.md#244-assistant)
 
 | Rule  | Recorded decision                                                        | V1 note |
 | ----- | ------------------------------------------------------------------------ | ------- |
@@ -1853,7 +1851,7 @@ An attempted structural edit to a live list with active iterators raises a runti
 
 ### Message 246 — Finalized construction cancellation rules
 
-[Transcript message 246](Programming%20Memory%20Model.md#246-assistant)
+[Transcript message 246](Programming Memory Model.md#246-assistant)
 
 | Rule  | Recorded decision                                                               | V1 note |
 | ----- | ------------------------------------------------------------------------------- | ------- |
@@ -1871,7 +1869,7 @@ An attempted structural edit to a live list with active iterators raises a runti
 
 ### Message 248 — Finalized map rules
 
-[Transcript message 248](Programming%20Memory%20Model.md#248-assistant)
+[Transcript message 248](Programming Memory Model.md#248-assistant)
 
 The object-key prohibition in CO-100 and CO-102 and the nullable-key prohibition in CO-102 are historical. Weak and embedded object-identity keys, and nullable hashable value keys, are implemented as described in §6.
 
@@ -1897,7 +1895,7 @@ The object-key prohibition in CO-100 and CO-102 and the nullable-key prohibition
 
 ### Message 250 — Finalized map ordering rules
 
-[Transcript message 250](Programming%20Memory%20Model.md#250-assistant)
+[Transcript message 250](Programming Memory Model.md#250-assistant)
 
 | Rule   | Recorded decision                                         | V1 note |
 | ------ | --------------------------------------------------------- | ------- |
@@ -1914,7 +1912,7 @@ The object-key prohibition in CO-100 and CO-102 and the nullable-key prohibition
 
 ### Message 252 — Finalized map mutation rules
 
-[Transcript message 252](Programming%20Memory%20Model.md#252-assistant)
+[Transcript message 252](Programming Memory Model.md#252-assistant)
 
 | Rule   | Recorded decision                                                       | V1 note |
 | ------ | ----------------------------------------------------------------------- | ------- |
@@ -1932,7 +1930,7 @@ The object-key prohibition in CO-100 and CO-102 and the nullable-key prohibition
 
 ### Message 254 — Finalized nullable map rules
 
-[Transcript message 254](Programming%20Memory%20Model.md#254-assistant)
+[Transcript message 254](Programming Memory Model.md#254-assistant)
 
 CO-138 through CO-142 describe historical behavior, superseded for weak lists and weak-value maps by automatic expiration above.
 
@@ -1951,7 +1949,7 @@ CO-138 through CO-142 describe historical behavior, superseded for weak lists an
 
 ### Message 256 — Finalized map assignment rules
 
-[Transcript message 256](Programming%20Memory%20Model.md#256-assistant)
+[Transcript message 256](Programming Memory Model.md#256-assistant)
 
 | Rule   | Recorded decision                                                      | V1 note |
 | ------ | ---------------------------------------------------------------------- | ------- |
@@ -1972,7 +1970,7 @@ CO-138 through CO-142 describe historical behavior, superseded for weak lists an
 
 ### Message 258 — Finalized hash-table rules
 
-[Transcript message 258](Programming%20Memory%20Model.md#258-assistant)
+[Transcript message 258](Programming Memory Model.md#258-assistant)
 
 | Rule   | Recorded decision                                                 | V1 note |
 | ------ | ----------------------------------------------------------------- | ------- |
@@ -1991,7 +1989,7 @@ CO-138 through CO-142 describe historical behavior, superseded for weak lists an
 
 ### Message 260 — Finalized set rules
 
-[Transcript message 260](Programming%20Memory%20Model.md#260-assistant)
+[Transcript message 260](Programming Memory Model.md#260-assistant)
 
 CO-171 and CO-172 describe the historical decision and current implementation. Approved future object-identity set rules are recorded under §6; the historical prohibition is not permanent.
 
@@ -2011,7 +2009,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 262 — Finalized destination aliasing rules
 
-[Transcript message 262](Programming%20Memory%20Model.md#262-assistant)
+[Transcript message 262](Programming Memory Model.md#262-assistant)
 
 | Rule   | Recorded decision                                                              | V1 note |
 | ------ | ------------------------------------------------------------------------------ | ------- |
@@ -2030,7 +2028,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 264 — Finalized binary buffer rules
 
-[Transcript message 264](Programming%20Memory%20Model.md#264-assistant)
+[Transcript message 264](Programming Memory Model.md#264-assistant)
 
 | Rule   | Recorded decision                                                      | V1 note |
 | ------ | ---------------------------------------------------------------------- | ------- |
@@ -2048,7 +2046,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 266 — Finalized asynchronous I/O rules
 
-[Transcript message 266](Programming%20Memory%20Model.md#266-assistant)
+[Transcript message 266](Programming Memory Model.md#266-assistant)
 
 | Rule  | Recorded decision                                                     | V1 note |
 | ----- | --------------------------------------------------------------------- | ------- |
@@ -2068,7 +2066,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 268 — Finalized external resource rules
 
-[Transcript message 268](Programming%20Memory%20Model.md#268-assistant)
+[Transcript message 268](Programming Memory Model.md#268-assistant)
 
 | Rule  | Recorded decision                                                                   | V1 note |
 | ----- | ----------------------------------------------------------------------------------- | ------- |
@@ -2090,7 +2088,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 270 — Finalized exception rules
 
-[Transcript message 270](Programming%20Memory%20Model.md#270-assistant)
+[Transcript message 270](Programming Memory Model.md#270-assistant)
 
 | Rule  | Recorded decision                                                         | V1 note |
 | ----- | ------------------------------------------------------------------------- | ------- |
@@ -2110,7 +2108,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 272 — Finalized custom exception rules
 
-[Transcript message 272](Programming%20Memory%20Model.md#272-assistant)
+[Transcript message 272](Programming Memory Model.md#272-assistant)
 
 | Rule  | Recorded decision                                      | V1 note |
 | ----- | ------------------------------------------------------ | ------- |
@@ -2129,7 +2127,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 274 — Finalized `finally` rules
 
-[Transcript message 274](Programming%20Memory%20Model.md#274-assistant)
+[Transcript message 274](Programming Memory Model.md#274-assistant)
 
 | Rule  | Recorded decision                                                  | V1 note |
 | ----- | ------------------------------------------------------------------ | ------- |
@@ -2150,7 +2148,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 276 — Finalized cleanup budget rules
 
-[Transcript message 276](Programming%20Memory%20Model.md#276-assistant)
+[Transcript message 276](Programming Memory Model.md#276-assistant)
 
 | Rule  | Recorded decision                                                       | V1 note |
 | ----- | ----------------------------------------------------------------------- | ------- |
@@ -2168,7 +2166,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 278 — Finalized rethrow rules
 
-[Transcript message 278](Programming%20Memory%20Model.md#278-assistant)
+[Transcript message 278](Programming Memory Model.md#278-assistant)
 
 | Rule  | Recorded decision                                           | V1 note |
 | ----- | ----------------------------------------------------------- | ------- |
@@ -2185,7 +2183,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 280 — Finalized task exception rules
 
-[Transcript message 280](Programming%20Memory%20Model.md#280-assistant)
+[Transcript message 280](Programming Memory Model.md#280-assistant)
 
 | Rule  | Recorded decision                                                         | V1 note |
 | ----- | ------------------------------------------------------------------------- | ------- |
@@ -2205,7 +2203,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 282 — Finalized task cancellation notification rules
 
-[Transcript message 282](Programming%20Memory%20Model.md#282-assistant)
+[Transcript message 282](Programming Memory Model.md#282-assistant)
 
 | Rule  | Recorded decision                                                        | V1 note |
 | ----- | ------------------------------------------------------------------------ | ------- |
@@ -2224,7 +2222,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 284 — Finalized task outcome rules
 
-[Transcript message 284](Programming%20Memory%20Model.md#284-assistant)
+[Transcript message 284](Programming Memory Model.md#284-assistant)
 
 | Rule  | Recorded decision                                                         | V1 note |
 | ----- | ------------------------------------------------------------------------- | ------- |
@@ -2241,7 +2239,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 286 — Finalized out-of-memory rules
 
-[Transcript message 286](Programming%20Memory%20Model.md#286-assistant)
+[Transcript message 286](Programming Memory Model.md#286-assistant)
 
 | Rule   | Recorded decision                                                     | V1 note |
 | ------ | --------------------------------------------------------------------- | ------- |
@@ -2258,7 +2256,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 288 — Finalized exception storage rules
 
-[Transcript message 288](Programming%20Memory%20Model.md#288-assistant)
+[Transcript message 288](Programming Memory Model.md#288-assistant)
 
 | Rule   | Recorded decision                                         | V1 note |
 | ------ | --------------------------------------------------------- | ------- |
@@ -2276,7 +2274,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 298 — Finalized struct architecture
 
-[Transcript message 298](Programming%20Memory%20Model.md#298-assistant)
+[Transcript message 298](Programming Memory Model.md#298-assistant)
 
 | Rule  | Recorded decision                                                       | V1 note |
 | ----- | ----------------------------------------------------------------------- | ------- |
@@ -2306,7 +2304,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 300 — Finalized struct mutation rules
 
-[Transcript message 300](Programming%20Memory%20Model.md#300-assistant)
+[Transcript message 300](Programming Memory Model.md#300-assistant)
 
 | Rule  | Recorded decision                                                               | V1 note                 |
 | ----- | ------------------------------------------------------------------------------- | ----------------------- |
@@ -2327,7 +2325,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 304 — Finalized struct method rules
 
-[Transcript message 304](Programming%20Memory%20Model.md#304-assistant)
+[Transcript message 304](Programming Memory Model.md#304-assistant)
 
 | Rule  | Recorded decision                                                                 | V1 note |
 | ----- | --------------------------------------------------------------------------------- | ------- |
@@ -2356,7 +2354,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 306 — Finalized struct initialization rules
 
-[Transcript message 306](Programming%20Memory%20Model.md#306-assistant)
+[Transcript message 306](Programming Memory Model.md#306-assistant)
 
 | Rule  | Recorded decision                                                                      | V1 note |
 | ----- | -------------------------------------------------------------------------------------- | ------- |
@@ -2375,7 +2373,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 308 — Finalized struct memory layout rules
 
-[Transcript message 308](Programming%20Memory%20Model.md#308-assistant)
+[Transcript message 308](Programming Memory Model.md#308-assistant)
 
 | Rule  | Recorded decision                                                 | V1 note |
 | ----- | ----------------------------------------------------------------- | ------- |
@@ -2394,7 +2392,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 310 — Finalized struct equality rules
 
-[Transcript message 310](Programming%20Memory%20Model.md#310-assistant)
+[Transcript message 310](Programming Memory Model.md#310-assistant)
 
 | Rule  | Recorded decision                                                 | V1 note |
 | ----- | ----------------------------------------------------------------- | ------- |
@@ -2411,7 +2409,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 312 — Finalized struct hashing rules
 
-[Transcript message 312](Programming%20Memory%20Model.md#312-assistant)
+[Transcript message 312](Programming Memory Model.md#312-assistant)
 
 | Rule  | Recorded decision                                                | V1 note |
 | ----- | ---------------------------------------------------------------- | ------- |
@@ -2431,7 +2429,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 314 — Finalized enum architecture
 
-[Transcript message 314](Programming%20Memory%20Model.md#314-assistant)
+[Transcript message 314](Programming Memory Model.md#314-assistant)
 
 | Rule  | Recorded decision                                                   | V1 note |
 | ----- | ------------------------------------------------------------------- | ------- |
@@ -2460,7 +2458,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 316 — Finalized enum behavior rules
 
-[Transcript message 316](Programming%20Memory%20Model.md#316-assistant)
+[Transcript message 316](Programming Memory Model.md#316-assistant)
 
 | Rule  | Recorded decision                              | V1 note |
 | ----- | ---------------------------------------------- | ------- |
@@ -2482,7 +2480,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 318 — Finalized flags architecture
 
-[Transcript message 318](Programming%20Memory%20Model.md#318-assistant)
+[Transcript message 318](Programming Memory Model.md#318-assistant)
 
 | Rule  | Recorded decision                                              | V1 note |
 | ----- | -------------------------------------------------------------- | ------- |
@@ -2510,7 +2508,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 320 — Finalized inheritance rules
 
-[Transcript message 320](Programming%20Memory%20Model.md#320-assistant)
+[Transcript message 320](Programming Memory Model.md#320-assistant)
 
 | Rule   | Recorded decision                                          | V1 note |
 | ------ | ---------------------------------------------------------- | ------- |
@@ -2533,7 +2531,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 322 — Finalized method dispatch rules
 
-[Transcript message 322](Programming%20Memory%20Model.md#322-assistant)
+[Transcript message 322](Programming Memory Model.md#322-assistant)
 
 | Rule   | Recorded decision                                             | V1 note |
 | ------ | ------------------------------------------------------------- | ------- |
@@ -2552,7 +2550,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 324 — Finalized effect contract rules
 
-[Transcript message 324](Programming%20Memory%20Model.md#324-assistant)
+[Transcript message 324](Programming Memory Model.md#324-assistant)
 
 | Rule  | Recorded decision                                                          | V1 note |
 | ----- | -------------------------------------------------------------------------- | ------- |
@@ -2572,7 +2570,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 326 — Finalized inheritance constructor rules
 
-[Transcript message 326](Programming%20Memory%20Model.md#326-assistant)
+[Transcript message 326](Programming Memory Model.md#326-assistant)
 
 | Rule  | Recorded decision                                                                  | V1 note |
 | ----- | ---------------------------------------------------------------------------------- | ------- |
@@ -2594,7 +2592,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 332 — Finalized access modifier rules
 
-[Transcript message 332](Programming%20Memory%20Model.md#332-assistant)
+[Transcript message 332](Programming Memory Model.md#332-assistant)
 
 | Rule  | Recorded decision                                                       | V1 note |
 | ----- | ----------------------------------------------------------------------- | ------- |
@@ -2624,7 +2622,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 334 — Static initialization simulation
 
-[Transcript message 334](Programming%20Memory%20Model.md#334-assistant)
+[Transcript message 334](Programming Memory Model.md#334-assistant)
 
 | Rule  | Recorded decision                                              | V1 note |
 | ----- | -------------------------------------------------------------- | ------- |
@@ -2637,7 +2635,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 336 — Finalized module dependency rules
 
-[Transcript message 336](Programming%20Memory%20Model.md#336-assistant)
+[Transcript message 336](Programming Memory Model.md#336-assistant)
 
 | Rule  | Recorded decision                                                 | V1 note |
 | ----- | ----------------------------------------------------------------- | ------- |
@@ -2658,7 +2656,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 338 — Finalized property rules
 
-[Transcript message 338](Programming%20Memory%20Model.md#338-assistant)
+[Transcript message 338](Programming Memory Model.md#338-assistant)
 
 | Rule  | Recorded decision                                               | V1 note |
 | ----- | --------------------------------------------------------------- | ------- |
@@ -2682,7 +2680,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 340 — Finalized generic architecture
 
-[Transcript message 340](Programming%20Memory%20Model.md#340-assistant)
+[Transcript message 340](Programming Memory Model.md#340-assistant)
 
 | Rule  | Recorded decision                                          | V1 note |
 | ----- | ---------------------------------------------------------- | ------- |
@@ -2704,7 +2702,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 342 — Finalized generic constraint rules
 
-[Transcript message 342](Programming%20Memory%20Model.md#342-assistant)
+[Transcript message 342](Programming Memory Model.md#342-assistant)
 
 | Rule  | Recorded decision                                                          | V1 note |
 | ----- | -------------------------------------------------------------------------- | ------- |
@@ -2728,7 +2726,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 344 — Finalized generic inference and variance rules
 
-[Transcript message 344](Programming%20Memory%20Model.md#344-assistant)
+[Transcript message 344](Programming Memory Model.md#344-assistant)
 
 | Rule  | Recorded decision                                                      | V1 note |
 | ----- | ---------------------------------------------------------------------- | ------- |
@@ -2747,7 +2745,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 346 — Finalized runtime casting rules
 
-[Transcript message 346](Programming%20Memory%20Model.md#346-assistant)
+[Transcript message 346](Programming Memory Model.md#346-assistant)
 
 | Rule  | Recorded decision                                               | V1 note |
 | ----- | --------------------------------------------------------------- | ------- |
@@ -2770,7 +2768,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 348 — Finalized smart casting rules
 
-[Transcript message 348](Programming%20Memory%20Model.md#348-assistant)
+[Transcript message 348](Programming Memory Model.md#348-assistant)
 
 | Rule  | Recorded decision                                              | V1 note |
 | ----- | -------------------------------------------------------------- | ------- |
@@ -2791,7 +2789,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 350 — Finalized function parameter rules
 
-[Transcript message 350](Programming%20Memory%20Model.md#350-assistant)
+[Transcript message 350](Programming Memory Model.md#350-assistant)
 
 | Rule  | Recorded decision                                                              | V1 note |
 | ----- | ------------------------------------------------------------------------------ | ------- |
@@ -2816,7 +2814,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 352 — Finalized function overloading rules
 
-[Transcript message 352](Programming%20Memory%20Model.md#352-assistant)
+[Transcript message 352](Programming Memory Model.md#352-assistant)
 
 | Rule  | Recorded decision                                                       | V1 note |
 | ----- | ----------------------------------------------------------------------- | ------- |
@@ -2839,7 +2837,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 354 — Finalized operator overloading rules
 
-[Transcript message 354](Programming%20Memory%20Model.md#354-assistant)
+[Transcript message 354](Programming Memory Model.md#354-assistant)
 
 | Rule  | Recorded decision                                      | V1 note |
 | ----- | ------------------------------------------------------ | ------- |
@@ -2865,7 +2863,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 356 — Finalized compile-time computation rules
 
-[Transcript message 356](Programming%20Memory%20Model.md#356-assistant)
+[Transcript message 356](Programming Memory Model.md#356-assistant)
 
 | Rule  | Recorded decision                                                | V1 note |
 | ----- | ---------------------------------------------------------------- | ------- |
@@ -2893,7 +2891,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 360 — Finalized type alias and distinct type rules
 
-[Transcript message 360](Programming%20Memory%20Model.md#360-assistant)
+[Transcript message 360](Programming Memory Model.md#360-assistant)
 
 | Rule  | Recorded decision                                                                  | V1 note |
 | ----- | ---------------------------------------------------------------------------------- | ------- |
@@ -2916,7 +2914,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 362 — Finalized pattern matching rules
 
-[Transcript message 362](Programming%20Memory%20Model.md#362-assistant)
+[Transcript message 362](Programming Memory Model.md#362-assistant)
 
 | Rule  | Recorded decision                                              | V1 note |
 | ----- | -------------------------------------------------------------- | ------- |
@@ -2941,7 +2939,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 364 — Finalized variable declaration rules
 
-[Transcript message 364](Programming%20Memory%20Model.md#364-assistant)
+[Transcript message 364](Programming Memory Model.md#364-assistant)
 
 | Rule  | Recorded decision                                          | V1 note |
 | ----- | ---------------------------------------------------------- | ------- |
@@ -2966,7 +2964,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 366 — Finalized scope and lifetime rules
 
-[Transcript message 366](Programming%20Memory%20Model.md#366-assistant)
+[Transcript message 366](Programming Memory Model.md#366-assistant)
 
 | Rule  | Recorded decision                                           | V1 note |
 | ----- | ----------------------------------------------------------- | ------- |
@@ -2990,7 +2988,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 368 — Finalized control-flow rules
 
-[Transcript message 368](Programming%20Memory%20Model.md#368-assistant)
+[Transcript message 368](Programming Memory Model.md#368-assistant)
 
 | Rule  | Recorded decision                                         | V1 note |
 | ----- | --------------------------------------------------------- | ------- |
@@ -3015,7 +3013,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 370 — Finalized null safety rules
 
-[Transcript message 370](Programming%20Memory%20Model.md#370-assistant)
+[Transcript message 370](Programming Memory Model.md#370-assistant)
 
 | Rule  | Recorded decision                                                               | V1 note |
 | ----- | ------------------------------------------------------------------------------- | ------- |
@@ -3042,7 +3040,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 372 — Finalized callable rules
 
-[Transcript message 372](Programming%20Memory%20Model.md#372-assistant)
+[Transcript message 372](Programming Memory Model.md#372-assistant)
 
 | Rule  | Recorded decision                                             | V1 note |
 | ----- | ------------------------------------------------------------- | ------- |
@@ -3066,7 +3064,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 374 — Finalized event subscription rules
 
-[Transcript message 374](Programming%20Memory%20Model.md#374-assistant)
+[Transcript message 374](Programming Memory Model.md#374-assistant)
 
 | Rule  | Recorded decision                                                           | V1 note |
 | ----- | --------------------------------------------------------------------------- | ------- |
@@ -3088,7 +3086,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 376 — Finalized event execution rules
 
-[Transcript message 376](Programming%20Memory%20Model.md#376-assistant)
+[Transcript message 376](Programming Memory Model.md#376-assistant)
 
 | Rule  | Recorded decision                                                   | V1 note |
 | ----- | ------------------------------------------------------------------- | ------- |
@@ -3111,7 +3109,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 378 — Finalized timer rules
 
-[Transcript message 378](Programming%20Memory%20Model.md#378-assistant)
+[Transcript message 378](Programming Memory Model.md#378-assistant)
 
 | Rule  | Recorded decision                                                   | V1 note |
 | ----- | ------------------------------------------------------------------- | ------- |
@@ -3138,7 +3136,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 380 — Finalized asynchronous I/O rules
 
-[Transcript message 380](Programming%20Memory%20Model.md#380-assistant)
+[Transcript message 380](Programming Memory Model.md#380-assistant)
 
 | Rule  | Recorded decision                                                      | V1 note |
 | ----- | ---------------------------------------------------------------------- | ------- |
@@ -3159,7 +3157,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 382 — Finalized coroutine stack rules
 
-[Transcript message 382](Programming%20Memory%20Model.md#382-assistant)
+[Transcript message 382](Programming Memory Model.md#382-assistant)
 
 | Rule  | Recorded decision                                                             | V1 note |
 | ----- | ----------------------------------------------------------------------------- | ------- |
@@ -3184,7 +3182,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 384 — Finalized coroutine scheduling rules
 
-[Transcript message 384](Programming%20Memory%20Model.md#384-assistant)
+[Transcript message 384](Programming Memory Model.md#384-assistant)
 
 | Rule   | Recorded decision                                               | V1 note |
 | ------ | --------------------------------------------------------------- | ------- |
@@ -3208,7 +3206,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 386 — Finalized isolate scheduling rules
 
-[Transcript message 386](Programming%20Memory%20Model.md#386-assistant)
+[Transcript message 386](Programming Memory Model.md#386-assistant)
 
 | Rule   | Recorded decision                                              | V1 note |
 | ------ | -------------------------------------------------------------- | ------- |
@@ -3230,7 +3228,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 388 — Finalized memory allocator rules
 
-[Transcript message 388](Programming%20Memory%20Model.md#388-assistant)
+[Transcript message 388](Programming Memory Model.md#388-assistant)
 
 | Rule  | Recorded decision                                                 | V1 note                             |
 | ----- | ----------------------------------------------------------------- | ----------------------------------- |
@@ -3255,7 +3253,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 390 — Finalized control-block optimization rules
 
-[Transcript message 390](Programming%20Memory%20Model.md#390-assistant)
+[Transcript message 390](Programming Memory Model.md#390-assistant)
 
 | Rule  | Recorded decision                                                         | V1 note |
 | ----- | ------------------------------------------------------------------------- | ------- |
@@ -3273,7 +3271,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 392 — Finalized stack allocation rules
 
-[Transcript message 392](Programming%20Memory%20Model.md#392-assistant)
+[Transcript message 392](Programming Memory Model.md#392-assistant)
 
 | Rule  | Recorded decision                                                                                | V1 note                             |
 | ----- | ------------------------------------------------------------------------------------------------ | ----------------------------------- |
@@ -3291,7 +3289,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 394 — Finalized object header rules
 
-[Transcript message 394](Programming%20Memory%20Model.md#394-assistant)
+[Transcript message 394](Programming Memory Model.md#394-assistant)
 
 | Rule  | Recorded decision                                          | V1 note |
 | ----- | ---------------------------------------------------------- | ------- |
@@ -3311,7 +3309,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 396 — Finalized object destruction rules
 
-[Transcript message 396](Programming%20Memory%20Model.md#396-assistant)
+[Transcript message 396](Programming Memory Model.md#396-assistant)
 
 | Rule  | Recorded decision                                                | V1 note |
 | ----- | ---------------------------------------------------------------- | ------- |
@@ -3333,7 +3331,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 398 — Finalized memory verification rules
 
-[Transcript message 398](Programming%20Memory%20Model.md#398-assistant)
+[Transcript message 398](Programming Memory Model.md#398-assistant)
 
 | Rule  | Recorded decision                                             | V1 note |
 | ----- | ------------------------------------------------------------- | ------- |
@@ -3356,7 +3354,7 @@ CO-171 and CO-172 describe the historical decision and current implementation. A
 
 ### Message 400 — Finalized FFI rules
 
-[Transcript message 400](Programming%20Memory%20Model.md#400-assistant)
+[Transcript message 400](Programming Memory Model.md#400-assistant)
 
 | Rule   | Recorded decision                                                      | V1 note |
 | ------ | ---------------------------------------------------------------------- | ------- |

@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "step": 3,
+  "moves": [
+    {
+      "source": "docs/design/async-runtime.md",
+      "destination": "docs/language/async-runtime.md"
+    },
+    {
+      "source": "docs/design/callable-contracts.md",
+      "destination": "docs/language/callable-contracts.md"
+    },
+    {
+      "source": "docs/design/class-copy-and-field-prefixes.md",
+      "destination": "docs/language/class-copy-and-field-prefixes.md"
+    },
+    {
+      "source": "docs/design/classes-and-modules.md",
+      "destination": "docs/language/classes-and-modules.md"
+    },
+    {
+      "source": "docs/design/collections.md",
+      "destination": "docs/language/collections.md"
+    },
+    {
+      "source": "docs/design/concurrency.md",
+      "destination": "docs/language/concurrency.md"
+    },
+    {
+      "source": "docs/design/control-flow.md",
+      "destination": "docs/language/control-flow.md"
+    },
+    {
+      "source": "docs/design/core-library-boundary.md",
+      "destination": "docs/language/core-library-boundary.md"
+    },
+    {
+      "source": "docs/design/core-packages.md",
+      "destination": "docs/language/core-packages.md"
+    },
+    {
+      "source": "docs/design/filesystem-adapters.md",
+      "destination": "docs/architecture/filesystem-adapters.md"
+    },
+    {
+      "source": "docs/design/functions-and-closures.md",
+      "destination": "docs/language/functions-and-closures.md"
+    },
+    {
+      "source": "docs/design/improvements.md",
+      "destination": "docs/language/improvements.md"
+    },
+    {
+      "source": "docs/design/io-and-native.md",
+      "destination": "docs/language/io-and-native.md"
+    },
+    {
+      "source": "docs/design/iteration.md",
+      "destination": "docs/language/iteration.md"
+    },
+    {
+      "source": "docs/design/master-specification.md",
+      "destination": "docs/language/master-specification.md"
+    },
+    {
+      "source": "docs/design/native-packages.md",
+      "destination": "docs/language/native-packages.md"
+    },
+    {
+      "source": "docs/design/native-results.md",
+      "destination": "docs/language/native-results.md"
+    },
+    {
+      "source": "docs/design/ownership.md",
+      "destination": "docs/language/ownership.md"
+    },
+    {
+      "source": "docs/design/phase-11-stabilization.md",
+      "destination": "docs/guides/stabilization.md"
+    },
+    {
+      "source": "docs/design/phase-11-verification.md",
+      "destination": "docs/guides/verification.md"
+    },
+    {
+      "source": "docs/design/string-call-resolution.md",
+      "destination": "docs/language/string-call-resolution.md"
+    },
+    {
+      "source": "docs/design/string-primitives.md",
+      "destination": "docs/language/string-primitives.md"
+    },
+    {
+      "source": "docs/design/syntax.md",
+      "destination": "docs/language/syntax.md"
+    },
+    {
+      "source": "docs/design/type-capabilities.md",
+      "destination": "docs/language/type-capabilities.md"
+    },
+    {
+      "source": "docs/design/types.md",
+      "destination": "docs/language/types.md"
+    },
+    {
+      "source": "docs/design/v1-specification.md",
+      "destination": "docs/language/specification.md"
+    },
+    {
+      "source": "docs/implementation/compiler.md",
+      "destination": "docs/architecture/compiler.md"
+    },
+    {
+      "source": "docs/implementation/platform-support.md",
+      "destination": "docs/architecture/platform-support.md"
+    },
+    {
+      "source": "docs/implementation/runtime.md",
+      "destination": "docs/architecture/runtime.md"
+    },
+    {
+      "source": "docs/installation.md",
+      "destination": "docs/guides/installation.md"
+    },
+    {
+      "source": "docs/status.md",
+      "destination": "docs/guides/status.md"
+    }
+  ]
+}
