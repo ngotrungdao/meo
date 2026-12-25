@@ -227,3 +227,21 @@ jobs:
         run: |
           python tests\harness\check_meo_lsp_extension_host.py `
             --compiler "$env:MEO_COMPILER" --code "$env:VSCODE_CLI"
+      - name: Package VS Code extension
+        shell: pwsh
+        run: |
+          $version = (Get-Content editors\vscode\package.json -Raw | ConvertFrom-Json).version
+          $folder = "$env:RUNNER_TEMP\meo-vscode-artifact\meo-vscode"
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          $vsix = Join-Path $folder "meo-$version.vsix"
+          python scripts\package_vscode_extension.py --output $vsix
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path -LiteralPath $vsix)) {
+            throw "The VS Code extension package was not created"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meo-vscode
+          path: ${{ runner.temp }}/meo-vscode-artifact
+          if-no-files-found: error
+          retention-days: 1

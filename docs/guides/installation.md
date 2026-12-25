@@ -156,8 +156,9 @@ with no repository-relative stdlib or runtime paths.
 
 ## VS Code extension
 
-The Meo extension source is under `editors/vscode`. Build the installable VSIX
-from the repository checkout:
+The Meo extension source is under `editors/vscode`. CI uploads the installable
+VSIX as the `meo-vscode` artifact. Build the same package from a repository
+checkout:
 
 ```text
 python scripts/package_vscode_extension.py

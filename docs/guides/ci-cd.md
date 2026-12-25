@@ -19,7 +19,7 @@ manual runs. A new push to the same ref cancels the older run.
 | `quick-linux` | `ubuntu-latest` | Build, distribution verification, quick tier, analysis probes, docs, bundled Clang artifact |
 | `quick-windows` | `windows-latest` | Pinned MSYS2 Clang/LLD build, distribution verification, quick tier, analysis probes, docs, compiler artifact |
 | `quick-macos` | `macos-15` (arm64) | Apple Clang build, distribution verification, quick tier, analysis probes, docs, bundled Clang artifact |
-| `vscode-lsp-host` | `windows-latest` | Installs VS Code, runs the command-provider test and the real LSP extension-host acceptance |
+| `vscode-lsp-host` | `windows-latest` | Installs VS Code, runs the command-provider test and the real LSP extension-host acceptance, then uploads the VSIX |
 
 Each quick job uploads a short-lived zip artifact whose download contains one
 folder:
@@ -31,6 +31,10 @@ folder:
   toolchain with the C headers and link libraries needed to build a program;
 - `meo-macos-arm64/` — `meo`, `stdlib/`, and the bundled `llvm/` Apple Clang
   toolchain with the macOS SDK headers, libraries and frameworks.
+
+After the extension-host checks pass, `vscode-lsp-host` uploads `meo-vscode/`,
+which contains the installable `meo-<version>.vsix` built by
+`scripts/package_vscode_extension.py`. These CI artifacts expire after one day.
 
 The Windows folder is staged by `scripts/package_windows_toolchain.py`, which
 copies the compiler tools and their DLL closure instead of the whole MSYS2
