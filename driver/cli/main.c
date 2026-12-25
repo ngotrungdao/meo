@@ -11,6 +11,8 @@
 #include "../host/windows/project_commands.h"
 #include "../host/windows/debug_session.h"
 #include "../common/cli_commands.h"
+#include "../check/check_command.h"
+#include "../lsp/lsp_command.h"
 
 static int build_package_for_debug(void) {
     return meo_build_package(driver_build_native_package, 0, 0, 0, NULL, 0, 0,
@@ -85,8 +87,9 @@ int main(void) {
     } else if (command == MEO_CLI_COMMAND_DEBUG) {
         status = meo_windows_debug_command(argc, argv, build_package_for_debug);
     } else if (command == MEO_CLI_COMMAND_CHECK) {
-        fputs("this developer command is not implemented in this slice\n", stderr);
-        status = 2;
+        status = meo_check_command_wide(argc, argv);
+    } else if (command == MEO_CLI_COMMAND_LSP) {
+        status = meo_lsp_command_wide(argc, argv);
     } else if (command == MEO_CLI_COMMAND_BUILD || command == MEO_CLI_COMMAND_UPDATE) {
         int update = !wcscmp(argv[1], L"update");
         int locked = 0, offline = 0, debug = 0, valid = 1;

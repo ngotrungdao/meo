@@ -291,7 +291,15 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
   await-origin frames; debug builds enable runtime allocation validation for
   pause lifetime checks; runtime throw-trace frames are exposed separately
   from the native stack.
-- [ ] 12.7 Add `meo check` over the reusable analysis API.
+- [x] 12.6.5 Add the first read-only debugger evaluate slice: scalar locals,
+  parameters, enum/flags, strong `this` fields and one primitive value/strong
+  field path; reject calls, assignments and unsupported expressions without
+  changing target state. Verified on Windows, WSL and the real Windows VS Code
+  extension-host evaluate path. String/aggregate values and weak/nested paths
+  remain deferred.
+- [x] 12.7 Add `meo check [path]` over the reusable analysis API and shared
+  project/source loader, with project/source acceptance, diagnostic parity,
+  no build artifacts and in-memory override sharing.
 - [x] 12.8.0 Validate the editor/CLI contract with VS Code-shaped DAP traffic,
   root/source working directories, launch overrides, hidden internal responses
   and clean termination (Milestone 8 Phase 0 complete).
@@ -305,8 +313,14 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
   unsupported targets (Milestone 8 Phase 4).
 - [x] 12.8.5 Package, install and validate the extension end to end
   (Milestone 8 Phase 5).
-- [ ] 12.9 Add LSP and later `test` / `fmt` / `doctor` commands.
+- [ ] 12.9 Add LSP and later `test` / `fmt` / `doctor` commands. See the
+  [language server architecture and implementation plan](architecture/lsp-roadmap.md).
+  Phase L0 shared foundation (JSON extraction, analysis service/snapshot and
+  declaration occurrences) and Phase L1 semantic occurrence capture (locals,
+  parameters, fields, members, types, resolved references and shadowing) are
+  complete; Phase L2 (`meo check` and shared analysis service) is complete;
+  LSP Phases L0 through L6 are complete, including the VS Code client and the
+  hardening/documentation pass. Later `test` / `fmt` / `doctor` commands remain
+  pending.
 
-The `check` command remains disabled rather than presenting an unfinished
-path. Keep builds serialized. Track Windows toolchain provisioning
-separately.
+Keep builds serialized. Track Windows toolchain provisioning separately.

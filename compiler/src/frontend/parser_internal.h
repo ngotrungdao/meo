@@ -39,6 +39,12 @@ static inline void require(Parser *p, const char *text) {
 
 Token parser_symbol(Parser *p);
 Token parser_name(Parser *p, int primitive);
+static inline const char *parser_binding_name(Parser *p, Binding *binding,
+                                              int primitive) {
+    Token name = parser_name(p, primitive);
+    binding->declaration = name;
+    return name.text;
+}
 Token parser_named_type(Parser *p);
 Type parser_type(Parser *p);
 Type parser_nullable_named_struct(Token name);

@@ -321,6 +321,7 @@ static void scan_generic_struct_body(Parser *p, GenericStruct *generic) {
             int value = parser_has_prefix(field.text, 'v');
             Binding *parameter = allocate(sizeof(*parameter));
             parameter->name = field.text;
+            parameter->declaration = field;
             parameter->type_pattern = type;
             parameter->type_parameter = type->parameter;
             parameter->type = value ? INTEGER : WEAK;

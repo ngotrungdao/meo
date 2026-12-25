@@ -55,7 +55,9 @@ The current compiler supports:
   Windows, WSL/Linux and experimental macOS arm64, forwarding the built
   program, caller cwd, arguments and exit status. The macOS debug command
   ad-hoc signs its debug executable with `get-task-allow` before launching the
-  adapter; normal builds are unchanged. `meo check` remains unimplemented.
+  adapter; normal builds are unchanged. `meo check [path]` now validates a
+  project root or source path through the reusable analysis service without
+  emitting C, running native validation or leaving build artifacts.
   The first debugger-presentation slice now shows qualified Meo frame names,
   hides unmapped helper frames/temporaries and presents scalar arguments,
   locals, booleans and typed enum/flags numbers from sidecar metadata,
@@ -106,6 +108,25 @@ The current compiler supports:
   and a real Windows VS Code extension-host breakpoint/continue acceptance
   were verified. Linux/WSL and macOS extension-host UI runs remain unverified;
   their package and CLI/DAP paths are covered separately.
+  The first read-only debugger evaluate slice now answers DAP `evaluate` for
+  primitive locals/parameters, enum/flags values and one primitive field on a
+  value or strong local (including strong `this` fields). Unsupported calls,
+  assignments and expressions are rejected without changing target state.
+  String/aggregate values, weak `this` member access and nested/optional paths
+  remain deferred. Verified on Windows and WSL, plus the real Windows VS Code
+  extension-host paused-value path.
+  LSP Phases L0 through L6 are complete: generic JSON is shared under
+  `driver/common`, the immutable `driver/analysis` service/snapshot boundary is
+  implemented, and `MeoAnalysisResult` exposes locals, parameters, fields,
+  members, type declarations and resolved reference occurrences with their
+  resolved types. `meo check [path]` and the shared project/source loader with
+  in-memory overrides are implemented. The Phase L3 LSP server core now serves
+  stdio JSON-RPC with full-document sync, versioned diagnostics, definition,
+  typed hover and document symbols. The dependency-free VS Code LSP client now
+  spawns `meo lsp --stdio`, publishes inline diagnostics and serves definition
+  and hover providers. Dynamic snapshot paths, multi-root clients, repeated
+  edits/restarts and WSL/Linux plus macOS package validation are covered by the
+  hardening pass.
 
 The implementation remains a subset of the broader design. Features marked
 planned or deferred in the roadmap, stress-only workloads, live TCP/10.10

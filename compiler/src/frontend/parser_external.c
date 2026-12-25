@@ -139,7 +139,7 @@ void parser_native_struct(Parser *p) {
         }
         if (equal(p->token.text, "?"))
             fail("C struct fields cannot be nullable");
-        field->name = parser_name(p, 1).text;
+        field->name = parser_binding_name(p, field, 1);
         require(p, "as");
         if (p->token.kind != STRING)
             fail("C struct field mapping requires a quoted C identifier");
@@ -489,7 +489,7 @@ Function *parser_external(Parser *p) {
             } else if ((*parameter)->type != NATIVE_CONST_BUFFER_ARG) {
                 (*parameter)->type = parse_external_type(p, 0);
             }
-            (*parameter)->name = parser_name(p, 1).text;
+            (*parameter)->name = parser_binding_name(p, *parameter, 1);
             parameter = &(*parameter)->next;
             if (take(p, ")"))
                 break;
@@ -501,4 +501,3 @@ Function *parser_external(Parser *p) {
     require(p, ";");
     return function;
 }
-

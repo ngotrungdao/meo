@@ -6,7 +6,8 @@
 #endif
 #endif
 #include "debug_view.h"
-#include "dap_json.h"
+#include "debug_evaluate.h"
+#include "../common/json.h"
 #include "../../compiler/include/meo_debug_map.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -32,6 +33,14 @@ typedef struct {
     uint64_t reference;
     const MeoDebugLocal *local;
 } MeoStructRef;
+
+typedef struct {
+    unsigned long long sequence;
+    const MeoDebugLocal *local;
+    const MeoDebugField *field;
+    char *source_expression;
+    char *rejection;
+} MeoEvaluatePending;
 
 typedef struct {
     char *path;
@@ -64,6 +73,8 @@ struct MeoDebugView {
     unsigned long long next_sequence;
     MeoStructRef *struct_refs;
     size_t struct_ref_count, struct_ref_capacity;
+    MeoEvaluatePending *evaluations;
+    size_t evaluation_count, evaluation_capacity;
     volatile unsigned long long active_variables_reference;
     volatile int have_active_reference;
     volatile int step_request_kind;
@@ -189,6 +200,11 @@ void meo_debug_view_destroy(MeoDebugView *view) {
     meo_debug_map_destroy(view->map);
     free(view->frame_ids);
     free(view->frame_functions);
+    for (size_t i = 0; i < view->evaluation_count; ++i) {
+        free(view->evaluations[i].source_expression);
+        free(view->evaluations[i].rejection);
+    }
+    free(view->evaluations);
     free(view->struct_refs);
     free(view->step_event);
     free(view->last_visible_source);
@@ -787,6 +803,220 @@ static int translate_variables(MeoDebugView *view, MeoJson *root, int *is_locals
     }
     return 1;
 }
+
+static int find_frame_function_for_id(const MeoDebugView *view,
+                                      unsigned long long frame_id,
+                                      uint32_t *function_id) {
+    for (size_t i = 0; i < view->frame_count; ++i)
+        if (view->frame_ids[i] == frame_id) {
+            if (function_id)
+                *function_id = view->frame_functions[i];
+            return 1;
+        }
+    return 0;
+}
+
+
+static int append_evaluate_pending(MeoDebugView *view,
+                                   unsigned long long sequence,
+                                   const MeoDebugLocal *local,
+                                   const MeoDebugField *field,
+                                   const char *source_expression,
+                                   const char *rejection) {
+    if (view->evaluation_count == view->evaluation_capacity) {
+        size_t capacity = view->evaluation_capacity ?
+            view->evaluation_capacity * 2 : 4;
+        MeoEvaluatePending *evaluations = realloc(view->evaluations,
+            capacity * sizeof(*evaluations));
+        if (!evaluations)
+            return 0;
+        view->evaluations = evaluations;
+        view->evaluation_capacity = capacity;
+    }
+    MeoEvaluatePending pending = {sequence, local, field, NULL, NULL};
+    pending.source_expression = strdup(source_expression ? source_expression : "");
+    pending.rejection = rejection ? strdup(rejection) : NULL;
+    if (!pending.source_expression || (rejection && !pending.rejection)) {
+        free(pending.source_expression);
+        free(pending.rejection);
+        return 0;
+    }
+    view->evaluations[view->evaluation_count++] = pending;
+    return 1;
+}
+
+
+static void discard_last_evaluate_pending(MeoDebugView *view) {
+    if (!view->evaluation_count)
+        return;
+    --view->evaluation_count;
+    free(view->evaluations[view->evaluation_count].source_expression);
+    free(view->evaluations[view->evaluation_count].rejection);
+    view->evaluations[view->evaluation_count] = (MeoEvaluatePending){0};
+}
+
+
+int meo_debug_view_rewrite_evaluate_request(
+    MeoDebugView *view, const char *body, size_t length, char **rewritten,
+    size_t *rewritten_length, char *error, size_t error_capacity) {
+    *rewritten = NULL;
+    *rewritten_length = 0;
+    if (!view || view->raw_c || !body)
+        return 0;
+    char parse_error[128];
+    MeoJson *root = meo_json_parse(body, length, parse_error, sizeof(parse_error));
+    if (!root)
+        return 0;
+    MeoJson *type = meo_json_member(root, "type");
+    MeoJson *command = meo_json_member(root, "command");
+    if (!type || type->kind != MEO_JSON_STRING || strcmp(type->u.text, "request") ||
+        !command || command->kind != MEO_JSON_STRING ||
+        strcmp(command->u.text, "evaluate")) {
+        meo_json_free(root);
+        return 0;
+    }
+    MeoJson *arguments = meo_json_member(root, "arguments");
+    MeoJson *sequence_value = meo_json_member(root, "seq");
+    unsigned long long sequence = 0;
+    MeoJson *expression = arguments && arguments->kind == MEO_JSON_OBJECT
+        ? meo_json_member(arguments, "expression") : NULL;
+    MeoJson *frame_value = arguments && arguments->kind == MEO_JSON_OBJECT
+        ? meo_json_member(arguments, "frameId") : NULL;
+    if (!json_unsigned(sequence_value, &sequence) ||
+        !expression || expression->kind != MEO_JSON_STRING) {
+        meo_json_free(root);
+        return 0;
+    }
+    const char *rejection = NULL;
+    char evaluation_error[256] = {0};
+    MeoDebugEvaluation evaluation = {0};
+    unsigned long long frame_id = 0;
+    if (!json_unsigned(frame_value, &frame_id)) {
+        rejection = "Meo debug hover: selected frame is no longer available.";
+    } else {
+        uint32_t function_id = 0;
+        if (!find_frame_function_for_id(view, frame_id, &function_id)) {
+            rejection = "Meo debug hover: selected frame is no longer available.";
+        } else {
+            int prepared = meo_debug_evaluate_prepare(view->map, function_id,
+                expression->u.text, &evaluation, evaluation_error,
+                sizeof(evaluation_error));
+            if (prepared < 0) {
+                meo_debug_evaluate_dispose(&evaluation);
+                meo_json_free(root);
+                view_error(error, error_capacity, "cannot allocate debugger evaluation");
+                return -1;
+            }
+            if (!prepared) {
+                rejection = evaluation_error[0] ? evaluation_error :
+                    "Meo debug hover: expression is not supported while paused.";
+            }
+        }
+    }
+    if (!append_evaluate_pending(view, sequence, evaluation.local,
+                                 evaluation.field, expression->u.text, rejection)) {
+        meo_debug_evaluate_dispose(&evaluation);
+        meo_json_free(root);
+        view_error(error, error_capacity, "cannot allocate debugger evaluation");
+        return -1;
+    }
+    const char *replacement = rejection ? "meo_debug_evaluate_rejected" :
+        evaluation.expression;
+    if (!meo_json_set(arguments, "expression",
+                      meo_json_new_string(replacement))) {
+        discard_last_evaluate_pending(view);
+        meo_debug_evaluate_dispose(&evaluation);
+        meo_json_free(root);
+        view_error(error, error_capacity, "cannot rewrite debugger evaluation");
+        return -1;
+    }
+    meo_debug_evaluate_dispose(&evaluation);
+    int serialized = meo_json_serialize(root, rewritten, rewritten_length);
+    meo_json_free(root);
+    if (!serialized) {
+        discard_last_evaluate_pending(view);
+        view_error(error, error_capacity, "cannot serialize debugger evaluation");
+        return -1;
+    }
+    return 1;
+}
+
+
+static int translate_evaluate_response(MeoDebugView *view, MeoJson *root) {
+    MeoJson *type = meo_json_member(root, "type");
+    MeoJson *sequence_value = meo_json_member(root, "request_seq");
+    unsigned long long sequence = 0;
+    if (!type || type->kind != MEO_JSON_STRING || strcmp(type->u.text, "response") ||
+        !json_unsigned(sequence_value, &sequence))
+        return 0;
+    size_t index = 0;
+    while (index < view->evaluation_count &&
+           view->evaluations[index].sequence != sequence)
+        ++index;
+    if (index == view->evaluation_count)
+        return 0;
+    MeoEvaluatePending pending = view->evaluations[index];
+    for (size_t i = index + 1; i < view->evaluation_count; ++i)
+        view->evaluations[i - 1] = view->evaluations[i];
+    --view->evaluation_count;
+    if (pending.rejection) {
+        char parse_error[32];
+        MeoJson *failure = meo_json_parse("false", 5, parse_error,
+                                          sizeof(parse_error));
+        if (failure)
+            meo_json_set(root, "success", failure);
+        meo_json_set(root, "message", meo_json_new_string(pending.rejection));
+        meo_json_remove(root, "body");
+        free(pending.source_expression);
+        free(pending.rejection);
+        return 1;
+    }
+    MeoJson *body = meo_json_member(root, "body");
+    MeoJson *success = meo_json_member(root, "success");
+    if (success && success->kind == MEO_JSON_BOOL && success->u.boolean && body &&
+        body->kind == MEO_JSON_OBJECT) {
+        const char *display_type = pending.field ? pending.field->type :
+            pending.local ? pending.local->type : NULL;
+        MeoJson *raw_type = meo_json_member(body, "type");
+        int raw_enum = raw_type && raw_type->kind == MEO_JSON_STRING &&
+            !strncmp(raw_type->u.text, "meo_enum_", 9);
+        MeoJson *result = meo_json_member(body, "result");
+        if (display_type)
+            meo_json_set(body, "type", meo_json_new_string(display_type));
+        if (result && result->kind == MEO_JSON_STRING && display_type) {
+            if (!strcmp(display_type, "bool")) {
+                int truth = !strcmp(result->u.text, "true") ||
+                    !strcmp(result->u.text, "1") ||
+                    !strcmp(result->u.text, "'\\x01'") ||
+                    !strcmp(result->u.text, "yes");
+                meo_json_set(body, "result",
+                    meo_json_new_string(truth ? "true" : "false"));
+            } else if (raw_enum) {
+                long long number = 0;
+                if (enum_literal_number(result->u.text, &number)) {
+                    char text[160];
+                    snprintf(text, sizeof(text), "%s(%lld)", display_type, number);
+                    meo_json_set(body, "result", meo_json_new_string(text));
+                }
+            }
+        }
+        if (!pending.field) {
+            meo_json_set(body, "variablesReference",
+                         meo_json_new_number_unsigned(0));
+        }
+    } else if (pending.source_expression) {
+        char message[384];
+        snprintf(message, sizeof(message),
+                 "Meo debug hover: cannot read '%s' in the selected frame.",
+                 pending.source_expression);
+        meo_json_set(root, "message", meo_json_new_string(message));
+        meo_json_remove(root, "body");
+    }
+    free(pending.source_expression);
+    free(pending.rejection);
+    return 1;
+}
+
 
 static MeoJson *find_variable_by_reference(MeoJson *root, unsigned long long reference) {
     MeoJson *body = meo_json_member(root, "body");
@@ -2221,6 +2451,20 @@ int meo_debug_view_translate(MeoDebugView *view, const char *body, size_t length
     MeoJson *root = meo_json_parse(body, length, error, error_capacity);
     if (!root)
         return -1;
+    if (translate_evaluate_response(view, root)) {
+        char *text = NULL;
+        size_t text_length = 0;
+        int serialized = meo_json_serialize(root, &text, &text_length);
+        meo_json_free(root);
+        if (!serialized) {
+            view_error(error, error_capacity,
+                       "cannot serialize debugger evaluation response");
+            return -1;
+        }
+        *rewritten = text;
+        *rewritten_length = text_length;
+        return 1;
+    }
     if (view->throw_wait_sequence) {
         MeoJson *request_seq = meo_json_member(root, "request_seq");
         unsigned long long sequence;

@@ -57,8 +57,8 @@ def extension_files():
     yield "extension.js"
     yield "language-configuration.json"
     yield "syntaxes/meo.tmLanguage.json"
-    yield from ("src/commands.js", "src/debug.js", "src/feedback.js",
-                "src/lldb.js", "src/project.js")
+    for source in sorted((EXTENSION / "src").rglob("*.js")):
+        yield source.relative_to(EXTENSION).as_posix()
 
 
 def build(output):

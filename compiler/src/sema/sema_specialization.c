@@ -324,6 +324,12 @@ static void discover(Expression *e, Type expected, Class *weak) {
     StructType *callable = NULL;
     switch (e->kind) {
     case VARIABLE:
+        {
+            Binding *reference = find_local(e->token.text);
+            if (reference)
+                semantic_observe(MEO_SEMANTIC_LOCAL_REFERENCE, &e->token,
+                                 reference->type, reference->id, NULL);
+        }
         callable = struct_for_type(expected);
         if (callable && callable->callable_type && !find_local(e->token.text))
             resolve_callable_reference(e, callable, NULL);
@@ -352,6 +358,13 @@ static void discover(Expression *e, Type expected, Class *weak) {
     }
     case CALL: {
         Binding *local;
+        if (e->left && e->left->kind == VARIABLE) {
+            Binding *callee_local = find_local(e->left->token.text);
+            if (callee_local)
+                semantic_observe(MEO_SEMANTIC_LOCAL_REFERENCE,
+                                 &e->left->token, callee_local->type,
+                                 callee_local->id, NULL);
+        }
         if (e->left && e->left->kind != VARIABLE)
             discover(e->left, INVALID, NULL);
         callable = callable_receiver(e, &local);
@@ -550,6 +563,14 @@ static void discover(Expression *e, Type expected, Class *weak) {
             sema_effects_call(NULL, target, bound);
         }
     }
+    if (target && (e->kind == CALL || e->kind == METHOD ||
+                   e->kind == NEW_OBJECT)) {
+        const Token *reference_token = &e->token;
+        if (e->kind == CALL && e->left && e->left->kind == VARIABLE)
+            reference_token = &e->left->token;
+        semantic_observe(MEO_SEMANTIC_FUNCTION_REFERENCE, reference_token,
+                         target->type, target, NULL);
+    }
     arguments(e->arguments, target, callable);
     if (flow_receiver_boundary(e)) flow_invalidate_receiver();
 }
@@ -579,6 +600,9 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
         case OBSERVE: {
             Class *owner = NULL;
             Type type = declaration_type(s, &owner);
+            if (s->kind == OWN && owner && s->constructor.text)
+                semantic_observe(MEO_SEMANTIC_CLASS_REFERENCE, &s->constructor,
+                                 INVALID, owner, NULL);
             if (meo_context->effect_discovery && s->kind == OWN && owner && !s->list_type)
                 s->resource_class = owner;
             if (meo_context->effect_discovery && s->kind == OWN && ready_owner(s->runtime_type)) {
@@ -795,6 +819,8 @@ static void visit_function(Function *function) {
         !function->generic_origin && !needs_block(function->body))
         return;
     if (meo_context->effect_discovery) sema_effects_begin_function(function);
+    Function *previous_function = meo_context->semantic_function;
+    meo_context->semantic_function = function;
     reset_bindings();
     meo_context->current_class = function->owner;
     meo_context->current_struct = function->struct_owner;
@@ -809,6 +835,7 @@ static void visit_function(Function *function) {
     bind_parameters(function);
     discover_block(function->body, function->type, function->result_class);
     if (meo_context->effect_discovery) sema_effects_end_function();
+    meo_context->semantic_function = previous_function;
     set_specialization_context(previous);
 }
 

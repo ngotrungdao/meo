@@ -198,6 +198,16 @@ async function run() {
     report.paused = true;
     stage("stopped-at-source-breakpoint", { stoppedFrame: report.stoppedFrame });
 
+    const evaluated = await session.customRequest("evaluate", {
+      expression: "v_input", frameId: item.id, context: "hover",
+    });
+    assert.strictEqual(evaluated.result, "1",
+      "debug hover did not read the paused value");
+    assert.strictEqual(evaluated.type, "int64",
+      "debug hover did not present the Meo type");
+    report.hover = { expression: "v_input", result: evaluated.result,
+      type: evaluated.type };
+
     await session.customRequest("continue", { threadId: stoppedBody.threadId });
     await terminatePromise;
     report.terminated = true;

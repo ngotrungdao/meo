@@ -310,7 +310,10 @@ static Type expression_type(Expression *e, int exact) {
             if (class_type)
                 return storage_type(resolve_field(e)->type, exact);
             StructType *enumeration = find_struct(e->left->token);
-            if (find_enum_member(enumeration, e->token.text)) {
+            EnumMember *member = find_enum_member(enumeration, e->token.text);
+            if (member) {
+                semantic_observe(MEO_SEMANTIC_ENUM_MEMBER_REFERENCE, &e->token,
+                                 enumeration->type, member, NULL);
                 require_visible(e->left->token, enumeration->exported);
                 return enumeration->type;
             }
@@ -403,4 +406,3 @@ int has_fractional_literal(Expression *e) {
     return (e->left && has_fractional_literal(e->left)) ||
            (e->right && has_fractional_literal(e->right));
 }
-

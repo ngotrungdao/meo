@@ -16,6 +16,8 @@ typedef const void *(*MeoResolvePackage)(void *context, const void *requester, c
 typedef int (*MeoLoadScopedModule)(void *context, const void *package, const char *module,
                                    const MeoSource **sources, size_t *count);
 typedef int (*MeoValidateNative)(void *context, FILE *generated, FILE *declarations, FILE *symbols);
+typedef int (*MeoUsesSymbol)(void *context, const char *name);
+typedef void (*MeoMarkLinked)(void *module, const char *name);
 
 enum {
     MEO_DISABLE_WEAK_SETS = 1u,
@@ -74,7 +76,7 @@ int meo_dump_resolved_program(const MeoSource *sources, size_t count, FILE *outp
 typedef struct MeoAnalysisContext MeoAnalysisContext;
 typedef struct {
     size_t source_id, begin, end;
-    char path[256];
+    char *path;
 } MeoAnalysisSpan;
 typedef struct {
     unsigned id;
@@ -92,6 +94,17 @@ typedef struct {
     char *path;
     size_t line, begin, end;
 } MeoAnalysisSymbol;
+typedef enum {
+    MEO_ANALYSIS_OCCURRENCE_DECLARATION = 1,
+    MEO_ANALYSIS_OCCURRENCE_REFERENCE = 2
+} MeoAnalysisOccurrenceRole;
+typedef struct {
+    size_t source_id, begin, end;
+    char *path;
+    size_t symbol_index;
+    int role;
+    char *resolved_type;
+} MeoAnalysisOccurrence;
 typedef struct {
     int success;
     size_t diagnostic_count;
@@ -99,7 +112,29 @@ typedef struct {
     MeoAnalysisDiagnostic diagnostics[16];
     size_t symbol_count;
     MeoAnalysisSymbol *symbols;
+    size_t occurrence_count;
+    int occurrences_truncated;
+    MeoAnalysisOccurrence *occurrences;
 } MeoAnalysisResult;
+
+/* Configured check-only query used by project/service clients. Raw source
+   callers use meo_analysis_analyze instead. All callback pointers and
+   package_context are borrowed for the synchronous query. */
+typedef struct {
+    const MeoSource *sources;
+    size_t count;
+    const void *entry_package;
+    MeoResolvePackage resolve_package;
+    MeoLoadScopedModule load_module;
+    void *package_context;
+    const char *(*readiness)(void *, const void *, const char *);
+    const void *(*inline_provider)(const void *, const char *, const char **);
+    int (*load_source)(void *, const void *, const char *, const char **,
+                       MeoMarkLinked, void *, MeoUsesSymbol);
+    int (*load_default_binding)(void *, const char *, const char *,
+                                MeoSource *, const void **);
+    unsigned disabled_features;
+} MeoAnalysisQuery;
 
 MeoAnalysisContext *meo_analysis_create(void);
 int meo_analysis_override_source(MeoAnalysisContext *context, const char *path,
@@ -110,6 +145,12 @@ void meo_analysis_destroy(MeoAnalysisContext *context);
    produced; result->success reports whether the program was accepted. */
 int meo_analysis_analyze(MeoAnalysisContext *context, const MeoSource *sources,
                          size_t count, MeoAnalysisResult *result);
+int meo_analysis_analyze_query(MeoAnalysisContext *context,
+                               const MeoAnalysisQuery *query,
+                               MeoAnalysisResult *result);
+/* Returns the active in-memory override for an exact path, or NULL. */
+const char *meo_analysis_override_text(const MeoAnalysisContext *context,
+                                       const char *path);
 void meo_analysis_result_destroy(MeoAnalysisResult *result);
 
 #endif

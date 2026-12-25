@@ -161,16 +161,25 @@ _Static_assert(sizeof(meo_types) / sizeof(*meo_types) == NATIVE_C_ARRAY_BASE,
                "meo_types must match the built-in type IDs");
 
 StructType *find_struct(Token name) {
+    StructType *found = NULL;
     if (name.generic_type)
-        return generic_struct_export(name) < 0 ? NULL : intern_generic_struct(name.generic_type);
-    DeclarationName key = declaration_name(name);
-    for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
-        /* Compiler-provided structures without a source are visible everywhere. */
-        Module *owner = structure->name.unit || structure->name.qualified ? structure->module : key.module;
-        if (same_name_key((DeclarationName){owner, structure->name.text}, key))
-            return structure;
+        found = generic_struct_export(name) < 0 ? NULL :
+            intern_generic_struct(name.generic_type);
+    else {
+        DeclarationName key = declaration_name(name);
+        for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
+            /* Compiler-provided structures without a source are visible everywhere. */
+            Module *owner = structure->name.unit || structure->name.qualified ? structure->module : key.module;
+            if (same_name_key((DeclarationName){owner, structure->name.text}, key)) {
+                found = structure;
+                break;
+            }
+        }
     }
-    return NULL;
+    if (found)
+        semantic_observe(MEO_SEMANTIC_STRUCT_REFERENCE, &name, INVALID,
+                         found, NULL);
+    return found;
 }
 
 StructType *struct_for_type(Type type) {
@@ -195,6 +204,9 @@ StructType *intern_struct(Token name) {
     }
     if (name.qualified)
         structure->external_use = name;
+    if (structure)
+        semantic_observe(MEO_SEMANTIC_STRUCT_REFERENCE, &name, INVALID,
+                         structure, NULL);
     return structure;
 }
 
@@ -269,4 +281,3 @@ EnumMember *find_enum_member(StructType *enumeration, const char *name) {
             return member;
     return NULL;
 }
-

@@ -10,6 +10,8 @@
 #include "../target/target.h"
 #include <stdio.h>
 #include "../common/cli_options.h"
+#include "../check/check_command.h"
+#include "../lsp/lsp_command.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -45,9 +47,10 @@ int main(int argc, char **argv) {
     if (command == MEO_CLI_COMMAND_DEBUG)
         return meo_linux_debug_command(argc, argv, build_package_for_debug);
     if (command == MEO_CLI_COMMAND_CHECK) {
-        fprintf(stderr, "meo %s is not implemented in this developer-command slice\n", argv[1]);
-        return 2;
+        return meo_check_command(argc, argv);
     }
+    if (command == MEO_CLI_COMMAND_LSP)
+        return meo_lsp_command(argc, argv);
     if (command == MEO_CLI_COMMAND_BUILD || command == MEO_CLI_COMMAND_UPDATE) {
         int update = !strcmp(argv[1], "update"), locked = 0, offline = 0, debug = 0;
         const char *target = NULL, *platform = NULL;

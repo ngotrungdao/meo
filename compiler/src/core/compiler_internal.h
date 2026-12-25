@@ -357,6 +357,7 @@ typedef struct Binding {
     BindingId id;
     const TypeView *other_views;
     const char *name;
+    Token declaration;
     Type type;
     struct Binding *next, *next_declared;
     struct Class *class_type;
@@ -957,6 +958,31 @@ int compiler_uses_helper(void *context, const char *name);
 const char *compiler_select_sources(struct MeoSourceBuild *build);
 void emit_program(struct MeoSourceBuild *build);
 
+typedef enum {
+    MEO_SEMANTIC_LOCAL_DECLARATION = 1,
+    MEO_SEMANTIC_PARAMETER_DECLARATION,
+    MEO_SEMANTIC_LOCAL_REFERENCE,
+    MEO_SEMANTIC_FIELD_REFERENCE,
+    MEO_SEMANTIC_FUNCTION_REFERENCE,
+    MEO_SEMANTIC_CLASS_REFERENCE,
+    MEO_SEMANTIC_STRUCT_REFERENCE,
+    MEO_SEMANTIC_ENUM_MEMBER_REFERENCE
+} MeoSemanticEventKind;
+typedef struct SemanticObserver {
+    void *context;
+    int (*event)(void *context, int kind, const Token *token, Type type,
+                 const void *target, const void *owner);
+} SemanticObserver;
+
 #include "context/compiler_context.h"
+
+static inline void semantic_observe(int kind, const Token *token, Type type,
+                                    const void *target, const void *owner) {
+    if (meo_context && meo_context->semantic_observer &&
+        meo_context->semantic_observer->event)
+        meo_context->semantic_observer->event(
+            meo_context->semantic_observer->context, kind, token, type,
+            target, owner);
+}
 
 #endif

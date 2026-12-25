@@ -157,6 +157,11 @@ breakpoint in the `.meo` editor and launch it without editing generated C.
 Failure notifications link to the Meo output channel, compiler setting or
 project creation command.
 
+The extension also starts `meo lsp --stdio` for `.meo` files in the project
+root and provides inline diagnostics, go-to-definition and typed hover. It
+restarts after a `meo.compilerPath` change and reports server-start failures
+through the same **Meo** output actions.
+
 The editor asset and command-provider checks run without VS Code:
 
 ```text
@@ -170,6 +175,12 @@ the debug session, verifies the stopped Meo frame and continues to termination:
 
 ```text
 python tests/harness/check_meo_extension_host.py --compiler dist/meo.exe
+```
+
+The LSP client has its own real Windows VS Code acceptance:
+
+```text
+python tests/harness/check_meo_lsp_extension_host.py --compiler dist/meo.exe
 ```
 
 ## Tests

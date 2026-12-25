@@ -41,13 +41,15 @@ def main():
                  ROOT / "third_party/tomlc17", FIX):
         cc.extend(["-I", path])
 
-    def probe(name, units):
+    def probe(name, units, arguments=(), extra_libraries=()):
         exe = out / (name + ".exe")
-        cmd = [*cc, FIX / (name + ".c"), *units, "-lm", "-o", exe]
+        cmd = [*cc, FIX / (name + ".c"), *units, "-lm",
+               *extra_libraries, "-o", exe]
         if sys.platform == "darwin":
             cmd.append("-liconv")
         subprocess.run(cmd, cwd=out, timeout=180, check=True)
-        result = subprocess.run([exe], cwd=out, env=env, timeout=30, text=True, capture_output=True)
+        result = subprocess.run([str(exe), *arguments], cwd=out, env=env,
+                                timeout=30, text=True, capture_output=True)
         (out / (name + ".log")).write_text(result.stdout + result.stderr, encoding="utf8")
         if result.returncode or any(tmp.iterdir()):
             raise RuntimeError((name, result.returncode, result.stdout, result.stderr, list(tmp.iterdir())))
@@ -77,6 +79,57 @@ def main():
     if "PASS reusable analysis context, overrides, diagnostics and symbols" not in analysis_log or \
             "final 0" not in analysis_log or "unknown callable function 'missing'" not in analysis_log:
         raise RuntimeError(analysis_log)
+    probe("analysis_service_probe", units + [
+        ROOT / "driver/analysis/analysis_service.c",
+        ROOT / "driver/analysis/analysis_snapshot.c",
+    ])
+    service_log = (out / "analysis_service_probe.log").read_text(encoding="utf8")
+    if "PASS driver analysis service snapshots and declaration occurrences" not in service_log or \
+            "final 0" not in service_log:
+        raise RuntimeError(service_log)
+    probe("semantic_analysis_probe", units)
+    semantic_log = (out / "semantic_analysis_probe.log").read_text(encoding="utf8")
+    if "PASS semantic locals, parameters, fields, members, types and shadowing" not in semantic_log or \
+            "final 0" not in semantic_log:
+        raise RuntimeError(semantic_log)
+    driver_common = [
+        ROOT / "driver/analysis/analysis_project.c",
+        ROOT / "driver/analysis/analysis_service.c",
+        ROOT / "driver/analysis/analysis_snapshot.c",
+        ROOT / "driver/common/package_graph.c",
+        ROOT / "driver/common/package_manifest.c",
+        ROOT / "driver/common/package_lock.c",
+        ROOT / "driver/common/package_native.c",
+        ROOT / "third_party/tomlc17/tomlc17.c",
+    ]
+    if sys.platform == "win32":
+        host_units = [
+            ROOT / "driver/host/windows/package_paths.c",
+            ROOT / "driver/host/windows/package_sources.c",
+            ROOT / "driver/host/windows/package_windows_lock.c",
+        ]
+        stub = out / "package_stdlib_stub.c"
+        stub.write_text(
+            "#include <stddef.h>\n"
+            "wchar_t *package_stdlib_path(void) { return 0; }\n",
+            encoding="utf8",
+        )
+        host_units.append(stub)
+        project_libraries = ("-lshell32", "-ladvapi32", "-lntdll")
+    else:
+        host_units = [
+            ROOT / "driver/host/linux/package_linux_paths.c",
+            ROOT / "driver/host/linux/package_linux_sources.c",
+            ROOT / "driver/host/linux/package_linux_lock.c",
+        ]
+        project_libraries = ()
+    probe("analysis_project_probe",
+          [SRC / "core" / "compiler.c", *units, *driver_common, *host_units],
+          arguments=(str(FIX / "analysis_project"),),
+          extra_libraries=project_libraries)
+    project_log = (out / "analysis_project_probe.log").read_text(encoding="utf8")
+    if "PASS analysis project loader shares in-memory overrides" not in project_log:
+        raise RuntimeError(project_log)
 
 
 if __name__ == "__main__":

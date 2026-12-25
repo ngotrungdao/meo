@@ -56,7 +56,7 @@ void parser_function_parameters(Parser *p, Function *function) {
                     fail("resource parameter requires a concrete release function");
                 b->native_resource_contract = parser_named_type(p);
                 require(p, ">");
-                b->name = parser_name(p, 0).text;
+                b->name = parser_binding_name(p, b, 0);
                 if (!parser_has_prefix(b->name, 'w'))
                     fail("resource parameter requires a w_ name");
                 b->type = WEAK;
@@ -70,7 +70,7 @@ void parser_function_parameters(Parser *p, Function *function) {
                 b->runtime_type = RT_NATIVE_BUFFER;
                 if (!function->c_export)
                     b->buffer_mode = readonly ? BUFFER_READ : BUFFER_MUT;
-                b->name = parser_name(p, 0).text;
+                b->name = parser_binding_name(p, b, 0);
                 if (!parser_has_prefix(b->name, 's'))
                     fail(function->c_export ? "NativeBuffer export parameter requires an s_ name" :
                          "NativeBuffer parameter requires an s_ name");
@@ -84,7 +84,7 @@ void parser_function_parameters(Parser *p, Function *function) {
                 *p = pattern;
                 (*parameter)->type = WEAK;
                 (*parameter)->list_type = LIST_EMBED;
-                (*parameter)->name = parser_name(p, 0).text;
+                (*parameter)->name = parser_binding_name(p, *parameter, 0);
                 if (!parser_has_prefix((*parameter)->name, 'w'))
                     fail("object parameter '%s' requires w_", (*parameter)->name);
             } else {
@@ -251,7 +251,7 @@ void parser_class_body(Parser *p, Class *class_type) {
             field->protected_member = protected_member;
             if (parser_current_type(p)) {
                 field->type = parser_type(p);
-                field->name = parser_name(p, 1).text;
+                field->name = parser_binding_name(p, field, 1);
                 if (field->type == VOID)
                     fail("field cannot have type void");
                 if (take(p, "="))
@@ -262,7 +262,7 @@ void parser_class_body(Parser *p, Class *class_type) {
                 field->class_name = parser_object_type(p, &field->list_type, &field->runtime_type);
                 int optional = take(p, "?");
                 check_runtime_storage(field->runtime_type, 0);
-                field->name = parser_name(p, 0).text;
+                field->name = parser_binding_name(p, field, 0);
                 if (!field->list_type && parser_has_prefix(field->name, 'v')) {
                     field->type = intern_struct(field->class_name)->type;
                     StructType *structure = struct_for_type(field->type);
@@ -547,4 +547,3 @@ void parser_callable_signature(Parser *p, StructType *callable) {
         fail("callables cannot return object references");
     require(p, ";");
 }
-

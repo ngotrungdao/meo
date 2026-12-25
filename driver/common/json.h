@@ -1,5 +1,5 @@
-#ifndef MEO_DAP_JSON_H
-#define MEO_DAP_JSON_H
+#ifndef MEO_JSON_H
+#define MEO_JSON_H
 
 #include <stddef.h>
 
@@ -39,5 +39,12 @@ int meo_json_remove(MeoJson *object, const char *key);
 void meo_json_array_remove(MeoJson *array, size_t index);
 MeoJson *meo_json_new_string(const char *text);
 MeoJson *meo_json_new_number_unsigned(unsigned long long value);
+MeoJson *meo_json_new_number_signed(long long value);
+MeoJson *meo_json_new_bool(int value);
+MeoJson *meo_json_new_null(void);
+MeoJson *meo_json_new_object(void);
+MeoJson *meo_json_new_array(void);
+int meo_json_append(MeoJson *array, MeoJson *value);
+MeoJson *meo_json_clone(const MeoJson *value);
 
 #endif

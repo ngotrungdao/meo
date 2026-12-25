@@ -16,6 +16,8 @@ void meo_cli_print_help(void) {
           "       meo debug --dap [-- program arguments...]\n"
           "       meo build [--debug] [package options]\n"
           "       meo update [dependency.path]\n"
+          "       meo check [path]\n"
+          "       meo lsp --stdio\n"
           "       meo [compiler options] source.meo [more.meo ...]\n", stdout);
 }
 

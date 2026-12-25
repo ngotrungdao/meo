@@ -733,6 +733,26 @@ call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_functio
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->meo_debug_map_sources
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c canonical_source_path->meo_debug_map_source_count
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c canonical_source_path->meo_debug_map_sources
+call driver/debug/debug_evaluate.c compiler/src/debug/debug_map.c meo_debug_evaluate_prepare->meo_debug_map_local_count
+call driver/debug/debug_evaluate.c compiler/src/debug/debug_map.c meo_debug_evaluate_prepare->meo_debug_map_locals
+call driver/analysis/analysis_service.c compiler/src/core/analysis.c meo_analysis_service_analyze->meo_analysis_analyze
+call driver/analysis/analysis_service.c compiler/src/core/analysis.c meo_analysis_service_analyze->meo_analysis_result_destroy
+call driver/analysis/analysis_service.c compiler/src/core/analysis.c meo_analysis_service_create->meo_analysis_create
+call driver/analysis/analysis_service.c compiler/src/core/analysis.c meo_analysis_service_destroy->meo_analysis_destroy
+call driver/analysis/analysis_service.c compiler/src/core/analysis.c meo_analysis_service_override_source->meo_analysis_override_source
+call driver/analysis/analysis_service.c compiler/src/core/analysis.c meo_analysis_service_reset_overrides->meo_analysis_reset
+call driver/analysis/analysis_snapshot.c compiler/src/core/analysis.c meo_analysis_snapshot_destroy->meo_analysis_result_destroy
+call driver/analysis/analysis_project.c compiler/src/core/analysis.c meo_analysis_service_analyze_project->meo_analysis_analyze_query
+call driver/analysis/analysis_project.c compiler/src/core/analysis.c meo_analysis_service_analyze_project->meo_analysis_result_destroy
+call driver/analysis/analysis_project.c compiler/src/core/analysis.c wrap_sources->meo_analysis_override_text
+state compiler/src/core/compiler_internal.h semantic_observe->meo_context
+context compiler/src/core/compiler_internal.h semantic_observe->semantic_observer
+context compiler/src/sema/sema_specialization.c visit_function->semantic_function
+context compiler/src/symbols/sema_lookup.c bind_parameter->semantic_function
+context compiler/src/symbols/sema_lookup.c bind_token->semantic_function
+context compiler/src/symbols/sema_lookup.c enter_lambda_scope->semantic_function
+context compiler/src/symbols/sema_lookup.c restore_scope->semantic_function
+context compiler/src/symbols/sema_lookup.c save_scope->semantic_function
 context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_statement_begin->structs
 
 # Renamed Meo readiness runtime boundary: reviewed existing stdlib->runtime calls

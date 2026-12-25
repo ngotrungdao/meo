@@ -10,8 +10,8 @@
 - `meo run [--] [program arguments...]` is implemented over the existing
   package build and atomic publication path.
 - Shared command classification and help are implemented.
-- `meo debug`, `meo check`, build profiles, source locations and LSP remain
-  proposed and are not enabled by this slice.
+- `meo debug --dap` and `meo check [path]` are implemented. Build profiles and
+  source locations are implemented; LSP remains proposed.
 
 This document defines the user-facing project commands, build profiles,
 debugger integration contract and implementation boundaries. It builds on the
@@ -53,6 +53,7 @@ meo debug --dap [--] [program arguments...]
 meo build [--debug]
 meo update [dependency.path]
 meo check [path]
+meo lsp --stdio
 ```
 
 The existing forms remain:
@@ -321,6 +322,16 @@ behalf. Pausing at a breakpoint must not change ownership state.
   execution
 - never leaves compiler state alive between queries
 - returns success only when the language check accepts the program
+
+The project/source loader and in-memory overrides live in
+[driver/analysis/analysis_project.c](../../driver/analysis/analysis_project.c)
+and [analysis_service.c](../../driver/analysis/analysis_service.c), shared by
+`check` and the future LSP. The host CLI adapter is
+[driver/check/check_command.c](../../driver/check/check_command.c). Successful
+checks are silent and exit 0; rejected programs print the compiler's first
+diagnostic on stderr and exit 1; invalid command arguments exit 2. Check does
+not create a `build` directory or a lockfile, and it does not emit C, run a
+native compiler/linker or execute a program.
 
 `check` is the validation command that the future LSP will call; it is not a
 hidden native build check. Target-header and linking failures remain in

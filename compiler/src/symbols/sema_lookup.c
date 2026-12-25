@@ -86,6 +86,8 @@ static void bind_local(BindingId id, const char *name, Type type) {
 
 void bind_token(const Token *declaration, Type type) {
     bind_local(declaration, declaration->text, type);
+    semantic_observe(MEO_SEMANTIC_LOCAL_DECLARATION, declaration, type,
+                     declaration, meo_context->semantic_function);
 }
 
 void bind_receiver(Function *function, Type type) {
@@ -136,6 +138,10 @@ void bind_parameter(Binding *parameter) {
         meo_context->locals->native_resource_pointee = parameter->native_resource_pointee;
         meo_context->locals->native_resource_const = parameter->native_resource_const;
     }
+    if (parameter->declaration.text)
+        semantic_observe(MEO_SEMANTIC_PARAMETER_DECLARATION,
+                         &parameter->declaration, parameter->type,
+                         parameter, meo_context->semantic_function);
 }
 
 void bind_parameters(Function *function) {
@@ -189,7 +195,10 @@ Type switch_arm_type(Expression *expression, SwitchArm *arm, int exact) {
 }
 
 SemanticScope save_scope(void) {
-    return (SemanticScope){meo_context->locals, meo_context->declared, meo_context->current_flow, meo_context->current_this_live};
+    return (SemanticScope){meo_context->locals, meo_context->declared,
+                           meo_context->current_flow,
+                           meo_context->current_this_live,
+                           meo_context->semantic_function};
 }
 
 /* Probes may need lexical lookup before capture selection. Neither probes
@@ -197,6 +206,7 @@ SemanticScope save_scope(void) {
 SemanticScope enter_lambda_scope(Function *lambda) {
     SemanticScope outer = save_scope();
     reset_bindings();
+    meo_context->semantic_function = lambda;
     meo_context->locals = lambda->closure_signature ? lambda->captures : outer.locals;
     bind_parameters(lambda);
     return outer;
@@ -207,6 +217,7 @@ void restore_scope(SemanticScope outer) {
     meo_context->declared = outer.declared;
     meo_context->current_flow = outer.flow;
     meo_context->current_this_live = outer.this_live;
+    meo_context->semantic_function = outer.semantic_function;
 }
 
 int comparison(const char *operator) {
@@ -359,12 +370,20 @@ Function *resolve_static_method(Expression *e, Class *owner) {
 }
 
 Class *find_class(Token name) {
-    if (name.generic_type)
-        return generic_struct_export(name) >= 0 ? NULL : resolve_generic_class(name.generic_type);
-    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
-        if (same_declaration_name(class_type->name, name))
-            return class_type;
-    return NULL;
+    Class *found = NULL;
+    if (name.generic_type) {
+        found = generic_struct_export(name) >= 0 ? NULL : resolve_generic_class(name.generic_type);
+    } else {
+        for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
+            if (same_declaration_name(class_type->name, name)) {
+                found = class_type;
+                break;
+            }
+    }
+    if (found)
+        semantic_observe(MEO_SEMANTIC_CLASS_REFERENCE, &name, INVALID,
+                         found, NULL);
+    return found;
 }
 
 Class *require_class(Token name) {
@@ -618,6 +637,12 @@ void require_struct_field_access(StructType *structure, Binding *field) {
         fail("field '%s' is private", field->name);
 }
 
+static Binding *record_field_reference(Expression *e, Binding *field) {
+    semantic_observe(MEO_SEMANTIC_FIELD_REFERENCE, &e->token,
+                     field ? field->type : INVALID, field, NULL);
+    return field;
+}
+
 Binding *resolve_field(Expression *e) {
     if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
         Class *class_type = find_class(e->left->token);
@@ -629,7 +654,7 @@ Binding *resolve_field(Expression *e) {
             if (e->weak_access)
                 fail("static properties use '.'");
             check_member_access(field->declaring_class, field->name, "property", field->protected_member);
-            return field;
+            return record_field_reference(e, field);
         }
     }
     Binding *owner = lookup_binding(e->left);
@@ -640,7 +665,7 @@ Binding *resolve_field(Expression *e) {
         for (Binding *field = structure->fields; field; field = field->next) {
             if (equal(field->name, e->token.text)) {
                 require_struct_field_access(structure, field);
-                return field;
+                return record_field_reference(e, field);
             }
         }
         fail("struct '%s' has no field '%s'", structure->name.text, e->token.text);
@@ -658,6 +683,5 @@ Binding *resolve_field(Expression *e) {
     if (!field)
         fail("class '%s' has no field '%s'", owner->class_type->name.text, e->token.text);
     check_member_access(field->declaring_class, field->name, "field", field->protected_member);
-    return field;
+    return record_field_reference(e, field);
 }
-

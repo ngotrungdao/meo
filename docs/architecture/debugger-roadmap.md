@@ -569,7 +569,7 @@ for raw C details.
 **Complete — validated 2026-12-24.** The DAP
 response path is now a translator over the sidecar:
 [debug_view.c](../../driver/debug/debug_view.c) and
-[dap_json.c](../../driver/debug/dap_json.c) rewrite adapter responses after the
+[json.c](../../driver/common/json.c) rewrite adapter responses after the
 adapter output pipe. Frames use qualified Meo names, generic arguments are
 shown with the function specialization, and frames without a sidecar function
 are removed. The top Meo frame initially selects the sidecar function; variables
@@ -787,7 +787,9 @@ After the DAP server works independently:
   architecture, docs and distribution checks.
 
 LSP is separate work. Reuse the analysis API for diagnostics, go-to-definition
-and hover later; do not block the debugger on the language server.
+and hover later; do not block the debugger on the language server. The
+[language server architecture and implementation plan](lsp-roadmap.md) now
+records its boundaries, scope and delivery order.
 
 **Gate:** a user can install the extension, open a created CLI project, set a
 breakpoint in the editor, launch the debugger and stop on a Meo line without
@@ -800,6 +802,69 @@ macOS package checks and the CLI/DAP contract paths pass; a real extension
 host UI run on those hosts was not available.
 
 ## Later milestones
+
+### Read-only debugger hover and watch (first slice complete)
+
+This is a DAP/debugger feature, not an LSP feature. Normal editor hover shows
+static information from the language server. While execution is paused, VS
+Code sends a DAP `evaluate` request with a `frameId` and context such as
+`hover` or `watch`; that path must read the selected paused frame without
+changing program state.
+
+The first slice is implemented in
+`driver/debug/debug_evaluate.c/.h`. DAP `evaluate` requests with `frameId` and
+`context: hover` or `watch` go through a restricted path parser, are matched
+against the selected frame's debug-map local/field records, and only resolved
+generated-C read paths are sent to LLDB. Values are returned with Meo types.
+
+Supported in this slice:
+
+- primitive scalar locals and parameters;
+- enum and flags locals;
+- one simple `.field` access on a value or strong local when the field is a
+  primitive scalar;
+- `this.field` only when `this` metadata is a strong local (for example a
+  constructor);
+- stale-frame, missing-local and unsupported-expression errors without target
+  execution.
+
+Explicitly rejected in this slice:
+
+- function calls, getters, assignments, operators, literals and arbitrary
+  expressions;
+- string or aggregate local values and aggregate member paths;
+- weak `this` member access, `?.`, nested field paths and container access.
+
+Hover and watch are the first consumers; a limited read-only debug-console
+expression path can reuse the same evaluator later.
+
+Difficulty by scope:
+
+| Scope | Difficulty | Notes |
+| --- | --- | --- |
+| Local, parameter or `this` | Medium-low | Debug-map local records already exist. |
+| Simple member path | Medium | Debug-map field metadata already exists; needs path and ownership checks. |
+| Container/object summaries | High | Needs bounded container layout inspection. |
+| Arbitrary expressions or calls | Very high; not recommended | Must never execute user code while paused. |
+
+Safety and test requirements:
+
+- Evaluation must not allocate, retain or release managed objects, invoke
+  getters/destructors, promote weak references or write target memory.
+- The scripted DAP probe covers a local, `this.field`, a value/strong member
+  path, an enum, a bool, a watch-context request, an invalid expression, a
+  stale frame and a missing local name.
+- The side-effect control rejects a mutating call and an assignment; the
+  program still prints `COUNTER=11`, proving the counter did not change.
+- The real Windows VS Code extension-host test verifies the paused `evaluate`
+  path for debug hover; the scripted probe passes on Windows and WSL.
+- The regression starts from `meo create cli evaluate_probe`; no generated-C
+  editing is needed in the user path.
+
+**First-slice gate passed:** while paused at a normal breakpoint, `evaluate`
+for a local returns its current value with the Meo type (for example
+`int64 v_sum = 3`), primitive value/strong field paths return their values,
+and unsupported expressions are rejected without changing target state.
 
 ### Advanced synchronous constructs
 
@@ -848,6 +913,7 @@ backend workstream, not a requirement for the Clang/LLDB MVP.
 | 6 | Stepping policy across control flow | Stepping fixture matrix |
 | 7 | Exception stops and trace agreement | Caught/uncaught tests |
 | 8 | VS Code extension and syntax grammar | Editor breakpoint workflow |
+| 9 (first slice complete) | Read-only hover/watch evaluation (scalar locals, enum/flags, one primitive field) | Scripted and extension-host paused-value tests |
 | later | Tasks/isolates, ownership view, other backends | Scoped design and tests |
 
 ## Verification principles
@@ -865,6 +931,8 @@ backend workstream, not a requirement for the Clang/LLDB MVP.
   cleanup must remain unchanged. Debug sessions must not leak compiler-owned
   allocations across invocations.
 - Record unsupported constructs and missing platform evidence explicitly.
+- Debugger hover/watch evaluation is strictly read-only; rejected expressions
+  and paused inspection must not alter target values, ownership or allocation.
 
 ## MVP definition of done
 

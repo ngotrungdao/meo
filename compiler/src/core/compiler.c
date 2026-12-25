@@ -267,6 +267,7 @@ typedef struct {
     FILE *program_dump;
     int (*capture)(void *);
     void *capture_context;
+    SemanticObserver *semantic_observer;
 } Generation;
 
 static int generate_source(void *data) {
@@ -275,6 +276,7 @@ static int generate_source(void *data) {
     void *graph = request->graph;
     CompilerContext *context = meo_context;
     context->report = request->report;
+    context->semantic_observer = request->semantic_observer;
     if (!build.count || !build.sources)
         fail("no input files");
     context->source_path = build.sources[0].path;
@@ -331,10 +333,27 @@ int compiler_check_sources(const MeoSource *sources, size_t count, DiagnosticRep
 
 int compiler_check_source_build(const MeoSourceBuild *build, DiagnosticReport *report,
                                 int (*capture)(void *), void *capture_context) {
+    return compiler_check_source_build_with_package(
+        build, report, capture, capture_context, NULL, NULL, NULL, NULL);
+}
+
+int compiler_check_source_build_with_observer(
+    const MeoSourceBuild *build, DiagnosticReport *report,
+    int (*capture)(void *), void *capture_context, SemanticObserver *observer) {
+    return compiler_check_source_build_with_package(
+        build, report, capture, capture_context, observer, NULL, NULL, NULL);
+}
+
+int compiler_check_source_build_with_package(
+    const MeoSourceBuild *build, DiagnosticReport *report,
+    int (*capture)(void *), void *capture_context, SemanticObserver *observer,
+    MeoResolvePackage resolve, MeoLoadScopedModule load_module, void *graph) {
     if (!build || !report) return 0;
     memset(report, 0, sizeof *report);
     Generation request = {.input = build, .report = report, .capture = capture,
-                          .capture_context = capture_context};
+                          .capture_context = capture_context,
+                          .semantic_observer = observer, .resolve = resolve,
+                          .load = load_module, .graph = graph};
     return compiler_with_context(generate_source, &request);
 }
 

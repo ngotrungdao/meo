@@ -35,6 +35,7 @@ typedef struct SemanticScope {
     Binding *locals, *declared;
     FlowState flow;
     int this_live;
+    Function *semantic_function;
 } SemanticScope;
 SemanticScope save_scope(void);
 SemanticScope enter_lambda_scope(Function *lambda);

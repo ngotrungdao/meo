@@ -88,6 +88,28 @@ int meo_dap_server_pump(FILE *client_input, MeoDebugViewWriter send,
             }
             continue;
         }
+        char *evaluate_rewritten = NULL;
+        size_t evaluate_rewritten_length = 0;
+        int evaluate_redirected = meo_debug_view_rewrite_evaluate_request(
+            view, message.body, message.length, &evaluate_rewritten,
+            &evaluate_rewritten_length, error, error_capacity);
+        if (evaluate_redirected < 0) {
+            meo_dap_message_dispose(&message);
+            return 0;
+        }
+        if (evaluate_redirected) {
+            int written = send(send_context, evaluate_rewritten,
+                               evaluate_rewritten_length);
+            free(evaluate_rewritten);
+            meo_dap_message_dispose(&message);
+            if (!written) {
+                if (error && error_capacity)
+                    snprintf(error, error_capacity,
+                             "could not forward a DAP message to the adapter");
+                return 0;
+            }
+            continue;
+        }
         int changed = meo_dap_forward_rewrite_launch(
             plan, message.body, message.length, &rewritten, &rewritten_length,
             error, error_capacity);

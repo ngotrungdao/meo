@@ -17,10 +17,6 @@ typedef struct {
 /* Borrowed only during synchronous backend invocation on this build thread. */
 extern _Thread_local NativeUnits meo_link_units;
 typedef struct MeoSourceBuild MeoSourceBuild;
-/* Positive for live, zero for inactive, negative for unknown declarations.
-   Providers without a declaration catalog may conservatively return zero. */
-typedef int (*MeoUsesSymbol)(void *context, const char *name);
-typedef void (*MeoMarkLinked)(void *module, const char *name);
 struct MeoSourceBuild {
     const MeoSource *sources;
     size_t count;

@@ -39,6 +39,8 @@ typedef struct CompilerContext {
     DiagnosticReport *report;
     void (*debug_cleanup)(void *);
     void *debug_cleanup_data;
+    SemanticObserver *semantic_observer;
+    Function *semantic_function;
 
     Module *entry_module, *modules;
     SourceUnit *units;

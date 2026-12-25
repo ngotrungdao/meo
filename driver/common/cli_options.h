@@ -66,7 +66,8 @@ typedef enum {
     MEO_CLI_COMMAND_CREATE,
     MEO_CLI_COMMAND_RUN,
     MEO_CLI_COMMAND_DEBUG,
-    MEO_CLI_COMMAND_CHECK
+    MEO_CLI_COMMAND_CHECK,
+    MEO_CLI_COMMAND_LSP
 } MeoCliCommand;
 
 static inline MeoCliCommand meo_cli_command_utf8(const char *argument) {
@@ -82,6 +83,8 @@ static inline MeoCliCommand meo_cli_command_utf8(const char *argument) {
         return MEO_CLI_COMMAND_DEBUG;
     if (argument && !strcmp(argument, "check"))
         return MEO_CLI_COMMAND_CHECK;
+    if (argument && !strcmp(argument, "lsp"))
+        return MEO_CLI_COMMAND_LSP;
     return MEO_CLI_COMMAND_COMPILE;
 }
 
@@ -99,6 +102,8 @@ static inline MeoCliCommand meo_cli_command_wide(const wchar_t *argument) {
         return MEO_CLI_COMMAND_DEBUG;
     if (argument && !wcscmp(argument, L"check"))
         return MEO_CLI_COMMAND_CHECK;
+    if (argument && !wcscmp(argument, L"lsp"))
+        return MEO_CLI_COMMAND_LSP;
     return MEO_CLI_COMMAND_COMPILE;
 }
 #endif

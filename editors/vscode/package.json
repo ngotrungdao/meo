@@ -11,6 +11,7 @@
     "Programming Languages"
   ],
   "activationEvents": [
+    "onLanguage:meo",
     "onCommand:meo.createProject",
     "onCommand:meo.build",
     "onCommand:meo.run",

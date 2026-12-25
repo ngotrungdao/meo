@@ -33,3 +33,12 @@ Failure notifications include actions to show the **Meo** output, open the
 `meo.compilerPath` setting, or create a CLI project when the active file is
 outside a project. The first CLI error line is shown directly; unsupported
 target diagnostics reported by the CLI are surfaced in the same notification.
+
+Opening a `.meo` file activates a dependency-free LSP client. It spawns
+`meo lsp --stdio` using the resolved `meo.compilerPath`, publishes compiler
+diagnostics inline, and provides go-to-definition and typed hover over the
+compiler's semantic snapshot. Editing rebuilds diagnostics and hover for the
+new document version. Each project root has its own language server; changing
+`meo.compilerPath` restarts all active roots. Missing compilers and
+server-start failures use the same **Meo** output actions. The VSIX includes
+all JavaScript under `src/`.

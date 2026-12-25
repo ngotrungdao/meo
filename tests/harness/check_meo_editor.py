@@ -34,9 +34,12 @@ def main():
     grammar_path = EXTENSION / grammar[0].get("path", "")
     if not (EXTENSION / "extension.js").is_file():
         raise RuntimeError("extension main file is missing")
-    for name in ("commands.js", "debug.js", "feedback.js", "lldb.js", "project.js"):
+    for name in ("commands.js", "debug.js", "feedback.js", "lldb.js", "project.js",
+                 "lsp/rpc.js", "lsp/client.js", "lsp/providers.js"):
         if not (EXTENSION / "src" / name).is_file():
             raise RuntimeError("extension source file is missing: " + name)
+    if "onLanguage:meo" not in package.get("activationEvents", []):
+        raise RuntimeError("extension is not activated when a Meo file opens")
     command_ids = {item.get("command") for item in contributes.get("commands", [])}
     required_commands = {"meo.createProject", "meo.build", "meo.run", "meo.debug"}
     if not required_commands <= command_ids:
@@ -120,6 +123,10 @@ def main():
             if archive.read("extension/package.json") != \
                     (EXTENSION / "package.json").read_bytes():
                 raise RuntimeError("VSIX package.json differs from source")
+            for source in (EXTENSION / "src").rglob("*.js"):
+                required = "extension/" + source.relative_to(EXTENSION).as_posix()
+                if required not in names:
+                    raise RuntimeError("VSIX is missing extension source " + required)
 
     print("PASS Meo VS Code editor assets")
 

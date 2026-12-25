@@ -44,13 +44,14 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded, int allow_s
         }
         binding->type = embedded ? EMBEDDED : WEAK;
         binding->name = name.text;
+        binding->declaration = name;
         binding->class_type = argument->class_type;
         binding->list_type = argument->list_type;
     } else if (parser_current_type(p)) {
         binding->type = parser_type(p);
         StructType *structure = struct_for_type(binding->type);
         if (structure && structure->callable_type) {
-            binding->name = parser_name(p, 0).text;
+            binding->name = parser_binding_name(p, binding, 0);
             if (allow_embedded && parser_has_prefix(binding->name, 'e')) {
                 binding->type = EMBEDDED;
                 binding->callable_signature = structure;
@@ -59,7 +60,7 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded, int allow_s
                      binding->name);
             }
         } else {
-            binding->name = parser_name(p, 1).text;
+            binding->name = parser_binding_name(p, binding, 1);
         }
     } else {
         binding->type = WEAK;
@@ -74,7 +75,7 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded, int allow_s
         }
         int optional = take(p, "?");
         check_runtime_storage(binding->runtime_type, binding->native_resource_contract.text != NULL);
-        binding->name = parser_name(p, 0).text;
+        binding->name = parser_binding_name(p, binding, 0);
         if (task && !parser_has_prefix(binding->name, 'w') &&
             !(allow_embedded && parser_has_prefix(binding->name, 'e')))
             fail("%s<T> requires a weak parameter or a weak or embedded field",

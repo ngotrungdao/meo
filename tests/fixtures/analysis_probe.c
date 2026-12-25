@@ -18,6 +18,43 @@ static int has_symbol(const MeoAnalysisResult *result, const char *kind,
     return 0;
 }
 
+static int declarations_match_symbols(const MeoAnalysisResult *result) {
+    if (result->occurrences_truncated)
+        return 0;
+    for (size_t i = 0; i < result->occurrence_count; ++i) {
+        const MeoAnalysisOccurrence *occurrence = &result->occurrences[i];
+        if (occurrence->symbol_index >= result->symbol_count ||
+            occurrence->source_id == (size_t)-1 ||
+            !occurrence->resolved_type || !occurrence->resolved_type[0])
+            return 0;
+        if (occurrence->role != MEO_ANALYSIS_OCCURRENCE_DECLARATION &&
+            occurrence->role != MEO_ANALYSIS_OCCURRENCE_REFERENCE)
+            return 0;
+        if (occurrence->role != MEO_ANALYSIS_OCCURRENCE_DECLARATION)
+            continue;
+        const MeoAnalysisSymbol *symbol = &result->symbols[occurrence->symbol_index];
+        if (!symbol->path[0] || strcmp(occurrence->path, symbol->path) ||
+            occurrence->begin != symbol->begin || occurrence->end != symbol->end)
+            return 0;
+    }
+    size_t source_symbols = 0;
+    size_t declarations = 0;
+    for (size_t j = 0; j < result->occurrence_count; ++j)
+        if (result->occurrences[j].role == MEO_ANALYSIS_OCCURRENCE_DECLARATION)
+            ++declarations;
+    for (size_t i = 0; i < result->symbol_count; ++i) {
+        if (!result->symbols[i].path[0]) continue;
+        ++source_symbols;
+        size_t matches = 0;
+        for (size_t j = 0; j < result->occurrence_count; ++j)
+            if (result->occurrences[j].symbol_index == i &&
+                result->occurrences[j].role == MEO_ANALYSIS_OCCURRENCE_DECLARATION)
+                ++matches;
+        if (matches != 1) return 0;
+    }
+    return source_symbols == declarations && source_symbols > 0;
+}
+
 int main(void) {
     if (atexit(check_cleanup)) return 90;
     report_attempts = 1;
@@ -39,7 +76,8 @@ int main(void) {
             !has_symbol(&result, "function", "main", NULL) ||
             !has_symbol(&result, "class", "Box", "Box") ||
             !has_symbol(&result, "field", "v_n", "int64") ||
-            !has_symbol(&result, "field", "v_label", "string") || !clean()) {
+            !has_symbol(&result, "field", "v_label", "string") ||
+            !declarations_match_symbols(&result) || !clean()) {
             meo_analysis_result_destroy(&result);
             meo_analysis_destroy(context);
             return 2;

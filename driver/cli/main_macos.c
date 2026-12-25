@@ -11,6 +11,8 @@
 #include "../host/macos/debug_session.h"
 #include "../host/linux/project_commands_posix.h"
 #include "../common/cli_commands.h"
+#include "../check/check_command.h"
+#include "../lsp/lsp_command.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <ftw.h>
@@ -1024,9 +1026,10 @@ int main(int argc, char **argv) {
     if (command == MEO_CLI_COMMAND_DEBUG)
         return meo_macos_debug_command(argc, argv, build_package_for_debug);
     if (command == MEO_CLI_COMMAND_CHECK) {
-        fprintf(stderr, "meo %s is not implemented in this developer-command slice\n", argv[1]);
-        return 2;
+        return meo_check_command(argc, argv);
     }
+    if (command == MEO_CLI_COMMAND_LSP)
+        return meo_lsp_command(argc, argv);
     if (command == MEO_CLI_COMMAND_BUILD || command == MEO_CLI_COMMAND_UPDATE) {
         int update = !strcmp(argv[1], "update"), locked = 0, offline = 0, debug = 0;
         const char *target = NULL;

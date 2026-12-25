@@ -24,6 +24,39 @@
       "command": ["{python}", "tests/harness/driver_commands_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
     },
     {
+      "id": "check-command",
+      "subsystem": "driver CLI",
+      "rules": ["LSP Phase L2", "meo check"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "compiler installation"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS meo check project/source acceptance and diagnostics",
+      "command": ["{python}", "tests/harness/check_command_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "lsp-server-core",
+      "subsystem": "language server",
+      "rules": ["LSP Phase L3"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "compiler installation"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS LSP server core framing, documents and diagnostics",
+      "command": ["{python}", "tests/harness/lsp_protocol_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "lsp-navigation",
+      "subsystem": "language server",
+      "rules": ["LSP Phase L4"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "compiler installation"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS LSP navigation definition, hover and document symbols",
+      "command": ["{python}", "tests/harness/lsp_feature_tests.py", "--compiler", "{compiler}"]
+    },
+    {
       "id": "debug-map-contract",
       "subsystem": "compiler debug map",
       "rules": ["debugger debug-location contract"],

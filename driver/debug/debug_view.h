@@ -37,6 +37,9 @@ int meo_debug_view_rewrite_set_breakpoints(MeoDebugView *view, const char *body,
 int meo_debug_view_rewrite_set_breakpoints_path(
     MeoDebugView *view, const char *body, size_t length, char **rewritten,
     size_t *rewritten_length, char *error, size_t error_capacity);
+int meo_debug_view_rewrite_evaluate_request(
+    MeoDebugView *view, const char *body, size_t length, char **rewritten,
+    size_t *rewritten_length, char *error, size_t error_capacity);
 int meo_debug_view_redirect_exception_info(MeoDebugView *view, const char *body,
                                            size_t length, char **rewritten,
                                            size_t *rewritten_length,

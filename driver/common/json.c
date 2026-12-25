@@ -1,7 +1,7 @@
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
 #endif
-#include "dap_json.h"
+#include "json.h"
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -552,4 +552,90 @@ MeoJson *meo_json_new_number_unsigned(unsigned long long number) {
     }
     snprintf(value->u.text, 32, "%llu", number);
     return value;
+}
+
+MeoJson *meo_json_new_number_signed(long long number) {
+    MeoJson *value = new_value(MEO_JSON_NUMBER);
+    if (!value) return NULL;
+    value->u.text = malloc(32);
+    if (!value->u.text) {
+        free(value);
+        return NULL;
+    }
+    snprintf(value->u.text, 32, "%lld", number);
+    return value;
+}
+
+MeoJson *meo_json_new_bool(int boolean) {
+    MeoJson *value = new_value(MEO_JSON_BOOL);
+    if (value) value->u.boolean = boolean ? 1 : 0;
+    return value;
+}
+
+MeoJson *meo_json_new_null(void) {
+    return new_value(MEO_JSON_NULL);
+}
+
+MeoJson *meo_json_new_object(void) {
+    return new_value(MEO_JSON_OBJECT);
+}
+
+MeoJson *meo_json_new_array(void) {
+    return new_value(MEO_JSON_ARRAY);
+}
+
+int meo_json_append(MeoJson *array, MeoJson *value) {
+    if (!array || array->kind != MEO_JSON_ARRAY || !value)
+        return 0;
+    void *items = realloc(array->u.array.items,
+                          (array->u.array.count + 1) * sizeof(*array->u.array.items));
+    if (!items)
+        return 0;
+    array->u.array.items = items;
+    array->u.array.items[array->u.array.count++] = value;
+    return 1;
+}
+
+MeoJson *meo_json_clone(const MeoJson *value) {
+    if (!value) return NULL;
+    if (value->kind == MEO_JSON_NULL) return new_value(MEO_JSON_NULL);
+    if (value->kind == MEO_JSON_BOOL) return meo_json_new_bool(value->u.boolean);
+    if (value->kind == MEO_JSON_STRING) return meo_json_new_string(value->u.text);
+    if (value->kind == MEO_JSON_NUMBER) {
+        MeoJson *copy = new_value(MEO_JSON_NUMBER);
+        if (!copy) return NULL;
+        copy->u.text = strdup(value->u.text);
+        if (!copy->u.text) {
+            free(copy);
+            return NULL;
+        }
+        return copy;
+    }
+    if (value->kind == MEO_JSON_ARRAY) {
+        MeoJson *copy = meo_json_new_array();
+        if (!copy) return NULL;
+        for (size_t i = 0; i < value->u.array.count; ++i) {
+            MeoJson *item = meo_json_clone(value->u.array.items[i]);
+            if (!item || !meo_json_append(copy, item)) {
+                meo_json_free(item);
+                meo_json_free(copy);
+                return NULL;
+            }
+        }
+        return copy;
+    }
+    if (value->kind == MEO_JSON_OBJECT) {
+        MeoJson *copy = meo_json_new_object();
+        if (!copy) return NULL;
+        for (size_t i = 0; i < value->u.object.count; ++i) {
+            MeoJson *item = meo_json_clone(value->u.object.values[i]);
+            if (!item || !meo_json_set(copy, value->u.object.keys[i], item)) {
+                meo_json_free(item);
+                meo_json_free(copy);
+                return NULL;
+            }
+        }
+        return copy;
+    }
+    return NULL;
 }

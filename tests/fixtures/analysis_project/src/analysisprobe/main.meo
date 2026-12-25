@@ -1,0 +1,11 @@
+module analysisprobe;
+
+int64 add(int64 v_a, int64 v_b) {
+    int64 v_sum = v_a + v_b;
+    return v_sum;
+}
+
+void main() {
+    int64 v_value = add(1, 2);
+    if (v_value == 0) { return; }
+}
