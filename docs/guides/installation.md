@@ -55,8 +55,9 @@ python scripts/distribution.py --verify <install-directory> --source-root .
   NDK substitute.
 
 The CI Windows job provisions its toolchain explicitly with
-`msys2/setup-msys2@v2` and pins `mingw-w64-x86_64-clang=23.1.8-1` and
-`mingw-w64-x86_64-lld=23.1.8-1` plus GCC libraries. See
+`msys2/setup-msys2@v2` and pins `mingw-w64-x86_64-clang=23.1.8-1`,
+`mingw-w64-x86_64-lld=23.1.8-1` and `mingw-w64-x86_64-llvm-tools=23.1.8-1`
+plus GCC libraries. See
 [driver-regression.yml](../../.github/workflows/driver-regression.yml). The
 workflow stages the same `llvm/` and `mingw/` layout before running the build.
 The release workflow stages the Linux apt toolchain and the macOS Xcode

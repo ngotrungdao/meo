@@ -86,6 +86,7 @@ jobs:
           install: >-
             mingw-w64-x86_64-clang=23.1.8-1
             mingw-w64-x86_64-lld=23.1.8-1
+            mingw-w64-x86_64-llvm-tools=23.1.8-1
             mingw-w64-x86_64-gcc
       - name: Stage pinned MSYS2 toolchain layout
         shell: pwsh
@@ -97,7 +98,8 @@ jobs:
           }
           $msys = Join-Path $env:MSYS2_LOCATION "mingw64"
           if (-not (Test-Path "$msys\bin\clang.exe") -or
-              -not (Test-Path "$msys\bin\ld.lld.exe")) {
+              -not (Test-Path "$msys\bin\ld.lld.exe") -or
+              -not (Test-Path "$msys\bin\llvm-objdump.exe")) {
             throw "Pinned MSYS2 Clang/LLD tools were not installed"
           }
           New-Item -ItemType Directory -Force -Path "dist\llvm", "dist\mingw" | Out-Null
