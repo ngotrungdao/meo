@@ -804,6 +804,100 @@ static int parse_handlers(JsonParser *parser, const JsonValue *root, Vo4DebugMap
     return 1;
 }
 
+static int parse_throws(JsonParser *parser, const JsonValue *root, Vo4DebugMap *map) {
+    JsonValue *items = member(root, "throws");
+    if (!items)
+        return 1; /* Older version-1 maps omit throw-site metadata. */
+    if (items->kind != JSON_ARRAY) {
+        parser_error(parser, "debug map field 'throws' must be an array");
+        return 0;
+    }
+    for (size_t i = 0; i < items->value.array.count; ++i) {
+        JsonValue *item = items->value.array.items[i];
+        if (!item || item->kind != JSON_OBJECT || !field_id(parser, item, "id", i))
+            return 0;
+        Vo4DebugThrowSite site = {0};
+        const char *kind_name;
+        if (!number_id(parser, item, "function_id",
+                       (uint32_t)vo4_debug_map_function_count(map), &site.function_id) ||
+            !number_id(parser, item, "source_id",
+                       (uint32_t)vo4_debug_map_source_count(map), &site.source_id) ||
+            !field_string(parser, item, "kind", &kind_name) ||
+            !field_number(parser, item, "begin", &site.begin) ||
+            !field_number(parser, item, "end", &site.end)) {
+            parser_error(parser, "invalid debug map throw site record %zu", i);
+            return 0;
+        }
+        if (!strcmp(kind_name, "throw"))
+            site.kind = VO4_DEBUG_THROW_SITE_THROW;
+        else if (!strcmp(kind_name, "rethrow"))
+            site.kind = VO4_DEBUG_THROW_SITE_RETHROW;
+        else {
+            parser_error(parser, "invalid debug map throw site kind");
+            return 0;
+        }
+        JsonValue *exception_type = member(item, "exception_type");
+        if (exception_type && exception_type->kind != JSON_NULL) {
+            if (exception_type->kind != JSON_STRING) {
+                parser_error(parser, "invalid debug map throw site exception_type");
+                return 0;
+            }
+            site.exception_type = exception_type->value.string;
+        }
+        JsonValue *literal_message = member(item, "literal_message");
+        if (literal_message && literal_message->kind != JSON_NULL) {
+            if (literal_message->kind != JSON_STRING) {
+                parser_error(parser, "invalid debug map throw site literal_message");
+                return 0;
+            }
+            site.literal_message = literal_message->value.string;
+        }
+        Vo4DebugField *fields = NULL;
+        size_t field_count = 0;
+        JsonValue *fields_value = member(item, "fields");
+        if (fields_value && fields_value->kind != JSON_NULL) {
+            if (fields_value->kind != JSON_ARRAY) {
+                parser_error(parser, "debug map throw site fields must be null or array");
+                return 0;
+            }
+            field_count = fields_value->value.array.count;
+            if (field_count) {
+                fields = calloc(field_count, sizeof(*fields));
+                if (!fields) {
+                    parser_error(parser, "out of memory for throw site fields");
+                    return 0;
+                }
+                for (size_t j = 0; j < field_count; ++j) {
+                    JsonValue *field = fields_value->value.array.items[j];
+                    const char *field_name, *field_c_name, *field_type, *field_ownership;
+                    if (!field || field->kind != JSON_OBJECT ||
+                        !field_string(parser, field, "name", &field_name) ||
+                        !field_string(parser, field, "c_name", &field_c_name) ||
+                        !field_string(parser, field, "type", &field_type) ||
+                        !field_string(parser, field, "ownership", &field_ownership) ||
+                        !ownership_value(field_ownership, &fields[j].ownership)) {
+                        free(fields);
+                        parser_error(parser, "invalid debug map throw site field record");
+                        return 0;
+                    }
+                    fields[j].name = field_name;
+                    fields[j].c_name = field_c_name;
+                    fields[j].type = field_type;
+                }
+            }
+        }
+        site.fields = fields;
+        site.field_count = field_count;
+        if (vo4_debug_map_add_throw_site(map, &site) == VO4_DEBUG_MAP_NO_ID) {
+            free(fields);
+            parser_error(parser, "invalid throw site record %zu", i);
+            return 0;
+        }
+        free(fields);
+    }
+    return 1;
+}
+
 Vo4DebugMap *vo4_debug_map_read(const char *json, size_t length,
                                 char *error, size_t error_capacity) {
     if (error && error_capacity)
@@ -868,7 +962,7 @@ Vo4DebugMap *vo4_debug_map_read(const char *json, size_t length,
     }
     if (!parse_sources(&parser, root, map) || !parse_functions(&parser, root, map) ||
         !parse_statements(&parser, root, map) || !parse_locals(&parser, root, map) ||
-        !parse_handlers(&parser, root, map))
+        !parse_handlers(&parser, root, map) || !parse_throws(&parser, root, map))
         goto fail;
     free_json(root);
     return map;

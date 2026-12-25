@@ -17,6 +17,12 @@ int vo4_dap_server_pump(FILE *client_input, Vo4DebugViewWriter send,
         if (status < 0)
             return 0;
         vo4_debug_view_observe_request(view, message.body, message.length);
+        int hook_changed = vo4_debug_view_sync_exception_hook(view, error,
+                                                               error_capacity);
+        if (hook_changed < 0) {
+            vo4_dap_message_dispose(&message);
+            return 0;
+        }
         char *rewritten = NULL;
         size_t rewritten_length = 0;
         int redirected = vo4_debug_view_redirect_step_request(
@@ -29,6 +35,28 @@ int vo4_dap_server_pump(FILE *client_input, Vo4DebugViewWriter send,
         if (redirected) {
             int written = send(send_context, rewritten, rewritten_length);
             free(rewritten);
+            vo4_dap_message_dispose(&message);
+            if (!written) {
+                if (error && error_capacity)
+                    snprintf(error, error_capacity,
+                             "could not forward a DAP message to the adapter");
+                return 0;
+            }
+            continue;
+        }
+        char *exception_info_rewritten = NULL;
+        size_t exception_info_rewritten_length = 0;
+        int exception_info_redirected = vo4_debug_view_redirect_exception_info(
+            view, message.body, message.length, &exception_info_rewritten,
+            &exception_info_rewritten_length, error, error_capacity);
+        if (exception_info_redirected < 0) {
+            vo4_dap_message_dispose(&message);
+            return 0;
+        }
+        if (exception_info_redirected) {
+            int written = send(send_context, exception_info_rewritten,
+                               exception_info_rewritten_length);
+            free(exception_info_rewritten);
             vo4_dap_message_dispose(&message);
             if (!written) {
                 if (error && error_capacity)

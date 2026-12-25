@@ -21,6 +21,7 @@ Vo4LinuxClangCommand vo4_linux_clang_executable_command_profile(const Vo4LinuxCl
     if (profile == VO4_BUILD_PROFILE_DEBUG) {
         command.arguments[n++] = "-g";
         command.arguments[n++] = "-O0";
+        command.arguments[n++] = "-DVO4_RUNTIME_VALIDATE";
     }
     command.arguments[n++] = (char *)toolchain->c_standard;
     command.arguments[n++] = "-o";
@@ -83,7 +84,9 @@ int vo4_linux_clang_native_compile_command_profile(const Vo4LinuxClangToolchain 
     size_t n = 0;
     if (!append(arguments, capacity, &n, toolchain->executable) ||
         (profile == VO4_BUILD_PROFILE_DEBUG &&
-         (!append(arguments, capacity, &n, "-g") || !append(arguments, capacity, &n, "-O0"))) ||
+         (!append(arguments, capacity, &n, "-g") ||
+          !append(arguments, capacity, &n, "-O0") ||
+          !append(arguments, capacity, &n, "-DVO4_RUNTIME_VALIDATE"))) ||
         !append(arguments, capacity, &n, toolchain->c_standard) ||
         !append(arguments, capacity, &n, "-fno-builtin"))
         return 0;

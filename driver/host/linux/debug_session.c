@@ -118,6 +118,7 @@ static void *dap_pump_thread(void *data) {
 }
 
 int vo4_linux_debug_command(int argc, char **argv, Vo4LinuxDebugBuild build) {
+    setenv("VO4_DEBUG_EXCEPTION_MARKER", "1", 1);
     if (argc == 3 && !strcmp(argv[2], "--help")) {
         debug_usage(stdout);
         return 0;

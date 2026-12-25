@@ -77,6 +77,8 @@ typedef struct VoExceptionRecord {
     void (*drop_payload)(void *);
     const char *emergency_message;
     const VoThrowTrace *trace;
+    const char *debug_message;
+    size_t debug_message_length;
 } VoExceptionRecord;
 /* One allocation for an ordinary record and trace. Emergency records stay small. */
 typedef struct { VoExceptionRecord record; VoThrowTrace trace; VoTraceEntry entries[]; } VoThrownException;
@@ -853,6 +855,86 @@ static void vo_capture_trace(VoThrownException *storage, size_t bytes) {
         trace->entries[trace->count++] = (VoTraceEntry){frame->function, *frame->line};
     }
 }
+static volatile unsigned vo_debug_exception_breakpoint_sink;
+static void vo_debug_exception_breakpoint(void) {
+    vo_debug_exception_breakpoint_sink++;
+}
+static void vo_debug_exception_hook(VoExceptionRecord *record, int with_awaits) {
+    if (getenv("VO4_DEBUG_EXCEPTION_MARKER")) {
+        const char *name = record->name ? record->name : "";
+        const char *path = record->path ? record->path : "";
+        size_t message_length = record->debug_message ? record->debug_message_length : 0;
+        char await_text[4096];
+        size_t await_length = 0;
+        await_text[0] = '\0';
+#ifdef VO4_TASKS
+        if (with_awaits && vo_active_runtime && vo_active_runtime->running_coroutine) {
+            VoAwaitTrace *awaits = &vo_active_runtime->running_coroutine->awaits;
+            unsigned count = awaits->count <= 8 ? awaits->count : 0;
+            int truncated = awaits->truncated || awaits->count > 8;
+            for (unsigned i = 0; i < count && await_length + 1 < sizeof(await_text); ++i) {
+                VoTraceEntry entry = awaits->entries[i];
+                int written = snprintf(await_text + await_length,
+                    sizeof(await_text) - await_length, "awaited by %s (%s:%d)\n",
+                    entry.function && entry.function->name ? entry.function->name : "",
+                    entry.function && entry.function->path ? entry.function->path : "",
+                    entry.line);
+                if (written < 0 || (size_t)written >= sizeof(await_text) - await_length)
+                    break;
+                await_length += (size_t)written;
+            }
+            if (truncated) {
+                int written = snprintf(await_text + await_length,
+                    sizeof(await_text) - await_length, "  ... later awaits omitted\n");
+                if (written >= 0 && (size_t)written < sizeof(await_text) - await_length)
+                    await_length += (size_t)written;
+            }
+        }
+#endif
+        char runtime_text[8192];
+        size_t runtime_length = 0;
+        static const char runtime_token[] = "\n__VO4_DEBUG_EXCEPTION_TRACE__\n";
+        const VoThrowTrace *runtime_trace = record->trace;
+        if (runtime_trace) {
+            for (unsigned i = 0; i < runtime_trace->count &&
+                                 runtime_length + 1 < sizeof(runtime_text); ++i) {
+                VoTraceEntry entry = runtime_trace->entries[i];
+                int written = snprintf(runtime_text + runtime_length,
+                    sizeof(runtime_text) - runtime_length, "runtime at %s (%s:%d)\n",
+                    entry.function && entry.function->name ? entry.function->name : "",
+                    entry.function && entry.function->path ? entry.function->path : "",
+                    entry.line);
+                if (written < 0 || (size_t)written >= sizeof(runtime_text) - runtime_length)
+                    break;
+                runtime_length += (size_t)written;
+            }
+            if (runtime_trace->truncated) {
+                int written = snprintf(runtime_text + runtime_length,
+                    sizeof(runtime_text) - runtime_length,
+                    "  ... older runtime frames omitted\n");
+                if (written >= 0 && (size_t)written < sizeof(runtime_text) - runtime_length)
+                    runtime_length += (size_t)written;
+            }
+        }
+        size_t total_length = message_length + (await_length ? await_length + 1 : 0) +
+            (runtime_length ? sizeof(runtime_token) - 1 + runtime_length : 0);
+        fprintf(stderr, "\n__VO4_DEBUG_EXCEPTION_BEGIN__\n%s\n%s\n%d\n%llu\n",
+                name, path, record->line, (unsigned long long)total_length);
+        if (message_length)
+            fwrite(record->debug_message, 1, message_length, stderr);
+        if (await_length) {
+            fputc('\n', stderr);
+            fwrite(await_text, 1, await_length, stderr);
+        }
+        if (runtime_length) {
+            fwrite(runtime_token, 1, sizeof(runtime_token) - 1, stderr);
+            fwrite(runtime_text, 1, runtime_length, stderr);
+        }
+        fputs("\n__VO4_DEBUG_EXCEPTION_END__\n", stderr);
+        fflush(stderr);
+    }
+    vo_debug_exception_breakpoint();
+}
 static void vo_print_trace(const VoExceptionRecord *record) {
     const VoThrowTrace *trace = record->trace;
     if (!trace) return;
@@ -923,6 +1005,9 @@ static void vo_report_uncaught(void) {
     else
         fprintf(stderr, "VO4 uncaught exception '%s' at %s:%d\n",
                 vo_pending_exception->name, vo_pending_exception->path, vo_pending_exception->line);
+    if (vo_pending_exception->debug_message_length && vo_pending_exception->debug_message)
+        fprintf(stderr, "  message: %.*s\n", (int)vo_pending_exception->debug_message_length,
+                vo_pending_exception->debug_message);
     vo_print_trace(vo_pending_exception);
 #ifdef VO4_TASKS
     vo_print_awaits(&vo_await_trace, vo_pending_exception);
@@ -1274,4 +1359,3 @@ static void vo_weak_replace(VoWeakControl *volatile *slot, VoWeakControl *owned)
 static VoObject *vo_weak_target(VoWeakControl *block) {
     return block ? block->object : NULL;
 }
-

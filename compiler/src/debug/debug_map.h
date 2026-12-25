@@ -19,6 +19,8 @@ struct Vo4DebugMap {
     size_t local_count, local_capacity;
     Vo4DebugHandler *handlers;
     size_t handler_count, handler_capacity;
+    Vo4DebugThrowSite *throw_sites;
+    size_t throw_site_count, throw_site_capacity;
 };
 
 char *vo4_debug_map_duplicate(const char *text);

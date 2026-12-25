@@ -668,7 +668,7 @@ Not yet exercised by the matrix and therefore documented as unsupported for
 the current slice: cross-source-file handler breakpoint sets, switch
 fallthrough, and loop `break`/`continue` paths.
 
-## Milestone 7 — Exception debugging
+## Milestone 7 — Exception debugging (complete)
 
 Reuse the existing throw/await trace model so debugger displays and printed
 exception diagnostics agree.
@@ -688,6 +688,54 @@ native stack should agree with runtime frames; add cross-checks for both.
 **Gate:** caught and uncaught ordinary exceptions stop with the same source
 origin that the existing runtime trace reports; no object is released or
 retained merely because the debugger stopped.
+
+**Complete — synchronous ordinary-exception slice validated 2026-12-24.**
+The sidecar now
+publishes a top-level `throws` array (`function_id`, `source_id`, `kind`,
+`begin`, `end`) for every `throw` and `rethrow` statement. The stepping
+harness asserts emitted throw/rethrow sites, including nested rethrow chains.
+The DAP `initialize` response advertises a `vo4-throw` exception filter.
+While enabled, `setBreakpoints` requests are rewritten to include sidecar
+throw/rethrow lines. A headless probe stops at the throwing statement
+`fail:8`; without the filter, the runtime uncaught diagnostic reports the same
+`main.vo4:8` origin and the `fail`/`main` frame chain. Throw-site records now
+carry `exception_type`; the stopped event is reclassified as
+`reason: "exception"` with `text: "Boom"` and a Vo4 description when the
+stopped frame is a known throw site. The `vo4-uncaught` filter is now
+advertised: it stops an uncaught throw as an
+exception, while a caught throw is classified from handler ranges and
+automatically continued.
+The probe now also cross-checks native frame chains against the runtime trace
+origin: caught and uncaught throws stop at the same `fail:8` throw site, with
+`fail`/`main` frames at the matching caller lines; enabling only
+`vo4-uncaught` suppresses the caught throw while `vo4-throw` still stops it.
+The DAP view also answers `exceptionInfo` for the last exception stop with
+`exceptionId`/`details.typeName` set to the sidecar exception type and a
+description/message carrying `type at path:line` (for example `Boom at ...:8`).
+`details.stackTrace` lists readable Vo4 frame names with source lines; this
+native chain is asserted to agree with the uncaught runtime trace in the
+probe. A lifetime-gate probe stops at a caught throw, continues, and verifies
+the catch/finally message runs exactly once with exit 0, so the pause neither
+skips nor duplicates user cleanup. On awaited task failure the runtime
+delivery hook records the logical await origin; `exceptionInfo` carries it in
+`details.stackTrace` as `awaited by main (...:10)` alongside the original task
+throw frame and message. Debug-profile project builds now enable the
+`VO4_RUNTIME_VALIDATE` allocation ledger; the lifetime probe allocates a
+managed `List<int64>` before a throw pause and still reports exactly-once
+catch/finally cleanup with exit 0 and no ledger failure. The runtime hook also
+emits the captured `VoThrowTrace` separately from native frames: `exceptionInfo`
+provides `details.runtimeTrace`, and `details.stackTrace` appends the runtime
+frames after the native/await chain. Awaited task delivery demonstrates the
+divergence: the native/logical origin is the caller's await site while the
+runtime trace preserves the original task throw frame.
+Throw-site records now also carry payload field metadata (`name`, generated
+`c_name`, `type`, ownership). A literal string `v_message` constructor argument
+is recorded as a safe payload message and included in `exceptionInfo`
+description/details.message. Generated throw helpers also copy dynamic
+`v_message` bytes/length into the runtime exception record; a runtime debug
+hook at record-ready time carries type/path/line and the dynamic message to
+the DAP view. Both literal and non-literal values are included in
+`exceptionInfo` at the throw stop, and uncaught diagnostics print `message:`.
 
 ## Milestone 8 — VS Code extension and discoverability
 

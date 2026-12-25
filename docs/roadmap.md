@@ -274,6 +274,23 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
   restores user breakpoints. Constructor and runtime-fault cleanup paths are
   covered; cross-source handlers, switch fallthrough and loop
   `break`/`continue` remain documented unsupported (Milestone 6 complete).
+- [x] 12.6.3 Emit throw/rethrow statement site metadata for exception
+  debugging; emitted and tested on Windows and WSL.
+- [x] 12.6.4 Add exception stop filters and trace presentation. The advertised
+  `vo4-throw` filter now stops at sidecar throw sites and matches the runtime
+  uncaught trace origin with exception reason and readable type;
+  `vo4-uncaught` stops uncaught throws and suppresses caught throws. Exception
+  type/origin and a readable frame chain are exposed through `exceptionInfo`;
+  a pause lifetime probe verifies exactly-once catch/finally cleanup
+  (Milestone 7 complete for synchronous ordinary exceptions). Throw-site
+  payload field metadata is emitted; live payload messages, await/task origin
+  and allocation-ledger checks remain pending; literal `v_message` payloads
+  are surfaced through `exceptionInfo`. Dynamic `v_message` values are
+  captured by the throw helper and surfaced through `exceptionInfo` by a
+  runtime exception-record hook; awaited task delivery stops include logical
+  await-origin frames; debug builds enable runtime allocation validation for
+  pause lifetime checks; runtime throw-trace frames are exposed separately
+  from the native stack.
 - [ ] 12.7 Add `vo4c check` over the reusable analysis API.
 - [ ] 12.8 Add LSP, VS Code syntax highlighting and later `test` / `fmt` /
   `doctor` commands.

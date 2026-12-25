@@ -87,6 +87,18 @@ static int valid_map(const Vo4DebugMap *map) {
             handler->try_begin > handler->try_end || handler->begin > handler->end)
             return 0;
     }
+    for (size_t i = 0; i < map->throw_site_count; ++i) {
+        const Vo4DebugThrowSite *site = &map->throw_sites[i];
+        if (site->function_id >= map->function_count ||
+            site->source_id >= map->source_count ||
+            site->kind > VO4_DEBUG_THROW_SITE_RETHROW || site->begin > site->end)
+            return 0;
+        for (size_t j = 0; j < site->field_count; ++j)
+            if (!site->fields || !site->fields[j].name || !site->fields[j].c_name ||
+                !site->fields[j].type ||
+                !ownership_name(site->fields[j].ownership))
+                return 0;
+    }
     return 1;
 }
 
@@ -249,6 +261,59 @@ int vo4_debug_map_write(const Vo4DebugMap *map, FILE *output) {
                 (unsigned long long)handler->end);
     }
     if (map->handler_count)
+        fputs("\n  ", output);
+    fputs("],\n  \"throws\": [", output);
+    for (size_t i = 0; i < map->throw_site_count; ++i) {
+        const Vo4DebugThrowSite *site = &map->throw_sites[i];
+        fprintf(output,
+                "%s\n    {\"id\": %zu, \"function_id\": %u, \"source_id\": %u, "
+                "\"kind\": \"%s\", \"begin\": %llu, \"end\": %llu",
+                i ? "," : "", i, site->function_id, site->source_id,
+                site->kind == VO4_DEBUG_THROW_SITE_RETHROW ? "rethrow" : "throw",
+                (unsigned long long)site->begin,
+                (unsigned long long)site->end);
+        fputs(", \"exception_type\": ", output);
+        if (site->exception_type) {
+            if (!json_string(output, site->exception_type))
+                return 0;
+        } else {
+            fputs("null", output);
+        }
+        fputs(", \"literal_message\": ", output);
+        if (site->literal_message) {
+            if (!json_string(output, site->literal_message))
+                return 0;
+        } else {
+            fputs("null", output);
+        }
+        fputs(", \"fields\": ", output);
+        if (site->field_count) {
+            fputc('[', output);
+            for (size_t j = 0; j < site->field_count; ++j) {
+                const Vo4DebugField *field = &site->fields[j];
+                if (j)
+                    fputc(',', output);
+                fputs("{\"name\": ", output);
+                if (!json_string(output, field->name))
+                    return 0;
+                fputs(", \"c_name\": ", output);
+                if (!json_string(output, field->c_name))
+                    return 0;
+                fputs(", \"type\": ", output);
+                if (!json_string(output, field->type))
+                    return 0;
+                fputs(", \"ownership\": ", output);
+                if (!json_string(output, ownership_name(field->ownership)))
+                    return 0;
+                fputc('}', output);
+            }
+            fputc(']', output);
+        } else {
+            fputs("null", output);
+        }
+        fputc('}', output);
+    }
+    if (map->throw_site_count)
         fputs("\n  ", output);
     fputs("]\n}\n", output);
     return !ferror(output);

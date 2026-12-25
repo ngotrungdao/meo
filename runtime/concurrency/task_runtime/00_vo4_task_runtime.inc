@@ -534,6 +534,7 @@ static VoTask *vo_task_await(VoObject *handle, VoOwner *guard, VoTask **slot, Vo
     if (target->co.error) {
         target->observed = 1;
         vo_pending_exception = vo_deliver_error(target, site);
+        vo_debug_exception_hook(vo_pending_exception, 1);
         vo_exception_jump();
     }
     return target;

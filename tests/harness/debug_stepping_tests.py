@@ -394,6 +394,17 @@ def main():
             ("catch", "rethrows", 64, 67, 69, 70),
             ("catch", "propagates", 107, 108, 110, 110),
         ]), "handler metadata")
+        throw_sites = []
+        for site in map_data.get("throws", []):
+            function = map_data["functions"][site["function_id"]]["name"]
+            throw_sites.append((site["kind"], function,
+                                line_of(site["begin"]), line_of(site["end"])))
+        expect(sorted(throw_sites), sorted([
+            ("throw", "catches", 49, 49),
+            ("throw", "rethrows", 65, 65),
+            ("rethrow", "rethrows", 70, 70),
+            ("throw", "failWith", 102, 102),
+        ]), "throw-site metadata")
 
         print("PASS debug stepping policy")
         print("main step-over: 67 -> 68..75, no generated cleanup stops")
@@ -403,6 +414,7 @@ def main():
         print("catch-handler/finally and outer-catch cleanup stepping verified")
         print("direct and cross-function throw/rethrow stepping verified")
         print("runtime arithmetic fault reaches finally cleanup, then exits 1 with diagnostic")
+        print("throw/rethrow site metadata verified in the published sidecar")
     finally:
         temp.cleanup()
 

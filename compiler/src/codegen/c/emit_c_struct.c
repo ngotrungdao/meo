@@ -494,6 +494,13 @@ void emit_c_exception_type(FILE *output, StructType *structure) {
                         "}\n\n",
                 drop, emit_c_struct_helper(structure->type, "vo_struct_drop_"), type);
     }
+    Binding *debug_message_field = NULL;
+    for (Binding *field = structure->fields; field; field = field->next)
+        if (field->name && !strcmp(field->name, "v_message") &&
+            !strcmp(type_name(field->type), "string")) {
+            debug_message_field = field;
+            break;
+        }
     fprintf(output,
             "static void %s(%s value, const char *path, int line) {\n"
             "    size_t storage_size = vo_throw_storage_size();\n"
@@ -517,11 +524,19 @@ void emit_c_exception_type(FILE *output, StructType *structure) {
                     "        .line = line,\n"
                     "        .payload = payload,\n"
                     "        .drop_payload = %s\n"
-                    "    };\n"
-                    "    vo_capture_trace(storage, storage_size);\n"
-                    "    record->trace = &storage->trace;\n"
-                    "    vo_exception_raise_record(record);\n"
-                    "}\n\n",
+                    "    };\n",
             (unsigned)structure->type,
             emit_c_quoted_text(structure->name.text, structure->name.text + strlen(structure->name.text)), drop);
+    if (debug_message_field) {
+        const char *member = emit_c_name("vo_field_", debug_message_field->name);
+        fprintf(output,
+                "    record->debug_message = value.%s.bytes;\n"
+                "    record->debug_message_length = value.%s.length;\n",
+                member, member);
+    }
+    fputs("    vo_capture_trace(storage, storage_size);\n"
+          "    record->trace = &storage->trace;\n"
+          "    vo_debug_exception_hook(record, 0);\n"
+          "    vo_exception_raise_record(record);\n"
+          "}\n\n", output);
 }

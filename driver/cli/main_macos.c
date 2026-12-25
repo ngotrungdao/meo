@@ -640,6 +640,7 @@ static int build_executable(void *context) {
     if (output->profile == VO4_BUILD_PROFILE_DEBUG) {
         arguments[n++] = "-g";
         arguments[n++] = "-O0";
+        arguments[n++] = "-DVO4_RUNTIME_VALIDATE";
     }
     if (library) {
         arguments[n++] = "-dynamiclib";

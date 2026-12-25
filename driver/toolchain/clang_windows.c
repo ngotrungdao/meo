@@ -203,7 +203,7 @@ int vo4_windows_clang_generated_command_profile(const Vo4WindowsClang *toolchain
         L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
         L"%ls-std=c99 %ls-c -x c \"%ls\" -o \"%ls\"",
         toolchain->executable, toolchain->sysroot,
-        profile == VO4_BUILD_PROFILE_DEBUG ? L"-g -O0 " : L"",
+        profile == VO4_BUILD_PROFILE_DEBUG ? L"-g -O0 -DVO4_RUNTIME_VALIDATE " : L"",
         library ? L"-DVO4_LIBRARY_RUNTIME " : L"",
         source, object) >= 0;
 }
@@ -228,7 +228,8 @@ int vo4_windows_clang_executable_command_profile(const Vo4WindowsClang *toolchai
         L"--ld-path=\"%ls\" -rtlib=libgcc -static %ls-std=c99 -Wl,--dynamicbase "
         L"-o \"%ls\" -x c \"%ls\"",
         toolchain->executable, toolchain->sysroot, toolchain->linker,
-        profile == VO4_BUILD_PROFILE_DEBUG ? L"-g -O0 " : L"", output, source) >= 0;
+        profile == VO4_BUILD_PROFILE_DEBUG ? L"-g -O0 -DVO4_RUNTIME_VALIDATE " : L"",
+        output, source) >= 0;
 }
 
 int vo4_windows_clang_executable_command(const Vo4WindowsClang *toolchain, wchar_t *command,

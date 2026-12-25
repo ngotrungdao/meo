@@ -77,6 +77,27 @@ The current compiler supports:
   cleanup and exit 1 with their diagnostic. Cross-source handler files,
   switch fallthrough and loop `break`/`continue` are documented unsupported;
   Milestone 6 is complete for the current matrix.
+  Milestone 7 is complete for synchronous ordinary exceptions: throw/rethrow
+  statement site metadata is emitted,
+  the DAP `vo4-throw` filter adds throw-site breakpoints, and the uncaught
+  runtime trace origin matches the sidecar/observed throw location. Known
+  throw sites report an exception stop reason and readable exception type;
+  the `vo4-uncaught` filter stops uncaught throws and suppresses caught ones.
+  Caught/uncaught native frames are cross-checked against the runtime trace
+  origin, and `exceptionInfo` exposes the exception type plus throw-site
+  description/message and a readable frame chain (`details.stackTrace`).
+  The frame chain is cross-checked with the runtime trace. A throw-stop
+  lifetime probe verifies exactly-once catch/finally cleanup and exit 0.
+  Throw-site records include exception payload field metadata and literal
+  string `v_message` values; dynamic `v_message` values are captured in the
+  runtime record and printed by uncaught diagnostics. A runtime exception
+  hook exposes both literal and dynamic payload messages through
+  `exceptionInfo`. Awaited task failures expose their runtime-recorded logical
+  await origin in `exceptionInfo`. Debug builds enable runtime allocation
+  validation, and a managed-allocation lifetime probe exits 0 after a throw
+  pause without a ledger failure. The runtime `VoThrowTrace` is exposed
+  separately in `exceptionInfo` (`details.runtimeTrace`) even when it differs
+  from the native frame chain.
 
 The implementation remains a subset of the broader design. Features marked
 planned or deferred in the roadmap, stress-only workloads, live TCP/10.10

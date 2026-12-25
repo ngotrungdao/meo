@@ -82,6 +82,17 @@ void vo4_debug_map_destroy(Vo4DebugMap *map) {
     free(map->statements);
     free(map->locals);
     free(map->handlers);
+    for (size_t i = 0; i < map->throw_site_count; ++i) {
+        free((void *)map->throw_sites[i].exception_type);
+        free((void *)map->throw_sites[i].literal_message);
+        for (size_t j = 0; j < map->throw_sites[i].field_count; ++j) {
+            free((void *)map->throw_sites[i].fields[j].name);
+            free((void *)map->throw_sites[i].fields[j].c_name);
+            free((void *)map->throw_sites[i].fields[j].type);
+        }
+        free((void *)map->throw_sites[i].fields);
+    }
+    free(map->throw_sites);
     free(map);
 }
 
@@ -273,6 +284,84 @@ uint32_t vo4_debug_map_add_handler(Vo4DebugMap *map, const Vo4DebugHandler *hand
     return (uint32_t)(map->handler_count - 1);
 }
 
+uint32_t vo4_debug_map_add_throw_site(Vo4DebugMap *map,
+                                      const Vo4DebugThrowSite *site) {
+    if (!map || !site || site->function_id >= map->function_count ||
+        site->source_id >= map->source_count ||
+        site->kind > VO4_DEBUG_THROW_SITE_RETHROW || site->begin > site->end ||
+        map->throw_site_count >= (size_t)UINT32_MAX)
+        return VO4_DEBUG_MAP_NO_ID;
+    Vo4DebugThrowSite copy = *site;
+    copy.exception_type = NULL;
+    copy.literal_message = NULL;
+    copy.field_count = 0;
+    copy.fields = NULL;
+    if (site->exception_type) {
+        copy.exception_type = vo4_debug_map_duplicate(site->exception_type);
+        if (!copy.exception_type)
+            return VO4_DEBUG_MAP_NO_ID;
+    }
+    if (site->literal_message) {
+        copy.literal_message = vo4_debug_map_duplicate(site->literal_message);
+        if (!copy.literal_message) {
+            free((void *)copy.exception_type);
+            return VO4_DEBUG_MAP_NO_ID;
+        }
+    }
+    if (site->field_count) {
+        if (!site->fields || site->field_count > SIZE_MAX / sizeof(Vo4DebugField)) {
+            free((void *)copy.exception_type);
+            free((void *)copy.literal_message);
+            return VO4_DEBUG_MAP_NO_ID;
+        }
+        copy.fields = calloc(site->field_count, sizeof(*copy.fields));
+        if (!copy.fields) {
+            free((void *)copy.exception_type);
+            free((void *)copy.literal_message);
+            return VO4_DEBUG_MAP_NO_ID;
+        }
+        copy.field_count = site->field_count;
+        for (size_t i = 0; i < site->field_count; ++i) {
+            const Vo4DebugField *source = &site->fields[i];
+            if (!source->name || !source->c_name || !source->type ||
+                source->ownership > VO4_DEBUG_OWNERSHIP_UNKNOWN)
+                goto fail_site;
+            ((Vo4DebugField *)copy.fields)[i].name =
+                vo4_debug_map_duplicate(source->name);
+            ((Vo4DebugField *)copy.fields)[i].c_name =
+                vo4_debug_map_duplicate(source->c_name);
+            ((Vo4DebugField *)copy.fields)[i].type =
+                vo4_debug_map_duplicate(source->type);
+            ((Vo4DebugField *)copy.fields)[i].ownership = source->ownership;
+            if (!copy.fields[i].name || !copy.fields[i].c_name || !copy.fields[i].type)
+                goto fail_site;
+        }
+    }
+    if (!vo4_debug_map_append((void **)&map->throw_sites, &map->throw_site_count,
+                              &map->throw_site_capacity, sizeof(copy), &copy)) {
+        free((void *)copy.exception_type);
+        free((void *)copy.literal_message);
+        for (size_t i = 0; i < copy.field_count; ++i) {
+            free((void *)copy.fields[i].name);
+            free((void *)copy.fields[i].c_name);
+            free((void *)copy.fields[i].type);
+        }
+        free((void *)copy.fields);
+        return VO4_DEBUG_MAP_NO_ID;
+    }
+    return (uint32_t)(map->throw_site_count - 1);
+fail_site:
+    free((void *)copy.exception_type);
+    free((void *)copy.literal_message);
+    for (size_t i = 0; i < copy.field_count; ++i) {
+        free((void *)copy.fields[i].name);
+        free((void *)copy.fields[i].c_name);
+        free((void *)copy.fields[i].type);
+    }
+    free((void *)copy.fields);
+    return VO4_DEBUG_MAP_NO_ID;
+}
+
 int vo4_debug_map_set_generated(Vo4DebugMap *map, uint32_t statement_id,
                                 uint32_t begin_line, uint32_t end_line) {
     if (!map || statement_id >= map->statement_count || !begin_line ||
@@ -295,6 +384,12 @@ const Vo4DebugLocal *vo4_debug_map_locals(const Vo4DebugMap *map) { return map ?
 size_t vo4_debug_map_handler_count(const Vo4DebugMap *map) { return map ? map->handler_count : 0; }
 const Vo4DebugHandler *vo4_debug_map_handlers(const Vo4DebugMap *map) {
     return map ? map->handlers : NULL;
+}
+size_t vo4_debug_map_throw_site_count(const Vo4DebugMap *map) {
+    return map ? map->throw_site_count : 0;
+}
+const Vo4DebugThrowSite *vo4_debug_map_throw_sites(const Vo4DebugMap *map) {
+    return map ? map->throw_sites : NULL;
 }
 const char *vo4_debug_map_compiler_name(const Vo4DebugMap *map) { return map ? map->compiler_name : NULL; }
 const char *vo4_debug_map_compiler_version(const Vo4DebugMap *map) { return map ? map->compiler_version : NULL; }

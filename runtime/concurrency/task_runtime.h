@@ -539,6 +539,7 @@ static const char vo4_task_runtime[] =
     "    if (target->co.error) {\n"
     "        target->observed = 1;\n"
     "        vo_pending_exception = vo_deliver_error(target, site);\n"
+    "        vo_debug_exception_hook(vo_pending_exception, 1);\n"
     "        vo_exception_jump();\n"
     "    }\n"
     "    return target;\n"

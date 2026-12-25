@@ -149,6 +149,7 @@ static void debug_usage(FILE *stream) {
 }
 
 int vo4_windows_debug_command(int argc, wchar_t **argv, Vo4WindowsDebugBuild build) {
+    _putenv_s("VO4_DEBUG_EXCEPTION_MARKER", "1");
     if (argc == 3 && !wcscmp(argv[2], L"--help")) {
         debug_usage(stdout);
         return 0;

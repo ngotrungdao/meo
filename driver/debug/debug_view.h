@@ -21,6 +21,8 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
 /* Observe client request arguments (currently scopes.frameId) so variables
    for the selected frame use that frame's sidecar function. */
 void vo4_debug_view_observe_request(Vo4DebugView *view, const char *body, size_t length);
+int vo4_debug_view_sync_exception_hook(Vo4DebugView *view, char *error,
+                                       size_t error_capacity);
 /* Redirect a step request over a throw/rethrow to a temporary handler
    breakpoint. Returns 1 with a rewritten continue request, 0 unchanged, -1
    on an internal error. */
@@ -28,5 +30,13 @@ int vo4_debug_view_redirect_step_request(Vo4DebugView *view, const char *body,
                                          size_t length, char **rewritten,
                                          size_t *rewritten_length,
                                          char *error, size_t error_capacity);
+int vo4_debug_view_rewrite_set_breakpoints(Vo4DebugView *view, const char *body,
+                                           size_t length, char **rewritten,
+                                           size_t *rewritten_length,
+                                           char *error, size_t error_capacity);
+int vo4_debug_view_redirect_exception_info(Vo4DebugView *view, const char *body,
+                                           size_t length, char **rewritten,
+                                           size_t *rewritten_length,
+                                           char *error, size_t error_capacity);
 
 #endif

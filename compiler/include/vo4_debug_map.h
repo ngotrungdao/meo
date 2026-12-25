@@ -18,7 +18,7 @@
  *   format ("vo4-debug-map"), version (1),
  *   compiler {name, version, stdlib_revision},
  *   source_root {path, convention}, sources, functions, statements, locals,
- *   handlers.
+ *   handlers, throws.
  *
  * Each source is {id, path, encoding}.
  * Each function is {id, name, qualified_name, c_symbol, source_id, begin, end,
@@ -33,6 +33,8 @@
  * Each handler is {id, function_id, source_id, kind, try_begin, try_end,
  *   begin, end}; kind is "catch" or "finally". try_begin/try_end bound the
  *   protected try body, and begin/end bound the handler body.
+ * Each throw site is {id, function_id, source_id, kind, begin, end}; kind is
+ *   "throw" or "rethrow".
  *
  * Builders copy every string and argument array they are given. Values from
  * query functions are owned by the map and stay valid until destroy.
@@ -111,6 +113,21 @@ typedef struct {
     uint64_t begin, end;
 } Vo4DebugHandler;
 
+typedef enum {
+    VO4_DEBUG_THROW_SITE_THROW = 0,
+    VO4_DEBUG_THROW_SITE_RETHROW
+} Vo4DebugThrowKind;
+
+typedef struct {
+    uint32_t function_id, source_id;
+    Vo4DebugThrowKind kind;
+    uint64_t begin, end;
+    const char *exception_type; /* NULL for rethrow/unknown. */
+    const char *literal_message; /* Safe literal payload message when known. */
+    size_t field_count;
+    const Vo4DebugField *fields;
+} Vo4DebugThrowSite;
+
 Vo4DebugMap *vo4_debug_map_create(void);
 void vo4_debug_map_destroy(Vo4DebugMap *map);
 
@@ -124,6 +141,7 @@ uint32_t vo4_debug_map_add_function(Vo4DebugMap *map, const Vo4DebugFunction *fu
 uint32_t vo4_debug_map_add_statement(Vo4DebugMap *map, const Vo4DebugStatement *statement);
 uint32_t vo4_debug_map_add_local(Vo4DebugMap *map, const Vo4DebugLocal *local);
 uint32_t vo4_debug_map_add_handler(Vo4DebugMap *map, const Vo4DebugHandler *handler);
+uint32_t vo4_debug_map_add_throw_site(Vo4DebugMap *map, const Vo4DebugThrowSite *site);
 /* Attach the emitter's physical generated-C line interval to a statement. */
 int vo4_debug_map_set_generated(Vo4DebugMap *map, uint32_t statement_id,
                                 uint32_t begin_line, uint32_t end_line);
@@ -138,6 +156,8 @@ size_t vo4_debug_map_local_count(const Vo4DebugMap *map);
 const Vo4DebugLocal *vo4_debug_map_locals(const Vo4DebugMap *map);
 size_t vo4_debug_map_handler_count(const Vo4DebugMap *map);
 const Vo4DebugHandler *vo4_debug_map_handlers(const Vo4DebugMap *map);
+size_t vo4_debug_map_throw_site_count(const Vo4DebugMap *map);
+const Vo4DebugThrowSite *vo4_debug_map_throw_sites(const Vo4DebugMap *map);
 
 const char *vo4_debug_map_compiler_name(const Vo4DebugMap *map);
 const char *vo4_debug_map_compiler_version(const Vo4DebugMap *map);

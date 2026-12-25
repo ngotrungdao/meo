@@ -268,6 +268,8 @@ static void debug_body_range(Statement *body, uint64_t *begin, uint64_t *end) {
         *begin = *end = 0;
 }
 
+static Vo4DebugOwnership debug_binding_ownership(Binding *binding);
+
 void emit_c_debug_statement_begin(EmitCContext *ctx, Statement *statement) {
     if (!ctx->debug)
         return;
@@ -329,6 +331,82 @@ void emit_c_debug_statement_begin(EmitCContext *ctx, Statement *statement) {
                             fail("cannot add compiler debug finally handler record");
                     }
                 }
+            }
+            if (statement->kind == THROW || statement->kind == RETHROW) {
+                const char *exception_type = NULL;
+                StructType *exception_struct = NULL;
+                if (statement->kind == THROW && statement->value) {
+                    const char *name = statement->value->token.text;
+                    if (name)
+                        for (StructType *candidate = vo4_context->structs; candidate;
+                             candidate = candidate->next)
+                            if (candidate->exception_type && candidate->name.text &&
+                                !strcmp(candidate->name.text, name)) {
+                                exception_type = candidate->name.text;
+                                exception_struct = candidate;
+                                break;
+                            }
+                }
+                Vo4DebugField *throw_fields = NULL;
+                size_t throw_field_count = 0;
+                if (exception_struct) {
+                    for (Binding *field = exception_struct->fields; field; field = field->next)
+                        if (field->name && *field->name)
+                            ++throw_field_count;
+                    if (throw_field_count) {
+                        throw_fields = calloc(throw_field_count, sizeof(*throw_fields));
+                        if (!throw_fields)
+                            fail("cannot allocate compiler exception field metadata");
+                        size_t field_index = 0;
+                        for (Binding *field = exception_struct->fields; field;
+                             field = field->next) {
+                            if (!field->name || !*field->name)
+                                continue;
+                            throw_fields[field_index].name = field->name;
+                            throw_fields[field_index].c_name =
+                                emit_c_name("vo_field_", field->name);
+                            throw_fields[field_index].type = field->class_type
+                                ? emit_c_lowering_reference_type_name(
+                                      field->class_type, field->list_type)
+                                : type_name(field->type);
+                            throw_fields[field_index].ownership =
+                                debug_binding_ownership(field);
+                            ++field_index;
+                        }
+                    }
+                }
+                const char *literal_message = NULL;
+                if (exception_struct && statement->value) {
+                    size_t message_index = 0, index = 0;
+                    Binding *message_field = NULL;
+                    for (Binding *field = exception_struct->fields; field; field = field->next) {
+                        if (field->name && !strcmp(field->name, "v_message")) {
+                            message_field = field;
+                            break;
+                        }
+                        ++message_index;
+                    }
+                    Expression *argument = statement->value->arguments;
+                    while (argument && index < message_index) {
+                        argument = argument->next;
+                        ++index;
+                    }
+                    if (message_field && strcmp(type_name(message_field->type), "string") == 0 &&
+                        argument && argument->kind == LITERAL &&
+                        argument->token.kind == STRING)
+                        literal_message = argument->token.text;
+                }
+                Vo4DebugThrowSite site = {
+                    debug->current_function_id, source_id,
+                    statement->kind == RETHROW ? VO4_DEBUG_THROW_SITE_RETHROW
+                                               : VO4_DEBUG_THROW_SITE_THROW,
+                    record.begin, record.end, exception_type, literal_message,
+                    throw_field_count, throw_fields
+                };
+                uint32_t throw_id = vo4_debug_map_add_throw_site(debug->map, &site);
+                free(throw_fields);
+                if (throw_id == VO4_DEBUG_MAP_NO_ID)
+                    fail("cannot add compiler debug throw site record");
             }
             debug_marker(ctx, 'B', id, (unsigned)statement->token.line, path);
         }
