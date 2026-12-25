@@ -98,6 +98,14 @@ The current compiler supports:
   pause without a ledger failure. The runtime `MeoThrowTrace` is exposed
   separately in `exceptionInfo` (`details.runtimeTrace`) even when it differs
   from the native frame chain.
+  Milestone 8 is complete for the editor extension: `.meo` highlighting and
+  language configuration are generated from the lexer vocabulary; VS Code
+  create/build/run/debug commands use the `meo` CLI; the `meo` launch type
+  starts `meo debug --dap`; error/status actions cover missing compiler,
+  LLDB, outside-project files and unsupported targets. The installable VSIX
+  and a real Windows VS Code extension-host breakpoint/continue acceptance
+  were verified. Linux/WSL and macOS extension-host UI runs remain unverified;
+  their package and CLI/DAP paths are covered separately.
 
 The implementation remains a subset of the broader design. Features marked
 planned or deferred in the roadmap, stress-only workloads, live TCP/10.10

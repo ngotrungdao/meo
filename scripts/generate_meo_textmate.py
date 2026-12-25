@@ -1,0 +1,175 @@
+"""Generate the Meo TextMate grammar from the lexer vocabulary header."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+VOCABULARY = ROOT / "compiler/src/frontend/lexer_vocabulary.h"
+GRAMMAR = ROOT / "editors/vscode/syntaxes/meo.tmLanguage.json"
+CATEGORIES = ("CONTROL", "DECLARATION", "MODIFIER", "LITERALS",
+              "OPERATOR_WORDS", "TYPES", "OPERATORS", "PUNCTUATION")
+
+
+def vocabulary():
+    text = VOCABULARY.read_text(encoding="utf-8")
+    result = {}
+    for category in CATEGORIES:
+        match = re.search(
+            r"#define MEO_VOCABULARY_" + category + r"\(X\)((?:.|\n)*?)(?=\n\n)",
+            text,
+        )
+        if not match:
+            raise ValueError("missing vocabulary category " + category)
+        words = re.findall(r'X\("((?:\\.|[^"\\])*)"\)', match.group(1))
+        if not words:
+            raise ValueError("empty vocabulary category " + category)
+        result[category] = words
+    return result
+
+
+def word_pattern(words):
+    alternatives = "|".join(re.escape(word) for word in
+                            sorted(words, key=lambda item: (-len(item), item)))
+    return r"\b(?:" + alternatives + r")\b"
+
+
+def token_pattern(tokens):
+    return "(?:" + "|".join(re.escape(token) for token in
+                           sorted(tokens, key=lambda item: (-len(item), item))) + ")"
+
+
+def render():
+    words = vocabulary()
+    escape = {
+        "name": "constant.character.escape.meo",
+        "match": r"\\.",
+    }
+    embedded = {"include": "#embedded-expression"}
+    grammar = {
+        "name": "Meo",
+        "scopeName": "source.meo",
+        "fileTypes": ["meo"],
+        "patterns": [
+            {"include": "#comments"},
+            {"include": "#strings"},
+            {"include": "#numbers"},
+            {"include": "#keywords"},
+            {"include": "#operators"},
+            {"include": "#punctuation"},
+            {"include": "#identifiers"},
+        ],
+        "repository": {
+            "comments": {
+                "patterns": [
+                    {"name": "comment.line.triple-slash.meo",
+                     "match": r"///.*$"},
+                    {"name": "comment.line.double-slash.meo",
+                     "match": r"//.*$"},
+                    {"name": "comment.block.meo",
+                     "begin": r"/\*", "end": r"\*/"},
+                ]
+            },
+            "strings": {
+                "patterns": [
+                    {
+                        "name": "string.quoted.template.meo",
+                        "begin": "`",
+                        "end": "`",
+                        "patterns": [
+                            escape,
+                            {
+                                "name": "meta.embedded.interpolation.meo",
+                                "begin": r"\$\{",
+                                "end": r"\}",
+                                "patterns": [embedded],
+                            },
+                        ],
+                    },
+                    {"name": "string.quoted.double.meo",
+                     "begin": '"', "end": '"',
+                     "patterns": [escape]},
+                    {"name": "constant.character.meo",
+                     "begin": "'", "end": "'",
+                     "patterns": [escape]},
+                ]
+            },
+            "numbers": {
+                "patterns": [
+                    {"name": "constant.numeric.meo",
+                     "match": r"\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b"},
+                ]
+            },
+            "keywords": {
+                "patterns": [
+                    {"name": "keyword.control.meo",
+                     "match": word_pattern(words["CONTROL"])},
+                    {"name": "keyword.declaration.meo",
+                     "match": word_pattern(words["DECLARATION"])},
+                    {"name": "storage.modifier.meo",
+                     "match": word_pattern(words["MODIFIER"])},
+                    {"name": "constant.language.meo",
+                     "match": word_pattern(words["LITERALS"])},
+                    {"name": "keyword.operator.word.meo",
+                     "match": word_pattern(words["OPERATOR_WORDS"])},
+                    {"name": "support.type.builtin.meo",
+                     "match": word_pattern(words["TYPES"])},
+                ]
+            },
+            "operators": {
+                "patterns": [
+                    {"name": "keyword.operator.meo",
+                     "match": token_pattern(words["OPERATORS"])},
+                ]
+            },
+            "punctuation": {
+                "patterns": [
+                    {"name": "punctuation.separator.meo",
+                     "match": token_pattern(words["PUNCTUATION"])},
+                ]
+            },
+            "identifiers": {
+                "patterns": [
+                    {"name": "variable.other.meo",
+                     "match": r"[A-Za-z_][A-Za-z0-9_]*"},
+                ]
+            },
+            "embedded-expression": {
+                "patterns": [
+                    {"include": "#strings"},
+                    {"include": "#keywords"},
+                    {"include": "#numbers"},
+                    {"include": "#operators"},
+                    {"include": "#punctuation"},
+                    {"include": "#identifiers"},
+                ]
+            },
+        },
+    }
+    return json.dumps(grammar, ensure_ascii=False, indent=2) + "\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true",
+                        help="fail instead of writing when the grammar is stale")
+    args = parser.parse_args()
+    content = render().encode("utf-8")
+    if args.check:
+        if not GRAMMAR.is_file() or GRAMMAR.read_bytes() != content:
+            print("stale generated grammar: " + str(GRAMMAR.relative_to(ROOT)),
+                  file=sys.stderr)
+            return 1
+        print("PASS Meo TextMate grammar is fresh")
+        return 0
+    GRAMMAR.parent.mkdir(parents=True, exist_ok=True)
+    GRAMMAR.write_bytes(content)
+    print("wrote " + str(GRAMMAR.relative_to(ROOT)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

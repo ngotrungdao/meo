@@ -1,0 +1,128 @@
+"""Validate the minimal Meo VS Code editor assets and generated grammar."""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[2]
+EXTENSION = ROOT / "editors/vscode"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    args = parser.parse_args()
+    compiler = args.compiler.resolve()
+    package = json.loads((EXTENSION / "package.json").read_text(encoding="utf-8"))
+    contributes = package.get("contributes", {})
+    languages = contributes.get("languages", [])
+    if len(languages) != 1:
+        raise RuntimeError("extension must contribute exactly one language")
+    language = languages[0]
+    if language.get("id") != "meo" or ".meo" not in language.get("extensions", []):
+        raise RuntimeError("extension language contribution is not Meo/.meo")
+    configuration = EXTENSION / language.get("configuration", "")
+    grammar = contributes.get("grammars", [])
+    if len(grammar) != 1 or grammar[0].get("language") != "meo" or \
+            grammar[0].get("scopeName") != "source.meo":
+        raise RuntimeError("extension grammar contribution is incomplete")
+    grammar_path = EXTENSION / grammar[0].get("path", "")
+    if not (EXTENSION / "extension.js").is_file():
+        raise RuntimeError("extension main file is missing")
+    for name in ("commands.js", "debug.js", "feedback.js", "lldb.js", "project.js"):
+        if not (EXTENSION / "src" / name).is_file():
+            raise RuntimeError("extension source file is missing: " + name)
+    command_ids = {item.get("command") for item in contributes.get("commands", [])}
+    required_commands = {"meo.createProject", "meo.build", "meo.run", "meo.debug"}
+    if not required_commands <= command_ids:
+        raise RuntimeError("extension commands are incomplete: " +
+                           repr(sorted(required_commands - command_ids)))
+    if not any(item.get("command") == "meo.createProject"
+               for item in contributes.get("commands", [])):
+        raise RuntimeError("create command contribution is missing")
+    settings = contributes.get("configuration", {}).get("properties", {})
+    if settings.get("meo.compilerPath", {}).get("type") != "string":
+        raise RuntimeError("meo.compilerPath setting is missing")
+    debuggers = contributes.get("debuggers", [])
+    if len(debuggers) != 1 or debuggers[0].get("type") != "meo":
+        raise RuntimeError("Meo debugger contribution is missing")
+    launch = debuggers[0].get("configurationAttributes", {}).get("launch", {})
+    if "program" not in launch.get("properties", {}) or \
+            "cwd" not in launch.get("properties", {}):
+        raise RuntimeError("Meo debugger launch attributes are incomplete")
+    if not debuggers[0].get("initialConfigurations"):
+        raise RuntimeError("Meo debugger initial configuration is missing")
+    if not configuration.is_file() or not grammar_path.is_file():
+        raise RuntimeError("extension configuration or grammar file is missing")
+
+    config = json.loads(configuration.read_text(encoding="utf-8"))
+    comments = config.get("comments", {})
+    if comments.get("lineComment") != "//" or \
+            comments.get("blockComment") != ["/*", "*/"]:
+        raise RuntimeError("language configuration comments do not match Meo")
+    brackets = {tuple(pair) for pair in config.get("brackets", [])}
+    if brackets != {("{", "}"), ("[", "]"), ("(", ")")}:
+        raise RuntimeError("language configuration brackets do not match Meo")
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import generate_meo_textmate as generator
+    expected = generator.render().encode("utf-8")
+    if grammar_path.read_bytes() != expected:
+        raise RuntimeError("stale generated grammar: run python scripts/generate_meo_textmate.py")
+    stripped = expected.decode("utf-8")
+    for category, words in generator.vocabulary().items():
+        if category in ("OPERATORS", "PUNCTUATION"):
+            continue
+        for word in words:
+            if json.dumps(word, ensure_ascii=False)[1:-1] not in stripped:
+                raise RuntimeError("grammar is missing " + category + " token " + word)
+    syntax = json.loads(stripped)
+    for name in ("comments", "strings", "numbers", "keywords", "operators",
+                 "punctuation", "embedded-expression"):
+        if name not in syntax.get("repository", {}):
+            raise RuntimeError("grammar repository is missing " + name)
+
+    with tempfile.TemporaryDirectory(prefix="meo-editor-project-") as directory:
+        result = subprocess.run([str(compiler), "create", "cli", "editor_probe"],
+                                cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode:
+            raise RuntimeError("editor project create failed: " +
+                               result.stderr.decode("utf-8", "replace"))
+        created = Path(directory) / "editor_probe" / "src" / "editor_probe" / "main.meo"
+        if not created.is_file() or ".meo" not in language["extensions"]:
+            raise RuntimeError("created project source is not covered by the Meo language")
+        source = created.read_text(encoding="utf-8")
+        if "module" not in source or "void main()" not in source:
+            raise RuntimeError("created project source no longer exercises Meo syntax")
+        vsix = Path(directory) / "meo.vsix"
+        packaged = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/package_vscode_extension.py"),
+             "--output", str(vsix)], cwd=ROOT,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if packaged.returncode or not vsix.is_file():
+            raise RuntimeError("VSIX packaging failed: " +
+                               packaged.stderr.decode("utf-8", "replace"))
+        with zipfile.ZipFile(vsix) as archive:
+            names = set(archive.namelist())
+            for required in ("[Content_Types].xml", "extension.vsixmanifest",
+                             "extension/package.json", "extension/extension.js"):
+                if required not in names:
+                    raise RuntimeError("VSIX is missing " + required)
+            manifest = archive.read("extension.vsixmanifest").decode("utf-8")
+            if f'Id="{package["name"]}"' not in manifest or \
+                    f'Publisher="{package["publisher"]}"' not in manifest:
+                raise RuntimeError("VSIX identity does not match package.json")
+            if archive.read("extension/package.json") != \
+                    (EXTENSION / "package.json").read_bytes():
+                raise RuntimeError("VSIX package.json differs from source")
+
+    print("PASS Meo VS Code editor assets")
+
+
+if __name__ == "__main__":
+    main()

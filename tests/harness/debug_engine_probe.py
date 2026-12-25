@@ -40,6 +40,8 @@ class Dap:
         self.process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=self._stderr)
         self.sequence = 0
+        self.sent_sequences = set()
+        self.history = []
         self.pending = deque()
         self.received = queue.Queue()
         self.reader = threading.Thread(target=self._read, daemon=True)
@@ -67,6 +69,7 @@ class Dap:
 
     def send(self, command, arguments=None):
         self.sequence += 1
+        self.sent_sequences.add(self.sequence)
         payload = {"seq": self.sequence, "type": "request", "command": command}
         if arguments is not None:
             payload["arguments"] = arguments
@@ -79,6 +82,7 @@ class Dap:
         kind, value = self.received.get(timeout=timeout)
         if kind == "error":
             raise RuntimeError("DAP reader failed: " + value)
+        self.history.append(value)
         if os.environ.get("MEO_DAP_TRACE"):
             print("DAP <- " + json.dumps(value, separators=(",", ":")), flush=True)
         return value

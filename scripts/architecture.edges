@@ -731,6 +731,8 @@ call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_functio
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->meo_debug_map_functions
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->meo_debug_map_source_count
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->meo_debug_map_sources
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c canonical_source_path->meo_debug_map_source_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c canonical_source_path->meo_debug_map_sources
 context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_statement_begin->structs
 
 # Renamed Meo readiness runtime boundary: reviewed existing stdlib->runtime calls

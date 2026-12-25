@@ -1,0 +1,110 @@
+{
+  "name": "meo",
+  "displayName": "Meo",
+  "description": "Meo language support for Visual Studio Code",
+  "publisher": "meo-lang",
+  "version": "0.1.0",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onCommand:meo.createProject",
+    "onCommand:meo.build",
+    "onCommand:meo.run",
+    "onCommand:meo.debug",
+    "onDebug:meo",
+    "onDebugResolve:meo"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "meo",
+        "aliases": [
+          "Meo",
+          "meo"
+        ],
+        "extensions": [
+          ".meo"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "meo",
+        "scopeName": "source.meo",
+        "path": "./syntaxes/meo.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "meo.createProject",
+        "title": "Meo: Create CLI Project"
+      },
+      {
+        "command": "meo.build",
+        "title": "Meo: Build"
+      },
+      {
+        "command": "meo.run",
+        "title": "Meo: Run"
+      },
+      {
+        "command": "meo.debug",
+        "title": "Meo: Debug Current Project"
+      }
+    ],
+    "configuration": {
+      "title": "Meo",
+      "properties": {
+        "meo.compilerPath": {
+          "type": "string",
+          "default": "meo",
+          "description": "Path to the meo compiler executable."
+        }
+      }
+    },
+    "debuggers": [
+      {
+        "type": "meo",
+        "label": "Meo",
+        "languages": [
+          "meo"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "default": "${file}",
+                "description": "Meo source file."
+              },
+              "cwd": {
+                "type": "string",
+                "default": "${workspaceFolder}",
+                "description": "Project working directory."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "meo",
+            "request": "launch",
+            "name": "Meo: Debug current project",
+            "program": "${file}",
+            "cwd": "${workspaceFolder}"
+          }
+        ],
+        "configurationSnippets": []
+      }
+    ]
+  }
+}

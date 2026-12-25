@@ -292,8 +292,20 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
   pause lifetime checks; runtime throw-trace frames are exposed separately
   from the native stack.
 - [ ] 12.7 Add `meo check` over the reusable analysis API.
-- [ ] 12.8 Add LSP, VS Code syntax highlighting and later `test` / `fmt` /
-  `doctor` commands.
+- [x] 12.8.0 Validate the editor/CLI contract with VS Code-shaped DAP traffic,
+  root/source working directories, launch overrides, hidden internal responses
+  and clean termination (Milestone 8 Phase 0 complete).
+- [x] 12.8.1 Add the minimal VS Code extension, `.meo` language configuration
+  and lexer-generated TextMate grammar (Milestone 8 Phase 1).
+- [x] 12.8.2 Add VS Code create/build/run/debug commands through the `meo` CLI
+  (Milestone 8 Phase 2).
+- [x] 12.8.3 Add the `meo` debug configuration provider through
+  `meo debug --dap` (Milestone 8 Phase 3).
+- [x] 12.8.4 Add the status/error surface for missing compiler, LLDB and
+  unsupported targets (Milestone 8 Phase 4).
+- [x] 12.8.5 Package, install and validate the extension end to end
+  (Milestone 8 Phase 5).
+- [ ] 12.9 Add LSP and later `test` / `fmt` / `doctor` commands.
 
 The `check` command remains disabled rather than presenting an unfinished
 path. Keep builds serialized. Track Windows toolchain provisioning

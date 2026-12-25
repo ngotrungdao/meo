@@ -741,13 +741,50 @@ the DAP view. Both literal and non-literal values are included in
 
 After the DAP server works independently:
 
-1. Add a minimal extension with a `.meo` TextMate grammar generated from the
-   lexer token vocabulary and language-configuration comments/brackets.
-2. Add a debug configuration type for Meo that launches
-   `meo debug --dap` or delegates to LLDB DAP with the generated launch data.
-3. Add commands for create/build/run/debug by invoking the CLI, not duplicating
-   build policy in TypeScript.
-4. Add a clear status/error surface for missing LLDB and unsupported targets.
+### Phase 0 — Editor/CLI contract (complete)
+
+- [x] Verify that `meo debug --dap` accepts a working directory at either the
+  project root or the active source directory; parent discovery finds
+  `meo.toml`.
+- [x] Accept a VS Code-shaped full `initialize` and `launch` configuration;
+  the CLI-owned program/cwd/args/env override remains authoritative.
+- [x] Hide internal function-breakpoint responses from the client.
+- [x] Exercise a source breakpoint, readable stack trace, continue/exit and
+  disconnect termination through the
+  [client-contract probe](../../tests/harness/debug_client_contract_tests.py).
+
+### Phase 1 — Extension skeleton and language basics (complete)
+
+- [x] Add the minimal VS Code extension under `editors/vscode`.
+- [x] Add `.meo` language configuration for comments and brackets.
+- [x] Generate the `source.meo` TextMate grammar from the lexer token
+  vocabulary and add a freshness test.
+
+### Phase 2 — CLI workflow commands (complete)
+
+- [x] Add create/build/run/debug commands that invoke `meo`, not duplicated
+  build policy.
+- [x] Discover the nearest `meo.toml` from the active source file and report
+  CLI output/exit status.
+
+### Phase 3 — Debug configuration (complete)
+
+- [x] Add a `meo` launch configuration type that starts `meo debug --dap`
+  with the resolved project working directory and compiler path.
+- [x] Test source breakpoints, continue/exit, exception filters and
+  missing-compiler/LLDB errors.
+
+### Phase 4 — Status and error surface (complete)
+
+- [x] Add an output channel and actionable messages for missing `meo`, LLDB,
+  an active file outside a project, and CLI-reported unsupported targets.
+
+### Phase 5 — Packaging and acceptance (complete)
+
+- [x] Produce and install a `.vsix`, exercise the extension-host workflow and
+  document editor setup.
+- [x] Validate Windows, WSL/Linux and experimental macOS as applicable, plus
+  architecture, docs and distribution checks.
 
 LSP is separate work. Reuse the analysis API for diagnostics, go-to-definition
 and hover later; do not block the debugger on the language server.
@@ -755,6 +792,12 @@ and hover later; do not block the debugger on the language server.
 **Gate:** a user can install the extension, open a created CLI project, set a
 breakpoint in the editor, launch the debugger and stop on a Meo line without
 editing generated C.
+
+**Gate passed on Windows.** The VSIX installed as `meo-lang.meo@0.1.0`; a
+real VS Code extension host set a `.meo` source breakpoint, stopped on
+`editor_host.touch:4`, continued and terminated the session. WSL/Linux and
+macOS package checks and the CLI/DAP contract paths pass; a real extension
+host UI run on those hosts was not available.
 
 ## Later milestones
 

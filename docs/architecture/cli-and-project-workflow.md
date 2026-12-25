@@ -4,6 +4,8 @@
 
 ## Implementation status
 
+- The compiler and project CLI executable is `meo` (`meo.exe` on Windows);
+  `meoc` is not a current alias or separate compiler command.
 - `meo create cli <name>` is implemented.
 - `meo run [--] [program arguments...]` is implemented over the existing
   package build and atomic publication path.

@@ -1,0 +1,178 @@
+{
+  "name": "Meo",
+  "scopeName": "source.meo",
+  "fileTypes": [
+    "meo"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#punctuation"
+    },
+    {
+      "include": "#identifiers"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.triple-slash.meo",
+          "match": "///.*$"
+        },
+        {
+          "name": "comment.line.double-slash.meo",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.meo",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.template.meo",
+          "begin": "`",
+          "end": "`",
+          "patterns": [
+            {
+              "name": "constant.character.escape.meo",
+              "match": "\\\\."
+            },
+            {
+              "name": "meta.embedded.interpolation.meo",
+              "begin": "\\$\\{",
+              "end": "\\}",
+              "patterns": [
+                {
+                  "include": "#embedded-expression"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.double.meo",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.meo",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "constant.character.meo",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            {
+              "name": "constant.character.escape.meo",
+              "match": "\\\\."
+            }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.meo",
+          "match": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.meo",
+          "match": "\\b(?:continue|default|finally|rethrow|return|switch|break|catch|throw|while|case|else|for|try|do|if)\\b"
+        },
+        {
+          "name": "keyword.declaration.meo",
+          "match": "\\b(?:constructor|implements|exception|interface|abstract|override|transfer|builtin|extends|isolate|virtual|export|extern|import|module|static|struct|unsafe|alias|async|await|class|embed|flags|copy|enum|weak|new)\\b"
+        },
+        {
+          "name": "storage.modifier.meo",
+          "match": "\\b(?:atomic_safe|protected|required|atomic|public|const)\\b"
+        },
+        {
+          "name": "constant.language.meo",
+          "match": "\\b(?:false|none|null|true)\\b"
+        },
+        {
+          "name": "keyword.operator.word.meo",
+          "match": "\\b(?:as|in|is)\\b"
+        },
+        {
+          "name": "support.type.builtin.meo",
+          "match": "\\b(?:nativeresource|nativebuffer|Receiver|Channel|Isolate|cstring|float32|float64|Sender|string|uint16|uint32|uint64|char4|int16|int32|int64|uint8|List|Task|bool|int8|void|Map|Set)\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.meo",
+          "match": "(?:\\?\\?=|!=|\\&\\&|<=|==|=>|>=|\\?\\.|\\?\\?|\\|\\||!|%|\\&|\\*|\\+|\\-|/|<|=|>|\\?|\\^|\\||\\~)"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.separator.meo",
+          "match": "(?:\\(|\\)|,|\\.|:|;|\\[|\\]|\\{|\\})"
+        }
+      ]
+    },
+    "identifiers": {
+      "patterns": [
+        {
+          "name": "variable.other.meo",
+          "match": "[A-Za-z_][A-Za-z0-9_]*"
+        }
+      ]
+    },
+    "embedded-expression": {
+      "patterns": [
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#punctuation"
+        },
+        {
+          "include": "#identifiers"
+        }
+      ]
+    }
+  }
+}

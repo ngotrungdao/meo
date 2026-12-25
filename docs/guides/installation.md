@@ -132,6 +132,46 @@ run the compiler from a working directory outside the repository. The
 clean-copy/separate-install verification compiled and ran a console program
 with no repository-relative stdlib or runtime paths.
 
+## VS Code extension
+
+The Meo extension source is under `editors/vscode`. Build the installable VSIX
+from the repository checkout:
+
+```text
+python scripts/package_vscode_extension.py
+code --install-extension dist/meo-0.1.0.vsix
+```
+
+Open a project created with `meo create cli <name>`, then use the command
+palette:
+
+- `Meo: Create CLI Project`
+- `Meo: Build`
+- `Meo: Run`
+- `Meo: Debug Current Project`
+
+The extension finds the nearest `meo.toml` from the active `.meo` file. Set
+`meo.compilerPath` when `meo` is not on `PATH`. The debug configuration type is
+`meo`; it starts `meo debug --dap` in the resolved project directory, so set a
+breakpoint in the `.meo` editor and launch it without editing generated C.
+Failure notifications link to the Meo output channel, compiler setting or
+project creation command.
+
+The editor asset and command-provider checks run without VS Code:
+
+```text
+python tests/harness/check_meo_editor.py --compiler dist/meo.exe
+python tests/harness/check_meo_vscode_commands.py --compiler dist/meo.exe
+```
+
+The real Windows-desktop extension-host acceptance installs the VSIX into an
+isolated extensions/user-data directory, sets a source breakpoint, launches
+the debug session, verifies the stopped Meo frame and continues to termination:
+
+```text
+python tests/harness/check_meo_extension_host.py --compiler dist/meo.exe
+```
+
 ## Tests
 
 Use the lightweight current suite first:

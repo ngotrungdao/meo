@@ -127,6 +127,7 @@ static char *read_source_file(const char *path, size_t *length);
 static unsigned long long line_at_offset(const char *text, size_t length,
                                          unsigned long long offset);
 static int source_paths_equal(const char *left, const char *right);
+static const char *canonical_source_path(MeoDebugView *view, const char *path);
 
 static char *read_map_file(const char *path, size_t *length) {
     FILE *file = fopen(path, "rb");
@@ -518,6 +519,16 @@ void meo_debug_view_observe_request(MeoDebugView *view, const char *body, size_t
         MeoJson *source = meo_json_member(arguments, "source");
         MeoJson *path = meo_json_member(source, "path");
         if (path && path->kind == MEO_JSON_STRING) {
+            const char *canonical = canonical_source_path(view, path->u.text);
+            if (canonical && strcmp(canonical, path->u.text)) {
+                char *replacement = strdup(canonical);
+                if (!replacement) {
+                    meo_json_free(root);
+                    return;
+                }
+                free(path->u.text);
+                path->u.text = replacement;
+            }
             char *arguments_text = NULL;
             size_t arguments_length = 0;
             if (meo_json_serialize(arguments, &arguments_text, &arguments_length)) {
@@ -1281,6 +1292,59 @@ static int source_paths_equal(const char *left, const char *right) {
         ++right;
     }
     return *left == '\0' && *right == '\0';
+}
+
+static const char *canonical_source_path(MeoDebugView *view, const char *path) {
+    if (!view || !path)
+        return NULL;
+    for (size_t i = 0; i < meo_debug_map_source_count(view->map); ++i)
+        if (meo_debug_map_sources(view->map)[i].path &&
+            source_paths_equal(meo_debug_map_sources(view->map)[i].path, path))
+            return meo_debug_map_sources(view->map)[i].path;
+    return NULL;
+}
+
+int meo_debug_view_rewrite_set_breakpoints_path(
+    MeoDebugView *view, const char *body, size_t length, char **rewritten,
+    size_t *rewritten_length, char *error, size_t error_capacity) {
+    *rewritten = NULL;
+    *rewritten_length = 0;
+    if (!view || view->raw_c || !body)
+        return 0;
+    char parse_error[128];
+    MeoJson *root = meo_json_parse(body, length, parse_error, sizeof(parse_error));
+    if (!root)
+        return 0;
+    MeoJson *command = meo_json_member(root, "command");
+    MeoJson *arguments = meo_json_member(root, "arguments");
+    MeoJson *source = arguments && arguments->kind == MEO_JSON_OBJECT
+        ? meo_json_member(arguments, "source") : NULL;
+    MeoJson *path = source && source->kind == MEO_JSON_OBJECT
+        ? meo_json_member(source, "path") : NULL;
+    if (!command || command->kind != MEO_JSON_STRING ||
+        strcmp(command->u.text, "setBreakpoints") || !path ||
+        path->kind != MEO_JSON_STRING) {
+        meo_json_free(root);
+        return 0;
+    }
+    const char *canonical = canonical_source_path(view, path->u.text);
+    if (!canonical || !strcmp(canonical, path->u.text)) {
+        meo_json_free(root);
+        return 0;
+    }
+    meo_json_set(source, "path", meo_json_new_string(canonical));
+    char *text = NULL;
+    size_t text_length = 0;
+    int serialized = meo_json_serialize(root, &text, &text_length);
+    meo_json_free(root);
+    if (!serialized) {
+        view_error(error, error_capacity,
+                   "cannot serialize canonical breakpoint source path");
+        return -1;
+    }
+    *rewritten = text;
+    *rewritten_length = text_length;
+    return 1;
 }
 
 static int frame_is_source_visible(MeoDebugView *view, MeoJson *frame) {
@@ -2721,8 +2785,19 @@ int meo_debug_view_translate(MeoDebugView *view, const char *body, size_t length
             return 2;
     }
     if (!changed) {
+        int internal_response = 0;
+        MeoJson *response_type = meo_json_member(root, "type");
+        MeoJson *response_command = meo_json_member(root, "command");
+        MeoJson *response_seq = meo_json_member(root, "request_seq");
+        unsigned long long internal_sequence;
+        if (response_type && response_type->kind == MEO_JSON_STRING &&
+            !strcmp(response_type->u.text, "response") &&
+            response_command && response_command->kind == MEO_JSON_STRING &&
+            json_unsigned(response_seq, &internal_sequence) &&
+            internal_sequence >= 0x40000000ULL)
+            internal_response = 1;
         meo_json_free(root);
-        return 0;
+        return internal_response ? 2 : 0;
     }
     char *text = NULL;
     size_t text_length = 0;
