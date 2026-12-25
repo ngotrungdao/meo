@@ -23,9 +23,9 @@ def main():
         root = Path(directory)
         for name in CASES:
             source, exe = root / f"{name}.c", root / name
-            subprocess.run([args.compiler.resolve(), "--emit-c", FIXTURES / f"{name}.vo4", source],
+            subprocess.run([args.compiler.resolve(), "--emit-c", FIXTURES / f"{name}.meo", source],
                            env=env, check=True, timeout=120)
-            subprocess.run([args.cc.resolve(), "-std=c99", "-O1", "-g", "-DVO4_RUNTIME_VALIDATE",
+            subprocess.run([args.cc.resolve(), "-std=c99", "-O1", "-g", "-DMEO_RUNTIME_VALIDATE",
                             "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
                             source, "-lm", "-o", exe], check=True, timeout=180)
             subprocess.run([exe], env=env, check=True, timeout=60)

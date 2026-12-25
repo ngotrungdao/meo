@@ -1,8 +1,8 @@
-#ifndef VO4_DEBUG_SESSION_MACOS_H
-#define VO4_DEBUG_SESSION_MACOS_H
+#ifndef MEO_DEBUG_SESSION_MACOS_H
+#define MEO_DEBUG_SESSION_MACOS_H
 
-typedef int (*Vo4MacDebugBuild)(void);
+typedef int (*MeoMacDebugBuild)(void);
 
-int vo4_macos_debug_command(int argc, char **argv, Vo4MacDebugBuild build);
+int meo_macos_debug_command(int argc, char **argv, MeoMacDebugBuild build);
 
 #endif

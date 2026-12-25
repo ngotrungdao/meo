@@ -1,0 +1,109 @@
+module text;
+
+extern "C" atomic_safe int64 meo_text_try_parse_int64(c_in string v_receiver, c_inout uint8 v_present);
+
+public int8 parseInt8(string v_receiver) {
+    return tryParseInt8(v_receiver) ?? throw ConversionError();
+}
+
+public int8? tryParseInt8(string v_receiver) {
+    uint8 v_present = 0;
+    unsafe {
+        int64 v_value = meo_text_try_parse_int64(v_receiver, v_present);
+        if (v_present == 0) { return null; }
+        return v_value.tryToInt8();
+    }
+}
+
+public int16 parseInt16(string v_receiver) {
+    return tryParseInt16(v_receiver) ?? throw ConversionError();
+}
+
+public int16? tryParseInt16(string v_receiver) {
+    uint8 v_present = 0;
+    unsafe {
+        int64 v_value = meo_text_try_parse_int64(v_receiver, v_present);
+        if (v_present == 0) { return null; }
+        return v_value.tryToInt16();
+    }
+}
+
+public int32 parseInt32(string v_receiver) {
+    return tryParseInt32(v_receiver) ?? throw ConversionError();
+}
+
+public int32? tryParseInt32(string v_receiver) {
+    uint8 v_present = 0;
+    unsafe {
+        int64 v_value = meo_text_try_parse_int64(v_receiver, v_present);
+        if (v_present == 0) { return null; }
+        return v_value.tryToInt32();
+    }
+}
+
+public int64 parseInt64(string v_receiver) {
+    return tryParseInt64(v_receiver) ?? throw ConversionError();
+}
+
+public int64? tryParseInt64(string v_receiver) {
+    uint8 v_present = 0;
+    unsafe {
+        int64 v_value = meo_text_try_parse_int64(v_receiver, v_present);
+        if (v_present == 0) { return null; }
+        return v_value;
+    }
+}
+
+public uint8 parseUInt8(string v_receiver) {
+    return tryParseUInt8(v_receiver) ?? throw ConversionError();
+}
+
+public uint8? tryParseUInt8(string v_receiver) {
+    uint8 v_present = 0;
+    unsafe {
+        int64 v_value = meo_text_try_parse_int64(v_receiver, v_present);
+        if (v_present == 0) { return null; }
+        return v_value.tryToUInt8();
+    }
+}
+
+public uint16 parseUInt16(string v_receiver) {
+    return tryParseUInt16(v_receiver) ?? throw ConversionError();
+}
+
+public uint16? tryParseUInt16(string v_receiver) {
+    uint8 v_present = 0;
+    unsafe {
+        int64 v_value = meo_text_try_parse_int64(v_receiver, v_present);
+        if (v_present == 0) { return null; }
+        return v_value.tryToUInt16();
+    }
+}
+
+public uint32 parseUInt32(string v_receiver) {
+    return tryParseUInt32(v_receiver) ?? throw ConversionError();
+}
+
+public uint32? tryParseUInt32(string v_receiver) {
+    uint8 v_present = 0;
+    unsafe {
+        int64 v_value = meo_text_try_parse_int64(v_receiver, v_present);
+        if (v_present == 0) { return null; }
+        return v_value.tryToUInt32();
+    }
+}
+
+extern "C" atomic_safe uint64 meo_text_try_parse_uint64(c_in string v_receiver, c_inout uint8 v_present);
+
+public uint64 parseUInt64(string v_receiver) {
+    return tryParseUInt64(v_receiver) ?? throw ConversionError();
+}
+
+public uint64? tryParseUInt64(string v_receiver) {
+    uint8 v_present = 0;
+    unsafe {
+        uint64 v_value = meo_text_try_parse_uint64(v_receiver, v_present);
+        if (v_present == 0) { return null; }
+        return v_value;
+    }
+}

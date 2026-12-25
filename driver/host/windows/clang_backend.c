@@ -11,28 +11,28 @@
 #include "../../native/pe-x64/native_pe.h"
 #include "../../toolchain/clang_windows.h"
 
-static int append_c_units(wchar_t *command, size_t capacity, Vo4BuildProfile profile) {
+static int append_c_units(wchar_t *command, size_t capacity, MeoBuildProfile profile) {
     size_t used = wcslen(command);
-    for (size_t i = 0; i < vo4_link_units.count; ++i) {
-        int n = vo4_wide_format(command + used, capacity - used,
+    for (size_t i = 0; i < meo_link_units.count; ++i) {
+        int n = meo_wide_format(command + used, capacity - used,
                                  L" %ls-std=c99 -x c \"%ls\"",
-                                 profile == VO4_BUILD_PROFILE_DEBUG ? L"-g -O0 " : L"",
-                                 vo4_link_units.files[i]);
+                                 profile == MEO_BUILD_PROFILE_DEBUG ? L"-g -O0 " : L"",
+                                 meo_link_units.files[i]);
         if (n < 0) return 0;
         used += (size_t)n;
     }
     return 1;
 }
 
-static int write_native_witness(const wchar_t *path, Vo4NativeSnapshots *snapshots) {
+static int write_native_witness(const wchar_t *path, MeoNativeSnapshots *snapshots) {
     unsigned char marker[32];
     char prefix[128];
     size_t count = 0;
     NativeSymbol *symbols;
-    if (!vo4_windows_clang_witness_marker(marker, prefix, sizeof(prefix)) ||
-        !vo4_prepare_clang_witness_snapshots(snapshots, prefix, marker))
+    if (!meo_windows_clang_witness_marker(marker, prefix, sizeof(prefix)) ||
+        !meo_prepare_clang_witness_snapshots(snapshots, prefix, marker))
         return 0;
-    symbols = vo4_clang_snapshot_symbols(snapshots, &count);
+    symbols = meo_clang_snapshot_symbols(snapshots, &count);
     if (!symbols || !count)
         return 1;
     FILE *witness = _wfopen(path, L"wb");
@@ -128,7 +128,7 @@ static int needs_winsock(const wchar_t *sysroot, wchar_t *path,
     unsigned char *archive = NULL;
     size_t length = 0;
     int needed = -1;
-    if (vo4_wide_format(path, 32768, L"%ls\\lib\\libws2_32.a", sysroot) < 0)
+    if (meo_wide_format(path, 32768, L"%ls\\lib\\libws2_32.a", sysroot) < 0)
         return -1;
     int read_ok = read_locked(path, &file, &archive, &length);
     if (read_ok) needed = native_coff_imports(object, size, archive, length);
@@ -140,8 +140,8 @@ static int needs_winsock(const wchar_t *sysroot, wchar_t *path,
 }
 
 static int build_output(FILE *source, FILE *header, const wchar_t *destination,
-                        Vo4ClangStage *provided_stage, const wchar_t *library_name,
-                        Vo4NativeSnapshots *snapshots, Vo4BuildProfile profile) {
+                        MeoClangStage *provided_stage, const wchar_t *library_name,
+                        MeoNativeSnapshots *snapshots, MeoBuildProfile profile) {
     enum { CAPACITY = 32768, BUFFER_COUNT = 12 };
     wchar_t *buffers = calloc((size_t)CAPACITY * BUFFER_COUNT, sizeof(*buffers));
     if (!source || (!destination && !provided_stage) || !buffers) {
@@ -156,8 +156,8 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
     wchar_t *leaf = buffers + CAPACITY * 9, *target = buffers + CAPACITY * 10;
     wchar_t *witness = buffers + CAPACITY * 11, *name;
     int library = header != NULL;
-    Vo4WindowsClang toolchain;
-    Vo4ClangStage *stage = NULL, *destination_stage = provided_stage;
+    MeoWindowsClang toolchain;
+    MeoClangStage *stage = NULL, *destination_stage = provided_stage;
     NativeSymbol *exports = NULL;
     HANDLE staged_input = INVALID_HANDLE_VALUE;
     HANDLE checked_file = INVALID_HANDLE_VALUE, published_file = INVALID_HANDLE_VALUE;
@@ -170,33 +170,33 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
     if (!provided_stage) {
         DWORD length = GetFullPathNameW(destination, 32768, directory, &name);
         if (!length || length >= 32768 || !name || !*name ||
-            vo4_wide_format(leaf, 32768, L"%ls", name) < 0) {
+            meo_wide_format(leaf, 32768, L"%ls", name) < 0) {
             fputs("could not resolve executable destination\n", stderr);
             goto cleanup;
         }
         *name = 0;
     }
     if ((library && !native_read_library_exports(header, &exports)) ||
-        !vo4_windows_clang_toolchain(&toolchain, clang_path, linker, sysroot, 32768) ||
-        !vo4_clang_stage_create(&stage) ||
-        (!provided_stage && !vo4_clang_stage_create_in(directory, &destination_stage)))
+        !meo_windows_clang_toolchain(&toolchain, clang_path, linker, sysroot, 32768) ||
+        !meo_clang_stage_create(&stage) ||
+        (!provided_stage && !meo_clang_stage_create_in(directory, &destination_stage)))
         goto cleanup;
-    const wchar_t *root = vo4_clang_stage_path(stage);
-    const wchar_t *publish_root = vo4_clang_stage_path(destination_stage);
-    if (vo4_wide_format(input, 32768, L"%ls\\input.c", root) < 0 ||
-        vo4_wide_format(object, 32768, L"%ls\\output.o", root) < 0 ||
-        vo4_wide_format(binary, 32768, L"%ls\\%ls", root, library ? library_name : L"output.exe") < 0 ||
-        vo4_wide_format(publish, 32768, L"%ls\\candidate.tmp", publish_root) < 0 ||
-        (library ? vo4_wide_format(target, 32768, L"%ls\\%ls", publish_root, library_name) :
-         vo4_wide_format(target, 32768, provided_stage ? L"%ls\\output.exe" : L"%ls", publish_root)) < 0) {
+    const wchar_t *root = meo_clang_stage_path(stage);
+    const wchar_t *publish_root = meo_clang_stage_path(destination_stage);
+    if (meo_wide_format(input, 32768, L"%ls\\input.c", root) < 0 ||
+        meo_wide_format(object, 32768, L"%ls\\output.o", root) < 0 ||
+        meo_wide_format(binary, 32768, L"%ls\\%ls", root, library ? library_name : L"output.exe") < 0 ||
+        meo_wide_format(publish, 32768, L"%ls\\candidate.tmp", publish_root) < 0 ||
+        (library ? meo_wide_format(target, 32768, L"%ls\\%ls", publish_root, library_name) :
+         meo_wide_format(target, 32768, provided_stage ? L"%ls\\output.exe" : L"%ls", publish_root)) < 0) {
         fputs("Clang staging path is too long\n", stderr);
         goto cleanup;
     }
     if (snapshots) {
-        if (vo4_wide_format(witness, 32768, L"%ls\\native-witness.s", root) < 0 ||
+        if (meo_wide_format(witness, 32768, L"%ls\\native-witness.s", root) < 0 ||
             !write_native_witness(witness, snapshots))
             goto cleanup;
-        native_symbols = vo4_clang_snapshot_symbols(snapshots, &native_symbol_count);
+        native_symbols = meo_clang_snapshot_symbols(snapshots, &native_symbol_count);
         if (!native_symbols || (native_symbol_count && !native_symbols->name))
             goto cleanup;
     }
@@ -208,7 +208,7 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
         }
         *name = 0;
         size_t parent_length = wcslen(target);
-        if (vo4_wide_format(target + parent_length, 32768 - parent_length, L"\\%ls", leaf) < 0) {
+        if (meo_wide_format(target + parent_length, 32768 - parent_length, L"\\%ls", leaf) < 0) {
             fputs("executable destination path is too long\n", stderr);
             goto cleanup;
         }
@@ -219,9 +219,9 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
         fputs("could not snapshot generated C for Clang\n", stderr);
         goto cleanup;
     }
-    if (!vo4_windows_clang_generated_command_profile(&toolchain, command, 32768, input, object,
+    if (!meo_windows_clang_generated_command_profile(&toolchain, command, 32768, input, object,
                                                       library, profile) ||
-        !vo4_windows_clang_run(clang_path, command, root, &status) || status) {
+        !meo_windows_clang_run(clang_path, command, root, &status) || status) {
         fputs("Clang failed to compile generated C\n", stderr);
         goto cleanup;
     }
@@ -232,7 +232,7 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
         goto cleanup;
     }
     /* Additional native inputs may reference Winsock outside this object. */
-    int opaque = vo4_link_units.count || (snapshots && vo4_snapshot_count(snapshots));
+    int opaque = meo_link_units.count || (snapshots && meo_snapshot_count(snapshots));
     int winsock = !library && opaque ? 1 : needs_winsock(toolchain.sysroot, command, data, size, library);
     if (winsock < 0) {
         fputs("cannot inspect Windows import library\n", stderr);
@@ -247,19 +247,19 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
     }
     checked_file = INVALID_HANDLE_VALUE;
     const wchar_t *witness_argument = snapshots && native_symbol_count ? witness : NULL;
-    const wchar_t *const *native_arguments = snapshots ? vo4_clang_snapshot_arguments(snapshots) : NULL;
-    size_t native_argument_count = snapshots ? vo4_snapshot_count(snapshots) : 0;
-    if (!vo4_windows_clang_native_command(&toolchain, command, 32768, object, witness_argument,
+    const wchar_t *const *native_arguments = snapshots ? meo_clang_snapshot_arguments(snapshots) : NULL;
+    size_t native_argument_count = snapshots ? meo_snapshot_count(snapshots) : 0;
+    if (!meo_windows_clang_native_command(&toolchain, command, 32768, object, witness_argument,
                                            native_arguments, native_argument_count, binary, library, winsock) ||
         !append_c_units(command, 32768, profile) ||
-        !vo4_windows_clang_run(clang_path, command, root, &status) || status) {
+        !meo_windows_clang_run(clang_path, command, root, &status) || status) {
         fputs("Clang failed to link generated output\n", stderr);
         goto cleanup;
     }
     if (!read_locked(binary, &checked_file, &data, &size) ||
         (library && !rename_library_output(&data, &size, library_name)) ||
         !native_inspect_executable_imports(data, size, NULL, NULL) ||
-        (snapshots && !vo4_verify_clang_native_image(snapshots, data, size)) ||
+        (snapshots && !meo_verify_clang_native_image(snapshots, data, size)) ||
         (library && !native_isolate_dll_exports(data, size, exports))) {
         fputs("could not verify Clang generated output\n", stderr);
         goto cleanup;
@@ -301,9 +301,9 @@ cleanup:
         ok = 0;
     if (!remove_file(publish))
         ok = 0;
-    if (!provided_stage && !vo4_clang_stage_release(destination_stage))
+    if (!provided_stage && !meo_clang_stage_release(destination_stage))
         ok = 0;
-    if (!vo4_clang_stage_release(stage))
+    if (!meo_clang_stage_release(stage))
         ok = 0;
     free(buffers);
     if (!ok)
@@ -311,39 +311,39 @@ cleanup:
     return ok;
 }
 
-int vo4_clang_build_executable(FILE *source, const wchar_t *destination) {
+int meo_clang_build_executable(FILE *source, const wchar_t *destination) {
     return build_output(source, NULL, destination, NULL, NULL, NULL,
-                        VO4_BUILD_PROFILE_NORMAL);
+                        MEO_BUILD_PROFILE_NORMAL);
 }
 
-int vo4_clang_build_executable_profile(FILE *source, const wchar_t *destination,
-                                      Vo4BuildProfile profile) {
+int meo_clang_build_executable_profile(FILE *source, const wchar_t *destination,
+                                      MeoBuildProfile profile) {
     return build_output(source, NULL, destination, NULL, NULL, NULL, profile);
 }
 
-int vo4_clang_build_native_executable(FILE *source, const wchar_t *destination,
-                                      Vo4NativeSnapshots *snapshots) {
+int meo_clang_build_native_executable(FILE *source, const wchar_t *destination,
+                                      MeoNativeSnapshots *snapshots) {
     return build_output(source, NULL, destination, NULL, NULL, snapshots,
-                        VO4_BUILD_PROFILE_NORMAL);
+                        MEO_BUILD_PROFILE_NORMAL);
 }
 
-int vo4_clang_build_native_executable_profile(FILE *source, const wchar_t *destination,
-                                             Vo4NativeSnapshots *snapshots,
-                                             Vo4BuildProfile profile) {
+int meo_clang_build_native_executable_profile(FILE *source, const wchar_t *destination,
+                                             MeoNativeSnapshots *snapshots,
+                                             MeoBuildProfile profile) {
     return build_output(source, NULL, destination, NULL, NULL, snapshots, profile);
 }
 
-int vo4_clang_build_executable_in_stage(FILE *source, Vo4ClangStage *destination_stage) {
+int meo_clang_build_executable_in_stage(FILE *source, MeoClangStage *destination_stage) {
     if (!destination_stage) {
         fputs("missing private executable destination\n", stderr);
         return 0;
     }
     return build_output(source, NULL, NULL, destination_stage, NULL, NULL,
-                        VO4_BUILD_PROFILE_NORMAL);
+                        MEO_BUILD_PROFILE_NORMAL);
 }
 
-int vo4_clang_build_executable_in_stage_profile(FILE *source, Vo4ClangStage *destination_stage,
-                                               Vo4BuildProfile profile) {
+int meo_clang_build_executable_in_stage_profile(FILE *source, MeoClangStage *destination_stage,
+                                               MeoBuildProfile profile) {
     if (!destination_stage) {
         fputs("missing private executable destination\n", stderr);
         return 0;
@@ -351,8 +351,8 @@ int vo4_clang_build_executable_in_stage_profile(FILE *source, Vo4ClangStage *des
     return build_output(source, NULL, NULL, destination_stage, NULL, NULL, profile);
 }
 
-int vo4_clang_build_library_in_stage(FILE *source, FILE *header, Vo4ClangStage *destination_stage,
-                                     const wchar_t *library_name, Vo4NativeSnapshots *snapshots) {
+int meo_clang_build_library_in_stage(FILE *source, FILE *header, MeoClangStage *destination_stage,
+                                     const wchar_t *library_name, MeoNativeSnapshots *snapshots) {
     size_t length = library_name ? wcslen(library_name) : 0;
     if (!header || !destination_stage || length <= 4 || _wcsicmp(library_name + length - 4, L".dll")) {
         fputs("invalid private library destination, export header, or DLL name\n", stderr);
@@ -365,5 +365,5 @@ int vo4_clang_build_library_in_stage(FILE *source, FILE *header, Vo4ClangStage *
         }
     }
     return build_output(source, header, NULL, destination_stage, library_name, snapshots,
-                        VO4_BUILD_PROFILE_NORMAL);
+                        MEO_BUILD_PROFILE_NORMAL);
 }

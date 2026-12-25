@@ -14,7 +14,7 @@ has a manifest but no public entry. A new installed provider needs no
 compiler rebuild. To add `std.sample` to an installed distribution, add
 `sample = "all"` under `[providers]` and create these two files.
 
-`stdlib/sample/vo4.toml`
+`stdlib/sample/meo.toml`
 
 ```toml
 [package]
@@ -23,9 +23,9 @@ kind = "library"
 stdlib_revision = 45
 ```
 
-`stdlib/sample/src/sample/api.vo4`
+`stdlib/sample/src/sample/api.meo`
 
-```vo4
+```meo
 module sample;
 public int64 answer() { return 42; }
 ```
@@ -108,9 +108,9 @@ macOS arm64 with matched revision 45 builds.
 
 - Run `check_provider_catalog.py`, `stdlib_distribution.py`,
   `check_text_boundary.py` and `check_phase9_package_replacement.py`
-  from tests/harness with `--compiler VO4C --cc CLANG`. Run
+  from tests/harness with `--compiler MEOC --cc CLANG`. Run
   `check_default_bindings.py --stdlib STDLIB` and
-  `check_phase9_fallback.py --compiler VO4C`. The embedded snapshot was
+  `check_phase9_fallback.py --compiler MEOC`. The embedded snapshot was
   fresh and all 19 renamed text helpers selected correctly.
 - Run `tests/fixtures/package_independence_tests.py` with the same compiler
   and C compiler. Mixed inline and linked providers, private dependencies,
@@ -123,7 +123,7 @@ macOS arm64 with matched revision 45 builds.
   21 native path allocation failures.
 - `string_method_tests.py --owned-trim` passed 58 methods and 73
   diagnostics. `run_phase9_compiler_probe.py --run-generated --positive
-  tests/fixtures/phase96_build.vo4` passed 961 compiler allocation
+  tests/fixtures/phase96_build.meo` passed 961 compiler allocation
   failures and resolver-free execution on each host.
 - A separate WSL compiler built with Clang `-O1 -g -fno-omit-frame-pointer
   -fsanitize=address,undefined` ran the catalog, package replacement and
@@ -149,7 +149,7 @@ probe and 42 to the mismatch probe. All tracked storage was released.
 ### Runtime selection
 
 Use [runtime_selection.py](../../../tests/harness/runtime_selection.py)
-with `--compiler VO4C --cc CLANG`. Compare the following revision 45
+with `--compiler MEOC --cc CLANG`. Compare the following revision 45
 measurements with the [9.1.7 results](phase-9-baseline.md#917--runtime-selection-and-size-baseline).
 Emission uses five warm runs. Compile and link time uses one Clang C99
 -O2 build. All four allocation counts match 9.1 on every host. The

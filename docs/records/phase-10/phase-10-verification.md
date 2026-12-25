@@ -17,8 +17,8 @@ approved source block and existing import spellings.
   separates synchronous calls from operations that can suspend. See
   [host decisions](phase-10-host-packages.md) for filesystem, child
   process and console behavior. Preserve the macOS launch fix.
-- Use [Signal](../../../tests/fixtures/ready_source.vo4) as a typed example
-  and [std.net](../../../stdlib/net/src/net/ready.vo4) for TCP. Follow the
+- Use [Signal](../../../tests/fixtures/ready_source.meo) as a typed example
+  and [std.net](../../../stdlib/net/src/net/ready.meo) for TCP. Follow the
   [migration mapping](phase-10-readiness-migration.md). Keep native inputs
   in the manifest. Choose one declaration form per provider module.
   Preserve the [TCP input order](phase-10-tcp-native.md), direct owners
@@ -33,9 +33,9 @@ approved source block and existing import spellings.
 ## Reproduction
 
 Use Windows x64, Linux x64 under WSL and macOS ARM64. Under tiny/phase10
-use 10.1-940f92b and 10.9-final with windows/vo4c.exe or linux/vo4c.
-On macOS use the same directory names under ~/vo4-baselines with
-install/vo4c. Use the staged Windows Clang and MinGW sysroot or
+use 10.1-940f92b and 10.9-final with windows/meoc.exe or linux/meoc.
+On macOS use the same directory names under ~/meo-baselines with
+install/meoc. Use the staged Windows Clang and MinGW sysroot or
 /usr/bin/clang on POSIX. Use a separate scratch directory per run.
 The commands below use [harness](../../../tests/harness) or
 [fixtures](../../../tests/fixtures). Supply --compiler and --cc unless noted.
@@ -47,7 +47,7 @@ Run example_tests.py, generic_matrix.py and generic_package_tests.py
 fixtures. Run run_rejection_tests.py --compiler CURRENT --reference OLD
 --scratch DIR. Compare exit status and complete diagnostics including
 relative file and line. Only the absolute stdlib prefix varies, for
-example filesystem/src/filesystem/api.vo4 line 304 for readTextAsync.
+example filesystem/src/filesystem/api.meo line 304 for readTextAsync.
 V1 diagnostics omit columns. The paired baseline additionally verifies
 that existing output survives failed builds.
 
@@ -291,8 +291,8 @@ a separate process from the fault sweeps.
 - The unoptimized TCP executable grew by 192 bytes on WSL and 160 on
   macOS. Windows size was unchanged. Rebuilding both WSL tcp.c files
   with clang -std=c99 -lm and inspecting size -A and nm -S showed
-  .text +192 bytes and additional reactor helpers including vo_tcp_arm,
-  vo_tcp_disarm and vo_tcp_open_queue. Data and BSS matched. With -O2
+  .text +192 bytes and additional reactor helpers including meo_tcp_arm,
+  meo_tcp_disarm and meo_tcp_open_queue. Data and BSS matched. With -O2
   both WSL files measured 114,304 bytes and size reported 48 more text
   bytes for revision 49. No equivalent optimized size claim for macOS.
 

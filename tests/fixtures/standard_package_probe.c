@@ -54,7 +54,7 @@ static int check_graph(void) {
            !graph.packages && !live && !invalid_free;
 }
 
-static int local(void *context, const char *name, const Vo4Source **files, size_t *count) {
+static int local(void *context, const char *name, const MeoSource **files, size_t *count) {
     *files = context;
     *count = 1;
     return !strcmp(name, "app");
@@ -76,13 +76,13 @@ static int save(void *context, FILE *generated) {
 }
 
 static int discover(int failure, int compatible, enum FailureStage reject) {
-    Vo4Source source = {"app/main.vo4",
+    MeoSource source = {"app/main.meo",
         reject == SELECTIVE_IMPORT ? "module app; import std.console; import std.process { missing }; void main() {}" :
         "module app; import std.console; import std.net; import std.process as p; "
         "import builtin.process { answer }; void main() { int64 v_sum = p.answer() + answer(); \" abc \".trim().toUpper(); }"};
     const wchar_t *headers[] = {L"user.h"}, *libraries[] = {L"user.a"};
     NativePaths paths = {headers, libraries, 1, 1};
-    Vo4SourceBuild build = {
+    MeoSourceBuild build = {
         .sources = &source, .count = 1, .module_context = &source, .load_module = local,
         .generated = tmpfile(), .declarations = tmpfile(), .symbols = tmpfile(),
         .validate_native = validate, .native_context = reject == NATIVE_VALIDATION ? &source : NULL,
@@ -98,7 +98,7 @@ static int discover(int failure, int compatible, enum FailureStage reject) {
     if (build.generated && fclose(build.generated)) ready = 0;
     if (build.declarations && fclose(build.declarations)) ready = 0;
     if (build.symbols && fclose(build.symbols)) ready = 0;
-    if (!ready || vo4_context)
+    if (!ready || meo_context)
         return 0;
     if (!failure && validation_called != (compatible && reject != SELECTIVE_IMPORT))
         return 0;

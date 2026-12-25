@@ -92,7 +92,7 @@ one binary. These numbers describe file dependencies, not runtime recursion.
 | Driver packages, five files | package_run_build requests platform entry sources. Graph resolution and platform loading exchange package identities, source vectors and paths. | Keep graph ownership with the driver. Remove compiler dependence on the host build descriptor before reorganizing package loaders. |
 | Driver targets, four files with includes | target.h and elf64_object.h combine target selection and object inspection with Linux and Windows target implementations. | Pass selected target metadata to inspection. Verify each target separately before concluding both platform definitions coexist. |
 
-A second, indirect dependency runs through [Vo4SourceBuild](../../../driver/common/source_build.h).
+A second, indirect dependency runs through [MeoSourceBuild](../../../driver/common/source_build.h).
 The host supplies prepare, readiness, default binding, validation and publication
 callbacks. The compiler invokes a subset during generation. Direct-call counts
 cannot infer their targets. Preserve [the existing lifecycle](phase-11-baseline.md#build-path)
@@ -151,7 +151,7 @@ selection and memory tests remain necessary.
 | compiler/src/embedded_basic.h | [embed_basic.py](../../../scripts/embed_basic.py), stdlib/providers.toml, default-bindings.toml, package manifests, native/conversions.toml and provider module declarations | Run `python3 -B scripts/embed_basic.py`. Both the checker and build compare the checked-in header to render(). Keep the generated fallback separate from installed resolution. |
 | unicode_case_data.h, combining.h, word_data.h, normalization_data.h | std.text and [Unicode 17.0.0 inputs](../phase-10/phase-10-unicode.md) including the license | Run `python3 scripts/generate_unicode_case.py UCD` then `python3 scripts/generate_unicode_extensions.py UCD`. Verify with `python3 tests/harness/run_unicode_conformance.py COMPILER CC UCD --verify-generated`. Review six LF-normalized fingerprints after a deliberate update. Fingerprints detect changes but cannot reproduce external data. |
 | Compiler binary and installed stdlib | [source lists](../../../scripts/compiler_sources.py), host lists and staging in [build.py](../../../scripts/build.py), package sources and native input order | Follow [clean builds](phase-11-baseline.md#reproduction). Check revision, executable and complete installed manifest separately. The staging marker belongs to build.py. |
-| Runtime C, generated declarations and executable | Runtime fragment headers, vo4_string_sink.h, C emitter and selected package sources | Runtime string headers are currently edited directly. Use the [11.1 comparison](phase-11-baseline.md#observations) for emission, linking, runtime counters and preserved output. No new generator in 11.3. |
+| Runtime C, generated declarations and executable | Runtime fragment headers, meo_string_sink.h, C emitter and selected package sources | Runtime string headers are currently edited directly. Use the [11.1 comparison](phase-11-baseline.md#observations) for emission, linking, runtime counters and preserved output. No new generator in 11.3. |
 | Dependency report and historical evidence | Checker and current sources produce the report. The exception file is a reviewed policy. Historical results belong to their pinned installations. | Use --report with a new path. Compare edges and source changes. Never overwrite historical measurements to match a new candidate. |
 
 ## Verification and next steps
@@ -160,7 +160,7 @@ Windows x64, Linux x64 on WSL and Apple Silicon macOS passed sequentially.
 All three produced the same LF report SHA-256
 `2240625129f286eed9ffb3931c15af9a1c3bb703a8b42a9f1952bf70d205d11f`
 and rejected all nine controls. The retained 11.1 sequence.exe on each host
-compiled phase9_resolution_compiler.vo4, rejected bad.vo4 and repeated the
+compiled phase9_resolution_compiler.meo, rejected bad.meo and repeated the
 original in one process. Both C outputs matched. Each return balanced tracked
 allocations. Peak was 327,680 bytes and final live bytes were zero. macOS
 leaks --atExit reported zero leaks for this sequence. The GitHub-hosted job,

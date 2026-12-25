@@ -1,6 +1,6 @@
 # C library example
 
-Run `vo4c build` in this directory. The printed bundle contains
+Run `meoc build` in this directory. The printed bundle contains
 `calculator.h` and either `calculator.dll` or `libcalculator.so`.
 
 On Linux, using the printed directory as `BUNDLE`:
@@ -13,9 +13,9 @@ LD_LIBRARY_PATH="$BUNDLE" ./consumer
 On Windows, with `$BUNDLE` set to the printed directory:
 
 ```powershell
-$VO4_ROOT = (Resolve-Path '..\..').Path
-$CLANG = Join-Path $VO4_ROOT 'dist\llvm\bin\clang.exe'
-$SYSROOT = Join-Path $VO4_ROOT 'dist\mingw'
+$MEO_ROOT = (Resolve-Path '..\..').Path
+$CLANG = Join-Path $MEO_ROOT 'dist\llvm\bin\clang.exe'
+$SYSROOT = Join-Path $MEO_ROOT 'dist\mingw'
 $LINKER = Join-Path (Split-Path $CLANG) 'ld.lld.exe'
 $CLANG_ARGS = @(
     '--no-default-config'

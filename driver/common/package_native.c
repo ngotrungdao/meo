@@ -5,7 +5,7 @@
 #include <limits.h>
 #include "package_build_internal.h"
 
-_Thread_local NativeUnits vo4_link_units;
+_Thread_local NativeUnits meo_link_units;
 
 void package_free_native_paths(NativePaths *paths) {
     for (size_t i = 0; i < paths->header_count; i++)
@@ -52,7 +52,7 @@ static PackagePath *adapter_path(const char *item, const char *target) {
     return path;
 }
 
-static int selected_input(Package *p, const char *path, Vo4UsesSymbol uses, void *binding) {
+static int selected_input(Package *p, const char *path, MeoUsesSymbol uses, void *binding) {
     toml_datum_t rules = p->manifest.native_select;
     if (!uses || rules.type != TOML_TABLE) return 1;
     for (int i = 0; i < rules.u.tab.size; ++i) {
@@ -74,7 +74,7 @@ static int selected_input(Package *p, const char *path, Vo4UsesSymbol uses, void
 }
 
 static int append_native_paths(Package *p, const char *target, toml_datum_t entries, const char *field,
-                               const PackagePath ***paths, size_t *count, Vo4UsesSymbol uses, void *binding) {
+                               const PackagePath ***paths, size_t *count, MeoUsesSymbol uses, void *binding) {
     if (entries.type == TOML_UNKNOWN)
         return 1;
     int single = entries.type == TOML_STRING;
@@ -168,14 +168,14 @@ static int add_block(NativeBlocks *blocks, size_t begin, size_t end, int automat
     return 1;
 }
 
-static int index_blocks(NativeBlocks *blocks, char *part, size_t offset, Vo4UsesSymbol uses, void *binding) {
+static int index_blocks(NativeBlocks *blocks, char *part, size_t offset, MeoUsesSymbol uses, void *binding) {
     int inside = 0, automatic = 0, live = 1;
     char *begin = part, *line = part;
     while (*line) {
         char *end = line + strcspn(line, "\r\n");
         char *next = end + strspn(end, "\r\n");
         char *start = line + strspn(line, " \t");
-        if (!strncmp(start, "// vo4:", 7)) {
+        if (!strncmp(start, "// meo:", 7)) {
             if (!add_block(blocks, offset + (begin - part), offset + (line - part), automatic, live))
                 return 0;
             char *tag = start + 7;
@@ -251,7 +251,7 @@ static int add_helper(HelperIndex *index, const char *name, const char *end, Nat
 /* Only static function heads with the opening parenthesis on the same
    line are automatic. Macro-generated names require explicit triggers. */
 static int index_helpers(HelperIndex *index, NativeBlocks *blocks, char *source,
-                         Vo4UsesSymbol uses, void *binding) {
+                         MeoUsesSymbol uses, void *binding) {
     for (size_t i = 0; i < blocks->count; ++i) {
         NativeBlock *b = &blocks->items[i];
         if (!b->automatic) continue;
@@ -312,7 +312,7 @@ static void follow_references(const HelperIndex *index, NativeBlocks *blocks, co
     }
 }
 
-static int select_blocks(NativeBlocks *blocks, char *source, Vo4UsesSymbol uses, void *binding) {
+static int select_blocks(NativeBlocks *blocks, char *source, MeoUsesSymbol uses, void *binding) {
     HelperIndex index = {0};
     int ok = index_helpers(&index, blocks, source, uses, binding);
     if (ok && index.count) follow_references(&index, blocks, source);
@@ -337,7 +337,7 @@ static int select_blocks(NativeBlocks *blocks, char *source, Vo4UsesSymbol uses,
 }
 
 /* Assemble once in manifest order. Publish only a complete, owned buffer. */
-char *package_read_native_sources(Package *p, const char *target, Vo4UsesSymbol uses, void *binding) {
+char *package_read_native_sources(Package *p, const char *target, MeoUsesSymbol uses, void *binding) {
     toml_datum_t entries = p->manifest.native_sources;
     const PackagePath **paths = NULL;
     size_t count = 0, used = 0;
@@ -425,11 +425,11 @@ int package_collect_native_paths(Graph *g, Package *root, NativePaths *paths) {
         Package *p = order[i];
         incoming[i] = SIZE_MAX;
         /* A live archive can depend on any declared archive even if no
-           Vo4 function directly names its symbols. Imports alone cannot. */
+           Meo function directly names its symbols. Imports alone cannot. */
         if (!p->omit_native || p->use_units)
             for (size_t j = 0; j < p->dep_count; j++) {
                 Package *dep = p->deps[j];
-                /* No Vo4 call graph exists for C-to-C references. */
+                /* No Meo call graph exists for C-to-C references. */
                 dep->uses_symbol = NULL;
                 dep->omit_native = 0;
                 dep->use_units = dep->manifest.native_units.type == TOML_ARRAY;

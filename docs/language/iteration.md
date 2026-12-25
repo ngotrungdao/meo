@@ -104,14 +104,14 @@ rules. Preliminary exception analysis treats paired reads conservatively.
 This guards the selected position. It does not freeze unrelated data behind
 weak references, global state or external I/O. If both results depend on
 such data, copy the required values into cursor fields in `moveNext()`.
-See [paired traversal](../../tests/fixtures/cursor_pairs.vo4),
-[replacement during suspension](../../tests/fixtures/cursor_pair_resume.vo4)
-and [cancellation](../../tests/fixtures/cursor_pair_cancel.vo4).
+See [paired traversal](../../tests/fixtures/cursor_pairs.meo),
+[replacement during suspension](../../tests/fixtures/cursor_pair_resume.meo)
+and [cancellation](../../tests/fixtures/cursor_pair_cancel.meo).
 
-The [range example](../../examples/98_iterator_range/main.vo4) snapshots
+The [range example](../../examples/98_iterator_range/main.meo) snapshots
 both bounds and prints 1 through 4.
 
-```vo4
+```meo
 Range s_numbers = new Range(1, 5);
 for (int64 v_number in s_numbers) {
     print(v_number);
@@ -123,13 +123,13 @@ cleanup. No special range type is required in the compiler.
 
 ## Collection examples
 
-These standalone programs use ordinary Vo4 declarations. The runtime
+These standalone programs use ordinary Meo declarations. The runtime
 suite compiles the examples directly and checks output and cleanup.
 
-- [Range](../../examples/98_iterator_range/main.vo4) visits integers from
+- [Range](../../examples/98_iterator_range/main.meo) visits integers from
   `start` up to but excluding `end`. Equal or reversed bounds yield no
   items. Two loops over the same range use independent cursors.
-- [Stack and queue](../../examples/99_stack_queue/main.vo4) share the
+- [Stack and queue](../../examples/99_stack_queue/main.meo) share the
   `Sequence<T>` interface and one cursor implementation. Index zero is
   next to leave. Stack traversal starts at the newest entry and queue
   traversal starts at the oldest. Each instance owns its private list.
@@ -140,7 +140,7 @@ suite compiles the examples directly and checks output and cleanup.
   It uses only the `iterable<T>` constraint and works with both wrappers
   and a built-in list. The example removes or clears the originals before
   printing their copies.
-- [Board and bookmarks](../../examples/100_object_collections/main.vo4)
+- [Board and bookmarks](../../examples/100_object_collections/main.meo)
   share a read-only `Cards` view. Index a live view within its bounds.
   The board owns embedded cards. Bookmarks retain only weak references.
   Removing a card invalidates the active bookmarks traversal. A new loop
@@ -153,7 +153,7 @@ appear as a weak parameter. The separate element parameter can precede
 or follow it. Use `T : value` for value slots and `T : object` for weak
 class slots. The usual element bounds still apply.
 
-```vo4
+```meo
 void show<T : value, S : iterable<T>>(S w_source) {
     for (T v_item in w_source) { print(v_item); }
 }
@@ -194,7 +194,7 @@ from the same entry. Inference and explicit calls check each slot independently.
 The usual loop cleanup applies on break, return and failure. Embedded and
 weak objects bind as weak references. A single `iterable<K>` still sees keys.
 
-```vo4
+```meo
 void pairs<K : value, V : value, S : iterable<K, V>>(S w_source) {
     for (K v_key, V v_value in w_source) {
         print(v_key);
@@ -205,12 +205,12 @@ void pairs<K : value, V : value, S : iterable<K, V>>(S w_source) {
 
 Lists, sets and cursors without `currentValue()` supply one slot.
 Custom pairs infer the first and second result types in declaration order.
-See [method dispatch](../../tests/fixtures/iterator_methods.vo4) and
-[paired map traversal](../../tests/fixtures/iterator_pairs.vo4).
+See [method dispatch](../../tests/fixtures/iterator_methods.meo) and
+[paired map traversal](../../tests/fixtures/iterator_pairs.meo).
 
-See the [built-in](../../tests/fixtures/iterator_generic.vo4),
-[interface](../../tests/fixtures/iterator_generic_class.vo4) and
-[weak item](../../tests/fixtures/iterator_generic_weak.vo4) examples.
+See the [built-in](../../tests/fixtures/iterator_generic.meo),
+[interface](../../tests/fixtures/iterator_generic_class.meo) and
+[weak item](../../tests/fixtures/iterator_generic_weak.meo) examples.
 
 ## Mutation, expiration and effects
 
@@ -249,7 +249,7 @@ allocation. Validation checks the links, live source count and weak slots.
   accepts the group only after checking every dependency. This proves
   independence from source value writes, not termination.
 - Scalar and string values can pass through locals, parameters and nested
-  reference-free structs. The [helper example](../../tests/fixtures/iterator_snapshot_helpers.vo4)
+  reference-free structs. The [helper example](../../tests/fixtures/iterator_snapshot_helpers.meo)
   changes the original text and count while the cursor keeps both copies.
   A copied struct containing a live weak link still requires the guard.
 - A cursor can test its weak field against null. A call through such a
@@ -261,13 +261,13 @@ allocation. Validation checks the links, live source count and weak slots.
   literal initialization and no possible store found across modules.
   Computed initializers can run user code. They keep the guard, as do
   mutable static data, native calls, unresolved targets and unsupported
-  expressions. The [dependency example](../../tests/fixtures/iterator_dependencies.vo4)
+  expressions. The [dependency example](../../tests/fixtures/iterator_dependencies.meo)
   combines mutual recursion, weak presence, a stable static limit,
   an override and an interface call.
-- [Nested snapshots](../../tests/fixtures/iterator_snapshot_write.vo4)
+- [Nested snapshots](../../tests/fixtures/iterator_snapshot_write.meo)
   keep their original values. A later loop sees the updated source.
-  [Concurrent loops](../../tests/fixtures/iterator_simultaneous.vo4)
-  retain independent registrations across suspension. A [mixed traversal](../../tests/fixtures/iterator_mutate_mixed.vo4)
+  [Concurrent loops](../../tests/fixtures/iterator_simultaneous.meo)
+  retain independent registrations across suspension. A [mixed traversal](../../tests/fixtures/iterator_mutate_mixed.meo)
   checks every active guard, including older live cursors.
 - Replacing embedded children or structurally editing a list, map or set
   under that source also fails. The check follows ownership links.
@@ -277,7 +277,7 @@ allocation. Validation checks the links, live source count and weak slots.
   so affected loops stop at their next source check. If removal occurs in
   `current()`, cleanup discards the staged item before the body runs.
   A new loop can start immediately on the remaining contents.
-- The guard covers Vo4 field assignments and structural changes in the
+- The guard covers Meo field assignments and structural changes in the
   linked ownership tree. It does not freeze unrelated objects reached
   through weak references, static data or external native state. Snapshot
   any such inputs needed for stable traversal.
@@ -285,11 +285,11 @@ allocation. Validation checks the links, live source count and weak slots.
   expires on loop exit. The loop owns the cursor. The protocol cannot take
   a borrowed resource as its source or yield a resource as its item.
 
-See [nested invalidation](../../tests/fixtures/iterator_invalidation.vo4),
-[staged item cleanup](../../tests/fixtures/iterator_selection.vo4),
-[cursor expiry](../../tests/fixtures/iterator_scope.vo4),
-[simultaneous tasks](../../tests/fixtures/iterator_simultaneous.vo4) and the
-[native release probe](../../tests/fixtures/native_iterator_lifetime.vo4).
+See [nested invalidation](../../tests/fixtures/iterator_invalidation.meo),
+[staged item cleanup](../../tests/fixtures/iterator_selection.meo),
+[cursor expiry](../../tests/fixtures/iterator_scope.meo),
+[simultaneous tasks](../../tests/fixtures/iterator_simultaneous.meo) and the
+[native release probe](../../tests/fixtures/native_iterator_lifetime.meo).
 
 ### Control flow and effects
 
@@ -303,7 +303,7 @@ components of a paired map loop contribute to that check.
 
 Fallthrough and `continue` return to advancement after cleanup. A handler
 for an item-copy failure sees the facts from every reachable step. For
-example, [this loop](../../tests/fixtures/reject_iterator_copy_oom.vo4)
+example, [this loop](../../tests/fixtures/reject_iterator_copy_oom.meo)
 clears a nullable local before continuing. The next weak acquisition
 can fail, so the handler must check that local again. Element smart casts
 apply to the current binding only. A weak reference still needs a live
@@ -318,12 +318,12 @@ the facts from entry to the `try` and uses the resulting loop plans and
 expanded cursor calls. It does not run the source or infer a second
 specialization to guess the element type.
 
-In the [computed source example](../../tests/fixtures/iteration_computed.vo4),
+In the [computed source example](../../tests/fixtures/iteration_computed.meo),
 a generic call can throw before a list loop clears a nullable local.
 The handler keeps the original non-null proof because advancing over
-integers cannot throw that exception. A [managed map value](../../tests/fixtures/reject_iteration_computed_copy.vo4)
-can still fail to copy after a back edge. A [custom step](../../tests/fixtures/reject_iteration_computed_cursor.vo4)
-or [body throw](../../tests/fixtures/reject_iteration_computed_body.vo4)
+integers cannot throw that exception. A [managed map value](../../tests/fixtures/reject_iteration_computed_copy.meo)
+can still fail to copy after a back edge. A [custom step](../../tests/fixtures/reject_iteration_computed_cursor.meo)
+or [body throw](../../tests/fixtures/reject_iteration_computed_body.meo)
 can also reach the handler after the local changes. When an outer loop merges paths before the inner plan exists,
 it follows declared locals, fields and built-in indexes to the collection
 shape. Only the bound items contribute copy failures. Declared weak
@@ -333,7 +333,7 @@ or an unambiguous class from matching positional and named arguments.
 The ordinary argument binder and inference slots let a known argument
 supply context for another, as in `pick(empty(), w_second = w_holder)`.
 The probe does not evaluate calls or specialize them. An isolated
-[`empty()`](../../tests/fixtures/reject_iteration_flow_ambiguous.vo4)
+[`empty()`](../../tests/fixtures/reject_iteration_flow_ambiguous.meo)
 still needs an explicit type.
 
 Cursor construction can throw once at entry. For repeated steps, the
@@ -355,16 +355,16 @@ or cleanup.
 [Suspension analysis](../../compiler/src/lowering/emit_c_suspension.c)
 checks implicit calls transitively in atomic blocks and finalizers. It
 evaluates the effects of a built-in source only at entry. Reassigning a
-callable in the body cannot change the [already evaluated source](../../tests/fixtures/iterator_once.vo4).
+callable in the body cannot change the [already evaluated source](../../tests/fixtures/iterator_once.meo).
 An ordinary `while` condition still runs on every back edge.
 
-[Control transfers](../../tests/fixtures/iterator_control.vo4) run crossed
+[Control transfers](../../tests/fixtures/iterator_control.meo) run crossed
 finalizers. A thrown exception propagates to its handler. Neither
-[cancellation](../../tests/fixtures/iterator_cancel.vo4) nor a
-[fatal failure](../../tests/fixtures/iterator_fatal.vo4) enters a user catch.
+[cancellation](../../tests/fixtures/iterator_cancel.meo) nor a
+[fatal failure](../../tests/fixtures/iterator_fatal.meo) enters a user catch.
 Cancellation is cooperative. A suspended task releases its cursor and
 source registration when the scheduler unwinds the task. See also
-[source replacement during suspension](../../tests/fixtures/iterator_resume.vo4).
+[source replacement during suspension](../../tests/fixtures/iterator_resume.meo).
 
 ## Ownership and exit guarantees
 
@@ -394,7 +394,7 @@ A class or interface opts in with `indexed` after its inheritance clauses
 and optional `iterates Cursor`. Each capability works independently.
 For example, all keys in this example refer to the same slot.
 
-```vo4
+```meo
 class Slot indexed {
     string v_text;
     string get(int64 v_key) { return this?.v_text ?? ""; }
@@ -407,7 +407,7 @@ class Slot indexed {
 positional. The key types must agree and the value parameter must match
 the result, including nullability and weak target type. Accessors may
 use enclosing type parameters. They cannot introduce their own.
-Keys and values follow ordinary Vo4 value copying or weak reference rules.
+Keys and values follow ordinary Meo value copying or weak reference rules.
 There is no transfer of an owner, native handle or raw pointer.
 The accessors define bounds, missing keys and mutation policy.
 
@@ -424,8 +424,8 @@ an exception, including changes inside a setter.
 The compiler resolves access to ordinary methods before lowering, so
 generic inference, virtual dispatch, suspension restrictions and exception
 handling apply. Conditional indexed assignment (`??=`) is unsupported.
-See [generic dispatch](../../tests/fixtures/indexed_generic.vo4) and
-[receiver expiry](../../tests/fixtures/indexed_expiry.vo4).
+See [generic dispatch](../../tests/fixtures/indexed_generic.meo) and
+[receiver expiry](../../tests/fixtures/indexed_expiry.meo).
 
 ## Implementation and verification boundaries
 
@@ -450,7 +450,7 @@ allocation-free. Custom operations use ordinary method effects
 and scoped cleanup after expansion.
 
 The [semantic probe](../../tests/fixtures/semantic_expression_probe.c)
-checks resolution independently of C emission. The [generic regression](../../tests/fixtures/iteration_resolution.vo4)
+checks resolution independently of C emission. The [generic regression](../../tests/fixtures/iteration_resolution.meo)
 compares inferred and explicit calls for value and reference elements.
 
 ### Built-in traversal in 7.7.3
@@ -471,9 +471,9 @@ so a continue releases the current items and preserves the cursor. Loop
 exit also releases the registration. Enum items need no registration or
 separate step cleanup point.
 
-The [enum regression](../../tests/fixtures/iteration_enum_noalloc.vo4)
+The [enum regression](../../tests/fixtures/iteration_enum_noalloc.meo)
 requires zero allocations and checks declaration order across continue
-and break. The [nested cleanup regression](../../tests/fixtures/iteration_scopes.vo4)
+and break. The [nested cleanup regression](../../tests/fixtures/iteration_scopes.meo)
 expires a weak element and throws across enum, list, map and set loops.
 The handler immediately mutates the collections to check that active
 registrations were released.
@@ -499,11 +499,11 @@ single-binding loop over the same map selects its key.
 
 | Verification area | Regression coverage |
 |---|---|
-| Enum, list, map, set and nested bindings | [Enum allocation count](../../tests/fixtures/iteration_enum_noalloc.vo4), [nested cleanup](../../tests/fixtures/iteration_scopes.vo4), [generic binding types](../../tests/fixtures/iteration_resolution.vo4) |
-| Weak and embedded identity | [Inferred and explicit keys, embedded set and nested expiration](../../tests/fixtures/iteration_identity.vo4), [wrong map element](../../tests/fixtures/reject_iteration_identity.vo4) |
-| Custom protocols | [Generic interface](../../tests/fixtures/iterator_generic_class.vo4), [managed values](../../tests/fixtures/indexed_managed.vo4), [ambiguous index contracts](../../tests/fixtures/reject_indexed_ambiguous.vo4) |
-| Ownership and mutation | [Replacement](../../tests/fixtures/iterator_lifetime.vo4), [stale selection](../../tests/fixtures/iterator_invalidation.vo4), [expired write receiver](../../tests/fixtures/indexed_expiry.vo4) |
-| Nonlocal exits | [Throw](../../tests/fixtures/iterator_unwind.vo4), [cancellation](../../tests/fixtures/iterator_cancel.vo4), [fatal cleanup](../../tests/fixtures/iterator_fatal.vo4) |
+| Enum, list, map, set and nested bindings | [Enum allocation count](../../tests/fixtures/iteration_enum_noalloc.meo), [nested cleanup](../../tests/fixtures/iteration_scopes.meo), [generic binding types](../../tests/fixtures/iteration_resolution.meo) |
+| Weak and embedded identity | [Inferred and explicit keys, embedded set and nested expiration](../../tests/fixtures/iteration_identity.meo), [wrong map element](../../tests/fixtures/reject_iteration_identity.meo) |
+| Custom protocols | [Generic interface](../../tests/fixtures/iterator_generic_class.meo), [managed values](../../tests/fixtures/indexed_managed.meo), [ambiguous index contracts](../../tests/fixtures/reject_indexed_ambiguous.meo) |
+| Ownership and mutation | [Replacement](../../tests/fixtures/iterator_lifetime.meo), [stale selection](../../tests/fixtures/iterator_invalidation.meo), [expired write receiver](../../tests/fixtures/indexed_expiry.meo) |
+| Nonlocal exits | [Throw](../../tests/fixtures/iterator_unwind.meo), [cancellation](../../tests/fixtures/iterator_cancel.meo), [fatal cleanup](../../tests/fixtures/iterator_fatal.meo) |
 
 ### Scope and verification
 
@@ -515,9 +515,9 @@ Keep runtime type reclassification and collection API extraction in 8.1
 and 8.7. Generators, general operator overloading and custom hashing are
 outside this phase.
 
-Use [list iteration](../../tests/fixtures/list_iteration.vo4),
-[nested expiration](../../tests/fixtures/weak_expiration_nested_iteration.vo4)
-and [binding rejection](../../tests/fixtures/reject_list_iteration_type.vo4)
+Use [list iteration](../../tests/fixtures/list_iteration.meo),
+[nested expiration](../../tests/fixtures/weak_expiration_nested_iteration.meo)
+and [binding rejection](../../tests/fixtures/reject_list_iteration_type.meo)
 as baseline cases. Add paired positive and negative tests for each new
 contract, including null items, zero steps, nested cursors, stale reads,
 suspending accessors, early exits and failure after the first pair copy.

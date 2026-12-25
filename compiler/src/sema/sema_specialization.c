@@ -28,10 +28,10 @@ void validate_specializations(void) {
 
 static int prepare_dispatches(void) {
     int added = 0;
-    for (Function *root = vo4_context->functions; root; root = root->next) {
+    for (Function *root = meo_context->functions; root; root = root->next) {
         if (!root->generic_origin || root->virtual_root != root)
             continue;
-        for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next) {
+        for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
             if (class_type->interface_type || class_type->abstract_class ||
                 !reference_assignable(class_type, root->owner) ||
                 generic_implementation(root, class_type))
@@ -97,10 +97,10 @@ static int needs_expression(Expression *e) {
 /* Commit effects only when skipping discovery. Otherwise visit in
    evaluation order, after arguments. Lambda bodies have their own scope. */
 static int needs_visit(Expression *e) {
-    if (vo4_context->report || vo4_context->effect_discovery) return e != NULL;
-    int live = vo4_context->current_this_live;
+    if (meo_context->report || meo_context->effect_discovery) return e != NULL;
+    int live = meo_context->current_this_live;
     if (scan_expression(e, &live)) return 1;
-    vo4_context->current_this_live = live;
+    meo_context->current_this_live = live;
     return 0;
 }
 
@@ -163,7 +163,7 @@ static void discover(Expression *e, Type expected, Class *weak);
    width from the destination. Ownership and adapters have separate rules. */
 static void discover_value(Expression *e, Type expected, Class *weak) {
     discover(e, expected, weak);
-    if (!vo4_context->report || !e || !expected || expected == VOID || expected == OBJECT ||
+    if (!meo_context->report || !e || !expected || expected == VOID || expected == OBJECT ||
         expected == WEAK || weak) return;
     if (e->kind == VARIABLE && !find_local(e->token.text)) {
         StructType *signature = struct_for_type(base_value_type(expected));
@@ -184,14 +184,14 @@ static void discover_value(Expression *e, Type expected, Class *weak) {
 }
 
 static void arguments(Expression *args, Function *target, StructType *callable) {
-    if (!args && !vo4_context->report)
+    if (!args && !meo_context->report)
         return;
     if (target && !target->external) {
         unsigned count = parameter_count(target);
         CallArgument *bound = bind_call_arguments(args, target, count);
         for (unsigned i = 0; i < count; ++i) {
             Binding *p = bound[i].parameter;
-            if (vo4_context->effect_discovery && p->type == WEAK &&
+            if (meo_context->effect_discovery && p->type == WEAK &&
                 bound[i].input->kind == VARIABLE) {
                 Binding *source = find_local(bound[i].input->token.text);
                 if (source && source->type == OBJECT && source->local_owner) {
@@ -215,12 +215,12 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
     }
     CallableParameter *parameter = callable ? callable->callable_parameters : NULL;
     for (Expression *arg = args; arg; arg = arg->next) {
-        if (vo4_context->report && callable) require_callable_slot(callable, parameter, arg);
+        if (meo_context->report && callable) require_callable_slot(callable, parameter, arg);
         discover_value(arg, parameter ? parameter->type : INVALID, parameter ? parameter->class_type : NULL);
         if (parameter)
             parameter = parameter->next;
     }
-    if (vo4_context->report && callable) require_callable_slot(callable, parameter, NULL);
+    if (meo_context->report && callable) require_callable_slot(callable, parameter, NULL);
 }
 
 /* Normalize custom access before sealing specializations. Use ordinary
@@ -249,7 +249,7 @@ static void discover_index(Expression *e, Statement *assignment) {
         assignment->value = e;
     }
     arguments(e->arguments, method, NULL);
-    if (vo4_context->effect_discovery) {
+    if (meo_context->effect_discovery) {
         Binding *receiver = object_binding(e->left);
         e->exact_receiver = receiver && sema_effects_exact_receiver(e, receiver);
         CallArgument *bound = method->external ? NULL :
@@ -260,10 +260,10 @@ static void discover_index(Expression *e, Statement *assignment) {
 }
 
 static int builtin_arguments(Expression *e) {
-    if (!e->arguments && !vo4_context->report)
+    if (!e->arguments && !meo_context->report)
         return 0;
     Type receiver_type = hint(e->left);
-    if (vo4_context->report && primitive_method_result(e, receiver_type)) {
+    if (meo_context->report && primitive_method_result(e, receiver_type)) {
         require_conversion_syntax(e);
         return 1;
     }
@@ -295,7 +295,7 @@ static int builtin_arguments(Expression *e) {
     int tag = receiver ? receiver->list_type : 0;
     if (!tag)
         return 0;
-    if (vo4_context->report) {
+    if (meo_context->report) {
         BuiltinMethod method = resolve_builtin_method(e, receiver);
         require_collection_arguments(e, tag, method.operation);
     }
@@ -336,7 +336,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
             analyze_task_closure(e->lambda, weak->task_result);
         else if (!e->lambda->task_body && callable && callable->callable_type)
             analyze_closure(e->lambda, callable);
-        if (vo4_context->effect_discovery) {
+        if (meo_context->effect_discovery) {
             if (e->lambda->task_body && weak && weak->task_result)
                 sema_effects_task(e->lambda);
             sema_effects_enter_function_scope(e->lambda);
@@ -347,7 +347,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
         else
             discover_block(e->lambda->body, weak ? weak->task_result : INVALID, NULL);
         restore_scope(scope);
-        if (vo4_context->effect_discovery) sema_effects_leave_function_scope();
+        if (meo_context->effect_discovery) sema_effects_leave_function_scope();
         return;
     }
     case CALL: {
@@ -357,30 +357,30 @@ static void discover(Expression *e, Type expected, Class *weak) {
         callable = callable_receiver(e, &local);
         if (callable)
             break;
-        if (vo4_context->report) require_callable_local(local);
+        if (meo_context->report) require_callable_local(local);
         Token name = e->left && e->left->kind == VARIABLE ? e->left->token : e->token;
         StructType *structure = find_struct(name);
         if (!structure && !local)
             structure = infer_struct_constructor(e, expected, 1);
         if (structure) {
-            if (vo4_context->report) require_constructible(structure);
+            if (meo_context->report) require_constructible(structure);
             target = structure->constructor;
             if (!target) {
-                if (vo4_context->report) require_positional_arguments(e);
+                if (meo_context->report) require_positional_arguments(e);
                 Binding *field = structure->fields;
                 for (Expression *arg = e->arguments; arg; arg = arg->next) {
-                    if (vo4_context->report) require_field_argument(structure, field, arg);
+                    if (meo_context->report) require_field_argument(structure, field, arg);
                     discover_value(arg, field ? field->type : INVALID, field ? field->class_type : NULL);
                     if (field)
                         field = field->next;
                 }
-                if (vo4_context->report) require_field_argument(structure, field, NULL);
+                if (meo_context->report) require_field_argument(structure, field, NULL);
                 return;
             }
             break;
         }
         target = local ? find_function_call(e) : resolve_call_target(e, NULL, expected, weak, 1);
-        if (vo4_context->report) target = require_function_target(e, target);
+        if (meo_context->report) target = require_function_target(e, target);
         break;
     }
     case INDEX:
@@ -400,7 +400,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
             if (channel && channel->class_type && channel->class_type->channel_message &&
                 (equal(e->token.text, "sender") || equal(e->token.text, "receiver") ||
                  equal(e->token.text, "close"))) {
-                if (vo4_context->effect_discovery) sema_effects_builtin_method(e);
+                if (meo_context->effect_discovery) sema_effects_builtin_method(e);
                 for (Expression *arg = e->arguments; arg; arg = arg->next)
                     discover(arg, INVALID, NULL);
                 flow_invalidate_receiver();
@@ -408,7 +408,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
             }
             StructType *endpoint = struct_for_type(channel ? channel->type : hint(e->left));
             if (endpoint && endpoint->endpoint_message) {
-                if (vo4_context->effect_discovery) sema_effects_builtin_method(e);
+                if (meo_context->effect_discovery) sema_effects_builtin_method(e);
                 for (Expression *arg = e->arguments; arg; arg = arg->next)
                     discover(arg, endpoint->sender ? endpoint->endpoint_message->type : INVALID, NULL);
                 flow_invalidate_receiver();
@@ -422,9 +422,9 @@ static void discover(Expression *e, Type expected, Class *weak) {
                 return;
             }
         }
-        if (vo4_context->report) locate(e->token);
+        if (meo_context->report) locate(e->token);
         if (builtin_arguments(e)) {
-            if (vo4_context->effect_discovery) sema_effects_builtin_method(e);
+            if (meo_context->effect_discovery) sema_effects_builtin_method(e);
             flow_invalidate_receiver();
             return;
         }
@@ -434,7 +434,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
         break;
     case FIELD: {
         discover(e->left, INVALID, NULL);
-        if (vo4_context->effect_discovery && e->left->kind == VARIABLE &&
+        if (meo_context->effect_discovery && e->left->kind == VARIABLE &&
             !find_local(e->left->token.text)) {
             Class *class_type = find_class(e->left->token);
             if (class_type) {
@@ -458,9 +458,9 @@ static void discover(Expression *e, Type expected, Class *weak) {
         if (!e->list_type && !e->runtime_type) {
             Class *owner = require_class(e->token);
             target = owner->constructor;
-            if (vo4_context->report && !target && !owner->channel_message && !owner->task_result)
+            if (meo_context->report && !target && !owner->channel_message && !owner->task_result)
                 require_default_constructor(e->arguments);
-        } else if (vo4_context->report && e->list_type) {
+        } else if (meo_context->report && e->list_type) {
             require_default_constructor(e->arguments);
         }
         break;
@@ -479,16 +479,16 @@ static void discover(Expression *e, Type expected, Class *weak) {
         discover(e->left, BOOL, NULL);
         return;
     case AWAIT:
-        if (vo4_context->effect_discovery) sema_effects_suspension("await");
+        if (meo_context->effect_discovery) sema_effects_suspension("await");
         discover(e->left, INVALID, NULL);
-        if (vo4_context->effect_discovery) flow_invalidate_receiver();
+        if (meo_context->effect_discovery) flow_invalidate_receiver();
         return;
     case BINARY: {
         if (e->coalesce_throw_line) {
             discover(e->left, nullable_type(base_value_type(expected)), NULL);
-            int live = vo4_context->current_this_live;
+            int live = meo_context->current_this_live;
             discover(e->right, INVALID, NULL);
-            vo4_context->current_this_live = live;
+            meo_context->current_this_live = live;
             return;
         }
         if (short_circuit(e)) {
@@ -518,7 +518,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
         discover(e->right, INTEGER, NULL);
         break;
     }
-    if (vo4_context->effect_discovery) {
+    if (meo_context->effect_discovery) {
         if (e->kind == CALL) {
             if (callable) {
                 sema_effects_callable(e, callable);
@@ -557,15 +557,15 @@ static void discover(Expression *e, Type expected, Class *weak) {
 
 static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_class) {
     FlowRoutes routes = FLOW_NEXT;
-    Binding *outer = vo4_context->locals;
+    Binding *outer = meo_context->locals;
     for (Statement *s = body; s; s = s->next) {
         FlowRoutes nested = FLOW_NEXT;
         locate(s->token);
-        if (vo4_context->effect_discovery) sema_effects_set_statement(s);
+        if (meo_context->effect_discovery) sema_effects_set_statement(s);
         if (s->kind == INVOKE && s->value && s->value->kind == CALL &&
             equal(s->value->token.text, "yield") && !s->value->token.qualified &&
             !find_function(s->value->token) && !find_local("yield")) {
-            if (vo4_context->effect_discovery) {
+            if (meo_context->effect_discovery) {
                 sema_effects_suspension("yield");
                 flow_invalidate_receiver();
             }
@@ -579,9 +579,9 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
         case OBSERVE: {
             Class *owner = NULL;
             Type type = declaration_type(s, &owner);
-            if (vo4_context->effect_discovery && s->kind == OWN && owner && !s->list_type)
+            if (meo_context->effect_discovery && s->kind == OWN && owner && !s->list_type)
                 s->resource_class = owner;
-            if (vo4_context->effect_discovery && s->kind == OWN && ready_owner(s->runtime_type)) {
+            if (meo_context->effect_discovery && s->kind == OWN && ready_owner(s->runtime_type)) {
                 Expression *e = s->value;
                 Binding *source = e->kind == METHOD && e->left->kind == VARIABLE ?
                     find_local(e->left->token.text) : NULL;
@@ -590,7 +590,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                     e->kind == CALL ? ready_operation(token_module(e->token), RT_NONE, e->token.text) : NULL;
                 if (op && ready_waits(op)) sema_effects_suspension(op->name);
             }
-            if (vo4_context->effect_discovery && s->kind == OBSERVE &&
+            if (meo_context->effect_discovery && s->kind == OBSERVE &&
                 s->value && s->value->kind == VARIABLE) {
                 Binding *source = find_local(s->value->token.text);
                 if (source && source->type == OBJECT && source->local_owner) {
@@ -601,12 +601,12 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             if (s->copy_constructor) {
                 class_copy_source(s, owner);
             } else if (s->kind == OWN && s->constructor.text &&
-                       (vo4_context->report || vo4_context->effect_discovery || needs_expression(s->value))) {
+                       (meo_context->report || meo_context->effect_discovery || needs_expression(s->value))) {
                 Function *ctor = owner && !s->list_type ? owner->constructor : NULL;
-                if (vo4_context->report && !ctor && !s->runtime_type &&
+                if (meo_context->report && !ctor && !s->runtime_type &&
                     !(owner && (owner->channel_message || owner->task_result)))
                     require_default_constructor(s->value->arguments);
-                if (vo4_context->effect_discovery && ctor) {
+                if (meo_context->effect_discovery && ctor) {
                     CallArgument *bound = ctor->external ? NULL :
                         bind_call_arguments(s->value->arguments, ctor, parameter_count(ctor));
                     sema_effects_constructor_call(s->value, ctor, bound);
@@ -630,14 +630,14 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             }
             if (s->kind == OWN && (release || (owner && owner->constructor)))
                 flow_invalidate_receiver();
-            if (vo4_context->effect_discovery && s->kind == OWN &&
+            if (meo_context->effect_discovery && s->kind == OWN &&
                 s->runtime_type == RT_NATIVE_RESOURCE && release)
                 sema_effects_native(release);
             bind_declaration(s, type, owner);
-            if (vo4_context->effect_discovery && s->kind == OWN && vo4_context->locals)
-                vo4_context->locals->local_owner = s;
+            if (meo_context->effect_discovery && s->kind == OWN && meo_context->locals)
+                meo_context->locals->local_owner = s;
             if (release)
-                bind_resource_contract(vo4_context->locals, release);
+                bind_resource_contract(meo_context->locals, release);
             break;
         }
         case RETURN:
@@ -646,7 +646,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             break;
         case ASSIGN: {
             Expression *dest = s->destination;
-            if (vo4_context->report && dest->kind == INDEX && s->assign_if_absent)
+            if (meo_context->report && dest->kind == INDEX && s->assign_if_absent)
                 require_conditional_target(NULL);
             if (dest->kind == INDEX) {
                 discover_index(dest, s);
@@ -655,9 +655,9 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             discover(dest, INVALID, NULL);
             Binding *binding = dest->kind == VARIABLE ? find_local(dest->token.text) : NULL;
             int visit = needs_visit(s->value);
-            if (dest->kind == FIELD && (vo4_context->current_this_live || visit))
+            if (dest->kind == FIELD && (meo_context->current_this_live || visit))
                 binding = resolve_field(dest);
-            if (vo4_context->report) {
+            if (meo_context->report) {
                 if (dest->kind == FIELD)
                     require_field_write(dest, binding);
                 else {
@@ -671,7 +671,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                 discover_value(s->value, binding ? binding->type : INVALID, binding ? binding->class_type : NULL);
             if (binding && binding->type == EMBEDDED)
                 flow_invalidate_receiver();
-            if (vo4_context->effect_discovery && binding && binding->type == WEAK &&
+            if (meo_context->effect_discovery && binding && binding->type == WEAK &&
                 s->value && s->value->kind == VARIABLE) {
                 Binding *source = find_local(s->value->token.text);
                 if (source && source->type == OBJECT && source->local_owner) {
@@ -689,7 +689,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
         case WHILE: case FOR_IN: {
             if (s->kind == FOR_IN) {
                 discover(s->value, INVALID, NULL);
-                resolve_iteration(s, &vo4_context->next_iteration_id);
+                resolve_iteration(s, &meo_context->next_iteration_id);
                 if (s->kind == BLOCK) {
                     nested = discover_sequence(s->body, result, result_class);
                     break;
@@ -698,7 +698,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             FlowPlan plan = flow_plan_control(s);
             if (s->kind == WHILE) discover(s->value, BOOL, NULL);
             flow_enter_region(plan.body);
-            Binding *before = vo4_context->locals;
+            Binding *before = meo_context->locals;
             if (s->kind == FOR_IN) bind_iteration(s);
             discover_block(s->body, result, result_class);
             flow_pop_locals(before);
@@ -706,15 +706,15 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             break;
         }
         case SUPER:
-            if (vo4_context->effect_discovery && vo4_context->current_class &&
-                vo4_context->current_class->base && vo4_context->current_class->base->constructor) {
-                Function *base_ctor = vo4_context->current_class->base->constructor;
+            if (meo_context->effect_discovery && meo_context->current_class &&
+                meo_context->current_class->base && meo_context->current_class->base->constructor) {
+                Function *base_ctor = meo_context->current_class->base->constructor;
                 CallArgument *bound = base_ctor->external ? NULL :
                     bind_call_arguments(s->value->arguments, base_ctor, parameter_count(base_ctor));
                 sema_effects_call(NULL, base_ctor, bound);
             }
-            arguments(s->value->arguments, vo4_context->current_class && vo4_context->current_class->base ?
-                      vo4_context->current_class->base->constructor : NULL, NULL);
+            arguments(s->value->arguments, meo_context->current_class && meo_context->current_class->base ?
+                      meo_context->current_class->base->constructor : NULL, NULL);
             break;
         case IF: {
             discover(s->value, BOOL, NULL);
@@ -726,9 +726,9 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             break;
         }
         case BLOCK:
-            if (vo4_context->effect_discovery && s->atomic_block) sema_effects_enter_atomic();
+            if (meo_context->effect_discovery && s->atomic_block) sema_effects_enter_atomic();
             nested = discover_sequence(s->body, result, result_class);
-            if (vo4_context->effect_discovery && s->atomic_block) sema_effects_leave_atomic();
+            if (meo_context->effect_discovery && s->atomic_block) sema_effects_leave_atomic();
             break;
         case SWITCH: {
             discover(s->value, INVALID, NULL);
@@ -748,23 +748,23 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                Handlers need the actual iteration plans and expanded cursors.
                Keep declaration identities, but replay flow from try entry. */
             FlowState entry = flow_snapshot();
-            int live = vo4_context->current_this_live;
+            int live = meo_context->current_this_live;
             flow_invalidate_receiver();
             discover_sequence(s->body, result, result_class);
             flow_restore(entry);
-            vo4_context->current_this_live = live;
+            meo_context->current_this_live = live;
             FlowPlan plan = flow_plan_control(s);
             for (CatchClause *c = s->catches; c; c = c->next) {
                 flow_enter_handler(plan, c);
-                Binding *before = vo4_context->locals;
+                Binding *before = meo_context->locals;
                 bind_catch(c);
                 discover_sequence(c->body, result, result_class);
                 flow_pop_locals(before);
             }
             flow_enter_region(plan.cleanup);
-            if (vo4_context->effect_discovery) sema_effects_enter_finally();
+            if (meo_context->effect_discovery) sema_effects_enter_finally();
             discover_sequence(s->finally_body, result, result_class);
-            if (vo4_context->effect_discovery) sema_effects_leave_finally();
+            if (meo_context->effect_discovery) sema_effects_leave_finally();
             nested = flow_finish_control(plan);
             break;
         }
@@ -791,32 +791,32 @@ static void visit_function(Function *function) {
         return;
     if (function->generic_origin)
         validate_parameters(function);
-    if (!vo4_context->report && !vo4_context->effect_discovery &&
+    if (!meo_context->report && !meo_context->effect_discovery &&
         !function->generic_origin && !needs_block(function->body))
         return;
-    if (vo4_context->effect_discovery) sema_effects_begin_function(function);
+    if (meo_context->effect_discovery) sema_effects_begin_function(function);
     reset_bindings();
-    vo4_context->current_class = function->owner;
-    vo4_context->current_struct = function->struct_owner;
-    if (vo4_context->current_struct && !function->static_method)
-        bind_receiver(function, vo4_context->current_struct->type);
-    if (vo4_context->current_class && !function->static_method) {
-        vo4_context->current_this_live = vo4_context->current_class->constructor != function;
-        bind_receiver(function, vo4_context->current_this_live ? WEAK : OBJECT);
+    meo_context->current_class = function->owner;
+    meo_context->current_struct = function->struct_owner;
+    if (meo_context->current_struct && !function->static_method)
+        bind_receiver(function, meo_context->current_struct->type);
+    if (meo_context->current_class && !function->static_method) {
+        meo_context->current_this_live = meo_context->current_class->constructor != function;
+        bind_receiver(function, meo_context->current_this_live ? WEAK : OBJECT);
     }
     Specialization *previous = set_specialization_context(function->generic_instance ? function->generic_instance :
-        vo4_context->current_class ? vo4_context->current_class->generic_instance : vo4_context->current_struct ? vo4_context->current_struct->generic_instance : NULL);
+        meo_context->current_class ? meo_context->current_class->generic_instance : meo_context->current_struct ? meo_context->current_struct->generic_instance : NULL);
     bind_parameters(function);
     discover_block(function->body, function->type, function->result_class);
-    if (vo4_context->effect_discovery) sema_effects_end_function();
+    if (meo_context->effect_discovery) sema_effects_end_function();
     set_specialization_context(previous);
 }
 
 void discover_specializations(void) {
-    vo4_context->next_iteration_id = 0;
-    StructType **structure = &vo4_context->struct_layouts;
-    Class **owner = &vo4_context->classes;
-    Function **function = &vo4_context->functions;
+    meo_context->next_iteration_id = 0;
+    StructType **structure = &meo_context->struct_layouts;
+    Class **owner = &meo_context->classes;
+    Function **function = &meo_context->functions;
     /* All three lists grow as bodies are specialized. Check dispatch again
        after visiting new classes, even if their interface roots are old. */
     for (;;) {
@@ -828,21 +828,21 @@ void discover_specializations(void) {
             structure = &type->layout_next;
         } else if (*owner) {
             Class *type = *owner;
-            vo4_context->current_class = type;
-            vo4_context->current_struct = NULL;
+            meo_context->current_class = type;
+            meo_context->current_struct = NULL;
             reset_bindings();
             Specialization *previous = set_specialization_context(type->generic_instance);
             for (Binding *field = type->static_fields; field; field = field->next) {
-                if (vo4_context->effect_discovery) sema_effects_enter_static(field);
+                if (meo_context->effect_discovery) sema_effects_enter_static(field);
                 discover_value(field->initializer, field->type, field->class_type);
-                if (vo4_context->effect_discovery && field->initializer &&
+                if (meo_context->effect_discovery && field->initializer &&
                     field->initializer->kind == NEW_OBJECT && !field->initializer->list_type &&
                     !field->initializer->runtime_type) {
                     Class *actual = reference_class(field->initializer->token, 0);
                     if (actual && actual->constructor)
                         field->initializer->direct_call = actual->constructor;
                 }
-                if (vo4_context->effect_discovery) sema_effects_leave_static();
+                if (meo_context->effect_discovery) sema_effects_leave_static();
             }
             set_specialization_context(previous);
             visit_function(type->constructor);
@@ -857,10 +857,10 @@ void discover_specializations(void) {
         }
     }
     reset_bindings();
-    vo4_context->current_class = NULL;
-    vo4_context->current_struct = NULL;
+    meo_context->current_class = NULL;
+    meo_context->current_struct = NULL;
     /* Discard provisional proofs before final flow validation. Even a
        previously safe interface can acquire a throwing implementation. */
-    for (Class *type = vo4_context->classes; type; type = type->next)
+    for (Class *type = meo_context->classes; type; type = type->next)
         type->cursor_effect = 0;
 }

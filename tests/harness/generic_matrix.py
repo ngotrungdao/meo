@@ -145,10 +145,10 @@ def programs(site):
 
 def check_site(compiler, site):
     counts = Counter()
-    with tempfile.TemporaryDirectory(prefix="vo4-matrix-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-matrix-") as directory:
         root = Path(directory) / "main"
         root.mkdir()
-        source, output, header = root / "main.vo4", root / "main.c", root / "api.h"
+        source, output, header = root / "main.meo", root / "main.c", root / "api.h"
         header.write_text(HEADER)
         for label, program, expected, diagnostic in programs(site):
             source.write_text(program)

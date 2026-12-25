@@ -1,5 +1,5 @@
-#ifndef VO4_NATIVE_PE_H
-#define VO4_NATIVE_PE_H
+#ifndef MEO_NATIVE_PE_H
+#define MEO_NATIVE_PE_H
 
 #include "../archive/native_archive.h"
 

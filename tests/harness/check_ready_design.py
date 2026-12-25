@@ -14,7 +14,7 @@ def check(root, compiler, cc, sanitize, leaks=False):
     tool, manifest, config = stage_signal(root, compiler)
     app = root / "app"
     app.mkdir()
-    source, generated = app / "main.vo4", root / "program.c"
+    source, generated = app / "main.meo", root / "program.c"
 
     def emit(body, reject=None):
         source.write_text(body)
@@ -24,8 +24,8 @@ def check(root, compiler, cc, sanitize, leaks=False):
         elapsed = 1000 * (perf_counter() - start)
         if reject:
             assert result.returncode == 1 and generated.read_bytes() == before, result
-            assert "main.vo4:4:" in result.stderr and reject in result.stderr, result.stderr
-            print(result.stderr.split("main.vo4:")[-1].strip(), flush=True)
+            assert "main.meo:4:" in result.stderr and reject in result.stderr, result.stderr
+            print(result.stderr.split("main.meo:")[-1].strip(), flush=True)
         else:
             assert result.returncode == 0, result.stderr
         return elapsed
@@ -34,18 +34,18 @@ def check(root, compiler, cc, sanitize, leaks=False):
         if name == "ready_v1":
             manifest.write_text(config.split("readiness=")[0])
             shutil.copyfile(FIXTURES / "ready_v1.h", manifest.parent / "signal.h")
-            shutil.copyfile(FIXTURES / "ready_v1.vo4", manifest.parent / "src/signal/api.vo4")
-        body = (FIXTURES / (name + ("_app" if name == "ready_v1" else "") + ".vo4")).read_text()
+            shutil.copyfile(FIXTURES / "ready_v1.meo", manifest.parent / "src/signal/api.meo")
+        body = (FIXTURES / (name + ("_app" if name == "ready_v1" else "") + ".meo")).read_text()
         emit(body)
         samples = [emit(body) for _ in range(5)]
         code = generated.read_bytes()
         print(name, len(code), round(median(samples), 3), flush=True)
-        assert b"voNet" not in code and b"WSAStartup(" not in code
+        assert b"meoNet" not in code and b"WSAStartup(" not in code
         assert (b"localArm" if name == "ready_v1" else b"signal_create") in code
         run_signal(root, cc, sanitize, name)
         if leaks:
             exe = root / "plain"
-            subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", generated, "-lm", "-o", exe], check=True)
+            subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", generated, "-lm", "-o", exe], check=True)
             report = subprocess.run(["leaks", "--atExit", "--", exe], capture_output=True,
                                     text=True, timeout=30, check=True)
             assert "0 leaks for 0 total leaked bytes" in report.stdout + report.stderr, report

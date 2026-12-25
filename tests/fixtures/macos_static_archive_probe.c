@@ -20,7 +20,7 @@ static void probe_random(void *data, size_t size) {
     static unsigned calls;
     unsigned char *bytes = data;
     for (size_t i = 0; i < size; ++i)
-        bytes[i] = (unsigned char)(i + (getenv("VO4_TEST_REPEAT_WITNESS") ? 0 : calls * 16));
+        bytes[i] = (unsigned char)(i + (getenv("MEO_TEST_REPEAT_WITNESS") ? 0 : calls * 16));
     ++calls;
 }
 
@@ -79,7 +79,7 @@ int main(int argc, char **argv) {
         const char *libraries[] = {argv[3], argv[4]};
         MacNativeMapArchive records[] = {{(int)strtol(argv[8], NULL, 10), 3},
                                           {(int)strtol(argv[9], NULL, 10), 1}};
-        const char *competing = getenv("VO4_TEST_COMPETING_OBJECT");
+        const char *competing = getenv("MEO_TEST_COMPETING_OBJECT");
         const char *other[] = {competing};
         unsigned cpu = (unsigned)strtoul(argv[10], NULL, 0), references[3] = {0};
         int object_fd = -1, stub_fd = -1;
@@ -101,8 +101,8 @@ int main(int argc, char **argv) {
             goto prepare_map_cleanup;
         first_created = 1;
         for (size_t i = 0; i < 2; ++i) {
-            archives[i].data = vo4_macos_archive_data(snapshots, i);
-            archives[i].size = vo4_macos_archive_size(snapshots, i);
+            archives[i].data = meo_macos_archive_data(snapshots, i);
+            archives[i].size = meo_macos_archive_size(snapshots, i);
             archives[i].argument = i + 4;
         }
         /* Both links consume this object snapshot and archives derived from
@@ -115,14 +115,14 @@ int main(int argc, char **argv) {
                                    "-nostdlib", "stub", "-Xlinker", "-map", "-Xlinker", "map",
                                    "-o", first_output, NULL};
         int fds[4];
-        if (!vo4_macos_stream_link_map(argv[11], first_arguments, streams, 4, 11, 1048576,
+        if (!meo_macos_stream_link_map(argv[11], first_arguments, streams, 4, 11, 1048576,
                                         &map, &map_size, fds))
             goto prepare_map_cleanup;
-        if (getenv("VO4_TEST_REMOVE_OBJECT_AFTER_FIRST") && unlink(argv[5]))
+        if (getenv("MEO_TEST_REMOVE_OBJECT_AFTER_FIRST") && unlink(argv[5]))
             goto prepare_map_cleanup;
-        if (getenv("VO4_TEST_REMOVE_STUB_AFTER_FIRST") && unlink(argv[7]))
+        if (getenv("MEO_TEST_REMOVE_STUB_AFTER_FIRST") && unlink(argv[7]))
             goto prepare_map_cleanup;
-        if (getenv("VO4_TEST_REPLACE_STUB_AFTER_FIRST")) {
+        if (getenv("MEO_TEST_REPLACE_STUB_AFTER_FIRST")) {
             FILE *replacement = fopen(argv[7], "wb");
             if (!replacement)
                 goto prepare_map_cleanup;
@@ -140,17 +140,17 @@ int main(int argc, char **argv) {
         start = attempts;
         unsigned failure = (unsigned)strtoul(argv[14], NULL, 10);
         fail_at = failure ? start + failure : 0;
-        NativeSymbol *symbols = vo4_macos_snapshot_symbols(snapshots);
-        if (!vo4_macos_parse_link_map(map, map_size, &inputs, selected, sizeof(selected)) ||
-            !vo4_macos_collect_extracted_references(map, map_size, &inputs, archives, 2,
+        NativeSymbol *symbols = meo_macos_snapshot_symbols(snapshots);
+        if (!meo_macos_parse_link_map(map, map_size, &inputs, selected, sizeof(selected)) ||
+            !meo_macos_collect_extracted_references(map, map_size, &inputs, archives, 2,
                                                      symbols, references, 3))
             goto prepare_map_cleanup;
-        if (getenv("VO4_TEST_EXTRA_WEAK"))
+        if (getenv("MEO_TEST_EXTRA_WEAK"))
             references[0] = NATIVE_MACHO_REF_WEAK;
-        if (getenv("VO4_TEST_EXTRA_INVALID"))
+        if (getenv("MEO_TEST_EXTRA_INVALID"))
             references[0] |= 16;
-        size_t count = getenv("VO4_TEST_EXTRA_SHORT") ? 2 : 3;
-        if (!vo4_prepare_macos_static_archives_with_references(snapshots, objects, 1,
+        size_t count = getenv("MEO_TEST_EXTRA_SHORT") ? 2 : 3;
+        if (!meo_prepare_macos_static_archives_with_references(snapshots, objects, 1,
                                                                references, count, &prepared))
             goto prepare_map_cleanup;
         if (prepared->witness_count != 2 || strcmp(prepared->symbols[0].name, "map_dep") ||
@@ -158,8 +158,8 @@ int main(int argc, char **argv) {
             goto prepare_map_cleanup;
         phase = 1;
         for (size_t i = 0; i < 2; ++i) {
-            archives[i].data = vo4_macos_static_archive_data(prepared, i);
-            archives[i].size = vo4_macos_static_archive_size(prepared, i);
+            archives[i].data = meo_macos_static_archive_data(prepared, i);
+            archives[i].size = meo_macos_static_archive_size(prepared, i);
         }
         if (!create_probe_output(final_output, sizeof(final_output), argv[13], "final"))
             goto prepare_map_cleanup;
@@ -185,7 +185,7 @@ int main(int argc, char **argv) {
         arguments[argument] = NULL;
         streams[1] = archives[0];
         streams[2] = archives[1];
-        if (!vo4_macos_stream_link_map(argv[11], arguments, streams, 4, map_argument, 1048576,
+        if (!meo_macos_stream_link_map(argv[11], arguments, streams, 4, map_argument, 1048576,
                                         &final_map, &final_map_size, fds))
             goto prepare_map_cleanup;
         object_fd = fds[0];
@@ -195,16 +195,16 @@ int main(int argc, char **argv) {
         inputs.output_path = final_output;
         if (competing)
             inputs.other_count = 1;
-        if (!vo4_macos_parse_link_map(final_map, final_map_size, &inputs,
+        if (!meo_macos_parse_link_map(final_map, final_map_size, &inputs,
                                        final_selected, sizeof(final_selected)))
             goto prepare_map_cleanup;
         phase = 2;
         if (memcmp(selected, final_selected, sizeof(selected)))
             goto prepare_map_cleanup;
         phase = 3;
-        if (getenv("VO4_TEST_CORRUPT_TRANSITIVE"))
+        if (getenv("MEO_TEST_CORRUPT_TRANSITIVE"))
             prepared->witnesses[0][12] = prepared->witnesses[0][12] == '0' ? '1' : '0';
-        if (!vo4_verify_macos_static_image(final_output, prepared, 1))
+        if (!meo_verify_macos_static_image(final_output, prepared, 1))
             goto prepare_map_cleanup;
         if (unlink(first_output))
             goto prepare_map_cleanup;
@@ -224,13 +224,13 @@ prepare_map_cleanup:
         if (final_created && unlink(final_output) && errno != ENOENT)
             ok = 0;
         if (snapshots) {
-            NativeSymbol *symbol = vo4_macos_snapshot_symbols(snapshots);
+            NativeSymbol *symbol = meo_macos_snapshot_symbols(snapshots);
             changed = !symbol || symbol->called || !symbol->next || symbol->next->called ||
                       !symbol->next->next || !symbol->next->next->called;
         }
         used = attempts - start;
-        vo4_release_macos_static_archives(prepared);
-        vo4_release_macos_snapshots(snapshots);
+        meo_release_macos_static_archives(prepared);
+        meo_release_macos_snapshots(snapshots);
         if (symbol_file && fclose(symbol_file))
             ok = 0;
         free(final_map);
@@ -265,7 +265,7 @@ prepare_map_cleanup:
         unsigned flags[] = {16, 16, 16};
         fail_at = (unsigned)strtoul(argv[11], NULL, 10);
         int ok = data[0] && data[1] && data[2] &&
-                 vo4_macos_collect_extracted_references(data[0], sizes[0], &inputs, archives, 2,
+                 meo_macos_collect_extracted_references(data[0], sizes[0], &inputs, archives, 2,
                                                          symbols, flags, 3);
         for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); ++i)
             if (live[i]) {
@@ -282,7 +282,7 @@ prepare_map_cleanup:
     FILE *symbols = tmpfile(), *object = fopen(argv[2], "rb");
     long length = -1;
     unsigned char *data = NULL;
-    int uncalled = getenv("VO4_TEST_STATIC_UNCALLED") != NULL;
+    int uncalled = getenv("MEO_TEST_STATIC_UNCALLED") != NULL;
     if (!symbols || !object || fputs(uncalled ? "add 2 0\n" : "add 2 1\n", symbols) == EOF ||
         (argc == 7 && fputs("subtract 2 1\n", symbols) == EOF) ||
         fseek(object, 0, SEEK_END) || (length = ftell(object)) <= 0 ||
@@ -305,13 +305,13 @@ prepare_map_cleanup:
     int formatted = snprintf(linker, sizeof(linker), "-fuse-ld=%s", argv[4]);
     int ok = formatted > 0 && (size_t)formatted < sizeof(linker) &&
              validate_libraries(symbols, libraries, argc == 7 ? 2 : 1, &snapshots, 1) &&
-             (argc != 8 || vo4_capture_macos_runtime_archive(argv[6], &runtime, &runtime_size));
-    if (ok && getenv("VO4_TEST_PROVIDER_SCAN")) {
-        NativeSymbol *provider = vo4_macos_snapshot_symbols(snapshots);
+             (argc != 8 || meo_capture_macos_runtime_archive(argv[6], &runtime, &runtime_size));
+    if (ok && getenv("MEO_TEST_PROVIDER_SCAN")) {
+        NativeSymbol *provider = meo_macos_snapshot_symbols(snapshots);
         unsigned flags = 0;
         ok = provider && !provider->next &&
-             native_macho_collect_provider_references(vo4_macos_archive_data(snapshots, 0),
-                                                       vo4_macos_archive_size(snapshots, 0),
+             native_macho_collect_provider_references(meo_macos_archive_data(snapshots, 0),
+                                                       meo_macos_archive_size(snapshots, 0),
 #if defined(__aarch64__) || defined(__arm64__)
                                                        0x0100000cu,
 #else
@@ -320,7 +320,7 @@ prepare_map_cleanup:
                                                        provider, provider, &flags, 1) &&
              (flags & NATIVE_MACHO_REF_DEFINITION);
     }
-    if (ok && getenv("VO4_TEST_NAME_MEMBERS")) {
+    if (ok && getenv("MEO_TEST_NAME_MEMBERS")) {
         unsigned char *named = NULL;
         size_t named_size = 0, member_count = 0;
 #if defined(__aarch64__) || defined(__arm64__)
@@ -328,10 +328,10 @@ prepare_map_cleanup:
 #else
         unsigned cpu = 0x01000007u;
 #endif
-        NativeSymbol *provider = vo4_macos_snapshot_symbols(snapshots);
+        NativeSymbol *provider = meo_macos_snapshot_symbols(snapshots);
         unsigned flags = 0;
-        ok = native_macho_name_archive_members(vo4_macos_archive_data(snapshots, 0),
-                                                vo4_macos_archive_size(snapshots, 0), cpu,
+        ok = native_macho_name_archive_members(meo_macos_archive_data(snapshots, 0),
+                                                meo_macos_archive_size(snapshots, 0), cpu,
                                                 &named, &named_size) && named && named_size &&
              native_macho_named_archive_count(named, named_size, cpu, &member_count) && member_count == 1 &&
              provider && !provider->next &&
@@ -342,15 +342,15 @@ prepare_map_cleanup:
     if (ok) {
         checked[1].data = runtime;
         checked[1].size = runtime_size;
-        ok = vo4_prepare_macos_static_archives(snapshots, checked, argc == 8 ? 2 : 1, &prepared);
-        if (uncalled && vo4_macos_snapshot_symbols(snapshots)->called != ok) {
+        ok = meo_prepare_macos_static_archives(snapshots, checked, argc == 8 ? 2 : 1, &prepared);
+        if (uncalled && meo_macos_snapshot_symbols(snapshots)->called != ok) {
             fputs("static reference discovery did not update atomically\n", stderr);
             return 98;
         }
     }
     if (ok) {
-        streams[1].data = vo4_macos_static_archive_data(prepared, 0);
-        streams[1].size = vo4_macos_static_archive_size(prepared, 0);
+        streams[1].data = meo_macos_static_archive_data(prepared, 0);
+        streams[1].size = meo_macos_static_archive_size(prepared, 0);
         char *arguments[] = {"/usr/bin/clang", linker, "object", "archive", NULL,
                              "-Wl,-u,_add", NULL, "-o", argv[3], NULL};
         size_t count = 2;
@@ -360,11 +360,11 @@ prepare_map_cleanup:
             streams[0].argument = 3;
             streams[1].argument = 4;
             streams[2] = (MacNativeStream){runtime, runtime_size, 5};
-            ok = vo4_macos_stream_link("/usr/bin/clang", runtime_arguments, streams, 3) &&
-                 vo4_verify_macos_static_image(argv[3], prepared, 0);
+            ok = meo_macos_stream_link("/usr/bin/clang", runtime_arguments, streams, 3) &&
+                 meo_verify_macos_static_image(argv[3], prepared, 0);
         } else if (argc == 7) {
-            streams[2].data = vo4_macos_static_archive_data(prepared, 1);
-            streams[2].size = vo4_macos_static_archive_size(prepared, 1);
+            streams[2].data = meo_macos_static_archive_data(prepared, 1);
+            streams[2].size = meo_macos_static_archive_size(prepared, 1);
             arguments[4] = "archive";
             arguments[6] = "-Wl,-u,_subtract";
             count = 3;
@@ -375,11 +375,11 @@ prepare_map_cleanup:
             arguments[7] = NULL;
         }
         if (argc != 8)
-            ok = vo4_macos_stream_link("/usr/bin/clang", arguments, streams, count) &&
-                 vo4_verify_macos_static_image(argv[3], prepared, 0);
+            ok = meo_macos_stream_link("/usr/bin/clang", arguments, streams, count) &&
+                 meo_verify_macos_static_image(argv[3], prepared, 0);
     }
-    vo4_release_macos_static_archives(prepared);
-    vo4_release_macos_snapshots(snapshots);
+    meo_release_macos_static_archives(prepared);
+    meo_release_macos_snapshots(snapshots);
     probe_free(runtime);
     free(data);
     for (int i = 3; i < 1024; ++i)

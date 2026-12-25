@@ -105,7 +105,7 @@ negated guard preserves the tested type on the continuing path.
 
 ### Example targets
 
-```vo4
+```meo
 string describe(Animal w_pet) {
     if ((w_pet is Dog) == false) { return "other"; }
     return w_pet?.name() ?? "expired";
@@ -206,7 +206,7 @@ distinct matching specializations across those views and applies the
 existing ambiguity checks. Nested arguments and collection storage remain
 invariant. No fact proves liveness or changes the weak access operator.
 
-The [multi-view regression](../../tests/fixtures/smart_views.vo4) covers
+The [multi-view regression](../../tests/fixtures/smart_views.meo) covers
 inferred and explicit calls, class fields, assignment and expiry after
 the owner clears an embedded child. Its rejection cases check reassignment,
 scope exit, wrong specialization, ambiguity and unsafe member access.
@@ -253,7 +253,7 @@ before committing. A non-null fallback proves presence for the remainder
 of the block until a write. A possibly absent fallback supplies no proof.
 Facts about block-local declarations expire at scope exit. A skipped loop,
 switch arm or interrupted try body cannot promote a later read.
-[Managed copy tests](../../tests/fixtures/nullable_managed_flow.vo4) cover
+[Managed copy tests](../../tests/fixtures/nullable_managed_flow.meo) cover
 nested strings, weak handles, interrupted fallback and discarded copies.
 
 ## Branch merging and guard clauses
@@ -309,9 +309,9 @@ can limit repeated calls to allocation failures. Provisional cursor summaries ex
 specialization discovery. Final flow analysis checks the complete dispatch
 set. Unknown steps keep all exception routes.
 A return or uncaught throw contributes to neither header nor normal exit.
-See [condition tests](../../tests/fixtures/loop_guards.vo4),
-[exit tests](../../tests/fixtures/loop_exits.vo4) and
-[dependent invalidations](../../tests/fixtures/reject_loop_cascade.vo4).
+See [condition tests](../../tests/fixtures/loop_guards.meo),
+[exit tests](../../tests/fixtures/loop_exits.meo) and
+[dependent invalidations](../../tests/fixtures/reject_loop_cascade.meo).
 
 Before typing the body, the walker allows implicit exceptions around stores. A switch consumes its own
 breaks and forwards continues. A finally block runs before an exit resumes.
@@ -340,18 +340,18 @@ declaration, pattern, iteration and catch binding rules with discovery,
 without evaluating initializers or acquiring runtime ownership. On every
 exit it drops proofs for bindings leaving scope before joining outer facts.
 
-The [nested coverage tests](../../tests/fixtures/nested_coverage.vo4)
+The [nested coverage tests](../../tests/fixtures/nested_coverage.meo)
 exercise destructured Booleans, local enums, function results and changes
-to generic arguments on a back edge. A [nullable function result](../../tests/fixtures/reject_coverage_call.vo4)
-can still be unmatched after both Boolean cases. A [store](../../tests/fixtures/reject_coverage_reset.vo4)
+to generic arguments on a back edge. A [nullable function result](../../tests/fixtures/reject_coverage_call.meo)
+can still be unmatched after both Boolean cases. A [store](../../tests/fixtures/reject_coverage_reset.meo)
 cancels the earlier presence proof.
 
 Expression inference, specialization discovery and [both C switch forms](../../compiler/src/lowering/emit_c_switch.c)
 apply the same arm facts. Expression arms contribute a result without
 promoting the enclosing scope. Generated code evaluates the subject once.
 Each arm owns its pattern copies and weak handles until automatic cleanup.
-See [weak expiry](../../tests/fixtures/pattern_flow.vo4) and
-[nullable exits and managed copies](../../tests/fixtures/pattern_exits.vo4).
+See [weak expiry](../../tests/fixtures/pattern_flow.meo) and
+[nullable exits and managed copies](../../tests/fixtures/pattern_exits.meo).
 
 ## Exception and cleanup control flow
 
@@ -377,7 +377,7 @@ exception. Record allocation can raise `OutOfMemoryException` even for an
 empty payload. Managed copies and weak acquisitions can also fail this way.
 A checked cast can raise `InvalidCastException`. Recognized primitive and
 enum conversions contribute their own conversion errors. User methods
-with similar names still have unknown effects. See [typed handlers](../../tests/fixtures/typed_handlers.vo4).
+with similar names still have unknown effects. See [typed handlers](../../tests/fixtures/typed_handlers.meo).
 
 The walker applies cleanup separately to each exit. Normal cleanup resumes
 the pending route with the resulting facts. A throwing finalizer prevents
@@ -393,12 +393,12 @@ and nested cleanup. These points cover changes between runtime checkpoints.
 An unreachable write or a skipped `??=` cannot clear a proof. Clearing a
 binding and restoring it later still leaves an interruption point between
 the two stores. Cancellation and fatal unwinding never feed a catch or
-create a normal continuation. See [finalizer entries](../../tests/fixtures/cleanup_entries.vo4)
-and [interrupted restoration](../../tests/fixtures/reject_typed_handler_restore.vo4).
+create a normal continuation. See [finalizer entries](../../tests/fixtures/cleanup_entries.meo)
+and [interrupted restoration](../../tests/fixtures/reject_typed_handler_restore.meo).
 
-See [failed assignments and guards](../../tests/fixtures/protected_flow.vo4),
-[nested cleanup and jumps](../../tests/fixtures/protected_exits.vo4) and
-[managed copy failure](../../tests/fixtures/reject_protected_copy.vo4).
+See [failed assignments and guards](../../tests/fixtures/protected_flow.meo),
+[nested cleanup and jumps](../../tests/fixtures/protected_exits.meo) and
+[managed copy failure](../../tests/fixtures/reject_protected_copy.meo).
 
 ## Suspension, captures and mutation
 
@@ -462,7 +462,7 @@ implemented behavior from the target rules above.
 | Nullable reads | [Presence proofs](#nullable-value-promotion) cover guarded locals, parameters and conditional assignment. | Both arms can establish presence independently. |
 | Mutation and control structures | [Control planning](../../compiler/src/sema/sema_flow.c) shares entry, handler and exit proofs across discovery and lowering. | Unknown calls contribute to every possible handler. |
 | Ownership flow | [Resource analysis](../../compiler/src/ownership/sema_resource_flow.c) uses shared exit routing and convergence. | Resource states, aliases and release checks stay independent of type facts. |
-| Suspension and capture | [Capture construction](../../compiler/src/sema/sema_callable.c) separates slot identities. [Discovery](../../compiler/src/sema/sema_specialization.c) checks skipped expressions for receiver effects. | [Suspension tests](../../tests/fixtures/suspend_proofs.vo4) exercise live and expired weak observations. [Capture tests](../../tests/fixtures/capture_proofs.vo4) exercise independent invocation slots. |
+| Suspension and capture | [Capture construction](../../compiler/src/sema/sema_callable.c) separates slot identities. [Discovery](../../compiler/src/sema/sema_specialization.c) checks skipped expressions for receiver effects. | [Suspension tests](../../tests/fixtures/suspend_proofs.meo) exercise live and expired weak observations. [Capture tests](../../tests/fixtures/capture_proofs.meo) exercise independent invocation slots. |
 | Return and cleanup | [Block lowering](../../compiler/src/lowering/emit_c_statements.c) uses shared exit sets. [Jump lowering](../../compiler/src/lowering/emit_c_statement_jumps.c) enforces finalizer boundaries. | 7.6.8 applies cleanup per exit and uses a common input for inlined finalizers. |
 
 ### Final consolidation audit
@@ -487,12 +487,12 @@ A break from `try` or `catch` carries the proof through each intervening
 the switch exit. A finalizer that throws prevents that break from resuming.
 Handlers inherit the combined proof of the failures that can reach them.
 
-The [protected switch test](../../tests/fixtures/switch_protected.vo4)
+The [protected switch test](../../tests/fixtures/switch_protected.meo)
 shows that local arithmetic and assignments can preserve liveness. Calls,
 suspension, indirect stores and operations whose effects are unknown still
 discard it. The proof applies at the exit. It does not grant a live receiver
 inside a shared cleanup body or extend the receiver's lifetime. See also
-the [switch receiver tests](../../tests/fixtures/switch_receiver.vo4).
+the [switch receiver tests](../../tests/fixtures/switch_receiver.meo).
 
 [Generic discovery](../../compiler/src/sema/sema_specialization.c) and
 [C generation](../../compiler/src/lowering/emit_c_switch.c) use the same
@@ -506,8 +506,8 @@ C generation still evaluates subjects once, creates and releases pattern
 copies, checks weak targets and emits native argument checks. The shared
 scope holds compiler references only and creates no runtime owner.
 
-[Independent arms](../../tests/fixtures/flow_consolidation.vo4) compare
-inferred and explicit calls. [The rejected join](../../tests/fixtures/reject_flow_join.vo4)
+[Independent arms](../../tests/fixtures/flow_consolidation.meo) compare
+inferred and explicit calls. [The rejected join](../../tests/fixtures/reject_flow_join.meo)
 checks that a potentially suspending arm invalidates the receiver on exit.
 [Compiler probes](../../tests/harness/run_probes.py) exercise 70 nested
 guard joins and chains of 8, 32 and 64 loop invalidations. These are test
@@ -522,10 +522,10 @@ leaked allocations or a compiler memory budget.
 
 | Fixture | Result | Failure sites exercised per host |
 |---|---|---:|
-| [object_casts](../../tests/fixtures/object_casts.vo4) | Pass | 28 |
-| [object_type_tests](../../tests/fixtures/object_type_tests.vo4) | Pass | 16 |
-| [object_type_test_noalloc](../../tests/fixtures/object_type_test_noalloc.vo4) | Pass | 0 |
-| [smart_casts](../../tests/fixtures/smart_casts.vo4) | Pass | 11 |
+| [object_casts](../../tests/fixtures/object_casts.meo) | Pass | 28 |
+| [object_type_tests](../../tests/fixtures/object_type_tests.meo) | Pass | 16 |
+| [object_type_test_noalloc](../../tests/fixtures/object_type_test_noalloc.meo) | Pass | 0 |
+| [smart_casts](../../tests/fixtures/smart_casts.meo) | Pass | 11 |
 
 The original six `reject_smart_*` entries in the [rejection manifest](../../tests/harness/rejection_cases.json)
 matched their diagnostics. They cover use outside the branch and writes
@@ -540,11 +540,11 @@ They checked C generation only. The table tracks changes since that baseline.
 |---|---|---|
 | Direct test followed by `w_pet?.ok()` inside the branch | Accepted | Preserve |
 | Same access after `yield()` inside the branch | Accepted | Preserve type and independently test expiry at runtime |
-| `w_pet is Dog && (w_pet?.ok() ?? false)` | Rejected on Animal | Accepted in [7.6.3](../../tests/fixtures/smart_boolean.vo4) |
-| `if ((w_pet is Dog) == false) { return; }` then access | Rejected on Animal | Accepted in [7.6.5](../../tests/fixtures/branch_guards.vo4) |
-| `if (w_pet is Dog) {} else { return; }` then access | Rejected on Animal | Accepted in [7.6.5](../../tests/fixtures/branch_guards.vo4) |
-| `while (w_pet is Dog)` with access before break | Rejected on Animal | Accepted in [7.6.6](../../tests/fixtures/loop_guards.vo4) |
-| `if (v_n != null) { int64 v_copy = v_n; }` | Rejected as nullable | Accepted in [7.6.4](../../tests/fixtures/nullable_promotion.vo4) |
+| `w_pet is Dog && (w_pet?.ok() ?? false)` | Rejected on Animal | Accepted in [7.6.3](../../tests/fixtures/smart_boolean.meo) |
+| `if ((w_pet is Dog) == false) { return; }` then access | Rejected on Animal | Accepted in [7.6.5](../../tests/fixtures/branch_guards.meo) |
+| `if (w_pet is Dog) {} else { return; }` then access | Rejected on Animal | Accepted in [7.6.5](../../tests/fixtures/branch_guards.meo) |
+| `while (w_pet is Dog)` with access before break | Rejected on Animal | Accepted in [7.6.6](../../tests/fixtures/loop_guards.meo) |
+| `if (v_n != null) { int64 v_copy = v_n; }` | Rejected as nullable | Accepted in [7.6.4](../../tests/fixtures/nullable_promotion.meo) |
 
 For future changes, pair accepted programs with unsafe variants that
 reassign, expire or escape the tested value. Repeat the baseline on both

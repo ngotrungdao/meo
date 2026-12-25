@@ -38,10 +38,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--compiler", type=Path, required=True)
     compiler = parser.parse_args().compiler.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-operations-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-operations-") as directory:
         root = Path(directory) / "owner_operations"
         root.mkdir()
-        source = root / "main.vo4"
+        source = root / "main.meo"
         header = root / "api.h"
         header.write_text("""#include <stdint.h>
 void *acquire(void);

@@ -1,5 +1,5 @@
-#ifndef VO4_DRIVER_WINDOWS_TEMP_H
-#define VO4_DRIVER_WINDOWS_TEMP_H
+#ifndef MEO_DRIVER_WINDOWS_TEMP_H
+#define MEO_DRIVER_WINDOWS_TEMP_H
 
 #include <windows.h>
 #include <stdio.h>

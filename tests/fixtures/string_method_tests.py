@@ -30,55 +30,55 @@ PARSERS.update(Float32="1.5", Float64="1.5", Bool="false", Char4="😀")
 # One isolated call per spelling. Expected C helpers are checked as definitions,
 # so an unselected dependency cannot pass just because a call mentions its name.
 EXPECTATIONS = {
-    "contains": ("bool", "vo_text_contains"),
-    "containsAny": ("bool", "vo_text_contains_any"),
-    "containsRune": ("bool", "vo_text_contains_rune"),
-    "indexOf": ("int64", "vo_text_index_of"),
-    "lastIndexOf": ("int64", "vo_text_last_index_of"),
-    "count": ("int64", "vo_text_count"),
-    "startsWith": ("bool", "vo_text_starts_with"),
-    "endsWith": ("bool", "vo_text_ends_with"),
-    "compare": ("int64", "vo_text_compare"),
+    "contains": ("bool", "meo_text_contains"),
+    "containsAny": ("bool", "meo_text_contains_any"),
+    "containsRune": ("bool", "meo_text_contains_rune"),
+    "indexOf": ("int64", "meo_text_index_of"),
+    "lastIndexOf": ("int64", "meo_text_last_index_of"),
+    "count": ("int64", "meo_text_count"),
+    "startsWith": ("bool", "meo_text_starts_with"),
+    "endsWith": ("bool", "meo_text_ends_with"),
+    "compare": ("int64", "meo_text_compare"),
     "byteLength": ("int64", None),
-    "codePointCount": ("int64", "vo_text_code_point_count"),
-    "slice": ("string", "vo_text_slice"),
-    "trimPrefix": ("string", "vo_text_trim_prefix"),
-    "trimSuffix": ("string", "vo_text_trim_suffix"),
-    "trim": ("string", "vo_text_trim_into"),
-    "trimSpace": ("string", "vo_text_trim_space"),
-    "trimChars": ("string", "vo_text_trim_chars"),
-    "trimLeft": ("string", "vo_text_trim_left"),
-    "trimRight": ("string", "vo_text_trim_right"),
-    "replace": ("string", "vo_text_replace_matches"),
-    "replaceAll": ("string", "vo_text_replace_all"),
-    "repeat": ("string", "vo_text_repeat"),
-    "toUpper": ("string", "vo_text_to_upper"),
-    "toLower": ("string", "vo_text_to_lower"),
-    "toTitle": ("string", "vo_text_to_title"),
-    "equalFold": ("bool", "vo_text_equal_fold"),
-    "toLowerLocale": ("string", "vo_text_lower_locale"),
-    "toUpperLocale": ("string", "vo_text_upper_locale"),
-    "toTitleWords": ("string", "vo_text_title_words"),
-    "toTitleWordsLocale": ("string", "vo_text_title_words_locale"),
-    "normalizeNFC": ("string", "vo_text_nfc"),
-    "normalizeNFD": ("string", "vo_text_nfd"),
-    "normalizeNFKC": ("string", "vo_text_nfkc"),
-    "normalizeNFKD": ("string", "vo_text_nfkd"),
+    "codePointCount": ("int64", "meo_text_code_point_count"),
+    "slice": ("string", "meo_text_slice"),
+    "trimPrefix": ("string", "meo_text_trim_prefix"),
+    "trimSuffix": ("string", "meo_text_trim_suffix"),
+    "trim": ("string", "meo_text_trim_into"),
+    "trimSpace": ("string", "meo_text_trim_space"),
+    "trimChars": ("string", "meo_text_trim_chars"),
+    "trimLeft": ("string", "meo_text_trim_left"),
+    "trimRight": ("string", "meo_text_trim_right"),
+    "replace": ("string", "meo_text_replace_matches"),
+    "replaceAll": ("string", "meo_text_replace_all"),
+    "repeat": ("string", "meo_text_repeat"),
+    "toUpper": ("string", "meo_text_to_upper"),
+    "toLower": ("string", "meo_text_to_lower"),
+    "toTitle": ("string", "meo_text_to_title"),
+    "equalFold": ("bool", "meo_text_equal_fold"),
+    "toLowerLocale": ("string", "meo_text_lower_locale"),
+    "toUpperLocale": ("string", "meo_text_upper_locale"),
+    "toTitleWords": ("string", "meo_text_title_words"),
+    "toTitleWordsLocale": ("string", "meo_text_title_words_locale"),
+    "normalizeNFC": ("string", "meo_text_nfc"),
+    "normalizeNFD": ("string", "meo_text_nfd"),
+    "normalizeNFKC": ("string", "meo_text_nfkc"),
+    "normalizeNFKD": ("string", "meo_text_nfkd"),
 }
 for _suffix, _literal in PARSERS.items():
     _result_type, _helper = {
-        "Int8": ("int8", "vo_text_try_parse_int64"),
-        "Int16": ("int16", "vo_text_try_parse_int64"),
-        "Int32": ("int32", "vo_text_try_parse_int64"),
-        "Int64": ("int64", "vo_text_try_parse_int64"),
-        "UInt8": ("uint8", "vo_text_try_parse_int64"),
-        "UInt16": ("uint16", "vo_text_try_parse_int64"),
-        "UInt32": ("uint32", "vo_text_try_parse_int64"),
-        "UInt64": ("uint64", "vo_text_try_parse_uint64"),
-        "Float32": ("float32", "vo_text_try_parse_float32"),
-        "Float64": ("float64", "vo_text_try_parse_float64"),
-        "Bool": ("bool", "vo_text_try_parse_bool"),
-        "Char4": ("char4", "vo_text_try_parse_char4"),
+        "Int8": ("int8", "meo_text_try_parse_int64"),
+        "Int16": ("int16", "meo_text_try_parse_int64"),
+        "Int32": ("int32", "meo_text_try_parse_int64"),
+        "Int64": ("int64", "meo_text_try_parse_int64"),
+        "UInt8": ("uint8", "meo_text_try_parse_int64"),
+        "UInt16": ("uint16", "meo_text_try_parse_int64"),
+        "UInt32": ("uint32", "meo_text_try_parse_int64"),
+        "UInt64": ("uint64", "meo_text_try_parse_uint64"),
+        "Float32": ("float32", "meo_text_try_parse_float32"),
+        "Float64": ("float64", "meo_text_try_parse_float64"),
+        "Bool": ("bool", "meo_text_try_parse_bool"),
+        "Char4": ("char4", "meo_text_try_parse_char4"),
     }[_suffix]
     EXPECTATIONS[f"parse{_suffix}()"] = (_result_type, _helper)
     EXPECTATIONS[f"tryParse{_suffix}()"] = (_result_type + "?", _helper)
@@ -187,11 +187,11 @@ def main():
     args = parser.parse_args()
     expectations = dict(EXPECTATIONS)
     if args.owned_trim:
-        expectations["trim"] = ("string", "vo_text_trim_into")
-        expectations["trimSpace"] = ("string", "vo_text_trim_space")
+        expectations["trim"] = ("string", "meo_text_trim_into")
+        expectations["trimSpace"] = ("string", "meo_text_trim_space")
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory).resolve()
-        src, out, exe = (root / name for name in ("main.vo4", "program.c", "check.exe"))
+        src, out, exe = (root / name for name in ("main.meo", "program.c", "check.exe"))
         emit = [args.compiler.resolve(), "--emit-c", src, out]
         # A combined program can hide a missing rule when another call
         # happens to select the same file. Check each method by itself.
@@ -223,7 +223,7 @@ def main():
                 expected = {call, *SCALAR_DEPENDENCIES[call]}
                 if selected != expected:
                     raise RuntimeError(f"{call}: expected {expected}, got {selected}")
-                if "vo_text_trim_into(" in code or "vo_text_replace_matches(" in code:
+                if "meo_text_trim_into(" in code or "meo_text_replace_matches(" in code:
                     raise RuntimeError(f"{call}: unrelated transformation selected")
             if "(" in call:
                 result, arguments = call.split("(", 1)
@@ -232,7 +232,7 @@ def main():
                 result, arguments = call, ""
             print(f"{call}: {result}({arguments}) -> {result_type}; helper={helper or 'none'}")
         src.write_text("\n".join(program()), encoding="utf-8")
-        for command in (emit, [args.cc.resolve(), "-std=c99", "-DVO4_RUNTIME_VALIDATE",
+        for command in (emit, [args.cc.resolve(), "-std=c99", "-DMEO_RUNTIME_VALIDATE",
                                out, "-lm", "-o", exe], [exe]):
             status, text = run_command(command, root)
             if status:
@@ -254,13 +254,13 @@ def main():
         # Cross-feature program is emitted and linked as a whole so reachability,
         # initialization and argument evaluation share one graph.
         src.write_text(interaction_program(), encoding="utf-8")
-        for command in (emit, [args.cc.resolve(), "-std=c99", "-DVO4_RUNTIME_VALIDATE",
+        for command in (emit, [args.cc.resolve(), "-std=c99", "-DMEO_RUNTIME_VALIDATE",
                                out, "-lm", "-o", exe], [exe]):
             status, text = run_command(command, root)
             if status:
                 raise RuntimeError(f"interaction program {command}: {status} {text}")
         code = out.read_text(encoding="utf-8")
-        if "vo_text_nfkd" in code or "vo_text_normalize_nfkd" in code:
+        if "meo_text_nfkd" in code or "meo_text_normalize_nfkd" in code:
             raise RuntimeError("dead function's normalization helper was emitted")
         print(f"PASS {len(METHODS) + 2 * len(PARSERS)} string methods and {count} diagnostics")
 

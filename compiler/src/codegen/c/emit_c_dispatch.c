@@ -15,12 +15,12 @@ int emit_c_is_entry(Function *function) {
 }
 
 const char *emit_c_entry_return(void) {
-    return "    return vo_process_return_status();\n";
+    return "    return meo_process_return_status();\n";
 }
 
 const char *emit_c_parameter_name(Binding *parameter) {
     const char *prefix = parameter->type == WEAK || emit_c_managed_value(parameter->type) ?
-                         "vo_arg_" : "vo_v_";
+                         "meo_arg_" : "meo_v_";
     return emit_c_name(prefix, parameter->name);
 }
 
@@ -35,7 +35,7 @@ const char *emit_c_inout_name(Function *function) {
     const char *name = emit_c_format("%s_inout", emit_c_function_name(function));
     for (;;) {
         int conflict = 0;
-        for (Function *other = vo4_context->functions; other; other = other->next)
+        for (Function *other = meo_context->functions; other; other = other->next)
             if (other->external && equal(other->name.text, name)) {
                 conflict = 1;
                 break;
@@ -50,13 +50,13 @@ void emit_c_inout_copyback(FILE *output, Function *function) {
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
         if (parameter->library_struct_pointer == 2)
             fprintf(output, "    *%s = %s;\n",
-                    emit_c_name("vo_inout_", parameter->name), emit_c_parameter_name(parameter));
+                    emit_c_name("meo_inout_", parameter->name), emit_c_parameter_name(parameter));
 }
 
 static void named_signature(FILE *output, Function *function, const char *name, int inout) {
     if (emit_c_is_entry(function)) {
-        fputs("#if defined(VO4_PROCESS_ARGV) && !defined(VO4_TASKS)\nint VO4_ENTRY(int vo_argc, char **vo_argv)\n"
-                  "#else\nint VO4_ENTRY(void)\n#endif\n", output);
+        fputs("#if defined(MEO_PROCESS_ARGV) && !defined(MEO_TASKS)\nint MEO_ENTRY(int meo_argc, char **meo_argv)\n"
+                  "#else\nint MEO_ENTRY(void)\n#endif\n", output);
         return;
     }
     Type result = function->external ? function->external_result : function->type;
@@ -72,28 +72,28 @@ static void named_signature(FILE *output, Function *function, const char *name, 
     else
         fprintf(output, "%s %s(", result_type, name);
     if (string_sink_result(function)) {
-        fputs("const struct vo4_string_sink *vo_output", output);
+        fputs("const struct meo_string_sink *meo_output", output);
         if (function->parameters) fputs(", ", output);
     } else if (function->native_result_release.text) {
-        fputs("VoOwner *vo_result_owner", output);
+        fputs("MeoOwner *meo_result_owner", output);
         if (function->owner && !function->static_method)
-            fputs(", VoWeakControl *vo_this_arg", output);
+            fputs(", MeoWeakControl *meo_this_arg", output);
         if (function->parameters)
             fputs(", ", output);
     } else if (function->closure_invoke) {
-        fputs(function->task_body ? "VoObject *vo_closure_arg" : "VoWeakControl *vo_closure_arg", output);
+        fputs(function->task_body ? "MeoObject *meo_closure_arg" : "MeoWeakControl *meo_closure_arg", output);
         if (function->parameters)
             fputs(", ", output);
     } else if (function->struct_owner && !function->static_method) {
-        fprintf(output, "%s %svo_struct_receiver",
+        fprintf(output, "%s %smeo_struct_receiver",
                 emit_c_type(function->struct_owner->type), emit_c_direct_struct_receiver(function) ? "*" : "");
         if (function->parameters)
             fputs(", ", output);
     } else if (function->owner && !function->static_method) {
         if (function == function->owner->constructor)
-            fprintf(output, "%s *vo_this_arg", emit_c_symbol("vo_class_", function->owner->name));
+            fprintf(output, "%s *meo_this_arg", emit_c_symbol("meo_class_", function->owner->name));
         else
-            fputs("VoWeakControl *vo_this_arg", output);
+            fputs("MeoWeakControl *meo_this_arg", output);
         if (function->parameters)
             fputs(", ", output);
     }
@@ -101,7 +101,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
         fputs("void", output);
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
         if (parameter->resource_mode) {
-            fprintf(output, "VoNativeResource *%s", emit_c_name("vo_arg_", parameter->name));
+            fprintf(output, "MeoNativeResource *%s", emit_c_name("meo_arg_", parameter->name));
             if (parameter->next) fputs(", ", output);
             continue;
         }
@@ -112,7 +112,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
             continue;
         }
         if (function->external && parameter->type == TEXT) {
-            fprintf(output, "struct vo4_utf8_view %s%s", emit_c_parameter_name(parameter),
+            fprintf(output, "struct meo_utf8_view %s%s", emit_c_parameter_name(parameter),
                     parameter->next ? ", " : "");
             continue;
         }
@@ -120,7 +120,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
             if (parameter->native_string_depth < 0)
                 fputs("const char *const *", output);
             else
-                fprintf(output, "const struct vo4_utf8_view_%d *", parameter->native_string_depth);
+                fprintf(output, "const struct meo_utf8_view_%d *", parameter->native_string_depth);
             fprintf(output, "%s%s", emit_c_parameter_name(parameter), parameter->next ? ", " : "");
             continue;
         }
@@ -142,9 +142,9 @@ static void named_signature(FILE *output, Function *function, const char *name, 
         }
         StructType *native_struct = function->external ? struct_for_type(parameter->type) : NULL;
         const char *type = native_struct ? emit_c_format("struct %s", native_struct->name.text) :
-                           parameter->type == OBJECT && parameter->list_type ? "VoEmbeddedList *" :
+                           parameter->type == OBJECT && parameter->list_type ? "MeoEmbeddedList *" :
                            parameter->type == OBJECT && parameter->runtime_type == RT_NATIVE_BUFFER ?
-                           "VoNativeBuffer *" : function->external && parameter->type == BOOL ?
+                           "MeoNativeBuffer *" : function->external && parameter->type == BOOL ?
                            "_Bool" : emit_c_type(parameter->type);
         fprintf(output, "%s %s%s", type,
                 emit_c_parameter_name(parameter),
@@ -154,7 +154,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
             if (parameter->library_struct_pointer == 2)
                 fprintf(output, ", %s *%s", emit_c_type(parameter->type),
-                        emit_c_name("vo_inout_", parameter->name));
+                        emit_c_name("meo_inout_", parameter->name));
     fputc(')', output);
 }
 
@@ -170,34 +170,34 @@ int emit_c_has_call_site(Function *fn) {
 }
 
 void emit_c_site_signature(FILE *output, Function *function) {
-    fprintf(output, "VO4_INTERNAL %s %s_at(VoString %s, const char *vo_call_path, int vo_call_line)",
+    fprintf(output, "MEO_INTERNAL %s %s_at(MeoString %s, const char *meo_call_path, int meo_call_line)",
             emit_c_type(function->type), emit_c_function_name(function),
             emit_c_parameter_name(function->parameters));
 }
 
 void emit_c_signature(FILE *output, Function *function) {
     if (!function->external && !emit_c_is_entry(function))
-        fputs("VO4_INTERNAL ", output);
+        fputs("MEO_INTERNAL ", output);
     named_signature(output, function, emit_c_function_name(function), 0);
 }
 
 void emit_c_inout_signature(FILE *output, Function *function) {
-    fputs("VO4_INTERNAL ", output);
+    fputs("MEO_INTERNAL ", output);
     named_signature(output, function, emit_c_inout_name(function), 1);
 }
 
 void emit_c_virtual_dispatch(FILE *output, Function *root) {
-    const char *arguments = "vo_this_arg";
+    const char *arguments = "meo_this_arg";
     for (Binding *parameter = root->parameters; parameter; parameter = parameter->next)
         arguments = emit_c_format("%s, %s", arguments,
                            emit_c_parameter_name(parameter));
-    fputs("VO4_INTERNAL ", output);
+    fputs("MEO_INTERNAL ", output);
     named_signature(output, root, emit_c_dispatch_name(root), 0);
     fputs(" {\n"
-          "    VoObject *receiver = vo_weak_target(vo_this_arg);\n"
+          "    MeoObject *receiver = meo_weak_target(meo_this_arg);\n"
           "    if (!receiver) abort();\n"
-          "    for (const VoTypeInfo *type = receiver->type; type; type = type->base_type) {\n", output);
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next) {
+          "    for (const MeoTypeInfo *type = receiver->type; type; type = type->base_type) {\n", output);
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
         Function *method = find_method(class_type, root->name.text);
         if (!method || method->static_method || method->abstract_method || class_type->interface_type)
             continue;
@@ -215,7 +215,7 @@ void emit_c_virtual_dispatch(FILE *output, Function *root) {
         emit_c_note_dispatch_target(root, method);
         emit_c_edge(root, method);
         fprintf(output, "        if (type == &%s_type) {\n",
-                emit_c_symbol("vo_class_", class_type->name));
+                emit_c_symbol("meo_class_", class_type->name));
         fprintf(output, "            %s%s(%s);\n",
                 root->type == VOID ? "" : "return ", emit_c_function_name(method), arguments);
         if (root->type == VOID)
@@ -232,7 +232,7 @@ struct InterfaceCast {
 
 const char *emit_c_type_match(FILE *output, int *temporary_id, InterfaceCast **casts,
                               const char *target, Class *matched) {
-    const char *check = emit_c_format("vo_type_match_%u", (unsigned)++(*temporary_id));
+    const char *check = emit_c_format("meo_type_match_%u", (unsigned)++(*temporary_id));
     if (matched->interface_type) {
         InterfaceCast *entry = *casts;
         while (entry && entry->type != matched)
@@ -243,14 +243,14 @@ const char *emit_c_type_match(FILE *output, int *temporary_id, InterfaceCast **c
             *casts = entry;
         }
         fprintf(output, "    uint8_t %s = %s && %s(%s);\n", check, target,
-                emit_c_symbol("vo_cast_interface_", matched->name), target);
+                emit_c_symbol("meo_cast_interface_", matched->name), target);
     } else {
-        const char *type = emit_c_format("vo_type_info_%u", (unsigned)++(*temporary_id));
+        const char *type = emit_c_format("meo_type_info_%u", (unsigned)++(*temporary_id));
         fprintf(output, "    uint8_t %s = 0;\n"
-                        "    for (const VoTypeInfo *%s = %s ? %s->type : NULL; %s; %s = %s->base_type)\n"
+                        "    for (const MeoTypeInfo *%s = %s ? %s->type : NULL; %s; %s = %s->base_type)\n"
                         "        if (%s == &%s_type) %s = 1;\n",
                 check, type, target, target, type, type, type,
-                type, emit_c_symbol("vo_class_", matched->name), check);
+                type, emit_c_symbol("meo_class_", matched->name), check);
     }
     return check;
 }
@@ -258,12 +258,12 @@ const char *emit_c_type_match(FILE *output, int *temporary_id, InterfaceCast **c
 void emit_c_interface_casts(FILE *output, InterfaceCast *casts) {
     for (InterfaceCast *entry = casts; entry; entry = entry->next) {
         Class *interface_type = entry->type;
-        fprintf(output, "static int %s(VoObject *object) {\n",
-                emit_c_symbol("vo_cast_interface_", interface_type->name));
-        for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
+        fprintf(output, "static int %s(MeoObject *object) {\n",
+                emit_c_symbol("meo_cast_interface_", interface_type->name));
+        for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
             if (!class_type->interface_type && implements_interface(class_type, interface_type))
                 fprintf(output, "    if (object->type == &%s_type) return 1;\n",
-                        emit_c_symbol("vo_class_", class_type->name));
+                        emit_c_symbol("meo_class_", class_type->name));
         fputs("    return 0;\n}\n", output);
     }
 }

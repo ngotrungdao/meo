@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Vo4 compiler."""
+"""Build the Meo compiler."""
 
 import argparse
 import os
@@ -34,8 +34,8 @@ def stage_stdlib(source, staged):
     for package in packages:
         if package.resolve() != source.resolve() / package.name:
             raise RuntimeError(f"Noncanonical standard package: {package}")
-        manifest = package / "vo4.toml"
-        sources = sorted(package.glob("src/*/*.vo4"))
+        manifest = package / "meo.toml"
+        sources = sorted(package.glob("src/*/*.meo"))
         if not any(path.parent.name == package.name for path in sources):
             raise RuntimeError(f"Missing standard library module: {package.name}")
         adapters = sorted(path for path in (package / "native").rglob("*")
@@ -50,7 +50,7 @@ def stage_stdlib(source, staged):
             target = staged / path.relative_to(source)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
-    (staged / ".vo4-stdlib").write_text(STDLIB_MARKER, encoding="ascii")
+    (staged / ".meo-stdlib").write_text(STDLIB_MARKER, encoding="ascii")
 
 
 def publish_compiler(built, output):
@@ -68,7 +68,7 @@ def publish_compiler(built, output):
     write_manifest(staged, built, output.name)
     previous = built.parent / "previous-stdlib"
     if installed.exists():
-        marker = installed / ".vo4-stdlib"
+        marker = installed / ".meo-stdlib"
         if not marker.is_file() or marker.read_text(encoding="ascii") != STDLIB_MARKER:
             raise RuntimeError(f"Refusing to replace an unmanaged directory: {installed}")
         installed.rename(previous)
@@ -85,7 +85,7 @@ def publish_compiler(built, output):
 
 def build(llvm_root, destination):
     if os.name != "nt":
-        raise RuntimeError("The Vo4 compiler build currently supports Windows only")
+        raise RuntimeError("The Meo compiler build currently supports Windows only")
     llvm_root = llvm_root.resolve()
     destination = destination.resolve()
     clang = llvm_root / "llvm" / "bin" / "clang.exe"
@@ -130,8 +130,8 @@ def build(llvm_root, destination):
     includes = [ROOT / "compiler" / "include", compiler, ROOT / "runtime",
                 ROOT / "third_party" / "tomlc17"]
     destination.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="vo4-build-", dir=destination) as directory:
-        built = Path(directory) / "vo4c.exe"
+    with tempfile.TemporaryDirectory(prefix="meo-build-", dir=destination) as directory:
+        built = Path(directory) / "meoc.exe"
         command = [str(clang), "--no-default-config", "--target=x86_64-w64-windows-gnu",
                    f"--sysroot={sysroot}", f"--ld-path={linker}", "-rtlib=libgcc", "-static",
                    "-std=c99", "-O2", "-Wall", "-Wl,--dynamicbase", "-o", str(built)]
@@ -146,7 +146,7 @@ def build(llvm_root, destination):
             package_metadata = llvm_root / "MINGW-PACKAGES.txt"
             if package_metadata.is_file():
                 shutil.copy2(package_metadata, destination / package_metadata.name)
-        publish_compiler(built, destination / "vo4c.exe")
+        publish_compiler(built, destination / "meoc.exe")
 
 
 def build_linux(clang, output):
@@ -191,8 +191,8 @@ def build_linux(clang, output):
     units.append(ROOT / "third_party" / "tomlc17" / "tomlc17.c")
     includes = [ROOT / "compiler" / "include", compiler, ROOT / "runtime",
                 ROOT / "third_party" / "tomlc17"]
-    with tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as directory:
-        built = Path(directory) / "vo4c"
+    with tempfile.TemporaryDirectory(prefix=".meo-build-", dir=output.parent) as directory:
+        built = Path(directory) / "meoc"
         command = [str(clang), "-fuse-ld=lld", "-std=c99", "-O2", "-Wall", "-pthread",
                    "-o", str(built)]
         for include in includes:
@@ -244,16 +244,16 @@ def build_macos(clang, output):
     units.append(ROOT / "third_party" / "tomlc17" / "tomlc17.c")
     includes = [ROOT / "compiler" / "include", compiler, ROOT / "runtime",
                 ROOT / "third_party" / "tomlc17"]
-    with tempfile.TemporaryDirectory(prefix="vo4-build-", dir="/tmp") as directory, \
-            tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as stage:
-        built = Path(directory) / "vo4c"
+    with tempfile.TemporaryDirectory(prefix="meo-build-", dir="/tmp") as directory, \
+            tempfile.TemporaryDirectory(prefix=".meo-build-", dir=output.parent) as stage:
+        built = Path(directory) / "meoc"
         command = [str(clang), "-std=c99", "-O2", "-Wall", "-pthread", "-o", str(built)]
         for include in includes:
             command.extend(["-I", str(include)])
         command.extend(str(unit) for unit in units)
         command.extend(["-lm", "-liconv"])
         subprocess.run(command, cwd=ROOT, check=True)
-        staged = Path(stage) / "vo4c"
+        staged = Path(stage) / "meoc"
         shutil.copy2(built, staged)
         publish_compiler(staged, output)
 
@@ -280,5 +280,5 @@ if __name__ == "__main__":
             args = parser.parse_args()
             build(args.llvm_root or args.output_dir, args.output_dir)
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
-        print(f"Vo4 build failed: {error}", file=sys.stderr)
+        print(f"Meo build failed: {error}", file=sys.stderr)
         sys.exit(1)

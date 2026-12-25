@@ -11,17 +11,17 @@ unchanged. The matched reference is 78dff4a.
 
 [Owner stack and weak controls](../../../runtime/memory/object_runtime.h)
 implement lexical cleanup. A saved boundary marks the previous owner stack
-head. On exit vo_cleanup_to repeatedly calls vo_release_owner until it reaches
+head. On exit meo_cleanup_to repeatedly calls meo_release_owner until it reaches
 that boundary. A transfer must disarm the old obligation exactly once.
 The following table traces the paths exercised by the ownership matrix.
 
 | Acquisition | Owner and commit point | Failure or release | Fixture |
 | --- | --- | --- | --- |
-| Strong local | Fresh root tracked by vo_track_owner | Lexical exit unwinds roots in reverse order, including jumps and throws | strong_scope_cleanup, cleanup_nested_routes |
+| Strong local | Fresh root tracked by meo_track_owner | Lexical exit unwinds roots in reverse order, including jumps and throws | strong_scope_cleanup, cleanup_nested_routes |
 | Constructor arguments | Each managed temporary belongs to the argument scope | A throwing argument unwinds prior temporaries before any replacement | construction_partial |
 | Base and derived construction | Staged tree owns initialized fields until publication | Base or derived failure tears down the partial tree and keeps the previous embedded value live | construction_partial |
 | Embedded replacement | The parent owns the committed slot | Invalidate the replaced subtree before reclaiming children and parent. A replacement never revives an old control block | embedded_lifetime |
-| Managed text, values and weak temporaries | vo_track_text, vo_track_value and vo_track_weak register drops before further evaluation | Scope cleanup releases discarded results, retained handles and skipped writes | nullable_revalidate, nested_weak_lists |
+| Managed text, values and weak temporaries | meo_track_text, meo_track_value and meo_track_weak register drops before further evaluation | Scope cleanup releases discarded results, retained handles and skipped writes | nullable_revalidate, nested_weak_lists |
 | Weak collection access | Hold a control block during operand evaluation, then reload its target | No commit after expiry. End the temporary scope on normal and exceptional exits | indexed_weak, struct_collection_weak_expiry |
 | Iteration | Cursor and each iteration have distinct lifetimes | Reload the target on each step, release yielded values on exit and reject active-source mutation | iterator_weak, iterator_generic_weak, cursor_pair_weak, iterator_mutate_weak |
 | Task and isolate | Suspending frames retain their own locals. Endpoints pass messages across isolate boundaries | Resume with fresh receiver validity. Await both isolate exits and unwind each owner stack | suspension_weak, channel_isolates |
@@ -42,7 +42,7 @@ fact cannot extend the lifetime of an aliased object.
 
 The C writer shares emit_c_guard_weak for the initial live test and
 emit_c_revalidate_collection for guarded list and map reloads. Both use the
-existing vo_weak_target runtime lookup. Guarded calls and assignments retain
+existing meo_weak_target runtime lookup. Guarded calls and assignments retain
 the control block across arguments and right-hand sides. Iteration uses its
 own break condition on a fresh lookup. A nullable conditional write checks
 both target validity and slot presence again after a suspending value.
@@ -104,7 +104,7 @@ and text C matched 11.9 after normalizing scratch and installation paths.
 hashes, output digests, allocation counts and single-run timings.
 
 WSL repeated the four compiler probes with --sanitize. Compile each saved
-program.c with Clang, -pthread, -DVO4_RUNTIME_VALIDATE, -DVO4_WORKERS=1,
+program.c with Clang, -pthread, -DMEO_RUNTIME_VALIDATE, -DMEO_WORKERS=1,
 -fsanitize=address,undefined, -fno-sanitize-recover=all and -lm. Include
 item.c for transfer. Run with ASAN_OPTIONS=detect_leaks=1:halt_on_error=1.
 All 15 passed. ASan warns that makecontext and swapcontext support is partial.

@@ -30,7 +30,7 @@ static int write_interrupted;
 static unsigned directory_reads;
 
 static int fault(const char *name) {
-    const char *selected = getenv("VO4_FS_FAULT");
+    const char *selected = getenv("MEO_FS_FAULT");
     return selected && !strcmp(selected, name);
 }
 
@@ -121,7 +121,7 @@ static long probe_syscall(long number, ...) {
 #endif
 
 static int probe_unlink(const char *path) {
-    if (fault("save-rename-cleanup") && strstr(path, ".vo4save-")) {
+    if (fault("save-rename-cleanup") && strstr(path, ".meosave-")) {
         errno = EACCES;
         return -1;
     }
@@ -246,7 +246,7 @@ static int probe_close(int file) {
 #define opendir probe_opendir
 #define readdir probe_readdir
 #define closedir probe_closedir
-#ifdef VO4_FS_DIRECT_PROBE
+#ifdef MEO_FS_DIRECT_PROBE
 #include "../../stdlib/filesystem/native/filesystem.h"
 #include "filesystem_path_probe.h"
 int main(void) {

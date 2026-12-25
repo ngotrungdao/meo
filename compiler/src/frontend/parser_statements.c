@@ -450,7 +450,7 @@ Statement *parser_block(Parser *p, int depth) {
     if (depth > 256)
         fail("block nesting limit exceeded");
     require(p, "{");
-    if (vo4_context->report) return checked_block(p, depth, vo4_context->report);
+    if (meo_context->report) return checked_block(p, depth, meo_context->report);
     while (!take(p, "}")) {
         *statement = parser_statement(p, depth + 1);
         statement = &(*statement)->next;

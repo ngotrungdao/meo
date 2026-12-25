@@ -21,7 +21,7 @@ static void *count_move(void *dst, const void *src, size_t n) {
 }
 #define memcpy count_copy
 #define memmove count_move
-#define VO4_ALLOCATION_PROBE_ENTRY probe_entry
+#define MEO_ALLOCATION_PROBE_ENTRY probe_entry
 #include "allocation_probe.c"
 #undef memcpy
 #undef memmove
@@ -48,15 +48,15 @@ static void contract(void) {
     assert(trial_append_borrow(&b, view));
     assert(!trial_append_borrow(&b, view));
     assert(!trial_reserve(&b, SIZE_MAX) && !trial_append(&b, "x", SIZE_MAX));
-    VoString result = {0}, work = {0};
-    VoSinkState state = {&result, &work, 0};
-    struct vo4_string_sink sink = vo_sink_open(&state);
+    MeoString result = {0}, work = {0};
+    MeoSinkState state = {&result, &work, 0};
+    struct meo_string_sink sink = meo_sink_open(&state);
     view.generation = b.generation;
     assert(trial_finish(&b, &sink));
     assert(!trial_finish(&b, &sink) && !trial_discard(&b) && !trial_append_borrow(&b, view));
     assert(result.length == 6 && !memcmp(result.bytes, "A\0BA\0B", 6));
-    vo_string_release(&result);
-    vo_string_release(&work);
+    meo_string_release(&result);
+    meo_string_release(&work);
     TrialBuilder abandoned;
     trial_start(&abandoned);
     assert(trial_reserve(&abandoned, 80));
@@ -64,20 +64,20 @@ static void contract(void) {
 }
 #endif
 
-typedef VoString (*Operation)(VoString, int64_t);
+typedef MeoString (*Operation)(MeoString, int64_t);
 static volatile size_t witness;
 
-static void sample(const char *name, Operation op, const char *kind, VoString piece, int n) {
+static void sample(const char *name, Operation op, const char *kind, MeoString piece, int n) {
 #ifdef LEDGER
     check_cleanup();
     attempts = peak_live_bytes = copied = 0;
 #endif
-    VoString result = op(piece, n);
+    MeoString result = op(piece, n);
     assert(result.length == n * piece.length);
     for (int i = 0; i < n; ++i)
         assert(!memcmp(result.bytes + i * piece.length, piece.bytes, piece.length));
-    vo_string_release(&result);
-    assert(!vo_owners);
+    meo_string_release(&result);
+    assert(!meo_owners);
 #ifdef LEDGER
     check_cleanup();
     printf("data %s %s %u %llu %zu\n", name, kind, attempts, (unsigned long long)copied, peak_live_bytes);
@@ -88,9 +88,9 @@ static void sample(const char *name, Operation op, const char *kind, VoString pi
         do {
             clock_t before = clock();
             for (int i = 0; i < runs; ++i) {
-                VoString out = op(piece, n);
+                MeoString out = op(piece, n);
                 witness += out.length + (unsigned char)out.bytes[out.length - 1];
-                vo_string_release(&out);
+                meo_string_release(&out);
             }
             elapsed = (double)(clock() - before) / CLOCKS_PER_SEC;
             if (elapsed >= 0.04) break;
@@ -105,7 +105,7 @@ int main(void) {
 #ifdef TRIAL
     contract();
 #endif
-    Operation operations[] = {vo_f_636f6e636174_2, vo_f_696e746572706f6c617465_2, vo_f_6a6f696e6564_2};
+    Operation operations[] = {meo_f_636f6e636174_2, meo_f_696e746572706f6c617465_2, meo_f_6a6f696e6564_2};
     const char *names[] = {"concat", "template", "join"};
 #ifdef TEMPLATE_ONLY
     int first = 1;
@@ -119,9 +119,9 @@ int main(void) {
     int end = 3;
 #endif
     for (int i = first; i < end; ++i) {
-        sample(names[i], operations[i], "tiny", vo_string_literal("x"), 3);
-        sample(names[i], operations[i], "ascii", vo_string_literal("abcd"), 1024);
-        sample(names[i], operations[i], "utf8", vo_string_view("\xc3\xa9\0\xf0\x9f\x99\x82", 7), 1024);
+        sample(names[i], operations[i], "tiny", meo_string_literal("x"), 3);
+        sample(names[i], operations[i], "ascii", meo_string_literal("abcd"), 1024);
+        sample(names[i], operations[i], "utf8", meo_string_view("\xc3\xa9\0\xf0\x9f\x99\x82", 7), 1024);
     }
     return 0;
 }

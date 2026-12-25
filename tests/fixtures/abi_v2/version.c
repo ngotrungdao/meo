@@ -19,8 +19,8 @@ int main(int argc, char **argv) {
     uint32_t (*version)(void);
     int compatible;
     if (argc != 2 || !(library = OPEN(argv[1]))) return 1;
-    version = (uint32_t (*)(void))SYMBOL(library, "vo4_p7_exports_abi_version");
-    compatible = version && vo4_abi_compatible(version(), vo4_p7_exports_ABI_VERSION);
+    version = (uint32_t (*)(void))SYMBOL(library, "meo_p7_exports_abi_version");
+    compatible = version && meo_abi_compatible(version(), meo_p7_exports_ABI_VERSION);
     CLOSE(library);
     return compatible ? 0 : 2;
 }

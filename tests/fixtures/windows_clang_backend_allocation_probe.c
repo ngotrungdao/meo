@@ -6,7 +6,7 @@
 #include "../../driver/toolchain/clang_windows.h"
 #include "../../driver/host/windows/native_libraries.h"
 
-int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const char *prefix,
+int meo_prepare_clang_witness_snapshots(MeoNativeSnapshots *snapshots, const char *prefix,
                                         const unsigned char marker[32]) {
     (void)snapshots;
     (void)prefix;
@@ -14,23 +14,23 @@ int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const cha
     return 0;
 }
 
-const wchar_t **vo4_clang_snapshot_arguments(Vo4NativeSnapshots *snapshots) {
+const wchar_t **meo_clang_snapshot_arguments(MeoNativeSnapshots *snapshots) {
     (void)snapshots;
     return NULL;
 }
 
-NativeSymbol *vo4_clang_snapshot_symbols(Vo4NativeSnapshots *snapshots, size_t *count) {
+NativeSymbol *meo_clang_snapshot_symbols(MeoNativeSnapshots *snapshots, size_t *count) {
     (void)snapshots;
     *count = 0;
     return NULL;
 }
 
-size_t vo4_snapshot_count(Vo4NativeSnapshots *snapshots) {
+size_t meo_snapshot_count(MeoNativeSnapshots *snapshots) {
     (void)snapshots;
     return 0;
 }
 
-int vo4_verify_clang_native_image(Vo4NativeSnapshots *snapshots, const unsigned char *data, size_t size) {
+int meo_verify_clang_native_image(MeoNativeSnapshots *snapshots, const unsigned char *data, size_t size) {
     (void)snapshots;
     (void)data;
     (void)size;
@@ -94,17 +94,17 @@ static void probe_free(void *pointer) {
     ++invalid;
 }
 
-static int probe_toolchain(Vo4WindowsClang *toolchain, wchar_t *clang, wchar_t *linker,
+static int probe_toolchain(MeoWindowsClang *toolchain, wchar_t *clang, wchar_t *linker,
                            wchar_t *sysroot, size_t capacity) {
-    const wchar_t *paths[] = {_wgetenv(L"VO4_TEST_CLANG"), _wgetenv(L"VO4_TEST_LINKER"),
-                              _wgetenv(L"VO4_TEST_SYSROOT")};
+    const wchar_t *paths[] = {_wgetenv(L"MEO_TEST_CLANG"), _wgetenv(L"MEO_TEST_LINKER"),
+                              _wgetenv(L"MEO_TEST_SYSROOT")};
     wchar_t *output[] = {clang, linker, sysroot};
     for (size_t i = 0; i < 3; ++i) {
         if (!paths[i] || wcslen(paths[i]) >= capacity)
             return 0;
         wcscpy(output[i], paths[i]);
     }
-    *toolchain = (Vo4WindowsClang){clang, linker, sysroot};
+    *toolchain = (MeoWindowsClang){clang, linker, sysroot};
     return 1;
 }
 
@@ -112,13 +112,13 @@ static int probe_toolchain(Vo4WindowsClang *toolchain, wchar_t *clang, wchar_t *
 #define calloc probe_calloc
 #define realloc probe_realloc
 #define free probe_free
-#define vo4_windows_clang_toolchain probe_toolchain
+#define meo_windows_clang_toolchain probe_toolchain
 #include "../../driver/common/native_symbols.c"
 #include "../../driver/native/pe-x64/native_pe.c"
 #include "../../driver/host/windows/clang_staging.c"
 #include "../../driver/host/windows/clang_backend.c"
-_Thread_local NativeUnits vo4_link_units;
-#undef vo4_windows_clang_toolchain
+_Thread_local NativeUnits meo_link_units;
+#undef meo_windows_clang_toolchain
 #undef malloc
 #undef calloc
 #undef realloc
@@ -136,7 +136,7 @@ static int run(FILE *source, const wchar_t *output, unsigned failure, unsigned *
     fail_at = failure;
     if (!GetProcessHandleCount(GetCurrentProcess(), &before))
         return 0;
-    int built = vo4_clang_build_executable(source, output);
+    int built = meo_clang_build_executable(source, output);
     if (!GetProcessHandleCount(GetCurrentProcess(), &after))
         return 0;
     if (count)
@@ -160,14 +160,14 @@ static int run(FILE *source, const wchar_t *output, unsigned failure, unsigned *
 }
 
 static int run_in_stage(FILE *source, FILE *header, int reject, unsigned failure, unsigned *count) {
-    Vo4ClangStage *stage = NULL;
+    MeoClangStage *stage = NULL;
     wchar_t output[32768] = L"";
     DWORD before, after;
     calls = live = invalid = fail_at = 0;
-    if (!GetProcessHandleCount(GetCurrentProcess(), &before) || !vo4_clang_stage_create(&stage))
+    if (!GetProcessHandleCount(GetCurrentProcess(), &before) || !meo_clang_stage_create(&stage))
         return 0;
-    int ok = vo4_wide_format(output, 32768, header ? L"%ls\\output.dll" : L"%ls\\output.exe",
-                             vo4_clang_stage_path(stage)) >= 0;
+    int ok = meo_wide_format(output, 32768, header ? L"%ls\\output.dll" : L"%ls\\output.exe",
+                             meo_clang_stage_path(stage)) >= 0;
     FILE *previous = ok ? _wfopen(output, L"wb") : NULL;
     if (!previous) {
         ok = 0;
@@ -179,15 +179,15 @@ static int run_in_stage(FILE *source, FILE *header, int reject, unsigned failure
     unsigned stage_live = live;
     calls = 0;
     fail_at = failure;
-    int built = ok && (header ? vo4_clang_build_library_in_stage(source, header, stage, L"output.dll", NULL) :
-                       vo4_clang_build_executable_in_stage(source, stage));
+    int built = ok && (header ? meo_clang_build_library_in_stage(source, header, stage, L"output.dll", NULL) :
+                       meo_clang_build_executable_in_stage(source, stage));
     if (count)
         *count = calls;
     if (!!built != (!failure && !reject) || live != stage_live || invalid)
         ok = 0;
     if (header && built) {
         HMODULE library = LoadLibraryW(output);
-        if (!library || !GetProcAddress(library, "vo4_p4_test_value"))
+        if (!library || !GetProcAddress(library, "meo_p4_test_value"))
             ok = 0;
         if (library && !FreeLibrary(library))
             ok = 0;
@@ -206,7 +206,7 @@ static int run_in_stage(FILE *source, FILE *header, int reject, unsigned failure
     fail_at = 0;
     if (*output && !DeleteFileW(output) && GetLastError() != ERROR_FILE_NOT_FOUND)
         ok = 0;
-    if (!vo4_clang_stage_release(stage))
+    if (!meo_clang_stage_release(stage))
         ok = 0;
     if (!GetProcessHandleCount(GetCurrentProcess(), &after) || live || invalid || before != after)
         ok = 0;
@@ -217,20 +217,20 @@ static int run_in_stage(FILE *source, FILE *header, int reject, unsigned failure
 
 static int build_library_file(const wchar_t *source_path, const wchar_t *header_path, const wchar_t *output) {
     FILE *source = _wfopen(source_path, L"rb"), *header = _wfopen(header_path, L"rb");
-    Vo4ClangStage *stage = NULL;
+    MeoClangStage *stage = NULL;
     wchar_t result[32768] = L"";
     const wchar_t *name = wcsrchr(output, L'\\');
     name = name ? name + 1 : output;
-    int ok = source && header && vo4_clang_stage_create(&stage) &&
-             vo4_wide_format(result, 32768, L"%ls\\%ls", vo4_clang_stage_path(stage), name) >= 0 &&
-             vo4_clang_build_library_in_stage(source, header, stage, name, NULL) && CopyFileW(result, output, TRUE);
+    int ok = source && header && meo_clang_stage_create(&stage) &&
+             meo_wide_format(result, 32768, L"%ls\\%ls", meo_clang_stage_path(stage), name) >= 0 &&
+             meo_clang_build_library_in_stage(source, header, stage, name, NULL) && CopyFileW(result, output, TRUE);
     if (source && fclose(source))
         ok = 0;
     if (header && fclose(header))
         ok = 0;
     if (*result && !DeleteFileW(result) && GetLastError() != ERROR_FILE_NOT_FOUND)
         ok = 0;
-    if (!vo4_clang_stage_release(stage))
+    if (!meo_clang_stage_release(stage))
         ok = 0;
     return ok;
 }
@@ -240,7 +240,7 @@ int wmain(int argc, wchar_t **argv) {
         HMODULE library = LoadLibraryW(argv[2]);
         if (!library)
             return 1;
-        int ok = GetProcAddress(library, "vo4_p7_exports_abi_version") != NULL;
+        int ok = GetProcAddress(library, "meo_p7_exports_abi_version") != NULL;
         return FreeLibrary(library) && ok ? 0 : 1;
     }
     if (argc == 4)
@@ -250,10 +250,10 @@ int wmain(int argc, wchar_t **argv) {
     wchar_t directory[32768], input[32768], output[32768], library_input[32768], header_path[32768];
     DWORD length = GetTempPathW(32768, directory);
     if (!length || length >= 32768 ||
-        vo4_wide_format(input, 32768, L"%lsallocation-input.c", directory) < 0 ||
-        vo4_wide_format(output, 32768, L"%lsallocation-output.exe", directory) < 0 ||
-        vo4_wide_format(library_input, 32768, L"%lsallocation-library.c", directory) < 0 ||
-        vo4_wide_format(header_path, 32768, L"%lsallocation-library.h", directory) < 0)
+        meo_wide_format(input, 32768, L"%lsallocation-input.c", directory) < 0 ||
+        meo_wide_format(output, 32768, L"%lsallocation-output.exe", directory) < 0 ||
+        meo_wide_format(library_input, 32768, L"%lsallocation-library.c", directory) < 0 ||
+        meo_wide_format(header_path, 32768, L"%lsallocation-library.h", directory) < 0)
         return 1;
     FILE *source = _wfopen(input, L"w+b");
     if (!source)
@@ -261,7 +261,7 @@ int wmain(int argc, wchar_t **argv) {
     int ok = fputs("int main(void) { return 0; }\n", source) >= 0;
     unsigned allocations_count = 0;
     for (unsigned i = 0; ok && i < 6; ++i)
-        ok = vo4_clang_build_executable(source, output) && !live && !invalid;
+        ok = meo_clang_build_executable(source, output) && !live && !invalid;
     if (ok)
         ok = run(source, output, 0, &allocations_count);
     for (unsigned failure = 1; ok && failure <= allocations_count; ++failure)
@@ -272,16 +272,16 @@ int wmain(int argc, wchar_t **argv) {
         ok = run_in_stage(source, NULL, 0, failure, NULL);
     FILE *library_source = _wfopen(library_input, L"w+b"), *library_header = _wfopen(header_path, L"w+b");
     if (!library_source || !library_header ||
-        fputs("__declspec(dllexport) unsigned vo4_p4_test_value(void) { return 42; }\n",
+        fputs("__declspec(dllexport) unsigned meo_p4_test_value(void) { return 42; }\n",
               library_source) < 0 ||
-        fputs("uint32_t vo4_p4_test_value(void);\n", library_header) < 0)
+        fputs("uint32_t meo_p4_test_value(void);\n", library_header) < 0)
         ok = 0;
     if (ok)
         ok = run_in_stage(library_source, library_header, 0, 0, &allocations_count);
     for (unsigned failure = 1; ok && failure <= allocations_count; ++failure)
         ok = run_in_stage(library_source, library_header, 0, failure, NULL);
     if (ok && (!fseek(library_header, 0, SEEK_END) &&
-               fputs("uint32_t vo4_p4_test_missing(void);\n", library_header) >= 0))
+               fputs("uint32_t meo_p4_test_missing(void);\n", library_header) >= 0))
         ok = run_in_stage(library_source, library_header, 1, 0, NULL);
     else
         ok = 0;

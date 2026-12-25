@@ -26,27 +26,27 @@ def main():
     parser.add_argument("--leaks", action="store_true", help="Check an uninstrumented path search with macOS leaks")
     args = parser.parse_args()
     compiler, clang, cc = args.compiler.resolve(), args.clang.resolve(), args.cc.resolve()
-    env = dict(os.environ, VO4_CLANG=str(clang))
-    env.pop("VO4_PROCESS_FAULT", None)
+    env = dict(os.environ, MEO_CLANG=str(clang))
+    env.pop("MEO_PROCESS_FAULT", None)
     check_process_arguments(compiler, cc, env)
-    with tempfile.TemporaryDirectory(prefix="vo4-posix-process-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-posix-process-") as directory:
         root = Path(directory)
         app = root / "app"
         app.mkdir()
-        source, generated, executable = app / "main.vo4", root / "program.c", app / "main"
+        source, generated, executable = app / "main.meo", root / "program.c", app / "main"
 
         def run(command, status=0, expected=None, environment=env, pass_fds=()):
             result = subprocess.run([str(value) for value in command], cwd=root, env=environment,
                                     capture_output=True, text=True, timeout=30, pass_fds=pass_fds)
             if result.returncode != status or (expected is not None and result.stdout != expected):
-                raise RuntimeError(f"{command} fault={environment.get('VO4_PROCESS_FAULT')}: exit {result.returncode}\n{result.stdout}{result.stderr}")
+                raise RuntimeError(f"{command} fault={environment.get('MEO_PROCESS_FAULT')}: exit {result.returncode}\n{result.stdout}{result.stderr}")
             return result
 
         def build(program):
             source.write_text(program, encoding="utf-8")
             run([compiler, source])
 
-        build((ROOT / "examples" / "89_process_streams" / "app" / "main.vo4").read_text(encoding="utf-8"))
+        build((ROOT / "examples" / "89_process_streams" / "app" / "main.meo").read_text(encoding="utf-8"))
         result = run([executable, "/bin/sh", "-c", "printf '\\101\\000\\377'; printf '\\041' >&2; exit 7"])
         if sorted(result.stdout.splitlines()) != sorted(
                 ["stdout byte: 65", "stdout byte: 0", "stdout byte: 255", "stderr byte: 33", "exit: 7"]):
@@ -74,7 +74,7 @@ void main() {
 }
 """, encoding="utf-8")
             run([compiler, "--emit-c", source, generated])
-            command = [cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", generated, "-lm", "-o", root / "search"]
+            command = [cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", generated, "-lm", "-o", root / "search"]
             if args.sanitize:
                 run(command + ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"])
                 run([root / "search"], expected=f"start\n{errno.ENOEXEC}\n0\n", environment=lookup)
@@ -106,15 +106,15 @@ void main() {
         finally:
             os.close(inherited)
 
-        build((ROOT / "examples" / "90_process_utf8" / "app" / "main.vo4").read_text(encoding="utf-8"))
+        build((ROOT / "examples" / "90_process_utf8" / "app" / "main.meo").read_text(encoding="utf-8"))
         result = run([executable, "/bin/sh", "-c", "cat; printf error >&2"])
-        if result.stdout != "Hello from Vo4!\n" or result.stderr != "error\nexit: 0\n":
+        if result.stdout != "Hello from Meo!\n" or result.stderr != "error\nexit: 0\n":
             raise RuntimeError(f"Full-duplex child streams were incorrect: {result.stdout!r} {result.stderr!r}")
         program = ("import sys; sys.stdout.write('x'*262144); sys.stdout.flush(); "
                    "sys.stderr.write('y'*262144); sys.stderr.flush(); "
                    "sys.stdout.write(sys.stdin.read())")
         result = run([executable, sys.executable, "-c", program])
-        if result.stdout != "x" * 262144 + "Hello from Vo4!\n" or result.stderr != "y" * 262144 + "\nexit: 0\n":
+        if result.stdout != "x" * 262144 + "Hello from Meo!\n" or result.stderr != "y" * 262144 + "\nexit: 0\n":
             raise RuntimeError("Full-duplex child streams lost data under backpressure")
 
         build("""\
@@ -188,7 +188,7 @@ void main() {
 """)
         run([compiler, "--emit-c", source, generated])
         probe = root / "probe"
-        run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
+        run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
              "-I", root, "-I", FIXTURES, "-o", probe, FIXTURES / "linux_process_probe.c", "-lm"])
         run([probe, 0], expected="0\n")
         for fault, expected in (("pipe1", f"pipe\n{errno.EMFILE}\n"), ("pipe2", f"pipe\n{errno.EMFILE}\n"),
@@ -197,7 +197,7 @@ void main() {
                                 ("actions-dup", f"start\n{errno.EACCES}\n"),
                                 ("actions-destroy", f"start\n{errno.EIO}\n"), ("spawn", f"start\n{errno.EACCES}\n"),
                                 ("close", f"close\n{errno.EIO}\n")):
-            run([probe, 0], expected=expected, environment=dict(env, VO4_PROCESS_FAULT=fault))
+            run([probe, 0], expected=expected, environment=dict(env, MEO_PROCESS_FAULT=fault))
         for failure in range(1, 128):
             result = subprocess.run([str(probe), str(failure)], cwd=root, env=env,
                                     capture_output=True, text=True, timeout=30)
@@ -205,7 +205,7 @@ void main() {
                 if failure == 1:
                     raise RuntimeError("Child allocation sweep exercised no failures")
                 break
-            if (result.returncode != 1 or not re.search(r"VO4 .*(allocation|storage|weak handle acquisition).*failed", result.stderr)
+            if (result.returncode != 1 or not re.search(r"MEO .*(allocation|storage|weak handle acquisition).*failed", result.stderr)
                     or "leaked" in result.stderr or "allocation accounting mismatch" in result.stderr):
                 raise RuntimeError(f"Child allocation failure {failure} failed: {result.stdout}{result.stderr}")
         else:
@@ -221,11 +221,11 @@ void main() {
 }
 """)
         run([compiler, "--emit-c", source, generated])
-        run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
+        run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
              "-I", root, "-I", FIXTURES, "-o", probe, FIXTURES / "linux_process_probe.c", "-lm"])
         for fault, expected in (("write-zero", f"write\n{errno.EIO}\n"), ("write-again", "0\n"),
                                 ("write-interrupted", "1\n")):
-            run([probe, 0], expected=expected, environment=dict(env, VO4_PROCESS_FAULT=fault))
+            run([probe, 0], expected=expected, environment=dict(env, MEO_PROCESS_FAULT=fault))
         build("""\
 module app; import std.console { print }; import std.process as p;
 void main() {
@@ -240,7 +240,7 @@ void main() {
 }
 """)
         run([compiler, "--emit-c", source, generated])
-        run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
+        run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
              "-I", root, "-I", FIXTURES, "-o", probe, FIXTURES / "linux_process_probe.c", "-lm"])
         saw_live_child_failure = False
         for failure in range(1, 128):
@@ -257,7 +257,7 @@ void main() {
                     raise RuntimeError(f"Child {pid} survived allocation-failure cleanup")
             if result.returncode == 0 and result.stdout == "value:120\n" and not result.stderr:
                 break
-            if (result.returncode != 1 or not re.search(r"VO4 .*(allocation|storage|weak handle acquisition).*failed", result.stderr)
+            if (result.returncode != 1 or not re.search(r"MEO .*(allocation|storage|weak handle acquisition).*failed", result.stderr)
                     or "leaked" in result.stderr or "allocation accounting mismatch" in result.stderr):
                 raise RuntimeError(f"Live child allocation failure {failure} failed: {result.stdout}{result.stderr}")
         else:

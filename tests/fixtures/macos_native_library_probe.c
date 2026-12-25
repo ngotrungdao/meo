@@ -34,7 +34,7 @@ static int probe_close(int fd) {
 
 static ssize_t probe_read(int fd, void *data, size_t size) {
     static int interrupted;
-    if (!interrupted && getenv("VO4_TEST_READ_EINTR")) {
+    if (!interrupted && getenv("MEO_TEST_READ_EINTR")) {
         interrupted = 1;
         errno = EINTR;
         return -1;
@@ -130,13 +130,13 @@ int main(int argc, char **argv) {
         if (stage == 2 || stage == 5) {
             if (stage == 2)
                 ok = native_mark_macho_witness_object(data, (size_t)length, cpu, "native_value",
-                                                      "vo4_witness_0", &marked, &marked_size);
+                                                      "meo_witness_0", &marked, &marked_size);
             else
                 ok = native_mark_macho_local_witness_object(data, (size_t)length, cpu, "native_value",
-                                                            "vo4_witness_0", &marked, &marked_size);
+                                                            "meo_witness_0", &marked, &marked_size);
         } else if (stage == 3 || stage == 6) {
             NativeSymbol native = {0}, third = {0};
-            const char *names[] = {"vo4_witness_0", "vo4_witness_1"};
+            const char *names[] = {"meo_witness_0", "meo_witness_1"};
             native.name = "native_value";
             native.next = &third;
             third.name = "third_value";
@@ -147,12 +147,12 @@ int main(int argc, char **argv) {
                 ok = native_mark_macho_local_witness_archive(data, (size_t)length, cpu, &native, names, 2,
                                                              &marked, &marked_size);
         } else if (stage == 8) {
-            const char *names[] = {"vo4_available_0", "vo4_available_1"};
+            const char *names[] = {"meo_available_0", "meo_available_1"};
             ok = native_macho_witness_names_available(data, (size_t)length, cpu, names, 2);
         } else {
             NativeSymbol native = {0}, third = {0};
-            const char *names[] = {stage == 4 ? "vo4_archive_0" : "vo4_local_0",
-                                   stage == 4 ? "vo4_archive_2" : "vo4_local_2"};
+            const char *names[] = {stage == 4 ? "meo_archive_0" : "meo_local_0",
+                                   stage == 4 ? "meo_archive_2" : "meo_local_2"};
             native.name = "native_value";
             native.next = &third;
             third.name = "third_value";
@@ -181,7 +181,7 @@ int main(int argc, char **argv) {
     } else if (stage == 15 || stage == 16) {
         unsigned char *runtime = NULL;
         size_t size = 0;
-        ok = vo4_capture_macos_runtime_archive(argv[1], &runtime, &size);
+        ok = meo_capture_macos_runtime_archive(argv[1], &runtime, &size);
         if (ok && stage == 15) {
             ok = matches_file(runtime, size, argc == 6 ? argv[5] : NULL);
         } else if (ok && stage == 16) {
@@ -236,11 +236,11 @@ int main(int argc, char **argv) {
         }
     }
     if (argc == 6 && stage != 11 && stage != 12 && stage != 15 && stage != 16)
-        ok = ok && snapshots && vo4_verify_macos_native_image(argv[5], snapshots, 0);
+        ok = ok && snapshots && meo_verify_macos_native_image(argv[5], snapshots, 0);
     if (stage == 13)
-        ok = ok && vo4_bind_macos_native_image(argv[6], snapshots, 0) &&
-             vo4_verify_macos_native_image(argv[6], snapshots, 0);
-    if (!vo4_release_macos_snapshots(snapshots)) {
+        ok = ok && meo_bind_macos_native_image(argv[6], snapshots, 0) &&
+             meo_verify_macos_native_image(argv[6], snapshots, 0);
+    if (!meo_release_macos_snapshots(snapshots)) {
         if (!os_fail_at)
             return 2;
         ok = 0;

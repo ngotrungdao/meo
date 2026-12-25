@@ -28,7 +28,7 @@ int value_type_candidate(Type type) {
 }
 
 void require_value_binding(Binding *binding) {
-    if (vo4_context->current_struct && !vo4_context->current_struct->enum_type && equal(binding->name, "this"))
+    if (meo_context->current_struct && !meo_context->current_struct->enum_type && equal(binding->name, "this"))
         fail("struct 'this' cannot escape; use a field or method on it");
     if (binding->type == OBJECT)
         fail("strong owner '%s' can only be used for field access", binding->name);
@@ -312,7 +312,7 @@ static int validate_array_element(Type element, int allow_managed) {
     if (!allow_managed && element == TEXT)
         fail("C export c_array_inout does not yet support string elements");
     if (!value_type_candidate(element))
-        fail("C export c_array elements must be fixed-width numeric, bool, char4, string, enum, flags, or a supported Vo4 struct");
+        fail("C export c_array elements must be fixed-width numeric, bool, char4, string, enum, flags, or a supported Meo struct");
     validate_library_abi_type(element, "array element", allow_managed);
     StructType *s = struct_for_type(element);
     return s ? s->library_depth : 0;

@@ -1,9 +1,9 @@
-#ifndef VO4_LED_DEVICE_H
-#define VO4_LED_DEVICE_H
+#ifndef MEO_LED_DEVICE_H
+#define MEO_LED_DEVICE_H
 
 #include "pico/stdlib.h"
 
-#ifdef VO4_LED_CYW43
+#ifdef MEO_LED_CYW43
 #include "pico/cyw43_arch.h"
 #ifndef CYW43_WL_GPIO_LED_PIN
 #error The selected wireless board has no CYW43 LED

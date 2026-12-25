@@ -20,121 +20,121 @@ static int retired;
 static pthread_t owner_thread;
 static void retire_handle(void *handle) {
     assert(handle == &retired && pthread_equal(owner_thread, pthread_self()));
-    vo_lock();
+    meo_lock();
     ++retired;
-    vo_unlock();
+    meo_unlock();
 }
 typedef struct { uint64_t id; unsigned char *buffer; } Request;
 static void *finish_request(void *arg) {
     Request *request = arg;
     request->buffer[0] = 1;
-    vo_io_finish(request->id, 1, 0);
+    meo_io_finish(request->id, 1, 0);
     return NULL;
 }
 static void check_native_retirement(void) {
     owner_thread = pthread_self();
-    vo_current = &vo_isolate->root;
+    meo_current = &meo_isolate->root;
     for (int i = 0; i < 512; ++i) {
-        VoNativeResource *resource = calloc(1, sizeof(*resource));
+        MeoNativeResource *resource = calloc(1, sizeof(*resource));
         assert(resource);
         resource->release = retire_handle;
-        vo_native_resource_acquire(resource, &retired);
+        meo_native_resource_acquire(resource, &retired);
         Request request;
         void *handle;
-        request.id = vo_native_resource_begin_io(resource, 1, &request.buffer, &handle);
+        request.id = meo_native_resource_begin_io(resource, 1, &request.buffer, &handle);
         assert(request.id && handle == &retired);
         pthread_t backend;
         assert(!pthread_create(&backend, NULL, finish_request, &request));
         uint64_t guard = request.id;
-        if (i % 2) vo_io_cancel(&guard);
-        vo_native_resource_close(resource);
+        if (i % 2) meo_io_cancel(&guard);
+        meo_native_resource_close(resource);
         free(resource);
         assert(!pthread_join(backend, NULL));
-        vo_io_cancel(&guard);
-        vo_io_drain_releases();
-        assert(retired == i + 1 && !vo_isolate->retiring);
-        assert(vo_io_finish(request.id, 1, 0) == VO_IO_STALE);
-        assert(!vo_io_pending && !vo_io_requests && !vo_io_buffer_bytes);
+        meo_io_cancel(&guard);
+        meo_io_drain_releases();
+        assert(retired == i + 1 && !meo_isolate->retiring);
+        assert(meo_io_finish(request.id, 1, 0) == MEO_IO_STALE);
+        assert(!meo_io_pending && !meo_io_requests && !meo_io_buffer_bytes);
     }
-    vo_current = NULL;
+    meo_current = NULL;
 }
 
 static void check_socket_retirement(void) {
-    static VoIsolate owner, foreign;
+    static MeoIsolate owner, foreign;
 #ifndef __APPLE__
-    vo_init_condition();
+    meo_init_condition();
 #endif
-    vo_isolate = &owner;
-    vo_io_install_builtins();
+    meo_isolate = &owner;
+    meo_io_install_builtins();
     check_native_retirement();
     for (int i = 0; i < 1024; ++i) {
         int pair[2];
         assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, pair));
-        VoReady *socket = calloc(1, sizeof(*socket));
+        MeoReady *socket = calloc(1, sizeof(*socket));
         assert(socket);
-        socket->provider = &voNet;
+        socket->provider = &meoNet;
         socket->handle = pair[0];
         socket->isolate = &owner;
-        assert(!vo_tcp_setup(&pair[0]).operation);
-        VoOwner guard, other;
-        VoReadyWatch watch, rejected;
-        vo_isolate = &foreign;
-        assert(vo_ready_watch(&rejected, &other, socket, VO_TCP_READ) == VO_TCP_CLOSED);
-        assert(vo_ready_close(socket).operation && socket->handle == pair[0]);
-        vo_isolate = &owner;
-        assert(!vo_ready_watch(&watch, &guard, socket, VO_TCP_READ));
-        assert(vo_io_finish(watch.interest.id, 0, 0) == VO_IO_STALE);
+        assert(!meo_tcp_setup(&pair[0]).operation);
+        MeoOwner guard, other;
+        MeoReadyWatch watch, rejected;
+        meo_isolate = &foreign;
+        assert(meo_ready_watch(&rejected, &other, socket, MEO_TCP_READ) == MEO_TCP_CLOSED);
+        assert(meo_ready_close(socket).operation && socket->handle == pair[0]);
+        meo_isolate = &owner;
+        assert(!meo_ready_watch(&watch, &guard, socket, MEO_TCP_READ));
+        assert(meo_io_finish(watch.interest.id, 0, 0) == MEO_IO_STALE);
         if (i % 2) assert(write(pair[1], "a", 1) == 1);
-        assert(!vo_ready_close(socket).operation);
-        assert(!vo_ready_close(socket).operation);
-        assert(vo_ready_watch(&rejected, &other, socket, VO_TCP_READ) == VO_TCP_CLOSED);
-        vo_ready_release((VoObject *)socket);
+        assert(!meo_ready_close(socket).operation);
+        assert(!meo_ready_close(socket).operation);
+        assert(meo_ready_watch(&rejected, &other, socket, MEO_TCP_READ) == MEO_TCP_CLOSED);
+        meo_ready_release((MeoObject *)socket);
         free(socket);
-        assert(!watch.owner && vo_tcp_live == 1 && fcntl(pair[0], F_GETFD) >= 0);
-        vo_release_owner();
-        assert(!vo_tcp_live && fcntl(pair[0], F_GETFD) == -1 && errno == EBADF);
-        assert(vo_io_complete(&vo_ready_backend, watch.interest.id, 0, 0) == VO_IO_STALE);
+        assert(!watch.owner && meo_tcp_live == 1 && fcntl(pair[0], F_GETFD) >= 0);
+        meo_release_owner();
+        assert(!meo_tcp_live && fcntl(pair[0], F_GETFD) == -1 && errno == EBADF);
+        assert(meo_io_complete(&meo_ready_backend, watch.interest.id, 0, 0) == MEO_IO_STALE);
         assert(!close(pair[1]));
     }
-    vo_lock();
-    vo_io_detach_budget_locked(&owner);
-    vo_unlock();
-    vo_io_stop_backends();
-    vo_io_drain_backends();
-    assert(!vo_io_pending && !vo_io_heap.bytes);
-    vo_isolate = NULL;
+    meo_lock();
+    meo_io_detach_budget_locked(&owner);
+    meo_unlock();
+    meo_io_stop_backends();
+    meo_io_drain_backends();
+    assert(!meo_io_pending && !meo_io_heap.bytes);
+    meo_isolate = NULL;
 #ifndef __APPLE__
-    assert(!pthread_cond_destroy(&vo_pool_condition));
+    assert(!pthread_cond_destroy(&meo_pool_condition));
 #endif
 }
 
 int main(void) {
     check_socket_retirement();
-    VoReady socket = {.provider = &voNet};
+    MeoReady socket = {.provider = &meoNet};
     socket.handle = INT_MAX;
-    vo_tcp_acquire();
-    VoTcpResult result = vo_ready_close(&socket);
+    meo_tcp_acquire();
+    MeoTcpResult result = meo_ready_close(&socket);
     assert(result.operation && result.code == EBADF);
-    assert(!vo_tcp_live && socket.handle == UINTPTR_MAX);
-    assert(!vo_ready_close(&socket).operation);
+    assert(!meo_tcp_live && socket.handle == UINTPTR_MAX);
+    assert(!meo_ready_close(&socket).operation);
 
     socket.handle = INT_MAX;
-    vo_tcp_acquire();
+    meo_tcp_acquire();
     errno = ERANGE;
-    vo_ready_release((VoObject *)&socket);
-    assert(!vo_tcp_live && errno == ERANGE);
-    vo_ready_release((VoObject *)&socket);
+    meo_ready_release((MeoObject *)&socket);
+    assert(!meo_tcp_live && errno == ERANGE);
+    meo_ready_release((MeoObject *)&socket);
 
-    VoNativeResource resource = {0};
+    MeoNativeResource resource = {0};
     resource.release = dirty_release;
     resource.handle = &calls;
-    vo_native_resource_release((VoObject *)&resource);
+    meo_native_resource_release((MeoObject *)&resource);
     assert(calls == 1 && errno == ERANGE && !resource.handle);
     resource.release = NULL;
     resource.release_status = dirty_status;
     resource.handle = &calls;
-    vo_native_resource_release((VoObject *)&resource);
-    vo_native_resource_release((VoObject *)&resource);
+    meo_native_resource_release((MeoObject *)&resource);
+    meo_native_resource_release((MeoObject *)&resource);
     assert(calls == 2 && errno == ERANGE && !resource.handle);
     return 0;
 }

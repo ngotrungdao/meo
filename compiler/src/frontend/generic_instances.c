@@ -42,37 +42,37 @@ typedef struct PendingCall {
 
 
 Specialization *set_specialization_context(Specialization *entry) {
-    Specialization *previous = vo4_context->active;
-    vo4_context->active = entry;
+    Specialization *previous = meo_context->active;
+    meo_context->active = entry;
     return previous;
 }
 
 void seal_specializations(void) {
-    vo4_context->specializations_sealed = 1;
+    meo_context->specializations_sealed = 1;
 }
 
 Token inferred_type_use(Token name, TypeArgument *arguments) {
     GenericTypeUse *use = allocate(sizeof(*use));
     use->name = name;
     use->arguments = arguments;
-    use->parent = vo4_context->active;
+    use->parent = meo_context->active;
     name.generic_type = use;
     return name;
 }
 
 Token register_generic_type(Token name, TypeArgument *arguments) {
     name = inferred_type_use(name, arguments);
-    *vo4_context->type_use_tail = name.generic_type;
-    vo4_context->type_use_tail = &name.generic_type->next;
+    *meo_context->type_use_tail = name.generic_type;
+    meo_context->type_use_tail = &name.generic_type->next;
     return name;
 }
 
 void queue_generic_call(Expression *call) {
     PendingCall *pending = allocate(sizeof(*pending));
     pending->call = call;
-    pending->parent = vo4_context->active;
-    *vo4_context->generic_call_tail = pending;
-    vo4_context->generic_call_tail = &pending->next;
+    pending->parent = meo_context->active;
+    *meo_context->generic_call_tail = pending;
+    meo_context->generic_call_tail = &pending->next;
 }
 
 /* A value type can be reserved before its argument names resolve. */
@@ -133,15 +133,15 @@ static Specialization *specialization(Specialization **entries, InstanceKind kin
         if (same_declaration_name(entry->name, name) &&
             same_type_arguments(entry->arguments, arguments))
             return entry;
-    if (vo4_context->specializations_sealed)
+    if (meo_context->specializations_sealed)
         fatal_error("internal error: late specialization of '%s'", name.text);
-    if (vo4_context->counts[kind] >= SPECIALIZATION_LIMIT)
+    if (meo_context->counts[kind] >= SPECIALIZATION_LIMIT)
         specialization_limit(kind, use, parent);
     Specialization *entry = allocate(sizeof(*entry));
     entry->name = name;
     entry->first_use = use.range;
     entry->arguments = arguments;
-    entry->id = ++vo4_context->counts[kind];
+    entry->id = ++meo_context->counts[kind];
     entry->parent = parent;
     entry->next = *entries;
     *entries = entry;
@@ -171,7 +171,7 @@ StructType *intern_generic_struct(GenericTypeUse *use) {
         if (parameter)
             parameter = parameter->next;
     }
-    Specialization *entry = specialization(&vo4_context->struct_specializations, VALUE_INSTANCE,
+    Specialization *entry = specialization(&meo_context->struct_specializations, VALUE_INSTANCE,
                                             name, name, use->arguments, use->parent);
     if (entry->result.structure)
         return use->structure = entry->result.structure;
@@ -210,7 +210,7 @@ StructType *resolve_generic_struct(GenericTypeUse *use) {
         parser_callable_signature(&body, structure);
     else
         parser_struct_body(&body, structure);
-    vo4_context->active = previous;
+    meo_context->active = previous;
     return structure;
 }
 
@@ -235,7 +235,7 @@ Class *resolve_generic_class(GenericTypeUse *use) {
     class_type->interface_type = generic->interface_type;
     class_type->abstract_class = generic->abstract_class;
     class_type->exported = generic->exported;
-    Class **tail = &vo4_context->classes;
+    Class **tail = &meo_context->classes;
     while (*tail)
         tail = &(*tail)->next;
     *tail = use->type = class_type;
@@ -252,7 +252,7 @@ Class *resolve_generic_class(GenericTypeUse *use) {
         body.generic_class_body = 1;
         parser_class_body(&body, class_type);
     }
-    vo4_context->active = previous;
+    meo_context->active = previous;
     return class_type;
 }
 
@@ -260,13 +260,13 @@ static Function *specialize_generic(Expression *call, TypeArgument *arguments, G
     locate(call->token);
     if (!generic)
         fail("unknown generic function '%s'", call->token.text);
-    if (vo4_context->specializations_sealed)
+    if (meo_context->specializations_sealed)
         fatal_error("internal error: unresolved generic call '%s' during lowering", call->token.text);
     if (!generic->signature.function.generic_template)
         require_visible(call->token, generic->exported);
     parser_validate_type_arguments(call->token, generic->parameters, arguments);
     Specialization *entry = specialization(&generic->specializations, FUNCTION_INSTANCE,
-                                            generic->name, call->token, arguments, vo4_context->active);
+                                            generic->name, call->token, arguments, meo_context->active);
     if (entry->result.function)
         return call->specialization = entry->result.function;
     Function *function = allocate(sizeof(*function));
@@ -284,7 +284,7 @@ static Function *specialize_generic(Expression *call, TypeArgument *arguments, G
     if (function->abstract_method || function->generic_origin->declares_virtual ||
         function->generic_origin->declares_override)
         function->virtual_root = function;
-    Function **tail = &vo4_context->functions;
+    Function **tail = &meo_context->functions;
     while (*tail)
         tail = &(*tail)->next;
     *tail = function;
@@ -312,7 +312,7 @@ static Function *specialize_generic(Expression *call, TypeArgument *arguments, G
     locate(function->name);
     for (Binding *binding = function->parameters; binding; binding = binding->next)
         resolve_parameter(function, binding);
-    vo4_context->active = previous;
+    meo_context->active = previous;
     return function;
 }
 
@@ -321,7 +321,7 @@ Function *specialize_call(Expression *call, TypeArgument *arguments) {
 }
 
 GenericFunction *parser_generic_method_template(Function *method) {
-    for (GenericFunction *generic = vo4_context->generics; generic; generic = generic->next)
+    for (GenericFunction *generic = meo_context->generics; generic; generic = generic->next)
         if (&generic->signature.function == method && method->generic_template)
             return generic;
     return NULL;
@@ -342,24 +342,24 @@ Function *specialize_method_call(Expression *call, Function *method, TypeArgumen
 
 void specialize_functions(void) {
     /* Parsing a specialization can append explicit calls to the work list. */
-    while (*vo4_context->next_type_use || *vo4_context->next_generic_call) {
-        if (*vo4_context->next_type_use) {
-            GenericTypeUse *use = *vo4_context->next_type_use;
-            vo4_context->next_type_use = &use->next;
+    while (*meo_context->next_type_use || *meo_context->next_generic_call) {
+        if (*meo_context->next_type_use) {
+            GenericTypeUse *use = *meo_context->next_type_use;
+            meo_context->next_type_use = &use->next;
             if (use->structure || parser_find_generic_struct(use->name))
                 resolve_generic_struct(use);
             else
                 resolve_generic_class(use);
         } else {
-            PendingCall *pending = *vo4_context->next_generic_call;
-            vo4_context->next_generic_call = &pending->next;
+            PendingCall *pending = *meo_context->next_generic_call;
+            meo_context->next_generic_call = &pending->next;
             Expression *call = pending->call;
             Specialization *previous = set_specialization_context(pending->parent);
             if (parser_find_generic_struct(call->token))
                 call->token = register_generic_type(call->token, call->type_arguments);
             else
                 specialize_call(call, call->type_arguments);
-            vo4_context->active = previous;
+            meo_context->active = previous;
         }
     }
 }

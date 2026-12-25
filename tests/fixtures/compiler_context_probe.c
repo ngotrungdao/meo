@@ -1,15 +1,15 @@
 /* Small, deterministic context-lifetime checks. No fault sweep. */
 #define COMPILER_PROBE
-#define VO4_ALLOCATION_PROBE_ENTRY unused_sweep
+#define MEO_ALLOCATION_PROBE_ENTRY unused_sweep
 #include "allocation_probe.c"
 
 typedef struct {
-    Vo4Source provider;
+    MeoSource provider;
     int resolves, loads, nested, invalid;
 } Project;
 
-static const Vo4Source app = {
-    "app/main.vo4",
+static const MeoSource app = {
+    "app/main.meo",
     "module app; import helpers; alias Reader = int64 Function(); "
     "T keep<T : value>(T v_n) { return v_n; } "
     "void main() { Reader s_read = () { return helpers.number(); }; "
@@ -24,19 +24,19 @@ static const void *resolve_project(void *data, const void *owner, const char *na
 }
 
 static int load_project(void *data, const void *owner, const char *name,
-                        const Vo4Source **sources, size_t *count) {
+                        const MeoSource **sources, size_t *count) {
     Project *project = data;
     if (owner == project && !strcmp(name, "app")) {
         *sources = &app;
     } else if (owner == &project->provider && !strcmp(name, "helpers")) {
         ++project->loads;
         if (project->nested) {
-            CompilerContext *outer = vo4_context;
+            CompilerContext *outer = meo_context;
             size_t blocks = live_count, bytes = live_bytes;
             FILE *sink = tmpfile();
             if (!sink) return 0;
-            int rejected = !vo4_generate("nested.vo4", "void main() { missing(); }", sink, 1);
-            if (fclose(sink) || !rejected || vo4_context != outer ||
+            int rejected = !meo_generate("nested.meo", "void main() { missing(); }", sink, 1);
+            if (fclose(sink) || !rejected || meo_context != outer ||
                 live_count != blocks || live_bytes != bytes || outer->package_context != project)
                 project->invalid = 1;
         }
@@ -49,13 +49,13 @@ static int load_project(void *data, const void *owner, const char *name,
 }
 
 static int clean(void) {
-    return !vo4_context && !live_count && !live_bytes && total_allocations == total_frees;
+    return !meo_context && !live_count && !live_bytes && total_allocations == total_frees;
 }
 
 static int closure(const char *path) {
     FILE *out = fopen(path, "wb");
     if (!out) return 0;
-    int ok = vo4_generate("a.vo4", "alias TextReader = string Function();\n"
+    int ok = meo_generate("a.meo", "alias TextReader = string Function();\n"
                           "void main() { TextReader s_reader = () { return \" 42 \"; }; s_reader(); }",
                           out, 1);
     return !fclose(out) && ok && clean();
@@ -65,28 +65,28 @@ static int generate(Project *project, const char *path, int expected) {
     int resolves = project->resolves, loads = project->loads;
     FILE *output = fopen(path, "wb");
     if (!output) return 0;
-    int ok = vo4_generate_scoped_project(&app, 1, output, 1, project,
+    int ok = meo_generate_scoped_project(&app, 1, output, 1, project,
                                          resolve_project, load_project, project);
     return !fclose(output) && ok == expected && clean() && !project->invalid &&
            project->resolves > resolves && project->loads == loads + 1;
 }
 
 static int reject_native(void *data, FILE *out, FILE *decls, FILE *symbols) {
-    if (out && decls && symbols && vo4_context->resources->function_output)
+    if (out && decls && symbols && meo_context->resources->function_output)
         ++*(int *)data;
     return 0;
 }
 
 static int failures(void) {
-    Vo4Source source = {"control.vo4", "void main() {}"};
+    MeoSource source = {"control.meo", "void main() {}"};
     FILE *out = tmpfile(), *decls = tmpfile(), *symbols = tmpfile();
     int called = 0, ok = out && decls && symbols;
-    if (ok) ok = !vo4_generate_sources(NULL, 0, out, 1) && clean();
+    if (ok) ok = !meo_generate_sources(NULL, 0, out, 1) && clean();
     attempts = 0;
     fail_at = 1;
-    if (ok) ok = !vo4_generate_sources(&source, 1, out, 1) && attempts == 1 && clean();
+    if (ok) ok = !meo_generate_sources(&source, 1, out, 1) && attempts == 1 && clean();
     fail_at = 0;
-    if (ok) ok = !vo4_generate_native_project(&source, 1, out, 1, NULL, NULL,
+    if (ok) ok = !meo_generate_native_project(&source, 1, out, 1, NULL, NULL,
                                                 decls, symbols, reject_native, &called) &&
                  called == 1 && clean();
     if (out && fclose(out)) ok = 0;
@@ -109,7 +109,7 @@ static int check_file(const char *path) {
     int bad = ferror(file) || n == sizeof text;
     if (fclose(file) || bad) return 91;
     text[n] = 0;
-    Vo4Source input = {path, text};
+    MeoSource input = {path, text};
     DiagnosticReport report;
     int ok = compiler_check_sources(&input, 1, &report);
     if (!clean() || ok != (report.count == 0)) return 92;
@@ -130,16 +130,16 @@ static int program_file(const char *path) {
     int bad = ferror(file) || n == sizeof text;
     if (fclose(file) || bad) return 91;
     text[n] = 0;
-    Vo4Source input = {path, text};
+    MeoSource input = {path, text};
     setvbuf(stdout, NULL, _IONBF, 0);
-    return vo4_dump_resolved_program(&input, 1, stdout) && clean() ? 0 : 1;
+    return meo_dump_resolved_program(&input, 1, stdout) && clean() ? 0 : 1;
 }
 
 int main(int argc, char **argv) {
     if (argc == 3 && !strcmp(argv[1], "--check")) return check_file(argv[2]);
     if (argc == 3 && !strcmp(argv[1], "--program")) return program_file(argv[2]);
-    Project a = {{"helpers/main.vo4", "module helpers; public int64 number() { return 42; }"}};
-    Project b = {{"helpers/main.vo4", "module helpers; public int64 number() { return 17; }"}};
+    Project a = {{"helpers/main.meo", "module helpers; public int64 number() { return 42; }"}};
+    Project b = {{"helpers/main.meo", "module helpers; public int64 number() { return 17; }"}};
     if (atexit(check_cleanup)) return 90;
     report_attempts = 1;
     if (!check_capabilities()) return 15;
@@ -149,7 +149,7 @@ int main(int argc, char **argv) {
     if (!closure("closure-first.c")) return 9;
     FILE *out = tmpfile();
     if (!out) return 10;
-    int accepted = vo4_generate("bad.vo4", "void main() { \"abc\".count(); }", out, 1);
+    int accepted = meo_generate("bad.meo", "void main() { \"abc\".count(); }", out, 1);
     if (fclose(out) || accepted || !clean() || !closure("closure-second.c")) return 11;
     if (!generate(&a, "a.c", 1)) return 1;
     if (!generate(&b, "b.c", 1)) return 2;

@@ -37,8 +37,8 @@ void main() {
 """
     for i in range(80):
         source += f"    await s_wait{i};\n"
-    (app / "main.vo4").write_text(source + "    io.print(s_child.exitCode());\n}\n")
-    sp.run([compiler, "--emit-c", app / "main.vo4", directory / "reactor.c"], check=True)
+    (app / "main.meo").write_text(source + "    io.print(s_child.exitCode());\n}\n")
+    sp.run([compiler, "--emit-c", app / "main.meo", directory / "reactor.c"], check=True)
 
 
 def parked_usage(pid):
@@ -79,7 +79,7 @@ def run(compiler, cc):
         directory = Path(temp)
         emit(compiler, directory)
         exe = directory / ("reactor.exe" if os.name == "nt" else "reactor")
-        sp.run([cc, "-std=c11", "-DVO4_RUNTIME_VALIDATE", directory / "reactor.c",
+        sp.run([cc, "-std=c11", "-DMEO_RUNTIME_VALIDATE", directory / "reactor.c",
                 "-o", exe], check=True)
         check(exe)
 

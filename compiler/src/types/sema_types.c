@@ -19,15 +19,15 @@ int value_list_type(Type type) {
 }
 
 static int intern_nested_list(int child) {
-    for (NestedList *item = vo4_context->nested_lists; item; item = item->next)
+    for (NestedList *item = meo_context->nested_lists; item; item = item->next)
         if (item->child == child)
             return item->tag;
-    int tag = vo4_context->nested_lists ? vo4_context->nested_lists->tag + 1 : LIST_EMBED + 1;
+    int tag = meo_context->nested_lists ? meo_context->nested_lists->tag + 1 : LIST_EMBED + 1;
     if (stored_list(tag))
         fail("too many distinct nested list types");
     NestedList *item = allocate(sizeof(*item));
-    *item = (NestedList){tag, child, vo4_context->nested_lists};
-    vo4_context->nested_lists = item;
+    *item = (NestedList){tag, child, meo_context->nested_lists};
+    meo_context->nested_lists = item;
     return tag;
 }
 
@@ -42,7 +42,7 @@ int nested_list_child(int tag) {
         return LIST_NONE;
     if (weak_list(tag))
         tag -= LIST_WEAK;
-    for (NestedList *item = vo4_context->nested_lists; item; item = item->next)
+    for (NestedList *item = meo_context->nested_lists; item; item = item->next)
         if (item->tag == tag)
             return item->child;
     fail("unknown nested list type");
@@ -59,12 +59,12 @@ static int same_element(Type kind, int tag, Token left, Token right) {
 
 int intern_map_type(MapType spec) {
     Type key = spec.key, value = spec.value;
-    if (key == WEAK && ((value == VOID && (vo4_context->disabled_features & VO4_DISABLE_WEAK_SETS)) ||
-                        (value != VOID && (vo4_context->disabled_features & VO4_DISABLE_WEAK_MAP_KEYS)))) {
+    if (key == WEAK && ((value == VOID && (meo_context->disabled_features & MEO_DISABLE_WEAK_SETS)) ||
+                        (value != VOID && (meo_context->disabled_features & MEO_DISABLE_WEAK_MAP_KEYS)))) {
         locate(spec.declaration);
         fail("%s are disabled by compiler option", value == VOID ? "weak sets" : "weak map keys");
     }
-    for (MapType *type = vo4_context->map_types; type; type = type->next)
+    for (MapType *type = meo_context->map_types; type; type = type->next)
         if (type->key == key && type->value == value &&
             type->key_collection == spec.key_collection && type->value_collection == spec.value_collection &&
             same_element(key, spec.key_collection, type->key_referent_name, spec.key_referent_name) &&
@@ -72,14 +72,14 @@ int intern_map_type(MapType spec) {
             return type->id;
     MapType *type = allocate(sizeof(*type));
     *type = spec;
-    type->id = vo4_context->map_types ? vo4_context->map_types->id - 1 : -1;
-    type->next = vo4_context->map_types;
-    vo4_context->map_types = type;
+    type->id = meo_context->map_types ? meo_context->map_types->id - 1 : -1;
+    type->next = meo_context->map_types;
+    meo_context->map_types = type;
     return type->id;
 }
 
 MapType *map_type(int id) {
-    for (MapType *type = vo4_context->map_types; type; type = type->next)
+    for (MapType *type = meo_context->map_types; type; type = type->next)
         if (type->id == id)
             return type;
     return NULL;
@@ -139,7 +139,7 @@ int map_key_supported(Type type) {
             return 0;
     return 1;
 }
-static const char *const vo_types[] = {
+static const char *const meo_types[] = {
     "invalid", "void", "int64", "int8", "int16", "int32", "uint8", "uint16", "uint32", "uint64",
     "float64", "float32", "bool", "string",
     "int64?", "int8?", "int16?", "int32?", "uint8?", "uint16?", "uint32?", "uint64?",
@@ -157,14 +157,14 @@ static const char *const vo_types[] = {
     "c_inout float64[]", "c_in float64[]", "c_inout float32[]", "c_in float32[]",
     "c_inout char4[]", "c_in char4[]", "c_inout bool[]", "c_in bool[]"
 };
-_Static_assert(sizeof(vo_types) / sizeof(*vo_types) == NATIVE_C_ARRAY_BASE,
-               "vo_types must match the built-in type IDs");
+_Static_assert(sizeof(meo_types) / sizeof(*meo_types) == NATIVE_C_ARRAY_BASE,
+               "meo_types must match the built-in type IDs");
 
 StructType *find_struct(Token name) {
     if (name.generic_type)
         return generic_struct_export(name) < 0 ? NULL : intern_generic_struct(name.generic_type);
     DeclarationName key = declaration_name(name);
-    for (StructType *structure = vo4_context->structs; structure; structure = structure->next) {
+    for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
         /* Compiler-provided structures without a source are visible everywhere. */
         Module *owner = structure->name.unit || structure->name.qualified ? structure->module : key.module;
         if (same_name_key((DeclarationName){owner, structure->name.text}, key))
@@ -175,7 +175,7 @@ StructType *find_struct(Token name) {
 
 StructType *struct_for_type(Type type) {
     if (type >= FIRST_STRUCT)
-        for (StructType *structure = vo4_context->structs; structure; structure = structure->next)
+        for (StructType *structure = meo_context->structs; structure; structure = structure->next)
             if (structure->type == type)
                 return structure;
     return NULL;
@@ -189,9 +189,9 @@ StructType *intern_struct(Token name) {
         structure = allocate(sizeof(*structure));
         structure->name = name;
         structure->module = token_module(name);
-        structure->type = vo4_context->structs ? vo4_context->structs->type + 1 : FIRST_STRUCT;
-        structure->next = vo4_context->structs;
-        vo4_context->structs = structure;
+        structure->type = meo_context->structs ? meo_context->structs->type + 1 : FIRST_STRUCT;
+        structure->next = meo_context->structs;
+        meo_context->structs = structure;
     }
     if (name.qualified)
         structure->external_use = name;
@@ -213,7 +213,7 @@ const char *type_name(Type type) {
         return name;
     }
     StructType *structure = struct_for_type(type);
-    return structure ? structure->name.text : vo_types[type];
+    return structure ? structure->name.text : meo_types[type];
 }
 
 StructType *nullable_structure(Type type) {
@@ -248,7 +248,7 @@ Type type_of(const char *text) {
     if (equal(text, "NativeConstPtr"))
         return NATIVE_CONST_PTR;
     for (Type type = VOID; type <= TEXT; type++)
-        if (equal(text, vo_types[type]))
+        if (equal(text, meo_types[type]))
             return type;
     if (equal(text, "char4"))
         return CHAR4;

@@ -13,7 +13,7 @@ int native_needs_struct_headers(FILE *declarations, int *needed) {
     if (fflush(declarations) || fseek(declarations, 0, SEEK_SET))
         return 0;
     if (fgets(line, sizeof(line), declarations))
-        *needed = !strcmp(line, "#define VO4_NEEDS_NATIVE_STRUCT_HEADERS 1\n");
+        *needed = !strcmp(line, "#define MEO_NEEDS_NATIVE_STRUCT_HEADERS 1\n");
     return !ferror(declarations);
 }
 
@@ -25,9 +25,9 @@ int native_inject_struct_headers_into(FILE *generated, FILE *staged,
         fflush(generated) || fseek(generated, 0, SEEK_SET))
         return 0;
     while (fgets(buffer, sizeof(buffer), generated)) {
-        if (!strcmp(buffer, "/* VO4_NATIVE_HEADER_INCLUDES */\n")) {
+        if (!strcmp(buffer, "/* MEO_NATIVE_HEADER_INCLUDES */\n")) {
             if (found || !write_headers(staged, context) ||
-                fputs("#define VO4_NATIVE_HEADERS_INCLUDED 1\n", staged) == EOF)
+                fputs("#define MEO_NATIVE_HEADERS_INCLUDED 1\n", staged) == EOF)
                 return 0;
             found = 1;
         } else if (fputs(buffer, staged) == EOF) {
@@ -130,13 +130,13 @@ int native_read_library_exports(FILE *input, NativeSymbol **symbols) {
         }
         line[used] = 0;
         char *name = NULL;
-        if (!strncmp(line, "vo4_status ", 11))
+        if (!strncmp(line, "meo_status ", 11))
             name = line + 11;
         else if (!strncmp(line, "uint32_t ", 9))
             name = line + 9;
         if (name) {
             char *end = strchr(name, '(');
-            if (!end || strncmp(name, "vo4_p", 5)) {
+            if (!end || strncmp(name, "meo_p", 5)) {
                 free(line);
                 return 0;
             }

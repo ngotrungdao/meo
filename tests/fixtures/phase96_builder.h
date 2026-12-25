@@ -59,7 +59,7 @@ static int trial_discard(TrialBuilder *b) {
 }
 
 /* The V1 sink copies synchronously and reports failure before unwinding. */
-static int trial_finish(TrialBuilder *b, const struct vo4_string_sink *out) {
+static int trial_finish(TrialBuilder *b, const struct meo_string_sink *out) {
     if (b->owner != b) return 0;
     int ok = out->append(out->context, b->data, b->length);
     trial_discard(b);

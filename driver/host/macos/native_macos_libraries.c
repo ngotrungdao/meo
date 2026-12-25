@@ -28,7 +28,7 @@ struct MacNativeSnapshots {
     NativeSymbol *symbols;
 };
 
-int vo4_release_macos_snapshots(MacNativeSnapshots *snapshots) {
+int meo_release_macos_snapshots(MacNativeSnapshots *snapshots) {
     if (!snapshots)
         return 1;
     for (size_t i = 0; i < snapshots->count; ++i) {
@@ -45,35 +45,35 @@ int vo4_release_macos_snapshots(MacNativeSnapshots *snapshots) {
     return 1;
 }
 
-size_t vo4_macos_snapshot_count(const MacNativeSnapshots *snapshots) {
+size_t meo_macos_snapshot_count(const MacNativeSnapshots *snapshots) {
     return snapshots ? snapshots->count : 0;
 }
 
-const char *vo4_macos_snapshot_name(const MacNativeSnapshots *snapshots, size_t index) {
+const char *meo_macos_snapshot_name(const MacNativeSnapshots *snapshots, size_t index) {
     return snapshots->names[index];
 }
 
-unsigned vo4_macos_snapshot_current_version(const MacNativeSnapshots *snapshots, size_t index) {
+unsigned meo_macos_snapshot_current_version(const MacNativeSnapshots *snapshots, size_t index) {
     return snapshots->current_versions[index];
 }
 
-unsigned vo4_macos_snapshot_compatibility_version(const MacNativeSnapshots *snapshots, size_t index) {
+unsigned meo_macos_snapshot_compatibility_version(const MacNativeSnapshots *snapshots, size_t index) {
     return snapshots->compatibility_versions[index];
 }
 
-NativeSymbol *vo4_macos_snapshot_symbols(const MacNativeSnapshots *snapshots) {
+NativeSymbol *meo_macos_snapshot_symbols(const MacNativeSnapshots *snapshots) {
     return snapshots ? snapshots->symbols : NULL;
 }
 
-size_t vo4_macos_archive_count(const MacNativeSnapshots *snapshots) {
+size_t meo_macos_archive_count(const MacNativeSnapshots *snapshots) {
     return snapshots ? snapshots->archive_count : 0;
 }
 
-const unsigned char *vo4_macos_archive_data(const MacNativeSnapshots *snapshots, size_t index) {
+const unsigned char *meo_macos_archive_data(const MacNativeSnapshots *snapshots, size_t index) {
     return snapshots->archives[index].data;
 }
 
-size_t vo4_macos_archive_size(const MacNativeSnapshots *snapshots, size_t index) {
+size_t meo_macos_archive_size(const MacNativeSnapshots *snapshots, size_t index) {
     return snapshots->archives[index].size;
 }
 
@@ -97,7 +97,7 @@ static int read_library_data(int fd, size_t size, unsigned char **result) {
     return 1;
 }
 
-int vo4_capture_macos_runtime_archive(const char *path, unsigned char **result, size_t *result_size) {
+int meo_capture_macos_runtime_archive(const char *path, unsigned char **result, size_t *result_size) {
 #if defined(__aarch64__) || defined(__arm64__)
     const unsigned cpu = 0x0100000cu;
 #elif defined(__x86_64__)
@@ -314,26 +314,26 @@ cleanup:
         snapshots->symbols = symbols;
         symbols = NULL;
         *result = snapshots;
-    } else if (!vo4_release_macos_snapshots(snapshots)) {
+    } else if (!meo_release_macos_snapshots(snapshots)) {
         ok = 0;
     }
     native_free_symbols(symbols);
     return ok;
 }
 
-int vo4_validate_macos_native_emit(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
+int meo_validate_macos_native_emit(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     MacNativeValidation *native = context;
-    return vo4_validate_linux_headers(&native->headers, generated, declarations, symbols) &&
+    return meo_validate_linux_headers(&native->headers, generated, declarations, symbols) &&
            validate_libraries(symbols, native->libraries, native->library_count, NULL, 0);
 }
 
-int vo4_validate_macos_native_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
+int meo_validate_macos_native_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     MacNativeValidation *native = context;
     if (native->require_pinned_libraries && native->library_count) {
         fputs("macOS runtime identity pinning for native libraries is not available; build refused\n", stderr);
         return 0;
     }
-    if (!vo4_validate_linux_headers(&native->headers, generated, declarations, symbols))
+    if (!meo_validate_linux_headers(&native->headers, generated, declarations, symbols))
         return 0;
     if (fseek(symbols, 0, SEEK_END) || ftell(symbols) < 0) {
         fputs("could not inspect external declarations\n", stderr);
@@ -346,7 +346,7 @@ int vo4_validate_macos_native_build(void *context, FILE *generated, FILE *declar
     return validate_libraries(symbols, native->libraries, native->library_count, &native->snapshots, 0);
 }
 
-int vo4_validate_macos_ios_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
+int meo_validate_macos_ios_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     MacNativeValidation *native = context;
-    return vo4_validate_linux_headers(&native->headers, generated, declarations, symbols);
+    return meo_validate_linux_headers(&native->headers, generated, declarations, symbols);
 }

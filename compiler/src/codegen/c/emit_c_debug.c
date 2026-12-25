@@ -10,11 +10,11 @@
 typedef struct {
     uint32_t statement_id;
     uint32_t begin_line;
-} Vo4DebugCopiedStatement;
+} MeoDebugCopiedStatement;
 
 typedef struct EmitCDebug EmitCDebug;
 struct EmitCDebug {
-    Vo4DebugMap *map;
+    MeoDebugMap *map;
     char *generated_path;
     SourceFile **source_files;
     uint32_t *source_ids;
@@ -30,7 +30,7 @@ struct EmitCDebug {
     size_t binding_count, binding_capacity;
     char *active_user_path;
     uint64_t active_user_line;
-    Vo4DebugCopiedStatement *copied;
+    MeoDebugCopiedStatement *copied;
     size_t copied_depth, copied_capacity;
     uint64_t generated_line;
     int generated_line_initialized;
@@ -40,7 +40,7 @@ static void emit_c_debug_cleanup(void *data) {
     EmitCDebug *debug = data;
     if (!debug)
         return;
-    vo4_debug_map_destroy(debug->map);
+    meo_debug_map_destroy(debug->map);
     free(debug->generated_path);
     free(debug->source_files);
     free(debug->source_ids);
@@ -83,7 +83,7 @@ static uint32_t debug_source_id(EmitCDebug *debug, SourceFile *file, const char 
             if (debug->source_files[i] && debug->source_files[i]->path &&
                 !strcmp(debug->source_files[i]->path, path))
                 return debug->source_ids[i];
-    return VO4_DEBUG_MAP_NO_ID;
+    return MEO_DEBUG_MAP_NO_ID;
 }
 
 static const char *debug_display_name(Function *function) {
@@ -111,10 +111,10 @@ static uint32_t debug_function_id(EmitCContext *ctx, Function *function) {
         if (debug->functions[i] == function)
             return debug->function_ids[i];
     uint32_t source_id = debug_source_id(debug, function->name.range.file, function->name.path);
-    if (source_id == VO4_DEBUG_MAP_NO_ID)
+    if (source_id == MEO_DEBUG_MAP_NO_ID)
         fail("debug map cannot identify the source of function '%s'",
              function->name.text ? function->name.text : "<unknown>");
-    Vo4DebugFunction record = {0};
+    MeoDebugFunction record = {0};
     record.name = debug_display_name(function);
     record.qualified_name = debug_qualified_name(function);
     record.c_symbol = emit_c_function_name(function);
@@ -146,8 +146,8 @@ static uint32_t debug_function_id(EmitCContext *ctx, Function *function) {
         !reserve_items((void **)&debug->function_ids, &debug->function_id_capacity,
                        debug->function_count + 1, sizeof(*debug->function_ids)))
         fail("cannot allocate compiler debug function map");
-    uint32_t id = vo4_debug_map_add_function(debug->map, &record);
-    if (id == VO4_DEBUG_MAP_NO_ID)
+    uint32_t id = meo_debug_map_add_function(debug->map, &record);
+    if (id == MEO_DEBUG_MAP_NO_ID)
         fail("cannot add compiler debug function record");
     debug->functions[debug->function_count] = function;
     debug->function_ids[debug->function_count] = id;
@@ -162,7 +162,7 @@ static int debug_path_valid(const char *path) {
 static void debug_marker(EmitCContext *ctx, char kind, uint32_t id, unsigned line,
                          const char *path) {
     FILE *output = ctx->output;
-    fprintf(output, "/*VO4DBG:%c %u %u ", kind, id, line);
+    fprintf(output, "/*MEODBG:%c %u %u ", kind, id, line);
     if (path) {
         for (const unsigned char *cursor = (const unsigned char *)path; *cursor; ++cursor)
             fprintf(output, "%02x", *cursor);
@@ -180,14 +180,14 @@ void emit_c_debug_program_begin(EmitCContext *ctx, FILE *debug_stream,
     if (!debug)
         fail("cannot allocate compiler debug state");
     debug->generated_line = 1;
-    debug->current_function_id = VO4_DEBUG_MAP_NO_ID;
-    debug->generated_path = vo4_debug_map_duplicate(generated_source_path
-                                                    ? generated_source_path : "vo4-generated.c");
+    debug->current_function_id = MEO_DEBUG_MAP_NO_ID;
+    debug->generated_path = meo_debug_map_duplicate(generated_source_path
+                                                    ? generated_source_path : "meo-generated.c");
     if (!debug->generated_path) {
         free(debug);
         fail("cannot allocate compiler debug generated path");
     }
-    debug->map = vo4_debug_map_create();
+    debug->map = meo_debug_map_create();
     if (!debug->map) {
         free(debug->generated_path);
         free(debug);
@@ -196,15 +196,15 @@ void emit_c_debug_program_begin(EmitCContext *ctx, FILE *debug_stream,
     ctx->debug = debug;
     /* Register before the first operation that can fail: compiler recovery
        frees the builder even when a later semantic/emission error unwinds. */
-    vo4_context->debug_cleanup = emit_c_debug_cleanup;
-    vo4_context->debug_cleanup_data = debug;
-    if (!vo4_debug_map_set_compiler(debug->map, "vo4c", "development", VO4_STDLIB_REVISION) ||
-        !vo4_debug_map_set_source_root(debug->map, ".", "source-paths-as-compiled"))
+    meo_context->debug_cleanup = emit_c_debug_cleanup;
+    meo_context->debug_cleanup_data = debug;
+    if (!meo_debug_map_set_compiler(debug->map, "meoc", "development", MEO_STDLIB_REVISION) ||
+        !meo_debug_map_set_source_root(debug->map, ".", "source-paths-as-compiled"))
         fail("cannot write compiler debug map metadata");
-    for (SourceFile *source = vo4_context->sources; source; source = source->next) {
-        uint32_t id = vo4_debug_map_add_source(debug->map, source->path ? source->path : "<unknown>",
+    for (SourceFile *source = meo_context->sources; source; source = source->next) {
+        uint32_t id = meo_debug_map_add_source(debug->map, source->path ? source->path : "<unknown>",
                                                "utf-8");
-        if (id == VO4_DEBUG_MAP_NO_ID ||
+        if (id == MEO_DEBUG_MAP_NO_ID ||
             !reserve_items((void **)&debug->source_files, &debug->source_capacity,
                            debug->source_count + 1, sizeof(*debug->source_files)) ||
             !reserve_items((void **)&debug->source_ids, &debug->source_id_capacity,
@@ -219,7 +219,7 @@ void emit_c_debug_program_begin(EmitCContext *ctx, FILE *debug_stream,
 void emit_c_debug_set_generated_path(EmitCContext *ctx, const char *generated_source_path) {
     if (!ctx->debug || !generated_source_path || !*generated_source_path)
         return;
-    char *copy = vo4_debug_map_duplicate(generated_source_path);
+    char *copy = meo_debug_map_duplicate(generated_source_path);
     if (!copy)
         fail("cannot allocate compiler debug generated path");
     free(ctx->debug->generated_path);
@@ -244,7 +244,7 @@ void emit_c_debug_function_end(EmitCContext *ctx) {
     if (debug->in_function)
         debug_marker(ctx, 'R', 0, 0, NULL);
     debug->in_function = 0;
-    debug->current_function_id = VO4_DEBUG_MAP_NO_ID;
+    debug->current_function_id = MEO_DEBUG_MAP_NO_ID;
 }
 
 static void debug_statement_push(EmitCDebug *debug, uint32_t id) {
@@ -268,28 +268,28 @@ static void debug_body_range(Statement *body, uint64_t *begin, uint64_t *end) {
         *begin = *end = 0;
 }
 
-static Vo4DebugOwnership debug_binding_ownership(Binding *binding);
+static MeoDebugOwnership debug_binding_ownership(Binding *binding);
 
 void emit_c_debug_statement_begin(EmitCContext *ctx, Statement *statement) {
     if (!ctx->debug)
         return;
     EmitCDebug *debug = ctx->debug;
-    uint32_t id = VO4_DEBUG_MAP_NO_ID;
+    uint32_t id = MEO_DEBUG_MAP_NO_ID;
     const char *path = statement && statement->range.file && statement->range.file->path
         ? statement->range.file->path : statement ? statement->token.path : NULL;
-    if (statement && debug->in_function && debug->current_function_id != VO4_DEBUG_MAP_NO_ID &&
+    if (statement && debug->in_function && debug->current_function_id != MEO_DEBUG_MAP_NO_ID &&
         statement->token.line > 0 && debug_path_valid(path)) {
         uint32_t source_id = debug_source_id(debug, statement->range.file, path);
-        if (source_id == VO4_DEBUG_MAP_NO_ID)
+        if (source_id == MEO_DEBUG_MAP_NO_ID)
             source_id = debug_source_id(debug, statement->token.range.file, path);
-        if (source_id != VO4_DEBUG_MAP_NO_ID) {
+        if (source_id != MEO_DEBUG_MAP_NO_ID) {
             for (size_t i = 0; i < debug->source_count; ++i)
                 if (debug->source_ids[i] == source_id && debug->source_files[i] &&
                     debug_path_valid(debug->source_files[i]->path)) {
                     path = debug->source_files[i]->path;
                     break;
                 }
-            Vo4DebugStatement record = {0};
+            MeoDebugStatement record = {0};
             record.function_id = debug->current_function_id;
             record.source_id = source_id;
             record.begin = statement->range.begin;
@@ -298,8 +298,8 @@ void emit_c_debug_statement_begin(EmitCContext *ctx, Statement *statement) {
                 record.begin = statement->token.range.begin;
                 record.end = statement->token.range.end;
             }
-            id = vo4_debug_map_add_statement(debug->map, &record);
-            if (id == VO4_DEBUG_MAP_NO_ID)
+            id = meo_debug_map_add_statement(debug->map, &record);
+            if (id == MEO_DEBUG_MAP_NO_ID)
                 fail("cannot add compiler debug statement record");
             if (statement->kind == TRY) {
                 uint64_t try_begin = 0, try_end = 0;
@@ -311,23 +311,23 @@ void emit_c_debug_statement_begin(EmitCContext *ctx, Statement *statement) {
                         debug_body_range(clause->body, &begin, &end);
                         if (!end)
                             continue;
-                        Vo4DebugHandler handler = {
+                        MeoDebugHandler handler = {
                             debug->current_function_id, source_id,
-                            VO4_DEBUG_HANDLER_CATCH, try_begin, try_end, begin, end
+                            MEO_DEBUG_HANDLER_CATCH, try_begin, try_end, begin, end
                         };
-                        if (vo4_debug_map_add_handler(debug->map, &handler) ==
-                            VO4_DEBUG_MAP_NO_ID)
+                        if (meo_debug_map_add_handler(debug->map, &handler) ==
+                            MEO_DEBUG_MAP_NO_ID)
                             fail("cannot add compiler debug catch handler record");
                     }
                     uint64_t begin = 0, end = 0;
                     debug_body_range(statement->finally_body, &begin, &end);
                     if (end) {
-                        Vo4DebugHandler handler = {
+                        MeoDebugHandler handler = {
                             debug->current_function_id, source_id,
-                            VO4_DEBUG_HANDLER_FINALLY, try_begin, try_end, begin, end
+                            MEO_DEBUG_HANDLER_FINALLY, try_begin, try_end, begin, end
                         };
-                        if (vo4_debug_map_add_handler(debug->map, &handler) ==
-                            VO4_DEBUG_MAP_NO_ID)
+                        if (meo_debug_map_add_handler(debug->map, &handler) ==
+                            MEO_DEBUG_MAP_NO_ID)
                             fail("cannot add compiler debug finally handler record");
                     }
                 }
@@ -338,7 +338,7 @@ void emit_c_debug_statement_begin(EmitCContext *ctx, Statement *statement) {
                 if (statement->kind == THROW && statement->value) {
                     const char *name = statement->value->token.text;
                     if (name)
-                        for (StructType *candidate = vo4_context->structs; candidate;
+                        for (StructType *candidate = meo_context->structs; candidate;
                              candidate = candidate->next)
                             if (candidate->exception_type && candidate->name.text &&
                                 !strcmp(candidate->name.text, name)) {
@@ -347,7 +347,7 @@ void emit_c_debug_statement_begin(EmitCContext *ctx, Statement *statement) {
                                 break;
                             }
                 }
-                Vo4DebugField *throw_fields = NULL;
+                MeoDebugField *throw_fields = NULL;
                 size_t throw_field_count = 0;
                 if (exception_struct) {
                     for (Binding *field = exception_struct->fields; field; field = field->next)
@@ -364,7 +364,7 @@ void emit_c_debug_statement_begin(EmitCContext *ctx, Statement *statement) {
                                 continue;
                             throw_fields[field_index].name = field->name;
                             throw_fields[field_index].c_name =
-                                emit_c_name("vo_field_", field->name);
+                                emit_c_name("meo_field_", field->name);
                             throw_fields[field_index].type = field->class_type
                                 ? emit_c_lowering_reference_type_name(
                                       field->class_type, field->list_type)
@@ -396,16 +396,16 @@ void emit_c_debug_statement_begin(EmitCContext *ctx, Statement *statement) {
                         argument->token.kind == STRING)
                         literal_message = argument->token.text;
                 }
-                Vo4DebugThrowSite site = {
+                MeoDebugThrowSite site = {
                     debug->current_function_id, source_id,
-                    statement->kind == RETHROW ? VO4_DEBUG_THROW_SITE_RETHROW
-                                               : VO4_DEBUG_THROW_SITE_THROW,
+                    statement->kind == RETHROW ? MEO_DEBUG_THROW_SITE_RETHROW
+                                               : MEO_DEBUG_THROW_SITE_THROW,
                     record.begin, record.end, exception_type, literal_message,
                     throw_field_count, throw_fields
                 };
-                uint32_t throw_id = vo4_debug_map_add_throw_site(debug->map, &site);
+                uint32_t throw_id = meo_debug_map_add_throw_site(debug->map, &site);
                 free(throw_fields);
-                if (throw_id == VO4_DEBUG_MAP_NO_ID)
+                if (throw_id == MEO_DEBUG_MAP_NO_ID)
                     fail("cannot add compiler debug throw site record");
             }
             debug_marker(ctx, 'B', id, (unsigned)statement->token.line, path);
@@ -421,7 +421,7 @@ void emit_c_debug_statement_end(EmitCContext *ctx) {
     if (!debug->statement_depth)
         fail("compiler debug statement stack underflow");
     uint32_t id = debug->statement_stack[--debug->statement_depth];
-    if (id != VO4_DEBUG_MAP_NO_ID)
+    if (id != MEO_DEBUG_MAP_NO_ID)
         debug_marker(ctx, 'E', id, 0, NULL);
 }
 
@@ -439,18 +439,18 @@ static Binding *debug_parameter_for(Function *function, BindingId id) {
     return NULL;
 }
 
-static Vo4DebugOwnership debug_binding_ownership(Binding *binding) {
+static MeoDebugOwnership debug_binding_ownership(Binding *binding) {
     if (binding->type == WEAK)
-        return VO4_DEBUG_OWNERSHIP_WEAK;
+        return MEO_DEBUG_OWNERSHIP_WEAK;
     if (binding->type == EMBEDDED)
-        return VO4_DEBUG_OWNERSHIP_EMBEDDED;
+        return MEO_DEBUG_OWNERSHIP_EMBEDDED;
     if (binding->type == OBJECT || binding->type == TEXT || binding->type == NULL_TEXT ||
         binding->class_type || binding->list_type)
-        return VO4_DEBUG_OWNERSHIP_STRONG;
+        return MEO_DEBUG_OWNERSHIP_STRONG;
     if (binding->type == NATIVE_PTR || binding->type == CSTRING ||
         binding->type == NATIVE_BUFFER_ARG || binding->type == NATIVE_CONST_BUFFER_ARG)
-        return VO4_DEBUG_OWNERSHIP_NATIVE;
-    return VO4_DEBUG_OWNERSHIP_VALUE;
+        return MEO_DEBUG_OWNERSHIP_NATIVE;
+    return MEO_DEBUG_OWNERSHIP_VALUE;
 }
 
 void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope) {
@@ -460,10 +460,10 @@ void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope) {
         return;
     uint32_t source_id = scope
         ? debug_source_id(debug, scope->range.file, scope->token.path)
-        : VO4_DEBUG_MAP_NO_ID;
-    if (source_id == VO4_DEBUG_MAP_NO_ID)
+        : MEO_DEBUG_MAP_NO_ID;
+    if (source_id == MEO_DEBUG_MAP_NO_ID)
         source_id = debug_source_id(debug, function->name.range.file, function->name.path);
-    for (Binding *binding = vo4_context->locals; binding; binding = binding->next) {
+    for (Binding *binding = meo_context->locals; binding; binding = binding->next) {
         if (!binding->id || !binding->name || !*binding->name ||
             debug_binding_seen(debug, binding->id))
             continue;
@@ -484,7 +484,7 @@ void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope) {
         for (Binding *field = field_bindings; field; field = field->next)
             if (field->name && *field->name)
                 ++field_count;
-        Vo4DebugField *debug_fields = NULL;
+        MeoDebugField *debug_fields = NULL;
         if (field_count) {
             debug_fields = calloc(field_count, sizeof(*debug_fields));
             if (!debug_fields)
@@ -494,7 +494,7 @@ void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope) {
                 if (!field->name || !*field->name)
                     continue;
                 debug_fields[index].name = field->name;
-                debug_fields[index].c_name = emit_c_name("vo_field_", field->name);
+                debug_fields[index].c_name = emit_c_name("meo_field_", field->name);
                 debug_fields[index].type = field->class_type
                     ? emit_c_lowering_reference_type_name(field->class_type, field->list_type)
                     : type_name(field->type);
@@ -502,12 +502,12 @@ void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope) {
                 ++index;
             }
         }
-        Vo4DebugLocal local = {0};
+        MeoDebugLocal local = {0};
         local.function_id = debug->current_function_id;
         local.source_id = source_id;
         local.name = binding->name;
         local.c_name = parameter ? emit_c_parameter_name(parameter)
-                                 : emit_c_name("vo_v_", binding->name);
+                                 : emit_c_name("meo_v_", binding->name);
         local.type = type_text;
         local.ownership = debug_binding_ownership(binding);
         local.parameter = parameter != NULL;
@@ -518,9 +518,9 @@ void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope) {
             local.scope_begin = scope->range.begin;
             local.scope_end = scope->range.end;
         }
-        uint32_t local_id = vo4_debug_map_add_local(debug->map, &local);
+        uint32_t local_id = meo_debug_map_add_local(debug->map, &local);
         free(debug_fields);
-        if (local_id == VO4_DEBUG_MAP_NO_ID)
+        if (local_id == MEO_DEBUG_MAP_NO_ID)
             fail("cannot add compiler debug local record");
         if (!reserve_items((void **)&debug->binding_ids, &debug->binding_capacity,
                            debug->binding_count + 1, sizeof(*debug->binding_ids)))
@@ -613,12 +613,12 @@ static int debug_copied_push(EmitCDebug *debug, uint32_t id, uint32_t begin_line
                        debug->copied_depth + 1, sizeof(*debug->copied)))
         return 0;
     debug->copied[debug->copied_depth++] =
-        (Vo4DebugCopiedStatement){id, begin_line};
+        (MeoDebugCopiedStatement){id, begin_line};
     return 1;
 }
 
 static int debug_process_marker(EmitCDebug *debug, FILE *output, char *line) {
-    if (strncmp(line, "/*VO4DBG:", 9)) {
+    if (strncmp(line, "/*MEODBG:", 9)) {
         if (debug->active_user_path) {
             if (!debug_directive(debug, output, debug->active_user_line,
                                  debug->active_user_path))
@@ -675,14 +675,14 @@ static int debug_process_marker(EmitCDebug *debug, FILE *output, char *line) {
             result = 0;
             goto done;
         }
-        Vo4DebugCopiedStatement statement = debug->copied[--debug->copied_depth];
+        MeoDebugCopiedStatement statement = debug->copied[--debug->copied_depth];
         if (statement.statement_id != (uint32_t)id) {
             result = 0;
             goto done;
         }
         uint64_t end_line = debug->generated_line - 1;
         if (statement.begin_line && end_line >= statement.begin_line &&
-            !vo4_debug_map_set_generated(debug->map, statement.statement_id,
+            !meo_debug_map_set_generated(debug->map, statement.statement_id,
                                          statement.begin_line, (uint32_t)end_line)) {
             result = 0;
             goto done;
@@ -748,12 +748,12 @@ void emit_c_debug_program_finish(EmitCContext *ctx, FILE *debug_stream) {
     EmitCDebug *debug = ctx->debug;
     if (!debug)
         return;
-    if (!vo4_debug_map_write(debug->map, debug_stream))
+    if (!meo_debug_map_write(debug->map, debug_stream))
         fail("cannot write compiler debug map");
     ctx->debug = NULL;
-    if (vo4_context) {
-        vo4_context->debug_cleanup = NULL;
-        vo4_context->debug_cleanup_data = NULL;
+    if (meo_context) {
+        meo_context->debug_cleanup = NULL;
+        meo_context->debug_cleanup_data = NULL;
     }
     emit_c_debug_cleanup(debug);
 }

@@ -398,7 +398,7 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="native-owner-return-") as directory:
         root = Path(directory)
-        source, output = root / "program.vo4", root / "program.c"
+        source, output = root / "program.meo", root / "program.c"
         (root / "api.h").write_text(HEADER)
         (root / "api.c").write_text(PROVIDER)
         compiler, cc = args.compiler.resolve(), args.cc.resolve()
@@ -408,7 +408,7 @@ def main():
                 raise RuntimeError(f"{command}: {status}\n{text}")
             return text
         probe = root / ("probe.exe" if os.name == "nt" else "probe")
-        flags = ["-DVO4_RUNTIME_VALIDATE", "-DVO4_EXAMPLE_NATIVE_PROBE", "-DVO4_COUNT_ATTEMPTS"]
+        flags = ["-DMEO_RUNTIME_VALIDATE", "-DMEO_EXAMPLE_NATIVE_PROBE", "-DMEO_COUNT_ATTEMPTS"]
         if args.asan:
             flags += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
         def build_probe(program):
@@ -434,23 +434,23 @@ def main():
             raise RuntimeError("incorrect local replacement or view identity")
         for attempt in (1, 3):
             status, text = run_command([probe, attempt], root)
-            if status != 1 or "VO4 object allocation" not in text or re.search(
+            if status != 1 or "MEO object allocation" not in text or re.search(
                     r"AddressSanitizer|runtime error:|live allocation|double free", text):
                 raise RuntimeError(f"local owner acquisition failure {attempt}: {status}\n{text}")
         # Observe releases before the next scope exits. The provider also
         # rejects duplicate or missing releases on every failed allocation.
-        build_probe(DECL + (HERE / "native_iterator_lifetime.vo4").read_text())
+        build_probe(DECL + (HERE / "native_iterator_lifetime.meo").read_text())
         if checked([probe]) != "7\n7\n7\n7":
             raise RuntimeError("incorrect iterator release timing")
         for attempt in allocation_sites(probe, root):
             status, text = run_command([probe, attempt], root)
             # A null result from numbered() creates a closed local. Its
             # attempted transfer must fail before the cursor can use it.
-            if status != 1 or not re.search(r"failed|VO4 native resource is closed", text) or re.search(
+            if status != 1 or not re.search(r"failed|MEO native resource is closed", text) or re.search(
                     r"AddressSanitizer|runtime error:|live allocation|double free|native handles:", text):
                 raise RuntimeError(f"iterator allocation failure {attempt}: {status}\n{text}")
         print(f"Iterator release checks passed through {attempt} allocation failures")
-        composition = DECL + (HERE / "native_composition.vo4").read_text()
+        composition = DECL + (HERE / "native_composition.meo").read_text()
         build_probe(composition)
         result = checked([probe])
         if result != "4\n643215\n321\n9\n4\n4\n327\n1\n328":
@@ -470,17 +470,17 @@ void main() { unsafe {
             if status == 0 and text == "3\n4\n4321":
                 continue
             if status != 1 or not re.search(
-                    r"VO4 ((?:object|string|native buffer) allocation|embedded object allocation|weak reference|weak handle acquisition|"
+                    r"MEO ((?:object|string|native buffer) allocation|embedded object allocation|weak reference|weak handle acquisition|"
                     r"exception storage|native resource is closed|native resource dependency)", text) or re.search(
                     r"AddressSanitizer|runtime error:|live allocation|double free|native handles:", text):
                 raise RuntimeError(f"composition allocation {attempt}: {status}\n{text}")
         print(f"Resource composition: {attempt} allocation failures")
-        matrix = DECL + (HERE / "native_transfer_matrix.vo4").read_text()
+        matrix = DECL + (HERE / "native_transfer_matrix.meo").read_text()
         build_probe(matrix)
         result = checked([probe])
         if result != "73\nfalse\n73\n73\n73\n73\nfalse\n73\n41\n41\n0\n5":
             raise RuntimeError(f"incorrect transfer matrix {result!r}")
-        wrapper = DECL + (HERE / "native_resource_wrapper.vo4").read_text()
+        wrapper = DECL + (HERE / "native_resource_wrapper.meo").read_text()
         build_probe(wrapper)
         result = checked([probe])
         if result != "caught\n0\n42\ntrue\ntrue\n0\nfalse\nfalse":
@@ -540,7 +540,7 @@ void main() { unsafe {
             if status == 0 and text == "0\nfalse\nfalse\ntrue\n0\n0":
                 continue
             # A null C factory result produces a closed resource.
-            if status != 1 or not re.search(r"VO4 ((?:object|string|native buffer) allocation|weak reference|weak handle acquisition|exception storage|native resource is closed)", text) or re.search(
+            if status != 1 or not re.search(r"MEO ((?:object|string|native buffer) allocation|weak reference|weak handle acquisition|exception storage|native resource is closed)", text) or re.search(
                     r"AddressSanitizer|runtime error:|live allocation|double free|native handles:", text):
                 raise RuntimeError(f"wrapper allocation {attempt}: {status}\n{text}")
         print(f"Resource wrapper: {attempt} allocation failures")
@@ -566,11 +566,11 @@ void main() { unsafe {
             status, text = run_command([probe, attempt], root)
             # Trouble remains primary if forwarding in finally runs out of memory.
             # The last read must still see the caller's original handle.
-            secondary = "VO4 secondary exception in finally: OutOfMemoryException"
+            secondary = "MEO secondary exception in finally: OutOfMemoryException"
             if status == 0 and text in ("57\ncopied\n57", f"{secondary}\n57\n57",
                                          f"57\n{secondary}\n57"):
                 continue
-            if status != 1 or "VO4 " not in text or re.search(
+            if status != 1 or "MEO " not in text or re.search(
                     r"AddressSanitizer|runtime error:|live allocation|double free|native handles:", text):
                 raise RuntimeError(f"generic resource allocation {attempt}: {status}\n{text}")
         print(f"Generic resource parameters: {attempt} allocation failures")
@@ -619,7 +619,7 @@ void main() {
                 recovered += 1
                 continue
             if status != 1 or not re.search(
-                    r"VO4 ((?:object|string|native buffer) allocation|weak reference|weak handle acquisition|"
+                    r"MEO ((?:object|string|native buffer) allocation|weak reference|weak handle acquisition|"
                     r"exception storage|native resource is closed|native view invalid)", text):
                 raise RuntimeError(f"failure {failure}: {status}\n{text}")
             if re.search(r"AddressSanitizer|runtime error:|live allocation|double free", text):
@@ -748,7 +748,7 @@ void main() {
                 Box w_alias = s_box;
                 refill(s_box.e_r);
                 w_alias?.e_r = transfer s_box.e_r;
-            } }''', "VO4 overlapping native resource move"),
+            } }''', "MEO overlapping native resource move"),
             ('''class Box { NativeResource<release> e_r; }
             void main() { unsafe {
                 Box s_box = new Box();
@@ -758,7 +758,7 @@ void main() {
                 s_dst = transfer s_box.e_r;
                 refill(s_box.e_r);
                 print(s_old[0]);
-            } }''', "VO4 native view invalid"),
+            } }''', "MEO native view invalid"),
             ('''class Box { NativeResource<release> e_r; }
             class Parent { Box e_box; }
             bool drop(Parent w_parent) { w_parent?.e_box = null; return true; }
@@ -767,31 +767,31 @@ void main() {
                 s_parent.e_box = new Box();
                 refill(s_parent.e_box?.e_r);
                 consume(transfer s_parent.e_box?.e_r, drop(s_parent));
-            } }''', "VO4 native resource receiver expired"),
+            } }''', "MEO native resource receiver expired"),
             ('''void readOpen(const NativeResource<release> w_a) { unsafe { read_byte(w_a); } }
             void main() { unsafe {
                 NativeResource s_a = new NativeResource(acquire(), release);
                 s_a.close();
                 readOpen(s_a);
-            } }''', "VO4 native resource is closed"),
+            } }''', "MEO native resource is closed"),
             ('''void main() { unsafe {
                 NativeResource s_a = new NativeResource(acquire(), release);
                 NativeResource s_b = new NativeResource(acquire(), release);
                 NativeView s_old = new NativeView(s_a, 0, 1);
                 s_a = transfer s_b;
                 refill(s_b);
-                print(s_old[0]); } }''', "VO4 native view invalid"),
+                print(s_old[0]); } }''', "MEO native view invalid"),
             ('''void main() { unsafe {
                 NativeResource s_a = new NativeResource(acquire(), release);
                 NativeResource s_b = new NativeResource(acquire(), release);
                 bool v_close = true;
                 if (v_close) { s_b.close(); }
-                s_a = transfer s_b; } }''', "VO4 native resource is closed"),
+                s_a = transfer s_b; } }''', "MEO native resource is closed"),
             ('''class H { NativeResource<release> e_r; }
                 void main() { unsafe { H s_h = new H();
                 NativeResource s_r = new NativeResource(acquire(), release);
                 s_h.e_r = transfer s_r; H w_alias = s_h; s_h.e_r = transfer w_alias?.e_r; } }''',
-             "VO4 overlapping native resource move"),
+             "MEO overlapping native resource move"),
             ('''class H { NativeResource<release> e_r; }
                 void main() { unsafe { H s_h = new H();
                 NativeResource s_r = new NativeResource(acquire(), release);
@@ -799,22 +799,22 @@ void main() {
                 s_h.e_r = transfer s_r;
                 NativeResource s_other = new NativeResource(acquire(), release);
                 s_h.e_r = transfer s_other; print(s_v[0]); } }''',
-             "VO4 native view invalid"),
+             "MEO native view invalid"),
             ('''class H { NativeResource<release> e_r; }
                 void main() { unsafe { H s_h = new H();
                 H w_alias = s_h; refill_pair(s_h.e_r, w_alias?.e_r); } }''',
-             "VO4 native owned output aliases another resource"),
+             "MEO native owned output aliases another resource"),
             ('''class H { NativeResource<release> e_r; }
                 void main() { unsafe { H s_h = new H();
                 NativeResource s_r = new NativeResource(null, release);
                 alias_outputs(s_h.e_r, s_r); } }''',
-             "VO4 native owned output aliases an owned handle"),
+             "MEO native owned output aliases an owned handle"),
             ('''class H { NativeResource<release> e_r; }
                 void main() { unsafe { H s_h = new H();
                 NativeResource s_r = new NativeResource(acquire(), release);
                 s_h.e_r = transfer s_r;
                 H w_alias = s_h; take_with_read(transfer s_h.e_r, w_alias?.e_r, true); } }''',
-             "VO4 native transfer aliases another resource"),
+             "MEO native transfer aliases another resource"),
         ]
         for operation in [
                 "s_pair.e_db.close();",
@@ -827,16 +827,16 @@ void main() {
             faults.append((pair + "void main() { unsafe { Pair s_pair = new Pair(); "
                            "NativeResource s_dst = new NativeResource(acquire(), release); "
                            "refill(s_pair.e_db); refill(s_pair.e_child); " + operation + " } }",
-                           "VO4 native resource has live dependents"))
+                           "MEO native resource has live dependents"))
         faults.append((pair + "void main() { unsafe { Pair s_pair = new Pair(); refill(s_pair.e_child); } }",
-                       "VO4 native resource dependency must remain open"))
+                       "MEO native resource dependency must remain open"))
         faults.append((pair + "void main() { unsafe { Pair s_pair = new Pair(); refill(s_pair.e_db); "
                        "s_pair.e_child = transfer s_pair.e_db; } }",
-                       "VO4 native resource dependency must remain open"))
+                       "MEO native resource dependency must remain open"))
         faults.append(('extern "C" bool take_and_open(c_take_if_true uint8 v_p, c_owned_out uint8 v_out); '
                        + pair + "void main() { unsafe { Pair s_pair = new Pair(); refill(s_pair.e_db); "
                        "take_and_open(transfer s_pair.e_db, s_pair.e_child); } }",
-                       "VO4 native resource dependency must remain open"))
+                       "MEO native resource dependency must remain open"))
         for program, diagnostic in faults:
             build_probe(DECL + program)
             status, text = run_command([probe], root)

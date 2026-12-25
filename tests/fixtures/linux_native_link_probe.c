@@ -15,7 +15,7 @@ int main(int argc, char **argv) {
     }
     const char *libraries[] = {argv[2]};
     LinuxNativeSnapshots *snapshots = NULL;
-    int ok = vo4_stage_linux_libraries(symbols, libraries, 1, &snapshots);
+    int ok = meo_stage_linux_libraries(symbols, libraries, 1, &snapshots);
     if (ok && argc == 6) {
         FILE *input = fopen(argv[2], "wb");
         if (!input) {
@@ -29,8 +29,8 @@ int main(int argc, char **argv) {
         }
     }
     if (ok)
-        ok = vo4_link_linux_native(argv[1], argv[3], symbols, snapshots);
-    if (!vo4_release_linux_snapshots(snapshots))
+        ok = meo_link_linux_native(argv[1], argv[3], symbols, snapshots);
+    if (!meo_release_linux_snapshots(snapshots))
         ok = 0;
     if (fclose(symbols))
         ok = 0;

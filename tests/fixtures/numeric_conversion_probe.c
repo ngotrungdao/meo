@@ -28,22 +28,22 @@ static int format_roundtrip64(uint64_t expected, const char *expected_text) {
     char text[64];
     double input = float_from_bits(expected);
     uint8_t present = 0;
-    text[vo_text_format_float(text, input, 17)] = 0;
-    double output = vo_text_try_parse_float64(vo_string_span(vo_string_literal(text)), &present);
+    text[meo_text_format_float(text, input, 17)] = 0;
+    double output = meo_text_try_parse_float64(meo_string_span(meo_string_literal(text)), &present);
     if (!present || float_bits(output) != expected || (expected_text && strcmp(text, expected_text))) {
         fprintf(stderr, "float64 formatting mismatch: %016llx -> %s\n",
                 (unsigned long long)expected, text);
         return 0;
     }
-    VoString built = {0};
-    VoString scratch = {0};
-    VoSinkState state = {&built, &scratch, 0};
-    struct vo4_string_sink sink = vo_sink_open(&state);
-    vo_text_append_float(&sink, input, 0);
-    vo_sink_finish(&state);
-    vo_string_release(&scratch);
-    int matches = vo_string_equal(built, vo_string_literal(text));
-    vo_string_release(&built);
+    MeoString built = {0};
+    MeoString scratch = {0};
+    MeoSinkState state = {&built, &scratch, 0};
+    struct meo_string_sink sink = meo_sink_open(&state);
+    meo_text_append_float(&sink, input, 0);
+    meo_sink_finish(&state);
+    meo_string_release(&scratch);
+    int matches = meo_string_equal(built, meo_string_literal(text));
+    meo_string_release(&built);
     if (!matches) fputs("float64 string builder formatting mismatch\n", stderr);
     return matches;
 }
@@ -53,21 +53,21 @@ static int format_roundtrip32(uint32_t expected, const char *expected_text) {
     float input;
     uint8_t present = 0;
     memcpy(&input, &expected, sizeof(input));
-    text[vo_text_format_float(text, (double)input, 9)] = 0;
-    float output = vo_text_try_parse_float32(vo_string_span(vo_string_literal(text)), &present);
+    text[meo_text_format_float(text, (double)input, 9)] = 0;
+    float output = meo_text_try_parse_float32(meo_string_span(meo_string_literal(text)), &present);
     if (!present || single_bits(output) != expected || (expected_text && strcmp(text, expected_text))) {
         fprintf(stderr, "float32 formatting mismatch: %08x -> %s\n", expected, text);
         return 0;
     }
-    VoString built = {0};
-    VoString scratch = {0};
-    VoSinkState state = {&built, &scratch, 0};
-    struct vo4_string_sink sink = vo_sink_open(&state);
-    vo_text_append_float(&sink, input, 1);
-    vo_sink_finish(&state);
-    vo_string_release(&scratch);
-    int matches = vo_string_equal(built, vo_string_literal(text));
-    vo_string_release(&built);
+    MeoString built = {0};
+    MeoString scratch = {0};
+    MeoSinkState state = {&built, &scratch, 0};
+    struct meo_string_sink sink = meo_sink_open(&state);
+    meo_text_append_float(&sink, input, 1);
+    meo_sink_finish(&state);
+    meo_string_release(&scratch);
+    int matches = meo_string_equal(built, meo_string_literal(text));
+    meo_string_release(&built);
     if (!matches) fputs("float32 string builder formatting mismatch\n", stderr);
     return matches;
 }
@@ -210,33 +210,33 @@ int main(int argc, char **argv) {
             return 1;
         }
         for (size_t i = 0; i < sizeof(integers) / sizeof(integers[0]); ++i) {
-            if (float_bits(vo_int64_to_float64(integers[i].value)) != integers[i].expected) {
+            if (float_bits(meo_int64_to_float64(integers[i].value)) != integers[i].expected) {
                 fprintf(stderr, "int64 to float64 mismatch at mode %zu, case %zu\n", mode, i);
                 return 1;
             }
         }
         for (size_t i = 0; i < sizeof(floats) / sizeof(floats[0]); ++i) {
             uint8_t present = 99;
-            int64_t actual = vo_float64_try_int64(float_from_bits(floats[i].bits), &present);
+            int64_t actual = meo_float64_try_int64(float_from_bits(floats[i].bits), &present);
             if (present != floats[i].present || (present && actual != floats[i].expected)) {
                 fprintf(stderr, "float64 to int64 mismatch at mode %zu, case %zu\n", mode, i);
                 return 1;
             }
         }
         for (size_t i = 0; i < sizeof(singles) / sizeof(singles[0]); ++i)
-            if (single_bits(vo_int64_to_float32(singles[i].value)) != singles[i].bits) {
+            if (single_bits(meo_int64_to_float32(singles[i].value)) != singles[i].bits) {
                 fprintf(stderr, "int64 to float32 mismatch at mode %zu, case %zu\n", mode, i);
                 return 1;
             }
         for (size_t i = 0; i < sizeof(unsigned_values) / sizeof(unsigned_values[0]); ++i)
-            if (float_bits(vo_uint64_to_float64(unsigned_values[i].value)) != unsigned_values[i].bits64 ||
-                single_bits(vo_uint64_to_float32(unsigned_values[i].value)) != unsigned_values[i].bits32) {
+            if (float_bits(meo_uint64_to_float64(unsigned_values[i].value)) != unsigned_values[i].bits64 ||
+                single_bits(meo_uint64_to_float32(unsigned_values[i].value)) != unsigned_values[i].bits32) {
                 fprintf(stderr, "uint64 to float mismatch at mode %zu, case %zu\n", mode, i);
                 return 1;
             }
         for (size_t i = 0; i < sizeof(unsigned_floats) / sizeof(unsigned_floats[0]); ++i) {
             uint8_t present = 99;
-            uint64_t actual = vo_float64_try_uint64(float_from_bits(unsigned_floats[i].bits), &present);
+            uint64_t actual = meo_float64_try_uint64(float_from_bits(unsigned_floats[i].bits), &present);
             if (present != unsigned_floats[i].present || (present && actual != unsigned_floats[i].value)) {
                 fprintf(stderr, "float64 to uint64 mismatch at mode %zu, case %zu\n", mode, i);
                 return 1;
@@ -244,7 +244,7 @@ int main(int argc, char **argv) {
         }
         for (size_t i = 0; i < sizeof(narrowing) / sizeof(narrowing[0]); ++i) {
             uint8_t present = 99;
-            float value = vo_float64_try_float32(float_from_bits(narrowing[i].input), &present);
+            float value = meo_float64_try_float32(float_from_bits(narrowing[i].input), &present);
             if (present != narrowing[i].present || (present && single_bits(value) != narrowing[i].output)) {
                 fprintf(stderr, "float64 to float32 mismatch at mode %zu, case %zu\n", mode, i);
                 return 1;
@@ -252,7 +252,7 @@ int main(int argc, char **argv) {
         }
         for (size_t i = 0; i < sizeof(decimal32) / sizeof(decimal32[0]); ++i) {
             uint8_t present = 99;
-            float value = vo_text_try_parse_float32(vo_string_span(vo_string_literal(decimal32[i].text)), &present);
+            float value = meo_text_try_parse_float32(meo_string_span(meo_string_literal(decimal32[i].text)), &present);
             if (present != decimal32[i].present || (present && single_bits(value) != decimal32[i].bits)) {
                 fprintf(stderr, "decimal to float32 mismatch at mode %zu, case %zu\n", mode, i);
                 return 1;
@@ -260,7 +260,7 @@ int main(int argc, char **argv) {
         }
         for (size_t i = 0; i < sizeof(decimal64) / sizeof(decimal64[0]); ++i) {
             uint8_t present = 99;
-            double value = vo_text_try_parse_float64(vo_string_span(vo_string_literal(decimal64[i].text)), &present);
+            double value = meo_text_try_parse_float64(meo_string_span(meo_string_literal(decimal64[i].text)), &present);
             if (present != decimal64[i].present || (present && float_bits(value) != decimal64[i].bits)) {
                 fprintf(stderr, "decimal to float64 mismatch at mode %zu, case %zu\n", mode, i);
                 return 1;
@@ -268,12 +268,12 @@ int main(int argc, char **argv) {
         }
         for (size_t i = 0; i < sizeof(invalid_decimals) / sizeof(invalid_decimals[0]); ++i) {
             uint8_t present = 99;
-            (void)vo_text_try_parse_float32(vo_string_span(vo_string_literal(invalid_decimals[i])), &present);
+            (void)meo_text_try_parse_float32(meo_string_span(meo_string_literal(invalid_decimals[i])), &present);
             if (present) {
                 fprintf(stderr, "accepted invalid float32 at mode %zu, case %zu\n", mode, i);
                 return 1;
             }
-            (void)vo_text_try_parse_float64(vo_string_span(vo_string_literal(invalid_decimals[i])), &present);
+            (void)meo_text_try_parse_float64(meo_string_span(meo_string_literal(invalid_decimals[i])), &present);
             if (present) {
                 fprintf(stderr, "accepted invalid float64 at mode %zu, case %zu\n", mode, i);
                 return 1;
@@ -281,7 +281,7 @@ int main(int argc, char **argv) {
         }
         const char with_nul[] = {'1', '\0', '2'};
         uint8_t nul_present = 99;
-        (void)vo_text_try_parse_float64((VoTextSpan){with_nul, sizeof with_nul}, &nul_present);
+        (void)meo_text_try_parse_float64((MeoTextSpan){with_nul, sizeof with_nul}, &nul_present);
         if (nul_present) {
             fputs("accepted embedded NUL in decimal input\n", stderr);
             return 1;
@@ -292,7 +292,7 @@ int main(int argc, char **argv) {
         long_midpoint[1300] = '1';
         long_midpoint[1301] = '\0';
         uint8_t long_present = 0;
-        double long_value = vo_text_try_parse_float64(vo_string_span(vo_string_literal(long_midpoint)), &long_present);
+        double long_value = meo_text_try_parse_float64(meo_string_span(meo_string_literal(long_midpoint)), &long_present);
         if (!long_present || float_bits(long_value) != UINT64_C(0x3ff0000000000001)) {
             fputs("long decimal midpoint rounded incorrectly\n", stderr);
             return 1;
@@ -324,7 +324,7 @@ int main(int argc, char **argv) {
             const int precisions[] = {9, 17};
             for (size_t j = 0; j < sizeof(precisions) / sizeof(precisions[0]); ++j) {
                 snprintf(expected, sizeof(expected), "%.*g", precisions[j], value);
-                actual[vo_text_format_float(actual, value, precisions[j])] = 0;
+                actual[meo_text_format_float(actual, value, precisions[j])] = 0;
                 if (strcmp(actual, expected)) {
                     fputs("non-finite formatting changed\n", stderr);
                     return 1;

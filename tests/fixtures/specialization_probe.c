@@ -5,14 +5,14 @@
 
 static int completed;
 
-void emit_program(struct Vo4SourceBuild *build) {
+void emit_program(struct MeoSourceBuild *build) {
     (void)build;
     unsigned values = 0, objects = 0, calls = 0;
-    for (StructType *s = vo4_context->structs; s; s = s->next)
+    for (StructType *s = meo_context->structs; s; s = s->next)
         values += s->generic_instance != NULL;
-    for (Class *c = vo4_context->classes; c; c = c->next)
+    for (Class *c = meo_context->classes; c; c = c->next)
         objects += c->generic_instance != NULL;
-    for (Function *f = vo4_context->functions; f; f = f->next)
+    for (Function *f = meo_context->functions; f; f = f->next)
         if (f->generic_instance) {
             if (f->generic_instance->result.function != f || f->generic_instance->id != ++calls)
                 fail("inconsistent specialization identity");
@@ -38,7 +38,7 @@ static int generate(int overflow) {
     /* Repeated hits at capacity must not consume another ID. */
     snprintf(source + used, sizeof source - used,
              "use<S0,S0>(); use<S31,S31>(); %s }\n", overflow ? "use<S32,S0>();" : "");
-    return vo4_generate("specialization_probe.vo4", source, NULL, 1);
+    return meo_generate("specialization_probe.meo", source, NULL, 1);
 }
 
 int main(void) {

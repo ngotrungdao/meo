@@ -57,9 +57,9 @@ def main():
                + '    unsafe { print(check(v_value, true)); }\n'
                + '    Numbers v_default; print(v_default.v_bool == false);\n}\n')
 
-    with tempfile.TemporaryDirectory(prefix="vo4-native-struct-integers-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-native-struct-integers-") as directory:
         root = Path(directory)
-        source, api, generated = root / "program.vo4", root / "api.h", root / "program.c"
+        source, api, generated = root / "program.meo", root / "api.h", root / "program.c"
         c_source, executable = root / "provider.c", root / ("program.exe" if os.name == "nt" else "program")
         temp = root / "tmp"
         temp.mkdir()
@@ -103,7 +103,7 @@ def main():
             + "NativeBuffer s_after = new NativeBuffer(3); }\n", encoding="utf-8")
         run(*command)
         probe = root / ("probe.exe" if os.name == "nt" else "probe")
-        run(cc, *flags, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+        run(cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", probe,
             Path(__file__).resolve().parent / "allocation_probe.c", c_source,
             *([] if os.name == "nt" else ["-lm"]))
         if run(probe).splitlines() != ["1"]:
@@ -117,7 +117,7 @@ def main():
                 if failure <= 3 or not failed_after_call or result.stdout.splitlines() != ["1"]:
                     raise RuntimeError(f"native struct allocation sweep missed failures: {text}")
                 break
-            if result.returncode != 1 or not re.search(r"VO4 .*allocation failed", text, re.IGNORECASE):
+            if result.returncode != 1 or not re.search(r"MEO .*allocation failed", text, re.IGNORECASE):
                 raise RuntimeError(f"native struct allocation failure {failure} leaked or failed: {text}")
             if result.stdout.splitlines() == ["1"]:
                 failed_after_call = True

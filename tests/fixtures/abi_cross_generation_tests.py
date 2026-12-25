@@ -16,7 +16,7 @@ from library_package_tests import elf_exports, pe_exports
 
 
 EMITTER = Path("compiler/src/codegen/c/emit_c.c")
-FROZEN_FILES = ("exports.h", "client.c", "client.cpp", "exports.vo4", "version.c")
+FROZEN_FILES = ("exports.h", "client.c", "client.cpp", "exports.meo", "version.c")
 
 
 def sha256(path):
@@ -34,7 +34,7 @@ def verify_revision_evidence(repo, old_revision):
     git_output(repo, "cat-file", "-e", old_revision + "^{commit}")
     historical_emitter = git_output(repo, "show", old_revision + ":" + EMITTER.as_posix())
     current_emitter = (repo / EMITTER).read_bytes()
-    if b"VO4_ABI_VERSION_MAJOR != 2" not in historical_emitter:
+    if b"MEO_ABI_VERSION_MAJOR != 2" not in historical_emitter:
         raise RuntimeError(
             f"Revision {old_revision} source lacks the ABI major 2 marker in {EMITTER}")
     if historical_emitter == current_emitter:
@@ -53,7 +53,7 @@ def verify_revision_evidence(repo, old_revision):
 
 def configure_c_driver(root, cc, sysroot, env, platform_name):
     if platform_name != "windows":
-        env["VO4_CLANG"] = str(cc)
+        env["MEO_CLANG"] = str(cc)
         return cc
     if not sysroot:
         raise RuntimeError("--sysroot is required on Windows")
@@ -72,9 +72,9 @@ def configure_c_driver(root, cc, sysroot, env, platform_name):
 
 def build_library(root, label, compiler, source, env, library_name):
     package = root / label
-    source_path = package / "src" / "exports" / "lib.vo4"
+    source_path = package / "src" / "exports" / "lib.meo"
     source_path.parent.mkdir(parents=True)
-    (package / "vo4.toml").write_text(
+    (package / "meo.toml").write_text(
         "[package]\nname = 'exports'\nkind = 'library'\n", encoding="utf-8")
     source_path.write_text(source, encoding="utf-8")
     result = subprocess.run([str(compiler), "build"], cwd=package, env=env,
@@ -90,12 +90,12 @@ def compile_major_version_check(root, cc, env):
     source.write_text(
         "#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n"
         "#ifdef _WIN32\n"
-        "__declspec(dllimport) uint32_t vo4_p7_exports_abi_version(void);\n"
+        "__declspec(dllimport) uint32_t meo_p7_exports_abi_version(void);\n"
         "#else\n"
-        "extern uint32_t vo4_p7_exports_abi_version(void);\n"
+        "extern uint32_t meo_p7_exports_abi_version(void);\n"
         "#endif\n"
         "__attribute__((constructor)) static void check_version(void) {\n"
-        "    uint32_t version = vo4_p7_exports_abi_version();\n"
+        "    uint32_t version = meo_p7_exports_abi_version();\n"
         "    if (version < UINT32_C(0x00020000) || version >= UINT32_C(0x00030000)) {\n"
         "        fputs(\"incompatible ABI major version\\n\", stderr); exit(87);\n"
         "    }\n"
@@ -217,7 +217,7 @@ def main():
           flush=True)
 
     frozen_digests = {name: sha256(BASELINE / name) for name in FROZEN_FILES}
-    with tempfile.TemporaryDirectory(prefix="vo4-abi-cross-generation-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-abi-cross-generation-") as directory:
         root = Path(directory)
         temporary = root / "temp"
         temporary.mkdir()
@@ -228,7 +228,7 @@ def main():
         major_version_obj = compile_major_version_check(root, test_cc, env)
         library_name = {"windows": "exports.dll", "linux": "libexports.so",
                         "macos": "libexports.dylib"}[platform_name]
-        frozen_source = (BASELINE / "exports.vo4").read_text(encoding="utf-8")
+        frozen_source = (BASELINE / "exports.meo").read_text(encoding="utf-8")
         old_library = build_library(root, "old-compiler-package", old_compiler, frozen_source,
                                     env, library_name)
         current_library = build_library(root, "current-package", current_compiler, frozen_source,
@@ -243,7 +243,7 @@ def main():
             return (pe_exports if platform_name == "windows" else elf_exports)(path)
 
         old_exports, current_exports = exports(old_library), exports(current_library)
-        version_symbol = "vo4_p7_exports_abi_version"
+        version_symbol = "meo_p7_exports_abi_version"
         if version_symbol not in old_exports or old_exports != current_exports:
             raise RuntimeError(
                 f"Old/current compiler export sets differ: {old_exports ^ current_exports}")

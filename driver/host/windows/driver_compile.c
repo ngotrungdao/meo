@@ -28,7 +28,7 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
                            int emit_only, unsigned disabled_features) {
     int status = 1;
     wchar_t *c_path = NULL, *exe_path = NULL;
-    Vo4Source *sources = NULL;
+    MeoSource *sources = NULL;
     ProjectSources project = {0};
     WindowsSourceFiles files = {0};
     WindowsClangSourceFiles clang_files = {0};
@@ -36,7 +36,7 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
     if (!driver_prepare_sources(inputs, count, &sources, &project))
         goto cleanup;
     c_path = with_extension(inputs[0], ".c");
-    exe_path = emit_only ? NULL : with_extension(inputs[0], vo4_current_target()->executable_suffix);
+    exe_path = emit_only ? NULL : with_extension(inputs[0], meo_current_target()->executable_suffix);
     int files_open = clang ? driver_windows_open_clang_source_files(&clang_files) :
                              driver_windows_open_source_files(&files);
     FILE *generated = clang ? clang_files.streams[0] : files.generated;
@@ -51,7 +51,7 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
         NativeValidation native = {generated_path, headers, header_count,
                                    libraries, library_count, emit_only, NULL, NULL, 0, 0};
         WindowsSourceOutput output = {destination, exe_path, &native, generated};
-        Vo4SourceBuild build = {sources, count, generated, declarations, symbols,
+        MeoSourceBuild build = {sources, count, generated, declarations, symbols,
                                 emit_only, disabled_features, driver_load_project_module, &project,
                                 driver_validate_native_output, &native, driver_save_source_output,
                                 driver_link_source_output, &output};
@@ -62,9 +62,9 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
         build.library_count = &native.library_count;
         if (driver_run_source_build(&build))
             status = 0;
-        if (!vo4_release_native_snapshots(native.snapshots))
+        if (!meo_release_native_snapshots(native.snapshots))
             status = 1;
-        if (!vo4_release_native_header_guard(native.header_guard))
+        if (!meo_release_native_header_guard(native.header_guard))
             status = 1;
     }
 cleanup:

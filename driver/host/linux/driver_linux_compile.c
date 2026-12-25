@@ -25,42 +25,42 @@ int driver_linux_compile_sources(const char **inputs, size_t count, const char *
                                  int emit_only, unsigned disabled_features) {
     int status = 1;
     LinuxNativeValidation native = {{headers, header_count}, libraries, library_count, NULL};
-    Vo4Source *sources = NULL;
+    MeoSource *sources = NULL;
     LinuxProjectSources project = {0};
     char *c_path = NULL, *exe_path = NULL;
     LinuxSourceFiles files = {0};
     if (!driver_linux_prepare_sources(inputs, count, &sources, &project))
         goto cleanup;
     c_path = with_extension(inputs[0], ".c");
-    exe_path = emit_only ? NULL : with_extension(inputs[0], vo4_current_target()->executable_suffix);
+    exe_path = emit_only ? NULL : with_extension(inputs[0], meo_current_target()->executable_suffix);
     int files_open = driver_linux_open_source_files(&files);
     if (!project.root || !c_path || (!emit_only && !exe_path) || !files_open) {
         fputs("could not prepare compiler output\n", stderr);
         goto cleanup;
     }
-    if (!vo4_write_linux_target_preamble(files.generated)) {
+    if (!meo_write_linux_target_preamble(files.generated)) {
         fputs("could not write target preamble\n", stderr);
         goto cleanup;
     }
     if (!destination)
         destination = c_path;
     LinuxSourceOutput output = {destination, exe_path, &files.symbols, &native};
-    Vo4SourceBuild build = {sources, count, files.generated, files.declarations, files.symbols,
+    MeoSourceBuild build = {sources, count, files.generated, files.declarations, files.symbols,
                             emit_only, disabled_features, driver_linux_load_module, &project,
-                            emit_only ? vo4_validate_linux_native_emit :
-                                (header_count || library_count ? vo4_validate_linux_native_build : vo4_reject_linux_native),
+                            emit_only ? meo_validate_linux_native_emit :
+                                (header_count || library_count ? meo_validate_linux_native_build : meo_reject_linux_native),
                             &native,
                             driver_linux_save_source_output, driver_linux_link_source_output, &output};
-    build.target = vo4_adapter_target();
+    build.target = meo_adapter_target();
     build.headers = &native.headers.headers;
     build.header_count = &native.headers.count;
     build.libraries = &native.libraries;
     build.library_count = &native.library_count;
-    build.adapter_validator = emit_only ? vo4_validate_linux_native_emit : vo4_validate_linux_native_build;
+    build.adapter_validator = emit_only ? meo_validate_linux_native_emit : meo_validate_linux_native_build;
     if (driver_run_source_build(&build))
         status = 0;
 cleanup:
-    if (!vo4_release_linux_snapshots(native.snapshots))
+    if (!meo_release_linux_snapshots(native.snapshots))
         status = 1;
     if (!driver_linux_close_source_files(&files))
         status = 1;

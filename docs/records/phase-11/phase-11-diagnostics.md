@@ -98,11 +98,11 @@ Run the additional comparison separately.
 python3 -B tests/harness/phase11_diagnostics.py --reference "$PREVIOUS" --candidate "$CANDIDATE" --save "$D/cli"
 ```
 
-On Windows use Python and the two vo4c.exe files under
+On Windows use Python and the two meoc.exe files under
 tiny/phase11/context6/windows and tiny/phase11/context7/windows. Candidate
 results are in context7 under probe1, rules1, cli1, compare and parity.
-On POSIX use the install directories under ~/vo4-baselines/11.5-source1
-and ~/vo4-baselines/11.6-diag001. Run sanitizers and macOS leaks separately
+On POSIX use the install directories under ~/meo-baselines/11.5-source1
+and ~/meo-baselines/11.6-diag001. Run sanitizers and macOS leaks separately
 from timing. For rollback select the complete retained 11.5 installation
 after comparing both reference hashes with the [11.5 record](phase-11-source.json).
 Preserve the input and failure logs.

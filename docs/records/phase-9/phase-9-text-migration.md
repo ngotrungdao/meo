@@ -26,8 +26,8 @@ the generated installation marker.
   lookup probe. Individual calls selected only the expected table families.
 - [Source-only builds](../../../tests/harness/run_phase9_compiler_probe.py)
   with `--run-generated --positive` passed diagnostics and 1,014 compiler
-  allocation failures for `phase95_format.vo4` and 4,353 for
-  `string_method_contract.vo4` on each host. Both generated programs ran.
+  allocation failures for `phase95_format.meo` and 4,353 for
+  `string_method_contract.meo` on each host. Both generated programs ran.
 - The [9.5I replacement and restoration checks](#95i-verification)
   apply to these same binaries. Changing the count symbol required only
   package edits. Dead calls omitted the provider. Rejected metadata preserved
@@ -81,7 +81,7 @@ The table shows revision 30 → 38. Emission is the median of runs two
 through six. Compile/link is one Clang C99 build at `-O2`. Sizes are in
 bytes. Allocation counts came from separate instrumented programs.
 Generated C was retained under `tiny/phase9/9.5j/<host>` on Windows and
-WSL and `~/vo4-baselines/9.5j` on macOS, in the reference and candidate
+WSL and `~/meo-baselines/9.5j` on macOS, in the reference and candidate
 emitted directories. Timings include process startup and vary with load.
 
 | Host | Program | Allocations both | C bytes | Executable bytes | Emit ms | Compile/link ms |
@@ -153,7 +153,7 @@ and snapshot generator reject the obsolete native section, even if empty.
 Install the compiler and distribution together.
 
 For `s.count(part)`, the [resolver](../../../compiler/src/sema/sema_expressions.c)
-selects the public [Vo4 function](../../../stdlib/text/src/text/search.vo4).
+selects the public [Meo function](../../../stdlib/text/src/text/search.meo).
 The function declares its C extern and calls it with borrowed inputs.
 Only reachable externs request native sources through package manifests.
 Changing the C symbol requires changes to the package alone. The compiler
@@ -193,12 +193,12 @@ Windows, Linux WSL and macOS passed the following checks.
 ## Revision 37 Unicode methods
 
 Deploy the compiler and stdlib together. All 57 package methods now
-execute Vo4 bodies. Only `byteLength` remains intrinsic. The legacy
+execute Meo bodies. Only `byteLength` remains intrinsic. The legacy
 `[native.string]` table is empty. Removing its schema and the remaining
 redirect code is 9.5I.
 
-For example, [normalizeNFC](../../../stdlib/text/src/text/normalization.vo4)
-declares and calls `vo_text_nfc` directly. The private
+For example, [normalizeNFC](../../../stdlib/text/src/text/normalization.meo)
+declares and calls `meo_text_nfc` directly. The private
 [normalizer](../../../stdlib/text/native/unicode/normalization.h) counts the
 decomposed scalars, requests two uint32 slots per scalar from the sink
 and writes the result separately. Empty input needs no scratch. The
@@ -248,13 +248,13 @@ Windows, Linux WSL and macOS each passed the following checks.
 ## Revision 36 string parsing
 
 Install compiler and stdlib together. The [index](../../../stdlib/default-bindings.toml)
-maps 24 methods to six shared Vo4 units through `[source.string]`. Each
+maps 24 methods to six shared Meo units through `[source.string]`. Each
 value is a source filename stem restricted to ASCII identifiers. The
 installed resolver checks containment and the embedded snapshot stores
 each shared unit once. An explicit import and a default call can reuse
 one declaration. Only 12 Unicode operations still use native redirects.
 
-For example, [parseInt8](../../../stdlib/text/src/text/parse_integer.vo4)
+For example, [parseInt8](../../../stdlib/text/src/text/parse_integer.meo)
 calls the ordinary `tryParseInt8` function. Its extern borrows UTF-8
 bytes and writes a `c_inout uint8` success flag. The wrapper returns
 null on failure and uses `tryToInt8()` on success. The strict function
@@ -298,7 +298,7 @@ Deploy the compiler and stdlib together. The 11 transformation wrappers
 now declare synchronous `c_out string` externs. Both method syntax and
 qualified calls execute those bodies. The default index contains 36
 native redirects for parsers and Unicode operations. The compiler no
-longer recognizes a trim helper or emits a private `VoTextResult`.
+longer recognizes a trim helper or emits a private `MeoTextResult`.
 
 - `slice` advances by Unicode scalars. Invalid bounds retain their fatal diagnostic.
 - `trim` and `trimSpace` share the whitespace algorithm through a package
@@ -321,7 +321,7 @@ declaration even when a scalar call selects the entire operations header.
 
 ### Collection adapter audit
 
-Before [9.6C](#96c-string-list-joining), `List<string>.join` called `vo_text_join` in `stdlib/text/native/utilities.h`.
+Before [9.6C](#96c-string-list-joining), `List<string>.join` called `meo_text_join` in `stdlib/text/native/utilities.h`.
 It shares no migrated operation function. The compiler still evaluates
 the separator, revalidates a weak receiver, borrows the list storage and
 tracks the output. The original scalar sink could not accept that list
@@ -346,11 +346,11 @@ generated test programs. No live allocations were reported.
 
 Install the compiler and standard library together. Phase 9.5E removes
 nine entries from `[native.string]`. All ten search and scalar methods
-including `count` now use the default Vo4 declaration and an explicit
+including `count` now use the default Meo declaration and an explicit
 package extern. The 47 remaining redirects cover 11 transformations,
 24 parsers and 12 case and normalization methods.
 
-| Vo4 methods | Result | Dependencies used by the C implementation |
+| Meo methods | Result | Dependencies used by the C implementation |
 | --- | --- | --- |
 | `contains` | bool | Bounded byte search |
 | `containsRune`, `containsAny` | bool | UTF-8 decoding, with rune lookup shared by both |
@@ -359,7 +359,7 @@ package extern. The 47 remaining redirects cover 11 transformations,
 | `compare` | int64 | Exact byte order and length |
 | `codePointCount` | int64 | UTF-8 decoding |
 
-The package uses C `_Bool` for Vo4 Boolean externs. Automatic blocks in
+The package uses C `_Bool` for Meo Boolean externs. Automatic blocks in
 [operations.h](../../../stdlib/text/native/operations.h) select each live
 function and its transitive dependencies. The installed package matrix
 checks the exact scalar helper set for each isolated call. An embedded
@@ -375,7 +375,7 @@ instead of 17 because forwarding avoids two input copies.
 
 The [scalar fixture](../../../tests/fixtures/direct_scalar_tests.py) uses a
 heap-backed multibyte receiver, invalid rune values, empty needles and
-missing matches. It replaces all nine Vo4 bodies in a disposable install
+missing matches. It replaces all nine Meo bodies in a disposable install
 and checks both method syntax and qualified calls with the same compiler.
 Its only allocation constructs the receiver. The WSL AddressSanitizer
 run includes single and persistent failure at that allocation.
@@ -410,8 +410,8 @@ each spelling, result, required helper and unrelated helper exclusions.
 | Strict and nullable parsing | 24 | Move presence, checked narrowing and conversion error decisions into the package |
 | Case and normalization | 12 | Move workspace and private dependency selection into the package |
 
-The [wrapper](../../../stdlib/text/src/text/search.vo4) explicitly declares
-and calls the C function. The default index selects its Vo4 declaration.
+The [wrapper](../../../stdlib/text/src/text/search.meo) explicitly declares
+and calls the C function. The default index selects its Meo declaration.
 The source-only snapshot embeds that declaration. During migration the
 C emitter combines reachable inline externs from the text provider with
 legacy helper requests before selecting headers. This avoids duplicate
@@ -466,7 +466,7 @@ inlining alone left the median near 30 ms.
 
 The compiler recognizes the existing positional, all-string forwarding
 body only for this optimization and further restricts it to integer and
-Boolean results. It keeps the Vo4 function, source line, task checks and
+Boolean results. It keeps the Meo function, source line, task checks and
 cleanup boundary. The runtime pops a trace-only frame after cleanup and
 forwards a pending exception or control unwind without jumping into an
 uninitialized buffer. Atomic safety alone does not imply that a call
@@ -491,7 +491,7 @@ application throughput. Keep the trace and cleanup guarantees when
 evaluating further changes.
 
 The direct binding fixture forces a failure inside the optimized native
-call, checks the live wrapper name and line, catches the failure in Vo4
+call, checks the live wrapper name and line, catches the failure in Meo
 and calls count again. Windows, WSL and macOS passed this probe and the
 ten-site single and persistent allocation sweep. All three hosts passed
 58 methods, 73 diagnostics and coroutine lifecycle checks covering
@@ -585,8 +585,8 @@ the 9.1 and 9.5 compilers. It now uses the measured count and sweeps all 277
 positions. `char4_primitives` passed 327 positions and Unicode case queries
 remained allocation-free on the final candidate on all three hosts.
 
-`phase95_queries.vo4` covered Unicode scalar indices, empty patterns,
-nonoverlapping counts and comparison order. `phase95_format.vo4` covered
+`phase95_queries.meo` covered Unicode scalar indices, empty patterns,
+nonoverlapping counts and comparison order. `phase95_format.meo` covered
 Boolean, Char4, numeric and null formatting plus operand order. The qualified
 `std.text` fixture exercised query-independent parsing, case conversion and
 replacement without recursive formatter or wrapper calls. Source-only
@@ -597,7 +597,7 @@ failures with no live arena allocations. The formatter fixture survived 814.
 `run_unicode_conformance.py` passed 402,625 Unicode 17 normalization and
 word-boundary checks per host, as well as the scalar lookup probe. Single
 method selection omitted unused word and normalization tables.
-`phase95_normalization_hash.vo4` verified that canonically equivalent but
+`phase95_normalization_hash.meo` verified that canonically equivalent but
 byte-distinct strings remain distinct set keys until normalization is called.
 `check_phase95_private_dependency.py` rejected a missing private helper and
 a missing installed default method without changing prior C output, then
@@ -616,7 +616,7 @@ passed AddressSanitizer and LeakSanitizer with leak detection enabled.
 
 9.6A used matched revision 40. The retained revision 39
 builds live under `tiny/phase9/9.6/{windows,linux}` and
-`vo4-baselines/9.6` on macOS. The shared source archive SHA-256 is
+`meo-baselines/9.6` on macOS. The shared source archive SHA-256 is
 `59d1f8f8eae9b637973cc15284e522e3c14a3ddce2ea5195b3877da8696e4c25`.
 The retained compiler SHA-256 values are
 
@@ -658,7 +658,7 @@ for one call. Track scratch before native entry and release it at the
 cleanup boundary, including on failure. Validate only the newly appended
 suffix so successive scalars do not rescan a growing prefix. The checked
 signature excludes callbacks, borrowed receivers and suspension. Native
-providers must obey the existing [synchronous lifetime contract](../../../compiler/include/vo4_string_sink.h)
+providers must obey the existing [synchronous lifetime contract](../../../compiler/include/meo_string_sink.h)
 and never retain the context or its buffers. Raw C remains a trust boundary.
 
 ### Revision 40 verification
@@ -703,7 +703,7 @@ supported. Windows used the bundled Clang, WSL and macOS used
 - `run_runtime_cases.py --test-case phase96_scalar phase95_format char4_primitives integer_widths list_join conversion_parse_noalloc float_formatting`
   passed 23, 8, 327, 277, 173, 0 and 161 positions respectively, both
   single and persistent. No live allocations were reported.
-- `run_phase9_compiler_probe.py --run-generated --positive tests/fixtures/phase96_scalar.vo4`
+- `run_phase9_compiler_probe.py --run-generated --positive tests/fixtures/phase96_scalar.meo`
   passed diagnostics, 2,594 compiler allocation failures and resolver-free
   execution. The compiler probe injects individual failures. Persistent
   injection is covered by the generated runtime tests.
@@ -721,7 +721,7 @@ programs passed with leak detection enabled. Generated code also used UBSan.
 
 9.6B used matched revision 41. The private template table
 in [default-bindings.toml](../../../stdlib/default-bindings.toml) selects
-[declarations](../../../stdlib/text/src/text/template.vo4) for five
+[declarations](../../../stdlib/text/src/text/template.meo) for five
 operations. They are independent of source method lookup. The installed
 loader and embedded snapshot use the same roles. Regenerate with
 `scripts/embed_basic.py` after changing declarations or metadata.
@@ -758,7 +758,7 @@ synchronous C contract. No public ABI changes were needed.
 
 The [template harness](../../../tests/harness/check_template_bindings.py)
 compares matched revision 40 / 41 installations on the same temporary
-filesystem. Each pair used identical [mixed source](../../../tests/fixtures/phase96_templates.vo4)
+filesystem. Each pair used identical [mixed source](../../../tests/fixtures/phase96_templates.meo)
 and produced identical output with 21 allocation attempts. Emission is a
 three-run median after warmup. Compile/link uses one Clang C99 -O2 sample.
 These build timings do not measure execution throughput.
@@ -788,11 +788,11 @@ bundled Windows Clang and `/usr/bin/clang` on WSL and macOS.
   and all scalars (23). Scalar executable size grew by 5,632 bytes on
   Windows, 4,096 on WSL and 16,464 on macOS. Include all three in 9.6D.
 - `run_runtime_cases.py --test-case phase96_templates phase96_suspend phase96_scalar phase95_format pending_return_cancel static_cancel char4_primitives integer_widths list_join conversion_parse_noalloc float_formatting struct_method_template`
-  exercises evaluation, output and cleanup. The [suspension fixture](../../../tests/fixtures/phase96_suspend.vo4)
+  exercises evaluation, output and cleanup. The [suspension fixture](../../../tests/fixtures/phase96_suspend.meo)
   checks a live temporary across yield and cancellation in a substitution.
   Revisions 40 and 41 passed 21 mixed and eight suspension positions under
   both single and persistent failure injection.
-- `run_phase9_compiler_probe.py --run-generated --positive tests/fixtures/phase96_templates.vo4`
+- `run_phase9_compiler_probe.py --run-generated --positive tests/fixtures/phase96_templates.meo`
   verified resolver-free execution and compiler arena cleanup after diagnostics
   and 1,791 individual allocation failures per host.
 - `string_method_tests.py --owned-trim`, `compare_phase95_diagnostics.py`,
@@ -806,7 +806,7 @@ bundled Windows Clang and `/usr/bin/clang` on WSL and macOS.
 
 9.6C shipped compiler and stdlib revision 42 together. The
 [string list index](../../../stdlib/default-bindings.toml) selects a
-[private declaration](../../../stdlib/text/src/text/join.vo4). Its synchronous
+[private declaration](../../../stdlib/text/src/text/join.meo). Its synchronous
 `atomic_safe c_out string` extern takes a view token and a counted separator.
 [Package code](../../../stdlib/text/native/join.h) iterates the elements and
 decides when to append separators. It stops on sink failure. The compiler
@@ -830,7 +830,7 @@ No public syntax or C ABI changed.
 4. The [runtime](../../../runtime/collections/embedded_runtime.h) registers a
    cleanup entry and increments the existing iteration guard. It blocks
    structural mutation, replacement of stored elements, reserve and nested
-   views. A view cannot cross a Vo4 suspension point. The declaration admits
+   views. A view cannot cross a Meo suspension point. The declaration admits
    no callbacks, writable parameters or asynchronous operations.
 5. Unwind scratch and close the view before publishing an independent
    result. On failure the same cleanup chain releases the view and partial
@@ -857,13 +857,13 @@ Use the bundled Clang on Windows and `/usr/bin/clang` on WSL and macOS.
   the package's separator behavior.
 - Run `run_runtime_cases.py --test-case phase96_join list_join list_insert list_insert_iteration list_insert_revalidate list_replace_commit_fault weak_expiration_nested_iteration`.
   Both revisions passed 40 single and 40 persistent fault positions for
-  [receiver and cleanup traces](../../../tests/fixtures/phase96_join.vo4)
-  and 173 of each for [list_join](../../../tests/fixtures/list_join.vo4).
+  [receiver and cleanup traces](../../../tests/fixtures/phase96_join.meo)
+  and 173 of each for [list_join](../../../tests/fixtures/list_join.meo).
   The fixtures cover empty and singleton lists, empty separators, embedded
   zeros, multibyte text, repeated growth and source integrity after failure.
   Revision 42 also passed 96 insertion positions twice and 71 weak expiry
   positions. Allocation accounting found no live storage.
-- `run_phase9_compiler_probe.py --run-generated --positive tests/fixtures/phase96_join.vo4`
+- `run_phase9_compiler_probe.py --run-generated --positive tests/fixtures/phase96_join.meo`
   passed diagnostics, 2,574 compiler allocation failures and resolver-free
   execution per host. `runtime_selection.py`, `embedded_native_tests.py`,
   `stdlib_distribution.py`, `string_method_tests.py --owned-trim` and

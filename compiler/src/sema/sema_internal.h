@@ -1,5 +1,5 @@
-#ifndef VO4_SEMA_INTERNAL_H
-#define VO4_SEMA_INTERNAL_H
+#ifndef MEO_SEMA_INTERNAL_H
+#define MEO_SEMA_INTERNAL_H
 
 #include "core/compiler_internal.h"
 #include "compiler.h"

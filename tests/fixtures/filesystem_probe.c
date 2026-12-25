@@ -11,7 +11,7 @@ static unsigned read_calls;
 static unsigned save_collisions;
 
 static int fault(const char *name) {
-    const char *selected = getenv("VO4_FS_FAULT");
+    const char *selected = getenv("MEO_FS_FAULT");
     return selected && !strcmp(selected, name);
 }
 
@@ -120,7 +120,7 @@ static BOOL WINAPI probe_set_file_information(HANDLE file, int kind, void *infor
         GetModuleHandleW(L"kernel32.dll"), "SetFileInformationByHandle");
     if (!real) ExitProcess(99);
     BOOL ok = real(file, kind, information, size);
-#ifdef VO4_REPORT_SAVE_COMMIT
+#ifdef MEO_REPORT_SAVE_COMMIT
     if (ok && kind == 3) fputs("save committed\n", stderr);
 #endif
     return ok;
@@ -277,7 +277,7 @@ static BOOL WINAPI probe_close(HANDLE handle) {
 #define SetEndOfFile probe_truncate
 #define CloseHandle probe_close
 #define GetProcAddress probe_get_proc_address
-#ifdef VO4_FS_DIRECT_PROBE
+#ifdef MEO_FS_DIRECT_PROBE
 #include "../../stdlib/filesystem/native/filesystem.h"
 #include "filesystem_path_probe.h"
 int main(void) {

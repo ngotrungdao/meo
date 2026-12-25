@@ -42,12 +42,12 @@ class CaptureBehaviorTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), b"partial\x00\xff")
 
     def test_empty_partial_and_marker_only_never_pass(self):
-        for data in (b"", b"VO4_USB_TEST_BEGIN", b"partial"):
+        for data in (b"", b"MEO_USB_TEST_BEGIN", b"partial"):
             self.assertTrue(capture.classify(data).startswith("INCONCLUSIVE:"))
         self.assertTrue(capture.classify(
-            b"VO4_USB_ENTRY_RETURNED_ZERO\n").startswith("FAIL:"))
+            b"MEO_USB_ENTRY_RETURNED_ZERO\n").startswith("FAIL:"))
         self.assertTrue(capture.classify(
-            b"VO4_USB_ENTRY_RETURNED_NONZERO: 37\n").startswith("FAIL:"))
+            b"MEO_USB_ENTRY_RETURNED_NONZERO: 37\n").startswith("FAIL:"))
 
     def test_synthetic_com_reassignment_cannot_open_either_device(self):
         # PnP first says COM8 is TARGET, then COM8 becomes OTHER. The safe

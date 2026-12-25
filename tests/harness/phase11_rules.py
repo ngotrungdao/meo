@@ -116,9 +116,9 @@ def main():
     base, out = args.base.resolve(), args.save.resolve()
     out.mkdir(parents=True)
     host, directory, name = {
-        "win32": ("windows", "windows", "vo4c.exe"),
-        "linux": ("linux", "linux", "vo4c"),
-        "darwin": ("mac", "install", "vo4c"),
+        "win32": ("windows", "windows", "meoc.exe"),
+        "linux": ("linux", "linux", "meoc"),
+        "darwin": ("mac", "install", "meoc"),
     }[sys.platform]
     tool = args.candidate.resolve() if args.candidate else base / directory / name
     expected = json.loads(args.record.read_text(encoding="utf8"))[host]["candidate"]
@@ -162,27 +162,27 @@ def main():
     for key in selected:
         folder = out / key
         folder.mkdir()
-        source = fixtures / (key + ".vo4")
+        source = fixtures / (key + ".meo")
         ok = key in cases
         options, native = [], []
         if key == "retained_callback":
             options = ["--c-header", source.with_suffix(".h")]
             shutil.copyfile(fixtures / "retained_callback_probe.h", folder / "retained_callback_probe.h")
         if key == "transfer":
-            source = folder / "main.vo4"
+            source = folder / "main.meo"
             source.write_text(TRANSFER)
             (folder / "item.h").write_text(HEADER)
             (folder / "item.c").write_text(PROVIDER)
             options = ["--c-header", folder / "item.h"]
             native = [folder / "item.c"]
         if key == "zero_divisor":
-            source = folder / "main.vo4"
+            source = folder / "main.meo"
             source.write_text('import std.console { print }; void main() { int64 v_d = 0; print(1 / v_d); }')
         if key in LEXICAL:
             body, ok = LEXICAL[key]
             if digit_fix and key == "unicode_digit":
                 ok = False
-            source = folder / ("đường.vo4" if key == "path" else "main.vo4")
+            source = folder / ("đường.meo" if key == "path" else "main.meo")
             source.write_bytes(body.encode())
         generated = folder / "program.c"
         if args.ownership_reference:
@@ -203,11 +203,11 @@ def main():
             check(generated.stat().st_size > 8, key)
         if key in cases:
             case = cases[key]
-            flags = ["-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-DVO4_REPORT_LIVE_BYTES"]
+            flags = ["-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-DMEO_REPORT_LIVE_BYTES"]
             if "Workers" in case:
-                flags += ["-DISOLATE_PROBE", "-DVO4_WORKERS=1"]
+                flags += ["-DISOLATE_PROBE", "-DMEO_WORKERS=1"]
             if key == "retained_callback":
-                flags.append("-DVO4_CALLBACK_PROBE")
+                flags.append("-DMEO_CALLBACK_PROBE")
             exe = folder / "check.exe"
             run([*cc, "-std=c99", *flags, "-I", folder, fixtures / "allocation_probe.c",
                  *native, "-lm", "-o", exe], folder)

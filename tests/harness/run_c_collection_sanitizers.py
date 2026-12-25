@@ -25,7 +25,7 @@ def main():
     if args.apple_leaks and sys.platform != "darwin":
         parser.error("--apple-leaks requires macOS")
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
-    env = dict(os.environ, VO4_CLANG=str(cc),
+    env = dict(os.environ, MEO_CLANG=str(cc),
                ASAN_OPTIONS="detect_leaks=" + ("0" if sys.platform == "darwin" else "1") +
                             ":halt_on_error=1",
                UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1")
@@ -46,14 +46,14 @@ def main():
     else:
         print("ASan/UBSan enabled; " + ("macOS LSan disabled" if sys.platform == "darwin"
                                         else "Linux LSan enabled"), flush=True)
-    with tempfile.TemporaryDirectory(prefix="vo4-collection-sanitizers-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-collection-sanitizers-") as directory:
         root = Path(directory)
         for name in ("inputs", "outputs", "box", "values", "opt", "edit"):
             package = root / name
-            source = package / "src" / name / "lib.vo4"
+            source = package / "src" / name / "lib.meo"
             source.parent.mkdir(parents=True)
-            source.write_bytes((FIXTURES / f"c_export_{name}.vo4").read_bytes())
-            (package / "vo4.toml").write_text(
+            source.write_bytes((FIXTURES / f"c_export_{name}.meo").read_bytes())
+            (package / "meo.toml").write_text(
                 f"[package]\nname = '{name}'\nkind = 'library'\n", encoding="utf-8")
             bundle = Path(run([compiler, "build"], cwd=package, capture=True).stdout.strip())
             generated = package / "generated.c"
@@ -66,7 +66,7 @@ def main():
             run([cc, *flags, FIXTURES / f"c_export_{name}_allocation.c", "-lm", "-o", probe])
             check(probe)
             obj = package / "generated.o"
-            run([cc, *flags, "-DVO4_LIBRARY_RUNTIME", "-DVO4_RUNTIME_VALIDATE",
+            run([cc, *flags, "-DMEO_LIBRARY_RUNTIME", "-DMEO_RUNTIME_VALIDATE",
                  "-c", generated, "-o", obj])
             for language in ("c", "c++"):
                 executable = package / ("consumer-" + language.replace("+", "p"))

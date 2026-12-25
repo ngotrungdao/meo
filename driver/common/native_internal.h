@@ -1,5 +1,5 @@
-#ifndef VO4_NATIVE_INTERNAL_H
-#define VO4_NATIVE_INTERNAL_H
+#ifndef MEO_NATIVE_INTERNAL_H
+#define MEO_NATIVE_INTERNAL_H
 
 #include <stdint.h>
 #include <stdio.h>

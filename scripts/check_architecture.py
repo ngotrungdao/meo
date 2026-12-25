@@ -1,4 +1,4 @@
-"""Audit VO4 source dependencies without compiling or modifying the tree."""
+"""Audit MEO source dependencies without compiling or modifying the tree."""
 import argparse
 import ast
 from collections import defaultdict
@@ -89,12 +89,12 @@ def inputs():
 
 def package_edges():
     library = ROOT / "stdlib"
-    for p in sorted(library.rglob("*.vo4")):
+    for p in sorted(library.rglob("*.meo")):
         path = p.relative_to(ROOT).as_posix()
         text = TOKEN.sub(" ", p.read_text(encoding="utf8"))
         for name in re.findall(r"\bimport\s+std\.(\w+)", text):
             yield f"import {path} std.{name}"
-    for p in sorted(library.glob("*/vo4.toml")):
+    for p in sorted(library.glob("*/meo.toml")):
         native = tomllib.loads(p.read_text(encoding="utf8")).get("native", {})
         names = [native["source"]] if "source" in native else native.get("sources", [])
         for i, name in enumerate(names):
@@ -133,7 +133,7 @@ def inspect(files):
         if path.endswith(".h"):
             shared.update(EXTERN.findall(code))
         for name, private, _ in defs:
-            if not private or (owner(path) == "runtime" and name.startswith("vo_")):
+            if not private or (owner(path) == "runtime" and name.startswith("meo_")):
                 functions[name].add(path)
 
     def edge(path, kind, target, detail=""):
@@ -176,7 +176,7 @@ def inspect(files):
                         debt.add(item)
                 if name in shared and name != "environ":
                     item = f"state {path} {caller}->{name}"
-                    if name == "vo4_context":
+                    if name == "meo_context":
                         field = re.match(r"\s*->\s*(\w+)", body[match.end(1):])
                         if field:
                             item = f"context {path} {caller}->{field[1]}"

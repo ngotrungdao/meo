@@ -47,7 +47,7 @@ def native_includes(name, native):
     arm = "(defined(__aarch64__) || defined(__arm64__))"
     targets = [
         ("defined(_WIN32)", "windows-x86_64"),
-        ("defined(__APPLE__) && defined(VO4_IOS_APP)", "ios-arm64-simulator"),
+        ("defined(__APPLE__) && defined(MEO_IOS_APP)", "ios-arm64-simulator"),
         ("defined(__APPLE__)", "macos-arm64"),
         ("defined(__ANDROID__) && " + arm, "android-arm64"),
         ("defined(__ANDROID__)", "android-x86_64"),
@@ -55,7 +55,7 @@ def native_includes(name, native):
         ("defined(__linux__)", "linux-x86_64"),
     ]
     return "".join(("#if " if i == 0 else "#elif ") + test + "\n" + includes(target)
-                   for i, (test, target) in enumerate(targets)) + "#else\n#error Unsupported Vo4 target\n#endif\n"
+                   for i, (test, target) in enumerate(targets)) + "#else\n#error Unsupported Meo target\n#endif\n"
 
 
 def render():
@@ -67,7 +67,7 @@ def render():
             or catalog["version"] != 1 or defaults not in providers or conversions not in providers):
         raise ValueError("invalid standard provider catalog")
     packages = {p.parent.name: tomllib.loads(p.read_text(encoding="utf-8"))
-                for p in sorted(library.glob("*/vo4.toml"))}
+                for p in sorted(library.glob("*/meo.toml"))}
     for name, gate in providers.items():
         if (not re.fullmatch("[a-z][a-z0-9_]{0,127}", name) or name in ("std", "builtin")
                 or gate not in ("all", "filesystem", "process") or name not in packages):
@@ -75,7 +75,7 @@ def render():
     for name, config in packages.items():
         folder = library / name
         if (folder.resolve() != library.resolve() / name or
-                (folder / "vo4.toml").resolve().parent != folder.resolve()):
+                (folder / "meo.toml").resolve().parent != folder.resolve()):
             raise ValueError(f"noncanonical standard package {name}")
         package = config["package"]
         if (package["name"] != name or package["kind"] != "library" or
@@ -100,10 +100,10 @@ def render():
     lines.append("};")
     lines.append("const char native_conversion_policy[] =")
     for key, reason in errors.items():
-        lines.append("    " + json.dumps(f'#define VO4_UTF8_{key.upper()} "{reason}"\n'))
+        lines.append("    " + json.dumps(f'#define MEO_UTF8_{key.upper()} "{reason}"\n'))
     lines.append(";")
     bindings = tomllib.loads((ROOT / "stdlib/default-bindings.toml").read_text(encoding="utf-8"))
-    lines.append("typedef struct { const char *name; Vo4Source source; Type result; Type parameters[4]; unsigned parameter_count; Type receiver; } EmbeddedDefaultBinding;")
+    lines.append("typedef struct { const char *name; MeoSource source; Type result; Type parameters[4]; unsigned parameter_count; Type receiver; } EmbeddedDefaultBinding;")
     if set(bindings) != {"version", "stdlib_revision", "default", "source", "append", "template", "string_list"}:
         raise ValueError("invalid standard default binding index")
     if bindings["stdlib_revision"] != catalog["stdlib_revision"]:
@@ -119,11 +119,11 @@ def render():
     for stem in sorted(set(shared.values()) | set(private)):
         if not stem.isascii() or not stem.isidentifier():
             raise ValueError("invalid default source stem")
-        source = ROOT / f"stdlib/{defaults}/src/{defaults}/{stem}.vo4"
+        source = ROOT / f"stdlib/{defaults}/src/{defaults}/{stem}.meo"
         lines.append(f"static const char embedded_unit_{stem}[] =")
         body = source.read_text(encoding="utf-8")
         if stem in private:
-            labels = re.findall(r"(?m)^[ \t]*// vo4:binding (\w+)[ \t]*$", body)
+            labels = re.findall(r"(?m)^[ \t]*// meo:binding (\w+)[ \t]*$", body)
             if sorted(labels) != sorted(private[stem]):
                 raise ValueError(f"invalid private binding labels in {stem}")
         for line in body.splitlines(keepends=True):
@@ -152,19 +152,19 @@ def render():
         if stem == identity or not stem.isascii() or not stem.isidentifier():
             raise ValueError(f"invalid append provider {identity}")
         if receiver in lists:
-            lines.append(f'    {{"{receiver}", {{"<std.{defaults}/{stem}.vo4>", embedded_unit_{stem}}}, '
+            lines.append(f'    {{"{receiver}", {{"<std.{defaults}/{stem}.meo>", embedded_unit_{stem}}}, '
                          'TEXT, {TYPE_UINT64, TEXT}, 2, EMBEDDED},')
             continue
         template = receiver in operations
         method = receiver if template else "toString"
         argument = ("TEXT" if receiver in ("literal", "text") else "VOID") if template else types[receiver]
-        lines.append(f'    {{"{method}", {{"<std.{defaults}/{stem}.vo4>", embedded_unit_{stem}}}, '
+        lines.append(f'    {{"{method}", {{"<std.{defaults}/{stem}.meo>", embedded_unit_{stem}}}, '
                      f'TEXT, {{{argument}}}, {int(argument != "VOID")}, {"VOID" if template else argument}}},')
     for method, provider in bindings.get("default", {}).get("string", {}).items():
         if provider != f"std.{defaults}":
             raise ValueError(f"missing canonical std.{defaults} string.{method} binding")
         stem = shared.get(method, method)
-        declaration = ROOT / f"stdlib/{defaults}/src/{defaults}/{stem}.vo4"
+        declaration = ROOT / f"stdlib/{defaults}/src/{defaults}/{stem}.meo"
         body = declaration.read_text(encoding="utf-8")
         signature = re.search(r"public\s+([\w?]+)\s+" + re.escape(method) + r"\(([^)]*)\)", body)
         if not signature or signature.group(1) not in types:
@@ -172,7 +172,7 @@ def render():
         parameters = [item.strip().split()[0] for item in signature.group(2).split(",")]
         if not 1 <= len(parameters) <= 4 or any(item not in types for item in parameters):
             raise ValueError(f"unsupported default parameters for string.{method}")
-        lines.append(f'    {{{json.dumps(method)}, {{"<std.{defaults}/{stem}.vo4>",')
+        lines.append(f'    {{{json.dumps(method)}, {{"<std.{defaults}/{stem}.meo>",')
         if method in shared:
             lines.append(f"        embedded_unit_{stem}")
         else:
@@ -185,7 +185,7 @@ def render():
     lines.append(f'const char standard_defaults[] = "{defaults}";')
     lines.append(f'const char standard_conversions[] = "{conversions}";')
     lines.append("typedef struct { const char *name, *gate, *includes; "
-                 "Vo4Source api; const Vo4Source *units; } EmbeddedProvider;")
+                 "MeoSource api; const MeoSource *units; } EmbeddedProvider;")
     lines.append("static const EmbeddedProvider embedded_providers[] = {")
     for name, gate in providers.items():
         native = manifests[name]
@@ -194,7 +194,7 @@ def render():
         folder = library / name / "src" / name
         if folder.resolve() != library.resolve() / name / "src" / name:
             raise ValueError(f"noncanonical standard module {name}")
-        paths = sorted(folder.glob("*.vo4"))
+        paths = sorted(folder.glob("*.meo"))
         if not paths:
             raise ValueError(f"missing standard entry module {name}")
 
@@ -212,8 +212,8 @@ def render():
                     lines.append("            " + json.dumps(line, ensure_ascii=False).replace("?", r"\?"))
             lines.append("        },")
 
-        unit(folder / "api.vo4")
-        lines.append("        (const Vo4Source[]){")
+        unit(folder / "api.meo")
+        lines.append("        (const MeoSource[]){")
         for path in paths:
             if path.stem != "api":
                 unit(path)

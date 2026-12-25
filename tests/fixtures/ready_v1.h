@@ -19,7 +19,7 @@ static void localDrop(uint8_t *state) {
     if (state != &local_live || !local_live || local_armed) abort();
     local_live = 0;
 }
-static int64_t localPrepare(void *state, int64_t number, _Bool ok, struct vo4_utf8_view text) {
+static int64_t localPrepare(void *state, int64_t number, _Bool ok, struct meo_utf8_view text) {
     if (state != &local_live || !local_live || local_armed) abort();
     if (text.length != 3 || memcmp(text.bytes, "abc", 3)) abort();
     local_number = number;
@@ -28,7 +28,7 @@ static int64_t localPrepare(void *state, int64_t number, _Bool ok, struct vo4_ut
 static int64_t localArm(uint8_t *state, uint64_t id) {
     if (state != &local_live || !local_live || local_armed == !!id) abort();
     local_armed = !!id;
-    if (id && local_number == 42) vo4_ready_notify(id);
+    if (id && local_number == 42) meo_ready_notify(id);
     return 0;
 }
 static int64_t localValue(void *state) {

@@ -32,7 +32,7 @@ delay progress.
 
 The [native implementation](../../../stdlib/console/native/console.h) uses only
 the platform and C library. The [standalone probe](../../../tests/fixtures/console_native_probe.c)
-compiles it independently of Vo4 and checks length-delimited I/O.
+compiles it independently of Meo and checks length-delimited I/O.
 
 #### 8.3.12 Standalone C and managed strings
 
@@ -40,20 +40,20 @@ The original managed result bridge was retired in 8.3.13.
 
 #### 8.3.13 Independent console package
 
-[vo4.toml](../../../stdlib/console/vo4.toml) selects the C implementation.
-[api.vo4](../../../stdlib/console/src/console/api.vo4) owns the private
+[meo.toml](../../../stdlib/console/meo.toml) selects the C implementation.
+[api.meo](../../../stdlib/console/src/console/api.meo) owns the private
 `extern "C"` declarations, `unsafe` calls, error conversion and formatting.
 The original read and write calls are synchronous and promise `atomic_safe`. Input can block. See [R7](#asynchronous-console-operations-r7) for suspending calls.
 
-* `vo4ConsoleWrite` borrows a read-only buffer of exactly the encoded byte
+* `meoConsoleWrite` borrows a read-only buffer of exactly the encoded byte
   length. A nonzero return is a host error.
-* `vo4ConsoleRead` appends to a local buffer up to its capacity.
+* `meoConsoleRead` appends to a local buffer up to its capacity.
   It returns the new length or a negated host error. Byte zero of the
   control buffer reports complete (0), EOF (1), invalid UTF-16 (2) or
   more space needed (3). Bytes one and two indicate whether the
   next read should skip one LF and whether Ctrl+Z ended input.
   R7 stores these two scalar flags in the adapter under exclusive access.
-* Vo4 grows the buffer and decodes after consuming the terminator so
+* Meo grows the buffer and decodes after consuming the terminator so
   malformed UTF-8 does not prevent reading the next line. It calls
   `text.decodeUtf8(s_bytes, 0, v_count)` once and translates the slice-relative error
   directly. Local buffers unwind on failure. C retains no pointer.
@@ -82,17 +82,17 @@ Both buffers unwind on return, EOF or failure. The adapter holds the optional LF
 
 ### 8.3.14.12 Console dependency review
 
-The [console module](../../../stdlib/console/src/console/api.vo4) imports
+The [console module](../../../stdlib/console/src/console/api.meo) imports
 `std.text` for complete UTF-8 conversion and `std.native` to catch
 `NativeStringError`. Text also imports native. The resolver shares one
 provider across these paths. Applications only need `std.console`.
 The package requires no process, filesystem or networking dependency.
-The [manifest](../../../stdlib/console/vo4.toml) supplies the only platform
+The [manifest](../../../stdlib/console/meo.toml) supplies the only platform
 adapter. No compiler table defines console operations or error fields.
 
 The [adapter](../../../stdlib/console/native/console.h) writes directly through
-`vo4ConsoleWrite`. Windows input stores two flags in the borrowed control buffer. A growth request is valid only when fewer than four bytes
-remain, since a terminal scalar can occupy four bytes. Vo4 checks capacity,
+`meoConsoleWrite`. Windows input stores two flags in the borrowed control buffer. A growth request is valid only when fewer than four bytes
+remain, since a terminal scalar can occupy four bytes. Meo checks capacity,
 status, error magnitude and flags before retaining state. An invalid reply
 or impossible growth raises `ConsoleError("read", 0, -1)`. A real host
 failure keeps its error code. The unsafe provider must still respect
@@ -159,7 +159,7 @@ covers blocking host calls and unused dependencies.
 
 ### Asynchronous console operations (R7)
 
-The [Vo4 package](../../../stdlib/console/src/console/api.vo4) exposes
+The [Meo package](../../../stdlib/console/src/console/api.meo) exposes
 `readLineAsync()`, `writeAsync(string)`, `writeErrorAsync(string)` and
 `printAsync<T : value>(T?)`. The calls suspend the caller and are rejected in
 atomic blocks and cleanup. R7.1 replaced R7's blocking pool jobs with
@@ -204,7 +204,7 @@ pool's handles and any unclaimed input. No managed pointer is retained.
   consumes its wake byte before reuse. Linux temporarily blocks SIGPIPE on the writing thread.
   Darwin temporarily suppresses it on the descriptor. Direct writes leave no package output to replay at process exit.
 - **Limits.** The operation budget covers active staging. Input growth
-  also respects `VO4_STREAM_BYTES`. Retained bytes stay charged to the
+  also respects `MEO_STREAM_BYTES`. Retained bytes stay charged to the
   heap until consumption or shutdown. Avoid mixing external buffered
   stdio with descriptor reads. Cancellation cannot restore input which
   the terminal driver discarded before returning it to the package.
@@ -240,17 +240,17 @@ shared error identity working behind the separate child feature gate.
 
 <a id="832-private-runtime-primitives"></a>
 Revision 14 supersedes the three private runtime primitives from 8.3.2.
-The [Vo4 provider](../../../stdlib/process/src/process/api.vo4) validates
+The [Meo provider](../../../stdlib/process/src/process/api.meo) validates
 status, handles absent arguments and translates platform and decoding
 errors. The [native adapter](../../../stdlib/process/native/process.h)
-uses ordinary synchronous C calls. It defines `VO4_HOST_STARTUP` to
+uses ordinary synchronous C calls. It defines `MEO_HOST_STARTUP` to
 request the runtime's POSIX entry handoff. The host vector belongs to
 the host for the lifetime of main. The adapter reads it only during the
 call. On Windows each query releases the shell library and argument
-vector before returning to Vo4, including conversion failures.
+vector before returning to Meo, including conversion failures.
 
-`vo4ProcessCount` requests the count excluding the program name using
-index -1 and a null output pointer. It needs no Vo4 buffer, including
+`meoProcessCount` requests the count excluding the program name using
+index -1 and a null output pointer. It needs no Meo buffer, including
 during `finally`. Windows still releases its temporary host argument vector. For lookup,
 zero means absent. A positive size includes a trailing NUL, so an empty
 argument occupies one byte. The first call measures and the second fills
@@ -272,8 +272,8 @@ compiler. Windows, macOS and Linux WSL exercised scheduled calls and
 
 ### Child ownership and readiness
 
-Revision 15 implements `ChildProcess` as a [Vo4 class](../../../stdlib/process/src/process/api.vo4)
-with a private embedded `NativeResource<vo4ChildDrop>`. The constructor
+Revision 15 implements `ChildProcess` as a [Meo class](../../../stdlib/process/src/process/api.meo)
+with a private embedded `NativeResource<meoChildDrop>`. The constructor
 accepts a live string list and prepares counted, NUL-terminated arguments.
 The [adapter](../../../stdlib/process/native/process.h) checks the exact number
 of terminators and rejects embedded NUL. It never owns the input buffer.
@@ -294,10 +294,10 @@ process group. See [process cleanup](#process-cleanup) for the limits.
 
 The signed native result reserves -1 for EOF or a still-running child.
 Other failures encode an operation in the high word and an unsigned
-platform error in the low word of the magnitude. Vo4 raises `ProcessError`.
+platform error in the low word of the magnitude. Meo raises `ProcessError`.
 The runtime supplies allocation failure and release reporting callbacks,
 startup storage, exit handoff and scheduler deadlines. No package code
-inspects managed object layouts. Hosts using `VO4_DISABLE_PROCESS_CHILDREN`
+inspects managed object layouts. Hosts using `MEO_DISABLE_PROCESS_CHILDREN`
 get an unsupported launch error from the adapter.
 
 `wait` blocks the caller. `waitAsync` checks the requested interests
@@ -372,7 +372,7 @@ another child's cleanup. The [Windows pipe probe](../../../tests/fixtures/proces
 forces wait allocation failure and delays callback delivery while tracking
 handles, allocations and the reserved wait.
 
-The [portable fixture](../../../tests/fixtures/process_async.vo4) launches
+The [portable fixture](../../../tests/fixtures/process_async.meo) launches
 itself through a renamed package, exercises all three streams, verifies
 timeout and exit, then checks weak expiry and cancelled-scope cleanup.
 The [Windows probes](../../../tests/fixtures/process_arguments_tests.py)
@@ -386,13 +386,13 @@ module's native implementation until general reachability work in 8.8.
 - **8.3.6** [Windows compatibility checks](../../language/core-packages.md#console-compatibility-in-836) cover Unicode, EOF, errors and flushing.
 - **8.3.7** [Function reference compatibility](../../language/core-packages.md#function-references-in-837)
   covers all six public functions. Direct calls and references both run
-  the Vo4 bodies. Uncaught errors retain provider and application frames.
+  the Meo bodies. Uncaught errors retain provider and application frames.
 - **8.3.8** [Standard printing](../../language/core-packages.md#printing-after-838) now
   uses ordinary generic calls and interpolation. Each line flushes stdout
   and write failures raise `ConsoleError`. Allocation probes exercise the
   temporary string, including failure during formatting.
 - **8.3.9** [Compiler integration](../../language/core-packages.md#compiler-integration-in-839)
-  shares the Vo4 declarations with C embedders and uses normal call cleanup
+  shares the Meo declarations with C embedders and uses normal call cleanup
   for the five private runtime operations.
 - **8.3.10** Windows verification covers provider identity, direct and
   callable operations, child APIs, diagnostics and cleanup.

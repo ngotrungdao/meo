@@ -9,7 +9,7 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
-#define FLOAT VoWindowsFloat
+#define FLOAT MeoWindowsFloat
 #define _NO_BOOL_TYPEDEF
 #include <windows.h>
 #undef _NO_BOOL_TYPEDEF
@@ -41,10 +41,10 @@ typedef struct CompilerResources {
 #endif
 } CompilerResources;
 
-_Thread_local CompilerContext *vo4_context;
+_Thread_local CompilerContext *meo_context;
 
 FILE *open_function_output(void) {
-    CompilerResources *resources = vo4_context->resources;
+    CompilerResources *resources = meo_context->resources;
 #ifdef _WIN32
     wchar_t directory[MAX_PATH];
     DWORD length = GetTempPathW(MAX_PATH, directory);
@@ -62,10 +62,10 @@ FILE *open_function_output(void) {
 }
 
 void locate(Token token) {
-    vo4_context->location = token.range;
-    vo4_context->line = token.line;
+    meo_context->location = token.range;
+    meo_context->line = token.line;
     if (token.path)
-        vo4_context->source_path = token.path;
+        meo_context->source_path = token.path;
 }
 
 /* IDs identify format templates, independently of user-supplied arguments. */
@@ -98,11 +98,11 @@ static void render_first(const Diagnostic *d, const char *path, const char *form
 }
 
 void compiler_stop(void) {
-    longjmp(vo4_context->resources->recovery, 1);
+    longjmp(meo_context->resources->recovery, 1);
 }
 
 static void collect_error(DiagnosticSeverity severity, SourceRange primary, SourceRange previous, const char *format, va_list args) {
-    CompilerContext *ctx = vo4_context;
+    CompilerContext *ctx = meo_context;
     DiagnosticReport *report = ctx->report;
     if (report && report->count >= DIAGNOSTIC_LIMIT) compiler_stop();
     Diagnostic local = {0};
@@ -128,7 +128,7 @@ static void collect_error(DiagnosticSeverity severity, SourceRange primary, Sour
 void fatal_error(const char *format, ...) {
     va_list args;
     va_start(args, format);
-    collect_error(DIAG_FATAL, vo4_context->location, (SourceRange){0}, format, args);
+    collect_error(DIAG_FATAL, meo_context->location, (SourceRange){0}, format, args);
     va_end(args);
     compiler_stop();
 }
@@ -136,7 +136,7 @@ void fatal_error(const char *format, ...) {
 void fail(const char *format, ...) {
     va_list args;
     va_start(args, format);
-    collect_error(DIAG_ERROR, vo4_context->location, (SourceRange){0}, format, args);
+    collect_error(DIAG_ERROR, meo_context->location, (SourceRange){0}, format, args);
     va_end(args);
     compiler_stop();
 }
@@ -156,15 +156,15 @@ void syntax_error(Token token, const char *format, ...) {
     va_start(args, format);
     collect_error(DIAG_ERROR, token.range, (SourceRange){0}, format, args);
     va_end(args);
-    CompilerResources *resources = vo4_context->resources;
-    DiagnosticReport *report = vo4_context->report;
+    CompilerResources *resources = meo_context->resources;
+    DiagnosticReport *report = meo_context->report;
     if (report && !report->limit_reached && resources->statement)
         longjmp(*resources->statement, 1);
     compiler_stop();
 }
 
 Statement *try_statement(Parser *p, int depth, Statement *(*parse)(Parser *, int)) {
-    CompilerResources *resources = vo4_context->resources;
+    CompilerResources *resources = meo_context->resources;
     jmp_buf boundary;
     jmp_buf *outer = resources->statement;
     resources->statement = &boundary;
@@ -178,7 +178,7 @@ Statement *try_statement(Parser *p, int depth, Statement *(*parse)(Parser *, int
 }
 
 void *allocate(size_t bytes) {
-    CompilerResources *resources = vo4_context->resources;
+    CompilerResources *resources = meo_context->resources;
     const size_t unit = sizeof(Allocation);
     const size_t capacity = 16384 / unit - 1;
     size_t slots = bytes ? 1 + (bytes - 1) / unit : 1;
@@ -218,14 +218,14 @@ int compiler_with_context(int (*action)(void *), void *input) {
     context.next_type_use = context.type_use_tail = &context.type_uses;
     context.next_generic_call = context.generic_call_tail = &context.generic_calls;
 
-    CompilerContext *previous = vo4_context;
-    vo4_context = &context;
+    CompilerContext *previous = meo_context;
+    meo_context = &context;
     int ok = run_protected(&resources, action, input);
     /* Unpublish all borrowed graph pointers and callbacks before freeing
        anything. Nested embedding calls resume the surrounding build. */
     if (context.debug_cleanup)
         context.debug_cleanup(context.debug_cleanup_data);
-    vo4_context = previous;
+    meo_context = previous;
     if (resources.function_output && fclose(resources.function_output))
         ok = 0;
 #ifdef _WIN32
@@ -244,7 +244,7 @@ int compiler_with_context(int (*action)(void *), void *input) {
    manifest pointers survive this call. */
 static void mark_linked_external(void *binding, const char *name) {
     Module *module = binding;
-    for (Function *fn = vo4_context->functions; fn; fn = fn->next) {
+    for (Function *fn = meo_context->functions; fn; fn = fn->next) {
         if (!fn->external || token_module(fn->name) != module || !equal(fn->name.text, name))
             continue;
         if (fn->linked_external) {
@@ -259,9 +259,9 @@ static void mark_linked_external(void *binding, const char *name) {
 }
 
 typedef struct {
-    const Vo4SourceBuild *input;
-    Vo4ResolvePackage resolve;
-    Vo4LoadScopedModule load;
+    const MeoSourceBuild *input;
+    MeoResolvePackage resolve;
+    MeoLoadScopedModule load;
     void *graph;
     DiagnosticReport *report;
     FILE *program_dump;
@@ -271,9 +271,9 @@ typedef struct {
 
 static int generate_source(void *data) {
     Generation *request = data;
-    Vo4SourceBuild build = *request->input;
+    MeoSourceBuild build = *request->input;
     void *graph = request->graph;
-    CompilerContext *context = vo4_context;
+    CompilerContext *context = meo_context;
     context->report = request->report;
     if (!build.count || !build.sources)
         fail("no input files");
@@ -300,7 +300,7 @@ static int generate_source(void *data) {
     specialize_functions();
     validate_functions(!build.emit_only);
     if (request->resolve && !build.prepare && !build.validate_native)
-        for (Function *function = vo4_context->functions; function; function = function->next)
+        for (Function *function = meo_context->functions; function; function = function->next)
             if (function->external && !source_external(function)) {
                 locate(function->name);
                 fail("external functions are not supported in package builds");
@@ -322,14 +322,14 @@ static int generate_source(void *data) {
 }
 
 /* Internal front end entry. Never open an emission stream in this mode. */
-int compiler_check_sources(const Vo4Source *sources, size_t count, DiagnosticReport *report) {
+int compiler_check_sources(const MeoSource *sources, size_t count, DiagnosticReport *report) {
     if (!report) return 0;
     memset(report, 0, sizeof *report);
-    Vo4SourceBuild build = {.sources = sources, .count = count};
+    MeoSourceBuild build = {.sources = sources, .count = count};
     return compiler_check_source_build(&build, report, NULL, NULL);
 }
 
-int compiler_check_source_build(const Vo4SourceBuild *build, DiagnosticReport *report,
+int compiler_check_source_build(const MeoSourceBuild *build, DiagnosticReport *report,
                                 int (*capture)(void *), void *capture_context) {
     if (!build || !report) return 0;
     memset(report, 0, sizeof *report);
@@ -338,22 +338,22 @@ int compiler_check_source_build(const Vo4SourceBuild *build, DiagnosticReport *r
     return compiler_with_context(generate_source, &request);
 }
 
-int vo4_dump_resolved_program(const Vo4Source *sources, size_t count, FILE *output) {
+int meo_dump_resolved_program(const MeoSource *sources, size_t count, FILE *output) {
     if (!sources || !count || !output) return 0;
-    Vo4SourceBuild build = {.sources = sources, .count = count};
+    MeoSourceBuild build = {.sources = sources, .count = count};
     Generation request = {.input = &build, .program_dump = output};
     return compiler_with_context(generate_source, &request);
 }
 
-int compiler_generate_source_build(const Vo4SourceBuild *input, Vo4ResolvePackage resolve,
-                                   Vo4LoadScopedModule load, void *graph) {
+int compiler_generate_source_build(const MeoSourceBuild *input, MeoResolvePackage resolve,
+                                   MeoLoadScopedModule load, void *graph) {
     Generation request = {input, resolve, load, graph};
     return compiler_with_context(generate_source, &request);
 }
 
-int vo4_generate_project(const Vo4Source *sources, size_t count, FILE *destination, int require_main,
-                         Vo4LoadModule load_module, void *context) {
-    const Vo4SourceBuild build = {
+int meo_generate_project(const MeoSource *sources, size_t count, FILE *destination, int require_main,
+                         MeoLoadModule load_module, void *context) {
+    const MeoSourceBuild build = {
         .sources = sources, .count = count, .generated = destination,
         .emit_only = !require_main,
         .load_module = load_module, .module_context = context,
@@ -361,24 +361,24 @@ int vo4_generate_project(const Vo4Source *sources, size_t count, FILE *destinati
     return compiler_generate_source_build(&build, NULL, NULL, NULL);
 }
 
-int vo4_generate_native_project(const Vo4Source *sources, size_t count, FILE *destination, int require_main,
-                                Vo4LoadModule load_module, void *context,
+int meo_generate_native_project(const MeoSource *sources, size_t count, FILE *destination, int require_main,
+                                MeoLoadModule load_module, void *context,
                                 FILE *declarations, FILE *symbols,
-                                Vo4ValidateNative validate, void *validation_context) {
-    return vo4_generate_native_project_with_options(sources, count, destination, require_main, load_module,
+                                MeoValidateNative validate, void *validation_context) {
+    return meo_generate_native_project_with_options(sources, count, destination, require_main, load_module,
                                                     context, declarations, symbols, validate, validation_context, 0);
 }
 
-int vo4_generate_native_project_with_options(const Vo4Source *sources, size_t count, FILE *destination, int require_main,
-                                             Vo4LoadModule load_module, void *context,
+int meo_generate_native_project_with_options(const MeoSource *sources, size_t count, FILE *destination, int require_main,
+                                             MeoLoadModule load_module, void *context,
                                              FILE *declarations, FILE *symbols,
-                                             Vo4ValidateNative validate, void *validation_context,
+                                             MeoValidateNative validate, void *validation_context,
                                              unsigned disabled_features) {
     if (!declarations || !symbols || !validate) {
         fputs("invalid external declaration output\n", stderr);
         return 0;
     }
-    const Vo4SourceBuild build = {
+    const MeoSourceBuild build = {
         .sources = sources, .count = count, .generated = destination,
         .emit_only = !require_main,
         .load_module = load_module, .module_context = context,
@@ -388,14 +388,14 @@ int vo4_generate_native_project_with_options(const Vo4Source *sources, size_t co
     return compiler_generate_source_build(&build, NULL, NULL, NULL);
 }
 
-int vo4_generate_scoped_project(const Vo4Source *sources, size_t count, FILE *destination, int require_main,
-                                const void *entry_package, Vo4ResolvePackage resolve_package,
-                                Vo4LoadScopedModule load_module, void *context) {
+int meo_generate_scoped_project(const MeoSource *sources, size_t count, FILE *destination, int require_main,
+                                const void *entry_package, MeoResolvePackage resolve_package,
+                                MeoLoadScopedModule load_module, void *context) {
     if (!entry_package || !resolve_package || !load_module) {
         fputs("invalid package-scoped compiler input\n", stderr);
         return 0;
     }
-    const Vo4SourceBuild build = {
+    const MeoSourceBuild build = {
         .sources = sources, .count = count, .generated = destination,
         .emit_only = !require_main,
         .entry_package = entry_package,
@@ -403,27 +403,27 @@ int vo4_generate_scoped_project(const Vo4Source *sources, size_t count, FILE *de
     return compiler_generate_source_build(&build, resolve_package, load_module, context);
 }
 
-int vo4_generate_scoped_native_project(const Vo4Source *sources, size_t count, FILE *destination, int require_main,
-                                       const void *entry_package, Vo4ResolvePackage resolve_package,
-                                       Vo4LoadScopedModule load_module, void *context,
+int meo_generate_scoped_native_project(const MeoSource *sources, size_t count, FILE *destination, int require_main,
+                                       const void *entry_package, MeoResolvePackage resolve_package,
+                                       MeoLoadScopedModule load_module, void *context,
                                        FILE *declarations, FILE *symbols,
-                                       Vo4ValidateNative validate, void *validation_context) {
-    return vo4_generate_scoped_native_project_with_options(sources, count, destination, require_main,
+                                       MeoValidateNative validate, void *validation_context) {
+    return meo_generate_scoped_native_project_with_options(sources, count, destination, require_main,
                                                            entry_package, resolve_package, load_module, context,
                                                            declarations, symbols, validate, validation_context, 0);
 }
 
-int vo4_generate_scoped_native_project_with_options(const Vo4Source *sources, size_t count, FILE *destination, int require_main,
-                                                    const void *entry_package, Vo4ResolvePackage resolve_package,
-                                                    Vo4LoadScopedModule load_module, void *context,
+int meo_generate_scoped_native_project_with_options(const MeoSource *sources, size_t count, FILE *destination, int require_main,
+                                                    const void *entry_package, MeoResolvePackage resolve_package,
+                                                    MeoLoadScopedModule load_module, void *context,
                                                     FILE *declarations, FILE *symbols,
-                                                    Vo4ValidateNative validate, void *validation_context,
+                                                    MeoValidateNative validate, void *validation_context,
                                                     unsigned disabled_features) {
     if (!entry_package || !resolve_package || !load_module || !declarations || !symbols || !validate) {
         fputs("invalid package-scoped native compiler input\n", stderr);
         return 0;
     }
-    const Vo4SourceBuild build = {
+    const MeoSourceBuild build = {
         .sources = sources, .count = count, .generated = destination,
         .emit_only = !require_main,
         .entry_package = entry_package,
@@ -433,18 +433,18 @@ int vo4_generate_scoped_native_project_with_options(const Vo4Source *sources, si
     return compiler_generate_source_build(&build, resolve_package, load_module, context);
 }
 
-int vo4_generate_scoped_native_library_with_options(const Vo4Source *sources, size_t count, FILE *destination,
-                                                    const void *entry_package, Vo4ResolvePackage resolve_package,
-                                                    Vo4LoadScopedModule load_module, void *context,
+int meo_generate_scoped_native_library_with_options(const MeoSource *sources, size_t count, FILE *destination,
+                                                    const void *entry_package, MeoResolvePackage resolve_package,
+                                                    MeoLoadScopedModule load_module, void *context,
                                                     FILE *declarations, FILE *symbols, FILE *library_header,
-                                                    Vo4ValidateNative validate, void *validation_context,
+                                                    MeoValidateNative validate, void *validation_context,
                                                     unsigned disabled_features) {
     if (!entry_package || !resolve_package || !load_module || !declarations || !symbols ||
         !library_header || !validate) {
         fputs("invalid package-scoped library compiler input\n", stderr);
         return 0;
     }
-    const Vo4SourceBuild build = {
+    const MeoSourceBuild build = {
         .sources = sources, .count = count, .generated = destination,
         .emit_only = 1,
         .entry_package = entry_package,
@@ -455,11 +455,11 @@ int vo4_generate_scoped_native_library_with_options(const Vo4Source *sources, si
     return compiler_generate_source_build(&build, resolve_package, load_module, context);
 }
 
-int vo4_generate_sources(const Vo4Source *sources, size_t count, FILE *output, int require_main) {
-    return vo4_generate_project(sources, count, output, require_main, NULL, NULL);
+int meo_generate_sources(const MeoSource *sources, size_t count, FILE *output, int require_main) {
+    return meo_generate_project(sources, count, output, require_main, NULL, NULL);
 }
 
-int vo4_generate(const char *path, const char *source, FILE *destination, int require_main) {
-    Vo4Source input = {path, source};
-    return vo4_generate_sources(&input, 1, destination, require_main);
+int meo_generate(const char *path, const char *source, FILE *destination, int require_main) {
+    MeoSource input = {path, source};
+    return meo_generate_sources(&input, 1, destination, require_main);
 }

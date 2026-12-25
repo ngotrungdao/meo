@@ -253,8 +253,8 @@ static int inspect_named_archive(const unsigned char *data, unsigned cpu, const 
         const unsigned char *name = data + member->header + 60;
         const unsigned char *terminator = memchr(name, 0, name_size);
         size_t length = terminator ? (size_t)(terminator - name) : name_size;
-        char expected[sizeof("vo4_m_00000000.o")];
-        int written = snprintf(expected, sizeof(expected), "vo4_m_%08x.o", (unsigned)i);
+        char expected[sizeof("meo_m_00000000.o")];
+        int written = snprintf(expected, sizeof(expected), "meo_m_%08x.o", (unsigned)i);
         if (written != (int)sizeof(expected) - 1 || length != (size_t)written ||
             memcmp(name, expected, length) ||
             !inspect_archive_object(data + member->offset, member->size, cpu, member->header,
@@ -887,7 +887,7 @@ static int mark_witness_archive(const unsigned char *data, size_t size, unsigned
         size_t old_name_size = member->offset - member->header - 60;
         const unsigned char *name = data + member->header + 60;
         const unsigned char *terminator = memchr(name, 0, old_name_size);
-        size_t name_length = name_members ? sizeof("vo4_m_00000000.o") - 1 :
+        size_t name_length = name_members ? sizeof("meo_m_00000000.o") - 1 :
                              terminator ? (size_t)(terminator - name) : old_name_size;
         uint64_t name_size = name_length + ((8 - ((total + 60 + name_length) & 7)) & 7);
         uint64_t member_size = name_size + sizes[i];
@@ -945,8 +945,8 @@ static int mark_witness_archive(const unsigned char *data, size_t size, unsigned
         if (!archive_write_name_size(destination, name_size) || !archive_write_size(destination, member_size))
             goto cleanup;
         if (name_members) {
-            char member_name[sizeof("vo4_m_00000000.o")];
-            int length = snprintf(member_name, sizeof(member_name), "vo4_m_%08x.o", (unsigned)i);
+            char member_name[sizeof("meo_m_00000000.o")];
+            int length = snprintf(member_name, sizeof(member_name), "meo_m_%08x.o", (unsigned)i);
             if (length != (int)sizeof(member_name) - 1)
                 goto cleanup;
             memcpy(destination + 60, member_name, (size_t)length);

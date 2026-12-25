@@ -27,7 +27,7 @@ def containment(exe, env):
             ("unprotected", "unprotected coroutine stack")):
         result = run([exe, "--contain", mode], env, disable_core=True)
         if (result.returncode != 125 or result.stdout or
-                result.stderr != f"VO4 emergency stop: {diagnostic}\n"):
+                result.stderr != f"MEO emergency stop: {diagnostic}\n"):
             raise RuntimeError(f"{mode} containment failed ({result.returncode}): {result.stderr}")
     print("PASS eight emergency stops without callbacks or exit hooks", flush=True)
 
@@ -36,7 +36,7 @@ def prepare_program(args, directory, env):
     program = directory / "program.c"
     if args.compiler:
         compiler = Path(shutil.which(args.compiler) or args.compiler).resolve()
-        fixture = FIXTURES / "coroutine_state.vo4"
+        fixture = FIXTURES / "coroutine_state.meo"
         result = run([compiler, "--emit-c", "--c-header", fixture.with_suffix(".h"),
                       fixture, program], env)
         if result.returncode:
@@ -50,7 +50,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cc", required=True)
     generated = parser.add_mutually_exclusive_group(required=True)
-    generated.add_argument("--compiler", help="Vo4 compiler for the generated fixture")
+    generated.add_argument("--compiler", help="Meo compiler for the generated fixture")
     generated.add_argument("--program", type=Path, help="already-generated C fixture")
     parser.add_argument("--sanitizers", action="store_true")
     args = parser.parse_args()
@@ -58,19 +58,19 @@ def main():
     if windows and args.sanitizers:
         parser.error("Windows sanitizers are not supported by this probe")
     env = dict(os.environ)
-    for key in ("VO_PROBE_FAIL_ALLOCATION", "VO_PROBE_FINALIZER_FAILURE",
-                "VO_GENERATED_TASK_FAILURE", "VO_GENERATED_TASK_ACTUAL_FATAL",
-                "VO_GENERATED_TASK_SECONDARY", "VO_CO_TEST_FATAL_PEER", "VO_CO_CASE"):
+    for key in ("MEO_PROBE_FAIL_ALLOCATION", "MEO_PROBE_FINALIZER_FAILURE",
+                "MEO_GENERATED_TASK_FAILURE", "MEO_GENERATED_TASK_ACTUAL_FATAL",
+                "MEO_GENERATED_TASK_SECONDARY", "MEO_CO_TEST_FATAL_PEER", "MEO_CO_CASE"):
         env.pop(key, None)
     base = compiler_base(args.cc, windows)
-    with tempfile.TemporaryDirectory(prefix="vo4-coroutine-state-") as temp:
+    with tempfile.TemporaryDirectory(prefix="meo-coroutine-state-") as temp:
         directory = Path(temp)
         program = prepare_program(args, directory, env)
         exe = directory / ("probe.exe" if windows else "probe")
 
         def build(flags):
-            command = [*base, "-std=c11", "-DVO4_INTERNAL_COROUTINE_STATE",
-                       "-DVO_CO_TEST_RELEASE_STATUS",
+            command = [*base, "-std=c11", "-DMEO_INTERNAL_COROUTINE_STATE",
+                       "-DMEO_CO_TEST_RELEASE_STATUS",
                        "-isystem", directory, "-I", FIXTURES, *flags, SOURCE,
                        "-o", exe, *([] if windows else ["-pthread", "-lm"])]
             result = run(command, env)
@@ -83,7 +83,7 @@ def main():
             for arguments, expected in (([], EXPECTED), (["--cleanup-first"], CLEANUP_FIRST)):
                 result = run([exe, *arguments], env)
                 if (result.returncode or result.stdout.splitlines() != expected or
-                    result.stderr.count("VO4 native resource release failed\n") != 1 or
+                    result.stderr.count("MEO native resource release failed\n") != 1 or
                     any(s in result.stderr for s in ("ERROR: AddressSanitizer",
                                                      "LeakSanitizer", "runtime error:"))):
                     raise RuntimeError(f"{label} {arguments} failed ({result.returncode}):\n"
@@ -108,15 +108,15 @@ def main():
                     ("cleanup-oom", cleanup + peer, False),
                     ("pending-oom", ["0", "true", "inner finally", "100", "task finally",
                                      "true", "200", "subsequent finally"] + peer, False)):
-                result = run([exe], dict(env, VO_CO_CASE=case))
+                result = run([exe], dict(env, MEO_CO_CASE=case))
                 if (result.returncode != int(fatal) or
                         result.stdout.splitlines() != expected + [f"retired both stacks: {case} live=0"] or
-                        result.stderr.count("VO4 exception storage failed\n") !=
+                        result.stderr.count("MEO exception storage failed\n") !=
                         int(fatal) or
-                        result.stderr.count("VO4 secondary exception in finally: OutOfMemoryException\n") !=
+                        result.stderr.count("MEO secondary exception in finally: OutOfMemoryException\n") !=
                         int(case in ("persistent", "cleanup-oom", "pending-oom")) or
-                        result.stderr.count("VO4 native resource release failed\n") != int(case != "ready") or
-                        result.stderr.count("VO4 secondary exception in finally: Failure\n") !=
+                        result.stderr.count("MEO native resource release failed\n") != int(case != "ready") or
+                        result.stderr.count("MEO secondary exception in finally: Failure\n") !=
                         int(case in ("secondary", "fatal-secondary")) or
                         any(s in result.stderr for s in ("ERROR: AddressSanitizer",
                                                         "LeakSanitizer", "runtime error:"))):
@@ -125,7 +125,7 @@ def main():
             print("PASS " + label + " including cancellation and fatal unwind", flush=True)
 
         for optimization in ("-O0", "-O2"):
-            build([optimization, "-DVO4_RUNTIME_VALIDATE"])
+            build([optimization, "-DMEO_RUNTIME_VALIDATE"])
             success("generated stacks and lifecycle " + optimization)
         build(["-O2"])
         success("generated stacks without validation")
@@ -134,35 +134,35 @@ def main():
                                  ("FRAME_SWAP", "task execution state mismatch on resume"),
                                  ("CATCH_SWAP", "task execution state mismatch on resume"),
                                  ("RELEASE", "interleaved runtime cleanup failed: live=1")):
-            build(["-O2", "-DVO_PROBE_BREAK_" + flag])
+            build(["-O2", "-DMEO_PROBE_BREAK_" + flag])
             result = run([exe], env, disable_core=True)
             if result.returncode == 0 or diagnostic not in result.stderr:
                 raise RuntimeError(f"{flag} negative control failed:\n{result.stdout}\n{result.stderr}")
             print("PASS " + flag + " negative control", flush=True)
-        result = run([*base, "-std=c11", "-DVO4_INTERNAL_COROUTINE_STATE",
-                      "-DVO4_LIBRARY_RUNTIME", "-fsyntax-only", program], env)
+        result = run([*base, "-std=c11", "-DMEO_INTERNAL_COROUTINE_STATE",
+                      "-DMEO_LIBRARY_RUNTIME", "-fsyntax-only", program], env)
         if (result.returncode == 0 or
                 "Experimental coroutine state is not supported in library contexts" not in result.stderr):
             raise RuntimeError(f"library gate failed:\n{result.stdout}\n{result.stderr}")
         print("PASS unsupported library context fails clearly", flush=True)
-        build(["-O2", "-DVO4_RUNTIME_VALIDATE"])
+        build(["-O2", "-DMEO_RUNTIME_VALIDATE"])
         containment(exe, env)
         for broken in (False, True):
             if broken:
-                build(["-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_BREAK_GENERATED_ORIGIN"])
-            result = run([exe], dict(env, VO_CO_TEST_FATAL_PEER="1"), disable_core=True)
+                build(["-O2", "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_BREAK_GENERATED_ORIGIN"])
+            result = run([exe], dict(env, MEO_CO_TEST_FATAL_PEER="1"), disable_core=True)
             peer = re.search(r"^suspended task 0 origin allocations before injection: (\d+)$",
                              result.stderr, re.MULTILINE)
             if (result.returncode != 125 or not peer or (int(peer[1]) == 0) != broken or
                     "fatal injection armed with task 0 suspended" not in result.stderr or
-                    "VO4 emergency stop: unprotected coroutine stack" not in result.stderr or
+                    "MEO emergency stop: unprotected coroutine stack" not in result.stderr or
                     "at exit:" in result.stderr):
                 raise RuntimeError(f"unprotected stack control failed ({result.returncode}): {result.stderr}")
         print("PASS unprotected stack containment and peer attribution control", flush=True)
         if args.sanitizers:
             env["ASAN_OPTIONS"] = "detect_leaks=" + ("0" if sys.platform == "darwin" else "1") + ":halt_on_error=1"
             env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
-            build(["-O1", "-g", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_ASAN",
+            build(["-O1", "-g", "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_ASAN",
                    "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
                    "-fno-sanitize-recover=all"])
             success("generated stacks ASan/UBSan")

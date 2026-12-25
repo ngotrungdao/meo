@@ -4,11 +4,11 @@
 
 The [8.6.1 audit](../records/audits/string-conversion-audit.md) identifies the operations
 that depend on string storage. This contract defines the internal boundary
-between managed storage and library algorithms. It adds no Vo4 syntax, implicit imports or public C entry points.
+between managed storage and library algorithms. It adds no Meo syntax, implicit imports or public C entry points.
 
 ## Value and lifetime
 
-A Vo4 string is an immutable UTF-8 value. A [VoString](../../runtime/memory/string_runtime.h)
+A Meo string is an immutable UTF-8 value. A [MeoString](../../runtime/memory/string_runtime.h)
 stores a byte pointer, byte length and capacity. Length excludes the
 terminator and can include embedded NULs. All-zero storage is a valid
 empty string. Absence uses separate nullable state.
@@ -30,15 +30,15 @@ release obligation.
 
 | Operation | Contract |
 | --- | --- |
-| `vo_string_literal` | Read a terminated static literal. Use a counted view for data containing NUL. |
-| `vo_string_utf8_prefix`, `vo_string_valid_utf8` | Check external bytes before treating them as text. Preserve offset conventions and incomplete trailing sequences. |
-| `vo_string_decode`, `vo_char4_valid`, `vo_char4_encode`, `vo_string_append_char4` | Decode validated scalars, validate and encode scalar results. Unicode case conversion uses this same encoder. |
-| `vo_string_equal` | Compare length and bytes without allocation. |
-| `vo_string_try_materialize`, `vo_string_materialize` | Copy a validated span into independent terminated storage, even for an empty C string. The try form requires an empty destination and leaves it unchanged on failure. |
-| `vo_string_try_clone`, `vo_string_copy` | Duplicate a stable value. Ordinary literal copies may share static bytes. Channel snapshots copy nonempty literals into message storage. Never pass a transient view here. |
-| `vo_string_try_append`, `vo_string_append` | Check the combined byte length including terminator. Allow the suffix to borrow the destination. Complete both reads before releasing old storage. An empty suffix does nothing. |
-| `vo_track_text`, `vo_string_take`, `vo_string_replace`, `vo_string_release` | Track a slot for cleanup, move by clearing the source, replace with an independently prepared value and release once. Releasing a cleared slot is safe. |
-| `vo_native_cstring` | Reject embedded NUL and create an independent terminated copy for the call. The C ABI remains unchanged. |
+| `meo_string_literal` | Read a terminated static literal. Use a counted view for data containing NUL. |
+| `meo_string_utf8_prefix`, `meo_string_valid_utf8` | Check external bytes before treating them as text. Preserve offset conventions and incomplete trailing sequences. |
+| `meo_string_decode`, `meo_char4_valid`, `meo_char4_encode`, `meo_string_append_char4` | Decode validated scalars, validate and encode scalar results. Unicode case conversion uses this same encoder. |
+| `meo_string_equal` | Compare length and bytes without allocation. |
+| `meo_string_try_materialize`, `meo_string_materialize` | Copy a validated span into independent terminated storage, even for an empty C string. The try form requires an empty destination and leaves it unchanged on failure. |
+| `meo_string_try_clone`, `meo_string_copy` | Duplicate a stable value. Ordinary literal copies may share static bytes. Channel snapshots copy nonempty literals into message storage. Never pass a transient view here. |
+| `meo_string_try_append`, `meo_string_append` | Check the combined byte length including terminator. Allow the suffix to borrow the destination. Complete both reads before releasing old storage. An empty suffix does nothing. |
+| `meo_track_text`, `meo_string_take`, `meo_string_replace`, `meo_string_release` | Track a slot for cleanup, move by clearing the source, replace with an independently prepared value and release once. Releasing a cleared slot is safe. |
+| `meo_native_cstring` | Reject embedded NUL and create an independent terminated copy for the call. The C ABI remains unchanged. |
 
 Use the try forms where a surrounding operation must roll back before
 reporting failure. Throwing wrappers use the existing out-of-memory path.
@@ -95,8 +95,8 @@ These additional cases were not run on macOS.
 | [std.text floating point](../../stdlib/text/native/floating.h) (moved in 8.6.6) | Decimal parsing and formatting |
 | [Private Unicode implementation](../../stdlib/text/native/unicode/unicode_case.h) (moved in 8.6.7) | Unicode case algorithms and data |
 
-`vo_string_view` borrows bytes for the lifetime of their owner.
-`vo_string_try_init` requires an empty destination. It reserves the requested
+`meo_string_view` borrows bytes for the lifetime of their owner.
+`meo_string_try_init` requires an empty destination. It reserves the requested
 payload plus a terminator and leaves the destination untouched on overflow
 or allocation failure. Materialization and repetition use this same path.
 After checking the final size, `repeat` reserves once. As of revision 35
@@ -122,7 +122,7 @@ search/transform programs.
 ## 8.6.4 text operations
 
 The [method table](../../compiler/src/sema/sema_expressions.c) selects
-the installed [std.text native source](../../stdlib/text/vo4.toml) for
+the installed [std.text native source](../../stdlib/text/meo.toml) for
 21 methods. They cover the nine queries and eleven transformations in
 the [audit](../records/audits/string-conversion-audit.md), plus `codePointCount()`.
 `byteLength()` stays in core. Calls keep their existing spelling and
@@ -160,7 +160,7 @@ then remove it to distinguish a missing provider from a core-only call.
 
 Windows, Linux WSL and macOS passed 24 string and conversion cases,
 runtime selection, the UTF-8 suite and frozen C and C++ clients.
-[Counted UTF-8](../../tests/fixtures/utf8_counted.vo4) exercises search,
+[Counted UTF-8](../../tests/fixtures/utf8_counted.meo) exercises search,
 repetition, slicing and replacement across an embedded zero and multibyte
 scalars. Its fault sweep covered 130 allocation sites in both modes.
 The search and transformation fixture covered 353 sites in both modes.
@@ -173,7 +173,7 @@ leaked bytes, including search, transformation and slicing.
 ## 8.6.5 integer conversions
 
 Revision 23 adds [integer.h](../../stdlib/text/native/integer.h) after
-`operations.h` in the [std.text manifest](../../stdlib/text/vo4.toml).
+`operations.h` in the [std.text manifest](../../stdlib/text/meo.toml).
 The installed compiler and standard library must be upgraded together.
 A reachable integer parse, `toString()` or integer interpolation selects
 the package without adding names to scope. Only shared declarations and the integer adapter are required. The public C ABI is unchanged.
@@ -185,9 +185,9 @@ before multiplication. Unsigned parsing accepts negative zero. Signed
 parsing handles the minimum separately to avoid signed overflow.
 
 As of [revision 36](../records/phase-9/phase-9-text-migration.md#revision-36-string-parsing),
-[std.text](../../stdlib/text/src/text/parse_integer.vo4) checks narrower
+[std.text](../../stdlib/text/src/text/parse_integer.meo) checks narrower
 target ranges and returns null for failed `tryParse` calls. The strict
-Vo4 wrappers throw `ConversionError` at the original method site.
+Meo wrappers throw `ConversionError` at the original method site.
 Parsing itself performs no allocations.
 
 Formatting uses unsigned arithmetic for the signed minimum. One local
@@ -196,9 +196,9 @@ minimum including its sign. The runtime copies the occupied bytes into
 the tracked destination during one synchronous append. No pointer to
 the array escapes and no intermediate managed string needs cleanup.
 
-The [conversion matrix](../../tests/fixtures/conversion_matrix.vo4)
+The [conversion matrix](../../tests/fixtures/conversion_matrix.meo)
 checks both extremes through direct formatting and interpolation.
-[Allocation-free cases](../../tests/fixtures/conversion_parse_noalloc.vo4)
+[Allocation-free cases](../../tests/fixtures/conversion_parse_noalloc.meo)
 cover overflow, narrow ranges and negative zero. The Windows package
 suite removes the integer header in a private installation to check
 that parsing, formatting and interpolation require the installed provider.
@@ -216,7 +216,7 @@ and leak checks. Six macOS leak probes reported zero leaked bytes.
 ## 8.6.6 floating-point conversions
 
 Revision 24 adds [floating.h](../../stdlib/text/native/floating.h) to
-[std.text](../../stdlib/text/vo4.toml). Upgrade the compiler and installed
+[std.text](../../stdlib/text/meo.toml). Upgrade the compiler and installed
 standard library together. Existing Float32 and Float64 methods and
 interpolation keep their syntax. No new imports or public C ABI changes
 are required. The compiler retains literal handling, numeric casts,
@@ -253,7 +253,7 @@ and leak checks. Six macOS probes reported zero leaked bytes.
 
 Revision 25 introduced a private dependency for case operations.
 [Revision 46](../records/phase-10/phase-10-unicode.md) puts all nine Unicode headers under
-[std.text](../../stdlib/text/vo4.toml). Install the compiler and library
+[std.text](../../stdlib/text/meo.toml). Install the compiler and library
 together. Existing calls need no imports. The shared span declarations
 precede selected Unicode headers. Numeric conversion and search omit
 the tables. The public C ABI is unchanged.
@@ -296,7 +296,7 @@ The [generator](../../scripts/generate_unicode_case.py) now writes
 [ordinary C tables](../../stdlib/text/native/unicode/unicode_case_data.h)
 with the Unicode license. Revision 30 updates the data shipped with the original extraction. The [scalar probe](../../tests/fixtures/unicode_case_probe.c)
 checks binary search against a linear walk of the same tables for every
-valid scalar, including encoded output for mapped characters. The Vo4
+valid scalar, including encoded output for mapped characters. The Meo
 fixtures exercise context, expansion, unmatched suffixes and allocation
 failures separately.
 
@@ -326,7 +326,7 @@ ABI is unchanged.
 The [compatibility matrix](../../tests/fixtures/string_method_tests.py)
 runs all 50 methods without imports and checks 57 invalid calls, including
 diagnostic location and preservation of existing output. The
-[evaluation fixture](../../tests/fixtures/string_method_contract.vo4)
+[evaluation fixture](../../tests/fixtures/string_method_contract.meo)
 covers receiver and argument order, chaining, generics, smart casts,
 same-named user methods, catchable failures and temporary cleanup.
 Windows produced identical C for this fixture before and after 8.6.9.
@@ -343,7 +343,7 @@ and leak checks. Five macOS leak probes reported zero leaked bytes.
 Revision 26 selects inline sources after function reachability is known.
 The emitter records the helper used for each text operation, including
 interpolation and numeric `toString()`. The installed loader and source-only
-fallback use the same rules from [std.text](../../stdlib/text/vo4.toml).
+fallback use the same rules from [std.text](../../stdlib/text/meo.toml).
 
 | Reachable operation | Required implementation |
 | --- | --- |
@@ -394,9 +394,9 @@ agreed on all entries in the shipped Unicode 16.0 tables, expanded by
 source scalar (1,460 lower, 1,552 upper, 1,479 title and 1,557 fold).
 This comparison covers listed mappings only. Context-dependent final sigma,
 combining marks, expansions and non-normalized comparisons are covered by
-[language examples](../../tests/fixtures/unicode_case.vo4).
+[language examples](../../tests/fixtures/unicode_case.meo).
 
-The [temporary cleanup fixture](../../tests/fixtures/unicode_temporary_cleanup.vo4)
+The [temporary cleanup fixture](../../tests/fixtures/unicode_temporary_cleanup.meo)
 returns a slice of a transformed temporary, throws during reassignment,
 checks the original values in the handler and finally block, then tests
 nullable failure and a successful supplementary character conversion.

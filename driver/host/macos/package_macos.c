@@ -17,9 +17,9 @@ typedef struct {
     const char *directory, *output;
     char *temporary;
     int fd, created;
-    int (*backend)(const char *, const char *, MacNativeValidation *, Vo4BuildProfile);
+    int (*backend)(const char *, const char *, MacNativeValidation *, MeoBuildProfile);
     int (*library_backend)(const char *, const char *, const char *, MacNativeValidation *);
-    Vo4BuildProfile profile;
+    MeoBuildProfile profile;
     char *stage, *header, *library, *published;
     char *debug_map_path, *debug_map_temporary;
     int library_build, committed, stage_created;
@@ -32,7 +32,7 @@ static int prepare_package_output(PackageBuild *build) {
     host->native.libraries = build->paths->libraries;
     host->native.library_count = build->paths->library_count;
     if (host->library_build) {
-        if (asprintf(&host->stage, "%s/.vo4-library-XXXXXX", host->directory) < 0) {
+        if (asprintf(&host->stage, "%s/.meo-library-XXXXXX", host->directory) < 0) {
             host->stage = NULL;
             fputs("cannot allocate staged library path\n", stderr);
             return 0;
@@ -52,7 +52,7 @@ static int prepare_package_output(PackageBuild *build) {
             fputs("cannot allocate staged library path\n", stderr);
             return 0;
         }
-        if (asprintf(&host->published, "%s/%s-%s.vo4lib", host->directory,
+        if (asprintf(&host->published, "%s/%s-%s.meolib", host->directory,
                      build->package->manifest.name, host->stage + strlen(host->stage) - 6) < 0) {
             host->published = NULL;
             fputs("cannot allocate published library path\n", stderr);
@@ -64,12 +64,12 @@ static int prepare_package_output(PackageBuild *build) {
         }
     }
     size_t length = strlen(host->directory);
-    if (length > SIZE_MAX - sizeof("/.vo4-c-XXXXXX.c") ||
-        !(host->temporary = malloc(length + sizeof("/.vo4-c-XXXXXX.c")))) {
+    if (length > SIZE_MAX - sizeof("/.meo-c-XXXXXX.c") ||
+        !(host->temporary = malloc(length + sizeof("/.meo-c-XXXXXX.c")))) {
         fputs("cannot allocate temporary build path\n", stderr);
         return 0;
     }
-    sprintf(host->temporary, "%s/.vo4-c-XXXXXX.c", host->directory);
+    sprintf(host->temporary, "%s/.meo-c-XXXXXX.c", host->directory);
     host->fd = mkstemps(host->temporary, 2);
     if (host->fd >= 0)
         host->created = 1;
@@ -79,7 +79,7 @@ static int prepare_package_output(PackageBuild *build) {
         return 0;
     }
     host->fd = -1;
-    if (host->profile == VO4_BUILD_PROFILE_DEBUG)
+    if (host->profile == MEO_BUILD_PROFILE_DEBUG)
         build->generated_source_path = host->temporary;
     build->declarations = tmpfile();
     build->symbols = tmpfile();
@@ -89,7 +89,7 @@ static int prepare_package_output(PackageBuild *build) {
         fputs("cannot prepare compiler output\n", stderr);
         return 0;
     }
-    build->validate_native = vo4_validate_macos_native_build;
+    build->validate_native = meo_validate_macos_native_build;
     build->native_context = &host->native;
     return 1;
 }
@@ -130,19 +130,19 @@ static int finish_package_output(PackageBuild *build) {
     return 1;
 }
 
-int vo4_build_macos_package(int locked, int update, const char *target, unsigned disabled_features,
+int meo_build_macos_package(int locked, int update, const char *target, unsigned disabled_features,
                             int require_pinned_libraries,
                             int (*backend)(const char *, const char *, MacNativeValidation *,
-                                           Vo4BuildProfile),
+                                           MeoBuildProfile),
                             int (*library_backend)(const char *, const char *, const char *,
                                                    MacNativeValidation *),
-                            int report, Vo4BuildProfile profile) {
+                            int report, MeoBuildProfile profile) {
     Graph graph = {0};
     NativePaths paths = {0};
     MacPackageBuild host = {0};
     PackageBuild compilation = {0};
-    Vo4PackageRequest request = {locked, 0, update, disabled_features, profile};
-    Vo4PackagePlan plan = {0};
+    MeoPackageRequest request = {locked, 0, update, disabled_features, profile};
+    MeoPackagePlan plan = {0};
     PackagePath *root = NULL;
     char *cwd = NULL, *build = NULL, *output = NULL, *lock_path = NULL, *output_dir = NULL;
     int lock = -1, status = 1, committed = 0;
@@ -160,7 +160,7 @@ int vo4_build_macos_package(int locked, int update, const char *target, unsigned
         fputs("package build path must be a directory\n", stderr);
         goto cleanup;
     }
-    lock_path = package_join_utf8(build, ".vo4-build.lock");
+    lock_path = package_join_utf8(build, ".meo-build.lock");
     if (!lock_path) {
         fputs("cannot allocate package lock path\n", stderr);
         goto cleanup;
@@ -173,7 +173,7 @@ int vo4_build_macos_package(int locked, int update, const char *target, unsigned
     Package *package = package_prepare_build(&graph, root, update, target != NULL, locked);
     if (!package)
         goto cleanup;
-    if (!vo4_package_plan_init(&plan, &request, package->manifest.kind, package->manifest.name)) {
+    if (!meo_package_plan_init(&plan, &request, package->manifest.kind, package->manifest.name)) {
         fputs("cannot prepare package build plan\n", stderr);
         goto cleanup;
     }
@@ -181,16 +181,16 @@ int vo4_build_macos_package(int locked, int update, const char *target, unsigned
         status = 0;
         goto cleanup;
     }
-    if (plan.profile == VO4_BUILD_PROFILE_DEBUG && plan.library_build) {
+    if (plan.profile == MEO_BUILD_PROFILE_DEBUG && plan.library_build) {
         fputs("debug profile requires an application package\n", stderr);
         goto cleanup;
     }
-    output_dir = plan.profile == VO4_BUILD_PROFILE_DEBUG ? package_join_utf8(build, "debug") : build;
+    output_dir = plan.profile == MEO_BUILD_PROFILE_DEBUG ? package_join_utf8(build, "debug") : build;
     if (!output_dir) {
         fputs("cannot prepare debug build directory\n", stderr);
         goto cleanup;
     }
-    if (plan.profile == VO4_BUILD_PROFILE_DEBUG && mkdir(output_dir, 0777) && errno != EEXIST) {
+    if (plan.profile == MEO_BUILD_PROFILE_DEBUG && mkdir(output_dir, 0777) && errno != EEXIST) {
         fprintf(stderr, "cannot prepare debug build directory: %s\n", strerror(errno));
         goto cleanup;
     }
@@ -209,9 +209,9 @@ int vo4_build_macos_package(int locked, int update, const char *target, unsigned
     host.library_backend = library_backend;
     host.profile = plan.profile;
     host.library_build = plan.library_build;
-    if (plan.profile == VO4_BUILD_PROFILE_DEBUG) {
-        if (asprintf(&host.debug_map_path, "%s.vo4dbg.json", output) < 0 ||
-            asprintf(&host.debug_map_temporary, "%s/.vo4dbg-XXXXXX.json", output_dir) < 0) {
+    if (plan.profile == MEO_BUILD_PROFILE_DEBUG) {
+        if (asprintf(&host.debug_map_path, "%s.meodbg.json", output) < 0 ||
+            asprintf(&host.debug_map_temporary, "%s/.meodbg-XXXXXX.json", output_dir) < 0) {
             fputs("cannot prepare compiler debug map path\n", stderr);
             goto cleanup;
         }
@@ -246,7 +246,7 @@ int vo4_build_macos_package(int locked, int update, const char *target, unsigned
     }
     status = 0;
 cleanup:
-    if (!vo4_release_macos_snapshots(host.native.snapshots))
+    if (!meo_release_macos_snapshots(host.native.snapshots))
         status = 1;
     if (compilation.generated && fclose(compilation.generated)) {
         fputs("cannot close generated C file\n", stderr);

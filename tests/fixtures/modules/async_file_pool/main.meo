@@ -1,0 +1,53 @@
+module async_file_pool; import std.console { print };
+import std.filesystem { FileError, readTextAsync };
+
+extern "C" void meo_probe_file_started();
+extern "C" void meo_probe_file_release();
+
+void expectBusy(string v_path) {
+    try {
+        print(readTextAsync(v_path));
+    } catch (FileError v_error) {
+        print(v_error.v_operation);
+    }
+}
+
+void main() {
+    Task<string> s_first = async {
+        return readTextAsync("async-input.txt", 16777216);
+    };
+    yield();
+    unsafe { meo_probe_file_started(); }
+    {
+        Task<string> s_queued = async {
+            return readTextAsync("async-input.txt", 8);
+        };
+        yield();
+        // A fault during queue admission leaves a free slot. Avoid
+        // waiting for that slot's worker while this task holds its gate.
+        unsafe { meo_probe_file_started(); }
+        expectBusy("async-input.txt");
+    }
+    yield();
+    Task<string> s_next = async {
+        return readTextAsync("async-input.txt");
+    };
+    yield();
+    unsafe { meo_probe_file_release(); }
+    print(await s_first);
+    print(await s_next);
+    expectBusy("async-large.txt");
+    Isolate<string> s_child = isolate {
+        return readTextAsync("async-input.txt", 8);
+    };
+    print(await s_child);
+    Task<void> s_blocked = async {
+        try {
+            print(readTextAsync("async-input.txt"));
+        } finally {
+            print("cancelled");
+        }
+    };
+    yield();
+    unsafe { meo_probe_file_started(); }
+}

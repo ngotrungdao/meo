@@ -272,8 +272,8 @@ static off_t probe_lseek(int fd, off_t offset, int whence) {
 int main(int argc, char **argv) {
     if (argc == 3 && !strcmp(argv[1], "--exports")) {
         FILE *header = tmpfile();
-        if (!header || fputs("uint32_t vo4_p1_x_abi_version(void);\n"
-                             "vo4_status vo4_p1_x_value(", header) == EOF)
+        if (!header || fputs("uint32_t meo_p1_x_abi_version(void);\n"
+                             "meo_status meo_p1_x_value(", header) == EOF)
             return 2;
         for (int i = 0; i < 256; ++i)
             if (fputc('x', header) == EOF)
@@ -283,8 +283,8 @@ int main(int argc, char **argv) {
         fail_at = (unsigned)strtoul(argv[2], NULL, 10);
         NativeSymbol *exports = NULL;
         int ok = native_read_library_exports(header, &exports);
-        if (ok && (!native_matches_symbol(exports, "vo4_p1_x_abi_version") ||
-                   !native_matches_symbol(exports, "vo4_p1_x_value")))
+        if (ok && (!native_matches_symbol(exports, "meo_p1_x_abi_version") ||
+                   !native_matches_symbol(exports, "meo_p1_x_value")))
             return 98;
         native_free_symbols(exports);
         if (fclose(header))
@@ -308,15 +308,15 @@ int main(int argc, char **argv) {
     failure = argv[3];
     LinuxNativeSnapshots *snapshots = NULL;
     int stage = argc >= 5 && !strcmp(argv[4], "stage");
-    int ok = stage ? vo4_stage_linux_libraries(symbols, libraries, count, &snapshots)
-                   : vo4_validate_linux_libraries(symbols, libraries, count);
+    int ok = stage ? meo_stage_linux_libraries(symbols, libraries, count, &snapshots)
+                   : meo_validate_linux_libraries(symbols, libraries, count);
     if (ok && !strncmp(failure, "child-fcntl-", 12)) {
         pid_t child = fork(), waited;
         int status;
         if (child < 0)
             return 2;
         if (!child)
-            _exit(vo4_inherit_linux_snapshots(snapshots) ? 0 : 1);
+            _exit(meo_inherit_linux_snapshots(snapshots) ? 0 : 1);
         do {
             waited = waitpid(child, &status, 0);
         } while (waited < 0 && errno == EINTR);
@@ -324,7 +324,7 @@ int main(int argc, char **argv) {
             return 2;
         ok = WEXITSTATUS(status) == 0;
     }
-    if (!vo4_release_linux_snapshots(snapshots))
+    if (!meo_release_linux_snapshots(snapshots))
         ok = 0;
     if (fclose(symbols))
         return 2;

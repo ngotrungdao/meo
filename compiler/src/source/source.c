@@ -21,8 +21,8 @@ SourceFile *source_register(const char *path, const char *text) {
     for (size_t i = 0; i < file->length; ++i)
         if (text[i] == '\n')
             file->lines[++line] = i + 1;
-    file->next = vo4_context->sources;
-    vo4_context->sources = file;
+    file->next = meo_context->sources;
+    meo_context->sources = file;
     return file;
 }
 

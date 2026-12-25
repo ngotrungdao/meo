@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-_Thread_local NativeUnits vo4_link_units;
+_Thread_local NativeUnits meo_link_units;
 
 const char *package_readiness(void *context, const void *owner, const char *module) {
     (void)context;
@@ -16,7 +16,7 @@ const void *package_inline_provider(const void *owner, const char *symbol, const
 }
 
 int package_load_default_binding(void *context, const char *receiver, const char *method,
-                                 Vo4Source *source, const void **owner) {
+                                 MeoSource *source, const void **owner) {
     return 0;
 }
 
@@ -26,7 +26,7 @@ static int fail_close;
 static int lifecycle, fail_stage;
 static char events[8];
 static int event_count;
-static const Vo4Source entry = {"input.vo4", "module input;"};
+static const MeoSource entry = {"input.meo", "module input;"};
 static int arguments_ok, host_context, native_context;
 static Graph *expected_graph;
 static Package *expected_package;
@@ -37,7 +37,7 @@ static void record(char event) {
         events[event_count++] = event;
 }
 
-int package_entry_sources(Graph *graph, Package *package, const Vo4Source **files, size_t *count) {
+int package_entry_sources(Graph *graph, Package *package, const MeoSource **files, size_t *count) {
     if (lifecycle && (graph != expected_graph || package != expected_package))
         arguments_ok = 0;
     record('E');
@@ -64,7 +64,7 @@ static int probe_close(FILE *file) {
 #undef fclose
 
 int package_load_source(void *context, const void *owner, const char *module, const char **source,
-                        Vo4MarkLinked mark_linked, void *binding, Vo4UsesSymbol uses) {
+                        MeoMarkLinked mark_linked, void *binding, MeoUsesSymbol uses) {
     (void)uses;
     return 0;
 }
@@ -77,7 +77,7 @@ const void *package_resolve_module(void *context, const void *requester, const c
 }
 
 int package_load_module(void *context, const void *owner, const char *name,
-                        const Vo4Source **files, size_t *count) {
+                        const MeoSource **files, size_t *count) {
     (void)context;
     (void)owner;
     (void)name;
@@ -86,21 +86,21 @@ int package_load_module(void *context, const void *owner, const char *name,
     return 0;
 }
 
-int compiler_generate_source_build(const Vo4SourceBuild *source, Vo4ResolvePackage resolve,
-                                   Vo4LoadScopedModule load, void *context) {
-    Vo4SourceBuild out = *source;
-    if (vo4_link_units.files || vo4_link_units.count ||
+int compiler_generate_source_build(const MeoSourceBuild *source, MeoResolvePackage resolve,
+                                   MeoLoadScopedModule load, void *context) {
+    MeoSourceBuild out = *source;
+    if (meo_link_units.files || meo_link_units.count ||
         source->sources != &entry || source->count != 1 || source->emit_only ||
         source->entry_package != expected_package || context != expected_graph ||
         resolve != package_resolve_module || load != package_load_module ||
         source->inline_provider != package_inline_provider ||
         source->load_default_binding != package_load_default_binding ||
         source->readiness != package_readiness || source->load_source != package_load_source ||
-        source->disabled_features != VO4_DISABLE_WEAK_SETS)
+        source->disabled_features != MEO_DISABLE_WEAK_SETS)
         arguments_ok = 0;
     if (!out.prepare(&out, out.prepare_context))
         return 0;
-    if (vo4_link_units.count != expected_paths->units.count) arguments_ok = 0;
+    if (meo_link_units.count != expected_paths->units.count) arguments_ok = 0;
     record('G');
     if (out.native_context != &native_context || !out.generated || !out.declarations || !out.symbols)
         arguments_ok = 0;
@@ -142,7 +142,7 @@ static int check_lifecycle(int failure, const char *expected) {
     build.prepare = prepare;
     build.finish = finish;
     build.host = &host_context;
-    build.disabled_features = VO4_DISABLE_WEAK_SETS;
+    build.disabled_features = MEO_DISABLE_WEAK_SETS;
     lifecycle = 1;
     expected_graph = &graph;
     expected_package = &package;
@@ -154,10 +154,10 @@ static int check_lifecycle(int failure, const char *expected) {
     fail_close = failure == 6 ? 1 : failure == 7 ? 2 : 0;
     memset(events, 0, sizeof(events));
     const PackagePath *outer[] = {NULL};
-    vo4_link_units = (NativeUnits){outer, 1};
+    meo_link_units = (NativeUnits){outer, 1};
     int result = package_run_build(&build);
-    if (vo4_link_units.files != outer || vo4_link_units.count != 1) arguments_ok = 0;
-    vo4_link_units = (NativeUnits){0};
+    if (meo_link_units.files != outer || meo_link_units.count != 1) arguments_ok = 0;
+    meo_link_units = (NativeUnits){0};
     int expected_closes = failure == 6 ? 1 : failure == 0 || failure == 5 || failure == 7 ? 2 : 0;
     int ok = close_count == expected_closes && (!build.generated == ((failure > 0 && failure <= 3) || expected_closes > 0)) &&
              (!build.declarations == ((failure > 0 && failure <= 3) || failure == 8 || expected_closes == 2)) &&

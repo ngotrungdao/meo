@@ -76,7 +76,7 @@ be the other's only child and pass that test. The
 that invalid state directly in C. No source-level way to construct it was
 found. A second case omits a child from its parent's list.
 
-With `VO4_RUNTIME_VALIDATE`, the [validator](../../runtime/collections/embedded_runtime.h)
+With `MEO_RUNTIME_VALIDATE`, the [validator](../../runtime/collections/embedded_runtime.h)
 checks live child pointers, sibling order and back-links, then walks each
 parentless allocation's tree without recursion or allocation. The total must
 equal the live registry count. A separate check rejects a strong cleanup
@@ -91,7 +91,7 @@ parent and sibling links in one place. Reordering a dependent resource,
 replacing a native field, clearing a collection and retiring expired weak
 entries use the same operation. It preserves the detached node's children.
 
-The [combined lifetime case](../../tests/fixtures/ownership_interactions.vo4)
+The [combined lifetime case](../../tests/fixtures/ownership_interactions.meo)
 checks a closure observing a child replaced during suspension. A second
 task owns a generic object with an embedded resource while a separate
 resource is used by a worker. Cancellation must run cleanup and let the
@@ -101,7 +101,7 @@ and released handles at exit, including injected allocation failures.
 
 ### 3.1 Ownership examples and illegal cases
 
-```vo4
+```meo
 import std.console { print };
 class Person { int64 v_age; }
 
@@ -117,7 +117,7 @@ void main() {
 }
 ```
 
-```vo4
+```meo
 class Button {}
 class Window {
     List<embed Button> e_buttons;
@@ -144,7 +144,7 @@ Button A --weak--> Window (allowed; not an ownership cycle)
 
 Creating a new object directly in an embedded slot or embedded collection is supported. See [embedded fields](syntax.md#embedded-class-fields) for current syntax. The following operations are **not** supported: adopting an already-owned object into a parent, returning strong or embedded ownership, extracting an embedded child as an owner, moving a strong reference, promoting weak to strong, or assigning a new object to an already-bound strong variable. A weak observation can be returned.
 
-```vo4
+```meo
 class Person { int64 v_age; }
 
 void fill(Person w_destination) {

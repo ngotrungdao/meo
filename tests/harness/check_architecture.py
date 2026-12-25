@@ -22,7 +22,7 @@ def check(root, *expected, report=None):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="vo4-architecture-") as folder:
+    with tempfile.TemporaryDirectory(prefix="meo-architecture-") as folder:
         root = Path(folder)
         report = root / "graph.txt"
         check(ROOT, report=report)
@@ -37,7 +37,7 @@ def main():
 #include "../driver/common/source_build.h"
 void boundary_probe(void) {
     emit_program(0);
-    vo4_context->functions = 0;
+    meo_context->functions = 0;
     system("clang");
 }
 ''')
@@ -51,7 +51,7 @@ void boundary_probe(void) {
               "runtime_probe->emit_program")
         lexer.write_bytes(original)
         runtime.write_bytes(saved)
-        probe = root / "stdlib/native/boundary_probe.vo4"
+        probe = root / "stdlib/native/boundary_probe.meo"
         probe.write_text("import std.net;\n", encoding="utf8")
         policy = root / "scripts/architecture.edges"
         with policy.open("a", encoding="utf8") as f:
@@ -60,7 +60,7 @@ void boundary_probe(void) {
         with table.open("a", encoding="utf8") as f:
             f.write("\n")
         check(root, "obsolete state compiler/src/frontend/lexer.c obsolete_probe->functions",
-              "unapproved import stdlib/native/boundary_probe.vo4 std.net",
+              "unapproved import stdlib/native/boundary_probe.meo std.net",
               "unapproved generated stdlib/text/native/unicode/combining.h")
         with (root / "compiler/src/embedded_basic.h").open("a", encoding="utf8") as f:
             f.write("\n")

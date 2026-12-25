@@ -13,7 +13,7 @@ calls to fail, fatal_error, syntax_error and declaration_error.
 
 | Classification | Sites | Responsibility |
 | --- | ---: | --- |
-| Language | 241 | Decisions about a Vo4 program |
+| Language | 241 | Decisions about a Meo program |
 | Target or ABI | 40 | Export collisions, native contracts and target availability |
 | Lowering invariant | 18 | Missing resolved helpers, invalid internal representations |
 | Operational | 10 | Formatting, staging, measuring and writing output |

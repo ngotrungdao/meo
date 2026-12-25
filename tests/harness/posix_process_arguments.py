@@ -17,11 +17,11 @@ from test_support import sweep_io_allocations
 
 
 def check_process_arguments(compiler, cc, env):
-    with tempfile.TemporaryDirectory(prefix="vo4-argv-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-argv-") as directory:
         root = Path(directory)
         app = root / "app"
         app.mkdir()
-        source, executable = app / "main.vo4", app / "main"
+        source, executable = app / "main.meo", app / "main"
 
         def run(command, status=0):
             result = subprocess.run(command, cwd=root, env=env, capture_output=True,
@@ -53,7 +53,7 @@ def check_process_arguments(compiler, cc, env):
         source.write_text(process_cases["programs"]["allocation"], encoding="utf-8")
         run([compiler, "--emit-c", source, root / "program.c"])
         probe = root / "process-allocation"
-        run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE", "-DVO4_COUNT_ATTEMPTS",
+        run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE", "-DMEO_COUNT_ATTEMPTS",
              "-I", root, "-o", probe, ROOT / "tests" / "fixtures" / "allocation_probe.c"])
         sweep_io_allocations(probe, b"", b"true\n", "Process argument copy and print", env=env)
         source.write_text("module app; import std.console { print }; import std.process as p; void main() { "

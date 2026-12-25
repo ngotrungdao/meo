@@ -1,0 +1,11 @@
+module demo;
+import std.console { print };
+import std.filesystem as fs;
+
+void main() {
+    fs.FileInfo v_info = fs.info("demo");
+    print(v_info.v_kind == fs.PathKind.Directory);
+    List<string> s_names = new List<string>();
+    fs.listDirectory("demo", s_names, 32, 4096);
+    print(s_names.contains("main.meo"));
+}

@@ -16,7 +16,7 @@ from test_support import build_windows_executable
 
 
 def check_library(compiler, cc):
-    with tempfile.TemporaryDirectory(prefix="vo4-library-resource-alias-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-library-resource-alias-") as directory:
         root = Path(directory)
 
         def run(command):
@@ -44,7 +44,7 @@ def check_library(compiler, cc):
         # native-result helper, leaving input checks and the host ABI intact.
         generated = root / "alias.c"
         code = generated.read_text(encoding="utf-8")
-        helper = re.search(r"static uint64_t vo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
+        helper = re.search(r"static uint64_t meo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
                            code, re.DOTALL)
         guard = "if (UINTMAX_MAX > UINT64_MAX)"
         if not helper or helper.group().count(guard) != 1:

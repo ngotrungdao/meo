@@ -27,28 +27,28 @@ def generate():
     ops = runtime("async_operation")
     pieces = {
         "ledger": LEDGER,
-        "api": ready[:ready.index("typedef struct Vo4ReadyCleanup")],
-        "setup": function((NET / "address.h").read_text(), "static VoTcpResult vo_tcp_setup"),
-        "finish": function((NET / "connect.h").read_text(), "static VoTcpResult vo_tcp_finish"),
-        "operations": ops[ops.index("static int vo_io_drained,"):
-                          ops.index("static VoWorker *vo_choose_worker_locked")] +
+        "api": ready[:ready.index("typedef struct MeoReadyCleanup")],
+        "setup": function((NET / "address.h").read_text(), "static MeoTcpResult meo_tcp_setup"),
+        "finish": function((NET / "connect.h").read_text(), "static MeoTcpResult meo_tcp_finish"),
+        "operations": ops[ops.index("static int meo_io_drained,"):
+                          ops.index("static MeoWorker *meo_choose_worker_locked")] +
                       "".join(function(ops, sig) for sig in (
-                          "static VoIoOperation **vo_io_find_locked(",
-                          "static void vo_io_report_locked(void) {",
-                          "static void vo_io_monitor_locked(void) {",
-                          "static VoIoNotice vo_io_publish(",
-                          "static VoIoNotice vo_io_complete(",
-                          "static void vo_io_cancel_wait_locked(",
-                          "static int vo_io_deliverable_locked(",
-                          "static void vo_io_collect(void) {")),
-        "owner": function(ready, "static int vo_ready_monitor(") +
-                 ready[ready.index("static Vo4ReadyResult vo_ready_error("):
-                       ready.index("static void vo_ready_release(")] +
-                 function(ready, "static void vo_ready_unwatch("),
-        "watch": function(ready, "static int vo_ready_watch("),
-        "transfer": function(ops, "static int vo_io_range(") +
-                    function(ops, "static unsigned char *vo_io_resolve(") +
-                    function(ready, "static Vo4ReadyResult vo_ready_transfer("),
+                          "static MeoIoOperation **meo_io_find_locked(",
+                          "static void meo_io_report_locked(void) {",
+                          "static void meo_io_monitor_locked(void) {",
+                          "static MeoIoNotice meo_io_publish(",
+                          "static MeoIoNotice meo_io_complete(",
+                          "static void meo_io_cancel_wait_locked(",
+                          "static int meo_io_deliverable_locked(",
+                          "static void meo_io_collect(void) {")),
+        "owner": function(ready, "static int meo_ready_monitor(") +
+                 ready[ready.index("static MeoReadyResult meo_ready_error("):
+                       ready.index("static void meo_ready_release(")] +
+                 function(ready, "static void meo_ready_unwatch("),
+        "watch": function(ready, "static int meo_ready_watch("),
+        "transfer": function(ops, "static int meo_io_range(") +
+                    function(ops, "static unsigned char *meo_io_resolve(") +
+                    function(ready, "static MeoReadyResult meo_ready_transfer("),
     }
     code = (ROOT / "tests/fixtures/tcp_lifecycle_probe.c").read_text()
     for name, body in pieces.items():
@@ -77,10 +77,10 @@ def main():
         subprocess.run([*command, "-std=c99", "-Werror=implicit-function-declaration",
                         "-I", NET, source, "-o", exe], timeout=15, check=True)
         result = subprocess.run([exe], timeout=3, capture_output=True, text=True)
-        expected = ("VO4 0 ms provider drain provider #1 cancelled 2 disposed 0 requests 0 bytes 0\n"
-                    "VO4 still waiting for asynchronous backend shutdown\n"
-                    "VO4 shutdown provider drain backend #0 provider #1 age 20 ms pending 0 bytes 0\n"
-                    "VO4 TCP reactor wake\nVO4 TCP reactor join\nVO4 TCP reactor disposed\n")
+        expected = ("MEO 0 ms provider drain provider #1 cancelled 2 disposed 0 requests 0 bytes 0\n"
+                    "MEO still waiting for asynchronous backend shutdown\n"
+                    "MEO shutdown provider drain backend #0 provider #1 age 20 ms pending 0 bytes 0\n"
+                    "MEO TCP reactor wake\nMEO TCP reactor join\nMEO TCP reactor disposed\n")
         if result.returncode or result.stderr != expected or result.stdout != "PASS\n":
             raise RuntimeError(result)
         print("PASS offline TCP lifecycle, cancellation, buffer retry and delayed shutdown")

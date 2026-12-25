@@ -74,7 +74,7 @@ records stop, join/drain, one-based provider ordinal and acknowledgement.
 Worker zero warns once after the configured deadline even with zero pending
 operations. It snapshots elapsed time, pending count, bytes and up to eight
 operation IDs and ages. Logging and provider joins run outside the scheduler
-lock. A warning never permits early disposal. Define VO4_SHUTDOWN_TRACE for diagnostic builds to record
+lock. A warning never permits early disposal. Define MEO_SHUTDOWN_TRACE for diagnostic builds to record
 admission stop, cumulative cancellations and disposals, elapsed-clock stamps,
 request and byte totals, provider drain and final acknowledgement. The
 package emits ordered wake, join and disposal markers. Trace output is flushed
@@ -154,7 +154,7 @@ Stop the isolated test tree on any trip. Never automatically retry.
 | Traffic | One connection per second maximum, one pair per invocation, 500 ms maximum per operation, one application payload counted once on send |
 
 [Prepared sources](../../../tests/harness/tcp_stage_source.py) produce one unit
-for tcp_stage/main.vo4. Start with one byte only after clearance. Timeout
+for tcp_stage/main.meo. Start with one byte only after clearance. Timeout
 and cancelled accept use no connection. Cancelled read uses one pair with
 zero payload. A buffered signal coordinates withdrawal. Require evidence
 that the wait actually armed and cancellation won. Use the C guard probe
@@ -280,8 +280,8 @@ The following historical checks preceded L8.8.5A. Each invocation admits only a 
 waits on a pipe. It cannot accept a program, a TCP stage or an arbitrary
 command. The supervisor samples host counters before launching, while the
 child is present, after drain and through recovery. It writes flushed JSON
-lines and records a terminal hold on failure. The idle schema omits Vo4
-allocation, lease and traffic fields because no Vo4 runtime exists in this
+lines and records a terminal hold on failure. The idle schema omits Meo
+allocation, lease and traffic fields because no Meo runtime exists in this
 check. It rejects any child socket. Retain the full schema for future stages.
 
 | Host | Evidence and decision |
@@ -289,7 +289,7 @@ check. It rejects any child socket. Retain the full schema for future stages.
 | Windows | The job guard negative controls covered exit codes, memory refusal, time, handles, telemetry loss and a surviving descendant. Both new controls verified zero active processes after termination. See `tiny/l88-guard-d83df4eb-9613-4811-88ef-24541987c9b7.log`. |
 | Windows recovery | A text handshake mismatch in `tiny/l885-windows-e969b6ad-99c9-48eb-9ff7-972eb80e76be.jsonl` was corrected with a binary handshake. In `tiny/l885-windows-fbef564a-44df-4b30-a310-d3ffff9e24fa.jsonl` the idle job peaked at 6 MiB, 73 sampled handles and four threads. It owned zero TCP sockets. At 495 ms the job was empty. At 5574 ms available memory was 19822 MiB against 20484 MiB at baseline. The 662 MiB loss exceeded 128 MiB. TCP live entries returned to 179, TIME_WAIT went from 85 to 90 and kernel pools went from 1302 to 1309 MiB. Cleanup confirmed zero processes. **Hold.** |
 | Linux WSL | Deferred after the Windows stop. The proposed service limits are 128 MiB, no swap, eight tasks, 50% of one CPU, 256 descriptors, two CPU seconds and 20 s maximum service duration. Confirm the actual cgroup and Windows pressure exchange before accepting any result. |
-| macOS | Logs on the Mac are under `~/vo4-baselines/l88-offline/tests/harness/`. In `guard-Cw3YKr` wired memory rose from 2185 to 2263 MiB after the child exited, tripping the 64 MiB limit. A separate read later confirmed 2184 MiB and recovered headroom. In `guard-RabM6u` omitting the handle count stopped the process group and left zero members. In `guard-AUCudl` the child peaked at 13 MiB RSS, three descriptors, one thread and zero sockets. At 5347 ms the final reading showed 19387 MiB available, 2185 MiB wired, 18 live TCP entries, zero TIME_WAIT and zero remaining processes. Synthetic alarms also passed. |
+| macOS | Logs on the Mac are under `~/meo-baselines/l88-offline/tests/harness/`. In `guard-Cw3YKr` wired memory rose from 2185 to 2263 MiB after the child exited, tripping the 64 MiB limit. A separate read later confirmed 2184 MiB and recovered headroom. In `guard-RabM6u` omitting the handle count stopped the process group and left zero members. In `guard-AUCudl` the child peaked at 13 MiB RSS, three descriptors, one thread and zero sockets. At 5347 ms the final reading showed 19387 MiB available, 2185 MiB wired, 18 live TCP entries, zero TIME_WAIT and zero remaining processes. Synthetic alarms also passed. |
 
 The Windows job uses a one-process limit and 128 MiB commit cap. On macOS
 the POSIX process group and independent child alarm bound the idle fixture.
@@ -387,7 +387,7 @@ The separate [withdrawal probe](../../../tests/fixtures/readiness_withdraw_probe
 passed on Windows using the L8.7 emitter with current package sources and the
 three updated runtime strings substituted before compilation. To reproduce
 with a rebuilt candidate, emit tcp_async as program.c in a scratch include
-directory and compile the probe with VO4_RUNTIME_VALIDATE and VO4_SHUTDOWN_TRACE.
+directory and compile the probe with MEO_RUNTIME_VALIDATE and MEO_SHUTDOWN_TRACE.
 Link Winsock on Windows. Only the probe entry runs. It uses a fake descriptor,
 starts shutdown during disarm and injects a late notification. The real runtime
 retains the 17-byte charge until abandonment. The expected release diagnostic
@@ -398,7 +398,7 @@ Repeat this allocator check on POSIX before release.
 These checks provide no live leak or OS rollback proof. Keep the candidate
 unreleased. Retain the matched L8.7 revision 49 compiler and stdlib together
 under tiny/phase10/l87/windows, tiny/phase10/l87/linux and the Mac's
-~/vo4-baselines/l87/install. Restore that pair and regenerate application C
+~/meo-baselines/l87/install. Restore that pair and regenerate application C
 if withdrawal, worker startup or shutdown regresses. Do not mix snapshots.
 Before acceptance collect the [three-host evidence](../../history/legacy-roadmap.md#l887-three-host-verification)
 including parity, full accounting, bounded fault coverage, sanitizer and leak
@@ -447,7 +447,7 @@ processes. No live TCP workload or stress suite ran.
 | Mac `guard5b-zJiTme` | Held. Child drained at 279 ms. Wired memory rose from a 2185 MiB median to 2260 MiB at 3817 ms, exceeding the 64 MiB limit. |
 | Mac `guard5b-Rvji8z` | Held before launch at 90023 ms. No five-second quiet interval. |
 
-Both Mac logs remain in `~/vo4-baselines/l88-offline/tests/harness/`.
+Both Mac logs remain in `~/meo-baselines/l88-offline/tests/harness/`.
 Two independent readings showed 2183 MiB wired and 18 live connections
 before the second session. Its fixed median was 2183 MiB wired, 19421 MiB
 available and 18 live connections. All 183 subsequent readings had 19
@@ -481,7 +481,7 @@ The commit limit stayed at 34717 MiB. Output timestamps fit two build
 bursts. The old trace cannot attribute bytes to particular processes.
 
 Use [run_suite](../../../tests/fixtures/windows_test_guard.py) with
-`VO4_WINDOWS_GUARD_LOG` set to a new file per measured invocation.
+`MEO_WINDOWS_GUARD_LOG` set to a new file per measured invocation.
 The standalone guard accepts the command as arguments. The Windows
 standard package fixture already invokes run_suite internally. Without
 the setting the original job guard runs alone. Do not double-wrap or
@@ -490,7 +490,7 @@ guard and its stricter workload limits in place.
 
 The [monitor](../../../tests/harness/windows_build_monitor.py) calibrates
 for 60 seconds and requires five quiet seconds. Idle samples never enter
-active trend windows. Only observed vo4c.exe, clang.exe, ld.lld.exe and
+active trend windows. Only observed meoc.exe, clang.exe, ld.lld.exe and
 lld-link.exe alongside Python launchers qualify as builds. Unknown,
 mixed and incomplete observations use runtime treatment. Track complete
 one-second medians separately for each phase. Compare build medians by

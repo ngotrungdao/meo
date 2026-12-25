@@ -32,7 +32,7 @@ typedef struct {
     int retain_generated;
     int ios_simulator;
     const char *library_header;
-    Vo4BuildProfile profile;
+    MeoBuildProfile profile;
 } MacOutput;
 
 static char *with_extension(const char *path, const char *extension) {
@@ -48,7 +48,7 @@ static char *with_extension(const char *path, const char *extension) {
 }
 
 static char *temporary_path(const char *destination, int *fd) {
-    static const char suffix[] = ".vo4-XXXXXX";
+    static const char suffix[] = ".meo-XXXXXX";
     size_t length = strlen(destination);
     if (length > SIZE_MAX - sizeof(suffix))
         return NULL;
@@ -197,7 +197,7 @@ static char *ios_bundle_name(const char *source) {
     const char *base = strrchr(source, '/');
     base = base ? base + 1 : source;
     size_t length = strlen(base);
-    if (length >= 4 && !strcmp(base + length - 4, ".vo4"))
+    if (length >= 4 && !strcmp(base + length - 4, ".meo"))
         length -= 4;
     if (length > 48)
         length = 48;
@@ -305,7 +305,7 @@ static int write_ios_info_plist(const char *path, const char *name) {
         "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
         "<plist version=\"1.0\"><dict>\n"
         "<key>CFBundleExecutable</key><string>%s</string>\n"
-        "<key>CFBundleIdentifier</key><string>com.vo4.%s</string>\n"
+        "<key>CFBundleIdentifier</key><string>com.meo.%s</string>\n"
         "<key>CFBundleName</key><string>%s</string>\n"
         "<key>CFBundlePackageType</key><string>APPL</string>\n"
         "<key>CFBundleVersion</key><string>1</string>\n"
@@ -314,7 +314,7 @@ static int write_ios_info_plist(const char *path, const char *name) {
         "<key>MinimumOSVersion</key><string>15.0</string>\n"
         "<key>LSRequiresIPhoneOS</key><true/>\n"
         "<key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>\n"
-        "<key>VO4GeneratedApp</key><true/>\n"
+        "<key>MEOGeneratedApp</key><true/>\n"
         "</dict></plist>\n", name, name, name) >= 0 &&
         !fchmod(fileno(file), output_mode(0644));
     if (fclose(file))
@@ -328,42 +328,42 @@ static int write_ios_app_host(const char *path) {
     static const char source[] =
         "#import <UIKit/UIKit.h>\n"
         "#include <stdio.h>\n"
-        "extern int vo4_program_main(void);\n"
-        "extern void vo4_ios_application_did_become_active(void);\n"
-        "extern void vo4_ios_application_will_resign_active(void);\n"
-        "extern void vo4_ios_application_did_enter_background(void);\n"
-        "extern void vo4_ios_application_will_enter_foreground(void);\n"
-        "extern void vo4_ios_application_will_terminate(void);\n"
-        "@interface Vo4ApplicationDelegate : UIResponder <UIApplicationDelegate>\n"
+        "extern int meo_program_main(void);\n"
+        "extern void meo_ios_application_did_become_active(void);\n"
+        "extern void meo_ios_application_will_resign_active(void);\n"
+        "extern void meo_ios_application_did_enter_background(void);\n"
+        "extern void meo_ios_application_will_enter_foreground(void);\n"
+        "extern void meo_ios_application_will_terminate(void);\n"
+        "@interface MeoApplicationDelegate : UIResponder <UIApplicationDelegate>\n"
         "@end\n"
-        "@implementation Vo4ApplicationDelegate\n"
+        "@implementation MeoApplicationDelegate\n"
         "- (BOOL)application:(UIApplication *)application "
         "didFinishLaunchingWithOptions:(NSDictionary *)options {\n"
-        "    (void)application; (void)options; (void)vo4_program_main(); return YES;\n"
+        "    (void)application; (void)options; (void)meo_program_main(); return YES;\n"
         "}\n"
         "- (void)applicationDidBecomeActive:(UIApplication *)application {\n"
-        "    (void)application; vo4_ios_application_did_become_active();\n"
+        "    (void)application; meo_ios_application_did_become_active();\n"
         "}\n"
         "- (void)applicationWillResignActive:(UIApplication *)application {\n"
-        "    (void)application; vo4_ios_application_will_resign_active();\n"
+        "    (void)application; meo_ios_application_will_resign_active();\n"
         "}\n"
         "- (void)applicationDidEnterBackground:(UIApplication *)application {\n"
-        "    (void)application; vo4_ios_application_did_enter_background();\n"
+        "    (void)application; meo_ios_application_did_enter_background();\n"
         "}\n"
         "- (void)applicationWillEnterForeground:(UIApplication *)application {\n"
-        "    (void)application; vo4_ios_application_will_enter_foreground();\n"
+        "    (void)application; meo_ios_application_will_enter_foreground();\n"
         "}\n"
         "- (void)applicationWillTerminate:(UIApplication *)application {\n"
-        "    (void)application; vo4_ios_application_will_terminate();\n"
+        "    (void)application; meo_ios_application_will_terminate();\n"
         "}\n"
         "@end\n"
         "int main(int argc, char **argv) {\n"
         "    if (setvbuf(stdout, NULL, _IOLBF, 0)) {\n"
-        "        fputs(\"VO4 could not configure console output\\n\", stderr); return 1;\n"
+        "        fputs(\"MEO could not configure console output\\n\", stderr); return 1;\n"
         "    }\n"
         "    @autoreleasepool {\n"
         "        return UIApplicationMain(argc, argv, nil, "
-        "NSStringFromClass([Vo4ApplicationDelegate class]));\n"
+        "NSStringFromClass([MeoApplicationDelegate class]));\n"
         "    }\n"
         "}\n";
     FILE *file = fopen(path, "wb");
@@ -390,7 +390,7 @@ static int is_generated_app(const char *path) {
              (count = fread(content, 1, sizeof(content) - 1, file)) > 0;
     if (ok) {
         content[count] = 0;
-        ok = strstr(content, "<key>VO4GeneratedApp</key><true/>") != NULL;
+        ok = strstr(content, "<key>MEOGeneratedApp</key><true/>") != NULL;
     }
     if (file && fclose(file))
         ok = 0;
@@ -404,15 +404,15 @@ static int publish_ios_app(const char *binary, const char *destination, const ch
     char *stage = NULL, *backup = NULL, *executable = NULL, *plist = NULL;
     int staged = 0, backup_reserved = 0, backed_up = 0, published = 0, ok = 0;
     struct stat info;
-    if (!name || length > SIZE_MAX - sizeof(".vo4-XXXXXX") ||
-        length > SIZE_MAX - sizeof(".vo4-old-XXXXXX") ||
-        !(stage = malloc(length + sizeof(".vo4-XXXXXX"))) ||
-        !(backup = malloc(length + sizeof(".vo4-old-XXXXXX")))) {
+    if (!name || length > SIZE_MAX - sizeof(".meo-XXXXXX") ||
+        length > SIZE_MAX - sizeof(".meo-old-XXXXXX") ||
+        !(stage = malloc(length + sizeof(".meo-XXXXXX"))) ||
+        !(backup = malloc(length + sizeof(".meo-old-XXXXXX")))) {
         fputs("could not allocate iOS app bundle paths\n", stderr);
         goto cleanup;
     }
-    snprintf(stage, length + sizeof(".vo4-XXXXXX"), "%s.vo4-XXXXXX", destination);
-    snprintf(backup, length + sizeof(".vo4-old-XXXXXX"), "%s.vo4-old-XXXXXX", destination);
+    snprintf(stage, length + sizeof(".meo-XXXXXX"), "%s.meo-XXXXXX", destination);
+    snprintf(backup, length + sizeof(".meo-old-XXXXXX"), "%s.meo-old-XXXXXX", destination);
     if (!mkdtemp(stage)) {
         fprintf(stderr, "could not stage iOS app bundle: %s\n", strerror(errno));
         goto cleanup;
@@ -426,7 +426,7 @@ static int publish_ios_app(const char *binary, const char *destination, const ch
         goto cleanup;
     if (!lstat(destination, &info)) {
         if (!is_generated_app(destination)) {
-            fprintf(stderr, "refusing to replace non-Vo4 app bundle '%s'\n", destination);
+            fprintf(stderr, "refusing to replace non-Meo app bundle '%s'\n", destination);
             goto cleanup;
         }
         if (!mkdtemp(backup)) {
@@ -482,12 +482,12 @@ cleanup:
 
 static int build_executable(void *context) {
     MacOutput *output = context;
-    const char *backend = getenv("VO4_CLANG");
-    const char *sdk = output->ios_simulator ? getenv("VO4_IOS_SIMULATOR_SDK") : NULL;
+    const char *backend = getenv("MEO_CLANG");
+    const char *sdk = output->ios_simulator ? getenv("MEO_IOS_SIMULATOR_SDK") : NULL;
     if (!backend || !*backend)
         backend = "clang";
     int fd = -1, ok = 0, status, created = 0;
-    char directory[] = "/tmp/vo4-macos-XXXXXX";
+    char directory[] = "/tmp/meo-macos-XXXXXX";
     char built[sizeof(directory) + sizeof("/executable")];
     char debug_bundle[sizeof(built) + sizeof(".dSYM")];
     char host_source[sizeof(directory) + sizeof("/ios_app_host.m")];
@@ -504,17 +504,17 @@ static int build_executable(void *context) {
     int host_created = 0, exports_created = 0, anchors_created = 0;
     int debug_stage_dir_created = 0, debug_backup_moved = 0, debug_published = 0;
     int library = output->library_header != NULL;
-    size_t snapshot_count = vo4_macos_snapshot_count(output->native->snapshots);
+    size_t snapshot_count = meo_macos_snapshot_count(output->native->snapshots);
     int deferred = snapshot_count != 0;
     size_t called_count = 0, header_padding = 0, allocated_symbols = 0;
     char padding_argument[32];
     if (deferred) {
-        for (NativeSymbol *symbol = vo4_macos_snapshot_symbols(output->native->snapshots);
+        for (NativeSymbol *symbol = meo_macos_snapshot_symbols(output->native->snapshots);
              symbol; symbol = symbol->next)
             if (symbol->called)
                 ++called_count;
         for (size_t i = 0; i < snapshot_count; ++i) {
-            size_t length = strlen(vo4_macos_snapshot_name(output->native->snapshots, i));
+            size_t length = strlen(meo_macos_snapshot_name(output->native->snapshots, i));
             if (length > UINT32_MAX - 32 || header_padding > UINT32_MAX - length - 32) {
                 fputs("native library install names are too long\n", stderr);
                 goto cleanup;
@@ -524,12 +524,12 @@ static int build_executable(void *context) {
         snprintf(padding_argument, sizeof(padding_argument), "0x%zx", header_padding);
     }
     if (output->ios_simulator && (!sdk || !*sdk)) {
-        fputs("set VO4_IOS_SIMULATOR_SDK to the path from "
+        fputs("set MEO_IOS_SIMULATOR_SDK to the path from "
               "'xcrun --sdk iphonesimulator --show-sdk-path'\n", stderr);
         goto cleanup;
     }
-    if (vo4_link_units.count > SIZE_MAX - output->native_source_count) goto cleanup;
-    size_t source_count = output->native_source_count + vo4_link_units.count;
+    if (meo_link_units.count > SIZE_MAX - output->native_source_count) goto cleanup;
+    size_t source_count = output->native_source_count + meo_link_units.count;
     if (source_count > SIZE_MAX - 40 ||
         snapshot_count > SIZE_MAX - source_count - 40 ||
         called_count > (SIZE_MAX - snapshot_count - source_count - 40) / 4 ||
@@ -561,7 +561,7 @@ static int build_executable(void *context) {
             goto cleanup;
         }
         int written = fputs(".section __DATA,__const\n.p2align 3\n", anchors) != EOF;
-        for (NativeSymbol *symbol = vo4_macos_snapshot_symbols(output->native->snapshots);
+        for (NativeSymbol *symbol = meo_macos_snapshot_symbols(output->native->snapshots);
              symbol; symbol = symbol->next) {
             if (!symbol->called)
                 continue;
@@ -598,7 +598,7 @@ static int build_executable(void *context) {
         }
         sprintf(install_name, "@rpath/%s", basename);
         for (size_t i = 0; i < snapshot_count; ++i) {
-            if (!strcmp(install_name, vo4_macos_snapshot_name(output->native->snapshots, i))) {
+            if (!strcmp(install_name, meo_macos_snapshot_name(output->native->snapshots, i))) {
                 fputs("native library install name conflicts with the output library\n", stderr);
                 goto cleanup;
             }
@@ -637,14 +637,14 @@ static int build_executable(void *context) {
     size_t n = 0;
     arguments[n++] = (char *)backend;
     arguments[n++] = "-std=c99";
-    if (output->profile == VO4_BUILD_PROFILE_DEBUG) {
+    if (output->profile == MEO_BUILD_PROFILE_DEBUG) {
         arguments[n++] = "-g";
         arguments[n++] = "-O0";
-        arguments[n++] = "-DVO4_RUNTIME_VALIDATE";
+        arguments[n++] = "-DMEO_RUNTIME_VALIDATE";
     }
     if (library) {
         arguments[n++] = "-dynamiclib";
-        arguments[n++] = "-DVO4_LIBRARY_RUNTIME";
+        arguments[n++] = "-DMEO_LIBRARY_RUNTIME";
         arguments[n++] = "-fvisibility=hidden";
         arguments[n++] = "-Xlinker";
         arguments[n++] = "-install_name";
@@ -660,7 +660,7 @@ static int build_executable(void *context) {
         arguments[n++] = "arm64-apple-ios15.0-simulator";
         arguments[n++] = "-isysroot";
         arguments[n++] = (char *)sdk;
-        arguments[n++] = "-DVO4_IOS_APP";
+        arguments[n++] = "-DMEO_IOS_APP";
     }
     arguments[n++] = "-o";
     arguments[n++] = built;
@@ -669,8 +669,8 @@ static int build_executable(void *context) {
         arguments[n++] = host_source;
     if (anchors_created)
         arguments[n++] = import_anchors;
-    for (size_t i = 0; i < vo4_link_units.count; ++i)
-        arguments[n++] = (char *)vo4_link_units.files[i];
+    for (size_t i = 0; i < meo_link_units.count; ++i)
+        arguments[n++] = (char *)meo_link_units.files[i];
     for (size_t i = 0; i < output->native_source_count; ++i)
         arguments[n++] = (char *)output->native_sources[i];
     if (deferred) {
@@ -678,7 +678,7 @@ static int build_executable(void *context) {
         arguments[n++] = "-headerpad";
         arguments[n++] = "-Xlinker";
         arguments[n++] = padding_argument;
-        for (NativeSymbol *symbol = vo4_macos_snapshot_symbols(output->native->snapshots);
+        for (NativeSymbol *symbol = meo_macos_snapshot_symbols(output->native->snapshots);
              symbol; symbol = symbol->next) {
             if (!symbol->called)
                 continue;
@@ -728,7 +728,7 @@ static int build_executable(void *context) {
         goto cleanup;
     }
     if (deferred) {
-        if (!vo4_bind_macos_native_image(built, output->native->snapshots, library))
+        if (!meo_bind_macos_native_image(built, output->native->snapshots, library))
             goto cleanup;
         child = fork();
         if (child < 0) {
@@ -748,9 +748,9 @@ static int build_executable(void *context) {
             goto cleanup;
         }
     }
-    if (snapshot_count && !vo4_verify_macos_native_image(built, output->native->snapshots, library))
+    if (snapshot_count && !meo_verify_macos_native_image(built, output->native->snapshots, library))
         goto cleanup;
-    if (library && !vo4_verify_macos_library_exports(built, exports, install_name))
+    if (library && !meo_verify_macos_library_exports(built, exports, install_name))
         goto cleanup;
     input = fopen(built, "rb");
     path = temporary_path(output->executable, &fd);
@@ -781,17 +781,17 @@ static int build_executable(void *context) {
         goto cleanup;
     }
     input = NULL;
-    if (output->profile == VO4_BUILD_PROFILE_DEBUG && !library && !output->ios_simulator) {
+    if (output->profile == MEO_BUILD_PROFILE_DEBUG && !library && !output->ios_simulator) {
         size_t target_length = strlen(output->executable);
         if (target_length > SIZE_MAX - sizeof(".dSYM") ||
-            target_length > SIZE_MAX - sizeof(".vo4-dsym-XXXXXX") ||
+            target_length > SIZE_MAX - sizeof(".meo-dsym-XXXXXX") ||
             !(debug_destination = malloc(target_length + sizeof(".dSYM"))) ||
-            !(debug_stage_dir = malloc(target_length + sizeof(".vo4-dsym-XXXXXX")))) {
+            !(debug_stage_dir = malloc(target_length + sizeof(".meo-dsym-XXXXXX")))) {
             fputs("could not allocate macOS debug-symbol paths\n", stderr);
             goto cleanup;
         }
         sprintf(debug_destination, "%s.dSYM", output->executable);
-        sprintf(debug_stage_dir, "%s.vo4-dsym-XXXXXX", output->executable);
+        sprintf(debug_stage_dir, "%s.meo-dsym-XXXXXX", output->executable);
         if (!mkdtemp(debug_stage_dir)) {
             fprintf(stderr, "could not create macOS debug-symbol staging directory: %s\n",
                     strerror(errno));
@@ -872,7 +872,7 @@ static int build_executable(void *context) {
         goto cleanup;
     }
     created = 0;
-    if (!vo4_release_macos_snapshots(output->native->snapshots)) {
+    if (!meo_release_macos_snapshots(output->native->snapshots)) {
         output->native->snapshots = NULL;
         goto cleanup;
     }
@@ -987,7 +987,7 @@ cleanup:
 }
 
 static int build_package_executable(const char *source, const char *destination,
-                                    MacNativeValidation *native, Vo4BuildProfile profile) {
+                                    MacNativeValidation *native, MeoBuildProfile profile) {
     MacOutput output = {source, destination, source, NULL, 0, native, 0, 0, NULL, profile};
     return build_executable(&output);
 }
@@ -999,66 +999,66 @@ static int build_package_library(const char *source, const char *destination, co
 }
 
 static int build_package_for_run(void) {
-    return vo4_build_macos_package(0, 0, NULL, 0, 0, build_package_executable,
-                                   build_package_library, 0, VO4_BUILD_PROFILE_NORMAL);
+    return meo_build_macos_package(0, 0, NULL, 0, 0, build_package_executable,
+                                   build_package_library, 0, MEO_BUILD_PROFILE_NORMAL);
 }
 
 static int build_package_for_debug(void) {
-    return vo4_build_macos_package(0, 0, NULL, 0, 0, build_package_executable,
-                                   build_package_library, 0, VO4_BUILD_PROFILE_DEBUG);
+    return meo_build_macos_package(0, 0, NULL, 0, 0, build_package_executable,
+                                   build_package_library, 0, MEO_BUILD_PROFILE_DEBUG);
 }
 
 int main(int argc, char **argv) {
     int emit_only = 0, ios_simulator = 0, count = 0, status = 1, allow_unsafe_snapshots = 0;
     int require_pinned_libraries = 0;
     unsigned disabled = 0;
-    Vo4CliCommand command = argc > 1 ? vo4_cli_command_utf8(argv[1]) : VO4_CLI_COMMAND_COMPILE;
+    MeoCliCommand command = argc > 1 ? meo_cli_command_utf8(argv[1]) : MEO_CLI_COMMAND_COMPILE;
     if (argc > 1 && !strcmp(argv[1], "help")) {
-        vo4_cli_print_help();
+        meo_cli_print_help();
         return 0;
     }
-    if (command == VO4_CLI_COMMAND_CREATE)
-        return vo4_posix_create_command(argc, argv);
-    if (command == VO4_CLI_COMMAND_RUN)
-        return vo4_posix_run_command(argc, argv, build_package_for_run);
-    if (command == VO4_CLI_COMMAND_DEBUG)
-        return vo4_macos_debug_command(argc, argv, build_package_for_debug);
-    if (command == VO4_CLI_COMMAND_CHECK) {
-        fprintf(stderr, "vo4c %s is not implemented in this developer-command slice\n", argv[1]);
+    if (command == MEO_CLI_COMMAND_CREATE)
+        return meo_posix_create_command(argc, argv);
+    if (command == MEO_CLI_COMMAND_RUN)
+        return meo_posix_run_command(argc, argv, build_package_for_run);
+    if (command == MEO_CLI_COMMAND_DEBUG)
+        return meo_macos_debug_command(argc, argv, build_package_for_debug);
+    if (command == MEO_CLI_COMMAND_CHECK) {
+        fprintf(stderr, "meoc %s is not implemented in this developer-command slice\n", argv[1]);
         return 2;
     }
-    if (command == VO4_CLI_COMMAND_BUILD || command == VO4_CLI_COMMAND_UPDATE) {
+    if (command == MEO_CLI_COMMAND_BUILD || command == MEO_CLI_COMMAND_UPDATE) {
         int update = !strcmp(argv[1], "update"), locked = 0, offline = 0, debug = 0;
         const char *target = NULL;
         for (int i = 2; i < argc; ++i) {
-            if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_LOCKED && !locked)
+            if (!update && meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_LOCKED && !locked)
                 locked = 1;
-            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_DEBUG && !debug)
+            else if (!update && meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_DEBUG && !debug)
                 debug = 1;
-            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_OFFLINE && !offline)
+            else if (!update && meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_OFFLINE && !offline)
                 offline = 1;
-            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_SETS && !(disabled & VO4_DISABLE_WEAK_SETS))
-                disabled |= VO4_DISABLE_WEAK_SETS;
-            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled & VO4_DISABLE_WEAK_MAP_KEYS))
-                disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
-            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_ALLOW_UNSAFE_MACOS_NATIVE_SNAPSHOTS && !allow_unsafe_snapshots)
+            else if (!update && meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_NO_WEAK_SETS && !(disabled & MEO_DISABLE_WEAK_SETS))
+                disabled |= MEO_DISABLE_WEAK_SETS;
+            else if (!update && meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled & MEO_DISABLE_WEAK_MAP_KEYS))
+                disabled |= MEO_DISABLE_WEAK_MAP_KEYS;
+            else if (!update && meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_ALLOW_UNSAFE_MACOS_NATIVE_SNAPSHOTS && !allow_unsafe_snapshots)
                 allow_unsafe_snapshots = 1;
-            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_REQUIRE_PINNED_NATIVE_LIBRARIES && !require_pinned_libraries)
+            else if (!update && meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_REQUIRE_PINNED_NATIVE_LIBRARIES && !require_pinned_libraries)
                 require_pinned_libraries = 1;
             else if (update && !target && argv[i][0] != '-')
                 target = argv[i];
             else {
-                fputs("usage: vo4c build [--debug] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys] "
+                fputs("usage: meoc build [--debug] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys] "
                       "[--allow-unsafe-macos-native-snapshots] [--require-pinned-native-libraries]\n"
-                      "       vo4c update [dependency.path]\n", stderr);
+                      "       meoc update [dependency.path]\n", stderr);
                 return 2;
             }
         }
         if (allow_unsafe_snapshots)
             fputs("warning: unsafe native snapshots have been removed; native dylib builds use deferred linking\n", stderr);
-        return vo4_build_macos_package(locked, update, target, disabled, require_pinned_libraries,
+        return meo_build_macos_package(locked, update, target, disabled, require_pinned_libraries,
                                        build_package_executable, build_package_library, 1,
-                                       debug ? VO4_BUILD_PROFILE_DEBUG : VO4_BUILD_PROFILE_NORMAL);
+                                       debug ? MEO_BUILD_PROFILE_DEBUG : MEO_BUILD_PROFILE_NORMAL);
     }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     const char **headers = calloc((size_t)argc, sizeof(*headers));
@@ -1066,7 +1066,7 @@ int main(int argc, char **argv) {
     const char **native_sources = calloc((size_t)argc, sizeof(*native_sources));
     size_t header_count = 0, library_count = 0, native_source_count = 0;
     const char *destination = NULL;
-    Vo4Source *sources = NULL;
+    MeoSource *sources = NULL;
     LinuxProjectSources project = {0};
     LinuxSourceFiles files = {0};
     MacNativeValidation native = {0};
@@ -1076,29 +1076,29 @@ int main(int argc, char **argv) {
         goto cleanup;
     }
     for (int i = 1; i < argc; ++i) {
-        if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_EMIT_C && !emit_only)
+        if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_EMIT_C && !emit_only)
             emit_only = 1;
-        else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_SETS && !(disabled & VO4_DISABLE_WEAK_SETS))
-            disabled |= VO4_DISABLE_WEAK_SETS;
-        else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled & VO4_DISABLE_WEAK_MAP_KEYS))
-            disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
-        else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_ALLOW_UNSAFE_MACOS_NATIVE_SNAPSHOTS && !allow_unsafe_snapshots)
+        else if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_NO_WEAK_SETS && !(disabled & MEO_DISABLE_WEAK_SETS))
+            disabled |= MEO_DISABLE_WEAK_SETS;
+        else if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled & MEO_DISABLE_WEAK_MAP_KEYS))
+            disabled |= MEO_DISABLE_WEAK_MAP_KEYS;
+        else if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_ALLOW_UNSAFE_MACOS_NATIVE_SNAPSHOTS && !allow_unsafe_snapshots)
             allow_unsafe_snapshots = 1;
-        else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_REQUIRE_PINNED_NATIVE_LIBRARIES && !require_pinned_libraries)
+        else if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_REQUIRE_PINNED_NATIVE_LIBRARIES && !require_pinned_libraries)
             require_pinned_libraries = 1;
-        else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_C_HEADER) {
+        else if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_C_HEADER) {
             if (++i == argc)
                 goto usage;
             headers[header_count++] = argv[i];
-        } else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NATIVE_LIB) {
+        } else if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_NATIVE_LIB) {
             if (++i == argc)
                 goto usage;
             libraries[library_count++] = argv[i];
-        } else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NATIVE_SOURCE) {
+        } else if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_NATIVE_SOURCE) {
             if (++i == argc)
                 goto usage;
             native_sources[native_source_count++] = argv[i];
-        } else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_TARGET && !ios_simulator) {
+        } else if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_TARGET && !ios_simulator) {
             if (++i == argc || strcmp(argv[i], "ios-arm64-simulator"))
                 goto usage;
             ios_simulator = 1;
@@ -1131,7 +1131,7 @@ int main(int argc, char **argv) {
     if (!count)
         goto usage;
     for (int i = 0; i < count; ++i)
-        if (!driver_linux_has_extension(inputs[i], ".vo4"))
+        if (!driver_linux_has_extension(inputs[i], ".meo"))
             goto usage;
     if (!driver_linux_prepare_sources(inputs, (size_t)count, &sources, &project))
         goto cleanup;
@@ -1150,10 +1150,10 @@ int main(int argc, char **argv) {
     native.require_pinned_libraries = require_pinned_libraries;
     MacOutput output = {destination ? destination : c_path, exe_path, inputs[0],
                         native_sources, native_source_count, &native, 1, ios_simulator, NULL};
-    Vo4SourceBuild build = {sources, (size_t)count, files.generated, files.declarations, files.symbols,
+    MeoSourceBuild build = {sources, (size_t)count, files.generated, files.declarations, files.symbols,
                             emit_only, disabled, driver_linux_load_module, &project,
-                            emit_only ? vo4_validate_macos_native_emit :
-                            ios_simulator ? vo4_validate_macos_ios_build : vo4_validate_macos_native_build,
+                            emit_only ? meo_validate_macos_native_emit :
+                            ios_simulator ? meo_validate_macos_ios_build : meo_validate_macos_native_build,
                             &native,
                             save_generated, build_executable, &output};
     build.target = ios_simulator ? "ios-arm64-simulator" : "macos-arm64";
@@ -1165,13 +1165,13 @@ int main(int argc, char **argv) {
         status = 0;
     goto cleanup;
 usage:
-    fputs("usage: vo4c [--emit-c] [--target ios-arm64-simulator] [--c-header path] "
+    fputs("usage: meoc [--emit-c] [--target ios-arm64-simulator] [--c-header path] "
           "[--native-lib path] [--native-source file.m] [--no-weak-sets] "
           "[--no-weak-map-keys] [--allow-unsafe-macos-native-snapshots] [--require-pinned-native-libraries] "
-          "source.vo4 [more.vo4 ...] [output.c]\n", stderr);
+          "source.meo [more.meo ...] [output.c]\n", stderr);
     status = 2;
 cleanup:
-    if (!vo4_release_macos_snapshots(native.snapshots))
+    if (!meo_release_macos_snapshots(native.snapshots))
         status = 1;
     if (!driver_linux_close_source_files(&files))
         status = 1;

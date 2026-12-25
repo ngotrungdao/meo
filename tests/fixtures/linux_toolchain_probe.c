@@ -10,8 +10,8 @@ static int matches(char *const *actual, const char *const *expected, size_t coun
 }
 
 int main(void) {
-    Vo4LinuxClangToolchain toolchain = {"clang", "-std=c99"};
-    Vo4LinuxNativeInput inputs[] = {
+    MeoLinuxClangToolchain toolchain = {"clang", "-std=c99"};
+    MeoLinuxNativeInput inputs[] = {
         {"static.a", 0, NULL}, {"named.so", 1, NULL}, {"unnamed.so", 1, "-l:unnamed.so"}
     };
     char *arguments[32];
@@ -30,32 +30,32 @@ int main(void) {
                            "-x", "none", "-l:unnamed.so", "-x", "none", "-lm"};
     const char *probe[] = {"clang", "-fuse-ld=lld", "-r", "-o", "probe.o", "-x", "none",
                            "in.o", "-x", "none"};
-    Vo4LinuxClangCommand check = vo4_linux_clang_native_probe_command(&toolchain, "probe.o", "in.o");
-    if (!vo4_linux_clang_native_builtin_define(option, 23, "__builtin_x", "p_", 2) ||
+    MeoLinuxClangCommand check = meo_linux_clang_native_probe_command(&toolchain, "probe.o", "in.o");
+    if (!meo_linux_clang_native_builtin_define(option, 23, "__builtin_x", "p_", 2) ||
         strcmp(option, "-D__builtin_x=p_wrap_2") ||
-        vo4_linux_clang_native_builtin_define(option, 22, "__builtin_x", "p_", 2) ||
-        !vo4_linux_clang_native_shared_option(option, 11, "library") ||
+        meo_linux_clang_native_builtin_define(option, 22, "__builtin_x", "p_", 2) ||
+        !meo_linux_clang_native_shared_option(option, 11, "library") ||
         strcmp(option, "-l:library") ||
-        vo4_linux_clang_native_shared_option(option, 10, "library") ||
+        meo_linux_clang_native_shared_option(option, 10, "library") ||
         !matches(check.arguments, probe, 10) ||
-        !vo4_linux_clang_native_compile_command(&toolchain, arguments, 10, "in.c", "out.o", defines, 2) ||
+        !meo_linux_clang_native_compile_command(&toolchain, arguments, 10, "in.c", "out.o", defines, 2) ||
         !matches(arguments, compile, 9) ||
-        vo4_linux_clang_native_compile_command(&toolchain, arguments, 9, "in.c", "out.o", defines, 2) ||
-        !vo4_linux_clang_native_compile_command_profile(&toolchain, arguments, 12, "in.c", "out.o",
-                                                          defines, 2, VO4_BUILD_PROFILE_DEBUG) ||
+        meo_linux_clang_native_compile_command(&toolchain, arguments, 9, "in.c", "out.o", defines, 2) ||
+        !meo_linux_clang_native_compile_command_profile(&toolchain, arguments, 12, "in.c", "out.o",
+                                                          defines, 2, MEO_BUILD_PROFILE_DEBUG) ||
         !matches(arguments, compile_debug, 11) ||
-        !matches(vo4_linux_clang_executable_command_profile(&toolchain, "in.c", "out",
-                                                            VO4_BUILD_PROFILE_DEBUG).arguments,
+        !matches(meo_linux_clang_executable_command_profile(&toolchain, "in.c", "out",
+                                                            MEO_BUILD_PROFILE_DEBUG).arguments,
                  executable_debug, 9) ||
-        !vo4_linux_clang_native_partial_command(&toolchain, arguments, 17, "partial.o",
+        !meo_linux_clang_native_partial_command(&toolchain, arguments, 17, "partial.o",
                                                 "in.o", "anchor.s", inputs, 3) ||
         !matches(arguments, partial, 16) ||
-        vo4_linux_clang_native_partial_command(&toolchain, arguments, 16, "partial.o",
+        meo_linux_clang_native_partial_command(&toolchain, arguments, 16, "partial.o",
                                                "in.o", "anchor.s", inputs, 3) ||
-        !vo4_linux_clang_native_final_command(&toolchain, arguments, 22, "out",
+        !meo_linux_clang_native_final_command(&toolchain, arguments, 22, "out",
                                               "marked.o", "witness.s", "shared", inputs, 3) ||
         !matches(arguments, final, 21) ||
-        vo4_linux_clang_native_final_command(&toolchain, arguments, 21, "out",
+        meo_linux_clang_native_final_command(&toolchain, arguments, 21, "out",
                                              "marked.o", "witness.s", "shared", inputs, 3)) {
         fputs("Linux Clang toolchain command probe failed\n", stderr);
         return 1;

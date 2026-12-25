@@ -89,10 +89,10 @@ def main():
         if not args.clang:
             parser.error("--clang is required on Linux")
         clang = args.clang.resolve()
-        env["VO4_CLANG"] = str(clang)
+        env["MEO_CLANG"] = str(clang)
     cpp_backend = (args.cxx.resolve() if args.cxx else
                    backend if windows else Path(shutil.which("g++") or clang).resolve())
-    with tempfile.TemporaryDirectory(prefix="vo4-library-package-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-library-package-") as directory:
         root = Path(directory)
         temporary = root / "temp"
         temporary.mkdir()
@@ -112,12 +112,12 @@ def main():
             path = root / name
             module = path / "src" / name
             module.mkdir(parents=True)
-            (path / "vo4.toml").write_text(f"[package]\nname = '{name}'\nkind = 'library'\n",
+            (path / "meo.toml").write_text(f"[package]\nname = '{name}'\nkind = 'library'\n",
                                            encoding="utf-8")
-            (module / "lib.vo4").write_text(source, encoding="utf-8")
+            (module / "lib.meo").write_text(source, encoding="utf-8")
             return path
 
-        first = package("exports", (FIXTURES / "c_exports.vo4").read_text(encoding="utf-8"))
+        first = package("exports", (FIXTURES / "c_exports.meo").read_text(encoding="utf-8"))
         second = package("second", 'module second; export "C" int64 add(int64 v_a, int64 v_b) '
                          '{ return v_a + v_b + 10; }')
 
@@ -136,13 +136,13 @@ def main():
 
         # Compile old clients before generating their current library; never use its header.
         baseline_objects = compile_clients(root, backend, cpp_backend, env)
-        baseline_source = (BASELINE / "exports.vo4").read_text(encoding="utf-8")
+        baseline_source = (BASELINE / "exports.meo").read_text(encoding="utf-8")
         baseline_package = package("baseline", "")
         # Package name is part of the frozen application contract.
-        (baseline_package / "vo4.toml").write_text(
+        (baseline_package / "meo.toml").write_text(
             "[package]\nname = 'exports'\nkind = 'library'\n", encoding="utf-8")
         (baseline_package / "src" / "baseline").rename(baseline_package / "src" / "exports")
-        (baseline_package / "src" / "exports" / "lib.vo4").write_text(baseline_source, encoding="utf-8")
+        (baseline_package / "src" / "exports" / "lib.meo").write_text(baseline_source, encoding="utf-8")
         baseline_bundle = build(baseline_package)
         baseline_library = baseline_bundle / ("exports.dll" if windows else "libexports.so")
         original_baseline_bytes = baseline_library.read_bytes()
@@ -152,17 +152,17 @@ def main():
         changed = baseline_source.replace("return v_a + v_b;", "return v_a + v_b + 1;")
         if changed == baseline_source:
             raise RuntimeError("Baseline negative control did not alter the source")
-        (baseline_package / "src" / "exports" / "lib.vo4").write_text(changed, encoding="utf-8")
+        (baseline_package / "src" / "exports" / "lib.meo").write_text(changed, encoding="utf-8")
         bad_bundle = build(baseline_package)
         run_clients(root, baseline_objects, bad_bundle / baseline_library.name, env,
                     "windows" if windows else "linux", negative=True)
         original_exports = pe_exports(baseline_library) if windows else elf_exports(baseline_library)
-        added_symbol = "vo4_p7_exports_additive"
+        added_symbol = "meo_p7_exports_additive"
         additive_source = baseline_source + (
             '\nexport "C" int64 additive(int64 v_value) { return v_value + 77; }\n')
 
         def build_additive_library():
-            (baseline_package / "src" / "exports" / "lib.vo4").write_text(
+            (baseline_package / "src" / "exports" / "lib.meo").write_text(
                 additive_source, encoding="utf-8")
             return build(baseline_package) / baseline_library.name
 
@@ -182,7 +182,7 @@ def main():
         library = bundle / ("exports.dll" if windows else "libexports.so")
         header = bundle / "exports.h"
         original = library.read_bytes(), header.read_bytes()
-        names = {"vo4_p7_exports_" + name for name in
+        names = {"meo_p7_exports_" + name for name in
                  ("abi_version", "context_create", "context_destroy", "last_error", "last_error_message", "buffer_release",
                   "add", "next", "clear", "invert", "throw_error", "divide", "greet", "echo", "fail_text",
                   "transform", "two_buffers", "fail_buffer", "call_transform", "label_buffer",
@@ -199,7 +199,7 @@ def main():
         for fixture in ("c_export_consumer.c", "c_export_threads_consumer.c"):
             executable = root / (fixture + (".exe" if windows else ".out"))
             flags = [] if windows else ["-ldl", "-pthread"]
-            version = ['-DVO4_TEST_HEADER="exports.h"'] if fixture == "c_export_consumer.c" else []
+            version = ['-DMEO_TEST_HEADER="exports.h"'] if fixture == "c_export_consumer.c" else []
             run([backend, "-std=c99", *version, "-I", bundle, "-o", executable, FIXTURES / fixture, *flags])
             result = run([executable, library])
             if "PASS C consumer:" not in result.stdout:
@@ -218,7 +218,7 @@ def main():
                 "#include <stdint.h>\n"
                 "#ifdef _WIN32\n#define EXPORT __declspec(dllexport)\n"
                 "#else\n#define EXPORT __attribute__((visibility(\"default\")))\n#endif\n"
-                + ("EXPORT uint32_t vo4_p7_exports_abi_version(void) "
+                + ("EXPORT uint32_t meo_p7_exports_abi_version(void) "
                    f"{{ return {version}u; }}\n" if version is not None
                    else "EXPORT int unrelated(void) { return 0; }\n"),
                 encoding="utf-8")
@@ -233,7 +233,7 @@ def main():
             shutil.copyfile(library, root / library.name)
         else:
             env["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, (str(bundle), env.get("LD_LIBRARY_PATH"))))
-        run([backend, "-std=c11", '-DVO4_TEST_HEADER="exports.h"', "-I", bundle,
+        run([backend, "-std=c11", '-DMEO_TEST_HEADER="exports.h"', "-I", bundle,
              "-o", linked, FIXTURES / "c_export_link_consumer.c", library])
         run([linked])
         cpp_linked = root / ("cpp-linked.exe" if windows else "cpp-linked")
@@ -243,11 +243,11 @@ def main():
 
         struct_package = package(
             "structexports",
-            (FIXTURES / "c_exports_structs.vo4").read_text(encoding="utf-8"))
+            (FIXTURES / "c_exports_structs.meo").read_text(encoding="utf-8"))
         struct_bundle = build(struct_package)
         struct_library = struct_bundle / ("structexports.dll" if windows else "libstructexports.so")
         generated_image = root / "generated.c"
-        run([compiler, "--emit-c", struct_package / "src" / "structexports" / "lib.vo4",
+        run([compiler, "--emit-c", struct_package / "src" / "structexports" / "lib.meo",
              generated_image])
         allocation_probe = root / ("array-allocation" + (".exe" if windows else ""))
         allocation_flags = [] if windows else ["-pthread"]
@@ -289,12 +289,12 @@ def main():
 
         nested_package = package(
             "nested",
-            (FIXTURES / "c_export_nested.vo4").read_text(encoding="utf-8"))
+            (FIXTURES / "c_export_nested.meo").read_text(encoding="utf-8"))
         nested_bundle = build(nested_package)
         nested_library = nested_bundle / ("nested.dll" if windows else "libnested.so")
         generated_nested = root / "generated.c"
         run([compiler, "--emit-c",
-             nested_package / "src" / "nested" / "lib.vo4", generated_nested])
+             nested_package / "src" / "nested" / "lib.meo", generated_nested])
         nested_allocation = root / ("nested-allocation" + (".exe" if windows else ""))
         nested_allocation_flags = [] if windows else ["-pthread"]
         run([backend, "-O2", "-std=c11", "-I", root, "-I", nested_bundle,
@@ -326,10 +326,10 @@ def main():
         print("PASS nested C array C/C++ consumers, validation and allocation sweep", flush=True)
 
         def check_collection_package(name):
-            source = package(name, (FIXTURES / f"c_export_{name}.vo4").read_text(encoding="utf-8"))
+            source = package(name, (FIXTURES / f"c_export_{name}.meo").read_text(encoding="utf-8"))
             bundle = build(source)
             library = bundle / (f"{name}.dll" if windows else f"lib{name}.so")
-            run([compiler, "--emit-c", source / "src" / name / "lib.vo4", root / "generated.c"])
+            run([compiler, "--emit-c", source / "src" / name / "lib.meo", root / "generated.c"])
             allocation = root / (name + "-allocation" + (".exe" if windows else ""))
             run([backend, "-O2", "-std=c11", "-I", root, "-I", bundle,
                  "-I", ROOT / "runtime", "-o", allocation,
@@ -376,7 +376,7 @@ export "C" beta.Mixed beta_identity(beta.Mixed v_value) { return v_value; }
         for module, field in (("alpha", "v_a"), ("beta", "v_b")):
             directory = collision / "src" / module
             directory.mkdir()
-            (directory / "lib.vo4").write_text(
+            (directory / "lib.meo").write_text(
                 f"module {module}; public struct Mixed {{ int32 {field}; }}",
                 encoding="utf-8")
         collision_bundle = build(collision)
@@ -384,21 +384,21 @@ export "C" beta.Mixed beta_identity(beta.Mixed v_value) { return v_value; }
         collision_source = root / "collision.c"
         collision_source.write_text('''#include "collision.h"
 int main(void) {
-    vo4_context *context = 0;
-    vo4_t636f6c6c6973696f6e_m636f6c6c6973696f6e_s4d69786564 value = {1.5f, 17}, result = {0};
-    vo4_t636f6c6c6973696f6e_m616c706861_s4d69786564 a = {7}, ar = {0};
-    vo4_t636f6c6c6973696f6e_m62657461_s4d69786564 b = {8}, br = {0};
+    meo_context *context = 0;
+    meo_t636f6c6c6973696f6e_m636f6c6c6973696f6e_s4d69786564 value = {1.5f, 17}, result = {0};
+    meo_t636f6c6c6973696f6e_m616c706861_s4d69786564 a = {7}, ar = {0};
+    meo_t636f6c6c6973696f6e_m62657461_s4d69786564 b = {8}, br = {0};
     int32_t number = 0;
-    if (vo4_p9_collision_context_create(&context) ||
-        vo4_p9_collision_identity(context, value, &result) ||
-        vo4_p9_collision_struct_Mixed(context, &number) || number != 42 ||
-        vo4_p9_collision_alpha_identity(context, a, &ar) || ar.v_a != 7 ||
-        vo4_p9_collision_beta_identity(context, b, &br) || br.v_b != 8 ||
-        vo4_p9_collision_valid_Mixed(context, value, &result) ||
-        vo4_p9_collision_to_internal_Mixed(context, result, &result) ||
-        vo4_p9_collision_to_public_Mixed(context, result, &result) ||
+    if (meo_p9_collision_context_create(&context) ||
+        meo_p9_collision_identity(context, value, &result) ||
+        meo_p9_collision_struct_Mixed(context, &number) || number != 42 ||
+        meo_p9_collision_alpha_identity(context, a, &ar) || ar.v_a != 7 ||
+        meo_p9_collision_beta_identity(context, b, &br) || br.v_b != 8 ||
+        meo_p9_collision_valid_Mixed(context, value, &result) ||
+        meo_p9_collision_to_internal_Mixed(context, result, &result) ||
+        meo_p9_collision_to_public_Mixed(context, result, &result) ||
         result.v_fraction != 1.5f || result.v_count != 17 ||
-        vo4_p9_collision_context_destroy(context)) return 1;
+        meo_p9_collision_context_destroy(context)) return 1;
     return 0;
 }
 ''', encoding="utf-8")
@@ -419,26 +419,26 @@ int main(void) {
         # Native C identifiers are not reserved for generated private names.
         native_names = package("pkg", '''module pkg;
 struct Box { int32 v_value; }
-extern "C" int32 vo4_t706b67_m706b67_s426f78();
-extern "C" int32 vo4_t706b67_m706b67_s426f78_();
-extern "C" int32 vo_f_312e706b672e757064617465_1_inout();
-extern "C" int32 vo_f_312e706b672e757064617465_1_inout_();
-extern "C" int32 vo_v_765f626f78();
+extern "C" int32 meo_t706b67_m706b67_s426f78();
+extern "C" int32 meo_t706b67_m706b67_s426f78_();
+extern "C" int32 meo_f_312e706b672e757064617465_1_inout();
+extern "C" int32 meo_f_312e706b672e757064617465_1_inout_();
+extern "C" int32 meo_v_765f626f78();
 export "C" int32 update(c_inout Box v_box) {
     unsafe {
-        v_box.v_value = v_box.v_value + vo4_t706b67_m706b67_s426f78()
-            + vo4_t706b67_m706b67_s426f78_()
-            + vo_f_312e706b672e757064617465_1_inout()
-            + vo_f_312e706b672e757064617465_1_inout_() + vo_v_765f626f78();
+        v_box.v_value = v_box.v_value + meo_t706b67_m706b67_s426f78()
+            + meo_t706b67_m706b67_s426f78_()
+            + meo_f_312e706b672e757064617465_1_inout()
+            + meo_f_312e706b672e757064617465_1_inout_() + meo_v_765f626f78();
     }
     return v_box.v_value;
 }
 ''')
         native_dir = native_names / "native"
         native_dir.mkdir()
-        symbols = ("vo4_t706b67_m706b67_s426f78", "vo4_t706b67_m706b67_s426f78_",
-                   "vo_f_312e706b672e757064617465_1_inout",
-                   "vo_f_312e706b672e757064617465_1_inout_", "vo_v_765f626f78")
+        symbols = ("meo_t706b67_m706b67_s426f78", "meo_t706b67_m706b67_s426f78_",
+                   "meo_f_312e706b672e757064617465_1_inout",
+                   "meo_f_312e706b672e757064617465_1_inout_", "meo_v_765f626f78")
         (native_dir / "api.h").write_text(
             "#include <stdint.h>\n" + "".join(f"int32_t {s}(void);\n" for s in symbols),
             encoding="utf-8")
@@ -453,20 +453,20 @@ export "C" int32 update(c_inout Box v_box) {
             obj = native_dir / "provider.o"
             run([backend, "-std=c99", "-fPIC", "-c", provider, "-o", obj])
             run(["ar", "rcs", archive, obj])
-        with (native_names / "vo4.toml").open("a", encoding="utf-8") as manifest:
+        with (native_names / "meo.toml").open("a", encoding="utf-8") as manifest:
             manifest.write("[native]\nheaders = ['native/api.h']\nlibraries = ['native/provider.a']\n")
         native_bundle = build(native_names)
         native_library = native_bundle / ("pkg.dll" if windows else "libpkg.so")
         native_consumer = root / "native-name-consumer.c"
         native_consumer.write_text('''#include "pkg.h"
 int main(void) {
-    vo4_context *context = 0;
-    vo4_t706b67_m706b67_s426f78 box = {3};
+    meo_context *context = 0;
+    meo_t706b67_m706b67_s426f78 box = {3};
     int32_t result = 0;
-    if (vo4_p3_pkg_context_create(&context) ||
-        vo4_p3_pkg_update(context, &box, &result) ||
+    if (meo_p3_pkg_context_create(&context) ||
+        meo_p3_pkg_update(context, &box, &result) ||
         result != 8 || box.v_value != 8 ||
-        vo4_p3_pkg_context_destroy(context)) return 1;
+        meo_p3_pkg_context_destroy(context)) return 1;
     return 0;
 }
 ''', encoding="utf-8")
@@ -490,13 +490,13 @@ int main(void) {
         pair.write_text('''#include "exports.h"
 #include "second.h"
 int main(void) {
-    vo4_context *a = 0, *b = 0;
+    meo_context *a = 0, *b = 0;
     int64_t value = 0;
-    if (vo4_p7_exports_context_create(&a) || vo4_p6_second_context_create(&b) ||
-        vo4_p7_exports_add(a, 1, 2, &value) || value != 3 ||
-        vo4_p6_second_add(b, 1, 2, &value) || value != 13 ||
-        vo4_p6_second_add(a, 1, 2, &value) != VO4_INVALID_ARGUMENT || value != 13 ||
-        vo4_p7_exports_context_destroy(a) || vo4_p6_second_context_destroy(b))
+    if (meo_p7_exports_context_create(&a) || meo_p6_second_context_create(&b) ||
+        meo_p7_exports_add(a, 1, 2, &value) || value != 3 ||
+        meo_p6_second_add(b, 1, 2, &value) || value != 13 ||
+        meo_p6_second_add(a, 1, 2, &value) != MEO_INVALID_ARGUMENT || value != 13 ||
+        meo_p7_exports_context_destroy(a) || meo_p6_second_context_destroy(b))
         return 1;
     return 0;
 }
@@ -506,8 +506,8 @@ int main(void) {
         incompatible = root / "incompatible.h"
         incompatible.write_text(
             (other / "second.h").read_text(encoding="utf-8")
-            .replace("VO4_ABI_VERSION_MAJOR != 2", "VO4_ABI_VERSION_MAJOR != 1")
-            .replace("#define VO4_ABI_VERSION_MAJOR 2", "#define VO4_ABI_VERSION_MAJOR 1"),
+            .replace("MEO_ABI_VERSION_MAJOR != 2", "MEO_ABI_VERSION_MAJOR != 1")
+            .replace("#define MEO_ABI_VERSION_MAJOR 2", "#define MEO_ABI_VERSION_MAJOR 1"),
             encoding="utf-8")
         for first_header, second_header in (("exports.h", "incompatible.h"),
                                              ("incompatible.h", "exports.h")):
@@ -515,38 +515,38 @@ int main(void) {
                             'int main(void) { return 0; }\n', encoding="utf-8")
             result = run([backend, "-std=c99", "-I", bundle, "-I", root, "-c", pair,
                           "-o", root / "pair.o"], expect=1)
-            if "Incompatible Vo4 C ABI headers" not in result.stderr:
+            if "Incompatible Meo C ABI headers" not in result.stderr:
                 raise RuntimeError(f"Conflicting C ABI headers were not rejected: {result.stderr}")
 
         dependency = package("dep", 'module dep; public export "C" int64 internal() { return 7; }')
         scoped = package("scoped", 'module scoped; import dep; export "C" int64 value() '
                          '{ return dep.internal(); }')
-        with (scoped / "vo4.toml").open("a", encoding="utf-8") as manifest:
+        with (scoped / "meo.toml").open("a", encoding="utf-8") as manifest:
             manifest.write("[dependencies]\ndep = { path = '../dep' }\n")
         scoped_bundle = build(scoped)
         scoped_library = scoped_bundle / ("scoped.dll" if windows else "libscoped.so")
         scoped_names = pe_exports(scoped_library) if windows else elf_exports(scoped_library)
-        if scoped_names != {"vo4_p6_scoped_abi_version", "vo4_p6_scoped_context_create", "vo4_p6_scoped_context_destroy",
-                            "vo4_p6_scoped_last_error", "vo4_p6_scoped_last_error_message", "vo4_p6_scoped_buffer_release",
-                            "vo4_p6_scoped_value"}:
+        if scoped_names != {"meo_p6_scoped_abi_version", "meo_p6_scoped_context_create", "meo_p6_scoped_context_destroy",
+                            "meo_p6_scoped_last_error", "meo_p6_scoped_last_error_message", "meo_p6_scoped_buffer_release",
+                            "meo_p6_scoped_value"}:
             raise RuntimeError(f"Dependency exports leaked into the library ABI: {scoped_names}")
         unicode = package("mèo_test", 'module mèo_test; export "C" int64 value() { return 7; }')
         unicode_bundle = build(unicode)
         unicode_library = unicode_bundle / ("mèo_test.dll" if windows else "libmèo_test.so")
         unicode_names = pe_exports(unicode_library) if windows else elf_exports(unicode_library)
-        if unicode_names != {"vo4_p9_m_c3_a8o_5ftest_abi_version", "vo4_p9_m_c3_a8o_5ftest_context_create",
-                             "vo4_p9_m_c3_a8o_5ftest_context_destroy",
-                             "vo4_p9_m_c3_a8o_5ftest_last_error",
-                             "vo4_p9_m_c3_a8o_5ftest_last_error_message",
-                             "vo4_p9_m_c3_a8o_5ftest_buffer_release",
-                             "vo4_p9_m_c3_a8o_5ftest_value"}:
+        if unicode_names != {"meo_p9_m_c3_a8o_5ftest_abi_version", "meo_p9_m_c3_a8o_5ftest_context_create",
+                             "meo_p9_m_c3_a8o_5ftest_context_destroy",
+                             "meo_p9_m_c3_a8o_5ftest_last_error",
+                             "meo_p9_m_c3_a8o_5ftest_last_error_message",
+                             "meo_p9_m_c3_a8o_5ftest_buffer_release",
+                             "meo_p9_m_c3_a8o_5ftest_value"}:
             raise RuntimeError(f"Unexpected encoded Unicode library symbols: {unicode_names}")
         if windows:
             unicode_consumer = root / "unicode-consumer.c"
             unicode_executable = root / "unicode-consumer.exe"
             unicode_consumer.write_text(
                 '#include "mèo_test.h"\n'
-                'int main(void) { return vo4_p9_m_c3_a8o_5ftest_abi_version() == 0; }\n',
+                'int main(void) { return meo_p9_m_c3_a8o_5ftest_abi_version() == 0; }\n',
                 encoding="utf-8")
             build_windows_executable(compiler, unicode_executable,
                                      [unicode_consumer, unicode_library], root,
@@ -584,7 +584,7 @@ int main(void) {
                 env.update(previous_env)
             if ("could not prepare isolated Clang environment" not in result.stderr or
                     (library.read_bytes(), header.read_bytes()) != original or
-                    list((first / "build").glob("vo4-*")) or list(temporary.iterdir())):
+                    list((first / "build").glob("meo-*")) or list(temporary.iterdir())):
                 raise RuntimeError(f"Clang library failure did not preserve outputs and clean staging: {result.stderr}")
             broken = root / "broken"
             broken.mkdir()
@@ -592,10 +592,10 @@ int main(void) {
             shutil.copyfile(compiler, broken_compiler)
         else:
             broken_compiler = compiler
-            env["VO4_CLANG"] = str(root / "missing-backend")
+            env["MEO_CLANG"] = str(root / "missing-backend")
         result = run([broken_compiler, "build"], cwd=first, expect=1)
         if not windows:
-            env["VO4_CLANG"] = str(clang)
+            env["MEO_CLANG"] = str(clang)
         if "previous bundles preserved" not in result.stderr or (library.read_bytes(), header.read_bytes()) != original:
             raise RuntimeError("Backend failure did not preserve the previous library bundle")
         if list(temporary.iterdir()):
@@ -624,20 +624,20 @@ for index in range(count):
 sys.exit(1)
 ''', encoding="utf-8")
             malformed.chmod(0o755)
-            env["VO4_CLANG"] = str(malformed)
+            env["MEO_CLANG"] = str(malformed)
             result = run([compiler, "build"], cwd=first, expect=1)
-            env["VO4_CLANG"] = str(clang)
+            env["MEO_CLANG"] = str(clang)
             if "cannot isolate shared library symbols" not in result.stderr or (
                     library.read_bytes(), header.read_bytes()) != original:
                 raise RuntimeError("Malformed backend output was published or replaced an earlier bundle")
-        source = first / "src" / "exports" / "lib.vo4"
+        source = first / "src" / "exports" / "lib.meo"
         source.write_text("module exports; invalid;", encoding="utf-8")
         result = run([compiler, "build"], cwd=first, expect=1)
         if "previous bundles preserved" not in result.stderr or (library.read_bytes(), header.read_bytes()) != original:
             raise RuntimeError("Failed build did not preserve the previous library bundle")
-        hidden = [path for path in (first / "build").glob(".vo4-library-*")
+        hidden = [path for path in (first / "build").glob(".meo-library-*")
                   if path not in (bundle, replacement)]
-        if hidden or list((first / "build").glob("vol*.tmp")) or list((first / "build").glob("vo4-*")):
+        if hidden or list((first / "build").glob("vol*.tmp")) or list((first / "build").glob("meo-*")):
             raise RuntimeError("Failed build left a staged library directory")
 
         for declaration, diagnostic in (
@@ -683,11 +683,11 @@ sys.exit(1)
         if ("C export result struct 'Empty' must be non-empty" not in result.stderr or
                 (library.read_bytes(), header.read_bytes()) != original):
             raise RuntimeError(f"Empty C export struct was not rejected safely: {result.stderr}")
-        source.write_text((FIXTURES / "c_exports.vo4").read_text(encoding="utf-8"), encoding="utf-8")
+        source.write_text((FIXTURES / "c_exports.meo").read_text(encoding="utf-8"), encoding="utf-8")
         native = first / "native"
         native.mkdir()
         (native / "api.h").write_text("int native(void);\n", encoding="utf-8")
-        with (first / "vo4.toml").open("a", encoding="utf-8") as manifest:
+        with (first / "meo.toml").open("a", encoding="utf-8") as manifest:
             manifest.write("[native]\nheaders = ['native/api.h']\n")
         build(first)
         (native / "api.h").write_text(
@@ -724,7 +724,7 @@ sys.exit(1)
                             "EXPORT struct Record *record_bad(struct Record *p, int64_t kind) { "
                             "struct Record *result = record_open(); ++bad_calls; "
                             "p->leaf.ch = kind ? UINT32_C(0x110000) : UINT32_C(0xd800); return result; }\n"
-                            "EXPORT int vo4_p7_exports_not_a_wrapper(void) { return 7; }\n",
+                            "EXPORT int meo_p7_exports_not_a_wrapper(void) { return 7; }\n",
                             encoding="utf-8")
         obj, archive = native / "provider.o", native / "provider.a"
         dll = native / ("provider.dll" if windows else "libprovider.so")
@@ -768,43 +768,43 @@ sys.exit(1)
                           encoding="utf-8")
         consumer = root / "native-consumer.c"
         consumer.write_text('#include "exports.h"\n'
-                            'int main(void) { vo4_context *c = 0; int64_t value = 0; '
-                            'if (vo4_p7_exports_context_create(&c)) return 1; '
+                            'int main(void) { meo_context *c = 0; int64_t value = 0; '
+                            'if (meo_p7_exports_context_create(&c)) return 1; '
                             'for (int i = 0; i < 100; ++i) { '
-                            'if (vo4_p7_exports_value(c, &value) || value != 42 || '
-                            'vo4_p7_exports_live(c, &value) || value != 0 || '
-                            'vo4_p7_exports_fail(c, &value) != VO4_EXCEPTION || '
-                            'vo4_p7_exports_live(c, &value) || value != 0) return 2; } '
+                            'if (meo_p7_exports_value(c, &value) || value != 42 || '
+                            'meo_p7_exports_live(c, &value) || value != 0 || '
+                            'meo_p7_exports_fail(c, &value) != MEO_EXCEPTION || '
+                            'meo_p7_exports_live(c, &value) || value != 0) return 2; } '
                             'for (int i = 0; i < 2; ++i) { '
-                            'vo4_context *bad = 0; int64_t before = 0, after = 0; '
+                            'meo_context *bad = 0; int64_t before = 0, after = 0; '
                             'uint32_t result = UINT32_C(0x12345678); '
-                            'if (vo4_p7_exports_releases(c, &before) || '
-                            'vo4_p7_exports_context_create(&bad) || '
-                            'vo4_p7_exports_bad_char4(bad, i, &result) != VO4_FATAL || '
+                            'if (meo_p7_exports_releases(c, &before) || '
+                            'meo_p7_exports_context_create(&bad) || '
+                            'meo_p7_exports_bad_char4(bad, i, &result) != MEO_FATAL || '
                             'result != UINT32_C(0x12345678)) return 3; '
-                            'if (vo4_p7_exports_live(c, &value) || value != 0 || '
-                            'vo4_p7_exports_releases(c, &after) || after != before + 1 || '
-                            'vo4_p7_exports_bad_calls(c, &value) || value != i + 1) return 4; '
+                            'if (meo_p7_exports_live(c, &value) || value != 0 || '
+                            'meo_p7_exports_releases(c, &after) || after != before + 1 || '
+                            'meo_p7_exports_bad_calls(c, &value) || value != i + 1) return 4; '
                             'value = 123; '
-                            'if (vo4_p7_exports_value(bad, &value) != VO4_FAILED || value != 123 || '
-                            'vo4_p7_exports_context_destroy(bad) != VO4_OK || '
-                            'vo4_p7_exports_live(c, &value) || value != 0 || '
-                            'vo4_p7_exports_bad_calls(c, &value) || value != i + 1 || '
-                            'vo4_p7_exports_releases(c, &after) || after != before + 1) return 5; } '
+                            'if (meo_p7_exports_value(bad, &value) != MEO_FAILED || value != 123 || '
+                            'meo_p7_exports_context_destroy(bad) != MEO_OK || '
+                            'meo_p7_exports_live(c, &value) || value != 0 || '
+                            'meo_p7_exports_bad_calls(c, &value) || value != i + 1 || '
+                            'meo_p7_exports_releases(c, &after) || after != before + 1) return 5; } '
                             'for (int i = 0; i < 2; ++i) { '
-                            'vo4_context *bad = 0; int64_t before = 0, after = 0, result = 123; '
-                            'if (vo4_p7_exports_releases(c, &before) || '
-                            'vo4_p7_exports_context_create(&bad) || '
-                            'vo4_p7_exports_bad_record(bad, i, &result) != VO4_FATAL || result != 123 || '
-                            'vo4_p7_exports_live(c, &value) || value != 0 || '
-                            'vo4_p7_exports_releases(c, &after) || after != before + 2 || '
-                            'vo4_p7_exports_bad_calls(c, &value) || value != i + 3) return 6; '
-                            'if (vo4_p7_exports_bad_record(bad, i, &result) != VO4_FAILED || result != 123 || '
-                            'vo4_p7_exports_context_destroy(bad) != VO4_OK || '
-                            'vo4_p7_exports_releases(c, &after) || after != before + 2) return 7; } '
-                            'return vo4_p7_exports_context_destroy(c) != VO4_OK; }\n',
+                            'meo_context *bad = 0; int64_t before = 0, after = 0, result = 123; '
+                            'if (meo_p7_exports_releases(c, &before) || '
+                            'meo_p7_exports_context_create(&bad) || '
+                            'meo_p7_exports_bad_record(bad, i, &result) != MEO_FATAL || result != 123 || '
+                            'meo_p7_exports_live(c, &value) || value != 0 || '
+                            'meo_p7_exports_releases(c, &after) || after != before + 2 || '
+                            'meo_p7_exports_bad_calls(c, &value) || value != i + 3) return 6; '
+                            'if (meo_p7_exports_bad_record(bad, i, &result) != MEO_FAILED || result != 123 || '
+                            'meo_p7_exports_context_destroy(bad) != MEO_OK || '
+                            'meo_p7_exports_releases(c, &after) || after != before + 2) return 7; } '
+                            'return meo_p7_exports_context_destroy(c) != MEO_OK; }\n',
                             encoding="utf-8")
-        manifest = first / "vo4.toml"
+        manifest = first / "meo.toml"
         native_manifest = manifest.read_text(encoding="utf-8")
         for provider_path in (archive, dll):
             manifest.write_text(native_manifest + f"libraries = ['native/{provider_path.name}']\n",
@@ -812,7 +812,7 @@ sys.exit(1)
             native_bundle = build(first)
             native_library = native_bundle / ("exports.dll" if windows else "libexports.so")
             exports = pe_exports(native_library) if windows else elf_exports(native_library)
-            if exports != {"vo4_p7_exports_" + name for name in
+            if exports != {"meo_p7_exports_" + name for name in
                 ("abi_version", "context_create", "context_destroy", "last_error",
                  "last_error_message", "buffer_release", "value", "fail", "live", "releases",
                  "bad_calls", "bad_char4", "bad_record")}:
@@ -851,12 +851,12 @@ sys.exit(1)
                 "sys.exit(result.returncode)\n", encoding="utf-8")
             warning_backend.chmod(0o755)
             manifest.write_text(native_manifest + "libraries = ['native/provider.a']\n", encoding="utf-8")
-            saved_backend = env["VO4_CLANG"]
-            env["VO4_CLANG"] = str(warning_backend)
+            saved_backend = env["MEO_CLANG"]
+            env["MEO_CLANG"] = str(warning_backend)
             try:
                 result = run([compiler, "build"], cwd=first, expect=1)
             finally:
-                env["VO4_CLANG"] = saved_backend
+                env["MEO_CLANG"] = saved_backend
             if ("undefined dynamic symbol" not in result.stderr or
                 "could not verify native shared-library dependencies" not in result.stderr):
                 raise RuntimeError(f"Unresolved linker warning was not rejected: {result.stderr}")
@@ -902,7 +902,7 @@ sys.exit(1)
                 raise RuntimeError(f"Incorrect native provider rejection: {result.stderr}")
             if (native_library.read_bytes(), (native_bundle / "exports.h").read_bytes()) != retained:
                 raise RuntimeError("Rejected native provider build changed an earlier bundle")
-            if list(temporary.iterdir()) or list((first / "build").glob(".vo4-library-*")):
+            if list(temporary.iterdir()) or list((first / "build").glob(".meo-library-*")):
                 raise RuntimeError("Rejected native provider build left staging files")
         manifest.write_text(native_manifest + "libraries = ['native/provider.a']\n", encoding="utf-8")
         (native / "api.h").write_text("#include <stdint.h>\nint64_t native(int64_t, int64_t);\n",
@@ -912,7 +912,7 @@ sys.exit(1)
             raise RuntimeError(f"Incorrect native header rejection: {result.stderr}")
         if (native_library.read_bytes(), (native_bundle / "exports.h").read_bytes()) != retained:
             raise RuntimeError("Rejected native header changed an earlier bundle")
-        if list(temporary.iterdir()) or list((first / "build").glob(".vo4-library-*")):
+        if list(temporary.iterdir()) or list((first / "build").glob(".meo-library-*")):
             raise RuntimeError("Rejected native header left staging files")
         manifest.write_text(native_manifest, encoding="utf-8")
         dep_native = dependency / "native"
@@ -920,18 +920,18 @@ sys.exit(1)
         shutil.copyfile(archive, dep_native / "provider.a")
         (dep_native / "api.h").write_text(
             "#include <stdint.h>\nint64_t native(int64_t);\n", encoding="utf-8")
-        with (dependency / "vo4.toml").open("a", encoding="utf-8") as dep_manifest:
+        with (dependency / "meo.toml").open("a", encoding="utf-8") as dep_manifest:
             dep_manifest.write("[native]\nheaders = ['native/api.h']\nlibraries = ['native/provider.a']\n")
-        (dependency / "src" / "dep" / "lib.vo4").write_text(
+        (dependency / "src" / "dep" / "lib.meo").write_text(
             'module dep; extern "C" int64 native(int64 v_x); '
             'public int64 internal() { unsafe { return native(41); } }', encoding="utf-8")
         dependency_bundle = build(scoped)
         dependency_library = dependency_bundle / ("scoped.dll" if windows else "libscoped.so")
         consumer.write_text('#include "scoped.h"\n'
-                            'int main(void) { vo4_context *c = 0; int64_t value = 0; '
-                            'if (vo4_p6_scoped_context_create(&c) || '
-                            'vo4_p6_scoped_value(c, &value) || value != 42 || '
-                            'vo4_p6_scoped_context_destroy(c)) return 1; return 0; }\n',
+                            'int main(void) { meo_context *c = 0; int64_t value = 0; '
+                            'if (meo_p6_scoped_context_create(&c) || '
+                            'meo_p6_scoped_value(c, &value) || value != 42 || '
+                            'meo_p6_scoped_context_destroy(c)) return 1; return 0; }\n',
                             encoding="utf-8")
         if windows:
             shutil.copyfile(dependency_library, root / "scoped.dll")

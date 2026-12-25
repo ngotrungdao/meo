@@ -16,7 +16,7 @@ def main():
         root = Path(directory)
         for name in ("phase9_contains_package", "phase9_contains_counted"):
             c, executable = root / f"{name}.c", root / f"{name}.exe"
-            subprocess.run([args.compiler.resolve(), "--emit-c", fixtures / f"{name}.vo4", c],
+            subprocess.run([args.compiler.resolve(), "--emit-c", fixtures / f"{name}.meo", c],
                            check=True, capture_output=True, text=True)
             subprocess.run([args.cc.resolve(), "-std=c99", c, "-lm", "-o", executable],
                            check=True, capture_output=True, text=True)

@@ -14,8 +14,8 @@ v2 and the V1 source language are unchanged.
 |---|---|
 | [Lexer](../../../compiler/src/frontend/lexer.c) and [template lowering](../../../compiler/src/lowering/emit_c_strings.c) | [Syntax](../../language/syntax.md) owns UTF-8 literals, substitution order, null presence and type checking. Evaluate each expression once before opening a synchronous borrow. Exercise phase96_templates and phase96_suspend. |
 | [Default resolution](../../../compiler/src/sema/sema_expressions.c) and [declaration validation](../../../compiler/src/core/compiler_modules.c) | [Package bindings](phase-9-package-bindings.md) preserve byteLength as the storage intrinsic and resolve the other 57 spellings by declaration. Keep scalar toString dispatch, checked signatures, the additional-method literal Boolean restriction and [call locations](../../../compiler/src/codegen/c/emit_c_dispatch.c). Test string_method_tests.py and check_phase9_package_replacement.py. |
-| [String runtime](../../../runtime/memory/string_runtime.h) | [String primitives](../../language/string-primitives.md) cover counted immutable bytes, exact equality, concatenation, UTF-8 validation, scalar encoding, storage replacement and release. vo_string_replace moves ownership. vo_string_append_char4 is an encoding primitive exercised by string_primitives_probe.c. Neither selects a package formatter. Test char4_runtime_probe.py and phase96_build. |
-| [Scoped sink](../../../runtime/memory/string_sink_runtime.h) and [ABI views](../../../compiler/src/codegen/c/emit_c_runtime.c) | [Native contracts](../../language/native-packages.md) and [forwarding proof](phase-9-builder.md#interpolation-follow-up) require synchronous copying, suffix validation, tracked scratch and single release. vo_string_span makes a counted vo4_utf8_view with no allocation. Test check_template_bindings.py, check_scalar_bindings.py and abi_v2_tests.py. |
+| [String runtime](../../../runtime/memory/string_runtime.h) | [String primitives](../../language/string-primitives.md) cover counted immutable bytes, exact equality, concatenation, UTF-8 validation, scalar encoding, storage replacement and release. meo_string_replace moves ownership. meo_string_append_char4 is an encoding primitive exercised by string_primitives_probe.c. Neither selects a package formatter. Test char4_runtime_probe.py and phase96_build. |
+| [Scoped sink](../../../runtime/memory/string_sink_runtime.h) and [ABI views](../../../compiler/src/codegen/c/emit_c_runtime.c) | [Native contracts](../../language/native-packages.md) and [forwarding proof](phase-9-builder.md#interpolation-follow-up) require synchronous copying, suffix validation, tracked scratch and single release. meo_string_span makes a counted meo_utf8_view with no allocation. Test check_template_bindings.py, check_scalar_bindings.py and abi_v2_tests.py. |
 | [List call](../../../compiler/src/lowering/emit_c_list_stored.c) and [collection storage](../../../runtime/collections/embedded_runtime.h) | [9.6C](phase-9-text-migration.md#revision-42-verification) preserves weak receiver revalidation, checked live view extent and lifetime. The list method spelling and storage checks remain for 9.7. Test check_join_binding.py and phase96_join. |
 | [Package graph](../../../driver/common/package_graph.c), [standard identities](../../../compiler/src/standard_packages.h), [snapshot generator](../../../scripts/embed_basic.py) and [installation](../../../scripts/build.py) | [Core packages](../../language/core-packages.md) distinguish canonical, legacy and user modules. The installed index and generated declarations must agree. Check stdlib_distribution.py, check_phase95_private_dependency.py and check_text_boundary.py. |
 
@@ -25,7 +25,7 @@ The module selector gathers live inline declarations from default and
 explicit text modules, selects private dependencies once, and emits their
 source after the string primitives. std.text owns the span alias and
 validation, decoding and failure adapters shared with textcase. The numeric
-probe now consumes the runtime view. The only historical vo_text_span
+probe now consumes the runtime view. The only historical meo_text_span
 pattern in the profiler matches disposable revision 42 output.
 
 **Still open for 9.8** are provider identity, the canonical text paths and
@@ -64,13 +64,13 @@ emission preserves the previous output. No public extension mechanism was added.
 Windows, Linux WSL and macOS each passed the above checks, string_method_tests.py
 (58 spellings and 73 diagnostics), runtime_selection.py, stdlib_distribution.py,
 private textcase dependency checks, Char4 rejection and frozen C and C++ clients.
-Run run_phase9_compiler_probe.py with `--run-generated --positive tests/fixtures/phase96_build.vo4`
+Run run_phase9_compiler_probe.py with `--run-generated --positive tests/fixtures/phase96_build.meo`
 for 930 compiler fault positions and resolver-free execution on each host.
 run_runtime_cases.py covered phase96_build, phase96_templates, phase96_suspend,
 phase96_join and phase96_scalar with 13, 21, 8, 40 and 23 positions. Replacement
 hooks added seven. Each position passed single and persistent failure injection
 (224 runs per host). WSL separately passed Clang ASan with leak detection and
-UBSan at -O1 with VO4_RUNTIME_VALIDATE on build, templates, scalar and join.
+UBSan at -O1 with MEO_RUNTIME_VALIDATE on build, templates, scalar and join.
 Suspension ran with runtime accounting. utf8_streaming_tests.py also passed
 the string primitive probe, split-scalar retry, weak expiry, rollback and
 312 allocation positions twice on each host. The additional Windows

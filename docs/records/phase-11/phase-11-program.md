@@ -18,7 +18,7 @@ functions are ordered by source origin, name, owner and type; child-module
 functions are analyzed but only entry-source functions, static fields and
 their lambdas are printed.
 
-`vo4_dump_resolved_program` is an additive compiler API. The existing
+`meo_dump_resolved_program` is an additive compiler API. The existing
 `compiler_context_probe --program` mode invokes it without opening a C
 destination. Consistency checks reject missing function bodies, malformed
 control-flow shapes and invalid effect-fact links before writing the dump.

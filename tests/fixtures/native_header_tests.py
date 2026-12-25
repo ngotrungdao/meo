@@ -64,14 +64,14 @@ def check_clang_staging(root, repository, clang, sysroot, cc):
          "-ladvapi32", "-lntdll"], root, clang_env)
     if status:
         raise RuntimeError(f"Could not build Clang backend allocation probe: {text}")
-    backend_env = dict(stage_env, VO4_TEST_CLANG=str(clang), VO4_TEST_LINKER=str(clang.parent / "ld.lld.exe"),
-                       VO4_TEST_SYSROOT=str(sysroot))
+    backend_env = dict(stage_env, MEO_TEST_CLANG=str(clang), MEO_TEST_LINKER=str(clang.parent / "ld.lld.exe"),
+                       MEO_TEST_SYSROOT=str(sysroot))
     status, text = run_command([backend_probe], root, backend_env)
     if status or "PASS Clang executable backend" not in text or list(parent.iterdir()):
         raise RuntimeError(f"Clang backend allocation failure cleanup failed: {text}")
     publication_parent = root / "publication"
     publication_parent.mkdir()
-    publication_env = dict(stage_env, VO4_TEST_STAGE_PARENT=str(publication_parent))
+    publication_env = dict(stage_env, MEO_TEST_STAGE_PARENT=str(publication_parent))
     for mode in ("--publish", "--publish-custom"):
         status, text = run_command([probe, mode], root, publication_env)
         if status:
@@ -95,10 +95,10 @@ def check_clang_staging(root, repository, clang, sysroot, cc):
         raise RuntimeError(f"Could not build library compiler probe: {text}")
     generated, header = root / "library.c", root / "generated.h"
     status, text = run_command(
-        [compiler_probe, repository / "tests" / "fixtures" / "c_exports.vo4", generated, header,
+        [compiler_probe, repository / "tests" / "fixtures" / "c_exports.meo", generated, header,
          root / "declarations.c", root / "symbols.txt"], root)
     if status:
-        raise RuntimeError(f"Could not generate Vo4 library C: {text}")
+        raise RuntimeError(f"Could not generate Meo library C: {text}")
     # This C host uses the resolver-free snapshot. The private backend runs
     # with an isolated include path, so qualify its standard package headers.
     def installed_header(match):
@@ -111,8 +111,8 @@ def check_clang_staging(root, repository, clang, sysroot, cc):
     library = root / "library.dll"
     status, text = run_command([backend_probe, generated, header, library], root, backend_env)
     if status:
-        raise RuntimeError(f"Clang could not build generated Vo4 library: {text}")
-    expected = set(re.findall(r"^(?:vo4_status|uint32_t) (vo4_p[A-Za-z0-9_]+)\(",
+        raise RuntimeError(f"Clang could not build generated Meo library: {text}")
+    expected = set(re.findall(r"^(?:meo_status|uint32_t) (meo_p[A-Za-z0-9_]+)\(",
                               header.read_text(encoding="utf-8"), re.MULTILINE))
     if not expected or pe_exports(library) != expected:
         raise RuntimeError("Clang library exports differ from its generated header")
@@ -144,7 +144,7 @@ def check_clang_staging(root, repository, clang, sysroot, cc):
         raise RuntimeError(f"Could not load Unicode-named library: {text}")
     bad_header = root / "bad-library.h"
     bad_header.write_text(header.read_text(encoding="utf-8") +
-                          "\nuint32_t vo4_p7_exports_missing(void);\n", encoding="utf-8")
+                          "\nuint32_t meo_p7_exports_missing(void);\n", encoding="utf-8")
     rejected = root / "rejected.dll"
     status, text = run_command([backend_probe, generated, bad_header, rejected], root, backend_env)
     if not status or rejected.exists() or "could not verify Clang generated output" not in text:
@@ -158,7 +158,7 @@ def check_clang_staging(root, repository, clang, sysroot, cc):
         raise RuntimeError(f"Clang accepted an unlisted export or left staging files: {text}")
     for leave_file in (False, True):
         if leave_file:
-            stage_env["VO4_TEST_STAGE_PARENT"] = str(parent)
+            stage_env["MEO_TEST_STAGE_PARENT"] = str(parent)
         process = subprocess.Popen([str(probe)], cwd=root, env=stage_env, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
         line = process.stdout.readline().strip()
@@ -200,7 +200,7 @@ def check_clang_staging(root, repository, clang, sysroot, cc):
         elif process.returncode or stage.exists():
             raise RuntimeError(f"Private staging cleanup failed: {text}")
     missing_env = dict(stage_env, TEMP=str(parent / "missing"), TMP=str(parent / "missing"))
-    missing_env.pop("VO4_TEST_STAGE_PARENT", None)
+    missing_env.pop("MEO_TEST_STAGE_PARENT", None)
     status, text = run_command([probe], root, missing_env)
     if not status or "could not prepare private Clang staging directory" not in text:
         raise RuntimeError(f"Invalid private staging parent was not rejected: {text}")
@@ -267,10 +267,10 @@ def main():
                 clang_dir.mkdir()
                 clang_source = clang_dir / "input.c"
                 clang_source.write_text("#include <stdint.h>\nint main(void) { return 0; }\n", encoding="utf-8")
-                clang_env.update(VO4_TEST_CLANG=str(clang), VO4_TEST_LINKER=str(clang.parent / "ld.lld.exe"),
-                                 VO4_TEST_SYSROOT=str(args.sysroot.resolve()), VO4_TEST_SOURCE=str(clang_source),
-                                 VO4_TEST_OBJECT=str(clang_dir / "output.o"),
-                                 VO4_TEST_EXECUTABLE=str(clang_dir / "output.exe"))
+                clang_env.update(MEO_TEST_CLANG=str(clang), MEO_TEST_LINKER=str(clang.parent / "ld.lld.exe"),
+                                 MEO_TEST_SYSROOT=str(args.sysroot.resolve()), MEO_TEST_SOURCE=str(clang_source),
+                                 MEO_TEST_OBJECT=str(clang_dir / "output.o"),
+                                 MEO_TEST_EXECUTABLE=str(clang_dir / "output.exe"))
                 hostile_include = root / "hostile-include"
                 hostile_include.mkdir()
                 (hostile_include / "stdint.h").write_text("#error hostile CPATH was used\n", encoding="utf-8")
@@ -297,8 +297,8 @@ def main():
                 if status:
                     raise RuntimeError(f"Clang executable-object compilation failed: {text}")
                 arity_source = clang_dir / "arity.c"
-                arity_env = dict(clang_env, VO4_TEST_SOURCE=str(arity_source),
-                                 VO4_TEST_OBJECT=str(clang_dir / "arity.o"))
+                arity_env = dict(clang_env, MEO_TEST_SOURCE=str(arity_source),
+                                 MEO_TEST_OBJECT=str(clang_dir / "arity.o"))
                 for name, declaration, expression, expected in (
                     ("fixed", "int f(int, int);", "f(0, 0, 0)", True),
                     ("unprototyped", "int f();", "f(0, 0, 0)", False),
@@ -307,7 +307,7 @@ def main():
                 ):
                     arity_source.write_text(
                         f"{declaration}\nvoid test(void) {{ (void)({expression}); }} "
-                        "// vo4arity-error {{too many arguments to function}}\n", encoding="utf-8")
+                        "// meoarity-error {{too many arguments to function}}\n", encoding="utf-8")
                     status, text = run_command([toolchain_probe, "--verify-arity"], root, arity_env)
                     if (status == 0) != expected:
                         raise RuntimeError(f"Clang arity validation {name!r} failed: {text}")
@@ -340,11 +340,11 @@ def main():
                 nested_header = clang_dir / "nested.h"
                 transitive_header = clang_dir / "deep.h"
                 nested_header.write_text('#include "deep.h"\n#include <stdint.h>\n', encoding="utf-8")
-                transitive_header.write_text("#define VO4_TRANSITIVE_HEADER 1\n", encoding="utf-8")
-                header_env = dict(clang_env, VO4_TEST_DECLARATIONS=str(declarations),
-                                  VO4_TEST_SYMBOLS=str(symbols), VO4_TEST_GENERATED=str(generated),
-                                  VO4_TEST_HEADER=str(header),
-                                  VO4_TEST_TRANSITIVE_HEADER=str(transitive_header),
+                transitive_header.write_text("#define MEO_TRANSITIVE_HEADER 1\n", encoding="utf-8")
+                header_env = dict(clang_env, MEO_TEST_DECLARATIONS=str(declarations),
+                                  MEO_TEST_SYMBOLS=str(symbols), MEO_TEST_GENERATED=str(generated),
+                                  MEO_TEST_HEADER=str(header),
+                                  MEO_TEST_TRANSITIVE_HEADER=str(transitive_header),
                                   TEMP=str(header_temp), TMP=str(header_temp))
                 for name, declaration, error in (
                     *CASES,
@@ -381,7 +381,7 @@ def main():
                     symlink_header, transitive_header, '#include "linked.h"'))
                 symlink_directory_target = clang_dir / "symlink-target"
                 symlink_directory_target.mkdir()
-                (symlink_directory_target / "deep.h").write_text("#define VO4_SYMLINK_HEADER 1\n",
+                (symlink_directory_target / "deep.h").write_text("#define MEO_SYMLINK_HEADER 1\n",
                                                                   encoding="utf-8")
                 symlink_directory = clang_dir / "linked-directory"
                 reparse_rejection_cases += int(check_reparse_dependency(
@@ -397,11 +397,11 @@ def main():
                         list(header_temp.iterdir())):
                     raise RuntimeError(f"Clang generated C validation did not reject invalid C: {text}")
                 declarations.write_bytes(
-                    b"#define VO4_NEEDS_NATIVE_STRUCT_HEADERS 1\nstruct CPoint;\n"
-                    b"extern int64_t add(int64_t, int64_t);\n#ifdef VO4_NATIVE_STRUCT_CHECKS\n"
+                    b"#define MEO_NEEDS_NATIVE_STRUCT_HEADERS 1\nstruct CPoint;\n"
+                    b"extern int64_t add(int64_t, int64_t);\n#ifdef MEO_NATIVE_STRUCT_CHECKS\n"
                     b"typedef char check_point[sizeof(struct CPoint) == 4 ? 1 : -1];\n#endif\n")
                 generated.write_bytes(
-                    b"/* VO4_NATIVE_HEADER_INCLUDES */\n#ifndef VO4_NATIVE_HEADERS_INCLUDED\n"
+                    b"/* MEO_NATIVE_HEADER_INCLUDES */\n#ifndef MEO_NATIVE_HEADERS_INCLUDED\n"
                     b"#error missing native headers\n#endif\nint main(void) { return 0; }\n")
                 header.write_text('#include "nested.h"\n#include <stdint.h>\nstruct CPoint { int x; };\n'
                                   "int64_t add(int64_t, int64_t);", encoding="utf-8")
@@ -431,7 +431,7 @@ def main():
                         list(header_temp.iterdir())):
                     raise RuntimeError(f"Clang native struct injection failure was not cleaned up: {text}")
                 generated.write_bytes(
-                    b"/* VO4_NATIVE_HEADER_INCLUDES */\n#ifndef VO4_NATIVE_HEADERS_INCLUDED\n"
+                    b"/* MEO_NATIVE_HEADER_INCLUDES */\n#ifndef MEO_NATIVE_HEADERS_INCLUDED\n"
                     b"#error missing native headers\n#endif\nint main(void) { return 0; }\n")
                 header.write_text('#include "nested.h"\n#include <stdint.h>\nstruct CPoint { int64_t x; };\n'
                                   "int64_t add(int64_t, int64_t);", encoding="utf-8")
@@ -446,9 +446,9 @@ def main():
                 witness = clang_dir / "witness.tmp"
                 witness.write_text(".data\n.quad main\n", encoding="utf-8")
                 native_env = dict(clang_env)
-                native_env.update(VO4_TEST_WITNESS=str(witness),
-                                  VO4_TEST_EXECUTABLE=str(clang_dir / "native-output.exe"))
-                native_env.pop("VO4_TEST_ARCHIVE", None)
+                native_env.update(MEO_TEST_WITNESS=str(witness),
+                                  MEO_TEST_EXECUTABLE=str(clang_dir / "native-output.exe"))
+                native_env.pop("MEO_TEST_ARCHIVE", None)
                 status, text = run_command([toolchain_probe, "--native-link"], root, native_env)
                 if status:
                     raise RuntimeError(f"Clang native linker command failed: {text}")
@@ -457,12 +457,12 @@ def main():
                     raise RuntimeError(f"Clang native linker output failed: {text}")
                 library_source = clang_dir / "library.c"
                 library_source.write_text(
-                    "#ifndef VO4_LIBRARY_RUNTIME\n#error missing library runtime flag\n#endif\n"
+                    "#ifndef MEO_LIBRARY_RUNTIME\n#error missing library runtime flag\n#endif\n"
                     "__declspec(dllexport) int fixture(void) { return 42; }\n", encoding="utf-8")
                 library_env = dict(clang_env)
-                library_env.update(VO4_TEST_SOURCE=str(library_source),
-                                   VO4_TEST_OBJECT=str(clang_dir / "library.tmp"),
-                                   VO4_TEST_EXECUTABLE=str(clang_dir / "library.dll"), VO4_TEST_LIBRARY="1")
+                library_env.update(MEO_TEST_SOURCE=str(library_source),
+                                   MEO_TEST_OBJECT=str(clang_dir / "library.tmp"),
+                                   MEO_TEST_EXECUTABLE=str(clang_dir / "library.dll"), MEO_TEST_LIBRARY="1")
                 status, text = run_command([toolchain_probe, "--compile-generated"], root, library_env)
                 if status:
                     raise RuntimeError(f"Clang library-object compilation failed: {text}")
@@ -478,7 +478,7 @@ def main():
                 status, text = run_command([toolchain_probe, "--compile-generated"], root, library_env)
                 if not status or "error:" not in text:
                     raise RuntimeError(f"Clang compilation failure was not reported: {text}")
-                missing_clang_env = dict(library_env, VO4_TEST_CLANG=str(clang_dir / "missing-clang.exe"))
+                missing_clang_env = dict(library_env, MEO_TEST_CLANG=str(clang_dir / "missing-clang.exe"))
                 status, text = run_command([toolchain_probe, "--compile-generated"], root, missing_clang_env)
                 if not status or "could not start bundled Clang" not in text:
                     raise RuntimeError(f"Clang startup failure was not reported: {text}")
@@ -504,7 +504,7 @@ def main():
                 raise RuntimeError(f"Windows temporary-file probe failed: {text}")
         nested = root / "headers \u5934"
         nested.mkdir()
-        source = root / "program.vo4"
+        source = root / "program.meo"
         output = root / "program.c"
         obj = root / "program.o"
         exe = root / ("program.exe" if os.name == "nt" else "program")
@@ -544,7 +544,7 @@ def main():
         if os.name == "nt":
             isolated = root / "isolated"
             isolated.mkdir()
-            isolated_compiler = isolated / "vo4c.exe"
+            isolated_compiler = isolated / "meoc.exe"
             shutil.copy2(compiler, isolated_compiler)
             shutil.copytree(compiler.parent / "stdlib", isolated / "stdlib")
             header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);", encoding="utf-8")

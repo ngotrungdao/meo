@@ -1,0 +1,68 @@
+import std.console { print }; extern "C" void meo_probe_scheduler();
+extern "C" void meo_probe_io_cases();
+extern "C" void meo_probe_io_retiring_child();
+extern "C" void meo_probe_io_backend();
+extern "C" void meo_probe_io_race();
+extern "C" void meo_probe_io_park();
+extern "C" void meo_probe_io_delay(int64 v_ms);
+extern "C" void meo_probe_io_timeout();
+extern "C" void meo_probe_io_wait();
+extern "C" void meo_probe_io_complete();
+
+void checkScheduler() {
+    {
+        Task<void> s_cancel = async {
+            unsafe { meo_probe_io_delay(60000); }
+            print("unexpected deadline");
+        };
+        yield();
+    }
+    yield();
+    {
+        Task<void> s_cancelReady = async {
+            unsafe { meo_probe_io_wait(); }
+            print("unexpected delivery");
+        };
+        yield();
+        unsafe { meo_probe_io_complete(); }
+    }
+    yield();
+    Task<void> s_nested = async {
+        Task<void> s_inner = async {
+            unsafe { meo_probe_scheduler(); }
+        };
+        await s_inner;
+    };
+    yield();
+    await s_nested;
+    Task<void> s_read = async {
+        unsafe { meo_probe_io_wait(); }
+    };
+    yield();
+    unsafe { meo_probe_io_delay(5); }
+    unsafe { meo_probe_io_complete(); }
+    await s_read;
+    unsafe { meo_probe_io_timeout(); }
+}
+
+void main() {
+    unsafe { meo_probe_io_cases(); }
+    checkScheduler();
+    Isolate<void> s_clock = isolate {
+        unsafe { meo_probe_scheduler(); meo_probe_io_delay(5); meo_probe_io_retiring_child(); }
+    };
+    await s_clock;
+    Isolate<void> s_backend = isolate {
+        unsafe { meo_probe_io_backend(); }
+    };
+    unsafe { meo_probe_io_race(); }
+    Task<void> s_pending = async {
+        try {
+            unsafe { meo_probe_io_park(); }
+            print("unexpected resume");
+        } finally {
+            print("owner cleanup");
+        }
+    };
+    yield();
+}

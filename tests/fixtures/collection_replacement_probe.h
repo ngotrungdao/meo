@@ -1,9 +1,9 @@
 /* The program has one List<Entry> and one Map<Entry, Entry>, used in order. */
-typedef vo_struct_456e747279 ReplacementEntry;
+typedef meo_struct_456e747279 ReplacementEntry;
 
 static unsigned replacement_phase, replacement_start;
 static size_t replacement_live;
-static VoObject *replacement_collection;
+static MeoObject *replacement_collection;
 static uintptr_t old_buffers[4];
 
 static int buffer_is_live(uintptr_t buffer) {
@@ -15,25 +15,25 @@ static int buffer_is_live(uintptr_t buffer) {
 
 static const ReplacementEntry *replacement_value(const ReplacementEntry **key) {
     if (replacement_phase < 2) {
-        VoEmbeddedList *list = (VoEmbeddedList *)replacement_collection;
+        MeoEmbeddedList *list = (MeoEmbeddedList *)replacement_collection;
         *key = NULL;
-        return list->count == 1 ? vo_list_stored_at(list, 0) : NULL;
+        return list->count == 1 ? meo_list_stored_at(list, 0) : NULL;
     }
-    VoValueMap *map = (VoValueMap *)replacement_collection;
+    MeoValueMap *map = (MeoValueMap *)replacement_collection;
     if (map->count != 1)
         return NULL;
-    const vo_map_entry_1 *entry = (const vo_map_entry_1 *)vo_map_ordered(map)[0];
+    const meo_map_entry_1 *entry = (const meo_map_entry_1 *)meo_map_ordered(map)[0];
     *key = &entry->key;
     return &entry->value;
 }
 
 static int check_replacement_entry(const ReplacementEntry *entry, int64_t id,
                                    uintptr_t *buffers, int capture) {
-    if (!entry || entry->vo_field_765f6964 != id)
+    if (!entry || entry->meo_field_765f6964 != id)
         return 0;
-    const VoString fields[] = {
-        entry->vo_field_765f7061796c6f6164.vo_field_765f74657874,
-        entry->vo_field_765f7061796c6f6164.vo_field_765f6e6f7465,
+    const MeoString fields[] = {
+        entry->meo_field_765f7061796c6f6164.meo_field_765f74657874,
+        entry->meo_field_765f7061796c6f6164.meo_field_765f6e6f7465,
     };
     const char *prefixes[] = {"text", "note"};
     for (size_t i = 0; i < 2; ++i) {
@@ -42,7 +42,7 @@ static int check_replacement_entry(const ReplacementEntry *entry, int64_t id,
         snprintf(expected, sizeof(expected), "%s:%lld", prefixes[i], (long long)id);
         if (!buffer || !buffer_is_live(buffer) ||
             (!capture && buffer != buffers[i]) ||
-            !vo_string_equal(fields[i], vo_string_literal(expected)))
+            !meo_string_equal(fields[i], meo_string_literal(expected)))
             return 0;
         if (capture)
             buffers[i] = buffer;
@@ -50,7 +50,7 @@ static int check_replacement_entry(const ReplacementEntry *entry, int64_t id,
     return 1;
 }
 
-/* This runs before the allocator reports failure and VO4 unwinds the owners. */
+/* This runs before the allocator reports failure and MEO unwinds the owners. */
 static void check_collection_replacement_failure(void) {
     if (replacement_phase != 1 && replacement_phase != 3)
         return;
@@ -64,7 +64,7 @@ static void check_collection_replacement_failure(void) {
 }
 
 static void check_collection_replacement_checkpoint(size_t count, size_t size) {
-    if (count != 1 || size != sizeof(VoAllocation) + vo_class_5265706c6163656d656e74436865636b706f696e74_type.size)
+    if (count != 1 || size != sizeof(MeoAllocation) + meo_class_5265706c6163656d656e74436865636b706f696e74_type.size)
         return;
     if (replacement_phase >= 4) {
         fputs("unexpected replacement checkpoint\n", stderr);
@@ -72,8 +72,8 @@ static void check_collection_replacement_checkpoint(size_t count, size_t size) {
     }
     int map = replacement_phase >= 2;
     if (!(replacement_phase % 2)) {
-        const VoTypeInfo *type = map ? &vo_value_map_type : &vo_embedded_list_type;
-        VoOwner *owner = vo_owners;
+        const MeoTypeInfo *type = map ? &meo_value_map_type : &meo_embedded_list_type;
+        MeoOwner *owner = meo_owners;
         while (owner && (!owner->object || owner->object->type != type))
             owner = owner->previous;
         if (!owner) {

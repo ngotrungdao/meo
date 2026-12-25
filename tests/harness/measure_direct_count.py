@@ -9,7 +9,7 @@ import time
 
 
 def measure(root, compiler, cc):
-    source = root / "main.vo4"
+    source = root / "main.meo"
     source.write_text('''exception Wrong {}
 void main() {
     string v_text = "abc".repeat(8);
@@ -23,7 +23,7 @@ void main() {
     exe = root / "check.exe"
     shutil.copy2(Path(__file__).resolve().parents[1] / "fixtures/allocation_probe.c", root)
     subprocess.run([compiler, "--emit-c", source, output], check=True)
-    subprocess.run([cc, "-std=c99", "-O2", "-DVO4_COUNT_ATTEMPTS", root / "allocation_probe.c",
+    subprocess.run([cc, "-std=c99", "-O2", "-DMEO_COUNT_ATTEMPTS", root / "allocation_probe.c",
                     "-lm", "-o", exe], check=True)
     samples = []
     for _ in range(5):

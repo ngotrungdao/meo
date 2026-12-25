@@ -2,9 +2,9 @@
 #include "cli_options.h"
 #include <string.h>
 
-int vo4_debug_parse_utf8(int argc, char **argv, size_t *first_program_argument) {
+int meo_debug_parse_utf8(int argc, char **argv, size_t *first_program_argument) {
     if (!first_program_argument || argc < 3 ||
-        vo4_cli_option_utf8(argv[2]) != VO4_CLI_OPTION_DAP)
+        meo_cli_option_utf8(argv[2]) != MEO_CLI_OPTION_DAP)
         return 0;
     *first_program_argument = (size_t)argc;
     for (int i = 3; i < argc; ++i) {
@@ -18,9 +18,9 @@ int vo4_debug_parse_utf8(int argc, char **argv, size_t *first_program_argument) 
 }
 
 #ifdef _WIN32
-int vo4_debug_parse_wide(int argc, wchar_t **argv, size_t *first_program_argument) {
+int meo_debug_parse_wide(int argc, wchar_t **argv, size_t *first_program_argument) {
     if (!first_program_argument || argc < 3 ||
-        vo4_cli_option_wide(argv[2]) != VO4_CLI_OPTION_DAP)
+        meo_cli_option_wide(argv[2]) != MEO_CLI_OPTION_DAP)
         return 0;
     *first_program_argument = (size_t)argc;
     for (int i = 3; i < argc; ++i) {

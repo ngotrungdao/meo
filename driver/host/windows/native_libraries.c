@@ -11,8 +11,8 @@
 #include "../../target/target.h"
 
 static int validate_native_libraries(FILE *symbol_file, const wchar_t **libraries, size_t count,
-                                     int require_providers, Vo4NativeSnapshots *snapshots,
-                                     const Vo4Target *target) {
+                                     int require_providers, MeoNativeSnapshots *snapshots,
+                                     const MeoTarget *target) {
     NativeSymbol *symbols = NULL;
     LibraryIdentity *identities = NULL;
     size_t identity_count = 0;
@@ -84,7 +84,7 @@ static int validate_native_libraries(FILE *symbol_file, const wchar_t **librarie
         }
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             symbol->local_definitions = 0;
-        Vo4NativeLibraryInfo library;
+        MeoNativeLibraryInfo library;
         int valid = target->inspect_library(data, size, symbols, &library);
         free(data);
         if (!valid) {
@@ -121,16 +121,16 @@ cleanup:
     return ok;
 }
 
-int vo4_validate_native_libraries(FILE *symbol_file, const wchar_t **libraries, size_t count,
-                                  int require_providers, Vo4NativeSnapshots *snapshots) {
+int meo_validate_native_libraries(FILE *symbol_file, const wchar_t **libraries, size_t count,
+                                  int require_providers, MeoNativeSnapshots *snapshots) {
     return validate_native_libraries(symbol_file, libraries, count, require_providers, snapshots,
-                                     vo4_current_target());
+                                     meo_current_target());
 }
 
-int vo4_validate_clang_native_libraries(FILE *symbol_file, const wchar_t **libraries, size_t count,
-                                        int require_providers, Vo4NativeSnapshots *snapshots) {
+int meo_validate_clang_native_libraries(FILE *symbol_file, const wchar_t **libraries, size_t count,
+                                        int require_providers, MeoNativeSnapshots *snapshots) {
     return validate_native_libraries(symbol_file, libraries, count, require_providers, snapshots,
-                                     vo4_windows_clang_target());
+                                     meo_windows_clang_target());
 }
 
 static int archive_has_elf_members(HANDLE file, uint64_t file_size) {
@@ -197,7 +197,7 @@ static int archive_has_elf_members(HANDLE file, uint64_t file_size) {
     return 0;
 }
 
-int vo4_clang_native_snapshots_supported(Vo4NativeSnapshots *snapshots) {
+int meo_clang_native_snapshots_supported(MeoNativeSnapshots *snapshots) {
     if (!snapshots)
         return 0;
     for (size_t i = 0; i < snapshots->count; ++i) {
@@ -242,7 +242,7 @@ static int matches_provider_name(const NativeSymbol *symbol, const char *name) {
     return matches;
 }
 
-int vo4_verify_clang_native_image(Vo4NativeSnapshots *snapshots, const unsigned char *data, size_t size) {
+int meo_verify_clang_native_image(MeoNativeSnapshots *snapshots, const unsigned char *data, size_t size) {
     if (!snapshots || !snapshots->private_stage || !snapshots->clang_arguments || !data ||
         (snapshots->clang_symbol_count && !snapshots->clang_symbols)) {
         fputs("could not prepare Clang native provider verification\n", stderr);
@@ -259,8 +259,8 @@ int vo4_verify_clang_native_image(Vo4NativeSnapshots *snapshots, const unsigned 
     return ok;
 }
 
-int vo4_verify_native_link(Vo4NativeSnapshots *snapshots, const wchar_t *executable) {
-    const Vo4Target *target = vo4_current_target();
+int meo_verify_native_link(MeoNativeSnapshots *snapshots, const wchar_t *executable) {
+    const MeoTarget *target = meo_current_target();
     FILE *file = _wfopen(executable, L"rb");
     unsigned char *data = NULL;
     long length = -1;

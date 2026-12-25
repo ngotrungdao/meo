@@ -120,9 +120,9 @@ def main():
     parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-opaque-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-opaque-") as directory:
         root = Path(directory)
-        source, output = root / "program.vo4", root / "program.c"
+        source, output = root / "program.meo", root / "program.c"
         header, provider, archive = root / "api.h", root / "api.c", root / "api.a"
         header.write_text(HEADER, encoding="utf-8")
         provider.write_text(PROVIDER, encoding="utf-8")
@@ -145,23 +145,23 @@ def main():
             source.write_text(DECL + body, encoding="utf-8")
             checked(command)
             code = output.read_text(encoding="utf-8")
-            if re.search(r"sizeof\s*\(\s*struct (Handle|Other)\s*\)|__vo4_shadow_(Handle|Other)", code):
+            if re.search(r"sizeof\s*\(\s*struct (Handle|Other)\s*\)|__meo_shadow_(Handle|Other)", code):
                 raise RuntimeError("opaque tag was subjected to a layout check")
             if re.search(r"\*\s*\([^;\n]*struct Handle\s*\*", code):
                 raise RuntimeError("opaque handle was dereferenced for validation")
             for pointer in ("struct Handle *", "const struct Handle *"):
                 if pointer not in code:
                     raise RuntimeError(f"missing typed C pointer: {pointer}")
-            if not re.search(r"vo_native_release_thunk_\d+\(void \*handle\) \{ close_handle\(\(struct Handle \*\)handle\);", code):
+            if not re.search(r"meo_native_release_thunk_\d+\(void \*handle\) \{ close_handle\(\(struct Handle \*\)handle\);", code):
                 raise RuntimeError("missing exact typed mutable release thunk")
-            if not re.search(r"vo_native_release_thunk_\d+\(void \*handle\) \{ close_const\(\(const struct Handle \*\)handle\);", code):
+            if not re.search(r"meo_native_release_thunk_\d+\(void \*handle\) \{ close_const\(\(const struct Handle \*\)handle\);", code):
                 raise RuntimeError("missing exact typed const release thunk")
             exe = root / "probe.exe"
             if os.name == "nt":
                 build_windows_executable(compiler, exe, [FIXTURES / "allocation_probe.c", archive],
-                                         root, include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+                                         root, include_dirs=[root], extra_flags=["-DMEO_RUNTIME_VALIDATE"])
             else:
-                checked([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", exe,
+                checked([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", exe,
                          FIXTURES / "allocation_probe.c", archive, "-lm", "-pthread"])
             return exe
 
@@ -174,7 +174,7 @@ def main():
             if status == 0 and text == EXPECTED:
                 break
             if status != 1 or not re.search(
-                    r"VO4 (object allocation|string allocation|native buffer allocation|out of memory)", text):
+                    r"MEO (object allocation|string allocation|native buffer allocation|out of memory)", text):
                 raise RuntimeError(f"allocation failure {failure}: {status}\n{text}")
         else:
             raise RuntimeError("opaque pointer allocation sweep exceeded limit")

@@ -1,0 +1,7 @@
+module text;
+
+// meo:binding bool
+extern "C" atomic_safe c_out string meo_text_append_bool(bool v_value);
+
+// meo:binding char4
+extern "C" atomic_safe c_out string meo_text_append_char4(char4 v_value);

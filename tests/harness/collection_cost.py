@@ -1,4 +1,4 @@
-"""Compare collection methods with ordinary Vo4 and isolate identity costs."""
+"""Compare collection methods with ordinary Meo and isolate identity costs."""
 import argparse
 from pathlib import Path
 import statistics
@@ -100,12 +100,12 @@ void main() {
 def allocations(compiler, cc, root, program, limit, expected):
     # Count one full key cycle separately from the timed executable.
     iterations = 513 if limit % 513 == 0 else 100
-    source = root / "probe.vo4"
+    source = root / "probe.meo"
     source.write_text(program.replace("LIMIT", str(iterations)))
     subprocess.run([compiler, "--emit-c", source, root / "program.c"], check=True)
     probe = Path(__file__).resolve().parents[1] / "fixtures/allocation_probe.c"
     exe = root / "probe.exe"
-    subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+    subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
                     "-I", root, probe, "-lm", "-o", exe], check=True)
     run = subprocess.run([exe, "count"], capture_output=True, check=True, timeout=30)
     if run.stdout.strip() != str(expected * iterations // limit).encode():
@@ -123,7 +123,7 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        source = root / "search.vo4"
+        source = root / "search.meo"
         output = root / "search.c"
         for method, variant, helper, setup, limit, body, expected in programs():
             name = f"{method}/{variant}"

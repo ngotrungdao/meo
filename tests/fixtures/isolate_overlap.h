@@ -1,4 +1,4 @@
 #include <stdint.h>
 
-void vo_probe_arrive(int64_t marker);
-int64_t vo_probe_marker(void);
+void meo_probe_arrive(int64_t marker);
+int64_t meo_probe_marker(void);

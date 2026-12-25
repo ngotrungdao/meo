@@ -18,7 +18,7 @@ def main():
     parser.add_argument("--asan", action="store_true")
     args = parser.parse_args()
     cc = args.cc.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-linux-native-shared-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-linux-native-shared-") as directory:
         root = Path(directory)
         probe = root / "probe"
 

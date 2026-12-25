@@ -22,7 +22,7 @@ def main():
     parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-library-stage-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-library-stage-") as directory:
         root = Path(directory)
 
         def run(command, env=None):
@@ -52,7 +52,7 @@ def main():
         # Instrument only generated staging sites and their dedicated destructor,
         # never unrelated runtime/provider allocations.
         text, sites = re.subn(r"(_owned = )malloc(\([^;\n]+\);)", r"\1stage_malloc\2", text)
-        old = "static void vo_native_array_drop(void *slot) { free(*(void **)slot); }"
+        old = "static void meo_native_array_drop(void *slot) { free(*(void **)slot); }"
         if sites != 2 or text.count(old) != 1:
             raise RuntimeError(f"Unexpected staged array code: {sites} allocations, {text.count(old)} destructors")
         text = text.replace(old, old.replace("free(", "stage_free("))
@@ -78,9 +78,9 @@ def main():
         if array_frees != 2 * array_allocations:
             raise RuntimeError(
                 f"Expected success and fallback cleanup per array stage, got {array_frees}/{array_allocations}")
-        # Invalid char4 cannot normally be constructed by safe Vo4. Inject it
+        # Invalid char4 cannot normally be constructed by safe Meo. Inject it
         # at each nested output boundary to exercise validation and rollback.
-        outer = "vo4_t7374616765_m7374616765_s4f75746572"
+        outer = "meo_t7374616765_m7374616765_s4f75746572"
         for variable, kind in (("staged_struct_result", 1), ("staged_struct_0", 2)):
             pattern = rf"({outer} {variable} = [^\n]+;\n)"
             text, count = re.subn(
@@ -88,7 +88,7 @@ def main():
                          rf"{variable}.v_inner.v_ch = UINT32_C(0x110000);\n", text)
             if count != 1:
                 raise RuntimeError(f"Unexpected nested output staging site: {variable} ({count})")
-        pattern = (r"(VO4_LIBRARY_EXPORT int32_t vo4_p5_stage_update_outer_array\("
+        pattern = (r"(MEO_LIBRARY_EXPORT int32_t meo_p5_stage_update_outer_array\("
                    r".*?\bpublic_value_0 = [^\n]+;\n)")
         text, count = re.subn(
             pattern, r"\1                        if (inject_kind == 3) "
@@ -117,7 +117,7 @@ def main():
                 consumer = root / ("stage-" + label)
                 run([clang, "-std=c11", "-O2", *flags, "-fPIC",
                      "-dynamiclib" if sys.platform == "darwin" else "-shared",
-                     "-DVO4_LIBRARY_RUNTIME", "-o", image, shared_generated,
+                     "-DMEO_LIBRARY_RUNTIME", "-o", image, shared_generated,
                      FIXTURES / "library_stage_shared_provider.c", "-lm", "-pthread"])
                 run([clang, "-std=c11", "-O2", *flags, "-I", root, "-o", consumer,
                      FIXTURES / "library_stage_shared_consumer.c", image,

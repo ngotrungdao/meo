@@ -48,7 +48,7 @@ def run(command, cwd):
 
 
 def drive(compiler, caller, source, raw_c=False):
-    env_name = "VO4_DEBUG_RAW_C"
+    env_name = "MEO_DEBUG_RAW_C"
     previous = os.environ.get(env_name)
     if raw_c:
         os.environ[env_name] = "1"
@@ -58,7 +58,7 @@ def drive(compiler, caller, source, raw_c=False):
     dap = Dap([str(compiler), "debug", "--dap"], caller, log_path)
     try:
         reply = dap.response(dap.send("initialize", {
-            "clientID": "vo4-view-probe", "adapterID": "lldb",
+            "clientID": "meo-view-probe", "adapterID": "lldb",
             "linesStartAt1": True, "columnsStartAt1": True, "pathFormat": "path",
             "supportsVariableType": True, "supportsConfigurationDoneRequest": True,
         }))
@@ -129,19 +129,19 @@ def main():
     args = parser.parse_args()
     compiler = args.compiler.resolve()
     if args.lldb_dap:
-        os.environ["VO4_LLDB_DAP"] = str(args.lldb_dap.resolve())
-    temp = tempfile.TemporaryDirectory(prefix="vo4-m5-view-")
+        os.environ["MEO_LLDB_DAP"] = str(args.lldb_dap.resolve())
+    temp = tempfile.TemporaryDirectory(prefix="meo-m5-view-")
     work = Path(temp.name)
     try:
         run([str(compiler), "create", "cli", "m5_probe"], work)
         project = work / "m5_probe"
-        source = project / "src" / "m5_probe" / "main.vo4"
+        source = project / "src" / "m5_probe" / "main.meo"
         source.write_text(SOURCE, encoding="utf-8")
         frames, variables, outer_variables, struct_fields = drive(
             compiler, source.parent, source)
         names = [frame.get("name") for frame in frames]
         if names != ["m5_probe.add", "m5_probe.main"]:
-            raise RuntimeError("frames were not presented/filtered as Vo4 frames: " + repr(names))
+            raise RuntimeError("frames were not presented/filtered as Meo frames: " + repr(names))
         variables = {item["name"]: item for item in variables}
         expected = {"v_a": ("int64", "1"), "v_b": ("int64", "2"),
                     "v_sum": ("int64", "3"), "v_positive": ("bool", "true"),
@@ -167,7 +167,7 @@ def main():
                 struct_fields["v_y"].get("value") != "12":
             raise RuntimeError("struct fields were not mapped from the sidecar: " +
                                json.dumps(struct_fields))
-        if any(name.startswith("vo_") for name in variables):
+        if any(name.startswith("meo_") for name in variables):
             raise RuntimeError("generated temporaries leaked into presented locals")
         outer_variables = {item["name"]: item for item in outer_variables}
         if set(outer_variables) != {"v_value"} or \
@@ -177,7 +177,7 @@ def main():
         raw_frames, raw_variables, _, _ = drive(compiler, source.parent, source, raw_c=True)
         if raw_frames[0].get("name") == "m5_probe.add":
             raise RuntimeError("raw C switch still translated frame names")
-        if not any(name.startswith("vo_") for name in (item["name"] for item in raw_variables)):
+        if not any(name.startswith("meo_") for name in (item["name"] for item in raw_variables)):
             raise RuntimeError("raw C switch did not expose generated locals")
         print("PASS debug frame/local presentation")
         print("frames: " + ", ".join(names))

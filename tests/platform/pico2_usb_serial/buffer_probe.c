@@ -8,10 +8,10 @@
 #endif
 #include "buffer_bridge.h"
 
-#ifndef VO4_BUFFER_MODE
-#define VO4_BUFFER_MODE 0
+#ifndef MEO_BUFFER_MODE
+#define MEO_BUFFER_MODE 0
 #endif
-#if VO4_BUFFER_MODE == 3
+#if MEO_BUFFER_MODE == 3
 #include "pico/stdlib.h"
 #endif
 
@@ -33,21 +33,21 @@ static int probe_resize_released;
 static size_t probe_checkpoints;
 static size_t probe_checkpoint_attempts;
 
-int64_t vo4_pico_buffer_iterations(void) {
+int64_t meo_pico_buffer_iterations(void) {
     /* One generated main (and therefore one atexit registration) per image. */
-    return VO4_BUFFER_MODE == 3 ? 128 : (VO4_BUFFER_MODE == 0 ? 2 : 1);
+    return MEO_BUFFER_MODE == 3 ? 128 : (MEO_BUFFER_MODE == 0 ? 2 : 1);
 }
 
-int64_t vo4_pico_buffer_checkpoint(void) {
+int64_t meo_pico_buffer_checkpoint(void) {
     if (probe_count != 0 || probe_bytes != 0 || !probe_resize_marked ||
         probe_attempts != probe_checkpoint_attempts + 7) return 0;
     probe_checkpoint_attempts = probe_attempts;
     probe_resize_marked = 0;
     ++probe_checkpoints;
-#if VO4_BUFFER_MODE == 0
+#if MEO_BUFFER_MODE == 0
     /* After one successful lifetime, fail the next buffer's backing store. */
     probe_fail_at = probe_attempts + 2;
-#elif VO4_BUFFER_MODE == 3
+#elif MEO_BUFFER_MODE == 3
     sleep_ms(10);
 #endif
     return 1;
@@ -71,7 +71,7 @@ static void *probe_track(void *pointer, size_t size) {
 static int probe_should_fail(void) {
     ++probe_attempts;
     if (probe_attempts != probe_fail_at) return 0;
-    if (VO4_BUFFER_MODE == 2) {
+    if (MEO_BUFFER_MODE == 2) {
         static const unsigned char expected[] = {165, 164, 218, 37, 90, 143, 240, 15};
         int found = 0;
         for (size_t i = 0; i < sizeof(probe_live) / sizeof(probe_live[0]); ++i)
@@ -87,14 +87,14 @@ static int probe_should_fail(void) {
 }
 
 static void *probe_malloc(size_t size) {
-    if (VO4_BUFFER_MODE == 2 && probe_resize_marked &&
+    if (MEO_BUFFER_MODE == 2 && probe_resize_marked &&
         probe_attempts + 1 == probe_fail_at) abort();
     if (probe_should_fail()) return NULL;
     return probe_track(malloc(size), size);
 }
 
 static void *probe_calloc(size_t count, size_t size) {
-    if (VO4_BUFFER_MODE == 2 && probe_resize_marked &&
+    if (MEO_BUFFER_MODE == 2 && probe_resize_marked &&
         probe_attempts + 1 == probe_fail_at && (count != 16 || size != 1)) abort();
     if (probe_should_fail()) return NULL;
     if (size && count > SIZE_MAX / size) abort();
@@ -105,7 +105,7 @@ static void probe_free(void *pointer) {
     if (!pointer) return;
     for (size_t i = 0; i < sizeof(probe_live) / sizeof(probe_live[0]); ++i) {
         if (probe_live[i] == pointer) {
-            if (VO4_BUFFER_MODE == 2 && probe_failed &&
+            if (MEO_BUFFER_MODE == 2 && probe_failed &&
                 pointer == probe_resize_bytes) {
                 static const unsigned char expected[] = {165, 164, 218, 37, 90, 143, 240, 15};
                 if (probe_sizes[i] != sizeof(expected) ||
@@ -123,7 +123,7 @@ static void probe_free(void *pointer) {
     abort();
 }
 
-int64_t vo4_pico_before_resize(void *data, int64_t length) {
+int64_t meo_pico_before_resize(void *data, int64_t length) {
     static const unsigned char expected[] = {165, 164, 218, 37, 90, 143, 240, 15};
     int found = 0;
     for (size_t i = 0; i < sizeof(probe_live) / sizeof(probe_live[0]); ++i)
@@ -132,7 +132,7 @@ int64_t vo4_pico_before_resize(void *data, int64_t length) {
         memcmp(data, expected, sizeof(expected)) != 0) return 0;
     probe_resize_marked = 1;
     probe_resize_bytes = data;
-    if (VO4_BUFFER_MODE == 2) probe_fail_at = probe_attempts + 1;
+    if (MEO_BUFFER_MODE == 2) probe_fail_at = probe_attempts + 1;
     return 1;
 }
 
@@ -146,37 +146,37 @@ static void probe_exit(int code) {
 #define calloc probe_calloc
 #define free probe_free
 #define exit probe_exit
-#define main vo4_buffer_generated_main
-#define VO4_RUNTIME_VALIDATE
+#define main meo_buffer_generated_main
+#define MEO_RUNTIME_VALIDATE
 #include "program.c"
-#undef VO4_RUNTIME_VALIDATE
+#undef MEO_RUNTIME_VALIDATE
 #undef main
 #undef exit
 #undef free
 #undef calloc
 #undef malloc
 
-int vo4_generated_main(void) {
-#if VO4_BUFFER_MODE == 3
-    if (vo4_buffer_generated_main() != 0 || probe_checkpoints != 128 ||
+int meo_generated_main(void) {
+#if MEO_BUFFER_MODE == 3
+    if (meo_buffer_generated_main() != 0 || probe_checkpoints != 128 ||
         probe_attempts != 128 * 7 || probe_count != 0 || probe_bytes != 0) return 1;
     return 0;
 #else
-#if VO4_BUFFER_MODE == 1
+#if MEO_BUFFER_MODE == 1
     probe_fail_at = 1;
 #endif
     probe_boundary_active = 1;
     if (setjmp(probe_boundary) == 0) {
-        vo4_buffer_generated_main();
+        meo_buffer_generated_main();
         return 1;
     }
     probe_boundary_active = 0;
     if (probe_exit_code != EXIT_FAILURE || !probe_failed ||
         probe_attempts != probe_fail_at || probe_count != 0 || probe_bytes != 0) return 1;
-#if VO4_BUFFER_MODE == 1
+#if MEO_BUFFER_MODE == 1
     if (probe_checkpoints != 0 || probe_live_at_failure != 0 ||
         probe_bytes_at_failure != 0) return 1;
-#elif VO4_BUFFER_MODE == 2
+#elif MEO_BUFFER_MODE == 2
     if (probe_checkpoints != 0 || !probe_resize_marked || !probe_resize_released ||
         probe_live_at_failure < 2 || probe_bytes_at_failure <= 8) return 1;
 #else

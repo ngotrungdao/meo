@@ -1,5 +1,5 @@
-#ifndef VO4_NATIVE_MACOS_LIBRARIES_H
-#define VO4_NATIVE_MACOS_LIBRARIES_H
+#ifndef MEO_NATIVE_MACOS_LIBRARIES_H
+#define MEO_NATIVE_MACOS_LIBRARIES_H
 
 #include "../linux/native_linux_headers.h"
 #include "../../common/native_internal.h"
@@ -14,18 +14,18 @@ typedef struct {
     int require_pinned_libraries;
 } MacNativeValidation;
 
-int vo4_validate_macos_native_emit(void *context, FILE *generated, FILE *declarations, FILE *symbols);
-int vo4_validate_macos_native_build(void *context, FILE *generated, FILE *declarations, FILE *symbols);
-int vo4_validate_macos_ios_build(void *context, FILE *generated, FILE *declarations, FILE *symbols);
-int vo4_release_macos_snapshots(MacNativeSnapshots *snapshots);
-size_t vo4_macos_snapshot_count(const MacNativeSnapshots *snapshots);
-const char *vo4_macos_snapshot_name(const MacNativeSnapshots *snapshots, size_t index);
-unsigned vo4_macos_snapshot_current_version(const MacNativeSnapshots *snapshots, size_t index);
-unsigned vo4_macos_snapshot_compatibility_version(const MacNativeSnapshots *snapshots, size_t index);
-NativeSymbol *vo4_macos_snapshot_symbols(const MacNativeSnapshots *snapshots);
-size_t vo4_macos_archive_count(const MacNativeSnapshots *snapshots);
-const unsigned char *vo4_macos_archive_data(const MacNativeSnapshots *snapshots, size_t index);
-size_t vo4_macos_archive_size(const MacNativeSnapshots *snapshots, size_t index);
-int vo4_capture_macos_runtime_archive(const char *path, unsigned char **result, size_t *result_size);
+int meo_validate_macos_native_emit(void *context, FILE *generated, FILE *declarations, FILE *symbols);
+int meo_validate_macos_native_build(void *context, FILE *generated, FILE *declarations, FILE *symbols);
+int meo_validate_macos_ios_build(void *context, FILE *generated, FILE *declarations, FILE *symbols);
+int meo_release_macos_snapshots(MacNativeSnapshots *snapshots);
+size_t meo_macos_snapshot_count(const MacNativeSnapshots *snapshots);
+const char *meo_macos_snapshot_name(const MacNativeSnapshots *snapshots, size_t index);
+unsigned meo_macos_snapshot_current_version(const MacNativeSnapshots *snapshots, size_t index);
+unsigned meo_macos_snapshot_compatibility_version(const MacNativeSnapshots *snapshots, size_t index);
+NativeSymbol *meo_macos_snapshot_symbols(const MacNativeSnapshots *snapshots);
+size_t meo_macos_archive_count(const MacNativeSnapshots *snapshots);
+const unsigned char *meo_macos_archive_data(const MacNativeSnapshots *snapshots, size_t index);
+size_t meo_macos_archive_size(const MacNativeSnapshots *snapshots, size_t index);
+int meo_capture_macos_runtime_archive(const char *path, unsigned char **result, size_t *result_size);
 
 #endif

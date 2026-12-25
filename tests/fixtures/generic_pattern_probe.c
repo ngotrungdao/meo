@@ -85,16 +85,16 @@ static int check_patterns(void) {
         "GenericObject<GenericParent<Node>> s_nested = new GenericObject<GenericParent<Node>>(); }";
     SourceUnit unit = {0};
     Parser parser = {0};
-    unit.path = "generic-pattern.vo4";
+    unit.path = "generic-pattern.meo";
     parser.path = unit.path;
     parser.unit = &unit;
     parser.rest = source;
     parser.line = 1;
     parse_program(&parser);
-    vo4_context->entry_module = unit.module;
+    meo_context->entry_module = unit.module;
     SourceUnit other_unit = {0};
     Parser other_parser = {0};
-    other_unit.path = "generic-pattern-other.vo4";
+    other_unit.path = "generic-pattern-other.meo";
     other_parser.path = other_unit.path;
     other_parser.unit = &other_unit;
     other_parser.rest = "module lib; import app; class Node {} class Check { "
@@ -108,7 +108,7 @@ static int check_patterns(void) {
     Class *owner = NULL, *compare = NULL, *concrete = NULL, *bounds = NULL, *cross_module = NULL;
     Class *parent = NULL, *child = NULL, *readable = NULL;
     Class *generic_object = NULL, *object_ref = NULL, *value_ref = NULL;
-    for (Class *candidate = vo4_context->classes; candidate; candidate = candidate->next)
+    for (Class *candidate = meo_context->classes; candidate; candidate = candidate->next)
         if (candidate->generic_instance && !strncmp(candidate->name.text, "Owner#", 6))
             owner = candidate;
         else if (candidate->generic_instance && !strncmp(candidate->name.text, "Compare#", 8))
@@ -251,7 +251,7 @@ static int check_patterns(void) {
                "weak versus embedded collection element"))
         return 1;
     StructType *holder = NULL, *nested_holder = NULL;
-    for (StructType *candidate = vo4_context->structs; candidate; candidate = candidate->next)
+    for (StructType *candidate = meo_context->structs; candidate; candidate = candidate->next)
         if (!strncmp(candidate->name.text, "Holder#", 7))
             holder = candidate;
         else if (!strncmp(candidate->name.text, "NestedHolder#", 13))

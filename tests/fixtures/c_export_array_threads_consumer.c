@@ -11,8 +11,8 @@ typedef pthread_t Thread;
 
 enum { COUNT = 256 };
 typedef struct {
-    vo4_context *context;
-    vo4_p13_structexports_array_int32 arrays[COUNT];
+    meo_context *context;
+    meo_p13_structexports_array_int32 arrays[COUNT];
     int failed;
 } Worker;
 
@@ -23,7 +23,7 @@ static void *run_worker(void *arg) {
 #endif
     Worker *worker = (Worker *)arg;
     for (int i = 0; i < COUNT; ++i)
-        if (vo4_p13_structexports_create_empty_array(worker->context, &worker->arrays[i])) {
+        if (meo_p13_structexports_create_empty_array(worker->context, &worker->arrays[i])) {
             worker->failed = 1;
             break;
         }
@@ -43,7 +43,7 @@ int main(void) {
     Worker workers[2] = {{0}, {0}};
     Thread threads[2];
     for (int i = 0; i < 2; ++i)
-        if (vo4_p13_structexports_context_create(&workers[i].context)) return 1;
+        if (meo_p13_structexports_context_create(&workers[i].context)) return 1;
     for (int i = 0; i < 2; ++i) {
 #ifdef _WIN32
         threads[i] = CreateThread(NULL, 0, run_worker, &workers[i], 0, NULL);
@@ -70,13 +70,13 @@ int main(void) {
     for (int i = 1; i < 2 * COUNT; ++i)
         if (tokens[i] == tokens[i - 1]) return 5;
     for (int i = 0; i < 2; ++i) {
-        if (vo4_p13_structexports_array_release_int32(workers[1-i].context,
-                &workers[i].arrays[0]) != VO4_INVALID_ARGUMENT) return 6;
+        if (meo_p13_structexports_array_release_int32(workers[1-i].context,
+                &workers[i].arrays[0]) != MEO_INVALID_ARGUMENT) return 6;
         for (int j = 0; j < COUNT; ++j)
-            if (vo4_p13_structexports_array_release_int32(workers[i].context,
+            if (meo_p13_structexports_array_release_int32(workers[i].context,
                     &workers[i].arrays[j])) return 7;
     }
     for (int i = 0; i < 2; ++i)
-        if (vo4_p13_structexports_context_destroy(workers[i].context)) return 8;
+        if (meo_p13_structexports_context_destroy(workers[i].context)) return 8;
     return 0;
 }

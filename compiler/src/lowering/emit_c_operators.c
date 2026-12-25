@@ -37,11 +37,11 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
         if (e->coalesce_throw_line) {
             /* Only the present path continues. Keep effects of the left
                operand, but not those of the terminating exception path. */
-            int live = vo4_context->current_this_live;
-            fprintf(ctx->output, "    if (!(%s)) {\n    vo_source_line = %d;\n",
+            int live = meo_context->current_this_live;
+            fprintf(ctx->output, "    if (!(%s)) {\n    meo_source_line = %d;\n",
                     left.present, e->coalesce_throw_line);
             emit_c_throw(ctx, e->right, e->token.path, e->coalesce_throw_line);
-            vo4_context->current_this_live = live;
+            meo_context->current_this_live = live;
             fputs("    }\n", ctx->output);
             /* The original temporary and its cleanup remain in the enclosing scope. */
             left.present = NULL;
@@ -59,7 +59,7 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
         Type optional = nullable_type(left.type);
         right = emit_c_lowering_expect(ctx, e->right, optional ? optional : left.type);
         if (left.type == TEXT)
-            fprintf(ctx->output, "    vo_string_replace(&%s, %s);\n", result.code, emit_c_lowering_take_text(right));
+            fprintf(ctx->output, "    meo_string_replace(&%s, %s);\n", result.code, emit_c_lowering_take_text(right));
         else if (emit_c_managed_struct(left.type)) {
             Value staged = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_storage_code(right, left.type, 1), left.type});
             emit_c_drop_storage(ctx->output, result.code, left.type);
@@ -95,8 +95,8 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
             if (value.type == WEAK || value.type == EMBEDDED)
                 present = emit_c_format("(%s != NULL)", emit_c_lowering_target_code(value));
             if (e->iterator_check)
-                present = emit_c_format("(%s && %s.source_state != VO_SOURCE_INVALID)", present,
-                                        emit_c_name("vo_iteration_", e->left->token.text));
+                present = emit_c_format("(%s && %s.source_state != MEO_SOURCE_INVALID)", present,
+                                        emit_c_name("meo_iteration_", e->left->token.text));
             if (is_native_pointer(value.type))
                 present = emit_c_format("(%s != NULL)", value.code);
             if (!present)
@@ -139,9 +139,9 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
     if (equal(text, "+") && (hint(e->left) == TEXT || hint(e->right) == TEXT)) {
         left = emit_c_string_operand(ctx, e->left);
         right = emit_c_string_operand(ctx, e->right);
-        Value result = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
-        fprintf(ctx->output, "    vo_string_append(&%s, %s);\n", result.code, left.code);
-        fprintf(ctx->output, "    vo_string_append(&%s, %s);\n", result.code, right.code);
+        Value result = emit_c_lowering_text_temporary(ctx, "(MeoString){0}", NULL);
+        fprintf(ctx->output, "    meo_string_append(&%s, %s);\n", result.code, left.code);
+        fprintf(ctx->output, "    meo_string_append(&%s, %s);\n", result.code, right.code);
         return result;
     }
     Type inferred = hint(e);
@@ -175,11 +175,11 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
     if (emit_c_lowering_nullable(left) || !is_numeric_type(left.type))
         fail("arithmetic requires numeric operands");
     if (e->kind == NEGATE) {
-        const char *code = emit_c_format(is_integer_type(left.type) ? "vo_sub(0, %s)" : "(-%s)", left.code);
+        const char *code = emit_c_format(is_integer_type(left.type) ? "meo_sub(0, %s)" : "(-%s)", left.code);
         if (left.type == TYPE_UINT64)
-            code = emit_c_format("vo_u64_sub(0, %s)", left.code);
+            code = emit_c_format("meo_u64_sub(0, %s)", left.code);
         else if (is_integer_type(left.type) && left.type != INTEGER)
-            code = emit_c_format("vo_integer_checked(%s, INT64_C(%lld), INT64_C(%lld))",
+            code = emit_c_format("meo_integer_checked(%s, INT64_C(%lld), INT64_C(%lld))",
                                  code, (long long)emit_c_integer_min(left.type), (long long)emit_c_integer_max(left.type));
         return (Value){code, left.type};
     }
@@ -188,9 +188,9 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
     if (is_integer_type(left.type)) {
         const char *helper = *text == '+' ? "add" : *text == '-' ? "sub" :
                              *text == '*' ? "mul" : *text == '/' ? "div" : "mod";
-        const char *code = emit_c_format(left.type == TYPE_UINT64 ? "vo_u64_%s(%s, %s)" : "vo_%s(%s, %s)", helper, left.code, right.code);
+        const char *code = emit_c_format(left.type == TYPE_UINT64 ? "meo_u64_%s(%s, %s)" : "meo_%s(%s, %s)", helper, left.code, right.code);
         if (left.type != INTEGER && left.type != TYPE_UINT64)
-            code = emit_c_format("vo_integer_checked(%s, INT64_C(%lld), INT64_C(%lld))",
+            code = emit_c_format("meo_integer_checked(%s, INT64_C(%lld), INT64_C(%lld))",
                                  code, (long long)emit_c_integer_min(left.type), (long long)emit_c_integer_max(left.type));
         return (Value){code, left.type};
     }

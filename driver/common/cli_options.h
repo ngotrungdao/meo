@@ -1,5 +1,5 @@
-#ifndef VO4_CLI_OPTIONS_H
-#define VO4_CLI_OPTIONS_H
+#ifndef MEO_CLI_OPTIONS_H
+#define MEO_CLI_OPTIONS_H
 
 #include <stddef.h>
 #include <string.h>
@@ -9,7 +9,7 @@
 
 /* One spelling table for every option the driver exposes. Hosts still
    decide which posted options they accept and how their values apply. */
-#define VO4_CLI_OPTIONS(X) \
+#define MEO_CLI_OPTIONS(X) \
     X(EMIT_C, "emit-c") \
     X(DEBUG, "debug") \
     X(LOCKED, "locked") \
@@ -25,81 +25,81 @@
     X(DAP, "dap")
 
 typedef enum {
-    VO4_CLI_OPTION_NONE = 0,
-#define VO4_CLI_ENUM_OPTION(name, text) VO4_CLI_OPTION_##name,
-    VO4_CLI_OPTIONS(VO4_CLI_ENUM_OPTION)
-#undef VO4_CLI_ENUM_OPTION
-} Vo4CliOption;
+    MEO_CLI_OPTION_NONE = 0,
+#define MEO_CLI_ENUM_OPTION(name, text) MEO_CLI_OPTION_##name,
+    MEO_CLI_OPTIONS(MEO_CLI_ENUM_OPTION)
+#undef MEO_CLI_ENUM_OPTION
+} MeoCliOption;
 
-static inline Vo4CliOption vo4_cli_option_utf8(const char *argument) {
+static inline MeoCliOption meo_cli_option_utf8(const char *argument) {
     if (!argument || argument[0] != '-' || argument[1] != '-')
-        return VO4_CLI_OPTION_NONE;
+        return MEO_CLI_OPTION_NONE;
     argument += 2;
-#define VO4_CLI_MATCH_OPTION(name, text) \
-    if (!strcmp(argument, text)) return VO4_CLI_OPTION_##name;
-    VO4_CLI_OPTIONS(VO4_CLI_MATCH_OPTION)
-#undef VO4_CLI_MATCH_OPTION
-    return VO4_CLI_OPTION_NONE;
+#define MEO_CLI_MATCH_OPTION(name, text) \
+    if (!strcmp(argument, text)) return MEO_CLI_OPTION_##name;
+    MEO_CLI_OPTIONS(MEO_CLI_MATCH_OPTION)
+#undef MEO_CLI_MATCH_OPTION
+    return MEO_CLI_OPTION_NONE;
 }
 
 #ifdef _WIN32
-static inline Vo4CliOption vo4_cli_option_wide(const wchar_t *argument) {
+static inline MeoCliOption meo_cli_option_wide(const wchar_t *argument) {
     if (!argument || argument[0] != L'-' || argument[1] != L'-')
-        return VO4_CLI_OPTION_NONE;
+        return MEO_CLI_OPTION_NONE;
     argument += 2;
     size_t length = wcslen(argument);
-#define VO4_CLI_MATCH_WIDE_OPTION(name, text) do { \
+#define MEO_CLI_MATCH_WIDE_OPTION(name, text) do { \
         if (length == sizeof(text) - 1 && \
             memcmp(argument, L##text, length * sizeof(wchar_t)) == 0) \
-            return VO4_CLI_OPTION_##name; \
+            return MEO_CLI_OPTION_##name; \
     } while (0);
-    VO4_CLI_OPTIONS(VO4_CLI_MATCH_WIDE_OPTION)
-#undef VO4_CLI_MATCH_WIDE_OPTION
-    return VO4_CLI_OPTION_NONE;
+    MEO_CLI_OPTIONS(MEO_CLI_MATCH_WIDE_OPTION)
+#undef MEO_CLI_MATCH_WIDE_OPTION
+    return MEO_CLI_OPTION_NONE;
 }
 #endif
 
 typedef enum {
-    VO4_CLI_COMMAND_COMPILE = 0,
-    VO4_CLI_COMMAND_BUILD,
-    VO4_CLI_COMMAND_UPDATE,
-    VO4_CLI_COMMAND_CREATE,
-    VO4_CLI_COMMAND_RUN,
-    VO4_CLI_COMMAND_DEBUG,
-    VO4_CLI_COMMAND_CHECK
-} Vo4CliCommand;
+    MEO_CLI_COMMAND_COMPILE = 0,
+    MEO_CLI_COMMAND_BUILD,
+    MEO_CLI_COMMAND_UPDATE,
+    MEO_CLI_COMMAND_CREATE,
+    MEO_CLI_COMMAND_RUN,
+    MEO_CLI_COMMAND_DEBUG,
+    MEO_CLI_COMMAND_CHECK
+} MeoCliCommand;
 
-static inline Vo4CliCommand vo4_cli_command_utf8(const char *argument) {
+static inline MeoCliCommand meo_cli_command_utf8(const char *argument) {
     if (argument && !strcmp(argument, "build"))
-        return VO4_CLI_COMMAND_BUILD;
+        return MEO_CLI_COMMAND_BUILD;
     if (argument && !strcmp(argument, "update"))
-        return VO4_CLI_COMMAND_UPDATE;
+        return MEO_CLI_COMMAND_UPDATE;
     if (argument && !strcmp(argument, "create"))
-        return VO4_CLI_COMMAND_CREATE;
+        return MEO_CLI_COMMAND_CREATE;
     if (argument && !strcmp(argument, "run"))
-        return VO4_CLI_COMMAND_RUN;
+        return MEO_CLI_COMMAND_RUN;
     if (argument && !strcmp(argument, "debug"))
-        return VO4_CLI_COMMAND_DEBUG;
+        return MEO_CLI_COMMAND_DEBUG;
     if (argument && !strcmp(argument, "check"))
-        return VO4_CLI_COMMAND_CHECK;
-    return VO4_CLI_COMMAND_COMPILE;
+        return MEO_CLI_COMMAND_CHECK;
+    return MEO_CLI_COMMAND_COMPILE;
 }
 
 #ifdef _WIN32
-static inline Vo4CliCommand vo4_cli_command_wide(const wchar_t *argument) {
+static inline MeoCliCommand meo_cli_command_wide(const wchar_t *argument) {
     if (argument && !wcscmp(argument, L"build"))
-        return VO4_CLI_COMMAND_BUILD;
+        return MEO_CLI_COMMAND_BUILD;
     if (argument && !wcscmp(argument, L"update"))
-        return VO4_CLI_COMMAND_UPDATE;
+        return MEO_CLI_COMMAND_UPDATE;
     if (argument && !wcscmp(argument, L"create"))
-        return VO4_CLI_COMMAND_CREATE;
+        return MEO_CLI_COMMAND_CREATE;
     if (argument && !wcscmp(argument, L"run"))
-        return VO4_CLI_COMMAND_RUN;
+        return MEO_CLI_COMMAND_RUN;
     if (argument && !wcscmp(argument, L"debug"))
-        return VO4_CLI_COMMAND_DEBUG;
+        return MEO_CLI_COMMAND_DEBUG;
     if (argument && !wcscmp(argument, L"check"))
-        return VO4_CLI_COMMAND_CHECK;
-    return VO4_CLI_COMMAND_COMPILE;
+        return MEO_CLI_COMMAND_CHECK;
+    return MEO_CLI_COMMAND_COMPILE;
 }
 #endif
 

@@ -188,7 +188,7 @@ class Monitor:
               "drain": ("recover",), "recover": ("recover", "final"), "final": ()}
 
     def __init__(self, plan, host):
-        # The fixed idle child has no Vo4 runtime or application traffic.
+        # The fixed idle child has no Meo runtime or application traffic.
         self.plan = plan.validate() if plan is not None else None
         if host not in ("windows", "wsl", "macos"):
             raise ValueError("host")

@@ -15,13 +15,13 @@ def check(root, installed, cc, sanitize, reference):
     library = root / "stdlib"
     shutil.copytree(installed.parent / "stdlib", library)
     shutil.copy2(Path(__file__).with_name("allocation_probe.c"), root)
-    src, out, exe = root / "main.vo4", root / "program.c", root / "probe.exe"
+    src, out, exe = root / "main.meo", root / "program.c", root / "probe.exe"
     flags = ["-fsanitize=address", "-g"] if sanitize else []
 
     def build(tool, program):
         src.write_text(program, encoding="utf-8")
         run(root, tool, "--emit-c", src, out)
-        run(root, cc, "-std=c99", "-O1", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+        run(root, cc, "-std=c99", "-O1", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
             *flags, "allocation_probe.c", "-lm", "-o", exe)
 
     program = 'void main() {\n    int8 v_result =\n        "128"\n        .parseInt8();\n}'
@@ -30,7 +30,7 @@ def check(root, installed, cc, sanitize, reference):
         build(tool, program)
         result = subprocess.run([exe], cwd=root, capture_output=True, timeout=30)
         assert result.returncode == 1 and b"ConversionError" in result.stderr, result
-        assert b"main.vo4:4" in result.stderr, result.stderr
+        assert b"main.meo:4" in result.stderr, result.stderr
         errors.append(result.stderr)
     assert errors[0] == errors[-1], errors
 
@@ -57,7 +57,7 @@ void main() {
     run(root, exe, expected="")
     assert len(allocation_sites(exe, root)) == 1, "only repeat should allocate"
     sweep_utf8_allocations(exe, root, "owned parser input")
-    unit = library / "text/src/text/parse_integer.vo4"
+    unit = library / "text/src/text/parse_integer.meo"
     original = unit.read_text()
     unit.write_text(original.replace("return v_value.tryToInt8();", "return 42;"))
     build(compiler, """import std.text as t;

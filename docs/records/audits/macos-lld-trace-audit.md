@@ -13,7 +13,7 @@ On Apple Silicon, run:
 
 ```sh
 python3 tests/harness/run_macos_lld_trace_audit.py \
-  --lld "$HOME/Desktop/vo4-llvm-prototype-06csvgee/llvm/bin/ld64.lld"
+  --lld "$HOME/Desktop/meo-llvm-prototype-06csvgee/llvm/bin/ld64.lld"
 ```
 
 Optional `--cc` and `--sdk` select the fixture compiler and installed SDK.

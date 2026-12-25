@@ -9,7 +9,7 @@ That earlier fixture was cross-built and host-tested, then copied once with
 user authorization. The user reported repeated four short flashes on the new
 Pico 2 W, consistent with that firmware's checks completing; physical timing
 was not independently measured or captured.
-Generated Vo4 creates an eight-byte `NativeBuffer`,
+Generated Meo creates an eight-byte `NativeBuffer`,
 writes edge-valued bytes, passes it through an unsafe synchronous C bridge,
 and verifies the returned length and every modified byte. The bridge checks
 the incoming bytes and XORs them; it does not call a Pico peripheral.
@@ -34,7 +34,7 @@ timeout. Host tests include bad input/output and a deliberately skipped
 failure-path free, none of which produces the success pattern.
 
 The local prepared image is
-`C:\Users\darte\.copilot\session-state\abc0e37b-ec4c-459a-b99c-2f63438ed127\files\pico-interop\build\vo4_pico2_buffer_selfcheck.uf2`
+`C:\Users\darte\.copilot\session-state\abc0e37b-ec4c-459a-b99c-2f63438ed127\files\pico-interop\build\meo_pico2_buffer_selfcheck.uf2`
 (588,288 bytes, SHA-256
 `8F08FAA7BE7818643F5BDB2B36D2FE501707542F12EBE2ECD2BE3E41E114B836`).
 Offline picotool metadata identifies `pico2_w`, RP2350 ARM Secure, SDK 2.3.1.
@@ -46,7 +46,7 @@ call to the bridge. On 2026-12-16, a different USB identity appeared from
 the preceding interop test; the user confirmed it was a different Pico 2 W
 and separately authorized replacing its firmware. After hash and unique
 volume-to-disk-to-USB parent checks, the image was copied once to
-`D:\vo4_pico2_buffer_selfcheck.uf2`; the copy API returned without error.
+`D:\meo_pico2_buffer_selfcheck.uf2`; the copy API returned without error.
 The copy alone does not establish execution or LED behavior. The user later
 reported repeated four short flashes; only successful completion of both
 checks reaches that repeating pattern. The image is temporary and must be
@@ -56,7 +56,7 @@ unique-device verification.**
 
 ## Current source: isolated buffer allocation and cleanup probes
 
-The current `buffer_probe.c`, `buffer_selfcheck.vo4`, bridge, and CMake
+The current `buffer_probe.c`, `buffer_selfcheck.meo`, bridge, and CMake
 targets add three mode-specific images. These are source-level test scenarios,
 not the earlier firmware or the hardware observation above. They share the
 generated buffer self-check: the first-allocation mode stops before the
@@ -76,16 +76,16 @@ separate diagnostic emitted by the program. Faults, stalls, resets, missing
 or other patterns are inconclusive, not distinct diagnoses; there is no
 runtime timeout.
 
-* `vo4_pico2_first_alloc_selfcheck` injects failure on the first generated
+* `meo_pico2_first_alloc_selfcheck` injects failure on the first generated
   runtime allocation and requires zero tracked live blocks and requested
   bytes at failure and after fatal cleanup.
-* `vo4_pico2_resize_failure_selfcheck` begins with a valid eight-byte buffer,
+* `meo_pico2_resize_failure_selfcheck` begins with a valid eight-byte buffer,
   checks its bytes before resize, injects failure for the 16-byte resize
   allocation, then checks the original bytes again when that backing
   allocation is actually freed. It also requires zero tracked blocks and
   bytes after fatal cleanup. Because the runtime treats this as fatal, this
   does not test recovery by continuing to use the buffer after failed resize.
-* `vo4_pico2_buffer_soak_selfcheck` performs exactly 128 buffer lifetimes in
+* `meo_pico2_buffer_soak_selfcheck` performs exactly 128 buffer lifetimes in
   one generated `main`. Each lifetime has seven allocation attempts; after
   each helper scope returns, the test requires zero tracked blocks and
   requested bytes and sleeps 10 ms. Its subsequent repeating LED pattern
@@ -106,16 +106,16 @@ artifacts:
 
 | Target | Temporary image | SHA-256 |
 | --- | --- | --- |
-| `vo4_pico2_first_alloc_selfcheck` | `C:\v4p-once-1216\build\vo4_pico2_first_alloc_selfcheck.uf2` | `CE3CA941B7BE0101765221B76CDB0E831541E62C335D1A22ED60AE68C901D5E3` |
-| `vo4_pico2_resize_failure_selfcheck` | `C:\v4p-once-1216\build\vo4_pico2_resize_failure_selfcheck.uf2` | `E3826BD5288078DF8DB6B1D3A1CA52BD7CAE35EA000EE2C91C87603FAF40D695` |
-| `vo4_pico2_buffer_soak_selfcheck` | `C:\v4p-once-1216\build\vo4_pico2_buffer_soak_selfcheck.uf2` | `F5369014C3BAB1040A2F3DBFF52ADE79CCC51B42E603C87DCA651E94DFAD22DA` |
+| `meo_pico2_first_alloc_selfcheck` | `C:\v4p-once-1216\build\meo_pico2_first_alloc_selfcheck.uf2` | `CE3CA941B7BE0101765221B76CDB0E831541E62C335D1A22ED60AE68C901D5E3` |
+| `meo_pico2_resize_failure_selfcheck` | `C:\v4p-once-1216\build\meo_pico2_resize_failure_selfcheck.uf2` | `E3826BD5288078DF8DB6B1D3A1CA52BD7CAE35EA000EE2C91C87603FAF40D695` |
+| `meo_pico2_buffer_soak_selfcheck` | `C:\v4p-once-1216\build\meo_pico2_buffer_soak_selfcheck.uf2` | `F5369014C3BAB1040A2F3DBFF52ADE79CCC51B42E603C87DCA651E94DFAD22DA` |
 
 On 2026-12-16, an initial first-allocation flash attempt was interrupted;
 its outcome is unknown. The user then reauthorized the copy. The same
 previously user-identified Pico 2 W was present in BOOTSEL mode. After image
 hash, board metadata, UF2 payload, and two unique volume-to-USB parent
 checks, the first-allocation image was copied once to
-`D:\vo4_pico2_first_alloc_selfcheck.uf2`; the copy API returned without
+`D:\meo_pico2_first_alloc_selfcheck.uf2`; the copy API returned without
 error. This does not establish execution or LED behavior. The other two
 images had not yet been copied for this test. The user subsequently
 reported repeated five short flashes, consistent with the first-allocation
@@ -124,51 +124,51 @@ check succeeding; physical timing was not independently measured.
 After the user reconnected the same Pico 2 W in BOOTSEL mode, the
 resize-failure image's hash, metadata, UF2 payload, and unique device
 identity were checked. It was copied once to
-`D:\vo4_pico2_resize_failure_selfcheck.uf2`; the copy API returned without
+`D:\meo_pico2_resize_failure_selfcheck.uf2`; the copy API returned without
 error. The user reported repeated six short flashes, consistent with the
 resize-failure check succeeding; physical timing was not independently
 measured.
 
 After another BOOTSEL reconnection, the finite-batch image's hash, metadata,
 UF2 payload, and unique device identity were checked. It was copied once
-to `D:\vo4_pico2_buffer_soak_selfcheck.uf2`; the copy API returned without
+to `D:\meo_pico2_buffer_soak_selfcheck.uf2`; the copy API returned without
 error. The user reported repeated seven short flashes, consistent with the
 finite 128-lifetime batch succeeding; physical timing was not independently
 measured. The repeating pattern does not continue the allocation test.
 
 To configure the existing Pico SDK fixture for these targets, emit
-`buffer_selfcheck.vo4` with `--c-header buffer_bridge.h` and pass that C file
-as `VO4_BUFFER_GENERATED_C` alongside the required `VO4_GENERATED_C` to the
+`buffer_selfcheck.meo` with `--c-header buffer_bridge.h` and pass that C file
+as `MEO_BUFFER_GENERATED_C` alongside the required `MEO_GENERATED_C` to the
 LED CMake project. For example, with `$w` set to the temporary workspace used
 by the [Pico 2 W SDK and build instructions](#pico-2-w-sdk-and-build-instructions):
 
 ```powershell
 $buffer = (Join-Path $w 'buffer-selfcheck-generated.c').Replace('\','/')
-dist\vo4c.exe --emit-c --c-header tests\platform\pico2_usb_serial\buffer_bridge.h `
-  tests\platform\pico2_usb_serial\buffer_selfcheck.vo4 $buffer
-# Add "-DVO4_BUFFER_GENERATED_C=$buffer" to the existing CMake configure command.
-cmake --build "$w\build" --target vo4_pico2_first_alloc_selfcheck `
-  vo4_pico2_resize_failure_selfcheck vo4_pico2_buffer_soak_selfcheck
+dist\meoc.exe --emit-c --c-header tests\platform\pico2_usb_serial\buffer_bridge.h `
+  tests\platform\pico2_usb_serial\buffer_selfcheck.meo $buffer
+# Add "-DMEO_BUFFER_GENERATED_C=$buffer" to the existing CMake configure command.
+cmake --build "$w\build" --target meo_pico2_first_alloc_selfcheck `
+  meo_pico2_resize_failure_selfcheck meo_pico2_buffer_soak_selfcheck
 ```
 
-This is a fixture cross-build, not a Vo4 Pico package build. The host test
-also exercises the default `vo4_pico2_buffer_selfcheck` target. Further
+This is a fixture cross-build, not a Meo Pico package build. The host test
+also exercises the default `meo_pico2_buffer_selfcheck` target. Further
 copies require authorization and fresh image and unique-device verification.
 
-## Pico 2 W: Vo4-to-SDK interop self-check
+## Pico 2 W: Meo-to-SDK interop self-check
 
 This separate fixture was built and copied once after user authorization.
 The user subsequently reported repeated three short flashes on the Pico 2 W.
-This observation is consistent with the Vo4-to-SDK self-check returning
+This observation is consistent with the Meo-to-SDK self-check returning
 successfully; physical timing was not independently measured or captured.
-`interop_selfcheck.vo4` makes an unsafe external call with a 64-bit argument
+`interop_selfcheck.meo` makes an unsafe external call with a 64-bit argument
 to `interop_bridge.c`. The bridge calls the Pico SDK's `time_us_64()` and
-`sleep_ms(20)`, and returns the measured elapsed microseconds; Vo4 requires
+`sleep_ms(20)`, and returns the measured elapsed microseconds; Meo requires
 at least 20,000 before returning normally. It does not test a peripheral,
 callbacks, buffers, allocation failures, or leak freedom. The bridge is a
 test fixture, not the future Pico package.
 
-The wrapper emits three long startup pulses, then, only after the Vo4 entry
+The wrapper emits three long startup pulses, then, only after the Meo entry
 returns zero, repeats **three short pulses** followed by 2 seconds dark. This
 differs from the earlier self-check's repeating double pulse. Each short
 pulse has a nominal 0.12-second on time, with 0.18 seconds between pulses.
@@ -177,17 +177,17 @@ stall, reset, failed initialization, or any other pattern is inconclusive,
 not a distinct failure diagnosis. The fixture has no runtime timeout. No
 serial access is used.
 
-Host tests cover both LED backends, the successful generated Vo4 call, a
-stubbed clock that makes the Vo4 check fail, out-of-range bridge arguments,
+Host tests cover both LED backends, the successful generated Meo call, a
+stubbed clock that makes the Meo check fail, out-of-range bridge arguments,
 and the complete repeating success pattern. They do not prove physical
-behavior. Header validation during Vo4 C emission uses the Windows host
+behavior. Header validation during Meo C emission uses the Windows host
 toolchain; the Pico Arm C compiler also checks the generated declaration
 against the bridge header via a forced include. Arm disassembly shows the
 bridge calls to the SDK timer and delay functions. This is not a general
 target ABI validation.
 
 The prepared image is
-`C:\Users\darte\.copilot\session-state\abc0e37b-ec4c-459a-b99c-2f63438ed127\files\pico-interop\build\vo4_pico2_interop_selfcheck.uf2`
+`C:\Users\darte\.copilot\session-state\abc0e37b-ec4c-459a-b99c-2f63438ed127\files\pico-interop\build\meo_pico2_interop_selfcheck.uf2`
 (585,216 bytes, SHA-256
 `8F223A8F62ED811F58EC9E346F48C558E812ACC23E8561D13F3C3EB230AAA358`).
 Offline picotool metadata identifies `pico2_w`, RP2350 ARM Secure, SDK 2.3.1.
@@ -197,15 +197,15 @@ On 2026-12-16, with user authorization and after the user reconnected the
 identified Pico 2 W in BOOTSEL mode, the hash was rechecked and the only
 removable volume was mapped twice to the unique RP2350 USB disk and its
 VID_2E8A/PID_000F parent. The image was copied once to
-`D:\vo4_pico2_interop_selfcheck.uf2`; the copy API returned without error.
+`D:\meo_pico2_interop_selfcheck.uf2`; the copy API returned without error.
 The copy alone does not establish execution or LED behavior. The earlier W
 heartbeat's individual PnP identity was not recorded for comparison. After
 the copy the user reported repeated three short flashes; only normal zero
-return after the Vo4 check reaches that repeating pattern.
+return after the Meo check reaches that repeating pattern.
 The local build reused the SDK, CYW43 driver and tools described below. Emit
 the interop source with `--c-header interop_bridge.h`, then pass the emitted
-file as `VO4_INTEROP_GENERATED_C` alongside the existing `VO4_GENERATED_C` to
-the LED CMake project and build target `vo4_pico2_interop_selfcheck`.
+file as `MEO_INTEROP_GENERATED_C` alongside the existing `MEO_GENERATED_C` to
+the LED CMake project and build target `meo_pico2_interop_selfcheck`.
 The session image is temporary; paths and hashes must be rechecked before
 use. **Do not flash again without separate authorization and fresh image and
 unique-device verification.**
@@ -222,10 +222,10 @@ itself does not establish execution or physical LED behavior. After the copy,
 the user reported, “saw it's flashing now,” referring to the onboard LED. This
 records a user-reported physical LED/heartbeat observation on this Pico 2 W,
 not verification of the nominal 1-second on/off cadence or a platform-support
-guarantee. The heartbeat is host-compiled C, not Vo4 execution, and does not
-establish that Vo4 ran.
-On 2026-12-16, with separate user authorization, the W Vo4 self-check below
-was copied once to `D:\vo4_pico2_led_selfcheck.uf2`; the copy API returned
+guarantee. The heartbeat is host-compiled C, not Meo execution, and does not
+establish that Meo ran.
+On 2026-12-16, with separate user authorization, the W Meo self-check below
+was copied once to `D:\meo_pico2_led_selfcheck.uf2`; the copy API returned
 without error. Its hash and offline board metadata matched, and two immediate
 pre-copy checks mapped the only removable volume to the unique RP2350 BOOTSEL
 USB disk and parent. The earlier W heartbeat's individual PnP identity was
@@ -235,20 +235,20 @@ confirm seeing the initial startup pulses. This is a user-reported
 physical Pico 2 W observation, not an independently measured or captured
 record, and does not establish exact timing. It is consistent with the
 self-check succeeding: the wrapper repeats double flashes only after
-`vo4_generated_main` returns normally with zero following the checks.
+`meo_generated_main` returns normally with zero following the checks.
 The single startup triple can be missed. No serial access was made on the
 replacement.
 **Do not flash again without separate authorization.**
 
 Two images were built for `PICO_BOARD=pico2_w`, SDK 2.3.1, RP2350 ARM-S:
 
-* Native C diagnostic: `%TEMP%\vo4-pico2w-e8288dde4b2d4f09a407d820654ff2b7\build\pico2_led_heartbeat.uf2`
+* Native C diagnostic: `%TEMP%\meo-pico2w-e8288dde4b2d4f09a407d820654ff2b7\build\pico2_led_heartbeat.uf2`
   (518,656 bytes; SHA-256 `07572D1C6251DF36AB25524EFBF8AEA2FC1743616E9553549BC373665BB8E0C5`).
   It is programmed to repeat with nominal 1-second on / 1-second off sleeps;
   the user reported seeing the onboard LED flashing, without confirming that
   exact cadence. This is only a hardware heartbeat, **not** evidence that any
-  Vo4 test passed.
-* Generated Vo4 self-check: `%TEMP%\vo4-pico2w-e8288dde4b2d4f09a407d820654ff2b7\build\vo4_pico2_led_selfcheck.uf2`
+  Meo test passed.
+* Generated Meo self-check: `%TEMP%\meo-pico2w-e8288dde4b2d4f09a407d820654ff2b7\build\meo_pico2_led_selfcheck.uf2`
   (588,800 bytes; SHA-256 `4A53F666B8100C3DA57E0B66C62FD0ED92E48E35A17470F2F88FDEA011E425E6`).
   The wrapper's sustained double flashes after its startup triple are its
   normal-return signal; see the shared wrapper timing and limitations below.
@@ -278,7 +278,7 @@ Bluetooth download was needed. Offline `picotool info -a` identified both
 images as `pico2_w`, SDK 2.3.1, RP2350 ARM Secure. UF2 payloads matched the
 corresponding `.bin` files with zero padding (48 and 204 bytes respectively);
 each also has one SDK RP2040 compatibility block. Host stubs tested both
-board backends, init failure, the distinct heartbeat, positive and mutated Vo4
+board backends, init failure, the distinct heartbeat, positive and mutated Meo
 semantics, nonzero return, and stalls; they do not prove physical behavior.
 Generated C was re-emitted identically (SHA-256
 `5D0A060AC3A3A20776F7B9A264A83F46F1FF3FCFB3E866E946A34F79FFDC6A18`).
@@ -288,16 +288,16 @@ Generated C was re-emitted identically (SHA-256
 Build commands used, with existing local dependencies:
 
 ```powershell
-$w = "$env:TEMP\vo4-pico2w-e8288dde4b2d4f09a407d820654ff2b7"
+$w = "$env:TEMP\meo-pico2w-e8288dde4b2d4f09a407d820654ff2b7"
 $bundle = 'C:\Program Files\Raspberry Pi\Pico SDK v1.5.1'
 $env:PICO_SDK_PATH = 'C:\Program1s\pico\pico-sdk-2.3.1'
 $env:Path = "$bundle\gcc-arm-none-eabi\bin;$bundle\ninja;$bundle\cmake\bin;" + $env:Path
 $generated = (Join-Path $w 'led-selfcheck-generated.c').Replace('\','/')
-dist\vo4c.exe --emit-c tests\platform\pico2_usb_serial\led_selfcheck.vo4 $generated
+dist\meoc.exe --emit-c tests\platform\pico2_usb_serial\led_selfcheck.meo $generated
 cmake -S tests\platform\pico2_usb_serial\led -B "$w\build" -G Ninja `
-  "-DVO4_GENERATED_C=$generated" -DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-arm-s `
+  "-DMEO_GENERATED_C=$generated" -DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-arm-s `
   "-DPICO_CYW43_DRIVER_PATH=$w\cyw43-driver" -DPICO_TINYUSB_PATH=C:/Program1s/tinyUSB/tinyusb-0.21.0 `
-  "-DPICOTOOL_FETCH_FROM_GIT_PATH=$env:TEMP\vo4-pico231-1c37a50847dd4d91bacb13902f27ac29\build-uf2-probe\_deps" -DCMAKE_BUILD_TYPE=Release
+  "-DPICOTOOL_FETCH_FROM_GIT_PATH=$env:TEMP\meo-pico231-1c37a50847dd4d91bacb13902f27ac29\build-uf2-probe\_deps" -DCMAKE_BUILD_TYPE=Release
 $cmd = 'call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul && cmake --build "' + $w + '\build"'
 & $env:ComSpec /c $cmd
 ```
@@ -315,7 +315,7 @@ unknown. The startup and normal-return timing below comes from the shared
 `led_wrapper.c` and applies to both board backends. CMake selects the W
 CYW43 backend for `PICO_BOARD=pico2_w`; only the LED backend differs.
 
-`led_selfcheck.vo4` checks weak expiration across `continue` and `break`,
+`led_selfcheck.meo` checks weak expiration across `continue` and `break`,
 live weak reads, null-safe assignment/coalescing, and the
 expected iteration count and sum (3 iterations and sum 5). Specifically, each
 loop iteration requires the previous weak reference to be expired before a new
@@ -324,9 +324,9 @@ summed by a helper that copies and reads the weak reference, and iteration 3
 breaks. The loop-exit checks then require null/42 coalescing. The helper's
 local strong object is destroyed on return, but no surviving weak reference
 observes that destruction: this fixture does **not** test function-return
-expiration. Each failed condition triggers a Vo4 integer fault;
+expiration. Each failed condition triggers a Meo integer fault;
 `led_wrapper.c` displays success only if the generated main returns normally.
-The generated source is built with `VO4_RUNTIME_VALIDATE`.
+The generated source is built with `MEO_RUNTIME_VALIDATE`.
 The wrapper uses the selected board's onboard LED, not USB or UART. It cannot prove
 leak freedom, fault or allocation-failure handling, static-owner cleanup,
 all runtime semantics, or full board/PIO support. This is a narrow on-device
@@ -355,7 +355,7 @@ On 2026-12-16, immediately before the copy, the only removable volume was
 `D:` (`RP2350`), mapped to the uniquely matched RP2350 BOOTSEL USB disk
 (`VID_2E8A&PID_000F`). The unique USB-disk serial and PnP instance identifier
 are omitted. The prepared 86,528-byte UF2's SHA-256 matched the value below.
-It was copied exactly once to `D:\vo4_pico2_led_selfcheck.uf2`; the copy API
+It was copied exactly once to `D:\meo_pico2_led_selfcheck.uf2`; the copy API
 returned without error. This records the copy result, not a physical
 observation of the LED or proof that the fixture completed. The user later
 reported not seeing the repeating double flash; whether the board was
@@ -380,27 +380,27 @@ identifies an RP2350 ARM Secure image for `pico2`, but metadata and host
 tests do not prove the installed image booted or that the LED is visible.
 No observed startup can indicate an unobserved reset, no execution, or a
 hardware/visual issue; observed startup followed by darkness can also mean
-the Vo4 test faulted or stalled. Startup alone is not a pass.
+the Meo test faulted or stalled. Startup alone is not a pass.
 
 An independent pure-C diagnostic was built without flashing, using the same
 SDK, toolchain, board and picotool. It alternates GPIO 25 on/off with 1000 ms
-nominal sleeps, without Vo4 or external wiring. Its UF2 is
-`%TEMP%\vo4-pico2-blink-e7e746b1e76f48138b07896d50736e37\build\pico2_independent_blink.uf2`
+nominal sleeps, without Meo or external wiring. Its UF2 is
+`%TEMP%\meo-pico2-blink-e7e746b1e76f48138b07896d50736e37\build\pico2_independent_blink.uf2`
 (12,800 bytes; SHA-256
 `30DF0541050AAF9A57610ABAC39A4EC12A70251C3F5C91BE939C59D4522A79FD`).
 Picotool reports RP2350 ARM Secure, `pico2`, SDK 2.3.1. A host GPIO stub
 checked initialization and two alternating cycles, not real hardware or
 timing. It has not been installed or observed; even a successful blink would
-not prove the Vo4 checks passed.
+not prove the Meo checks passed.
 
 Local regression: `python -B tests/platform/pico2_usb_serial/test_led_selfcheck.py`.
-It compiles actual generated Vo4 with validation and tests normal and
-deliberately wrong conditions on the host, including seven genuine Vo4
-integer-fault mutations and a genuine Vo4 infinite loop before the final
+It compiles actual generated Meo with validation and tests normal and
+deliberately wrong conditions on the host, including seven genuine Meo
+integer-fault mutations and a genuine Meo infinite loop before the final
 checks. Each generated C file is re-emitted and checked byte-for-byte before
 compilation. A stubbed LED tests success, nonzero return, and stalled entry,
 including the nominal startup sleep sums. Fixture executable runs use a
-10-second host subprocess timeout; the deliberate Vo4 infinite-loop case uses
+10-second host subprocess timeout; the deliberate Meo infinite-loop case uses
 1 second. C emission subprocesses use a 60-second timeout, and non-Windows
 host linking uses 120 seconds. Windows linking uses a helper with no explicit
 timeout. The stub also terminates repeated LED sleeps
@@ -408,7 +408,7 @@ after a fixed call count, so timeout/stall behavior in this regression is
 controlled by the test harness, not by firmware. It is not a physical board test.
 
 Prepared image details (2026-12-16, before the one-time copy):
-`%TEMP%\vo4-pico231-1c37a50847dd4d91bacb13902f27ac29\build-led\vo4_pico2_led_selfcheck.uf2`,
+`%TEMP%\meo-pico231-1c37a50847dd4d91bacb13902f27ac29\build-led\meo_pico2_led_selfcheck.uf2`,
 86,528 bytes, SHA-256
 `3C752C345239390D2A2139341E4089522458F0634F7531EB91134B73CC7B4BB9`.
 Picotool identified RP2350 ARM Secure, `rp2350-arm-s`, board `pico2`, SDK
@@ -433,20 +433,20 @@ Build used the existing SDK/toolchain and picotool (no downloads):
 $bundle = 'C:\Program Files\Raspberry Pi\Pico SDK v1.5.1'
 $env:PICO_SDK_PATH = 'C:\Program1s\pico\pico-sdk-2.3.1'
 $env:Path = "$bundle\gcc-arm-none-eabi\bin;$bundle\ninja;$bundle\cmake\bin;" + $env:Path
-$w = Join-Path $env:TEMP 'vo4-pico231-1c37a50847dd4d91bacb13902f27ac29'
+$w = Join-Path $env:TEMP 'meo-pico231-1c37a50847dd4d91bacb13902f27ac29'
 $generated = (Join-Path $w 'led-selfcheck-generated.c').Replace('\','/')
-dist\vo4c.exe --emit-c tests\platform\pico2_usb_serial\led_selfcheck.vo4 $generated
+dist\meoc.exe --emit-c tests\platform\pico2_usb_serial\led_selfcheck.meo $generated
 cmake -S tests\platform\pico2_usb_serial\led -B "$w\build-led" -G Ninja `
-  "-DVO4_GENERATED_C=$generated" -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-arm-s `
+  "-DMEO_GENERATED_C=$generated" -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-arm-s `
   -DPICO_TINYUSB_PATH=C:/Program1s/tinyUSB/tinyusb-0.21.0 `
   "-DPICOTOOL_FETCH_FROM_GIT_PATH=$w\build-uf2-probe\_deps" -DCMAKE_BUILD_TYPE=Release
-$cmd = 'call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul && cmake --build "' + $w + '\build-led" --target vo4_pico2_led_selfcheck'
+$cmd = 'call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul && cmake --build "' + $w + '\build-led" --target meo_pico2_led_selfcheck'
 & $env:ComSpec /c $cmd
-Get-FileHash "$w\build-led\vo4_pico2_led_selfcheck.uf2" -Algorithm SHA256
-Get-Item "$w\build-led\vo4_pico2_led_selfcheck.uf2", "$w\build-led\vo4_pico2_led_selfcheck.bin" |
+Get-FileHash "$w\build-led\meo_pico2_led_selfcheck.uf2" -Algorithm SHA256
+Get-Item "$w\build-led\meo_pico2_led_selfcheck.uf2", "$w\build-led\meo_pico2_led_selfcheck.bin" |
   Select-Object FullName, Length | Format-List
-& "$w\build-uf2-probe\_deps\picotool\picotool.exe" info -a "$w\build-led\vo4_pico2_led_selfcheck.uf2"
-& "$bundle\gcc-arm-none-eabi\bin\arm-none-eabi-size.exe" -A "$w\build-led\vo4_pico2_led_selfcheck.elf"
+& "$w\build-uf2-probe\_deps\picotool\picotool.exe" info -a "$w\build-led\meo_pico2_led_selfcheck.uf2"
+& "$bundle\gcc-arm-none-eabi\bin\arm-none-eabi-size.exe" -A "$w\build-led\meo_pico2_led_selfcheck.elf"
 ```
 
 ## CDC offline inspector
@@ -509,11 +509,11 @@ bytes** before stalling, according to the historical report (not independently
 verified here):
 
 ```text
-b'VO4_USB_TEST_BEGIN: weak_cleanup regression fixture\r\nExpected Vo4 output:\r\ntrue\r\ntrue\r\n2'
+b'MEO_USB_TEST_BEGIN: weak_cleanup regression fixture\r\nExpected Meo output:\r\ntrue\r\ntrue\r\n2'
 ```
 
 File:
-`%TEMP%\vo4-pico-capture-2342a2e328f548a1a448121c8c3560fb.bin`.
+`%TEMP%\meo-pico-capture-2342a2e328f548a1a448121c8c3560fb.bin`.
 The eight-second worker exceeded its 23-second external deadline; termination
 also exceeded the five-second wait, exposing a supervisor exception that was
 subsequently fixed. A later process listing showed no Python process from that
@@ -526,7 +526,7 @@ again identified/opened COM8, but did not reach its `DTR_ASSERTED` log during
 serial configuration. Its 18-second external deadline and five-second
 termination wait expired; it correctly returned **3**, reported **zero bytes**
 and **INCONCLUSIVE**, and preserved the empty file
-`%TEMP%\vo4-pico-capture-305071ddd7e5402080c8f2898de5046a.bin`.
+`%TEMP%\meo-pico-capture-305071ddd7e5402080c8f2898de5046a.bin`.
 Owned worker PID **2728** remained present at the first subsequent check after
 its termination request, but was absent at the final check. This does not
 prove graceful serial-handle cleanup. No unrelated process was stopped.

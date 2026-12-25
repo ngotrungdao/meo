@@ -16,7 +16,7 @@ This document records the syntax decisions confirmed so far for the language.
 - A space separates identifiers. It does not join words into one identifier.
 - These examples are legal identifiers:
 
-```vo4
+```meo
 v_đôi_mắt
 _private
 số2
@@ -49,7 +49,7 @@ _e_con_chó  embed private
 
 The prefix remains part of the identifier. The compiler uses it to determine ownership and visibility.
 
-Vo4 declarations reserve the standalone prefixes `s_`, `w_`, and `e_`. External C symbols retain their native spelling.
+Meo declarations reserve the standalone prefixes `s_`, `w_`, and `e_`. External C symbols retain their native spelling.
 
 Struct patterns follow the same visibility rules as direct field access.
 Outside the declaring struct, use `_` to skip a private field. Binding the
@@ -59,7 +59,7 @@ field or matching a nested pattern against it requires access to that field.
 
 The confirmed declaration form is:
 
-```vo4
+```meo
 int64 v_đôi_mắt = 23;
 ```
 
@@ -79,7 +79,7 @@ that already occurred remain visible.
 
 For `??=`, check the destination again before storing. If the right side
 populated the same slot, keep that value and release the unused result.
-The [assignment regression](../../tests/fixtures/assignment_initialization.vo4)
+The [assignment regression](../../tests/fixtures/assignment_initialization.meo)
 covers these rules, including self-assignment and weak expiration.
 
 ## Property and parameter prefixes
@@ -94,7 +94,7 @@ e_ = embed
 
 Examples:
 
-```vo4
+```meo
 class ConChó {
     ConChó w_bạn;
     ConChó e_chó_con;
@@ -112,7 +112,7 @@ Value variables, properties, and parameters must use `v_`, or `_v_` where privat
 
 The confirmed function form is:
 
-```vo4
+```meo
 int64 trả_tiền_thối() {
 }
 ```
@@ -179,7 +179,7 @@ results before the addition. Interpolation evaluates substitutions in source ord
 
 Strings use JavaScript-style backtick templates with `${...}` interpolation:
 
-```vo4
+```meo
 `こんにちは ${variable}`
 ```
 
@@ -189,7 +189,7 @@ The interpolation expression is enclosed by `${` and `}`.
 
 The samples currently use these comment forms:
 
-```vo4
+```meo
 // single-line comment
 
 /*
@@ -203,7 +203,7 @@ The exact documentation-comment behavior remains to be specified.
 
 ## Sample program
 
-```vo4
+```meo
 int64 v_đôi_mắt = 23;
 
 int64 trả_tiền_thối() {
@@ -238,10 +238,10 @@ In the current implementation, `char4` and `bool` support equality and
 inequality but not ordering or arithmetic; `char4` can also be printed,
 interpolated, formatted, parsed, and explicitly converted as described below.
 
-These are Vo4 language types, not promises about native C ABI signatures.
+These are Meo language types, not promises about native C ABI signatures.
 External declarations and C library exports continue to accept only the
 specific native types listed in [C interop declarations](io-and-native.md)
-and [C library exports](#c-library-exports); adding a Vo4 primitive does not
+and [C library exports](#c-library-exports); adding a Meo primitive does not
 add its C ABI mapping.
 
 ## Literals
@@ -338,7 +338,7 @@ which performs runtime cleanup before process exit; these are not
 `ConversionError` conversion failures. Explicit wrapping and saturating
 operations remain part of the design, but are not implemented.
 
-Parenthesize an integer literal before calling a method, for example `(42).toFloat64()`, because a decimal point immediately following its digits begins a floating-point literal. See [81_numeric_conversion](../../examples/81_numeric_conversion/main.vo4) and [82_conversion_matrix](../../examples/82_conversion_matrix/main.vo4).
+Parenthesize an integer literal before calling a method, for example `(42).toFloat64()`, because a decimal point immediately following its digits begins a floating-point literal. See [81_numeric_conversion](../../examples/81_numeric_conversion/main.meo) and [82_conversion_matrix](../../examples/82_conversion_matrix/main.meo).
 
 ## Control flow
 
@@ -348,7 +348,7 @@ Parenthesize an integer literal before calling a method, for example `(42).toFlo
 
 The supported comparisons are `==`, `!=`, `<`, `<=`, `>`, and `>=`. Numeric comparisons use matching operand types, with numeric literals typed by context. Boolean and `char4` operands support equality and inequality only, not ordering. The prefix operator `!` inverts a non-null `bool` and binds at unary precedence. Write `!(w_pet is Dog)` to negate a type test. It evaluates the operand once. Postfix `!` is invalid. The operators `&&` and `||` require boolean operands and evaluate their right operand only when needed. See the [operator table](#operators) for grouping.
 
-```vo4
+```meo
 import std.console { print };
 void main() {
     int64 v_số_bánh_kẹo = 50;
@@ -382,7 +382,7 @@ void main() {
 
 Declare custom exception values with primitive or string fields. Field names use the `v_` or `_v_` prefix.
 
-```vo4
+```meo
 exception Failure {
     int64 v_code;
     string v_message;
@@ -391,14 +391,14 @@ exception Failure {
 
 Throw a constructed exception with its fields in declaration order, or rethrow the currently caught exception:
 
-```vo4
+```meo
 throw Failure(7, "problem");
 rethrow;
 ```
 
 Handle exceptions with typed catches, an optional final universal catch, and an optional `finally` block:
 
-```vo4
+```meo
 try {
     risky_operation();
 } catch (Failure v_error) {
@@ -420,7 +420,7 @@ An `e_` field holds one child object owned by its containing object. Use `_e_` f
 
 Use `?.` to access a child or copy the field into a `w_` variable to observe it. The containing object retains ownership. A failed replacement allocation leaves the previous child in the slot until the normal error cleanup runs.
 
-```vo4
+```meo
 import std.console { print };
 class Nút {
     int64 v_giá_trị;
@@ -442,7 +442,7 @@ void main() {
 
 Lists start empty. Create them with `new List<...>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` reference can observe an existing list.
 
-Static strong properties also support `List`, `Map`, and `Set`. Construct each with its matching no-argument constructor, and access it through its class, for example `Registry.s_names.add("tea")`. The binding cannot be reassigned, but the collection can be mutated or observed through weak references. Its elements follow the usual value, weak, or embedded ownership rules. Static collections initialize on first access and their owned contents are reclaimed at shutdown, including Vo4 fatal runtime cleanup; allocation-failure tests provide regression evidence, not a proof of leak freedom. See [91_static_collections](../../examples/91_static_collections/main.vo4).
+Static strong properties also support `List`, `Map`, and `Set`. Construct each with its matching no-argument constructor, and access it through its class, for example `Registry.s_names.add("tea")`. The binding cannot be reassigned, but the collection can be mutated or observed through weak references. Its elements follow the usual value, weak, or embedded ownership rules. Static collections initialize on first access and their owned contents are reclaimed at shutdown, including Meo fatal runtime cleanup; allocation-failure tests provide regression evidence, not a proof of leak freedom. See [91_static_collections](../../examples/91_static_collections/main.meo).
 
 Removing or replacing an embedded object in a static collection destroys that object and automatically removes all entries observing it from weak sets and weak-key or weak-value maps, whether those collections are static or local. Removing a weak entry alone does not destroy its target. This is based on object identity; equal fields or corresponding map keys do not link different objects. A weak map entry's removal also destroys any embedded object that entry owns, so cleanup can cascade.
 
@@ -450,7 +450,7 @@ An object-constrained generic type parameter can be used as a weak or embedded c
 
 Generic functions and methods, including static methods, can accept these collection types as weak parameters. Type arguments can be inferred from compatible collection arguments or supplied explicitly. Collection element types and ownership must match; a null argument alone cannot determine a type argument. Passing a collection weakly does not extend its lifetime.
 
-Lists and map values support nullable value types, including structs. Maps and sets also support nullable hashable values as keys or elements, such as `Map<string?, int64>` and `Set<int64?>`, in static, local, and embedded collections. A nullable struct is hashable when its underlying struct is hashable. Null is one distinct key or element: it equals null and is distinct from every present value. Use `containsKey(null)` to distinguish a present null key from a missing key, and `containsKey(key)` to distinguish a null map value from a missing key. Weak object keys and elements retain their existing non-null insertion and expiration rules. See [92_nullable_collections](../../examples/92_nullable_collections/main.vo4).
+Lists and map values support nullable value types, including structs. Maps and sets also support nullable hashable values as keys or elements, such as `Map<string?, int64>` and `Set<int64?>`, in static, local, and embedded collections. A nullable struct is hashable when its underlying struct is hashable. Null is one distinct key or element: it equals null and is distinct from every present value. Use `containsKey(null)` to distinguish a present null key from a missing key, and `containsKey(key)` to distinguish a null map value from a missing key. Weak object keys and elements retain their existing non-null insertion and expiration rules. See [92_nullable_collections](../../examples/92_nullable_collections/main.meo).
 
 All lists support `count()`, `isEmpty()`, and `clear()`. The first two return `int64` and `bool`, respectively. `count()` includes null value entries. Use `?.` on weak and embedded lists. An absent receiver yields null for both queries and skips `clear()`.
 
@@ -502,7 +502,7 @@ List growth preserves weak handles to existing elements. Removal shifts later el
 An embedded element can itself be a list, map or set. Use explicit `embed` at each
 owning level; `List<List<int32>>` is rejected. For example:
 
-```vo4
+```meo
 List<embed List<int32>> s_rows = new List<embed List<int32>>();
 s_rows.add(new List<int32>());
 s_rows[0]?.add(42);
@@ -518,7 +518,7 @@ that row and its descendants.
 
 Map keys, map values and set elements follow the same ownership rule:
 
-```vo4
+```meo
 Map<string, embed Set<int32>> s_groups = new Map<string, embed Set<int32>>();
 s_groups.insert("odd", new Set<int32>());
 s_groups["odd"]?.add(3);
@@ -536,7 +536,7 @@ the borrowed inputs and limited outputs described in [C library exports](#c-libr
 
 ### Iterating lists
 
-```vo4
+```meo
 for (Nút w_nút in s_các_nút) {
     print(w_nút?.v_giá_trị ?? 0);
 }
@@ -558,7 +558,7 @@ Adding an optional `string currentValue()` allows
 `for (int64 v_number, string v_label in s_numbers)`. The one-binding form
 never calls the second method. Both accessors must read the position
 established by `moveNext()`. An interface can also declare `iterates`. See the
-[complete range](../../examples/98_iterator_range/main.vo4) and
+[complete range](../../examples/98_iterator_range/main.meo) and
 [iterator protocol](iteration.md#user-defined-iterator-protocol). The [collection examples](iteration.md#collection-examples) combine traversal with indexed access and generic copying.
 
 Keep the position in the cursor. During traversal, assigning a source
@@ -573,7 +573,7 @@ Generic functions and methods infer item types from weak iterable sources.
 Use `S : iterable<T>` for one item or `S : iterable<K, V>` for map entries or paired custom cursors.
 A source can also have a named bound, as in `S : Named & iterable<T>`.
 
-```vo4
+```meo
 void show<T : value, S : iterable<T>>(S w_source) {
     for (T v_item in w_source) { print(v_item); }
 }
@@ -725,7 +725,7 @@ Only methods with a language tag tailor casing. Case operations do not normalize
 
 A slice requires `0 <= start <= end <= s.codePointCount()`. Equal bounds return an empty string, including at the end of the source. Invalid bounds raise a runtime error. Unicode scalar offsets can separate a combining mark from its base character.
 
-```vo4
+```meo
 import std.console { print };
 string lời_chào(string v_tên) {
     return `Xin chào, ${v_tên}!`;
@@ -745,7 +745,7 @@ Call a method on a strong owner with `.`, or on a weak reference or embedded chi
 
 A call through `?.` skips argument evaluation if the receiver is absent. The receiver is checked again after argument evaluation. If the call is skipped, a value-returning method yields null. Use `??` to supply a non-null fallback.
 
-```vo4
+```meo
 import std.console { print };
 class ConChó {
     int64 _v_tuổi;
@@ -777,7 +777,7 @@ Fields start with their type defaults before the constructor body runs. Inside a
 
 An embedded replacement is published after its constructor succeeds. A failed constructor cleans up the partial object and its children. The previous child stays installed until replacement succeeds.
 
-```vo4
+```meo
 class ConChó {
     string _v_tên;
 
@@ -796,7 +796,7 @@ void main() {
 An eligible class can be copied into a fresh strong local with
 `new Class.copy(source)`:
 
-```vo4
+```meo
 class Engine {
     int64 v_power;
 }
@@ -819,7 +819,7 @@ The source must be a local or parameter of exactly the destination class.
 A strong local is copied directly. A weak local or parameter is accepted
 when paired with an explicit fresh fallback of the same class:
 
-```vo4
+```meo
 Car s_copy = new Car.copy(w_observed) ?? new Car();
 ```
 
@@ -860,19 +860,19 @@ hide a field, static property or method declared anywhere in the base chain.
 
 A derived constructor may place `super(...);` first. Its arguments can use constructor parameters. The base constructor completes before the derived constructor body runs. If the base accepts zero arguments, the compiler supplies an omitted `super();`. A derived class can also use default construction when its base can be constructed without arguments.
 
-Every instance starts with its [field defaults](../../tests/fixtures/construction_defaults.vo4),
+Every instance starts with its [field defaults](../../tests/fixtures/construction_defaults.meo),
 including inherited defaults, even when no constructor is declared. For
 example, an enum field starts at its first member in a local object, an
 embedded child and an embedded list element alike.
 
-During [embedded replacement](../../tests/fixtures/construction_partial.vo4),
+During [embedded replacement](../../tests/fixtures/construction_partial.meo),
 the new child has a temporary owner until construction succeeds. If a base
 or derived constructor throws, cleanup releases the unfinished object and
 its attached children. A failed replacement leaves the previous child in
 place unless user code changed it or destroyed its owner. A successful
 replacement expires weak references to the previous child and its descendants.
 
-```vo4
+```meo
 class ĐộngVật {
     string v_tên;
 
@@ -895,7 +895,7 @@ A base-typed weak variable, field, or parameter can observe a derived object. Al
 
 Concrete and generic classes can extend a specialized generic class. A generic derived class can forward its own type arguments:
 
-```vo4
+```meo
 class Item {}
 class Box<T : object> {}
 class ItemBox extends Box<Item> {}
@@ -910,7 +910,7 @@ Use `protected` before a field or method declaration to allow access from the de
 
 Methods use static dispatch by default. Declare a base method with `virtual` and its replacement with `override`. An override matches the base return type, parameter types, and visibility. For a protected virtual method, write `protected virtual` and `protected override`. Private methods cannot be virtual.
 
-```vo4
+```meo
 class ĐộngVật {
     protected string v_tên;
 
@@ -941,9 +941,9 @@ If several interfaces require the same method name, one method must satisfy
 them all. Incompatible signatures, including different named parameter labels,
 are rejected when the abstract class combines the interfaces. Generic bounds
 may differ if the implementation accepts every type each interface permits.
-See [shared interface dispatch and weak lifetime](../../tests/fixtures/inheritance_contracts.vo4).
+See [shared interface dispatch and weak lifetime](../../tests/fixtures/inheritance_contracts.meo).
 
-```vo4
+```meo
 import std.console { print };
 interface CóÂmThanh {
     string âm_thanh();
@@ -972,12 +972,12 @@ An interface view is a `w_` reference to an object whose class declares that int
 
 Functions and methods can return a weak class or interface reference with an explicit `weak` result type. Callable aliases use the same spelling:
 
-```vo4
+```meo
 weak T observe<T : object>(T w_value) { return w_value; }
 alias Finder<T : object> = weak T Function(weak T);
 ```
 
-The result is a non-owning weak handle, including when returned from a strong local or embedded child. It can be null or expire when the target's owner is destroyed or replaces the child; returning a function-local owner therefore produces an expired reference after the function exits. Generic arguments can be inferred from parameters or an expected weak result type, or supplied explicitly. Function, method, and callable signatures must agree on the result's class or interface. Cleanup also applies on exceptions and runtime failures. See [52_callbacks](../../examples/52_callbacks/main.vo4).
+The result is a non-owning weak handle, including when returned from a strong local or embedded child. It can be null or expire when the target's owner is destroyed or replaces the child; returning a function-local owner therefore produces an expired reference after the function exits. Generic arguments can be inferred from parameters or an expected weak result type, or supplied explicitly. Function, method, and callable signatures must agree on the result's class or interface. Cleanup also applies on exceptions and runtime failures. See [52_callbacks](../../examples/52_callbacks/main.meo).
 
 ## Object casts
 
@@ -987,7 +987,7 @@ The result is a non-owning weak handle, including when returned from a strong lo
 
 Sources may be strong owners, embedded children, weak references, or `null`; targets are classes or interfaces, including qualified and specialized generic types. Generic specializations have distinct identities. The source is evaluated once. A successful cast shares the weak control block and never owns or extends the object's lifetime, so access still uses `?.`:
 
-```vo4
+```meo
 Dog w_dog = w_animal as? Dog;
 Named w_named = w_animal as Named;
 print((w_animal as? Dog)?.name() ?? "not a dog");
@@ -997,7 +997,7 @@ print((w_animal as? Dog)?.name() ?? "not a dog");
 
 A smart cast lets code use a weak local or parameter as the tested type inside a direct `if` true branch, without a separate cast:
 
-```vo4
+```meo
 import std.console { print };
 class Animal {}
 class Dog extends Animal {
@@ -1023,7 +1023,7 @@ For example, inside `if (w_base is Score<int64>)` followed by
 and `w_base?.label()` and still read fields declared by `Base`. A function
 taking `Score<T>` can infer `int64` there. Multiple matching specializations
 require enough evidence to distinguish them or explicit type arguments.
-See the [working example](../../tests/fixtures/smart_views.vo4).
+See the [working example](../../tests/fixtures/smart_views.meo).
 
 The declared type still controls assignment. Assigning a new `Base` to
 `w_base` clears all the old proofs. The inner proof survives a join only when every
@@ -1031,7 +1031,7 @@ continuing path establishes it.
 
 An explicit cast remains available when preferred:
 
-```vo4
+```meo
 string describeExplicit(Animal w_animal) {
     Dog w_dog = w_animal as? Dog;
     return w_dog?.name() ?? "not a live dog";
@@ -1040,7 +1040,7 @@ string describeExplicit(Animal w_animal) {
 
 The smart-cast reference remains weak: the owner can destroy the object even within the branch, so `?.` and an expiration fallback are still needed. For example, given a live kennel containing a dog:
 
-```vo4
+```meo
 class Kennel { Dog e_dog; }
 
 void showExpiration(Kennel w_kennel) {
@@ -1061,7 +1061,7 @@ See [suspension, captures and mutation](control-flow.md#suspension-captures-and-
 
 Assigning the local invalidates its smart cast; test it again before using the new type:
 
-```vo4
+```meo
 class Cat extends Animal {}
 
 void showReassignment(Animal w_animal, Cat w_cat) {
@@ -1081,7 +1081,7 @@ that returns, throws, rethrows, breaks or continues does not participate
 in that join. A write on a continuing path clears the old proof, including
 when the write occurs inside another `if`.
 
-```vo4
+```meo
 string describeGuarded(Animal w_pet, string? v_prefix) {
     if (!(w_pet is Dog)) { return "other"; }
     if (v_prefix == null) { return "unnamed"; }
@@ -1092,13 +1092,13 @@ string describeGuarded(Animal w_pet, string? v_prefix) {
 Both guards leave a single continuing path. The string is present and the
 weak reference can still expire. Separate branches can also establish
 compatible views, such as two subclasses sharing a base or interface.
-See [guard clauses](../../tests/fixtures/branch_guards.vo4) and
-[control transfers](../../tests/fixtures/branch_exits.vo4).
+See [guard clauses](../../tests/fixtures/branch_guards.meo) and
+[control transfers](../../tests/fixtures/branch_exits.meo).
 
 A `while` test narrows the body on every iteration. After the loop, a
 proof must hold both when the test fails and on every reachable `break`.
 
-```vo4
+```meo
 int64 countOrDefault(int64? v_n) {
     while (v_n == null) { v_n = 3; }
     return v_n;
@@ -1118,7 +1118,7 @@ For example, if `fetch()` throws before replacing a present local, the
 catch can still read its old value. A later failure after a successful
 replacement sees the new value.
 
-```vo4
+```meo
 exception Missing {}
 exception Ready {}
 int64 checked(int64? v_number) {
@@ -1143,7 +1143,7 @@ See [exception and cleanup control flow](control-flow.md#exception-and-cleanup-c
 A short-circuit expression uses the facts that let execution reach its right operand.
 Both of these expressions can call `ok()` on a `Dog` when `w_pet` is declared as `Animal`.
 
-```vo4
+```meo
 bool v_matches = w_pet is Dog && (w_pet?.ok() ?? false);
 bool v_allowed = !(w_pet is Dog) || (w_pet?.ok() ?? false);
 ```
@@ -1153,10 +1153,10 @@ with `true` or `false` has the corresponding effect, in either operand order.
 For example, the `else` branch of `if (!(w_pet is Dog))` can use the Dog
 view. A failed type test alone cannot establish a live target or a different
 class. When multiple paths reach a branch, only shared type proofs survive.
-The [Boolean examples](../../tests/fixtures/smart_boolean.vo4) also show
+The [Boolean examples](../../tests/fixtures/smart_boolean.meo) also show
 why repeated type tests must still check for weak expiration.
 
-Smart casts do not propagate into closure captures or apply to fields or collection elements. Constructor `this` cannot escape through a cast. See [83_object_casts](../../examples/83_object_casts/main.vo4).
+Smart casts do not propagate into closure captures or apply to fields or collection elements. Constructor `this` cannot escape through a cast. See [83_object_casts](../../examples/83_object_casts/main.meo).
 
 ## Nullability
 
@@ -1170,7 +1170,7 @@ flags, structs and specialized generic values. A guard can appear on either
 side of a comparison. Negation, short-circuit operands and the two branches
 of an `if` use the corresponding proof.
 
-```vo4
+```meo
 int64 positive(int64? v_n) {
     if (null != v_n && v_n > 0) {
         int64 v_copy = v_n;
@@ -1189,7 +1189,7 @@ Copy the value to a local before testing it. Weak objects still require
 To require a value, use a guard that exits on absence. For example, with
 `exception Missing {}` declared, the remaining path can return the payload.
 
-```vo4
+```meo
 string requiredName(string? v_name) {
     if (v_name == null) { throw Missing(); }
     return v_name;
@@ -1198,14 +1198,14 @@ string requiredName(string? v_name) {
 
 Prefix `!` negates a non-null Boolean. Postfix `!` is unsupported.
 A successful `is` test narrows the weak reference's type
-without extending its lifetime. The [cast lifetime test](../../tests/fixtures/nullable_cast_lifetime.vo4)
+without extending its lifetime. The [cast lifetime test](../../tests/fixtures/nullable_cast_lifetime.meo)
 shows how a copied string survives suspension while the weak target expires.
 
 ### Throwing on absence
 
 Use `?? throw` when an absent value should raise an exception.
 
-```vo4
+```meo
 exception MissingName { string v_reason; }
 
 string requireName(string? v_name) {
@@ -1226,7 +1226,7 @@ both values are absent. The `throw` form is limited to a coalescing fallback.
 For a weak receiver, extract a nullable value first. For example,
 `w_user?.name() ?? throw MissingName("user expired")` returns a string.
 A raw weak reference cannot be unwrapped into an owner. See the
-[lifetime and cleanup example](../../tests/fixtures/coalesce_throw.vo4).
+[lifetime and cleanup example](../../tests/fixtures/coalesce_throw.meo).
 
 ### Conditional assignment
 
@@ -1234,7 +1234,7 @@ Use `??=` on a nullable variable or field to evaluate a fallback only when
 the current value is absent. A guaranteed non-null fallback establishes
 presence for a nullable local or parameter in the current block.
 
-```vo4
+```meo
 string display(string? v_name) {
     v_name ??= "anonymous";
     return v_name;
@@ -1246,12 +1246,12 @@ use `??=` with a compatible reference but can expire immediately afterward.
 The assignment checks the receiver and slot again after evaluating the
 fallback. If the receiver expired or another write filled the slot, the
 staged value is discarded. Strong owners, embedded owners, resources and
-indexed destinations are excluded. See [nullable promotion](../../tests/fixtures/nullable_promotion.vo4)
-and [revalidation after suspension](../../tests/fixtures/nullable_revalidate.vo4).
+indexed destinations are excluded. See [nullable promotion](../../tests/fixtures/nullable_promotion.meo)
+and [revalidation after suspension](../../tests/fixtures/nullable_revalidate.meo).
 
 Nullable fields, parameters, and return values use value semantics. A present value can be assigned to its nullable counterpart. Assign `null` to clear it. Equality distinguishes absence from `0`, `false`, and `""`. Use `??` to provide a fallback when an expression might yield null.
 
-```vo4
+```meo
 import std.console { print };
 string? tìm_tên(bool v_tìm_thấy) {
     if (v_tìm_thấy) {
@@ -1274,7 +1274,7 @@ A weak access such as `w_chó?.v_tên` can still yield null when the receiver is
 
 Declare inline value types with `struct`. Struct bindings and fields use `v_`. A declaration without an initializer applies the type defaults to every field, including nested fields. For a struct without a custom constructor, use `TypeName(...)` to provide one value per field in declaration order.
 
-```vo4
+```meo
 import std.console { print };
 struct Điểm {
     int64 v_x;
@@ -1297,7 +1297,7 @@ Ordinary non-generic structs can also observe objects and collections through `w
 
 ### String fields and copying
 
-```vo4
+```meo
 import std.console { print };
 struct Note {
     string v_title;
@@ -1313,7 +1313,7 @@ void main() {
 
 A struct copy prepares all managed fields, including fields in nested structs, before committing a replacement. On allocation failure, runtime cleanup releases the partial copy without first overwriting the destination. Successful assignment releases the old destination and installs the prepared value. Parameters and returns preserve value semantics. Structs with only unmanaged fields keep their allocation-free copy behavior.
 
-```vo4
+```meo
 import std.console { print };
 struct Report {
     List<string> e_names;
@@ -1343,11 +1343,11 @@ Struct methods use `this.`. The compiler infers mutation from field writes and c
 
 ## Multiple source files
 
-Pass all files for one compilation unit to `vo4c`. Declarations are visible across those files, and file order does not control name resolution. An executable build requires one `void main()`. The generated C and executable use the first input file's basename. With `--emit-c`, an optional final `.c` argument selects the output path.
+Pass all files for one compilation unit to `meoc`. Declarations are visible across those files, and file order does not control name resolution. An executable build requires one `void main()`. The generated C and executable use the first input file's basename. With `--emit-c`, an optional final `.c` argument selects the output path.
 
 ```powershell
-vo4c main.vo4 calculations.vo4
-vo4c --emit-c main.vo4 calculations.vo4 combined.c
+meoc main.meo calculations.meo
+meoc --emit-c main.meo calculations.meo combined.c
 ```
 
 Functions and methods can call themselves or one another, including across the listed files. Recursive invocations have separate local bindings and follow ordinary cleanup rules.
@@ -1358,7 +1358,7 @@ Top-level functions may share a name when they have different numbers of paramet
 
 Put named parameters in braces after any positional parameters. All named parameters are required. The `required` keyword is optional. After the positional arguments, supply each named argument once in the form `name = expression`. The named arguments may appear in any order.
 
-```vo4
+```meo
 import std.console { print };
 int64 ghép(int64 v_gốc, {required int64 v_trái, int64 v_phải}) {
     return 100 * v_gốc + 10 * v_trái + v_phải;
@@ -1373,7 +1373,7 @@ Arguments are evaluated from left to right as written at the call site,
 then passed to the matching parameter slots. A label does not read or
 assign a local with the same name. In `pick(v_n / 3, v_keep = v_n == 12, v_n = v_n / 2)`,
 an input of 12 supplies the positional value 4, Boolean true and named
-value 6. The local remains 12. See the [runnable example](../../tests/fixtures/named_equals.vo4).
+value 6. The local remains 12. See the [runnable example](../../tests/fixtures/named_equals.meo).
 
 **Migration from earlier versions.** Replace `x` with `*` and arithmetical
 uses of `:` with `/`. Colons remain part of enum and flags declarations,
@@ -1385,11 +1385,11 @@ as `w_calc?.apply(argument())`. If the receiver expires during argument
 evaluation, dispatch is skipped. A stored method reference is a callable
 value. Calling `v_bound(argument())` evaluates the argument before checking
 whether the bound receiver is still live. Neither form keeps the object
-alive. See the [invocation example](../../tests/fixtures/invocation_consistency.vo4).
+alive. See the [invocation example](../../tests/fixtures/invocation_consistency.meo).
 
 ## Directory modules and imports
 
-A named module begins with `module name;`. Its source directory must have the same name. The compiler uses the parent of the entry module directory as the project root. Given an entry file, it loads the `.vo4` files in that directory and in the folders of modules they import. Each file in a named module declares the same module name. Files without a module declaration can still be listed together as one unnamed compilation unit.
+A named module begins with `module name;`. Its source directory must have the same name. The compiler uses the parent of the entry module directory as the project root. Given an entry file, it loads the `.meo` files in that directory and in the folders of modules they import. Each file in a named module declares the same module name. Files without a module declaration can still be listed together as one unnamed compilation unit.
 
 Place imports after the module declaration. Unnamed files can begin with explicit `std.*` imports. Other imports require a named module. Imports are file-local. Files in the same module can use each other's top-level declarations without an import. Circular imports are compile-time errors.
 
@@ -1411,7 +1411,7 @@ Top-level functions, classes, structs, and interfaces are module-internal unless
 
 `std.console` and its compatibility spelling `builtin.console` provide synchronous, potentially blocking line input.
 
-```vo4
+```meo
 module app;
 import std.console { print };
 import std.console;
@@ -1447,7 +1447,7 @@ The [asynchronous console functions](../records/audits/console-process-audit.md#
 suspend the calling task and return the same result types as their synchronous
 counterparts. Call them directly outside atomic blocks and cleanup.
 
-```vo4
+```meo
 module app;
 import std.console as io;
 
@@ -1471,7 +1471,7 @@ by Enter, the next read returns `hello`. Write failures report offset
 -1 because delivery is uncertain. Retrying may duplicate output.
 See [cancellation and host limits](../records/audits/console-process-audit.md#cancellation-and-input-recovery-r71).
 
-For a complete interactive example including integer parsing, invalid-input retry, and EOF handling, see [78_console_input](../../examples/78_console_input/app/main.vo4).
+For a complete interactive example including integer parsing, invalid-input retry, and EOF handling, see [78_console_input](../../examples/78_console_input/app/main.meo).
 
 ### Built-in process arguments
 
@@ -1487,7 +1487,7 @@ Empty arguments are empty strings, not `null`. Windows uses `CommandLineToArgvW`
 
 The exit code defaults to zero. `setExitCode` accepts an `int64` in the Windows unsigned 32-bit range `0`–`4294967295`; invalid values throw `ProcessError` with operation `exitCode` and code `0`, without changing the prior status. It does not terminate execution: normal returns, scope cleanup, and `finally` blocks still run, and the last valid value set before `main` returns wins. Uncaught exceptions and fatal runtime failures retain their failure status instead. Windows exposes all 32 bits; other operating systems may expose only the low 8 bits, so use `0`–`255` for portable scripts.
 
-See [79_process_arguments](../../examples/79_process_arguments/app/main.vo4) for a runnable example.
+See [79_process_arguments](../../examples/79_process_arguments/app/main.meo) for a runnable example.
 
 #### Streaming child processes
 
@@ -1534,17 +1534,17 @@ Failures throw `process.ProcessError` with an operation and OS error code. If st
 
 On Windows, if terminating a child fails with access denied, cleanup waits up to 250 ms for its process handle to signal: the child may already be exiting. If exit is not confirmed, cleanup reports the termination failure; a failed confirmation wait is also reported. A slowly exiting child can therefore still produce a warning, and a genuine OS refusal cannot be guaranteed to stop the child.
 
-See [89_process_streams](../../examples/89_process_streams/app/main.vo4) for a runnable example that closes stdin and prints stdout and stderr bytes.
-See [90_process_utf8](../../examples/90_process_utf8/app/main.vo4) for a full-duplex example with explicit UTF-8 conversion. Child output is not necessarily UTF-8; use the binary API when its encoding is unknown.
-See [80_cli_status](../../examples/80_cli_status/app/main.vo4) for stderr and exit-code handling.
+See [89_process_streams](../../examples/89_process_streams/app/main.meo) for a runnable example that closes stdin and prints stdout and stderr bytes.
+See [90_process_utf8](../../examples/90_process_utf8/app/main.meo) for a full-duplex example with explicit UTF-8 conversion. Child output is not necessarily UTF-8; use the binary API when its encoding is unknown.
+See [80_cli_status](../../examples/80_cli_status/app/main.meo) for stderr and exit-code handling.
 
 ### Native readiness declarations
 
 A named module with a native provider can declare its owner types and
-operations in one module-level block. The following [Signal fixture](../../tests/fixtures/ready_source.vo4)
+operations in one module-level block. The following [Signal fixture](../../tests/fixtures/ready_source.meo)
 uses a [private C provider](../../tests/fixtures/ready_signal.h).
 
-```vo4
+```meo
 extern "C" readiness {
     provider signal_provider;
     owner Signal;
@@ -1572,12 +1572,12 @@ and int64 pair. Keep the [owner and cleanup rules](../records/phase-10/phase-10-
 ### Built-in TCP
 
 Desktop executables can open TCP connections using `std.net`. Its
-[readiness block](../../stdlib/net/src/net/ready.vo4) declares both
+[readiness block](../../stdlib/net/src/net/ready.meo) declares both
 owners and their operations. This
 example binds an ephemeral loopback port, connects a client, and sends one
 byte to the accepted stream:
 
-```vo4
+```meo
 module example;
 import std.console { print };
 import std.net as net;
@@ -1642,7 +1642,7 @@ reports `watch` when a watch slot is unavailable. Out-of-memory remains fatal wi
 
 The Windows x64 compiler and experimental Linux driver provide synchronous, potentially blocking text reads and writes, bounded binary file reads and writes, file creation and truncation, metadata, and directory operations. Synchronous functions with value-only signatures may also be used as callables. Desktop executables also support [asynchronous text reads](#asynchronous-text-reads).
 
-```vo4
+```meo
 module app;
 import std.console { print };
 import std.filesystem as fs;
@@ -1669,7 +1669,7 @@ Paths are UTF-8 strings; invalid or unrepresentable paths and directory entry na
 
 #### Asynchronous text reads
 
-```vo4
+```meo
 module app;
 import std.console { print };
 import std.filesystem as fs;
@@ -1708,7 +1708,7 @@ result but cannot forcibly interrupt an active OS call.
 
 ASCII is a subset of UTF-8, so the text APIs can read and write ASCII files:
 
-```vo4
+```meo
 module app;
 import std.console { print };
 import std.filesystem as fs;
@@ -1731,7 +1731,7 @@ void main() {
 
 Use `NativeBuffer` for arbitrary bytes, including values that are not valid UTF-8. This example creates a new file without overwriting an existing one:
 
-```vo4
+```meo
 module app;
 import std.console { print };
 import std.filesystem as fs;
@@ -1743,8 +1743,8 @@ void main() {
         s_bytes[1] = 255;
         s_bytes[2] = 65;
         s_bytes[3] = 128;
-        fs.createFile("vo4-binary-example.bin");
-        int64 v_written = fs.writeAt("vo4-binary-example.bin", s_bytes, 4, 0);
+        fs.createFile("meo-binary-example.bin");
+        int64 v_written = fs.writeAt("meo-binary-example.bin", s_bytes, 4, 0);
         print(v_written);
         if (v_written != 4) {
             print("Short write");
@@ -1752,7 +1752,7 @@ void main() {
         }
 
         NativeBuffer s_read = new NativeBuffer(4);
-        int64 v_count = fs.readAt("vo4-binary-example.bin", s_read, 0);
+        int64 v_count = fs.readAt("meo-binary-example.bin", s_read, 0);
         print(v_count);
         int64 v_index = 0;
         while (v_index < v_count) {
@@ -1773,7 +1773,7 @@ The example reports a short write instead of assuming all four bytes were saved,
 
 #### UTF-8 text reads
 
-```vo4
+```meo
 try {
     string v_message = fs.readText("message.txt");
     print(v_message);
@@ -1791,9 +1791,9 @@ The result is not a snapshot of a concurrently changing file, and reaching EOF d
 
 #### UTF-8 text writes
 
-```vo4
+```meo
 try {
-    fs.writeText("message.txt", "Hello, Vo4!");
+    fs.writeText("message.txt", "Hello, Meo!");
 } catch (fs.FileError v_error) {
     print(v_error.v_operation);
     print(v_error.v_code);
@@ -1806,7 +1806,7 @@ The operation retries short writes until all bytes are written; a successful wri
 
 #### Staged text saves
 
-```vo4
+```meo
 module app;
 import std.console { print };
 import std.filesystem as fs;
@@ -1855,17 +1855,17 @@ Both operations validate the opened handle's type and close it before returning 
 
 ### Package/build milestone
 
-Packages add a local-only layer over the directory-module and import rules above. Each package has a `vo4.toml` manifest and a required `src` directory at its root. A library may have an empty `src`; an application still requires its selected entry file. A package explicitly declares whether it is an application or a library.
+Packages add a local-only layer over the directory-module and import rules above. Each package has a `meo.toml` manifest and a required `src` directory at its root. A library may have an empty `src`; an application still requires its selected entry file. A package explicitly declares whether it is an application or a library.
 
-The Windows compiler and experimental Linux driver support `vo4c build` for application packages and standalone C-library packages. The experimental macOS driver supports application packages with local source dependencies, but not standalone C-library package outputs. Remote dependencies are deferred.
+The Windows compiler and experimental Linux driver support `meoc build` for application packages and standalone C-library packages. The experimental macOS driver supports application packages with local source dependencies, but not standalone C-library package outputs. Remote dependencies are deferred.
 
-For local-only applications, `vo4c update` can create or refresh a `vo4.lock` graph. If one exists, builds reject dependency-graph changes until it is updated; local source edits do not make it stale. `vo4c build --locked` requires a current lockfile, and `--offline` is accepted for local-only builds. Targeted updates and Git dependency fetching are not yet implemented.
+For local-only applications, `meoc update` can create or refresh a `meo.lock` graph. If one exists, builds reject dependency-graph changes until it is updated; local source edits do not make it stale. `meoc build --locked` requires a current lockfile, and `--offline` is accepted for local-only builds. Targeted updates and Git dependency fetching are not yet implemented.
 
-Package names follow Vo4 module-identifier rules, including supported Unicode identifiers. Package and module names are case-sensitive; module declarations must match directory names exactly. The build tool reports an error if the host filesystem cannot represent or distinguish required names, including case-insensitive path conflicts, or if a required directory or output name is invalid.
+Package names follow Meo module-identifier rules, including supported Unicode identifiers. Package and module names are case-sensitive; module declarations must match directory names exactly. The build tool reports an error if the host filesystem cannot represent or distinguish required names, including case-insensitive path conflicts, or if a required directory or output name is invalid.
 
-Discover modules in immediate subdirectories of `src`; a directory is a module only if it directly contains at least one `.vo4` file. Empty directories and directories without directly contained `.vo4` files are not modules; importing one reports a missing module. Nested module discovery is deferred. For example, `.vo4` files directly inside `src/geometry` belong to `module geometry;`. Discover visible module names to detect collisions, but compile and validate only the entry module and modules reachable from it through imports.
+Discover modules in immediate subdirectories of `src`; a directory is a module only if it directly contains at least one `.meo` file. Empty directories and directories without directly contained `.meo` files are not modules; importing one reports a missing module. Nested module discovery is deferred. For example, `.meo` files directly inside `src/geometry` belong to `module geometry;`. Discover visible module names to detect collisions, but compile and validate only the entry module and modules reachable from it through imports.
 
-For reachable modules, every directly contained `.vo4` file must declare the directory's module name. Missing or mismatched declarations are errors identifying the file. A missing import reports the importing file and requested module; a visible-name collision reports both package locations. Non-`.vo4` files and nested directories are ignored for module discovery.
+For reachable modules, every directly contained `.meo` file must declare the directory's module name. Missing or mismatched declarations are errors identifying the file. A missing import reports the importing file and requested module; a visible-name collision reports both package locations. Non-`.meo` files and nested directories are ignored for module discovery.
 
 Process a module's source files in lexicographic UTF-8 filename byte order, without locale-dependent sorting. This is compiler processing order, not an initialization order.
 
@@ -1878,19 +1878,19 @@ The following illustrates the manifest shape:
 name = "shop"
 kind = "application"
 version = "0.1.0" # optional metadata
-# entry = "src/shop/main.vo4" # optional override
+# entry = "src/shop/main.meo" # optional override
 
 [dependencies]
 geometry = { path = "../geometry" }
 ```
 
-An application defaults to `src/<package-name>/main.vo4` and can override its entry with a `.vo4` file directly inside one of its own `src/<module>/` directories. An override must be relative to the declaring manifest; absolute paths are rejected. A library declares `kind = "library"` and has no application entry. The optional version is release metadata and does not participate in dependency matching. Installed standard library packages must declare the positive integer `package.stdlib_revision`. Applications omit it. See [compiler compatibility](core-packages.md#compiler-compatibility-in-827).
+An application defaults to `src/<package-name>/main.meo` and can override its entry with a `.meo` file directly inside one of its own `src/<module>/` directories. An override must be relative to the declaring manifest; absolute paths are rejected. A library declares `kind = "library"` and has no application entry. The optional version is release metadata and does not participate in dependency matching. Installed standard library packages must declare the positive integer `package.stdlib_revision`. Applications omit it. See [compiler compatibility](core-packages.md#compiler-compatibility-in-827).
 
-The reader supports TOML 1.0 syntax and then validates the Vo4 schema. The `[package]` table is required, with required string fields `name` and `kind`; `version` and application `entry` are optional strings. The `[dependencies]` table is optional; each dependency entry requires a `path` string. Equivalent TOML table forms are accepted.
+The reader supports TOML 1.0 syntax and then validates the Meo schema. The `[package]` table is required, with required string fields `name` and `kind`; `version` and application `entry` are optional strings. The `[dependencies]` table is optional; each dependency entry requires a `path` string. Equivalent TOML table forms are accepted.
 
 Manifest validation is strict: invalid TOML, missing required fields, unknown fields, incorrect field types, invalid package kinds, dependency-name mismatches and library application entries are errors. Diagnostics identify the manifest path and offending field where possible. Version-format rules are deferred.
 
-Each dependency `path` is a nonempty string naming a package directory containing `vo4.toml`, not the manifest file itself. Paths must be relative to the declaring manifest and may use `..` to reach other packages; absolute paths are rejected. A missing directory or manifest is an error. A dependency key must match the target package's declared name. Dependencies must be library packages. A package's identity is its canonical filesystem location, including resolved symbolic links. Within a build, a shared dependency at the same canonical location is built once; different locations remain distinct even if their package names match. Missing packages and dependency cycles are errors; dependency and source resolution must be deterministic.
+Each dependency `path` is a nonempty string naming a package directory containing `meo.toml`, not the manifest file itself. Paths must be relative to the declaring manifest and may use `..` to reach other packages; absolute paths are rejected. A missing directory or manifest is an error. A dependency key must match the target package's declared name. Dependencies must be library packages. A package's identity is its canonical filesystem location, including resolved symbolic links. Within a build, a shared dependency at the same canonical location is built once; different locations remain distinct even if their package names match. Missing packages and dependency cycles are errors; dependency and source resolution must be deterministic.
 
 A package can import its own modules and those of its directly declared dependencies, but does not automatically gain access to transitive dependencies. Module identities are package-scoped, so different packages can each have a `helpers` module when those modules are in separate visibility scopes. If two different modules named `helpers` are visible to the same package, that collision is an error even if neither module is imported. For example, an app directly depending on two libraries that each expose `helpers` has a collision. Existing import syntax is retained.
 
@@ -1904,17 +1904,17 @@ The existing visibility rules still apply. A and B can each import their own ver
 
 Git packages may use relative path dependencies within the same checkout, including sibling packages; after resolving symlinks, these paths must stay inside that checkout. Ordinary local packages retain their existing path rules. Git access supports HTTPS and SSH using the user's Git authentication configuration. Manifests and lockfiles must not contain passwords or access tokens. The first implementation uses an installed Git executable and reports clearly when a required Git operation cannot run. Git submodules and Git LFS are deferred: they are not fetched automatically, and required usage is reported as an error. Signed commits and tags are not required initially.
 
-The application-root `vo4.lock` is a deterministically generated TOML file intended to be committed to version control. It covers the application's entire dependency graph; dependency packages' own lockfiles do not control that build. Its planned structure is a versioned graph of package instances and named dependency edges, including Git URLs, resolved commits, subdirectories, and the dependency declarations needed to detect graph changes. Local path declarations are recorded without machine-specific absolute paths; local source contents are not locked, so edits take effect on the next build. The exact serialization schema remains to be specified.
+The application-root `meo.lock` is a deterministically generated TOML file intended to be committed to version control. It covers the application's entire dependency graph; dependency packages' own lockfiles do not control that build. Its planned structure is a versioned graph of package instances and named dependency edges, including Git URLs, resolved commits, subdirectories, and the dependency declarations needed to detect graph changes. Local path declarations are recorded without machine-specific absolute paths; local source contents are not locked, so edits take effect on the next build. The exact serialization schema remains to be specified.
 
-A normal first build creates a lockfile when the graph includes Git dependencies. Local-only applications continue to build without one; `vo4c update` may create a lockfile for them explicitly. Once present, a lockfile is used for subsequent builds: moving a tag does not change its locked commit, and changed dependency declarations require an explicit update before building. `vo4c build --locked` fails if the lockfile is missing or stale, including for local-only applications.
+A normal first build creates a lockfile when the graph includes Git dependencies. Local-only applications continue to build without one; `meoc update` may create a lockfile for them explicitly. Once present, a lockfile is used for subsequent builds: moving a tag does not change its locked commit, and changed dependency declarations require an explicit update before building. `meoc build --locked` fails if the lockfile is missing or stale, including for local-only applications.
 
-Normal builds reuse cached dependencies and fetch missing locked commits when needed. `vo4c build --offline` prohibits network access and fails when required cached content is unavailable; it may be combined with `--locked`. Cache contents used by a build must be verified against the locked commit, including detection of unexpected files that could affect compilation; altered or corrupt content is an error. A locked commit that cannot be obtained is an error, not permission to select another version.
+Normal builds reuse cached dependencies and fetch missing locked commits when needed. `meoc build --offline` prohibits network access and fails when required cached content is unavailable; it may be combined with `--locked`. Cache contents used by a build must be verified against the locked commit, including detection of unexpected files that could affect compilation; altered or corrupt content is an error. A locked commit that cannot be obtained is an error, not permission to select another version.
 
-`vo4c update` refreshes the whole graph. `vo4c update a.c` targets the dependency path A → C from the application. A targeted update resolves new or changed transitive declarations required by the target, retains still-valid locked resolutions, and removes entries that become unreachable; unrelated resolutions remain unchanged. If multiple paths reach the same package instance, its dependency edge is shared: updating that edge through one path affects all paths to that instance. Updates resolve and validate the proposed graph before atomically replacing the lockfile; failure leaves the existing lockfile unchanged, although downloaded cache entries may remain.
+`meoc update` refreshes the whole graph. `meoc update a.c` targets the dependency path A → C from the application. A targeted update resolves new or changed transitive declarations required by the target, retains still-valid locked resolutions, and removes entries that become unreachable; unrelated resolutions remain unchanged. If multiple paths reach the same package instance, its dependency edge is shared: updating that edge through one path affects all paths to that instance. Updates resolve and validate the proposed graph before atomically replacing the lockfile; failure leaves the existing lockfile unchanged, although downloaded cache entries may remain.
 
 Builds and updates for the same application cannot overlap. Operations on different applications may proceed concurrently, and shared cache entries must be populated atomically so no operation observes a partial checkout.
 
-Run `vo4c build` from the package directory to build an application and its local library dependencies. It creates `build/` if needed and writes an executable named after the package, with `.exe` on Windows. It prints the executable path on success but does not run it. A missing application entry is an error. A standalone library build instead prints a directory containing its matching generated C header and shared library; see [C library exports](#c-library-exports). Existing compiler commands accepting source files directly remain available, as shown below.
+Run `meoc build` from the package directory to build an application and its local library dependencies. It creates `build/` if needed and writes an executable named after the package, with `.exe` on Windows. It prints the executable path on success but does not run it. A missing application entry is an error. A standalone library build instead prints a directory containing its matching generated C header and shared library; see [C library exports](#c-library-exports). Existing compiler commands accepting source files directly remain available, as shown below.
 
 The compiler builds to a temporary output and replaces the executable only after success. On failure it reports the error, returns a nonzero exit code, cleans up temporary files, and preserves any earlier executable, noting that it is from a previous build. Generated C and other intermediate files are temporary implementation details, not promised outputs. A second concurrent build of the same package is rejected with a clear error; builds of different packages may proceed independently.
 
@@ -1925,18 +1925,18 @@ Host-filesystem validation details, the remaining manifest schema and diagnostic
 This is an experimental ABI. A `kind = "library"` package can be built as a
 Windows DLL, a Linux shared object using the experimental Linux-hosted driver,
 or an Apple Silicon macOS dylib. Its entry module is `src/<package-name>/` and
-must contain at least one `.vo4` file. It must not define `main`. Imported
+must contain at least one `.meo` file. It must not define `main`. Imported
 modules are compiled as needed. Only explicitly marked, top-level,
 non-generic functions in the library package are exported:
 
-```vo4
+```meo
 module calculator;
 export "C" int64 add(int64 v_left, int64 v_right) {
     return v_left + v_right;
 }
 ```
 
-`public` is independent of `export "C"`: it controls Vo4 module visibility,
+`public` is independent of `export "C"`: it controls Meo module visibility,
 not C exports. C export names must be portable C identifiers and must be unique
 within the package; `main`, `context_create`, and `context_destroy` are
 reserved, as are `abi_version`, `last_error`, `last_error_message`, and
@@ -1946,63 +1946,63 @@ integer types, `float32`, `float64`, `bool`, `char4`, `string`, and
 correspond to their exact C `intN_t`/`uintN_t` types, floats to `float`/
 `double`, and `char4` to `uint32_t` containing a Unicode scalar. For this
 library export ABI, `bool` uses the actual C `_Bool` type for parameters and
-result pointers. The generated header names this type `vo4_bool` (`_Bool` in
+result pointers. The generated header names this type `meo_bool` (`_Bool` in
 C and `bool` in C++); the generated implementation uses `_Bool` as well.
 Imported external `bool` parameters and results independently continue to map
 to C `_Bool`. C callers passing `char4` must supply a value from U+0000 through
 U+10FFFF, excluding surrogates; an invalid scalar returns
-`VO4_INVALID_ARGUMENT` without entering Vo4. The generated wrapper publishes a
+`MEO_INVALID_ARGUMENT` without entering Meo. The generated wrapper publishes a
 `char4` result as `uint32_t` only when it is a valid scalar; if an invalid value
-reaches the result boundary, it returns `VO4_FAILED` without writing the
+reaches the result boundary, it returns `MEO_FAILED` without writing the
 result.
 Nullable scalar parameters/results, managed values outside the forms below, general pointers,
 callbacks and generics are not part of this export contract. Non-null,
-non-empty, unmanaged Vo4 structs are supported by value when their fields are
+non-empty, unmanaged Meo structs are supported by value when their fields are
 fixed-width integers,
 `float32`, `float64`, `bool`, `char4`, their nullable forms, enums, flags,
 or nested supported structs. The generated
 header exposes namespaced struct types and preserves field order and
 natural alignment; the generated implementation checks size, alignment and
-every field offset against Vo4's internal layout at compile time. Struct
-arguments are copied into Vo4 values, and struct results are copied to the
+every field offset against Meo's internal layout at compile time. Struct
+arguments are copied into Meo values, and struct results are copied to the
 result slot only on success. Nested `char4` inputs are validated before entering
-Vo4, and nested `char4` results are validated before publishing the result.
+Meo, and nested `char4` results are validated before publishing the result.
 These checks verify layout under the compiler used to build the library; they
 do not certify mixed integer/floating-point aggregate calling conventions
 between unrelated toolchains or platforms. The focused C and C++ mixed-layout
 fixture is evidence only for configurations where it is actually run.
-Public struct names use a separate `vo4_t` namespace and encode the library,
+Public struct names use a separate `meo_t` namespace and encode the library,
 module and struct names as hexadecimal UTF-8 bytes. This avoids collisions with
 function exports and different modules. In the exceptional case of identical
 module and struct names in separate dependency scopes, a compiler-assigned
 scope suffix disambiguates them; that suffix is not stable across graph changes.
-The header is authoritative; early experimental `vo4_p..._struct_...` typedef
+The header is authoritative; early experimental `meo_p..._struct_...` typedef
 spellings remain available only when they do not conflict with functions or
 another public struct. Existing function symbols and the ABI version are
 unchanged. Use the new names when an old spelling is ambiguous.
 An export parameter written `c_in Nested v_value` instead uses
 `const <package-prefixed-struct> *` in C; it must be non-null and is copied
-into an ordinary Vo4 value. The caller retains the input, must keep it readable
+into an ordinary Meo value. The caller retains the input, must keep it readable
 and unchanged for the call, and may use the same object as the result slot.
-Invalid nested `char4` values and null input return `VO4_INVALID_ARGUMENT`
+Invalid nested `char4` values and null input return `MEO_INVALID_ARGUMENT`
 without writing outputs. `c_inout Nested v_value` instead uses a non-null
 mutable pointer. The function receives a value copy; on successful return its
 final value is validated and copied back. This includes changes made by
 `finally`. On an exception, fatal error, allocation failure, invalid output,
 or invalid argument no output is written. Mutable output slots must not
 overlap each other, the result, or a `NativeBuffer` output descriptor; overlap
-returns `VO4_INVALID_ARGUMENT`. Read-only inputs may alias mutable slots.
-Ordinary Vo4 calls still pass values and discard the copyback.
-For exception lowering, eligible unmanaged Vo4 bindings changed between a
+returns `MEO_INVALID_ARGUMENT`. Read-only inputs may alias mutable slots.
+Ordinary Meo calls still pass values and discard the copyback.
+For exception lowering, eligible unmanaged Meo bindings changed between a
 `try` boundary and a caught exception use durable generated storage. Focused
 optimized tests cover caught and nested-catch cases; every managed value and
 exception-unwinding path has not been independently verified.
 
-**Direct managed structs (ABI `0x00020006`).** A managed Vo4 struct can
+**Direct managed structs (ABI `0x00020006`).** A managed Meo struct can
 be a direct export argument or result. Its C representation is a view, not
-the Vo4 object layout. Use the generated header. For example:
+the Meo object layout. Use the generated header. For example:
 
-```vo4
+```meo
 struct Report {
     int64 v_id;
     string v_title;
@@ -2016,18 +2016,18 @@ export "C" Report update(c_in Report v_item) {
 
 The generated view preserves field order. Numeric, `bool`, and `char4`
 fields use the scalar mappings above, nested supported structs use their
-views by value, and `string` uses `vo4_string_view` (UTF-8 bytes and byte
+views by value, and `string` uses `meo_string_view` (UTF-8 bytes and byte
 length, including any embedded NUL). Each owned list, map or set field uses
-`{const Item *data; size_t length; vo4_bool present;}`. The items follow the
+`{const Item *data; size_t length; meo_bool present;}`. The items follow the
 collection rules below, including map pairs and recursive child views.
 `present == false` requires null data and length zero. With `present == true`,
 zero length means a live empty collection even when data is null.
 
 An ordinary struct argument takes the view by value. `c_in` takes a non-null
 pointer to a const view. In both cases C keeps all ranges readable and
-unchanged for the call. Vo4 validates and copies all fields before invoking
+unchanged for the call. Meo validates and copies all fields before invoking
 the body. Invalid views, including duplicate keys or set elements, return
-`VO4_INVALID_ARGUMENT` without changing outputs.
+`MEO_INVALID_ARGUMENT` without changing outputs.
 
 For a managed result the final C argument points to a zero-initialized
 `<view>_owned` descriptor containing `const <view> *data` and `uint64_t _token`.
@@ -2044,7 +2044,7 @@ enum member or use only declared flag bits (including zero and combinations).
 This applies to direct values, struct fields and collection items.
 
 Nullable integer, floating-point, `bool` and `char4` fields use inline
-`{vo4_bool present; T value;}` storage. An absent payload is ignored on input
+`{meo_bool present; T value;}` storage. An absent payload is ignored on input
 and zeroed on output. Present `char4` must be a Unicode scalar. Nullable
 strings, enums and structs are not supported as exported fields.
 
@@ -2059,28 +2059,28 @@ For array parameters, `c_array List<T>` passes a read-only pointer and
 `size_t` length, while `c_array_inout List<T>` passes a mutable pointer and
 length with staged copyback:
 
-```vo4
+```meo
 export "C" int64 sum(c_array List<int32> w_values) { ... }
 export "C" int32 update(c_array_inout List<int32> w_values) { ... }
 ```
 
-`T` may be a fixed-width numeric value, `bool`, `char4`, enum, flags, or an unmanaged Vo4
+`T` may be a fixed-width numeric value, `bool`, `char4`, enum, flags, or an unmanaged Meo
 struct whose fields satisfy the struct-export rules above, including nested
 unmanaged structs. The header uses exact C scalar types (`_Bool` for `bool`,
 `uint32_t` for `char4`) and package-namespaced struct types. The wrapper
 validates length/multiplication bounds and nested `char4` values, and copies
-input elements into Vo4-owned list storage before calling Vo4; it does not
+input elements into Meo-owned list storage before calling Meo; it does not
 retain the caller's pointer. `NULL` with length zero denotes a null list;
 a non-NULL pointer with length zero denotes a present empty list. A NULL
 pointer with nonzero length is invalid.
 
-`c_array List<string>` also accepts `const vo4_string_view *`, whose elements
+`c_array List<string>` also accepts `const meo_string_view *`, whose elements
 contain `const unsigned char *data` and `size_t length`. Each element is
 borrowed only for the call and copied into managed list storage; bytes need not
 be terminated and may include NUL. Each must be valid UTF-8. A null element
 pointer is valid only with zero length; either null or non-null with zero length
 means the empty string. Invalid UTF-8 or pointer/length pairs return
-`VO4_INVALID_ARGUMENT`; individual byte lengths must not exceed `INT64_MAX`
+`MEO_INVALID_ARGUMENT`; individual byte lengths must not exceed `INT64_MAX`
 or equal `SIZE_MAX`. `c_array_inout List<string>` is not supported.
 
 `c_array` also accepts `Map<K, V>`, `Set<K>` and collections nested through
@@ -2088,11 +2088,11 @@ or equal `SIZE_MAX`. `c_array_inout List<string>` is not supported.
 pointer and `size_t` count. Lists and sets take a sequence of elements; maps
 take a sequence of `{key, value}` pairs. Each embedded child is a typed
 `{data, length}` view of its own items. For example, a
-`Map<string, embed List<int64>>` pair has a `vo4_string_view` key and a
+`Map<string, embed List<int64>>` pair has a `meo_string_view` key and a
 value containing `const int64_t *data` and `size_t length`.
 
 Leaves use the array value types above, including strings and managed struct views. Keys and set
-elements must also be valid Vo4 value keys. Weak references, identity keys
+elements must also be valid Meo value keys. Weak references, identity keys
 and classes are not supported. Top-level
 `NULL, 0` means absent; a non-null pointer with zero count means present
 and empty. A zero-length child is always present, even with null data.
@@ -2102,13 +2102,13 @@ Nonzero lengths require non-null pointers at every level.
 `c_array_out` outputs accept nullable primitives, strings, enums, flags and
 supported structs as list elements, map keys or values, and set elements.
 The usual key restrictions apply. This also works inside nested collections
-and owned collection fields. Each item uses a generated `{vo4_bool present;
+and owned collection fields. Each item uses a generated `{meo_bool present;
 T value;}` type where `T` is the ordinary C representation of the payload.
 For example, in package `opt`, `List<int32?>` containing `[0, null, -5]`
 uses:
 
 ```c
-vo4_n3_opt_int32 items[] = {{1, 0}, {0, 0}, {1, -5}};
+meo_n3_opt_int32 items[] = {{1, 0}, {0, 0}, {1, -5}};
 ```
 
 An absent item still counts toward the length. Its payload is ignored on
@@ -2119,10 +2119,10 @@ single-root release rules. This does not allow nullable collection rows or
 direct nullable parameters or results. Mutable items follow the rules below.
 
 C owns all descriptors and data and must keep them readable and unchanged
-throughout the call. Vo4 validates lengths, address arithmetic, UTF-8 and
+throughout the call. Meo validates lengths, address arithmetic, UTF-8 and
 `char4`, and copies each occurrence into independent owned storage without
 retaining C pointers. Duplicate map keys or set elements within one collection
-are errors under Vo4 value equality. Invalid inputs return `VO4_INVALID_ARGUMENT`
+are errors under Meo value equality. Invalid inputs return `MEO_INVALID_ARGUMENT`
 without calling the exported body or changing outputs. No input release is needed.
 
 `c_array_out` supports the same list, map and set shapes as `c_array`.
@@ -2131,31 +2131,31 @@ header spells the row and output descriptors as follows (other packages use
 their own prefix):
 
 ```c
-typedef struct vo4_p6_nested_list_int32_view {
+typedef struct meo_p6_nested_list_int32_view {
     const int32_t *data; size_t length;
-} vo4_p6_nested_list_int32_view;
-typedef struct vo4_p6_nested_array_list_int32 {
-    const vo4_p6_nested_list_int32_view *data;
+} meo_p6_nested_list_int32_view;
+typedef struct meo_p6_nested_array_list_int32 {
+    const meo_p6_nested_list_int32_view *data;
     size_t length, element_size;
     uint64_t _token;
-} vo4_p6_nested_array_list_int32;
+} meo_p6_nested_array_list_int32;
 ```
 
-The input is a `const vo4_p6_nested_list_int32_view *` and a `size_t`
+The input is a `const meo_p6_nested_list_int32_view *` and a `size_t`
 row count. The outer NULL/empty distinction is the same as for other input
 arrays. Each row must have a readable `int32_t` range; NULL row data is valid
 only for zero length, and either pointer value with zero length denotes a
 present empty row, not an absent row. The wrapper checks pointer/length and
-arithmetic bounds, then copies every row and value before entering Vo4; the
+arithmetic bounds, then copies every row and value before entering Meo; the
 caller must keep the ranges readable and unchanged for the call. Checks
 cannot establish the validity or lifetime of arbitrary C pointers.
 
 The output is a pointer to the zero-initialized descriptor. When nonempty,
 one library allocation contains the row descriptors and their nonempty value
 arrays; empty rows have NULL data and zero length. Its `element_size` is
-`sizeof(vo4_p6_nested_list_int32_view)`. Both row and value
+`sizeof(meo_p6_nested_list_int32_view)`. Both row and value
 views are read-only: do not modify or free them separately. Release the whole
-result with `vo4_p6_nested_array_release_list_int32` using the same library
+result with `meo_p6_nested_array_release_list_int32` using the same library
 and live context. The empty outer result also has an ownership token and must
 be released. The general descriptor lifecycle, alias and rollback rules
 below apply; in particular, input storage may alias output slots because it
@@ -2165,16 +2165,16 @@ Mutable nested lists use separate writable views, not these read-only rows.
 For other nested lists, maps and sets, the outer descriptor has a read-only
 typed `data` pointer, `length`, `element_size` and `_token`. `length` counts
 outer items, and `element_size` is `sizeof(*data)`, not the total tree size.
-Map items are `{key, value}` pairs; sets are sequences. Both retain Vo4
+Map items are `{key, value}` pairs; sets are sequences. Both retain Meo
 iteration order. Embedded children have typed `{data, length}` views, and
-strings use `vo4_string_view`. Empty children have null data and zero length.
+strings use `meo_string_view`. Empty children have null data and zero length.
 Each nonempty root owns one allocation containing every view, string byte
 range and value. Never release a child or modify the data.
 
 For example, `c_array_out Map<string, embed List<int64>> w_groups` in package
-`demo` uses `vo4_p4_demo_array_map_string_list_int64`. After success,
+`demo` uses `meo_p4_demo_array_map_string_list_int64`. After success,
 `groups.data[i].value.data[j]` reads a list element within bounds. Call
-`vo4_p4_demo_array_release_map_string_list_int64(context, &groups)` once,
+`meo_p4_demo_array_release_map_string_list_int64(context, &groups)` once,
 even for an empty root. Use the generated header for the exact types and
 release names. All outputs are staged together; a failure building any one
 of them discards all staged allocations without changing caller slots.
@@ -2185,7 +2185,7 @@ Leaves may be fixed-width numbers, `bool`, `char4`, enums, flags, unmanaged
 structs or their nullable forms. Keys and set elements must be hashable.
 Strings and managed structs are excluded, including as map keys.
 
-```vo4
+```meo
 export "C" void edit(c_array_inout List<embed List<int32>> w_rows) {
     w_rows?.[0]?.[0] = 42;
 }
@@ -2197,16 +2197,16 @@ to the rows and a row count. Maps use `{key, value}` pairs, sets use sequences.
 Keep every descriptor and buffer valid, writable and unchanged by C through
 the call. All nonempty ranges, including descriptor arrays, must be disjoint
 from each other and from every other writable output. Invalid input, including
-overlap or duplicate keys or set elements, returns `VO4_INVALID_ARGUMENT`
-before the Vo4 body runs.
+overlap or duplicate keys or set elements, returns `MEO_INVALID_ARGUMENT`
+before the Meo body runs.
 
 Every collection must have its original length at its original position
 when the call returns. Map keys must compare equal in the same iteration
 order. Sets may replace elements while preserving uniqueness and count;
 the output sequence follows final iteration order. Nullable items may
-change presence. A shape, key or order mismatch returns `VO4_FAILED`.
+change presence. A shape, key or order mismatch returns `MEO_FAILED`.
 No row pointer or length is replaced. The caller owns the
-provided memory, and Vo4 does not return or retain an allocation, so no
+provided memory, and Meo does not return or retain an allocation, so no
 array-release function is needed. Array elements are staged before
 publication. Exceptions, fatal errors, allocation failures, invalid values,
 invalid arguments, or a changed list length leave all caller outputs
@@ -2216,7 +2216,7 @@ output descriptor. Read-only input arrays may alias because they are copied
 before the call.
 
 An exported function can also declare `c_array_out List<T> w_values`. The
-library creates a present, initially empty Vo4 list for the call; the function
+library creates a present, initially empty Meo list for the call; the function
 may append or otherwise mutate it. The C signature receives a pointer to a
 generated, element-typed array descriptor instead of caller storage. The
 descriptor contains `T *data`, `size_t length`, `size_t element_size`, and an
@@ -2228,7 +2228,7 @@ The generated element pointer is naturally aligned and has the declared
 element type; `char4` values and nested struct fields are validated recursively
 before publication.
 
-`c_array_out List<string>` uses `vo4_string_view` elements. The descriptor
+`c_array_out List<string>` uses `meo_string_view` elements. The descriptor
 array and all nonempty UTF-8 byte sequences are one library-owned allocation;
 empty strings have null data and zero length. Strings are validated and
 deep-copied before publication. Element data is read-only and remains valid
@@ -2243,7 +2243,7 @@ result is distinct from failure and from a nullable collection: it has
 ownership token. A nonempty result has a library-allocated typed array. The
 caller must release each successful descriptor exactly once with the
 type-specific release function from the same library and the same live
-`vo4_context`. Successful release frees the allocation and zeros that
+`meo_context`. Successful release frees the allocation and zeros that
 descriptor. A descriptor may be copied or moved to transfer responsibility,
 but copies share one ownership record, not independent allocations: release
 exactly one copy, and do not access the data through any alias afterward.
@@ -2254,10 +2254,10 @@ if the token space is exhausted, new array outputs fail without publication.
 This is not a defense against deliberately forged descriptors. Stale
 descriptors must not be used after the library is unloaded. Keep the library loaded
 until all array descriptors are released and their context is destroyed.
-Destroying a context with outstanding array results returns `VO4_BUSY` and
+Destroying a context with outstanding array results returns `MEO_BUSY` and
 leaves the context usable. Array release is safe even if a later call has
 poisoned the context, because it only releases the library-owned C allocation.
-This lifecycle is separate from `vo4_buffer` and `buffer_release`; neither
+This lifecycle is separate from `meo_buffer` and `buffer_release`; neither
 their layout nor their existing ownership contract changes.
 
 All array output allocations and element conversions are staged. Exceptions,
@@ -2266,11 +2266,11 @@ or overlapping mutable output ranges leave every caller output unchanged.
 An array output descriptor must not overlap another mutable output descriptor,
 the scalar/struct result slot, a mutable struct-pointer output, a mutable
 `c_array_inout` range, or a `NativeBuffer` output descriptor. Read-only inputs
-may alias outputs because the wrapper copies them before calling Vo4. Direct
+may alias outputs because the wrapper copies them before calling Meo. Direct
 function returns remain scalar/string/struct values; collection output uses
 the explicit `c_array_out` parameter form. Other managed elements, general collection
 handles, and arbitrary ownership transfers remain unsupported.
-Nullable Vo4 primitives remain supported inside Vo4, but there is
+Nullable Meo primitives remain supported inside Meo, but there is
 deliberately no universal nullable-primitive C ABI representation: C APIs
 express optionality according to each API's own convention, such as a pointer,
 sentinel, or explicit struct. Passing a nullable scalar across this boundary
@@ -2281,13 +2281,13 @@ Standalone libraries may use validated native headers and providers as described
 below. Native resources still require their explicit ownership and cleanup rules.
 
 The generated header is authoritative for names and signatures. For example,
-package `calculator` exports `vo4_p10_calculator_add` and matching
-`vo4_p10_calculator_context_create` and `vo4_p10_calculator_context_destroy`.
-It also declares `vo4_p10_calculator_abi_version()` and the required version
-`vo4_p10_calculator_ABI_VERSION`. Versions encode a 16-bit major in the upper
+package `calculator` exports `meo_p10_calculator_add` and matching
+`meo_p10_calculator_context_create` and `meo_p10_calculator_context_destroy`.
+It also declares `meo_p10_calculator_abi_version()` and the required version
+`meo_p10_calculator_ABI_VERSION`. Versions encode a 16-bit major in the upper
 half and a 16-bit minor in the lower half. Before using a dynamically loaded
 library, callers should resolve the version function and compare its result
-with their header's version using `vo4_abi_compatible(actual, required)`.
+with their header's version using `meo_abi_compatible(actual, required)`.
 The helper accepts matching majors and an actual minor at least as large as
 required. A missing version symbol or incompatible version must be treated as
 an error. The current ABI is major 2: nested, map, set or nullable item
@@ -2332,13 +2332,13 @@ The prefix includes the package name's UTF-8 byte length; ASCII letters and
 digits remain unchanged, and each other byte is encoded as an underscore and
 two lowercase hexadecimal digits. This separates names belonging to differently
 named packages; two independently built libraries with the same package name
-still have the same C symbol names. Functions return `vo4_status`; a non-void result is written through
-the final pointer only on `VO4_OK`. `vo4_context` is opaque.
+still have the same C symbol names. Functions return `meo_status`; a non-void result is written through
+the final pointer only on `MEO_OK`. `meo_context` is opaque.
 
 String arguments are UTF-8 bytes and an explicit `size_t` length, including
 embedded zero bytes. A null pointer is allowed only for a zero length; invalid
-UTF-8 returns `VO4_INVALID_ARGUMENT`. The library copies the input. A string
-result is a `vo4_buffer` containing bytes and length, not a NUL-terminated C
+UTF-8 returns `MEO_INVALID_ARGUMENT`. The library copies the input. A string
+result is a `meo_buffer` containing bytes and length, not a NUL-terminated C
 string. The caller must release every successful result with that library's
 `buffer_release` before unloading the library; release resets the buffer.
 Only pass buffers returned by the same library (or a zero-initialized buffer)
@@ -2346,19 +2346,19 @@ to its release function. Release an existing result before reusing its slot.
 
 An exported `NativeBuffer s_data` parameter names a mutable temporary owned
 by the C export adapter for the duration of the call. This special parameter
-does not pass ownership of a Vo4 object across the C boundary.
-Its C arguments are input bytes, input length, and a `vo4_buffer *` output.
-The library copies the input into a temporary Vo4 buffer and returns its
+does not pass ownership of a Meo object across the C boundary.
+Its C arguments are input bytes, input length, and a `meo_buffer *` output.
+The library copies the input into a temporary Meo buffer and returns its
 final contents as a separate library-owned buffer, which must be released with
 `buffer_release`. Input length cannot exceed `INT64_MAX`; null input is valid
 only for an empty buffer. Output slots, including the function result, must
-not overlap. Multiple outputs are published only on `VO4_OK`; errors leave
-them unchanged. Vo4 callers can pass an existing strong `NativeBuffer` local
+not overlap. Multiple outputs are published only on `MEO_OK`; errors leave
+them unchanged. Meo callers can pass an existing strong `NativeBuffer` local
 and observe its mutations directly. `NativeBuffer` return values remain
 unsupported.
 
-After `VO4_EXCEPTION`, `last_error` copies the exception type name, source path,
-and line to a `vo4_error`; payload fields are not exposed. Its strings belong
+After `MEO_EXCEPTION`, `last_error` copies the exception type name, source path,
+and line to a `meo_error`; payload fields are not exposed. Its strings belong
 to the library and remain valid until it is unloaded. An accepted subsequent
 export call clears the recorded error; an invalid, busy, or reentrant call does
 not. `last_error` uses the same context exclusion rules and returns null names
@@ -2366,21 +2366,21 @@ when no exception is recorded.
 `last_error_message` formats the exception type and source location into a
 caller-owned NUL-terminated buffer. Its `required` output includes the NUL.
 Pass a null buffer and zero capacity to obtain the size; insufficient capacity
-returns `VO4_BUFFER_TOO_SMALL` without modifying the buffer. With no recorded
+returns `MEO_BUFFER_TOO_SMALL` without modifying the buffer. With no recorded
 exception, the message is empty. The buffer and `required` must not overlap.
 Exception payload fields are not formatted.
 
 | Status | Meaning |
 | --- | --- |
-| `VO4_OK` | Operation completed. |
-| `VO4_INVALID_ARGUMENT` | Null required pointer, invalid `char4` scalar, or context from another library. |
-| `VO4_BUSY` | Another thread is already using the context. |
-| `VO4_REENTRANT` | This thread is already executing inside the same library. |
-| `VO4_FAILED` | Context creation or result allocation failed, a `char4` result was invalid, or a context was poisoned by a fatal error. |
-| `VO4_PLATFORM_ERROR` | A platform synchronization or thread-state operation failed. |
-| `VO4_EXCEPTION` | An uncaught Vo4 exception was cleaned up; its type and location are available through `last_error`. |
-| `VO4_FATAL` | A fatal runtime error was cleaned up and the context is poisoned. |
-| `VO4_BUFFER_TOO_SMALL` | The error-message buffer is too small; `required` reports the needed size. |
+| `MEO_OK` | Operation completed. |
+| `MEO_INVALID_ARGUMENT` | Null required pointer, invalid `char4` scalar, or context from another library. |
+| `MEO_BUSY` | Another thread is already using the context. |
+| `MEO_REENTRANT` | This thread is already executing inside the same library. |
+| `MEO_FAILED` | Context creation or result allocation failed, a `char4` result was invalid, or a context was poisoned by a fatal error. |
+| `MEO_PLATFORM_ERROR` | A platform synchronization or thread-state operation failed. |
+| `MEO_EXCEPTION` | An uncaught Meo exception was cleaned up; its type and location are available through `last_error`. |
+| `MEO_FATAL` | A fatal runtime error was cleaned up and the context is poisoned. |
+| `MEO_BUFFER_TOO_SMALL` | The error-message buffer is too small; `required` reports the needed size. |
 
 Create a context before calling exports and destroy it exactly once afterward.
 Separate contexts have independent statics and can run concurrently. Calls
@@ -2388,7 +2388,7 @@ sharing a context are excluded, not queued; use external synchronization if
 waiting is needed. The caller must prevent all future and racing uses of a
 context before destroying it: a busy result cannot protect a stale pointer or
 a destroy-versus-new-call race. A context cannot be used with another library,
-and must be destroyed before unloading its library. After `VO4_FATAL`, only
+and must be destroyed before unloading its library. After `MEO_FATAL`, only
 destruction is allowed. A failed synchronization operation during destruction
 does not free the context. Invalid non-null pointers and native violations of
 these lifetime rules are not made safe by the ABI. Fatal errors during
@@ -2406,9 +2406,9 @@ staging directory only after both files are complete. An interrupted build can
 leave an unreported staging directory. See the [C consumer example](../../examples/93_c_library/README.md)
 and the [stock library example](../../examples/95_stock_library/README.md).
 
-`app/main.vo4`
+`app/main.meo`
 
-```vo4
+```meo
 module app;
 import std.console { print };
 import geometry as geo;
@@ -2420,9 +2420,9 @@ void main() {
 }
 ```
 
-`geometry/rectangle.vo4`
+`geometry/rectangle.meo`
 
-```vo4
+```meo
 module geometry;
 
 int64 _multiply(int64 v_left, int64 v_right) {
@@ -2434,7 +2434,7 @@ public int64 rectangle_area(int64 v_width, int64 v_height) {
 }
 ```
 
-Run `vo4c app/main.vo4` from the project root, or pass the path to the entry file from another directory.
+Run `meoc app/main.meo` from the project root, or pass the path to the entry file from another directory.
 
 ## Initial C interoperability milestone
 
@@ -2462,7 +2462,7 @@ provide general ownership transfer. The remaining
 scope and native contracts are qualified below.
 Borrowed `const char *` returns are supported as nullable `NativeConstPtr` values,
 not automatic strings. Imported `c_borrow` scalar pointer results are copied
-into nullable Vo4 values as described [below](#borrowed-scalar-results).
+into nullable Meo values as described [below](#borrowed-scalar-results).
 There is no generic by-value nullable primitive C ABI; other conventions
 require an API-specific wrapper/conversion. Nullable scalar by-value
 arguments and exported nullable scalar types remain unsupported. Imported
@@ -2476,7 +2476,7 @@ contracts remain unsupported or future work.
 
 An external declaration names a precompiled C function, and each call requires an explicit unsafe block:
 
-```vo4
+```meo
 import std.console { print };
 extern "C" int64 add(int64 v_a, int64 v_b);
 
@@ -2488,7 +2488,7 @@ void main() {
 }
 ```
 
-External declarations are module-private, non-generic, fixed-arity top-level functions using the platform's default C calling convention. The Vo4 name is the exact external C symbol and must be a portable ASCII C identifier; native symbol renaming and overloading are deferred. Other modules use ordinary public Vo4 wrappers. Declarations of the same C symbol in different modules must have matching signatures; conflicts are errors.
+External declarations are module-private, non-generic, fixed-arity top-level functions using the platform's default C calling convention. The Meo name is the exact external C symbol and must be a portable ASCII C identifier; native symbol renaming and overloading are deferred. Other modules use ordinary public Meo wrappers. Declarations of the same C symbol in different modules must have matching signatures; conflicts are errors.
 
 Non-null fixed-width integers map to their corresponding C `int8_t`, `int16_t`,
 `int32_t`, `int64_t`, `uint8_t`, `uint16_t`, `uint32_t`, and `uint64_t`
@@ -2497,7 +2497,7 @@ types. `bool` maps to C `_Bool`; `float32` and `float64` map to `float` and
 supplied-header validation requires the matching `uint32_t` signature.
 `NativePtr` maps to C `void *`, and `NativeConstPtr` maps to C `const void *`;
 their null values map to null C pointers,
-and `void` is allowed as a result. Nullable Vo4 primitive arguments/results
+and `void` is allowed as a result. Nullable Meo primitive arguments/results
 are deliberately not mapped to one generic C representation. C APIs encode
 optionality individually (for example with a pointer, sentinel, or explicit
 struct), so crossing that boundary requires an API-specific wrapper/conversion
@@ -2512,11 +2512,11 @@ Supplied-header validation checks the declared C signature against these
 mappings; the declaration and header must agree. A C function's `char4`
 result is checked after the native call. In a generated application, an
 invalid scalar triggers the existing fatal runtime cleanup and diagnostic
-`VO4 invalid Unicode scalar from native function`. If that call occurs while
+`MEO invalid Unicode scalar from native function`. If that call occurs while
 an exported-library function is executing, the fatal boundary instead returns
-`VO4_FATAL` and poisons that context; destroy the context rather than reusing
+`MEO_FATAL` and poisons that context; destroy the context rather than reusing
 it. For exported-library `char4` arguments, an invalid scalar is rejected
-with `VO4_INVALID_ARGUMENT` before Vo4 is entered. This leaves result and
+with `MEO_INVALID_ARGUMENT` before Meo is entered. This leaves result and
 error outputs unchanged and the context reusable. Nullable primitive argument
 and direct result declarations, including `char4?`, are not accepted.
 `c_borrow` results use an explicit pointer convention instead. Other C
@@ -2530,11 +2530,11 @@ integration is later work.
 The following C integer aliases are accepted as external function parameters
 and results, as `c_in`/`c_inout` and `c_borrow` pointee types, and as `extern "C" struct` fields.
 They are ABI declaration types,
-not ordinary Vo4 value types.
+not ordinary Meo value types.
 The generated declaration retains the exact C type shown; supplied-header
 validation checks that type, not just its size.
 
-| Vo4 alias | Exact C type | Vo4 parameter and result type | Checked argument range |
+| Meo alias | Exact C type | Meo parameter and result type | Checked argument range |
 | --- | --- | --- | --- |
 | `c_char` | `char` | `int64` | `CHAR_MIN` through `CHAR_MAX` |
 | `c_signed_char` | `signed char` | `int64` | `SCHAR_MIN` through `SCHAR_MAX` |
@@ -2554,15 +2554,15 @@ validation checks that type, not just its size.
 | `c_intmax_t` | `intmax_t` | `int64` | `INTMAX_MIN` through `INTMAX_MAX` |
 | `c_uintmax_t` | `uintmax_t` | `uint64` | 0 through `UINTMAX_MAX` |
 
-Signed aliases use the Vo4 `int64` source/result range
+Signed aliases use the Meo `int64` source/result range
 `-9223372036854775808` through `9223372036854775807`. Unsigned aliases use the
-Vo4 `uint64` source/result range `0` through `18446744073709551615`; a signed
+Meo `uint64` source/result range `0` through `18446744073709551615`; a signed
 `int64` argument is also accepted when it is nonnegative, and is checked
 before conversion. Each argument is additionally limited by the target-C
 range shown in the table. The target's limits (including plain `char`
-signedness) are used; a target C range wider than the mapped Vo4 `int64` or
+signedness) are used; a target C range wider than the mapped Meo `int64` or
 `uint64` range is unsupported for conversions that must represent native
-results in Vo4 values. External `c_int` results check for an unsupported wider
+results in Meo values. External `c_int` results check for an unsupported wider
 target type; an unrepresentable result fails after the native call, so native
 side effects have already occurred. Most struct field conversions also guard
 wider types, but `c_int` and `c_size_t` field writes do not; do not use these
@@ -2577,17 +2577,17 @@ visible (normally `<stddef.h>` for `size_t` and `ptrdiff_t`, and `<stdint.h>`
 for `intptr_t`, `uintptr_t`, `intmax_t`, and `uintmax_t`); the compiler's
 target limits determine the checked ranges.
 The `c_int` result width guard and `c_size_t` result conversion reject target
-results that cannot fit Vo4 storage; wider-result behavior was simulated, not
+results that cannot fit Meo storage; wider-result behavior was simulated, not
 run on a wider target. No C integer type wider than 64 bits has been tested
 or is claimed here.
 `c_char` uses the target's plain C `char` signedness and limits; it is a C
-byte type, not Vo4 `char4`. The tested Windows x86-64 target uses a 32-bit
+byte type, not Meo `char4`. The tested Windows x86-64 target uses a 32-bit
 C `long`, while the tested Linux x86-64 and Apple Silicon macOS targets use
 a 64-bit C `long`.
 
 All 17 aliases are also allowed as C struct fields; none is an ordinary
 local/value type or a C library export type. The
-`c_size_t` mapping uses Vo4 `uint64` and covers its full range on tested 64-bit
+`c_size_t` mapping uses Meo `uint64` and covers its full range on tested 64-bit
 targets, including `SIZE_MAX`. Tests simulate an unrepresentable result using
 `unsigned __int128`; this is not evidence from a real wider target. No 32-bit
 or greater-than-64-bit target has been tested. See
@@ -2602,7 +2602,7 @@ integer type and supplied-header validation accepts the signature. For example,
 given a header declaring `enum NativeMode { N_LOW = -3, N_HIGH = 7 };` and
 `enum NativeMode native_mode(enum NativeMode);`, a compatible target can use:
 
-```vo4
+```meo
 import std.console { print };
 extern "C" c_int native_mode(c_int v_value);
 enum Mode : int64 { Low = -3, High = 7 }
@@ -2622,11 +2622,11 @@ where representable before `fromInt64` or `tryFromInt64`. Unknown values are
 handled by those existing conversions: `fromInt64` raises
 `EnumConversionError`, and `tryFromInt64` returns null. Integer range checks
 still apply. Compatibility depends on the target header and compiler, not on
-the Vo4 enum backing type. See [platform evidence](../records/platform/native-runtime-and-abi.md#c-enum-integer-alias-probe).
+the Meo enum backing type. See [platform evidence](../records/platform/native-runtime-and-abi.md#c-enum-integer-alias-probe).
 
 ### Scoped pointers to C structs
 
-```vo4
+```meo
 // C header: #include <stdint.h>
 //           struct CPoint { int x; int16_t delta; _Bool valid; };
 //           void read_point(const struct CPoint *);
@@ -2651,17 +2651,17 @@ void main() {
 }
 ```
 
-The private declaration names a C struct tag and maps each Vo4 field to an
+The private declaration names a C struct tag and maps each Meo field to an
 explicit C member name. Supported fields are the 17 C integer aliases in
 the table above, all fixed-width signed and unsigned integer types (`int8`
 through `int64` and `uint8` through
 `uint64`) with their corresponding C `intN_t`/`uintN_t` member types, `bool`/
 C `_Bool`, `float32`/C `float`, `float64`/C `double`, and non-null `char4`/
 C `uint32_t`, `NativePtr`/C `void *`, `NativeConstPtr`/C `const void *`, and
-`cstring`/C `const char *` exposed in Vo4 as `NativeConstPtr`. A field may
+`cstring`/C `const char *` exposed in Meo as `NativeConstPtr`. A field may
 also be an already-defined `extern "C" struct`, embedded by value:
 
-```vo4
+```meo
 // C header: struct Inner { int x; };
 //           struct Outer { struct Inner inner; };
 extern "C" struct Inner { c_int v_x as "x"; }
@@ -2670,7 +2670,7 @@ extern "C" struct Outer { Inner v_inner as "inner"; }
 
 The corresponding C member must have the declared struct type, not merely
 an identical layout. Both declarations must define the child before its
-parent; ordinary Vo4 structs, forward-defined children, recursive inline
+parent; ordinary Meo structs, forward-defined children, recursive inline
 structs, and nullable nested values are not supported.
 For `cstring`, the header must use exactly `const char *`, not `char *` or
 `const void *`.
@@ -2679,29 +2679,29 @@ Pointer fields are inherently nullable: default initialization and `null`
 produce null pointers; `NativePtr?`, `NativeConstPtr?`, and `cstring?` are not
 valid field types. These fields are opaque and non-owning: the user must
 ensure pointee lifetimes and any required release. Reading or assigning a
-`cstring` field only reads or stores the borrowed address; Vo4 does not
+`cstring` field only reads or stores the borrowed address; Meo does not
 automatically copy, retain, or free the native string. Its const qualification
 is preserved when converting the field to or from `NativeConstPtr`.
 
-```vo4
+```meo
 // C header: struct TextView { const char *text; };
 extern "C" struct TextView {
     cstring v_text as "text";
 }
 ```
 
-To obtain an independent Vo4 string, call
+To obtain an independent Meo string, call
 `v_view.v_text.copyUtf8Z(v_readableBytes)` inside `unsafe`. The positive
 bound must be the actual readable byte extent, including the terminating NUL;
 the bytes must remain readable and unchanged during the copy. A null pointer
 or invalid bound/UTF-8 sequence follows the `NativeStringError` behavior
 described in [borrowed native strings](#borrowed-native-strings). The pointer
-remains borrowed and is not released by the copy. Native code and the Vo4
+remains borrowed and is not released by the copy. Native code and the Meo
 caller must honor the provider's constness and lifetime contract.
 Neither `NativeConstPtr` nor `cstring` fields are allowed in ordinary managed
 class or struct fields.
 
-```vo4
+```meo
 // C header: struct Handles { void *mutable_value; const void *readonly_value; };
 extern "C" struct Handles {
     NativePtr v_mutable as "mutable_value";
@@ -2712,10 +2712,10 @@ void main() {
 }
 ```
 
-Alias fields use the table's Vo4 value types and target ranges;
+Alias fields use the table's Meo value types and target ranges;
 construction and assignment outside those ranges fail with normal cleanup.
 Struct tags must be unique across the program. C
-structs cannot declare Vo4 methods or constructors in this milestone.
+structs cannot declare Meo methods or constructors in this milestone.
 
 `c_in` passes `const struct CPoint *`; `c_inout` passes `struct CPoint *`.
 Arguments must be matching, non-null local values, and calls require `unsafe`.
@@ -2731,7 +2731,7 @@ After a native call, each `char4` field, including nested fields, of every
 `c_inout` argument is validated as a Unicode scalar, including repeated aliases. An invalid field
 causes the same fatal cleanup and diagnostic as an invalid native `char4`
 result: an application terminates, while an exported-library call returns
-`VO4_FATAL` and poisons its context. This also applies to native resource
+`MEO_FATAL` and poisons its context. This also applies to native resource
 factories; an acquired handle is released during cleanup.
 
 The supplied header's actual struct definition is used in generated C.
@@ -2751,8 +2751,8 @@ struct type and is copied before the call; a returned value has that same
 declared type. Header validation checks the actual function signature and
 struct definition. Each returned `char4` field, including nested fields, is
 validated before use, even when the result is discarded; an invalid scalar
-causes fatal cleanup and, in a library call, `VO4_FATAL` and context poisoning. C integer alias fields use
-the checked mappings above. Exported Vo4 unmanaged structs have a separate
+causes fatal cleanup and, in a library call, `MEO_FATAL` and context poisoning. C integer alias fields use
+the checked mappings above. Exported Meo unmanaged structs have a separate
 [C library contract](#c-library-exports). Focused by-value tests on Windows
 x64, WSL Linux x86-64, and Apple Silicon macOS are not full ABI certification;
 see [nested struct verification](../records/platform/native-runtime-and-abi.md#nested-by-value-c-structs).
@@ -2760,9 +2760,9 @@ see [nested struct verification](../records/platform/native-runtime-and-abi.md#n
 ### Scoped pointers to scalar values
 
 Imported `extern "C"` function parameters may use `c_in` or `c_inout` with
-these scalar Vo4 types, optionally followed by `?` for a nullable parameter:
+these scalar Meo types, optionally followed by `?` for a nullable parameter:
 
-| Vo4 type | Exact C pointee type | `c_in` parameter | `c_inout` parameter |
+| Meo type | Exact C pointee type | `c_in` parameter | `c_inout` parameter |
 | --- | --- | --- | --- |
 | `int8` through `int64` | corresponding `intN_t` | `const intN_t *` | `intN_t *` |
 | `uint8` through `uint64` | corresponding `uintN_t` | `const uintN_t *` | `uintN_t *` |
@@ -2775,7 +2775,7 @@ these scalar Vo4 types, optionally followed by `?` for a nullable parameter:
 For example, the C declarations for `read_count` and `update_scalar` below
 must use `const int32_t *` and `uint32_t *` respectively:
 
-```vo4
+```meo
 extern "C" void read_count(c_in int32 v_count);
 extern "C" void update_scalar(c_inout char4 v_scalar);
 // C header: void update_count(int *); void update_flag(_Bool *);
@@ -2806,10 +2806,10 @@ accept `null`, a matching nullable local, or a matching non-null local. This
 does not permit passing a nullable local to a non-null parameter. Fixed-width integer, float,
 and `char4` non-null borrows pass the actual local address without a copy.
 `bool` and C integer aliases instead use exact-C-type staging locals: `bool`
-borrows require a Vo4 `bool` local, signed aliases (including `c_char`)
+borrows require a Meo `bool` local, signed aliases (including `c_char`)
 require `int64`, and unsigned aliases require `uint64`. For nullable aliases,
 the corresponding local can also be nullable `int64?` or `uint64?`. The alias itself is
-not a Vo4 local type. Unlike by-value unsigned arguments, signed `int64`
+not a Meo local type. Unlike by-value unsigned arguments, signed `int64`
 locals are not accepted for unsigned alias borrows.
 
 Staging reads the local after all other arguments have been evaluated,
@@ -2829,7 +2829,7 @@ above also apply to staged aliases; no real wider-than-64-bit target is supporte
 
 Nullable parameters have the same exact C pointee type and const qualification
 as their non-null counterparts. An absent nullable local is passed as `NULL`;
-`c_inout` does not use pointer nullness to copy back or make the Vo4 value
+`c_inout` does not use pointer nullness to copy back or make the Meo value
 present. Present nullable values use call-scoped exact-C-type storage so
 mutations cannot change their presence bit. Repeated nullable borrows of one
 local with the same native pointee type share one address, including mixed
@@ -2846,7 +2846,7 @@ enforce. A `char4` passed through `c_inout` is checked as a Unicode scalar
 after the native call when the local is present,
 including on void and non-void calls. An invalid value triggers ordinary fatal
 cleanup in an application; during an exported-library call it returns
-`VO4_FATAL`, poisons that context, and cleanup releases owned native resources.
+`MEO_FATAL`, poisons that context, and cleanup releases owned native resources.
 
 Typed array borrows and explicit `c_ptr T` forms are described separately.
 Other arbitrary typed-pointer expressions, dereferencing, and pointer
@@ -2864,7 +2864,7 @@ Imported functions may declare `c_borrow T` for C `T *` or
 `const c_borrow T` for C `const T *`. `T` is one of the scalar types in
 the table above, including all 17 C integer aliases. For example:
 
-```vo4
+```meo
 import std.console { print };
 // C header: const int *find_count(void);
 extern "C" const c_borrow c_int find_count();
@@ -2877,14 +2877,14 @@ void main() {
 ```
 
 The call requires `unsafe` and the supplied header must match the exact
-pointee type and qualification. C `NULL` becomes Vo4 `null`; otherwise Vo4
+pointee type and qualification. C `NULL` becomes Meo `null`; otherwise Meo
 immediately copies one scalar into `T?`, so a real zero is present, not null.
 Aliases produce `int64?` or `uint64?` according to the alias table, with
-checked native conversion; they are not Vo4 value types. Do not write `?` in
+checked native conversion; they are not Meo value types. Do not write `?` in
 the `c_borrow` declaration. An invalid `char4` uses the fatal cleanup and
 library context-poisoning behavior described above.
 
-The pointer is not exposed to Vo4, freed, or transferred. Use provider-owned
+The pointer is not exposed to Meo, freed, or transferred. Use provider-owned
 or otherwise separately managed memory whose non-null pointee is valid,
 properly aligned and readable through the immediate copy. The copy precedes
 argument borrow copyback and temporary cleanup. It may therefore point to a
@@ -2910,7 +2910,7 @@ readable extent and lifetime described below.
 
 An incomplete C tag may be declared for pointer-only use:
 
-```vo4
+```meo
 extern "C" struct Handle;
 extern "C" c_ptr Handle lookup_handle();
 extern "C" const c_ptr Handle lookup_const_handle();
@@ -2924,10 +2924,10 @@ value, array element, field, or generic argument. Complete header-backed C
 structs and supported scalar types may also be pointees.
 
 Use `c_ptr T` for a mutable C `T *` result or parameter and `const c_ptr T`
-for `const T *`. A nullable Vo4 pointee type (`T?`) and array pointees are
+for `const T *`. A nullable Meo pointee type (`T?`) and array pointees are
 rejected; the C pointer value itself may still be NULL. Results are
 non-owning `NativePtr` or `NativeConstPtr` values and NULL maps to `null`.
-They are opaque at the Vo4 boundary: they do not expose an address as an
+They are opaque at the Meo boundary: they do not expose an address as an
 integer or managed reference, validate the address, or acquire ownership.
 The caller is responsible for exact pointee type, constness, alignment,
 accessible bounds, and lifetime. A call-scoped string or borrowed argument
@@ -2939,10 +2939,10 @@ pointees, use `const c_ptr T`: `c_inout const c_ptr T` corresponds to
 `const T **`, while `c_in const c_ptr T` corresponds to
 `const T *const *`. Thus the outer pointer's read-only qualification is
 selected by `c_in` versus `c_inout`, independently of the inner pointee's
-`const`. The Vo4 argument is a local whose value is `NativePtr` or
+`const`. The Meo argument is a local whose value is `NativePtr` or
 `NativeConstPtr` as required, for example:
 
-```vo4
+```meo
 extern "C" c_int read_slot(c_in const c_ptr c_int v_slot);
 extern "C" void replace_slot(c_inout c_ptr c_int v_slot);
 extern "C" void replace_const_slot(c_inout const c_ptr c_int v_slot);
@@ -2979,7 +2979,7 @@ any required release remain the caller's responsibility.
 
 ### Bounded native views
 
-```vo4
+```meo
 NativeBuffer s_buffer = new NativeBuffer(100);
 NativeView s_view = new NativeView(s_buffer, 10, 20);
 s_view[0] = 42;        // byte 10 of s_buffer
@@ -2999,7 +2999,7 @@ are allowed, including at the end of a buffer, but have no valid index.
 
 For native memory the same construction requires `unsafe`:
 
-```vo4
+```meo
 unsafe {
     NativeResource s_data = new NativeResource(native_open(), native_close);
     // Binding-specific promise: s_data's address exposes at least 64 readable/
@@ -3016,10 +3016,10 @@ actual byte-addressable memory base, not an integer-like OS handle. The caller
 promises that the entire declared half-open range
 `[offset, offset + count)` is accessible for the view's lifetime while the owner
 remains open; a mutable resource promises writable as well as readable memory.
-Pointer-address overflow is rejected, but Vo4 **cannot verify native extent,
+Pointer-address overflow is rejected, but Meo **cannot verify native extent,
 external lifetime, alignment requirements, concurrent access, or this contract**.
 Native code must not free, replace, resize or asynchronously use the storage
-behind Vo4's back. Contract violations can still cause memory corruption or
+behind Meo's back. Contract violations can still cause memory corruption or
 native faults outside cleanup guarantees. Arbitrary `NativePtr`/`NativeConstPtr`
 values cannot back views because they supply no tracked owning lifetime.
 Typed `const c_owned T` resources and closed owners with const release
@@ -3032,7 +3032,7 @@ and bounds **before** touching storage. A store checks before evaluating its
 value, then rechecks after value evaluation, which may mutate the owner.
 Invalid creation, invalidated/out-of-range access, or invalid stored bytes use
 the existing fatal cleanup path, not a catchable exception. Exported-library
-calls return `VO4_FATAL`, leave outputs untouched and poison only that context.
+calls return `MEO_FATAL`, leave outputs untouched and poison only that context.
 Ordinary argument/value exceptions retain their existing unwind behavior.
 
 Any successful size-changing resize invalidates **all** existing buffer views,
@@ -3076,9 +3076,9 @@ nonnegative. The checked half-open ranges are
 length, and `native[nativeOffset, nativeOffset + count)` within
 `[0, nativeBound)`. `nativeBound` must also fit `size_t`. Invalid or
 overflowing ranges, or a NULL native pointer with nonzero `count`, cause a
-fatal `VO4 native pointer copy range out of bounds` failure; this is not a
+fatal `MEO native pointer copy range out of bounds` failure; this is not a
 catchable exception. Applications take fatal cleanup, while an exported
-library call uses its fatal boundary (`VO4_FATAL` and poisoned context). A
+library call uses its fatal boundary (`MEO_FATAL` and poisoned context). A
 NULL native pointer is permitted when `count` is zero, but all range checks
 still apply. The
 caller must ensure that the native range is actually readable (`copyToBuffer`)
@@ -3089,11 +3089,11 @@ not a memory validation.
 The copies use overlap-safe `memmove`; no pointer escapes and no native
 allocation is freed. Method argument expressions are evaluated before the
 copy. If an expression throws, that exception propagates normally and the
-copy has not occurred. Native memory faults remain outside Vo4's cleanup
+copy has not occurred. Native memory faults remain outside Meo's cleanup
 guarantee.
 
-`cstring` is an external declaration type, not a general Vo4 value type. A
-parameter argument must be a non-null Vo4 `string`. Each argument is copied to
+`cstring` is an external declaration type, not a general Meo value type. A
+parameter argument must be a non-null Meo `string`. Each argument is copied to
 a separate NUL-terminated UTF-8 buffer for the duration of the synchronous
 call; embedded NUL causes an explicit runtime failure with normal cleanup. The
 C function must not retain or free that temporary buffer or use it after
@@ -3104,7 +3104,7 @@ this contract, so such calls remain `unsafe`. A `cstring` result has a different
 
 `NativeBuffer` is a zero-initialized byte buffer held only by a strong local: `NativeBuffer s_data = new NativeBuffer(v_length);`. Its size is a nonnegative `int64`; `s_data.count()` returns that size. `s_data[v_index]` reads an `int64` in the range 0–255, and indexed assignment accepts an `int64` in that range. `s_data.resize(v_length)` returns `void`, preserves the bytes within the new size, zero-initializes newly added bytes, and discards bytes removed by shrinking. Resizing to zero is allowed; resizing to the current size does nothing. A failed resize raises `OutOfMemoryException` and leaves the old buffer intact. Invalid sizes, indexes and byte values cause explicit runtime failures with normal cleanup. The index is checked before evaluating the assigned value. Buffers cannot be returned, captured, stored in fields or collections, or iterated. Ordinary functions and concrete methods can accept [scoped buffer parameters](#scoped-buffer-parameters). Imported C declarations can borrow them through the native pointer forms described below.
 
-```vo4
+```meo
 NativeBuffer s_data = new NativeBuffer(1);
 s_data[0] = 42;
 s_data.resize(3);
@@ -3114,7 +3114,7 @@ print(s_data[2]); // 0
 
 #### Scoped list parameters
 
-A top-level Vo4 function may take a value list such as `List<string> s_names`
+A top-level Meo function may take a value list such as `List<string> s_names`
 as a scoped mutable parameter. Pass a matching strong local. The caller
 keeps ownership. The borrow cannot alias another output, escape through a
 capture or cross suspension. `s_names.swapContents(s_staged)` exchanges
@@ -3133,7 +3133,7 @@ permits shared reads. The `s_` spelling follows the existing filesystem API.
 The caller remains the sole owner. Passing a parameter does not allocate
 a second owner, copy the bytes or install a second destructor.
 
-```vo4
+```meo
 int64 first(const NativeBuffer s_data) {
     if (s_data.count() == 0) { return -1; }
     return s_data[0];
@@ -3160,7 +3160,7 @@ scoped parameter into an export that could resize it.
 
 #### Synchronous native buffer arguments
 
-`nativebuffer` and `const nativebuffer` are external parameter types only. Both accept a compatible scoped parameter or a strong `NativeBuffer` local and pass its address without copying for that synchronous unsafe call; lengths must be passed separately. The former maps to C `void *`; the latter maps to C `const void *` and native code must not modify the buffer during the call, including through another alias. A zero-length buffer still supplies a non-null address, but no bytes may be accessed. Native code must not free, retain or return either address, use it after the call, or access outside the buffer. Resizing may change the address and must not overlap native access. Calls are currently synchronous and callbacks into Vo4 are not supported. These rules cannot be enforced inside native code. Custom alignment, asynchronous access and ownership transfer remain future work.
+`nativebuffer` and `const nativebuffer` are external parameter types only. Both accept a compatible scoped parameter or a strong `NativeBuffer` local and pass its address without copying for that synchronous unsafe call; lengths must be passed separately. The former maps to C `void *`; the latter maps to C `const void *` and native code must not modify the buffer during the call, including through another alias. A zero-length buffer still supplies a non-null address, but no bytes may be accessed. Native code must not free, retain or return either address, use it after the call, or access outside the buffer. Resizing may change the address and must not overlap native access. Calls are currently synchronous and callbacks into Meo are not supported. These rules cannot be enforced inside native code. Custom alignment, asynchronous access and ownership transfer remain future work.
 
 #### Typed byte-array pointers
 
@@ -3173,7 +3173,7 @@ uses `uint32_t`, `bool` uses C `_Bool`, and each C alias uses its exact C
 type. The supplied header must match the element type and pointer constness.
 `uint8[]` also accepts a local or compatible scoped `NativeBuffer`; all other typed arrays require
 a strong `List<T>` local of the matching element type. C integer aliases are
-not Vo4 element types: use `List<int64>` for signed aliases and
+not Meo element types: use `List<int64>` for signed aliases and
 `List<uint64>` for unsigned aliases, as specified in the alias table.
 
 Fixed-width integer, float, `char4`, and native-struct list storage is borrowed
@@ -3200,19 +3200,19 @@ native code must not free, retain, return, or access the pointer afterward,
 write through a `c_in` pointer, or structurally mutate the list during the
 call (including through another alias). These native obligations cannot be
 enforced. Invalid mutable `char4` array elements cause fatal cleanup, or
-`VO4_FATAL` and context poisoning inside a library call; native side effects
+`MEO_FATAL` and context poisoning inside a library call; native side effects
 are not rolled back. No general arbitrary-pointer dereference or pointer
 arithmetic is provided.
 
 #### Synchronous UTF-8 inputs and managed string results
 
 `c_in string` passes a non-null scalar string as a borrowed
-`struct vo4_utf8_view` with `const char *bytes` and `size_t length`.
+`struct meo_utf8_view` with `const char *bytes` and `size_t length`.
 The view permits embedded NUL and expires on return.
 
-`extern "C" c_out string` declares a function producing a non-null Vo4
+`extern "C" c_out string` declares a function producing a non-null Meo
 string. C returns void and receives a leading
-`const struct vo4_string_sink *` followed by the declared inputs.
+`const struct meo_string_sink *` followed by the declared inputs.
 Use zero or more scalar inputs (fixed-width integers, Boolean, Char4,
 floating point) or `c_in string`. The usual unsafe direct call and
 atomic safety rules apply. See the [managed result contract](native-packages.md#managed-string-results)
@@ -3220,11 +3220,11 @@ for buffer lifetime, overflow and UTF-8 validation.
 
 #### Read-only string arrays
 
-When Vo4 calls an external C function, use a strong `List<string>` local
+When Meo calls an external C function, use a strong `List<string>` local
 for either of these flat representations. Use an explicitly embedded list
 at each additional level for nested views.
 
-```vo4
+```meo
 extern "C" void send_names(c_in cstring[] v_names, c_size_t v_count);
 extern "C" void send_text(c_in string[] v_items, c_size_t v_count);
 extern "C" void send_rows(c_in string[][] v_rows, c_size_t v_count);
@@ -3247,11 +3247,11 @@ Matching C header:
 
 ```c
 #include <stddef.h>
-struct vo4_utf8_view_1 { const unsigned char *data; size_t length; };
-struct vo4_utf8_view_2 { const struct vo4_utf8_view_1 *data; size_t length; };
+struct meo_utf8_view_1 { const unsigned char *data; size_t length; };
+struct meo_utf8_view_2 { const struct meo_utf8_view_1 *data; size_t length; };
 void send_names(const char *const *names, size_t count);
-void send_text(const struct vo4_utf8_view_1 *items, size_t count);
-void send_rows(const struct vo4_utf8_view_2 *rows, size_t count);
+void send_text(const struct meo_utf8_view_1 *items, size_t count);
+void send_rows(const struct meo_utf8_view_2 *rows, size_t count);
 ```
 
 - `cstring[]` is flat. Each string has a trailing NUL and the vector has
@@ -3265,9 +3265,9 @@ void send_rows(const struct vo4_utf8_view_2 *rows, size_t count);
 - The outer count is a separate argument, not inferred or bounds-checked.
   Empty outer lists pass non-null pointers; a trailing `?` on the array type
   also permits explicit `null`. Only `c_in` is supported.
-- Vo4 stages the copies after evaluating all arguments. Repeat uses of the
+- Meo stages the copies after evaluating all arguments. Repeat uses of the
   same local with the same representation share one temporary. C must not
-  modify, free, retain or return any of these pointers. Vo4 releases the
+  modify, free, retain or return any of these pointers. Meo releases the
   temporary storage after the call or on failure. Unlike `c_array_out`
   results from an exported library, these require no C release function.
 
@@ -3280,7 +3280,7 @@ range and returns an independent `string`. Both arguments are positional
 `unsafe` block is required for conversion. Import `std.native` to name
 `NativeStringError` in a catch clause.
 
-```vo4
+```meo
 NativeBuffer s_bytes = new NativeBuffer(8);
 int64 v_written = s_bytes.writeUtf8("café", 0, 1);
 string v_text = s_bytes.readUtf8(1, v_written);
@@ -3309,7 +3309,7 @@ For a borrowed NUL-terminated pointer use the bounded `copyUtf8Z` API.
 
 For UTF-8 byte streams, `import std.native as native;` provides a reusable `native.Utf8Decoder`. The legacy `builtin.native` spelling selects the same class. Ordinary class rules apply. An `s_` local or an `e_` field can own a decoder. A `w_` reference shares its stream state without extending its lifetime.
 
-```vo4
+```meo
 native.Utf8Decoder s_decoder = new native.Utf8Decoder();
 string v_part = s_decoder.decode(s_buffer, v_offset, v_count);
 // At EOF, after processing every chunk:
@@ -3343,7 +3343,7 @@ even before its wrapper is allocated.
 | --- | --- |
 | Acquire | Prepare a tracked owner before calling C. Register each distinct eligible result before fallible validation. A null result leaves the owner closed. |
 | Borrow | Check the handle after evaluating arguments. The owner retains responsibility for release. |
-| Move within Vo4 | Prepare a closed replacement before detaching the source. Move the wrapper with its release contract and view identity. The source becomes closed. |
+| Move within Meo | Prepare a closed replacement before detaching the source. Move the wrapper with its release contract and view identity. The source becomes closed. |
 | Replace a field | Stage the incoming owner first. Publish the new child before destroying the old child. A failure before publication leaves the old field installed. |
 | Return | Keep the result rooted across finalizers. If a finalizer throws, release the pending handle before forwarding the exception. |
 | Transfer to C | Only a matching native transfer predicate consumes the handle. Consumption closes the owner and invalidates its views without invoking its release function. |
@@ -3381,7 +3381,7 @@ reference never extends the owner's lifetime.
 
 For example, if `s_box` owns `e_item`, the test below refines that field.
 
-```vo4
+```meo
 Box w_check = s_box;
 bool v_ready = w_check?.e_item.isOpen();
 if (v_ready) { s_box.e_item.close(); }
@@ -3417,7 +3417,7 @@ forwarded to a mutable parameter. Calling a generic helper that may yield
 is forbidden while the weak resource parameter is in scope. The caller
 can yield after the helper returns and that access ends.
 
-```vo4
+```meo
 extern "C" void release(c_inout uint8 v_p);
 extern "C" c_int read_byte(c_in uint8 v_p);
 extern "C" void clear_byte(c_inout uint8 v_p);
@@ -3475,7 +3475,7 @@ this parameter form.
 
 A strong local can own an opaque pointer returned by a native factory.
 
-```vo4
+```meo
 import std.console { print };
 extern "C" NativePtr native_open(cstring v_name);
 extern "C" void native_close(NativePtr v_handle);
@@ -3491,14 +3491,14 @@ void main() {
 }
 ```
 
-The constructor requires a direct external factory call and a matching external release declaration with one pointer parameter and either a `void` result or the status-release contract below. A `NativePtr` factory uses a `NativePtr` release; a `c_owned T` scalar or complete/incomplete native-struct pointer factory uses a release with matching pointee type and constness. Typed `c_in`/`c_inout` resource borrows use that same exact declared pointee, with const resources restricted to read-only borrows. The release name is a constructor-only declaration reference, not a callable value. Owner storage is allocated and tracked before the factory runs, and its result is registered immediately. A null result creates a closed resource. `isOpen()` checks it; `close()` invalidates it and releases an open handle once, and repeated close is harmless. Scope exit, return, exceptions and Vo4 runtime failures also release open handles. These operations do not guarantee flushing.
+The constructor requires a direct external factory call and a matching external release declaration with one pointer parameter and either a `void` result or the status-release contract below. A `NativePtr` factory uses a `NativePtr` release; a `c_owned T` scalar or complete/incomplete native-struct pointer factory uses a release with matching pointee type and constness. Typed `c_in`/`c_inout` resource borrows use that same exact declared pointee, with const resources restricted to read-only borrows. The release name is a constructor-only declaration reference, not a callable value. Owner storage is allocated and tracked before the factory runs, and its result is registered immediately. A null result creates a closed resource. `isOpen()` checks it; `close()` invalidates it and releases an open handle once, and repeated close is harmless. Scope exit, return, exceptions and Meo runtime failures also release open handles. These operations do not guarantee flushing.
 
 #### Status-returning releases
 
 The implemented status slice is a C `int` result (`c_int`) with a
 binding-specific nonzero failure predicate:
 
-```vo4
+```meo
 extern "C" NativePtr native_open();
 extern "C" c_int native_close(c_release_if_nonzero NativePtr v_handle);
 void main() { unsafe {
@@ -3520,7 +3520,7 @@ and release predicates are not implemented.
 
 **Binding contract:** the C release consumes the handle on **every return**,
 including nonzero failure. It must return normally and must not abort, longjmp,
-suspend, or re-enter Vo4. Vo4 invalidates the owner and its views before the
+suspend, or re-enter Meo. Meo invalidates the owner and its views before the
 call. Explicit close returns the raw status, or null if already closed, and
 does not report failures. A zero status emits no automatic-cleanup diagnostic;
 each nonzero status prints a fixed failure line to stderr. Automatic scope,
@@ -3529,10 +3529,10 @@ without allocating or replacing a primary exception, fatal outcome, or
 library-call result. See [release and failure priority](ownership.md#release-and-failure-priority).
 Stderr reporting is best effort, not a structured library
 diagnostic channel; failures of the diagnostic sink itself cannot be reported.
-The binding is unsafe: Vo4 cannot verify that native code fulfills these
+The binding is unsafe: Meo cannot verify that native code fulfills these
 promises.
 
-`nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local or supported owning field and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource owners cannot be implicitly copied, aliased, captured, stored in collections, or accessed asynchronously. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. A void release must not fail, suspend, or re-enter Vo4. Such native contracts cannot be enforced by Vo4; crashes, contract violations and process termination are outside the cleanup guarantee. Deferred release belongs to internal runtime operations only. It does not extend the lifetime of a C argument.
+`nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local or supported owning field and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource owners cannot be implicitly copied, aliased, captured, stored in collections, or accessed asynchronously. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. A void release must not fail, suspend, or re-enter Meo. Such native contracts cannot be enforced by Meo; crashes, contract violations and process termination are outside the cleanup guarantee. Deferred release belongs to internal runtime operations only. It does not extend the lifetime of a C argument.
 
 #### Explicit resource transfers
 
@@ -3550,7 +3550,7 @@ be reached through a live weak parent.
 | Concrete resource method result | Yes | Yes | Yes | Yes |
 | Weak resource parameter | No | No | No | No |
 
-```vo4
+```meo
 NativeResource s_dst = new NativeResource(transfer s_src);
 s_dst = transfer s_box.e_item;
 s_dst = transfer makeItem();
@@ -3580,7 +3580,7 @@ contract. The native parameter transfer policies are unchanged.
 Internal functions and concrete class methods can declare a typed release contract, and
 instance class fields can use the same contract:
 
-```vo4
+```meo
 NativeResource<release_item> makeItem() {
     unsafe {
         NativeResource s_item = new NativeResource(acquire_item(), release_item);
@@ -3609,7 +3609,7 @@ A resource field belongs to its enclosing object. A constructor can use
 `s_outer.e_box?.e_item.close()`. Destroying a partially constructed derived
 object releases acquired fields, including those in its base class.
 
-```vo4
+```meo
 class Box {
     NativeResource<release_item> e_item;
     constructor() { this.e_item = transfer makeItem(); }
@@ -3643,7 +3643,7 @@ The library C ABI and C ownership contracts are unchanged.
 A dependent resource must close before the resource it uses. Declare
 `dependsOn` on an instance field to enforce that order within one object.
 
-```vo4
+```meo
 class Session {
     NativeResource<release_db> e_db;
     NativeResource<release_stmt> e_stmt dependsOn e_db;
@@ -3679,7 +3679,7 @@ the statement, then the database. No additional strong reference is created.
 The declaration enforces release order. It cannot verify which native
 handles a C library actually uses. Existing C signatures, pointer lifetime
 rules and release contracts still apply. See the
-[composition fixture](../../tests/fixtures/native_composition.vo4).
+[composition fixture](../../tests/fixtures/native_composition.meo).
 
 ### Owned native output slots
 
@@ -3692,7 +3692,7 @@ For APIs that transfer an output only under a raw-result condition, use one of
 `c_owned_out_if_eq(N) T`, or `c_owned_out_if_ne(N) T`. Prefix any form with
 `const` when the pointee is const:
 
-```vo4
+```meo
 import std.console { print };
 extern "C" c_int text_open(c_owned_out_if_nonzero c_char v_out);
 extern "C" void text_release(c_inout c_char v_text);
@@ -3723,7 +3723,7 @@ again in the same call, including as another output or a borrow. If an open
 owner is detected at runtime, the call fails before native entry with normal
 cleanup. Every slot is a call-scoped,
 exactly typed `T *` initialized to NULL, never a cast from `void **`.
-Neither the slot nor its address escapes or becomes an ordinary Vo4 pointer.
+Neither the slot nor its address escapes or becomes an ordinary Meo pointer.
 Borrowed `c_inout c_ptr` outputs do not adopt ownership and cannot use an owner.
 
 **Binding contract:** `c_owned_out` requires that on **every** return,
@@ -3732,12 +3732,12 @@ releasable by that owner's release. For a conditional form, the condition
 controls that contract independently for each slot: when it matches, C must
 write NULL or a unique owned handle for that owner's release; when it does not
 match, C retains or releases whatever it wrote and transfers no outstanding
-ownership to Vo4. On a nonmatching result Vo4 does not read, compare, validate,
+ownership to Meo. On a nonmatching result Meo does not read, compare, validate,
 free, or otherwise evaluate that slot; it may be indeterminate or dangling.
 C remains responsible for fulfilling these unsafe binding contracts.
 C must not free or retain the slot, retain its address, release an existing
 borrowed handle, or use it asynchronously. APIs with a different error-path
-contract need a C adapter; Vo4 does not assume that C releases outputs on error.
+contract need a C adapter; Meo does not assume that C releases outputs on error.
 All distinct eligible non-NULL outputs are registered immediately upon return,
 before any fallible result conversion, copyback, or scalar/nested-struct
 validation. Nonmatching slots are left untouched. NULL leaves an owner closed.
@@ -3746,7 +3746,7 @@ value. Acquired handles remain owned on native error status and are released
 once by close, scope exit, exceptions, or fatal cleanup.
 
 Same-call eligible output aliases of existing current owners, or duplicate
-eligible outputs, are contract errors: Vo4 registers each distinct new handle
+eligible outputs, are contract errors: Meo registers each distinct new handle
 once before failing, and never releases an alias twice. Ineligible slots are
 not inspected by alias checks. Consumed transfer inputs are cleared before
 these checks, so a freed address immediately reused for an output is treated as
@@ -3756,7 +3756,7 @@ remain the unsafe caller's responsibility. Fatal library calls poison their
 context and leave exported result slots unchanged, not the already-acquired
 owner state.
 
-The conditional predicate uses the exact raw C result, before Vo4 conversion.
+The conditional predicate uses the exact raw C result, before Meo conversion.
 `true`/`false` require `_Bool`; `zero`/`nonzero` and `eq`/`ne` require an
 integer result; `null`/`nonnull` require a pointer result. For `eq(N)` and
 `ne(N)`, `N` is a decimal integer literal, optionally negative, in
@@ -3764,7 +3764,7 @@ integer result; `null`/`nonnull` require a pointer result. For `eq(N)` and
 target C result type. Both normal header validation and generated C enforce
 that target limit. `c_owned_out` is the unconditional policy; the conditional
 forms do not add an unconditional `always` spelling.
-Releases must not fail, suspend, or re-enter Vo4; directly invoking the
+Releases must not fail, suspend, or re-enter Meo; directly invoking the
 registered release on its owner is rejected, and library entry rejects
 reentry. No general detach, callbacks, or concurrency is introduced; the
 explicit transfer contract below is the only implemented additional
@@ -3774,9 +3774,9 @@ ownership-transfer form.
 
 Synchronous external C declarations may annotate one or more parameters with
 an explicit transfer policy. For example, `c_take_if_true` uses the exact
-Vo4 `bool` / C `_Bool` result:
+Meo `bool` / C `_Bool` result:
 
-```vo4
+```meo
 extern "C" struct Item { c_int v_id as "id"; }
 extern "C" c_owned Item item_acquire();
 extern "C" void item_release(c_inout Item v_item);
@@ -3789,7 +3789,7 @@ void submit() {
         if (v_taken) {
             // C now owns the item; s_item is closed and will not release it.
         } else {
-            // Vo4 still owns the item; it can be used or explicitly closed.
+            // Meo still owns the item; it can be used or explicitly closed.
             s_item.close();
         }
     }
@@ -3825,7 +3825,7 @@ are independent: all conditions refer to the **same exact raw result**, not
 a converted or success-shaped value. Opposite policies or `always` may be
 combined where their result requirements agree. For example:
 
-```vo4
+```meo
 extern "C" c_int exchange(c_take_if_zero Item v_first,
                           c_take_if_nonzero Item v_second,
                           c_take_always Item v_third);
@@ -3838,7 +3838,7 @@ extern "C" c_int submit(c_take_if_eq(42) Item v_item);
 The binding author guarantees each condition's meaning on every return; zero,
 true, or NULL does not inherently mean success. Arguments are evaluated in
 source order; after their side effects the owners must still be open. The
-external C call itself remains positional; an enclosing Vo4 call may use
+external C call itself remains positional; an enclosing Meo call may use
 named arguments and evaluate a transfer call as an argument value. If argument
 evaluation throws or fails before native entry, no transfer has occurred. The
 same owner cannot appear as another argument of the call. Distinct resource
@@ -3858,7 +3858,7 @@ addresses. Scope exit, close, exceptions and fatal cleanup release each
 remaining owned handle once; native contract violations outside detectable
 aliases remain unsafe.
 
-The C implementation must honor the binding's contract on every call. Vo4
+The C implementation must honor the binding's contract on every call. Meo
 cannot infer, enforce, or roll back native ownership behavior; a mismatched
 binary, invalid pointer, or native contract violation can still leak, corrupt
 memory, or crash. This pilot adds no general `forget`/`detach`, no managed
@@ -3872,7 +3872,7 @@ The owned operation covers NUL-terminated UTF-8 data owned by a `NativeResource`
 
 `s_resource.copyUtf8Z(v_maxBytes)` is a synchronous operation requiring `unsafe`. The receiver is a strong local `NativeResource`. `v_maxBytes` is a positive `int64` count of bytes guaranteed readable from the native address, **including** the terminator. It is an actual accessibility guarantee supplied by the native API, not a guessed scan limit. The native allocation must stay readable and unchanged throughout the copy. A bad pointer, incorrect bound, concurrent mutation, or other native contract violation can still cause memory corruption or a crash.
 
-The operation searches no further than the supplied bound for the first NUL, strictly validates the preceding bytes as UTF-8, and returns a separately owned immutable Vo4 `string`. An initial NUL produces the empty string; a terminator at the final byte of the bound is valid. The result does not alias native storage and remains valid after the resource is closed. No native pointer escapes into the result.
+The operation searches no further than the supplied bound for the first NUL, strictly validates the preceding bytes as UTF-8, and returns a separately owned immutable Meo `string`. An initial NUL produces the empty string; a terminator at the final byte of the bound is valid. The result does not alias native storage and remains valid after the resource is closed. No native pointer escapes into the result.
 
 Conversion failures are catchable through `std.native.NativeStringError`, imported explicitly to avoid global naming conflicts. The import is only required when naming the exception type. It has `string v_reason` and `int64 v_offset`:
 
@@ -3887,7 +3887,7 @@ Validation rejects overlong encodings, surrogates, out-of-range scalars and trun
 
 For example, `native_capacity` must return the actual readable extent of the returned allocation.
 
-```vo4
+```meo
 module app;
 import std.console { print };
 import std.native as native;
@@ -3921,11 +3921,11 @@ Regression tests cover empty and multibyte strings, terminator boundaries, inval
 C `const char *`; the supplied header must agree. The call requires `unsafe`
 and produces an inherently nullable `NativeConstPtr` (`NULL` maps to `null`).
 There is no automatic string copy or ownership transfer. The pointer is
-non-owning: Vo4 does not retain or free the native storage, and the caller
+non-owning: Meo does not retain or free the native storage, and the caller
 must respect the provider's constness and lifetime rules.
 
 Inside `unsafe`, `v_pointer.copyUtf8Z(v_maxBytes)` synchronously copies the
-first NUL-terminated UTF-8 sequence into an independent Vo4 `string`. The
+first NUL-terminated UTF-8 sequence into an independent Meo `string`. The
 positive `int64` bound is the actual readable byte extent, including the NUL;
 the first NUL must occur within it. The pointer and bytes must remain readable
 and unchanged throughout the copy, but need not remain valid afterward. The
@@ -3940,10 +3940,10 @@ the byte offset of the invalid sequence for malformed UTF-8. Null is checked
 before the bound. A failed conversion produces no string; allocation and
 exception-storage failures are fatal with normal cleanup. This does not change [owned native strings](#owned-native-strings).
 `c_owned c_char` results can be wrapped in a `NativeResource` with a matching
-release function; automatic conversion of an owned `char *` result to a Vo4
+release function; automatic conversion of an owned `char *` result to a Meo
 string is not supported.
 
-```vo4
+```meo
 import std.console { print };
 import std.native as native;
 extern "C" cstring native_text();
@@ -3963,12 +3963,12 @@ void main() {
 
 ### Retained native callbacks
 
-Desktop executables can register a named `void(int64)` Vo4 function for
+Desktop executables can register a named `void(int64)` Meo function for
 notifications from C. The native thread posts a copied integer, not a call
-into Vo4. Each `dispatchAsync()` consumes **one** notification on the owning
-task. There is no background Vo4 handler.
+into Meo. Each `dispatchAsync()` consumes **one** notification on the owning
+task. There is no background Meo handler.
 
-```vo4
+```meo
 import std.console { print };
 extern "C" NativePtr subscribe(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
 extern "C" void unsubscribe(NativePtr v_handle);
@@ -4000,7 +4000,7 @@ void unsubscribe(void *handle);
 ```
 
 `NativeCallback` is a strong local, not a copyable function pointer. Construct
-it in `unsafe` with the start and stop declarations and a named Vo4 handler.
+it in `unsafe` with the start and stop declarations and a named Meo handler.
 The external-only types `c_callback_int64` and `c_callback_done` describe
 the adapter and acknowledgment, not general-purpose C function pointers.
 Use a native shim for other provider signatures.
@@ -4023,7 +4023,7 @@ Use a native shim for other provider signatures.
   impossible. This can happen inside stop or later on another thread.
   Do not touch the context afterward. Shutdown waits for acknowledgment.
 
-See the [Vo4 fixture](../../tests/fixtures/callback_int64.vo4) and
+See the [Meo fixture](../../tests/fixtures/callback_int64.meo) and
 [C provider](../../tests/fixtures/callback_int64_provider.c) for a working pair.
 
 ### Native calls and build inputs
@@ -4034,7 +4034,7 @@ put `atomic_safe` immediately after `extern "C"`, as in
 This is an unsafe promise by the declaration author. Calls still require
 an `unsafe` block, and the usual C header and signature checks apply.
 
-```vo4
+```meo
 import std.console { print };
 extern "C" int64 native_read(nativebuffer v_data, int64 v_length);
 extern "C" int64 native_write(const nativebuffer v_data, int64 v_length);
@@ -4046,7 +4046,7 @@ void main() {
 }
 ```
 
-```vo4
+```meo
 extern "C" NativePtr native_open(cstring v_name);
 extern "C" void native_close(NativePtr v_handle);
 
@@ -4060,13 +4060,13 @@ void main() {
 
 This example releases the native handle explicitly; `NativePtr` does not provide automatic or exception-safe resource cleanup.
 
-An `unsafe` block is a normal lexical block for scope, control flow and cleanup. It permits these external calls but does not disable Vo4 ownership rules or runtime checks. An enclosing unsafe block does not make a separately executed closure body unsafe. C can still crash, corrupt memory or block; a header cannot prove a binary matches its declaration.
+An `unsafe` block is a normal lexical block for scope, control flow and cleanup. It permits these external calls but does not disable Meo ownership rules or runtime checks. An enclosing unsafe block does not make a separately executed closure body unsafe. C can still crash, corrupt memory or block; a header cannot prove a binary matches its declaration.
 
-The Windows source-file CLI accepts repeatable `--c-header` and `--native-lib` options for precompiled DLLs or compatible static libraries; compiling user-provided C sources is not part of this milestone. Experimental Linux x86-64 source and local package builds accept these options for indexed ELF static archives and shared objects, inspecting them without loading them. Each external function must be a real external function declared by a supplied header; when linking an executable, it must be provided by exactly one explicitly supplied native library. Missing declarations, incompatible signatures, missing providers and ambiguous providers are errors. Macros and `static inline` implementations cannot supply these functions. Users write Vo4 declarations explicitly; automatic header binding generation remains deferred.
+The Windows source-file CLI accepts repeatable `--c-header` and `--native-lib` options for precompiled DLLs or compatible static libraries; compiling user-provided C sources is not part of this milestone. Experimental Linux x86-64 source and local package builds accept these options for indexed ELF static archives and shared objects, inspecting them without loading them. Each external function must be a real external function declared by a supplied header; when linking an executable, it must be provided by exactly one explicitly supplied native library. Missing declarations, incompatible signatures, missing providers and ambiguous providers are errors. Macros and `static inline` implementations cannot supply these functions. Users write Meo declarations explicitly; automatic header binding generation remains deferred.
 
 Compiling C source included in packages is deferred. Consider it later as an explicit opt-in feature, with its toolchain, reproducibility and trust rules designed before implementation.
 
-For example, `vo4c --c-header api.h --native-lib api.dll app.vo4` links an executable against a supplied DLL. Users deploy DLLs separately under the supplied filename; the compiler does not copy them. A static library is linked into the executable. `vo4c --emit-c --c-header api.h app.vo4` validates the declarations and compiles the generated C without linking before emitting it; it does not require native libraries. If `--native-lib` is supplied with `--emit-c`, the explicitly listed libraries must provide each external function exactly once.
+For example, `meoc --c-header api.h --native-lib api.dll app.meo` links an executable against a supplied DLL. Users deploy DLLs separately under the supplied filename; the compiler does not copy them. A static library is linked into the executable. `meoc --emit-c --c-header api.h app.meo` validates the declarations and compiles the generated C without linking before emitting it; it does not require native libraries. If `--native-lib` is supplied with `--emit-c`, the explicitly listed libraries must provide each external function exactly once.
 
 On Windows and experimental Linux, package manifests may configure precompiled native inputs:
 
@@ -4108,7 +4108,7 @@ described in the FFI design.
 
 Enums use fixed-width backing storage. The backing type is optional and defaults to `int32`; members may have explicit integer values, and automatic values continue from the preceding member.
 
-```vo4
+```meo
 import std.console { print };
 enum Status : uint8 {
     Ready = 5,
@@ -4133,7 +4133,7 @@ The first declared member is the default value. Nullable enums use `Status?`. `S
 
 Flags are distinct value types representing combinations of declared bits:
 
-```vo4
+```meo
 flags Permission : uint32 {
     Read,
     Write,
@@ -4152,7 +4152,7 @@ Same-type `|`, `&`, and `^` combine values; `~` flips only declared bits. Bitwis
 
 Switch statements and expressions use these forms:
 
-```vo4
+```meo
 switch (v_status) {
     case Status.Ready: print("ready");
     case Status.Busy: print("busy");
@@ -4168,7 +4168,7 @@ string v_label = switch (v_status) {
 
 Supported patterns are constant values (including enum members), `null`, runtime class types, and positional struct destructuring, including nested structs:
 
-```vo4
+```meo
 switch (w_animal) {
     case is Dog w_dog: print(w_dog?.v_name);
     case null: print("expired");
@@ -4184,7 +4184,7 @@ int64 v_number = switch (v_point) {
 A match on a local or parameter can narrow the subject itself. For example,
 after this switch the only continuing path has a present value.
 
-```vo4
+```meo
 int64 checked(int64? v_n) {
     switch (v_n) { case null: return 0; }
     return v_n;
@@ -4199,7 +4199,7 @@ members and `null`. Calls, variable reads and strings with substitutions
 cannot serve as case labels. Numeric labels that represent the same
 value at the subject's precision are duplicates. For example, `-1` and
 `-2` are distinct, while `0` and `-0` match the same value.
-See the [indexed iterator and switch example](../../tests/fixtures/indexed_iteration_switch.vo4).
+See the [indexed iterator and switch example](../../tests/fixtures/indexed_iteration_switch.meo).
 
 A switch on `bool?` needs a null arm or a default in addition to both
 Boolean cases to cover every value. A statement may leave a path unmatched.
@@ -4235,7 +4235,7 @@ for the complete set of expression operators.
 
 Callable signature aliases can declare constrained type parameters:
 
-```vo4
+```meo
 alias Transform<T : value> = T Function(T);
 
 class Labels {
@@ -4245,13 +4245,13 @@ class Labels {
 }
 ```
 
-Each specialization is a concrete callable type; `Transform<string>` is distinct from `Transform<int64>`. Generic alias parameters support the same constraints as generic functions. Aliases can be used in functions, static and instance methods, callable fields and local variables, and imported through modules. A generic function can infer type arguments from a typed generic callable argument, the signature of a function or bound method, or typed lambda parameters. A single direct return expression can also supply result evidence. Callable ownership and capture rules remain unchanged: strong closure owners are local or embedded, while copied callable handles do not extend their lifetime. This does not make an individual closure polymorphic. See [52_callbacks](../../examples/52_callbacks/main.vo4).
+Each specialization is a concrete callable type; `Transform<string>` is distinct from `Transform<int64>`. Generic alias parameters support the same constraints as generic functions. Aliases can be used in functions, static and instance methods, callable fields and local variables, and imported through modules. A generic function can infer type arguments from a typed generic callable argument, the signature of a function or bound method, or typed lambda parameters. A single direct return expression can also supply result evidence. Callable ownership and capture rules remain unchanged: strong closure owners are local or embedded, while copied callable handles do not extend their lifetime. This does not make an individual closure polymorphic. See [52_callbacks](../../examples/52_callbacks/main.meo).
 
 Closures may be nested. Values referenced only by an inner closure are carried through the enclosing closures as needed: each closure snapshots its values when it is created, while captured weak references remain weak. An inner closure cannot capture an outer strong owner or embedded object, even indirectly. An embedded inner closure may outlive the invocation that created it; a copied callable handle, including one in a static field, does not keep its owner alive.
 
-Instance methods can be used as callable values with an expected matching signature: `Transform<string> v_format = s_menu.format;` or `w_menu?.format` for a weak receiver. The bound receiver is always weak, even when created from a strong local. The callable can be copied, stored, passed, or returned without extending the receiver's lifetime. Calls through it return null if the receiver is null or expired; void calls are skipped. Callable arguments are evaluated before the availability check, as with other callable values. Virtual and interface methods dispatch normally. Generic methods can be specialized from the expected callable signature or with explicit type arguments, such as `s_menu.identity<string>`. See [52_callbacks](../../examples/52_callbacks/main.vo4).
+Instance methods can be used as callable values with an expected matching signature: `Transform<string> v_format = s_menu.format;` or `w_menu?.format` for a weak receiver. The bound receiver is always weak, even when created from a strong local. The callable can be copied, stored, passed, or returned without extending the receiver's lifetime. Calls through it return null if the receiver is null or expired; void calls are skipped. Callable arguments are evaluated before the availability check, as with other callable values. Virtual and interface methods dispatch normally. Generic methods can be specialized from the expected callable signature or with explicit type arguments, such as `s_menu.identity<string>`. See [52_callbacks](../../examples/52_callbacks/main.meo).
 
-```vo4
+```meo
 import std.console { print };
 T identity<T : value>(T v_input) {
     T v_copy = v_input;
@@ -4289,7 +4289,7 @@ void main() {
 
 Classes and structs, including generic classes and structs, can declare generic methods with the same constraints, explicit arguments, inference, and specialization rules as generic functions. Class methods may also be `static`:
 
-```vo4
+```meo
 import std.console { print };
 class Report {
     string line<T : value>(string v_label, T v_value) {
@@ -4308,7 +4308,7 @@ On a generic type, the owner type arguments are fixed by the receiver and the me
 
 ### Generic interfaces
 
-```vo4
+```meo
 import std.console { print };
 interface Reader<T : value> { T read(); }
 class Counter implements Reader<int64> {
@@ -4326,7 +4326,7 @@ Generic interfaces accept one or more parameters with any value or object constr
 
 Interfaces, including generic interfaces, can declare generic methods:
 
-```vo4
+```meo
 interface Converter { T convert<T : integer>(T v_value); }
 class Example implements Converter {
     T convert<T : numeric>(T v_value) { return v_value; }
@@ -4341,7 +4341,7 @@ For example, given a class that implements both `Tag<int64, string>` and `Tag<st
 
 ### Weak parameters constrained by object
 
-```vo4
+```meo
 import std.console { print };
 class Note {}
 
@@ -4376,7 +4376,7 @@ the list owner. A channel endpoint is a non-owning token. See the
 
 ## Generic callable references
 
-```vo4
+```meo
 import std.console { print };
 alias Transform<T : value> = T Function(T);
 T echo<T : value>(T v_input) { return v_input; }
@@ -4411,7 +4411,7 @@ needs independent evidence for any unresolved result type.
 
 ## Generic classes with embedded and weak fields
 
-```vo4
+```meo
 import std.console { print };
 class Note {
     int64 v_value;
@@ -4444,7 +4444,7 @@ void main() {
 
 ### Weak fields
 
-```vo4
+```meo
 class Observer<T : object> {
     T w_item;
 }
@@ -4456,7 +4456,7 @@ class Observer<T : object> {
 
 ## Generic structs
 
-```vo4
+```meo
 import std.console { print };
 struct Pair<T : unmanaged> {
     T v_left;

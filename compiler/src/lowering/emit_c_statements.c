@@ -7,20 +7,20 @@
 FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statement *body, LoopBoundary *loop_boundary) {
     FlowRoutes routes = FLOW_NEXT;
     int is_main = emit_c_is_entry(function);
-    Binding *outer = vo4_context->locals;
+    Binding *outer = meo_context->locals;
     Statement *outer_statement = ctx->current_statement;
     const char *block_scope = emit_c_lowering_cleanup_mark(ctx);
-    if (!vo4_context->current_this_live)
-        fputs("#ifdef VO4_TASKS\n    vo_task_poll();\n#endif\n", ctx->output);
+    if (!meo_context->current_this_live)
+        fputs("#ifdef MEO_TASKS\n    meo_task_poll();\n#endif\n", ctx->output);
     else
-        fputs("#ifdef VO4_TASKS\n    vo_task_checkpoint();\n#endif\n", ctx->output);
+        fputs("#ifdef MEO_TASKS\n    meo_task_checkpoint();\n#endif\n", ctx->output);
     for (Statement *s = body; s; s = s->next) {
         ctx->current_statement = s;
         locate(s->token);
         emit_c_debug_statement_begin(ctx, s);
         if (s->kind != WHILE && s->token.line > 0)
-            fprintf(ctx->output, "    vo_source_line = %d;\n", s->token.line);
-        fputs("#ifdef VO4_TASKS\n    vo_task_checkpoint();\n#endif\n", ctx->output);
+            fprintf(ctx->output, "    meo_source_line = %d;\n", s->token.line);
+        fputs("#ifdef MEO_TASKS\n    meo_task_checkpoint();\n#endif\n", ctx->output);
         FlowRoutes nested = FLOW_NEXT;
         StatementKind kind = s->kind;
         if (kind == OBSERVE && !s->list_type && s->class_name.generic_type) {
@@ -38,14 +38,14 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
             fputs("    {\n", ctx->output);
             if (s->atomic_block) {
                 ++ctx->atomic_depth;
-                fputs("#ifdef VO4_TASKS\n    VoOwner vo_atomic_guard;\n"
-                      "    vo_atomic_enter(&vo_atomic_guard);\n#endif\n", ctx->output);
+                fputs("#ifdef MEO_TASKS\n    MeoOwner meo_atomic_guard;\n"
+                      "    meo_atomic_enter(&meo_atomic_guard);\n#endif\n", ctx->output);
             }
             nested = emit_c_lower_sequence(ctx, function, s->body, loop_boundary);
             if (s->atomic_block) {
                 --ctx->atomic_depth;
                 if (nested & FLOW_NEXT)
-                    fputs("#ifdef VO4_TASKS\n    vo_cleanup_to(vo_atomic_guard.previous);\n#endif\n", ctx->output);
+                    fputs("#ifdef MEO_TASKS\n    meo_cleanup_to(meo_atomic_guard.previous);\n#endif\n", ctx->output);
             }
             fputs("    }\n", ctx->output);
             break;
@@ -103,11 +103,11 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
                     ctx->features |= USE_TIMER;
                     Value ms = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, delay, INTEGER));
                     emit_c_lowering_cleanup_to(ctx, boundary);
-                    fprintf(ctx->output, "#ifdef VO4_TASKS\n"
-                            "    if (%s > 0) vo_io_wait_ready(0, vo_deadline_after((uint64_t)%s));\n"
-                            "    else vo_task_yield();\n#endif\n", ms.code, ms.code);
+                    fprintf(ctx->output, "#ifdef MEO_TASKS\n"
+                            "    if (%s > 0) meo_io_wait_ready(0, meo_deadline_after((uint64_t)%s));\n"
+                            "    else meo_task_yield();\n#endif\n", ms.code, ms.code);
                 } else {
-                    fputs("#ifdef VO4_TASKS\n    vo_task_yield();\n#endif\n", ctx->output);
+                    fputs("#ifdef MEO_TASKS\n    meo_task_yield();\n#endif\n", ctx->output);
                 }
                 break;
             }
@@ -132,9 +132,9 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
         emit_c_debug_statement_end(ctx);
         emit_c_debug_locals_sync(ctx, s);
         routes = flow_append(routes, kind, nested);
-        fputs("#ifdef VO4_TASKS\n    vo_co_checkpoint();\n#endif\n"
-              "#ifdef VO4_RUNTIME_VALIDATE\n"
-              "    vo_validate_runtime(1);\n"
+        fputs("#ifdef MEO_TASKS\n    meo_co_checkpoint();\n#endif\n"
+              "#ifdef MEO_RUNTIME_VALIDATE\n"
+              "    meo_validate_runtime(1);\n"
               "#endif\n", ctx->output);
     }
     if (routes & FLOW_NEXT)

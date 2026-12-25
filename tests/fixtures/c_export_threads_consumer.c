@@ -21,7 +21,7 @@ static pthread_cond_t condition = PTHREAD_COND_INITIALIZER;
 static int started;
 #endif
 
-typedef struct VoLibraryContext Context;
+typedef struct MeoLibraryContext Context;
 typedef int32_t (*Create)(Context **);
 typedef int32_t (*Destroy)(Context *);
 typedef int32_t (*Next)(Context *, int64_t *);
@@ -77,9 +77,9 @@ int main(int argc, char **argv) {
     Library library = open_library(argv[1]);
     if (!library)
         return 3;
-    Create create = (Create)load_symbol(library, "vo4_p7_exports_context_create");
-    Destroy destroy = (Destroy)load_symbol(library, "vo4_p7_exports_context_destroy");
-    Next next = (Next)load_symbol(library, "vo4_p7_exports_next");
+    Create create = (Create)load_symbol(library, "meo_p7_exports_context_create");
+    Destroy destroy = (Destroy)load_symbol(library, "meo_p7_exports_context_destroy");
+    Next next = (Next)load_symbol(library, "meo_p7_exports_next");
     if (!create || !destroy || !next || create(&workers[0].context) || create(&workers[1].context))
         return 4;
     workers[0].next = workers[1].next = next;

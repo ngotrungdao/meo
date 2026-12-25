@@ -65,7 +65,7 @@ def main():
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     with tempfile.TemporaryDirectory(prefix="native-view-") as directory:
         root = Path(directory)
-        source, output = root / "program.vo4", root / "program.c"
+        source, output = root / "program.meo", root / "program.c"
         header, provider, archive = root / "api.h", root / "api.c", root / "api.a"
         exe = root / ("program.exe" if os.name == "nt" else "program")
         probe = root / ("probe.exe" if os.name == "nt" else "probe")
@@ -93,7 +93,7 @@ def main():
             checked([compiler, "--emit-c", "--c-header", header, source, output])
 
         def build_probe(extra=(), fixture="allocation_probe.c"):
-            flags = ["-DVO4_RUNTIME_VALIDATE", "-DVO4_EXAMPLE_NATIVE_PROBE", *extra]
+            flags = ["-DMEO_RUNTIME_VALIDATE", "-DMEO_EXAMPLE_NATIVE_PROBE", *extra]
             if args.asan:
                 flags += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
             if os.name == "nt":
@@ -149,9 +149,9 @@ movedThrow();
             if status == 0 and text == expected:
                 break
             if status != 1 or not re.search(
-                    r"VO4 (object allocation|native buffer allocation|weak reference allocation|"
+                    r"MEO (object allocation|native buffer allocation|weak reference allocation|"
                     r"weak reference|weak handle acquisition|exception storage) failed|"
-                    r"VO4 native view invalid|VO4 native resource is closed", text):
+                    r"MEO native view invalid|MEO native resource is closed", text):
                 raise RuntimeError(f"Allocation {failure} failed cleanup: {status}\n{text}")
         else:
             raise RuntimeError("Allocation sweep did not finish")
@@ -188,13 +188,13 @@ movedThrow();
                  'int64 sideEffect() { print(999); return 1; } void main() {' + body + '}')
             build_probe()
             status, text = run_command([probe], root)
-            if status != 1 or "VO4 native view invalid" not in text or "999" in text:
+            if status != 1 or "MEO native view invalid" not in text or "999" in text:
                 raise RuntimeError(f"Fault {number}: {status}\n{text}")
         emit('void main() { unsafe { NativeResource s_r = new NativeResource(acquire(), release); '
              'if (release_count() == 0) { s_r.close(); } NativeResource s_m = new NativeResource(transfer s_r); } }')
         build_probe()
         status, text = run_command([probe], root)
-        if status != 1 or "VO4 native resource is closed" not in text:
+        if status != 1 or "MEO native resource is closed" not in text:
             raise RuntimeError(f"Closed move: {status}\n{text}")
 
         rejections = [
@@ -236,15 +236,15 @@ movedThrow();
         checked([probe])
         for mode in range(1, 8):
             status, text = run_command([probe, mode], root)
-            if status != 1 or "VO4 native view invalid" not in text:
+            if status != 1 or "MEO native view invalid" not in text:
                 raise RuntimeError(f"Runtime identity mode {mode}: {status}\n{text}")
         for mode in range(8, 11):
             status, text = run_command([probe, mode], root)
-            if not status or "VO4 runtime invariant failed: object has multiple strong owners" not in text:
+            if not status or "MEO runtime invariant failed: object has multiple strong owners" not in text:
                 raise RuntimeError(f"Duplicate owner mode {mode}: {status}\n{text}")
         for mode in (11, 12):
             status, text = run_command([probe, mode], root)
-            if not status or "VO4 runtime invariant failed: object unreachable from ownership roots" not in text:
+            if not status or "MEO runtime invariant failed: object unreachable from ownership roots" not in text:
                 raise RuntimeError(f"Ownership tree mode {mode}: {status}\n{text}")
         # Actual standalone library entry points: fatal poisoning is context-local,
         # outputs remain untouched, and destroy is safe after the fatal unwind.
@@ -258,10 +258,10 @@ movedThrow();
                      provider, "-o", packaged_lib])
         else:
             shutil.copy2(native_lib, packaged_lib)
-        (package / "vo4.toml").write_text(
+        (package / "meo.toml").write_text(
             "[package]\nname = 'views'\nkind = 'library'\n"
             f"[native]\nheaders = ['api.h']\nlibraries = ['{packaged_lib.name}']\n")
-        (module / "lib.vo4").write_text('module views;\n' + DECL + '''
+        (module / "lib.meo").write_text('module views;\n' + DECL + '''
 class ResourceHolder { NativeResource<release> e_value; }
 NativeResource<release> internal_make() { unsafe {
     NativeResource s_value = new NativeResource(acquire(), release);
@@ -289,11 +289,11 @@ export "C" int64 closes() { unsafe { return release_count(); } }
         library_name = ("views.dll" if os.name == "nt" else
                         "libviews.dylib" if sys.platform == "darwin" else "libviews.so")
         library = ctypes.CDLL(str(bundle / library_name))
-        create = library.vo4_p5_views_context_create
-        destroy = library.vo4_p5_views_context_destroy
-        read = library.vo4_p5_views_read
-        native_read = library.vo4_p5_views_native_read
-        closes = library.vo4_p5_views_closes
+        create = library.meo_p5_views_context_create
+        destroy = library.meo_p5_views_context_destroy
+        read = library.meo_p5_views_read
+        native_read = library.meo_p5_views_native_read
+        closes = library.meo_p5_views_closes
         create.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
         destroy.argtypes = [ctypes.c_void_p]
         read.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.POINTER(ctypes.c_int64)]
@@ -302,8 +302,8 @@ export "C" int64 closes() { unsafe { return release_count(); } }
         a, b = ctypes.c_void_p(), ctypes.c_void_p()
         assert create(ctypes.byref(a)) == 0 and create(ctypes.byref(b)) == 0
         result = ctypes.c_int64(123)
-        assert read(a, True, ctypes.byref(result)) == 7 and result.value == 123  # VO4_FATAL
-        assert read(a, False, ctypes.byref(result)) == 4 and result.value == 123  # VO4_FAILED
+        assert read(a, True, ctypes.byref(result)) == 7 and result.value == 123  # MEO_FATAL
+        assert read(a, False, ctypes.byref(result)) == 4 and result.value == 123  # MEO_FAILED
         assert read(b, False, ctypes.byref(result)) == 0 and result.value == 11
         c = ctypes.c_void_p()
         assert create(ctypes.byref(c)) == 0

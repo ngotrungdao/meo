@@ -107,7 +107,7 @@ int main(int argc, char **argv) {
     const char *headers[] = {argv[1]};
     LinuxNativeHeaders context = {headers, 1};
     fail_at = (unsigned)strtoul(argv[2], NULL, 10);
-    int ok = vo4_validate_linux_headers(&context, generated, declarations, symbols);
+    int ok = meo_validate_linux_headers(&context, generated, declarations, symbols);
     int close_ok = !fclose(generated);
     if (fclose(declarations))
         close_ok = 0;

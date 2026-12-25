@@ -1,4 +1,4 @@
-# Phase 9 research — What remains between Vo4 core and std
+# Phase 9 research — What remains between Meo core and std
 
 > **Historical record.** This file preserves evidence or instructions for a past revision. Current installation and build commands are in the [installation guide](../../guides/installation.md); current language rules start at the [language specification](../../language/specification.md). Paths or commands below are historical.
 
@@ -59,8 +59,8 @@ Two additional controls explain why moving the bodies alone falls short.
 Reproduce with a fresh installation and a C99 compiler configured for the host.
 
 ```sh
-python3 tests/harness/audit_std_boundary.py --compiler /path/to/vo4c --cc /path/to/clang
-python3 tests/harness/runtime_selection.py --compiler /path/to/vo4c --cc /path/to/clang
+python3 tests/harness/audit_std_boundary.py --compiler /path/to/meoc --cc /path/to/clang
+python3 tests/harness/runtime_selection.py --compiler /path/to/meoc --cc /path/to/clang
 ```
 
 The first command is observational. It requires the controls to succeed and
@@ -82,7 +82,7 @@ the four [runtime selection cases](../../../tests/harness/runtime_selection.py)
 and the [allocation probe](../../../tests/fixtures/allocation_probe.c).
 The emitted C files are retained under `tiny/phase9/9.1.7/` in the
 `windows`, `linux` and `macos` subdirectories. Mac originals are also at
-`~/vo4-baselines/9.1.7-7e8137e/macos/`. The WSL and macOS host SHA-256
+`~/meo-baselines/9.1.7-7e8137e/macos/`. The WSL and macOS host SHA-256
 checksums matched their local copies. The [measurement table](../phase-9/phase-9-baseline.md#917--runtime-selection-and-size-baseline)
 records allocation attempts, C bytes, executable bytes, emission time and
 compile/link time for each host and case.
@@ -94,29 +94,29 @@ temporary directory and an elevated run so LLD could write its temporary
 executable.
 
 ```powershell
-& 'C:\Users\darte\AppData\Local\Python\bin\python.exe' tests/fixtures/string_method_tests.py --compiler tiny/phase9/9.1.1-7e8137e/windows/vo4c.exe --cc tiny/phase9/9.1.1-7e8137e/windows/llvm/bin/clang.exe
-& 'C:\Users\darte\AppData\Local\Python\bin\python.exe' tests/harness/audit_std_boundary.py --compiler tiny/phase9/9.1.1-7e8137e/windows/vo4c.exe --cc tiny/phase9/9.1.1-7e8137e/windows/llvm/bin/clang.exe
+& 'C:\Users\darte\AppData\Local\Python\bin\python.exe' tests/fixtures/string_method_tests.py --compiler tiny/phase9/9.1.1-7e8137e/windows/meoc.exe --cc tiny/phase9/9.1.1-7e8137e/windows/llvm/bin/clang.exe
+& 'C:\Users\darte\AppData\Local\Python\bin\python.exe' tests/harness/audit_std_boundary.py --compiler tiny/phase9/9.1.1-7e8137e/windows/meoc.exe --cc tiny/phase9/9.1.1-7e8137e/windows/llvm/bin/clang.exe
 $env:TEMP = 'C:\myFiles\Projects\newlang\tiny\phase9\9.1.7\scratch'
 $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
-& 'C:\Users\darte\AppData\Local\Python\bin\python.exe' tests/harness/runtime_selection.py --compiler tiny/phase9/9.1.1-7e8137e/windows/vo4c.exe --cc tiny/phase9/9.1.1-7e8137e/windows/llvm/bin/clang.exe --save-c tiny/phase9/9.1.7/windows
+& 'C:\Users\darte\AppData\Local\Python\bin\python.exe' tests/harness/runtime_selection.py --compiler tiny/phase9/9.1.1-7e8137e/windows/meoc.exe --cc tiny/phase9/9.1.1-7e8137e/windows/llvm/bin/clang.exe --save-c tiny/phase9/9.1.7/windows
 ```
 
 ```sh
-python3 tests/fixtures/string_method_tests.py --compiler tiny/phase9/9.1.1-7e8137e/linux/vo4c --cc /usr/bin/clang
-python3 tests/harness/audit_std_boundary.py --compiler tiny/phase9/9.1.1-7e8137e/linux/vo4c --cc /usr/bin/clang
-python3 tests/harness/runtime_selection.py --compiler tiny/phase9/9.1.1-7e8137e/linux/vo4c --cc /usr/bin/clang --save-c tiny/phase9/9.1.7/linux
+python3 tests/fixtures/string_method_tests.py --compiler tiny/phase9/9.1.1-7e8137e/linux/meoc --cc /usr/bin/clang
+python3 tests/harness/audit_std_boundary.py --compiler tiny/phase9/9.1.1-7e8137e/linux/meoc --cc /usr/bin/clang
+python3 tests/harness/runtime_selection.py --compiler tiny/phase9/9.1.1-7e8137e/linux/meoc --cc /usr/bin/clang --save-c tiny/phase9/9.1.7/linux
 ```
 
 On macOS, stage the scripts and referenced fixtures with their
 `tests/harness` and `tests/fixtures` layout, including
-`test_support.py`, `allocation_probe.c`, `unicode_case_queries.vo4`
+`test_support.py`, `allocation_probe.c`, `unicode_case_queries.meo`
 and `unicode_case_probe.c`. Then run from that staged root:
 
 ```sh
-python3 tests/fixtures/string_method_tests.py --compiler ~/vo4-baselines/9.1.1-7e8137e/macos/vo4c --cc /usr/bin/clang
-python3 tests/harness/audit_std_boundary.py --compiler ~/vo4-baselines/9.1.1-7e8137e/macos/vo4c --cc /usr/bin/clang
-python3 tests/harness/runtime_selection.py --compiler ~/vo4-baselines/9.1.1-7e8137e/macos/vo4c --cc /usr/bin/clang --save-c ~/vo4-baselines/9.1.7-7e8137e/macos
+python3 tests/fixtures/string_method_tests.py --compiler ~/meo-baselines/9.1.1-7e8137e/macos/meoc --cc /usr/bin/clang
+python3 tests/harness/audit_std_boundary.py --compiler ~/meo-baselines/9.1.1-7e8137e/macos/meoc --cc /usr/bin/clang
+python3 tests/harness/runtime_selection.py --compiler ~/meo-baselines/9.1.1-7e8137e/macos/meoc --cc /usr/bin/clang --save-c ~/meo-baselines/9.1.7-7e8137e/macos
 ```
 
 All three hosts passed 58 isolated string calls, 73 rejection diagnostics
@@ -143,7 +143,7 @@ in Phase 9.
 | Language and compiler | Syntax, typing, inference, dispatch, evaluation order, checked casts, ownership, weak lifetimes, capture and escape, indexing and iteration protocols, visibility, unsafe calls, suspension, atomic and cleanup restrictions | A wrapper, generic specialization or alias must obey the same rule. |
 | Core runtime | String representation and validation, scalar validity, equality and hashing, tracked allocation, embedded identity, weak expiry, mutation guards, unwinding, task and isolate execution, channel snapshots, scheduling, leases, cancellation and final acknowledgement | Breaking the rule could corrupt a value, duplicate ownership, leak storage, lose a wakeup or alter failure priority. |
 | Driver and distribution | Installed root, canonical module identity, revision checks, target support, native inputs, C toolchain, locks, legacy aliases and embedding options | This layer answers where a provider comes from and how to build it. |
-| Standard library | Public operations, signatures, overloads, algorithms, platform adapters, error translation, user defaults and limits | The operation can change while all the rules above stay true. Prefer ordinary Vo4. Keep C where host calls or measured algorithms require it. |
+| Standard library | Public operations, signatures, overloads, algorithms, platform adapters, error translation, user defaults and limits | The operation can change while all the rules above stay true. Prefer ordinary Meo. Keep C where host calls or measured algorithms require it. |
 
 The core runtime can stay in [runtime](../../../runtime).
 Those headers emit C into programs. Moving files into a different folder or
@@ -158,7 +158,7 @@ stable throughout.
 
 The [method table](../../../compiler/src/sema/sema_expressions.c) defines **58**
 string spellings after expanding the parser macro. Only `byteLength` selects
-the core provider. The current [text module](../../../stdlib/text/src/text/api.vo4)
+the core provider. The current [text module](../../../stdlib/text/src/text/api.meo)
 declares two public buffer conversions. The other 57 methods already use
 package C implementations.
 
@@ -188,7 +188,7 @@ Interpolation still evaluates operands once in order and owns the builder.
 Numeric appends currently name C helpers directly. Boolean and null
 spellings are emitted directly. Preserve their no-package path for V1 via
 the compatibility bindings. A formatter must never invoke itself through
-interpolation. Include [console print](../../../stdlib/console/src/console/api.vo4)
+interpolation. Include [console print](../../../stdlib/console/src/console/api.meo)
 in this migration.
 
 ### Other boundaries
@@ -196,21 +196,21 @@ in this migration.
 | Area and evidence | Remaining work |
 | --- | --- |
 | [Native conversions](../../language/native-packages.md#96-typed-native-conversions) | Resolved in 9.6. Only typed buffer, resource and pointer operations request the adapter. Unrelated methods and uninstantiated generic bodies leave it out. |
-| [Native storage](../../../runtime/collections/embedded_runtime.h), [resource flow](../../../compiler/src/ownership/sema_resource_flow.c), [native error calls](../../../compiler/src/lowering/emit_c_builtin_receiver.c) | Keep byte bounds, busy checks, scoped views, pointer safety, independent materialization, resource transfer, close status and callback retirement. Put conversion names and failure translation in the package. A partial byte write and the [whole-range API](../../language/core-packages.md#shared-utf-8-conversions) differ. The latter must leave a short destination untouched. Keep streaming state in [std.native](../../../stdlib/native/src/native/native.vo4). |
+| [Native storage](../../../runtime/collections/embedded_runtime.h), [resource flow](../../../compiler/src/ownership/sema_resource_flow.c), [native error calls](../../../compiler/src/lowering/emit_c_builtin_receiver.c) | Keep byte bounds, busy checks, scoped views, pointer safety, independent materialization, resource transfer, close status and callback retirement. Put conversion names and failure translation in the package. A partial byte write and the [whole-range API](../../language/core-packages.md#shared-utf-8-conversions) differ. The latter must leave a short destination untouched. Keep streaming state in [std.native](../../../stdlib/native/src/native/native.meo). |
 | [Collections](collection-extraction.md) and [stored lists](../../../compiler/src/lowering/emit_c_list_stored.c) | 24 table entries cover 23 names. Move the `List<string>.join` binding and helper selection to text. Keep the guard that skips arguments on absence and rechecks the weak receiver after evaluating the separator. Consider `isEmpty` and value searches after parity measurements. Keep indexed access, identity lookup, weak pruning, reserve, swap, mutation, staged set algebra and iterator registration until the same guarantees are expressible. New reductions and projections can start as ordinary functions. No general endian method exists to migrate. |
-| [Network manifest](../../../stdlib/net/vo4.toml), [readiness parsing](../../../compiler/src/core/compiler_modules.c), [lowering](../../../compiler/src/lowering/emit_c_builtin_receiver.c) | The package owns TCP names and socket behavior. Core still prescribes seven operation shapes. For example, an opening factory takes string and integer arguments with a possible timeout. Preserve checked creation, leases, waits, disarm and release. Test a different provider signature before extending this interface. Avoid adding a new compiler shape per protocol. |
-| [Console](../../../stdlib/console/native/console.h), [process](../../../stdlib/process/native/process.h), [filesystem](../../architecture/filesystem-adapters.md) | These are already package implementations. Keep startup arguments, exit propagation, fatal reporting and generic worker and event services in core. Document the process adapter's direct `vo_process_set_exit_code` and `vo4Host*` dependencies together with [readiness services](../../../runtime/async/readiness_runtime.h). Keep console encoding, process tree cleanup and file rollback in the packages. |
+| [Network manifest](../../../stdlib/net/meo.toml), [readiness parsing](../../../compiler/src/core/compiler_modules.c), [lowering](../../../compiler/src/lowering/emit_c_builtin_receiver.c) | The package owns TCP names and socket behavior. Core still prescribes seven operation shapes. For example, an opening factory takes string and integer arguments with a possible timeout. Preserve checked creation, leases, waits, disarm and release. Test a different provider signature before extending this interface. Avoid adding a new compiler shape per protocol. |
+| [Console](../../../stdlib/console/native/console.h), [process](../../../stdlib/process/native/process.h), [filesystem](../../architecture/filesystem-adapters.md) | These are already package implementations. Keep startup arguments, exit propagation, fatal reporting and generic worker and event services in core. Document the process adapter's direct `meo_process_set_exit_code` and `meoHost*` dependencies together with [readiness services](../../../runtime/async/readiness_runtime.h). Keep console encoding, process tree cleanup and file rollback in the packages. |
 | [Runtime owners](../../../compiler/src/core/compiler_modules.c) and [language declarations](../../../compiler/src/frontend/parser.c) | Four fixed native owners remain. Keep buffer, view, resource and callback lifetime operations, including `runAsync`, `waitReady` and `dispatchAsync` effects. Retain the ten language exceptions and `ChannelStatus` while the runtime produces them. Keep `await`, `yield`, channel operations, task and isolate failure rules in core. Package errors already have ordinary declarations. Preserve the checked single-throw error adapter and caller location. |
 | [Catalog](../../../compiler/src/standard_packages.h), [graph](../../../driver/common/package_graph.c), [graph storage](../../../driver/common/package_build_internal.h), [native order](../../../driver/common/package_native.c) | Six public entries and revision 30 are compiled in. Fixed arrays and traversal depend on the count. Use an explicit distribution index for public names and canonical paths. Keep `textcase` private. Scanning all directories would expose private packages. Preserve isolation, containment, collision checks, declared dependencies and lockfile behavior. |
-| [Snapshot generator](../../../scripts/embed_basic.py) and [distribution builder](../../../scripts/build.py) | The generated header contains Vo4 source and native includes. It is a copy with a defined purpose. Generate it from the same package declarations as the installed build. Remove hand-coded text tables from the generator. Keep resolver-free hosts, scoped resolvers and CLI builds distinct. Never silently replace an invalid installed provider with the snapshot. |
-| [Feature flags](../../../compiler/include/compiler.h) and [Windows driver](../../../driver/toolchain/clang_windows.c) | Keep flag values stable. Filesystem and process gates affect imports, the child flag defines `VO4_NO_CHILDREN`, and the filesystem callable flag has no consumer in the reviewed code. Characterize it before changing it. Windows executable paths request `-lws2_32` even without a proven network dependency. Audit system library selection separately from actual linked size. [socket_pilot.h](../../../runtime/concurrency/socket_pilot.h) serves a probe guarded by `VO4_SOCKET_PROBE`. |
+| [Snapshot generator](../../../scripts/embed_basic.py) and [distribution builder](../../../scripts/build.py) | The generated header contains Meo source and native includes. It is a copy with a defined purpose. Generate it from the same package declarations as the installed build. Remove hand-coded text tables from the generator. Keep resolver-free hosts, scoped resolvers and CLI builds distinct. Never silently replace an invalid installed provider with the snapshot. |
+| [Feature flags](../../../compiler/include/compiler.h) and [Windows driver](../../../driver/toolchain/clang_windows.c) | Keep flag values stable. Filesystem and process gates affect imports, the child flag defines `MEO_NO_CHILDREN`, and the filesystem callable flag has no consumer in the reviewed code. Characterize it before changing it. Windows executable paths request `-lws2_32` even without a proven network dependency. Audit system library selection separately from actual linked size. [socket_pilot.h](../../../runtime/concurrency/socket_pilot.h) serves a probe guarded by `MEO_SOCKET_PROBE`. |
 
 ## Architecture choice
 
 | Option | What it buys | Limitation |
 | --- | --- | --- |
 | Generate the current C table from stdlib | Low risk first comparison. One maintained declaration per method. | A new method still needs a compiler rebuild. Useful only as a transition. |
-| Require explicit free functions | Existing type checks and ordinary dispatch. | Breaks existing callers and can add copies at the Vo4 call boundary. |
+| Require explicit free functions | Existing type checks and ordinary dispatch. | Breaks existing callers and can add copies at the Meo call boundary. |
 | Add unrestricted extensions immediately | Third parties can offer receiver syntax. | Requires scope, ambiguity, priority, nullable access and effect rules. It leaves the C borrow and output problem open. |
 | **Use package declarations with a small, versioned set of default bindings** | The installed compiler can discover methods. Existing call sites work without importing the whole module. Both ordinary functions and bounded native operations can participate. | Requires a declaration reader, validation, fallback generation and compatibility tests. |
 
@@ -219,13 +219,13 @@ illustrates lookup of implicit names without declaring them in every module.
 [Kotlin extensions](https://kotlinlang.org/docs/extensions.html) illustrate
 static receiver selection. [Dart's conflict rules](https://dart.dev/language/extension-methods)
 show the import and qualification choices that public extensions introduce.
-Vo4 can adopt the narrower pieces independently.
+Meo can adopt the narrower pieces independently.
 
 ### Proposed binding contract
 
 1. A standard distribution index identifies the default declaration sets.
    Use package-owned typed declarations as the source of truth. A manifest
-   may locate them. Avoid duplicating Vo4 signatures in TOML, C and Vo4.
+   may locate them. Avoid duplicating Meo signatures in TOML, C and Meo.
    Reuse the existing type parser and argument binder. An ordinary package
    can offer the same calling mechanism through explicit imports. Only the
    distribution supplies implicit scope.
@@ -270,7 +270,7 @@ Separate an internal refactor from the first change in accepted source.
 
 | Step | Work | Evidence needed before proceeding |
 | --- | --- | --- |
-| 1. Freeze the behavior | Extend the independent [50-method matrix](../../../tests/fixtures/string_method_tests.py) with the eight newer names exercised by [Unicode extensions](../../../tests/fixtures/unicode_extensions.vo4). Record successful, rejected and omitted cases for all 58. Add same-name, alias, callback and dead-body cases. | Check each method alone, invalid arity and result inference, source location and preservation of prior output. Capture the allocation and dependency baselines above. |
+| 1. Freeze the behavior | Extend the independent [50-method matrix](../../../tests/fixtures/string_method_tests.py) with the eight newer names exercised by [Unicode extensions](../../../tests/fixtures/unicode_extensions.meo). Record successful, rejected and omitted cases for all 58. Add same-name, alias, callback and dead-body cases. | Check each method alone, invalid arity and result inference, source location and preservation of prior output. Capture the allocation and dependency baselines above. |
 | 2. Share resolution | Introduce a resolved operation for string calls backed initially by the existing table. Have all its consumers use it. Keep discovery free of evaluated-call effects. | Byte-identical C for unchanged lowering, same diagnostics, reachable helpers, catch paths and allocation counts. Verify compiler allocation failure and reset between builds. |
 | 3. Prove the package path | Supply a minimal typed declaration set for `contains`. Reuse its existing C algorithm and counted span. Load the declaration at build time and generate the V1 fallback from it. Add an ordinary function binding as a control. | With one unchanged executable, add a second receiver spelling in a disposable package, call it, change its implementation, restore it, and prove an unrelated package cannot capture it. Test an embedded zero, temporaries, missing helpers, invalid signatures and unused code. Remove the original semantic row and per-operation C name. |
 | 4. Prove an owned result | Migrate `trim` and alias `trimSpace` using the tracked output sink. Exercise chains and throwing arguments. | Same results, allocation behavior, cleanup and evaluation order with single and persistent failures. Stop bulk migration if a wrapper adds copies, exposes a borrowed result or widens exception paths. |

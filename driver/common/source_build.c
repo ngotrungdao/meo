@@ -26,13 +26,13 @@ static int merge_paths(const PackagePath **explicit_paths, size_t n,
     return 1;
 }
 
-static int prepare_source(Vo4SourceBuild *build, void *context) {
+static int prepare_source(MeoSourceBuild *build, void *context) {
     SourceInputs *inputs = context;
     NativePaths *a = &inputs->adapters, *m = &inputs->merged;
     package_select_native_paths(&inputs->graph, build);
     if (!package_collect_native_paths(&inputs->graph, NULL, a))
         return 0;
-    vo4_link_units = a->units;
+    meo_link_units = a->units;
     if (!a->header_count && !a->library_count)
         return 1;
     if (a->library_count && build->target && !strcmp(build->target, "ios-arm64-simulator")) {
@@ -60,10 +60,10 @@ static int prepare_source(Vo4SourceBuild *build, void *context) {
     return 1;
 }
 
-int driver_run_source_build(const Vo4SourceBuild *build) {
+int driver_run_source_build(const MeoSourceBuild *build) {
     SourceInputs inputs = {0};
     inputs.graph.target = build->target;
-    Vo4SourceBuild source = *build;
+    MeoSourceBuild source = *build;
     source.readiness = package_readiness;
     source.inline_provider = package_inline_provider;
     source.load_source = package_load_source;
@@ -73,8 +73,8 @@ int driver_run_source_build(const Vo4SourceBuild *build) {
     NativePaths saved = {0};
     if (build->headers && build->libraries)
         saved = (NativePaths){*build->headers, *build->libraries, *build->header_count, *build->library_count};
-    NativeUnits previous = vo4_link_units;
-    vo4_link_units = (NativeUnits){0};
+    NativeUnits previous = meo_link_units;
+    meo_link_units = (NativeUnits){0};
     int ok = compiler_generate_source_build(&source, package_resolve_module, package_load_module, &inputs.graph);
     package_free_graph(&inputs.graph);
     ok = ok && build->save_generated(build->output_context, build->generated) &&
@@ -89,7 +89,7 @@ int driver_run_source_build(const Vo4SourceBuild *build) {
         *build->library_count = saved.library_count;
         free(inputs.merged.libraries);
     }
-    vo4_link_units = previous;
+    meo_link_units = previous;
     package_free_native_paths(&inputs.adapters);
     return ok;
 }

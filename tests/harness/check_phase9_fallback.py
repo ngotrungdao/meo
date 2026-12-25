@@ -20,16 +20,16 @@ def main():
         root = Path(directory)
         compiler = root / args.compiler.name
         shutil.copy2(args.compiler.resolve(), compiler)
-        source, output = root / "main.vo4", root / "main.c"
+        source, output = root / "main.meo", root / "main.c"
         source.write_text('void main() { int64 v_bytes = "é猫".byteLength(); }', encoding="utf-8")
         result = emit(compiler, source, output)
         assert result.returncode == 0, result.stderr
-        assert b"vo_string_byte_length(" in output.read_bytes()
+        assert b"meo_string_byte_length(" in output.read_bytes()
         source.write_text('void dormant() { "a".contains("b"); } void main() {}', encoding="utf-8")
         result = emit(compiler, source, output)
         assert result.returncode == 0, result.stderr
         before = output.read_bytes()
-        assert b"vo_text_contains(" not in before
+        assert b"meo_text_contains(" not in before
         source.write_text('void main() { "a".contains("b"); }', encoding="utf-8")
         result = emit(compiler, source, output)
         assert result.returncode != 0 and result.stderr, result

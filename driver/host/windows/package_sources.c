@@ -8,9 +8,9 @@
 #include <limits.h>
 #include "../../common/package_build_internal.h"
 
-static int has_vo4(const wchar_t *s) {
+static int has_meo(const wchar_t *s) {
     size_t n = wcslen(s);
-    return n > 4 && wcscmp(s + n - 4, L".vo4") == 0;
+    return n > 4 && wcscmp(s + n - 4, L".meo") == 0;
 }
 
 int package_list_sources(ModuleDir *module, const wchar_t *dir) {
@@ -21,7 +21,7 @@ int package_list_sources(ModuleDir *module, const wchar_t *dir) {
     if (h == INVALID_HANDLE_VALUE) return 0;
     int ok = 1;
     do {
-        if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && has_vo4(data.cFileName) &&
+        if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && has_meo(data.cFileName) &&
             !package_add_source(module, dir, data.cFileName)) {
             ok = 0;
             break;
@@ -61,7 +61,7 @@ int package_discover_modules(Package *p) {
     return ok;
 }
 
-int package_entry_sources(Graph *g, Package *p, const Vo4Source **entry_files, size_t *entry_count) {
+int package_entry_sources(Graph *g, Package *p, const MeoSource **entry_files, size_t *entry_count) {
     if (!strcmp(p->manifest.kind, "library"))
         return package_load_module(g, p, p->manifest.name, entry_files, entry_count);
     wchar_t *src = package_join(p->root, L"src");
@@ -70,7 +70,7 @@ int package_entry_sources(Graph *g, Package *p, const Vo4Source **entry_files, s
     wchar_t full[32768];
     if (!p->manifest.entry) {
         name = package_wide(p->manifest.name);
-        tail = name ? package_join(name, L"main.vo4") : NULL;
+        tail = name ? package_join(name, L"main.meo") : NULL;
         rel = tail ? package_join(L"src", tail) : NULL;
     }
     wchar_t *candidate = src && rel && package_relative_path(rel) ? package_join(p->root, rel) : NULL;
@@ -88,17 +88,17 @@ int package_entry_sources(Graph *g, Package *p, const Vo4Source **entry_files, s
     free(src);
     wchar_t *module = full + prefix + 1;
     wchar_t *leaf = wcschr(module, L'\\');
-    if (!leaf || !leaf[1] || wcschr(leaf + 1, L'\\') || !has_vo4(leaf + 1)) {
-        fprintf(stderr, "%s: entry must be directly inside src/<module> and end in .vo4\n",
+    if (!leaf || !leaf[1] || wcschr(leaf + 1, L'\\') || !has_meo(leaf + 1)) {
+        fprintf(stderr, "%s: entry must be directly inside src/<module> and end in .meo\n",
                 p->manifest_path);
         return 0;
     }
     *leaf++ = 0;
     char *module_name = package_utf8(module);
     char *filename = package_utf8(leaf);
-    const Vo4Source *files = NULL;
+    const MeoSource *files = NULL;
     size_t count = 0;
-    int ok = module_name && filename && vo4_valid_module_name(module_name) &&
+    int ok = module_name && filename && meo_valid_module_name(module_name) &&
              package_load_module(g, p, module_name, &files, &count);
     if (ok) {
         ok = 0;

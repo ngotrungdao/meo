@@ -11,12 +11,12 @@ static int symbol_and_storage(void *unused) {
     left.package = &left;
     right.package = &right;
     SourceUnit first = {.module = &left}, second = {.module = &right};
-    Token a = {NAME, "Item", 1, "m.vo4", &first};
-    Token b = {NAME, "Item", 1, "m.vo4", &second};
+    Token a = {NAME, "Item", 1, "m.meo", &first};
+    Token b = {NAME, "Item", 1, "m.meo", &second};
     ImportSelection pick = {.name = a};
     ModuleImport alias = {.qualifier = "aliasName", .module = &left, .selections = &pick};
     SourceUnit client = {.imports = &alias};
-    Token via = {NAME, "Item", 2, "app.vo4", &client};
+    Token via = {NAME, "Item", 2, "app.meo", &client};
     via.qualified = imported_module(&client, "aliasName");
     CAP(same_declaration_name(a, via) && !same_declaration_name(b, via));
     via.qualified = selective_module(&client, "Item");
@@ -24,7 +24,7 @@ static int symbol_and_storage(void *unused) {
     CAP(one != two && find_struct(via) == one && one->type != two->type);
     Function f = {.name = a}, g = {.name = b};
     f.next = &g;
-    vo4_context->functions = &f;
+    meo_context->functions = &f;
     CAP(find_function(via) == &f && find_function(b) == &g);
     bind_token(&a, INTEGER);
     Binding *original = find_local("Item");
@@ -81,7 +81,7 @@ typedef struct { DiagnosticReport report; int operation; } Denied;
 
 static int denied_capability(void *data) {
     Denied *request = data;
-    vo4_context->report = &request->report;
+    meo_context->report = &request->report;
     Binding local = {.name = "s_test", .type = OBJECT};
     Function lambda = {0};
     StructType *value;

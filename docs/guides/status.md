@@ -10,7 +10,7 @@ verification.
 The latest stabilization candidate, its exact identity and unverified
 exclusions are recorded in [stabilization verification](stabilization.md).
 
-Vo4 is an experimental language compiled to C99 by a C compiler written in C.
+Meo is an experimental language compiled to C99 by a C compiler written in C.
 The primary verified host remains Windows x64. Linux x86-64 through WSL and
 macOS arm64 have experimental source/package drivers; Linux arm64 and Android
 targets have separate feasibility and CI evidence. See the
@@ -40,9 +40,9 @@ The current compiler supports:
   preservation;
 - reusable check-only analysis contexts with structured diagnostics and
   resolved symbol/type snapshots.
-- developer entry commands `vo4c create cli <name>` and `vo4c run` over the
+- developer entry commands `meoc create cli <name>` and `meoc run` over the
   existing package build and publication path;
-- an explicit debug build profile via `vo4c build --debug`, with `-g -O0`
+- an explicit debug build profile via `meoc build --debug`, with `-g -O0`
   Clang flags and a separate `build/debug/` artifact;
 - a versioned, validated debug-map contract with a deterministic JSON writer
   and reader. Debug builds emit function/statement/local records, per-line
@@ -51,12 +51,12 @@ The current compiler supports:
   exceptions and closures on Windows and WSL/Linux. On experimental macOS arm64,
   debug builds also publish the matching `.dSYM` beside the executable and
   pass the same source breakpoint probe with ad-hoc get-task-allow signing on
-  noninteractive SSH. `vo4c debug --dap` now runs scripted DAP sessions on
+  noninteractive SSH. `meoc debug --dap` now runs scripted DAP sessions on
   Windows, WSL/Linux and experimental macOS arm64, forwarding the built
   program, caller cwd, arguments and exit status. The macOS debug command
   ad-hoc signs its debug executable with `get-task-allow` before launching the
-  adapter; normal builds are unchanged. `vo4c check` remains unimplemented.
-  The first debugger-presentation slice now shows qualified Vo4 frame names,
+  adapter; normal builds are unchanged. `meoc check` remains unimplemented.
+  The first debugger-presentation slice now shows qualified Meo frame names,
   hides unmapped helper frames/temporaries and presents scalar arguments,
   locals, booleans and typed enum/flags numbers from sidecar metadata,
   including Locals for a selected non-top frame. Nullable primitive values and
@@ -65,7 +65,7 @@ The current compiler supports:
   synthetic helper frames without user statements are hidden by default while
   closure bodies remain visible for stepping. Statement-level synthetic
   markers for generated cleanup remain deferred.
-  `VO4_DEBUG_RAW_C=1` returns raw C details. Milestone 5 is complete.
+  `MEO_DEBUG_RAW_C=1` returns raw C details. Milestone 5 is complete.
   The first Milestone 6 stepping slice now skips generated validation/cleanup
   stops in `next`, `stepIn` and `stepOut`, returning to source-visible lines;
   the matrix covers methods, generics, closures, switch, try/finally, loops,
@@ -79,10 +79,10 @@ The current compiler supports:
   Milestone 6 is complete for the current matrix.
   Milestone 7 is complete for synchronous ordinary exceptions: throw/rethrow
   statement site metadata is emitted,
-  the DAP `vo4-throw` filter adds throw-site breakpoints, and the uncaught
+  the DAP `meo-throw` filter adds throw-site breakpoints, and the uncaught
   runtime trace origin matches the sidecar/observed throw location. Known
   throw sites report an exception stop reason and readable exception type;
-  the `vo4-uncaught` filter stops uncaught throws and suppresses caught ones.
+  the `meo-uncaught` filter stops uncaught throws and suppresses caught ones.
   Caught/uncaught native frames are cross-checked against the runtime trace
   origin, and `exceptionInfo` exposes the exception type plus throw-site
   description/message and a readable frame chain (`details.stackTrace`).
@@ -95,7 +95,7 @@ The current compiler supports:
   `exceptionInfo`. Awaited task failures expose their runtime-recorded logical
   await origin in `exceptionInfo`. Debug builds enable runtime allocation
   validation, and a managed-allocation lifetime probe exits 0 after a throw
-  pause without a ledger failure. The runtime `VoThrowTrace` is exposed
+  pause without a ledger failure. The runtime `MeoThrowTrace` is exposed
   separately in `exceptionInfo` (`details.runtimeTrace`) even when it differs
   from the native frame chain.
 

@@ -173,7 +173,7 @@ int main(int argc, char **argv) {
         fail_alloc = !strcmp(argv[1], "--parse-map-fail") ||
                      !strcmp(argv[1], "--parse-map-dynamic-fail");
         size_t selected_size = !strcmp(argv[1], "--parse-map-short") ? sizeof(selected) - 1 : sizeof(selected);
-        int ok = map && vo4_macos_parse_link_map(map, length, &inputs, selected, selected_size);
+        int ok = map && meo_macos_parse_link_map(map, length, &inputs, selected, selected_size);
         printf("%u %u %u %u", selected[0], selected[1], selected[2], selected[3]);
         free(map);
         return ok ? 0 : 1;
@@ -221,9 +221,9 @@ int main(int argc, char **argv) {
         return 2;
     }
     char *args[] = {argv[1], "-dynamiclib", argv[2], argv[3], "first", "second",
-                    "-Wl,-u,_vo4_stream_0", "-Wl,-u,_vo4_stream_1", "-o", argv[6], NULL};
+                    "-Wl,-u,_meo_stream_0", "-Wl,-u,_meo_stream_1", "-o", argv[6], NULL};
     char *map_args[] = {argv[1], "-dynamiclib", argv[2], argv[3], "first", "second",
-                        "-Wl,-u,_vo4_stream_0", "-Wl,-u,_vo4_stream_1",
+                        "-Wl,-u,_meo_stream_0", "-Wl,-u,_meo_stream_1",
                         "-Xlinker", "-map", "-Xlinker", "map", "-o", argv[6], NULL};
     const char *backend = argv[1];
     int interrupt = 0;
@@ -249,7 +249,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[7], "early"))
         backend = "/usr/bin/false";
     else if (!strcmp(argv[7], "missing"))
-        backend = "/this-vo4-test-linker-does-not-exist";
+        backend = "/this-meo-test-linker-does-not-exist";
     else if (!strcmp(argv[7], "interrupt") || !strcmp(argv[7], "interrupt-term")) {
         struct sigaction action = {0};
         action.sa_handler = record_signal;
@@ -339,11 +339,11 @@ int main(int argc, char **argv) {
     size_t map_size = 1;
     int stream_fds[] = {-1, -1};
     int ok = map_mode ?
-        vo4_macos_stream_link_map(backend, map_args, streams, 2,
+        meo_macos_stream_link_map(backend, map_args, streams, 2,
                                   !strcmp(argv[7], "map-bad-slot") ? 4 : 11,
                                   !strcmp(argv[7], "map-limit") ? 100000 : 1048576,
                                   &map, &map_size, stream_fds) :
-        vo4_macos_stream_link(backend, args, streams, 2);
+        meo_macos_stream_link(backend, args, streams, 2);
     for (int i = 3; i < 1024; ++i)
         if (fcntl(i, F_GETFD) >= 0)
             --descriptors;

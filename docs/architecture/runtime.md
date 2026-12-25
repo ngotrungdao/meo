@@ -27,7 +27,7 @@ and the [verification tiers](../guides/verification.md).
 ### Experimental coroutine-state groundwork
 
 The generated runtime contains opt-in internal coroutine-state bookkeeping
-under `VO4_INTERNAL_COROUTINE_STATE`; task programs enable it. It saves
+under `MEO_INTERNAL_COROUTINE_STATE`; task programs enable it. It saves
 and restores owner and exception pointers, tracks lifecycle transitions, and
 registers suspended owners with the debug validator. Parking is rejected
 while weak invalidation or pending expiration work is active. The caller must
@@ -35,7 +35,7 @@ serialize the isolate, retain the stack and state, switch immediately after
 parking, and finish only after switching off the completed stack. The helper
 does not independently verify the stack switch.
 
-Each stack enters `vo_co_run` once. Cancellation can be requested for a
+Each stack enters `meo_co_run` once. Cancellation can be requested for a
 ready or suspended stack. Entry and the checkpoint immediately after a switch
 back to that stack deliver the request before normal work. Control unwinds
 use the existing frame chain without allocating an exception record. Typed
@@ -45,8 +45,8 @@ A fatal failure supersedes cancellation or a saved exception. Parking during
 control unwind is rejected.
 
 With this boundary active, a runtime fatal latches the isolate failure.
-The caller must drain `vo_co_fatal_peer()` on each peer's own stack, finish
-off-stack and retire every registered state before `vo_co_shutdown()` can
+The caller must drain `meo_co_fatal_peer()` on each peer's own stack, finish
+off-stack and retire every registered state before `meo_co_shutdown()` can
 release statics. No forced interruption or stack disposal occurs during a
 blocked native call. The [generated-stack probe](../../tests/harness/run_coroutine_state_probe.py)
 supplies the switch backend and test scheduler. This is not arbitrary
@@ -86,7 +86,7 @@ across repeated awaits. Fatal failure drains the isolate before static cleanup.
 ### Stack reservations and growth
 
 Windows fibers and Linux and Apple Silicon mapped stacks keep stable
-addresses. The generated C define `VO4_TASK_STACK_MAX_KIB` sets both the
+addresses. The generated C define `MEO_TASK_STACK_MAX_KIB` sets both the
 reservation and maximum per stack (default 1024, minimum 128, multiple of
 64). The temporary aggregate reservation caps count usable reserved bytes,
 including roots, not guard pages, host stacks, OS metadata or heap allocations.
@@ -148,15 +148,15 @@ Generated C build settings:
 
 | Define | Default | Meaning |
 | --- | --- | --- |
-| `VO4_WORKERS` | 0 (logical CPUs) | Maximum worker threads, excluding the entry thread |
-| `VO4_ISOLATE_LIMIT` | 256 | Main plus initializing, running and terminating isolates |
-| `VO4_TASK_STACK_BUDGET_MIB` | 256 | Per-isolate stack reservation limit |
-| `VO4_PROCESS_STACK_BUDGET_MIB` | Per-isolate limit | Aggregate stack reservation limit |
-| `VO4_TASK_STACK_CHARGE_KIB` | 65536 on desktop | Per-isolate soft stack budget, including root |
-| `VO4_PROCESS_STACK_CHARGE_KIB` | 65536 on desktop | Independent process-wide soft stack budget |
-| `VO4_ISOLATE_HEAP_BYTES` | `SIZE_MAX` | Per-isolate generated heap allocation limit |
-| `VO4_PROCESS_HEAP_BYTES` | `SIZE_MAX` | Aggregate generated heap allocation limit |
-| `VO4_SHUTDOWN_WARNING_MS` | 5000 | Delay before reporting a pending worker drain |
+| `MEO_WORKERS` | 0 (logical CPUs) | Maximum worker threads, excluding the entry thread |
+| `MEO_ISOLATE_LIMIT` | 256 | Main plus initializing, running and terminating isolates |
+| `MEO_TASK_STACK_BUDGET_MIB` | 256 | Per-isolate stack reservation limit |
+| `MEO_PROCESS_STACK_BUDGET_MIB` | Per-isolate limit | Aggregate stack reservation limit |
+| `MEO_TASK_STACK_CHARGE_KIB` | 65536 on desktop | Per-isolate soft stack budget, including root |
+| `MEO_PROCESS_STACK_CHARGE_KIB` | 65536 on desktop | Independent process-wide soft stack budget |
+| `MEO_ISOLATE_HEAP_BYTES` | `SIZE_MAX` | Per-isolate generated heap allocation limit |
+| `MEO_PROCESS_HEAP_BYTES` | `SIZE_MAX` | Aggregate generated heap allocation limit |
+| `MEO_SHUTDOWN_WARNING_MS` | 5000 | Delay before reporting a pending worker drain |
 
 Allocation charges include the accounting header and remain with the
 allocating isolate until freed, including capture and retained result
@@ -220,7 +220,7 @@ last-access guarantee; a cancellation request alone is not proof of it.
 
 ### Scheduler wakeups and deadlines
 
-The internal `VO4_ASYNC_OPERATIONS` pilot uses the existing isolate queue.
+The internal `MEO_ASYNC_OPERATIONS` pilot uses the existing isolate queue.
 Only the pinned worker moves a task to its ready queue. Each scheduler
 thread, including the entry thread, keeps a deadline-ordered list of wait
 records on suspended stacks. Registration, completion and removal share
@@ -256,7 +256,7 @@ runtime. Existing C imports and public library headers are unchanged.
 
 The [package interface](../language/async-runtime.md#package-operations-789)
 uses a shared blocking pool for fixed-size adapters. Its two ordinary workers
-and optional reserve respect `VO4_IO_WORKERS`. A fixed request reserves the input length,
+and optional reserve respect `MEO_IO_WORKERS`. A fixed request reserves the input length,
 one native lease record per handle and any diagnostic capacity. It reuses
 the snapshot for output. The compiler emits a typed forwarding
 function per adapter. The job holds only that function, native bytes, length,
@@ -268,7 +268,7 @@ File and package work share the [scoped wait](../language/async-runtime.md#final
 For the counted audit, create a scratch directory. The runner copies the
 allocation probe into a temporary subdirectory for each case and removes
 that case's files on exit. Run `python3 tests/harness/run_runtime_cases.py`
-with `--compiler ./vo4c --cc /usr/bin/clang --scratch scratch --async-audit`,
+with `--compiler ./meoc --cc /usr/bin/clang --scratch scratch --async-audit`,
 adjusting paths for the local toolchain. Use `--test-case async_file_pool`
 to restrict the audit to one fixture.
 
@@ -279,12 +279,12 @@ C. They apply only to executables with asynchronous operations.
 
 | Definition | Default | Scope |
 | --- | ---: | --- |
-| `VO4_IO_REQUESTS` | 1024 | Outstanding request slots across the process |
-| `VO4_IO_BYTES` | 67108864 (64 MiB) | Shared native staging and queue storage in bytes |
-| `VO4_IO_ISOLATE_REQUESTS` | 768 | Outstanding slots for one isolate, derived from the process limit |
-| `VO4_IO_ISOLATE_BYTES` | 50331648 (48 MiB) | Staging and queue bytes for one isolate, derived from the process limit |
-| `VO4_IO_WORKERS` | 8 | Worker ceiling per blocking pool, including the file pool |
-| `VO4_IO_RELIEF_MS` | 50 | Delay before starting a reserve worker in a stalled pool. Zero disables it. |
+| `MEO_IO_REQUESTS` | 1024 | Outstanding request slots across the process |
+| `MEO_IO_BYTES` | 67108864 (64 MiB) | Shared native staging and queue storage in bytes |
+| `MEO_IO_ISOLATE_REQUESTS` | 768 | Outstanding slots for one isolate, derived from the process limit |
+| `MEO_IO_ISOLATE_BYTES` | 50331648 (48 MiB) | Staging and queue bytes for one isolate, derived from the process limit |
+| `MEO_IO_WORKERS` | 8 | Worker ceiling per blocking pool, including the file pool |
+| `MEO_IO_RELIEF_MS` | 50 | Delay before starting a reserve worker in a stalled pool. Zero disables it. |
 
 Each isolate defaults to three quarters of each process limit, rounded
 down with a minimum of one. For example, a shared limit of four slots
@@ -332,7 +332,7 @@ if necessary. Registration fails if that worker cannot start. Worker zero
 monitors the entry thread during provider shutdown. It runs no user code
 during this phase.
 
-After `VO4_SHUTDOWN_WARNING_MS`, shutdown reports the outstanding count
+After `MEO_SHUTDOWN_WARNING_MS`, shutdown reports the outstanding count
 and snapshots up to eight operations, newest first. Each row includes
 the backend kind, registration number (zero for internal operations),
 operation ID, age in milliseconds and delivery or acknowledgement state.
@@ -344,7 +344,7 @@ can keep shutdown waiting indefinitely.
 ### Bounded file workers
 
 `readTextAsync` uses the generic stream pool. The package maps
-`VO4_FILE_WORKERS`, `VO4_FILE_REQUESTS` and `VO4_FILE_BYTES` to its limits.
+`MEO_FILE_WORKERS`, `MEO_FILE_REQUESTS` and `MEO_FILE_BYTES` to its limits.
 The defaults are two ordinary workers, one reserve, 64 requests and 16 MiB. The request cap
 includes queued, running and completed but uncollected work. Admission
 charges the copied request and all reserved output capacity. The [filesystem contract](filesystem-adapters.md#849-asynchronous-reads)
@@ -354,7 +354,7 @@ The initiating isolate validates the destination and commits output after
 acknowledgement. Cancellation removes queued work. Running work retains
 storage through terminal publication. Shutdown joins workers and checks
 the registry. If a native call blocks, the runtime warns after
-`VO4_SHUTDOWN_WARNING_MS` and continues waiting.
+`MEO_SHUTDOWN_WARNING_MS` and continues waiting.
 
 ### Internal TCP loopback
 
@@ -409,8 +409,8 @@ backs both the internal byte probe and [public int64 callbacks](../language/synt
 The provider receives a C function pointer, opaque registration pointer
 and completion function. Posting takes the pool lock and copies one value
 into a four-entry FIFO. The 256-byte payload and invalid-buffer checks
-are probe-only. Posting never allocates, waits for space or runs Vo4.
-Acceptance means queued, not guaranteed delivery. Only the owning Vo4
+are probe-only. Posting never allocates, waits for space or runs Meo.
+Acceptance means queued, not guaranteed delivery. Only the owning Meo
 object stores the handler. Dispatch removes a value and releases the lock
 before invoking the handler, so suspension and exception cleanup stay
 on the owning task.
@@ -426,7 +426,7 @@ later acknowledgment without waiting for the scheduler.
 Registration storage uses the process-lifetime I/O heap. Only the provider's
 final acknowledgment releases a successfully registered queue. Shutdown
 drains outstanding acknowledgments before destroying scheduler synchronization,
-warning once after `VO4_SHUTDOWN_WARNING_MS` rather than freeing live state.
+warning once after `MEO_SHUTDOWN_WARNING_MS` rather than freeing live state.
 A provider that never acknowledges can prevent shutdown.
 
 ### Reentrant cleanup during weak invalidation

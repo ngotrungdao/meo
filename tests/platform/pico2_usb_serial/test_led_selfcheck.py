@@ -1,4 +1,4 @@
-"""Host checks of generated Vo4 semantics and the actual LED wrapper."""
+"""Host checks of generated Meo semantics and the actual LED wrapper."""
 
 import os
 from pathlib import Path
@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
 from test_support import build_windows_executable
 
 HEADER = """\
-#ifndef VO4_LED_CYW43
+#ifndef MEO_LED_CYW43
 #define PICO_DEFAULT_LED_PIN 25
 #endif
 #define GPIO_OUT 1
@@ -38,7 +38,7 @@ static int led;
 static int initialized;
 static int clock_step;
 void gpio_init(unsigned pin) {
-#ifdef VO4_LED_CYW43
+#ifdef MEO_LED_CYW43
     abort();
 #else
     if (pin != 25) abort();
@@ -78,7 +78,7 @@ void sleep_ms(unsigned ms) {
         clock_step = 2;
         return;
     }
-#if defined(VO4_BUFFER_MODE) && VO4_BUFFER_MODE == 3
+#if defined(MEO_BUFFER_MODE) && MEO_BUFFER_MODE == 3
     if (ms == 10) {
         printf("10:%d\\n", led);
         fflush(stdout);
@@ -87,11 +87,11 @@ void sleep_ms(unsigned ms) {
 #endif
     printf("%u:%d\\n", ms, led);
     fflush(stdout);
-#ifdef VO4_LED_PULSES
-    if (++count == 7 + 4 * VO4_LED_PULSES + 1) exit(90);
-#elif defined(VO4_LED_BUFFER)
+#ifdef MEO_LED_PULSES
+    if (++count == 7 + 4 * MEO_LED_PULSES + 1) exit(90);
+#elif defined(MEO_LED_BUFFER)
     if (++count == 16) exit(90);
-#elif defined(VO4_LED_INTEROP)
+#elif defined(MEO_LED_INTEROP)
     if (++count == 14) exit(90);
 #else
     if (++count == 12) exit(90);
@@ -106,19 +106,19 @@ class LedFixtureTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.temp = tempfile.TemporaryDirectory(prefix="vo4-led-test-")
+        cls.temp = tempfile.TemporaryDirectory(prefix="meo-led-test-")
         cls.addClassCleanup(cls.temp.cleanup)
         cls.root = Path(cls.temp.name)
         (cls.root / "pico").mkdir()
         (cls.root / "pico" / "stdlib.h").write_text(HEADER)
         (cls.root / "pico" / "cyw43_arch.h").write_text(CYW_HEADER)
         (cls.root / "stubs.c").write_text(STUBS)
-        cls.compiler = ROOT / "dist" / "vo4c.exe"
-        cls.source = (HERE / "led_selfcheck.vo4").read_text(encoding="utf-8")
+        cls.compiler = ROOT / "dist" / "meoc.exe"
+        cls.source = (HERE / "led_selfcheck.meo").read_text(encoding="utf-8")
 
     def build(self, source, tag, interop=False):
         root = self.root
-        program = root / (tag + ".vo4")
+        program = root / (tag + ".meo")
         generated = root / (tag + ".c")
         shim = root / (tag + "_shim.c")
         exe = root / (tag + (".exe" if os.name == "nt" else ""))
@@ -131,7 +131,7 @@ class LedFixtureTests(unittest.TestCase):
                        cwd=ROOT, check=True, capture_output=True, timeout=60)
         self.assertEqual(generated.read_bytes(), regenerated.read_bytes())
         prelude = f'#include "{(HERE / "interop_bridge.h").as_posix()}"\n' if interop else ""
-        shim.write_text(prelude + '#define VO4_RUNTIME_VALIDATE\n#define main vo4_generated_main\n'
+        shim.write_text(prelude + '#define MEO_RUNTIME_VALIDATE\n#define main meo_generated_main\n'
                         f'#include "{generated.as_posix()}"\n')
         self.link(exe, shim, interop=interop)
         return exe
@@ -140,17 +140,17 @@ class LedFixtureTests(unittest.TestCase):
         sources = [self.root / "stubs.c", entry]
         if wrapper:
             sources.insert(0, HERE / "led_wrapper.c")
-        flags = ["-DVO4_LED_CYW43=1"] if self.wireless else []
+        flags = ["-DMEO_LED_CYW43=1"] if self.wireless else []
         if interop:
             sources.append(HERE / "interop_bridge.c")
-            flags.append("-DVO4_LED_INTEROP=1")
+            flags.append("-DMEO_LED_INTEROP=1")
         if buffer:
             sources.append(HERE / "buffer_bridge.c")
-            flags.append("-DVO4_LED_BUFFER=1")
+            flags.append("-DMEO_LED_BUFFER=1")
             # Keep libc's real registration, but reject a second generated
             # main entry even if the allocator counters otherwise balance.
             probe = entry.read_text(encoding="utf-8")
-            marker = "#define main vo4_buffer_generated_main"
+            marker = "#define main meo_buffer_generated_main"
             self.assertEqual(probe.count(marker), 1)
             guarded = self.root / (exe.stem + "_guarded.c")
             guarded.write_text(probe.replace(marker, """
@@ -163,7 +163,7 @@ static int checked_atexit(void (*callback)(void)) {
 """ + marker), encoding="utf-8")
             sources[sources.index(entry)] = guarded
         if mode:
-            flags.extend([f"-DVO4_BUFFER_MODE={mode}", f"-DVO4_LED_PULSES={mode + 4}"])
+            flags.extend([f"-DMEO_BUFFER_MODE={mode}", f"-DMEO_LED_PULSES={mode + 4}"])
         if os.name == "nt":
             build_windows_executable(self.compiler, exe, sources, self.root,
                                      include_dirs=[self.root, HERE], extra_flags=flags)
@@ -206,12 +206,12 @@ static int checked_atexit(void (*callback)(void)) {
                 result, timing = self.run_exe(self.build(mutated, f"negative{index}"))
                 self.assertNotEqual(result.returncode, 0)
                 self.assertNotEqual(result.returncode, 90, result.stderr)
-                self.assertIn("VO4 integer arithmetic error", result.stderr)
+                self.assertIn("MEO integer arithmetic error", result.stderr)
                 self.assertEqual(timing, START)
 
     def test_isolated_allocation_failure_resize_and_finite_batch(self):
-        source = (HERE / "buffer_selfcheck.vo4").read_text(encoding="utf-8")
-        program = self.root / "buffer_modes.vo4"
+        source = (HERE / "buffer_selfcheck.meo").read_text(encoding="utf-8")
+        program = self.root / "buffer_modes.meo"
         program.write_text(source, encoding="utf-8")
         generated = self.root / "program.c"
         subprocess.run([str(self.compiler), "--emit-c", "--c-header",
@@ -240,7 +240,7 @@ static int checked_atexit(void (*callback)(void)) {
                                      cycle + [(120, 1)])
                     self.assertNotIn("allocation failed", result.stderr)
                 else:
-                    message = "VO4 object allocation failed" if mode == 1 else "VO4 native buffer allocation failed"
+                    message = "MEO object allocation failed" if mode == 1 else "MEO native buffer allocation failed"
                     self.assertIn(message, result.stderr)
                     self.assertEqual(timing, START + cycle + cycle + [(120, 1)])
 
@@ -253,8 +253,8 @@ static int checked_atexit(void (*callback)(void)) {
              "((unsigned char *)pointer)[0] ^= 1;\n                if (probe_sizes[i] != sizeof(expected) ||"),
             (3, "probe_bytes -= probe_sizes[i];", "probe_bytes -= 0;"),
             (3, "--probe_count;", "probe_count -= 0;"),
-            (3, "return VO4_BUFFER_MODE == 3 ? 128", "return VO4_BUFFER_MODE == 3 ? 127"),
-            (3, "return VO4_BUFFER_MODE == 3 ? 128", "return VO4_BUFFER_MODE == 3 ? 129"),
+            (3, "return MEO_BUFFER_MODE == 3 ? 128", "return MEO_BUFFER_MODE == 3 ? 127"),
+            (3, "return MEO_BUFFER_MODE == 3 ? 128", "return MEO_BUFFER_MODE == 3 ? 129"),
             (2, "free(pointer);\n            return;", "free(pointer);\n            probe_free(pointer);\n            return;"),
             (2, "if (!pointer) return;\n", "if (!pointer) return;\n    pointer = (void *)1;\n"),
         )
@@ -282,7 +282,7 @@ static int checked_atexit(void (*callback)(void)) {
         result, timing = run(3, "bad_resize")
         self.assertNotEqual(result.returncode, 90, result.stderr)
         self.assertEqual(timing, START)
-        self.assertIn("VO4 integer arithmetic error", result.stderr)
+        self.assertIn("MEO integer arithmetic error", result.stderr)
 
         program.write_text(source.replace(old, "s_bytes[16] != 0", 1), encoding="utf-8")
         subprocess.run([str(self.compiler), "--emit-c", "--c-header",
@@ -291,11 +291,11 @@ static int checked_atexit(void (*callback)(void)) {
         result, timing = run(3, "bad_bounds")
         self.assertNotEqual(result.returncode, 90, result.stderr)
         self.assertEqual(timing, START)
-        self.assertIn("VO4 native buffer index out of bounds", result.stderr)
+        self.assertIn("MEO native buffer index out of bounds", result.stderr)
         generated.write_text(original_c, encoding="utf-8")
 
-    def test_vo4_calls_sdk_bridge_and_checks_result(self):
-        source = (HERE / "interop_selfcheck.vo4").read_text(encoding="utf-8")
+    def test_meo_calls_sdk_bridge_and_checks_result(self):
+        source = (HERE / "interop_selfcheck.meo").read_text(encoding="utf-8")
         exe = self.build(source, "interop", interop=True)
         result, timing = self.run_exe(exe)
         self.assertEqual(result.returncode, 90, result.stderr)
@@ -305,14 +305,14 @@ static int checked_atexit(void (*callback)(void)) {
         result, timing = self.run_exe(exe, dict(os.environ, FAIL_INTEROP_CLOCK="1"))
         self.assertNotEqual(result.returncode, 0)
         self.assertNotEqual(result.returncode, 90)
-        self.assertIn("VO4 integer arithmetic error", result.stderr)
+        self.assertIn("MEO integer arithmetic error", result.stderr)
         self.assertEqual(timing, START)
 
     def test_interop_bridge_rejects_out_of_range_delays(self):
         entry = self.root / "interop_bounds.c"
         entry.write_text(f'#include "{(HERE / "interop_bridge.h").as_posix()}"\n'
-                         'int main(void) { return vo4_pico_elapsed_us(-1) != -1 || '
-                         'vo4_pico_elapsed_us(0) != -1 || vo4_pico_elapsed_us(101) != -1; }\n')
+                         'int main(void) { return meo_pico_elapsed_us(-1) != -1 || '
+                         'meo_pico_elapsed_us(0) != -1 || meo_pico_elapsed_us(101) != -1; }\n')
         exe = self.root / ("interop_bounds.exe" if os.name == "nt" else "interop_bounds")
         self.link(exe, entry, wrapper=False, interop=True)
         result = subprocess.run([str(exe)], capture_output=True, timeout=10)
@@ -320,8 +320,8 @@ static int checked_atexit(void (*callback)(void)) {
         self.assertEqual(result.stdout, b"")
 
     def test_native_buffer_round_trip_and_allocation_failure_cleanup(self):
-        source = (HERE / "buffer_selfcheck.vo4").read_text(encoding="utf-8")
-        program = self.root / "buffer.vo4"
+        source = (HERE / "buffer_selfcheck.meo").read_text(encoding="utf-8")
+        program = self.root / "buffer.meo"
         program.write_text(source, encoding="utf-8")
         subprocess.run([str(self.compiler), "--emit-c", "--c-header",
                         str(HERE / "buffer_bridge.h"), str(program),
@@ -331,7 +331,7 @@ static int checked_atexit(void (*callback)(void)) {
         self.link(exe, HERE / "buffer_probe.c", buffer=True)
         result, timing = self.run_exe(exe)
         self.assertEqual(result.returncode, 90, result.stderr)
-        self.assertIn("VO4 native buffer allocation failed", result.stderr)
+        self.assertIn("MEO native buffer allocation failed", result.stderr)
         self.assertEqual(timing, START + [(120, 1), (180, 0)] * 3 +
                          [(120, 1), (2000, 0), (120, 1)])
 
@@ -345,7 +345,7 @@ static int checked_atexit(void (*callback)(void)) {
         self.link(leak_exe, broken, buffer=True)
         result, timing = self.run_exe(leak_exe)
         self.assertEqual(result.returncode, 90, result.stderr)
-        self.assertIn("VO4 native buffer allocation failed", result.stderr)
+        self.assertIn("MEO native buffer allocation failed", result.stderr)
         self.assertEqual(timing, START + [(1000, 0)] * 9)
 
         for tag, old, new in (("bad_output", "v_result != 8 || s_bytes[0] != 165",
@@ -365,15 +365,15 @@ static int checked_atexit(void (*callback)(void)) {
                 # boundary, so an unexpected semantic exit returns nonzero to
                 # the wrapper instead of terminating the host process.
                 self.assertEqual(result.returncode, 90, result.stderr)
-                self.assertIn("VO4 integer arithmetic error", result.stderr)
+                self.assertIn("MEO integer arithmetic error", result.stderr)
                 self.assertEqual(timing, START + [(1000, 0)] * 9)
 
-    def test_actual_vo4_stall_cannot_emit_success_before_full_return(self):
+    def test_actual_meo_stall_cannot_emit_success_before_full_return(self):
         # Stall after the real loop but before the final semantic checks.
         source = self.source.replace("    if (v_lượt != 3)",
                                      "    while (true) {}\n    if (v_lượt != 3)")
         self.assertNotEqual(source, self.source)
-        exe = self.build(source, "vo4_stall")
+        exe = self.build(source, "meo_stall")
         with self.assertRaises(subprocess.TimeoutExpired) as raised:
             subprocess.run([str(exe)], capture_output=True, timeout=1)
         timing = [tuple(map(int, line.split(b":")))
@@ -387,7 +387,7 @@ static int checked_atexit(void (*callback)(void)) {
         ):
             entry = self.root / (tag + "_entry.c")
             entry.write_text('#include "pico/stdlib.h"\n'
-                             f'int vo4_generated_main(void) {{ {body} }}\n')
+                             f'int meo_generated_main(void) {{ {body} }}\n')
             exe = self.root / (tag + (".exe" if os.name == "nt" else ""))
             self.link(exe, entry)
             result, timing = self.run_exe(exe)
@@ -397,7 +397,7 @@ static int checked_atexit(void (*callback)(void)) {
     def test_finite_batch_signal_never_reenters_generated_main(self):
         entry = self.root / "single_entry.c"
         entry.write_text('#include <stdlib.h>\n'
-                         'int vo4_generated_main(void) {\n'
+                         'int meo_generated_main(void) {\n'
                          '    static int calls;\n'
                          '    if (++calls != 1) abort();\n'
                          '    return 0;\n}\n')
@@ -419,7 +419,7 @@ static int checked_atexit(void (*callback)(void)) {
         if not self.wireless:
             self.skipTest("CYW43-specific")
         entry = self.root / "must_not_run.c"
-        entry.write_text('#include <stdlib.h>\nint vo4_generated_main(void) { abort(); }\n')
+        entry.write_text('#include <stdlib.h>\nint meo_generated_main(void) { abort(); }\n')
         env = dict(os.environ, FAIL_CYW43_INIT="1")
         for name, source, wrapper in (
             ("failed_selfcheck", entry, True),

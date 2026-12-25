@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Milestone 6: Vo4-level stepping policy through the headless DAP path."""
+"""Milestone 6: Meo-level stepping policy through the headless DAP path."""
 
 import argparse
 import json
@@ -13,10 +13,10 @@ from debug_engine_probe import Dap
 
 
 ROOT = Path(__file__).resolve().parents[2]
-FIXTURE = ROOT / "tests" / "fixtures" / "debugger" / "m3_matrix.vo4"
-FIXTURE_REMAINING = ROOT / "tests" / "fixtures" / "debugger" / "m6_remaining_matrix.vo4"
+FIXTURE = ROOT / "tests" / "fixtures" / "debugger" / "m3_matrix.meo"
+FIXTURE_REMAINING = ROOT / "tests" / "fixtures" / "debugger" / "m6_remaining_matrix.meo"
 INITIALIZE = {
-    "clientID": "vo4-stepping-probe", "adapterID": "lldb",
+    "clientID": "meo-stepping-probe", "adapterID": "lldb",
     "linesStartAt1": True, "columnsStartAt1": True, "pathFormat": "path",
     "supportsConfigurationDoneRequest": True,
 }
@@ -77,8 +77,8 @@ def main():
     args = parser.parse_args()
     compiler = args.compiler.resolve()
     if args.lldb_dap:
-        os.environ["VO4_LLDB_DAP"] = str(args.lldb_dap.resolve())
-    temp = tempfile.TemporaryDirectory(prefix="vo4-m6-step-")
+        os.environ["MEO_LLDB_DAP"] = str(args.lldb_dap.resolve())
+    temp = tempfile.TemporaryDirectory(prefix="meo-m6-step-")
     work = Path(temp.name)
     try:
         source_text = FIXTURE.read_text(encoding="utf-8").replace(
@@ -88,7 +88,7 @@ def main():
         if result.returncode:
             raise RuntimeError("create failed: " + result.stderr.decode("utf-8", "replace"))
         project = work / "m6_matrix"
-        source = project / "src" / "m6_matrix" / "main.vo4"
+        source = project / "src" / "m6_matrix" / "main.meo"
         source.write_text(source_text, encoding="utf-8")
 
         def session(breakpoint):
@@ -186,7 +186,7 @@ def main():
             raise RuntimeError("create remaining matrix failed: " +
                                result.stderr.decode("utf-8", "replace"))
         remaining_project = work / "m6_remaining"
-        remaining_source = (remaining_project / "src" / "m6_remaining" / "main.vo4")
+        remaining_source = (remaining_project / "src" / "m6_remaining" / "main.meo")
         remaining_source.write_text(FIXTURE_REMAINING.read_text(encoding="utf-8"),
                                     encoding="utf-8")
 
@@ -313,9 +313,9 @@ def main():
             raise RuntimeError("create fault matrix failed: " +
                                result.stderr.decode("utf-8", "replace"))
         fault_project = work / "m6_fault_matrix"
-        fault_source = fault_project / "src" / "m6_fault_matrix" / "main.vo4"
+        fault_source = fault_project / "src" / "m6_fault_matrix" / "main.meo"
         fault_source.write_text(
-            (ROOT / "tests" / "fixtures" / "debugger" / "m6_fault_matrix.vo4")
+            (ROOT / "tests" / "fixtures" / "debugger" / "m6_fault_matrix.meo")
             .read_text(encoding="utf-8"), encoding="utf-8")
         dap = Dap([str(compiler), "debug", "--dap"], fault_source.parent,
                   fault_project / "fault.stderr.log")
@@ -363,7 +363,7 @@ def main():
                     break
             if exit_code != 1:
                 raise RuntimeError("runtime fault exit code was not 1: " + repr(exit_code))
-            if "VO4 integer arithmetic error" not in "".join(outputs):
+            if "MEO integer arithmetic error" not in "".join(outputs):
                 raise RuntimeError("runtime fault diagnostic missing: " + repr(outputs))
             if stopped_after_continue:
                 raise RuntimeError("runtime fault exposed a generated/unexpected stop")
@@ -373,7 +373,7 @@ def main():
         # The sidecar carries handler destination metadata for a future
         # throw-stepping implementation (catch/finally entry ranges).
         map_data = json.loads((remaining_project / "build" / "debug" /
-                               "m6_remaining.vo4dbg.json").read_text(encoding="utf-8"))
+                               "m6_remaining.meodbg.json").read_text(encoding="utf-8"))
         source_bytes = remaining_source.read_bytes()
 
         def line_of(offset):

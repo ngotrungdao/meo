@@ -34,14 +34,14 @@ static Binding *resource_argument(EmitCContext *ctx, Expression *input) {
     binding->type = OBJECT;
     binding->native_resource_parent = parent;
     binding->native_resource_slot = slot;
-    binding->native_resource_code = emit_c_format("((VoNativeResource *)%s)", slot);
+    binding->native_resource_code = emit_c_format("((MeoNativeResource *)%s)", slot);
     input->resource_argument = binding;
     return binding;
 }
 
 static const char *resource_code(Binding *binding) {
     return binding->native_resource_code ? binding->native_resource_code :
-           emit_c_name("vo_v_", binding->name);
+           emit_c_name("meo_v_", binding->name);
 }
 
 static const char *native_policy_condition(Function *function, Binding *parameter,
@@ -76,7 +76,7 @@ const char *emit_c_commit_native_transfer(EmitCContext *ctx, Expression *argumen
     if (function->external_result == VOID) {
         fprintf(ctx->output, "    %s;\n", call);
     } else {
-        raw = emit_c_format("vo_native_take_result_%d", ++ctx->temporary_id);
+        raw = emit_c_format("meo_native_take_result_%d", ++ctx->temporary_id);
         StructType *structure = struct_for_type(function->external_result);
         const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
                            function->external_result == BOOL ? "_Bool" :
@@ -94,7 +94,7 @@ const char *emit_c_commit_native_transfer(EmitCContext *ctx, Expression *argumen
             continue;
         Binding *owner = resource_argument(ctx, bound[order].input->left);
         const char *resource = resource_code(owner);
-        fprintf(ctx->output, "    if (%s) vo_native_resource_consumed(%s);\n",
+        fprintf(ctx->output, "    if (%s) meo_native_resource_consumed(%s);\n",
                 native_policy_condition(function, bound[order].parameter, policy, raw),
                 resource);
     }
@@ -119,7 +119,7 @@ const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argumen
         if (!borrow->owned_out)
             continue;
         borrow->owned_out_eligible =
-            emit_c_format("vo_native_owned_output_eligible_%d", ++ctx->temporary_id);
+            emit_c_format("meo_native_owned_output_eligible_%d", ++ctx->temporary_id);
         const char *condition = borrow->owned_out_parameter->native_owned_out_conditional ?
             native_policy_condition(function, borrow->owned_out_parameter,
                                     borrow->owned_out_parameter->native_owned_out_policy,
@@ -130,10 +130,10 @@ const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argumen
         if (!borrow->owned_out)
             continue;
         if (!error) {
-            error = emit_c_format("vo_native_output_error_%d", ++ctx->temporary_id);
+            error = emit_c_format("meo_native_output_error_%d", ++ctx->temporary_id);
             fprintf(ctx->output, "    int %s = 0;\n", error);
         }
-        const char *alias = emit_c_format("vo_native_output_alias_%d", ++ctx->temporary_id);
+        const char *alias = emit_c_format("meo_native_output_alias_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    if (%s) {\n    int %s = 0;\n",
                 borrow->owned_out_eligible, alias);
         for (unsigned order = 0; order < count; ++order) {
@@ -150,11 +150,11 @@ const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argumen
             fprintf(ctx->output, "        if (%s && (const void *)%s == %s->handle) %s = 1;\n",
                     borrow->temporary, borrow->temporary, resource_code(local), alias);
         }
-        fprintf(ctx->output, "        if (%s) %s = 1; else vo_native_resource_acquire(%s, (void *)%s);\n"
+        fprintf(ctx->output, "        if (%s) %s = 1; else meo_native_resource_acquire(%s, (void *)%s);\n"
                              "    }\n",
                 alias, error, resource_code(borrow->local), borrow->temporary);
         if (borrow->local->resource_provider)
-            fprintf(ctx->output, "    if (%s) vo_native_resource_attach((VoObject *)%s, %s);\n",
+            fprintf(ctx->output, "    if (%s) meo_native_resource_attach((MeoObject *)%s, %s);\n",
                     borrow->owned_out_eligible, resource_code(borrow->local),
                     emit_c_resource_provider(borrow->local, borrow->local->native_resource_parent));
     }
@@ -168,12 +168,12 @@ static int staged_borrow(Type type) {
 /* Only detect an owned result aliasing an owner borrowed or acquired by this call. This
    does not establish ownership of arbitrary C pointers. Argument lowering has
    already checked these owners after evaluating all arguments; synchronous C
-   borrows cannot change the Vo4 owner slots. Do not register or release an
+   borrows cannot change the Meo owner slots. Do not register or release an
    alias: fatal cleanup must leave its release to the existing owner. The
    caller registers a distinct result before reporting ANY contract error. */
 const char *emit_c_guard_native_factory_result(EmitCContext *ctx, Expression *argument, Function *function,
                                         const char *result) {
-    const char *alias = emit_c_format("vo_native_factory_alias_%d", ++ctx->temporary_id);
+    const char *alias = emit_c_format("meo_native_factory_alias_%d", ++ctx->temporary_id);
     fprintf(ctx->output, "    int %s = 0;\n", alias);
     unsigned count = parameter_count(function);
     CallArgument *bound = bind_call_arguments(argument, function, count);
@@ -203,7 +203,7 @@ void emit_c_validate_native_struct(EmitCContext *ctx, StructType *structure, con
         if (nested && nested->native_struct)
             emit_c_validate_native_struct(ctx, nested, member);
         else if (field->type == CHAR4)
-            fprintf(ctx->output, "    (void)vo_native_char4_result(%s);\n", member);
+            fprintf(ctx->output, "    (void)meo_native_char4_result(%s);\n", member);
         else if (field->native_field_type >= C_INT && field->native_field_type <= C_UINTMAX_T)
             fprintf(ctx->output, "    (void)%s;\n",
                     emit_c_native_field_read(field->native_field_type, member));
@@ -220,12 +220,12 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
             fprintf(ctx->output, "    if (%s && %s) {\n",
                     borrow->owned_out_eligible, borrow->temporary);
             if (borrow->type == CHAR4)
-                fprintf(ctx->output, "    (void)vo_native_char4_result(*%s);\n", borrow->temporary);
+                fprintf(ctx->output, "    (void)meo_native_char4_result(*%s);\n", borrow->temporary);
             emit_c_validate_native_struct(ctx, struct_for_type(borrow->type),
                                          emit_c_format("(*%s)", borrow->temporary));
             fputs("    }\n", ctx->output);
         } else if (!borrow->array && borrow->mutable) {
-            const char *local = emit_c_name("vo_v_", borrow->local->name);
+            const char *local = emit_c_name("meo_v_", borrow->local->name);
             if (borrow->erased_pointer) {
                 fprintf(ctx->output, "    %s = %s;\n", local, borrow->temporary);
                 continue;
@@ -239,7 +239,7 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
                 continue;
             }
             const char *value = borrow->type == BOOL ? emit_c_format("!!%s", borrow->temporary) :
-                                borrow->type == CHAR4 ? emit_c_format("vo_native_char4_result(%s)", borrow->temporary) :
+                                borrow->type == CHAR4 ? emit_c_format("meo_native_char4_result(%s)", borrow->temporary) :
                                 staged_borrow(borrow->type) ? emit_c_native_field_read(borrow->type, borrow->temporary) :
                                 borrow->temporary;
             if (borrow->nullable)
@@ -251,12 +251,12 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
         StructType *structure = borrow->array ? struct_for_type(borrow->type) : NULL;
         if (!structure || !borrow->mutable)
             continue;
-        const char *list = emit_c_name("vo_v_", borrow->local->name);
+        const char *list = emit_c_name("meo_v_", borrow->local->name);
         int id = ++ctx->temporary_id;
-        fprintf(ctx->output, "    for (size_t vo_struct_index_%d = 0; vo_struct_index_%d < %s->count; ++vo_struct_index_%d) {\n",
+        fprintf(ctx->output, "    for (size_t meo_struct_index_%d = 0; meo_struct_index_%d < %s->count; ++meo_struct_index_%d) {\n",
                 id, id, list, id);
         emit_c_validate_native_struct(ctx, structure,
-            emit_c_format("((%s *)(void *)%s->storage)[vo_struct_index_%d]",
+            emit_c_format("((%s *)(void *)%s->storage)[meo_struct_index_%d]",
                           emit_c_type(borrow->type), list, id));
         fputs("    }\n", ctx->output);
     }
@@ -265,21 +265,21 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
         for (NativeBorrow *borrow = borrows; borrow; borrow = borrow->next) {
             if (!borrow->array || !staged_borrow(borrow->type))
                 continue;
-            const char *list = emit_c_name("vo_v_", borrow->local->name);
+            const char *list = emit_c_name("meo_v_", borrow->local->name);
             const char *mutable = borrow->mutable ? "1" : "0";
             for (NativeBorrow *other = borrows; other; other = other->next)
                 if (other != borrow && other->array && other->type == borrow->type && other->mutable)
                     mutable = emit_c_format("(%s || %s == %s)", mutable, list,
-                                            emit_c_name("vo_v_", other->local->name));
-            const char *item = emit_c_format("%s[vo_array_i]", borrow->temporary);
+                                            emit_c_name("meo_v_", other->local->name));
+            const char *item = emit_c_format("%s[meo_array_i]", borrow->temporary);
             const char *value = borrow->type == BOOL ? emit_c_format("!!%s", item) :
                                 emit_c_native_field_read(borrow->type, item);
             const char *stored = borrow->type == BOOL ? "uint8_t" :
                                  emit_c_native_field_unsigned(borrow->type) ? "uint64_t" : "int64_t";
-            fprintf(ctx->output, "    if (%s_leader && %s) for (size_t vo_array_i = 0; vo_array_i < %s->count; ++vo_array_i) ",
+            fprintf(ctx->output, "    if (%s_leader && %s) for (size_t meo_array_i = 0; meo_array_i < %s->count; ++meo_array_i) ",
                     borrow->temporary, mutable, list);
             if (commit)
-                fprintf(ctx->output, "((%s *)(void *)%s->storage)[vo_array_i] = %s;\n", stored, list, value);
+                fprintf(ctx->output, "((%s *)(void *)%s->storage)[meo_array_i] = %s;\n", stored, list, value);
             else
                 fprintf(ctx->output, "(void)(%s);\n", value);
         }
@@ -296,7 +296,7 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
            outcome may already have freed it and is represented by NULL. */
         fprintf(ctx->output, "    if (%s->handle) {\n", resource);
         if (parameter->type == CHAR4)
-            fprintf(ctx->output, "    (void)vo_native_char4_result(*(const uint32_t *)%s->handle);\n", resource);
+            fprintf(ctx->output, "    (void)meo_native_char4_result(*(const uint32_t *)%s->handle);\n", resource);
         StructType *structure = struct_for_type(parameter->type);
         if (structure)
             emit_c_validate_native_struct(ctx, structure,
@@ -320,11 +320,11 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
         if (parameter->type == NATIVE_CHAR4_ARRAY_ARG) {
             if (emit_c_is_null(bound[order].input))
                 continue;
-            const char *list = emit_c_name("vo_v_", bound[order].input->token.text);
+            const char *list = emit_c_name("meo_v_", bound[order].input->token.text);
             int id = ++ctx->temporary_id;
             fprintf(ctx->output,
-                    "    for (size_t vo_char4_index_%d = 0; vo_char4_index_%d < %s->count; ++vo_char4_index_%d)\n"
-                    "        (void)vo_native_char4_result(((uint32_t *)(void *)%s->storage)[vo_char4_index_%d]);\n",
+                    "    for (size_t meo_char4_index_%d = 0; meo_char4_index_%d < %s->count; ++meo_char4_index_%d)\n"
+                    "        (void)meo_native_char4_result(((uint32_t *)(void *)%s->storage)[meo_char4_index_%d]);\n",
                     id, id, list, id, list, id);
             continue;
         }
@@ -335,11 +335,11 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
         Binding *binding = resource_argument(ctx, bound[order].input);
         if (resource_accessible(binding)) {
             if (parameter->type == CHAR4)
-                fprintf(ctx->output, "    (void)vo_native_char4_result(*(uint32_t *)vo_native_resource_borrow(%s));\n",
+                fprintf(ctx->output, "    (void)meo_native_char4_result(*(uint32_t *)meo_native_resource_borrow(%s));\n",
                         resource_code(binding));
             else if (structure)
                 emit_c_validate_native_struct(ctx, structure,
-                    emit_c_format("(*(const struct %s *)vo_native_resource_borrow(%s))",
+                    emit_c_format("(*(const struct %s *)meo_native_resource_borrow(%s))",
                                   structure->name.text,                                   resource_code(binding)));
             continue;
         }
@@ -347,30 +347,30 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
         if (parameter->native_nullable && binding &&
             binding->type == nullable_type(parameter->type))
             continue;
-        const char *local = emit_c_name("vo_v_", bound[order].input->token.text);
+        const char *local = emit_c_name("meo_v_", bound[order].input->token.text);
         if (parameter->type == CHAR4)
-            fprintf(ctx->output, "    (void)vo_native_char4_result(%s);\n", local);
+            fprintf(ctx->output, "    (void)meo_native_char4_result(%s);\n", local);
         if (structure)
             emit_c_validate_native_struct(ctx, structure, local);
     }
 }
 
 static void stage_string_array(FILE *out, const char *slot, Binding *list, int depth) {
-    const char *source = emit_c_name("vo_v_", list->name);
-    fprintf(out, "    void *%s = NULL; VoOwner %s_owner;\n"
-                 "    vo_track_value(&%s_owner, &%s, vo_native_array_drop, NULL);\n",
+    const char *source = emit_c_name("meo_v_", list->name);
+    fprintf(out, "    void *%s = NULL; MeoOwner %s_owner;\n"
+                 "    meo_track_value(&%s_owner, &%s, meo_native_array_drop, NULL);\n",
             slot, slot, slot, slot);
     if (depth < 0) {
-        fprintf(out, "    %s = vo_native_cstring_vector(%s);\n", slot, source);
+        fprintf(out, "    %s = meo_native_cstring_vector(%s);\n", slot, source);
         return;
     }
     fprintf(out, "    {\n"
                  "        size_t total = 0, used = 0;\n"
-                 "        if (!vo_native_utf8_%d_pack((VoObject *)%s, NULL, SIZE_MAX, &total, NULL, NULL)) vo_string_failure();\n"
-                 "        %s = malloc(total ? total : sizeof(struct vo4_utf8_view_%d));\n"
-                 "        if (!%s) vo_string_failure();\n"
-                 "        if (!vo_native_utf8_%d_pack((VoObject *)%s, %s, total, &used, NULL, NULL) || used != total)\n"
-                 "            vo_string_failure();\n"
+                 "        if (!meo_native_utf8_%d_pack((MeoObject *)%s, NULL, SIZE_MAX, &total, NULL, NULL)) meo_string_failure();\n"
+                 "        %s = malloc(total ? total : sizeof(struct meo_utf8_view_%d));\n"
+                 "        if (!%s) meo_string_failure();\n"
+                 "        if (!meo_native_utf8_%d_pack((MeoObject *)%s, %s, total, &used, NULL, NULL) || used != total)\n"
+                 "            meo_string_failure();\n"
                  "    }\n", depth, source, slot, depth, slot, depth, source, slot);
 }
 
@@ -453,7 +453,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 local->native_resource_const != (parameter->native_pointer == 1))
                 fail("transfer requires identical native pointee type and constness");
             resources[bound[order].index] = local;
-            values[bound[order].index] = emit_c_format("vo_native_transfer_arg_%d", ++ctx->temporary_id);
+            values[bound[order].index] = emit_c_format("meo_native_transfer_arg_%d", ++ctx->temporary_id);
             continue;
         }
         if (input->kind == TRANSFER)
@@ -475,7 +475,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             borrow->erased_pointer = parameter->native_erased_pointer;
             borrow->owned_out = 1;
             borrow->owned_out_parameter = parameter;
-            borrow->temporary = emit_c_format("vo_native_owned_output_%d", ++ctx->temporary_id);
+            borrow->temporary = emit_c_format("meo_native_owned_output_%d", ++ctx->temporary_id);
             borrow->next = *borrows;
             *borrows = borrow;
             values[bound[order].index] = emit_c_format("&%s", borrow->temporary);
@@ -510,7 +510,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 borrow->local = local;
                 borrow->type = parameter->type;
                 borrow->erased_pointer = parameter->native_erased_pointer;
-                borrow->temporary = emit_c_format("vo_native_borrow_%d", ++ctx->temporary_id);
+                borrow->temporary = emit_c_format("meo_native_borrow_%d", ++ctx->temporary_id);
                 borrow->next = *borrows;
                 *borrows = borrow;
             }
@@ -523,7 +523,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             /* The declaration supplies the C type; erasure means the unsafe
                caller must guarantee the exact pointee type, constness,
                alignment, bounds and provider lifetime. Native callees must
-               not retain or free the argument, and Vo4 must not free it.
+               not retain or free the argument, and Meo must not free it.
                Never use call-scoped staging as an escaping result. No
                ownership or cleanup is implied. */
             Type erased = parameter->native_erased_pointer == 2 ? NATIVE_CONST_PTR : NATIVE_PTR;
@@ -546,7 +546,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 tag = nested_list(tag) && !weak_list(tag) ? nested_list_child(tag) : LIST_NONE;
             if (!list || list->type != OBJECT || tag != value_list_type(TEXT))
                 fail("C string array requires a strong local with matching embedded List<string> dimensions");
-            values[bound[order].index] = emit_c_format("vo_string_array_%d", ++ctx->temporary_id);
+            values[bound[order].index] = emit_c_format("meo_string_array_%d", ++ctx->temporary_id);
             continue;
         }
         if (parameter->native_struct_array) {
@@ -574,7 +574,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                must not retain, free, or structurally mutate this storage. */
             values[bound[order].index] =
                 emit_c_format("(%s *)(void *)%s->storage", emit_c_type(parameter->type),
-                              emit_c_name("vo_v_", list->name));
+                              emit_c_name("meo_v_", list->name));
             continue;
         }
         if (parameter->native_pointer) {
@@ -591,7 +591,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 if (local->native_resource_const && parameter->native_pointer == 2)
                     fail("const NativeResource cannot be passed to mutable C pointer");
                 resources[bound[order].index] = local;
-                values[bound[order].index] = emit_c_format("vo_native_resource_arg_%d", ++ctx->temporary_id);
+                values[bound[order].index] = emit_c_format("meo_native_resource_arg_%d", ++ctx->temporary_id);
                 continue;
             }
             Type expected = parameter->type >= C_INT && parameter->type <= C_UINTMAX_T ?
@@ -613,7 +613,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                     fail("C pointer arguments borrowing the same local require identical native pointee types");
             }
             /* Nullable values always use call-scoped storage: C cannot
-               alter the presence bit, and invalid char4 never enters Vo4. */
+               alter the presence bit, and invalid char4 never enters Meo. */
             if (nullable_local || staged_borrow(parameter->type)) {
                 NativeBorrow *borrow = *borrows;
                 while (borrow && borrow->local != local)
@@ -623,7 +623,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                     borrow->local = local;
                     borrow->type = parameter->type;
                     borrow->nullable = nullable_local;
-                    borrow->temporary = emit_c_format("vo_native_borrow_%d", ++ctx->temporary_id);
+                    borrow->temporary = emit_c_format("meo_native_borrow_%d", ++ctx->temporary_id);
                     borrow->next = *borrows;
                     *borrows = borrow;
                 }
@@ -632,11 +632,11 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 values[bound[order].index] = nullable_local ?
                     emit_c_format(struct_for_type(parameter->type) ?
                                   "(%s_present ? &%s : NULL)" : "(%s.present ? &%s : NULL)",
-                                  struct_for_type(parameter->type) ? borrow->temporary : emit_c_name("vo_v_", local->name),
+                                  struct_for_type(parameter->type) ? borrow->temporary : emit_c_name("meo_v_", local->name),
                                   borrow->temporary) :
                     emit_c_format("&%s", borrow->temporary);
             } else
-                values[bound[order].index] = emit_c_format("&%s", emit_c_name("vo_v_", local->name));
+                values[bound[order].index] = emit_c_format("&%s", emit_c_name("meo_v_", local->name));
             continue;
         } else if (native_array_element(parameter->type) &&
                    !(native_array_element(parameter->type) == TYPE_UINT8 &&
@@ -661,7 +661,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 borrow->local = list;
                 borrow->type = element;
                 borrow->array = 1;
-                borrow->temporary = emit_c_format("vo_native_array_%d", ++ctx->temporary_id);
+                borrow->temporary = emit_c_format("meo_native_array_%d", ++ctx->temporary_id);
                 borrow->next = *borrows;
                 *borrows = borrow;
             }
@@ -679,7 +679,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                growth/moves copy live slots with that effective type. In particular,
                char4 list slots use emit_c_type(CHAR4), i.e. uint32_t. */
             values[bound[order].index] = staged_borrow(element) ? borrow->temporary :
-                emit_c_format("(%s *)(void *)%s->storage", emit_c_type(element), emit_c_name("vo_v_", list->name));
+                emit_c_format("(%s *)(void *)%s->storage", emit_c_type(element), emit_c_name("meo_v_", list->name));
             continue;
         } else if (forward_views && parameter->type == TEXT) {
             values[bound[order].index] = emit_c_string_operand(ctx, input).code;
@@ -687,11 +687,11 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         } else if (function->external && parameter->type == TEXT) {
             Value span = emit_c_string_operand(ctx, input);
             values[bound[order].index] = emit_c_format(
-                "(struct vo4_utf8_view){%s.bytes, %s.length}", span.code, span.code);
+                "(struct meo_utf8_view){%s.bytes, %s.length}", span.code, span.code);
             continue;
         } else if (parameter->type == CSTRING) {
             Value source = emit_c_lowering_expect(ctx, input, TEXT);
-            Value copy = emit_c_lowering_text_temporary(ctx, emit_c_format("vo_native_cstring(%s)", source.code), NULL);
+            Value copy = emit_c_lowering_text_temporary(ctx, emit_c_format("meo_native_cstring(%s)", source.code), NULL);
             values[bound[order].index] = emit_c_format("%s.bytes", copy.code);
             continue;
         } else if (parameter->type == OBJECT && parameter->list_type) {
@@ -702,7 +702,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 if (bound[i].parameter->type == OBJECT && bound[i].parameter->list_type &&
                     equal(bound[i].input->token.text, local->name))
                     fail("overlapping list outputs");
-            values[bound[order].index] = emit_c_name("vo_v_", local->name);
+            values[bound[order].index] = emit_c_name("meo_v_", local->name);
             continue;
         } else if ((parameter->type == OBJECT && parameter->runtime_type == RT_NATIVE_BUFFER) ||
                    parameter->type == NATIVE_BUFFER_ARG || parameter->type == NATIVE_CONST_BUFFER_ARG ||
@@ -711,8 +711,8 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             /* Dereference only at the eventual call, after all argument evaluation:
                a later argument may resize this same buffer. */
             values[bound[order].index] = parameter->type == OBJECT ?
-                emit_c_name("vo_v_", buffer->name) :
-                emit_c_format("%s->bytes", emit_c_name("vo_v_", buffer->name));
+                emit_c_name("meo_v_", buffer->name) :
+                emit_c_format("%s->bytes", emit_c_name("meo_v_", buffer->name));
             continue;
         } else if (parameter->type == NATIVE_RESOURCE_ARG) {
             Binding *resource = resource_argument(ctx, input);
@@ -723,11 +723,11 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             if (calls_resource_release(function, resource))
                 fail("NativeResource release function cannot borrow its owned resource");
             resources[bound[order].index] = resource;
-            values[bound[order].index] = emit_c_format("vo_native_resource_arg_%d", ++ctx->temporary_id);
+            values[bound[order].index] = emit_c_format("meo_native_resource_arg_%d", ++ctx->temporary_id);
             continue;
         } else if (parameter->type == C_INT) {
             Value source = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, input, INTEGER));
-            value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_native_int_arg(%s)", source.code), C_INT});
+            value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("meo_native_int_arg(%s)", source.code), C_INT});
         } else if (parameter->type == C_SIZE_T) {
             /* Preserve checked signed int64 arguments, while context-typing
                untyped nonnegative expressions as the ordinary uint64 value. */
@@ -736,19 +736,19 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             Value source = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, input,
                                                        signed_input ? INTEGER : TYPE_UINT64));
             value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)",
-                signed_input ? "vo_native_size_signed_arg" : "vo_native_size_arg", source.code), C_SIZE_T});
+                signed_input ? "meo_native_size_signed_arg" : "meo_native_size_arg", source.code), C_SIZE_T});
         } else if (parameter->type == C_LONG || parameter->type == C_PTRDIFF_T ||
                    parameter->type == C_INTPTR_T || parameter->type == C_CHAR ||
                    parameter->type == C_SIGNED_CHAR || parameter->type == C_SHORT ||
                    parameter->type == C_LONG_LONG || parameter->type == C_INTMAX_T) {
             Value source = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, input, INTEGER));
-            const char *helper = parameter->type == C_LONG ? "vo_native_long_arg" :
-                                 parameter->type == C_PTRDIFF_T ? "vo_native_ptrdiff_arg" :
-                                 parameter->type == C_INTPTR_T ? "vo_native_intptr_arg" :
-                                 parameter->type == C_CHAR ? "vo_native_char_arg" :
-                                 parameter->type == C_SIGNED_CHAR ? "vo_native_schar_arg" :
-                                 parameter->type == C_SHORT ? "vo_native_short_arg" :
-                                 parameter->type == C_INTMAX_T ? "vo_native_intmax_arg" : "vo_native_llong_arg";
+            const char *helper = parameter->type == C_LONG ? "meo_native_long_arg" :
+                                 parameter->type == C_PTRDIFF_T ? "meo_native_ptrdiff_arg" :
+                                 parameter->type == C_INTPTR_T ? "meo_native_intptr_arg" :
+                                 parameter->type == C_CHAR ? "meo_native_char_arg" :
+                                 parameter->type == C_SIGNED_CHAR ? "meo_native_schar_arg" :
+                                 parameter->type == C_SHORT ? "meo_native_short_arg" :
+                                 parameter->type == C_INTMAX_T ? "meo_native_intmax_arg" : "meo_native_llong_arg";
             value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", helper, source.code),
                                                             parameter->type});
         } else if (parameter->type == C_UNSIGNED_LONG || parameter->type == C_UINTPTR_T ||
@@ -759,19 +759,19 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             int signed_input = inferred == INTEGER || (!inferred && input->kind == NEGATE);
             Value source = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, input,
                                                        signed_input ? INTEGER : TYPE_UINT64));
-            const char *helper = parameter->type == C_UNSIGNED_LONG ? "vo_native_ulong_arg" :
-                                 parameter->type == C_UINTPTR_T ? "vo_native_uintptr_arg" :
-                                 parameter->type == C_UNSIGNED_CHAR ? "vo_native_uchar_arg" :
-                                 parameter->type == C_UNSIGNED_SHORT ? "vo_native_ushort_arg" :
-                                 parameter->type == C_UNSIGNED_INT ? "vo_native_uint_arg" :
-                                 parameter->type == C_UINTMAX_T ? "vo_native_uintmax_arg" : "vo_native_ullong_arg";
-            const char *signed_helper = parameter->type == C_UNSIGNED_LONG ? "vo_native_ulong_signed_arg" :
-                                        parameter->type == C_UINTPTR_T ? "vo_native_uintptr_signed_arg" :
-                                        parameter->type == C_UNSIGNED_CHAR ? "vo_native_uchar_signed_arg" :
-                                        parameter->type == C_UNSIGNED_SHORT ? "vo_native_ushort_signed_arg" :
-                                        parameter->type == C_UNSIGNED_INT ? "vo_native_uint_signed_arg" :
-                                        parameter->type == C_UINTMAX_T ? "vo_native_uintmax_signed_arg" :
-                                        "vo_native_ullong_signed_arg";
+            const char *helper = parameter->type == C_UNSIGNED_LONG ? "meo_native_ulong_arg" :
+                                 parameter->type == C_UINTPTR_T ? "meo_native_uintptr_arg" :
+                                 parameter->type == C_UNSIGNED_CHAR ? "meo_native_uchar_arg" :
+                                 parameter->type == C_UNSIGNED_SHORT ? "meo_native_ushort_arg" :
+                                 parameter->type == C_UNSIGNED_INT ? "meo_native_uint_arg" :
+                                 parameter->type == C_UINTMAX_T ? "meo_native_uintmax_arg" : "meo_native_ullong_arg";
+            const char *signed_helper = parameter->type == C_UNSIGNED_LONG ? "meo_native_ulong_signed_arg" :
+                                        parameter->type == C_UINTPTR_T ? "meo_native_uintptr_signed_arg" :
+                                        parameter->type == C_UNSIGNED_CHAR ? "meo_native_uchar_signed_arg" :
+                                        parameter->type == C_UNSIGNED_SHORT ? "meo_native_ushort_signed_arg" :
+                                        parameter->type == C_UNSIGNED_INT ? "meo_native_uint_signed_arg" :
+                                        parameter->type == C_UINTMAX_T ? "meo_native_uintmax_signed_arg" :
+                                        "meo_native_ullong_signed_arg";
             const char *checked = signed_input ? signed_helper : helper;
             value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", checked, source.code),
                                                             parameter->type});
@@ -791,30 +791,30 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         Function *release = emit_c_resource_contract(ctx, borrow->local->native_resource_release);
         const char *callback = emit_c_resource_callback(release);
         int status = release->parameters->native_release_nonzero;
-        fprintf(ctx->output, "    vo_native_resource_prepare_field((VoObject *)%s, &%s, %s, %s);\n",
+        fprintf(ctx->output, "    meo_native_resource_prepare_field((MeoObject *)%s, &%s, %s, %s);\n",
                 borrow->local->native_resource_parent, borrow->local->native_resource_slot,
                 status ? "NULL" : callback, status ? callback : "NULL");
     }
     for (unsigned index = 0; index < count; ++index)
         if (resources[index] && resources[index]->native_resource_code)
-            fprintf(ctx->output, "    if (!%s) { fputs(\"VO4 native resource is closed\\n\", stderr); vo_cleanup_and_exit(); }\n",
+            fprintf(ctx->output, "    if (!%s) { fputs(\"MEO native resource is closed\\n\", stderr); meo_cleanup_and_exit(); }\n",
                     resource_code(resources[index]));
     /* Validate after argument effects, before any native consumption. */
     for (unsigned i = 0; i < count; ++i)
         if (transfers[i] && resources[i]) {
-            fprintf(ctx->output, "    vo_native_resource_require_idle((VoObject *)%s);\n",
+            fprintf(ctx->output, "    meo_native_resource_require_idle((MeoObject *)%s);\n",
                     resource_code(resources[i]));
             if (resources[i]->native_resource_slot)
-                fprintf(ctx->output, "    vo_native_resource_require_free((VoObject *)%s);\n",
+                fprintf(ctx->output, "    meo_native_resource_require_free((MeoObject *)%s);\n",
                         resource_code(resources[i]));
         }
     for (NativeBorrow *b = *borrows; b; b = b->next) {
         if (!b->owned_out || !b->local->resource_provider) continue;
         const char *provider = emit_c_resource_provider(b->local, b->local->native_resource_parent);
-        fprintf(ctx->output, "    vo_native_resource_require_provider(%s, NULL);\n", provider);
+        fprintf(ctx->output, "    meo_native_resource_require_provider(%s, NULL);\n", provider);
         for (unsigned i = 0; i < count; ++i)
             if (transfers[i] && resources[i])
-                fprintf(ctx->output, "    vo_native_resource_require_provider(%s, (VoObject *)%s);\n",
+                fprintf(ctx->output, "    meo_native_resource_require_provider(%s, (MeoObject *)%s);\n",
                         provider, resource_code(resources[i]));
     }
     /* No output may designate the same resource object as another output or
@@ -824,11 +824,11 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             continue;
         for (NativeBorrow *other = *borrows; other != borrow; other = other->next)
             if (other->owned_out)
-                fprintf(ctx->output, "    if (%s == %s) { fputs(\"VO4 native owned output aliases another resource\\n\", stderr); vo_cleanup_and_exit(); }\n",
+                fprintf(ctx->output, "    if (%s == %s) { fputs(\"MEO native owned output aliases another resource\\n\", stderr); meo_cleanup_and_exit(); }\n",
                         resource_code(borrow->local), resource_code(other->local));
         for (unsigned index = 0; index < count; ++index)
             if (resources[index])
-                fprintf(ctx->output, "    if (%s == %s) { fputs(\"VO4 native owned output aliases another resource\\n\", stderr); vo_cleanup_and_exit(); }\n",
+                fprintf(ctx->output, "    if (%s == %s) { fputs(\"MEO native owned output aliases another resource\\n\", stderr); meo_cleanup_and_exit(); }\n",
                         resource_code(borrow->local), resource_code(resources[index]));
     }
     /* Check aliases before staging or pointee validation can fail. A broken
@@ -838,7 +838,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             if (resources[index] && resources[other] && (transfers[index] || transfers[other])) {
                 const char *keeper = resource_code(resources[index]);
                 const char *peer = resource_code(resources[other]);
-                fprintf(ctx->output, "    if (%s == %s) { fputs(\"VO4 native transfer aliases another resource\\n\", stderr); vo_cleanup_and_exit(); }\n",
+                fprintf(ctx->output, "    if (%s == %s) { fputs(\"MEO native transfer aliases another resource\\n\", stderr); meo_cleanup_and_exit(); }\n",
                         keeper, peer);
                 fprintf(ctx->output, "    if (%s->handle && %s->handle == %s->handle) {\n",
                         keeper, keeper, peer);
@@ -848,10 +848,10 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                             resources[item] != resources[earlier]) {
                             const char *owner = resource_code(resources[item]);
                             const char *first = resource_code(resources[earlier]);
-                            fprintf(ctx->output, "        if (%s != %s && %s->handle && %s->handle == %s->handle) vo_native_resource_consumed(%s);\n",
+                            fprintf(ctx->output, "        if (%s != %s && %s->handle && %s->handle == %s->handle) meo_native_resource_consumed(%s);\n",
                                     owner, first, owner, owner, first, owner);
                         }
-                fputs("        fputs(\"VO4 native transfer aliases another resource\\n\", stderr); vo_cleanup_and_exit();\n    }\n", ctx->output);
+                fputs("        fputs(\"MEO native transfer aliases another resource\\n\", stderr); meo_cleanup_and_exit();\n    }\n", ctx->output);
             }
     /* Stage only after every argument has been evaluated: later arguments
        may call native code which mutates one of these same locals. */
@@ -874,7 +874,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         if (borrow->array)
             continue;
         const char *local = borrow->owned_out ? resource_code(borrow->local) :
-                            emit_c_name("vo_v_", borrow->local->name);
+                            emit_c_name("meo_v_", borrow->local->name);
         if (borrow->erased_pointer) {
             StructType *structure = struct_for_type(borrow->type);
             const char *native = structure ? emit_c_format("struct %s", structure->name.text) :
@@ -883,7 +883,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                     borrow->erased_pointer == 2 ? "const " : "", native,
                     borrow->temporary, borrow->owned_out ? "NULL" : local);
             if (borrow->owned_out)
-                fprintf(ctx->output, "    if (%s->handle) { fputs(\"VO4 native owned output resource is already open\\n\", stderr); vo_cleanup_and_exit(); }\n", local);
+                fprintf(ctx->output, "    if (%s->handle) { fputs(\"MEO native owned output resource is already open\\n\", stderr); meo_cleanup_and_exit(); }\n", local);
             continue;
         }
         if (borrow->nullable && struct_for_type(borrow->type)) {
@@ -896,7 +896,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         }
         const char *source = borrow->nullable ? emit_c_format("%s.value", local) : local;
         const char *value = borrow->type == BOOL ? emit_c_format("!!%s", source) :
-                            borrow->type == C_INT ? emit_c_format("vo_native_int_arg(%s)", source) :
+                            borrow->type == C_INT ? emit_c_format("meo_native_int_arg(%s)", source) :
                             staged_borrow(borrow->type) ? emit_c_native_field_write(borrow->type, source, 0) : source;
         if (borrow->nullable)
             value = emit_c_format("(%s.present ? %s : 0)", local, value);
@@ -910,43 +910,43 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         if (borrow->array)
             for (NativeBorrow *other = *borrows; other != borrow; other = other->next)
                 if (other->array && other->type != borrow->type)
-                    fprintf(ctx->output, "    if ((void *)%s == (void *)%s) { fputs(\"VO4 incompatible native array aliases\\n\", stderr); vo_cleanup_and_exit(); }\n",
-                            emit_c_name("vo_v_", borrow->local->name), emit_c_name("vo_v_", other->local->name));
+                    fprintf(ctx->output, "    if ((void *)%s == (void *)%s) { fputs(\"MEO incompatible native array aliases\\n\", stderr); meo_cleanup_and_exit(); }\n",
+                            emit_c_name("meo_v_", borrow->local->name), emit_c_name("meo_v_", other->local->name));
     /* Reserve only after all argument side effects, and before obtaining any
        direct storage pointer. This does not change count or iterator versions.
        Distinct bindings to the same list naturally share the resulting storage. */
     for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next)
         if (borrow->array && !staged_borrow(borrow->type))
-            fprintf(ctx->output, "    vo_require_list(vo_list_reserve(%s, 1));\n",
-                    emit_c_name("vo_v_", borrow->local->name));
+            fprintf(ctx->output, "    meo_require_list(meo_list_reserve(%s, 1));\n",
+                    emit_c_name("meo_v_", borrow->local->name));
     for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next) {
         if (!borrow->array || !staged_borrow(borrow->type))
             continue;
-        const char *list = emit_c_name("vo_v_", borrow->local->name);
+        const char *list = emit_c_name("meo_v_", borrow->local->name);
         const char *native = borrow->type == BOOL ? "_Bool" : emit_c_type(borrow->type);
         const char *stored = borrow->type == BOOL ? "uint8_t" :
                              emit_c_native_field_unsigned(borrow->type) ? "uint64_t" : "int64_t";
-        const char *source = emit_c_format("((%s *)(void *)%s->storage)[vo_array_i]", stored, list);
+        const char *source = emit_c_format("((%s *)(void *)%s->storage)[meo_array_i]", stored, list);
         const char *value = borrow->type == BOOL ? emit_c_format("!!(%s)", source) :
-                            borrow->type == C_INT ? emit_c_format("vo_native_int_arg(%s)", source) :
+                            borrow->type == C_INT ? emit_c_format("meo_native_int_arg(%s)", source) :
                             emit_c_native_field_write(borrow->type, source, 0);
-        fprintf(ctx->output, "    void *%s_owned = NULL; VoOwner %s_owner;\n"
-                "    vo_track_value(&%s_owner, &%s_owned, vo_native_array_drop, NULL);\n"
+        fprintf(ctx->output, "    void *%s_owned = NULL; MeoOwner %s_owner;\n"
+                "    meo_track_value(&%s_owner, &%s_owned, meo_native_array_drop, NULL);\n"
                 "    %s *%s = NULL; int %s_leader = 1;\n",
                 borrow->temporary, borrow->temporary, borrow->temporary, borrow->temporary,
                 native, borrow->temporary, borrow->temporary);
         for (NativeBorrow *other = *borrows; other != borrow; other = other->next)
             if (other->array && other->type == borrow->type)
                 fprintf(ctx->output, "    if (%s == %s) { %s = %s; %s_leader = 0; }\n",
-                        list, emit_c_name("vo_v_", other->local->name), borrow->temporary,
+                        list, emit_c_name("meo_v_", other->local->name), borrow->temporary,
                         other->temporary, borrow->temporary);
         fprintf(ctx->output,
                 "    if (%s_leader) {\n"
-                "        if (%s->count > SIZE_MAX / sizeof(*%s)) { vo_out_of_memory(\"VO4 native array allocation failed\\n\"); }\n"
+                "        if (%s->count > SIZE_MAX / sizeof(*%s)) { meo_out_of_memory(\"MEO native array allocation failed\\n\"); }\n"
                 "        %s_owned = malloc((%s->count ? %s->count : 1) * sizeof(*%s));\n"
-                "        if (!%s_owned) { vo_out_of_memory(\"VO4 native array allocation failed\\n\"); }\n"
+                "        if (!%s_owned) { meo_out_of_memory(\"MEO native array allocation failed\\n\"); }\n"
                 "        %s = %s_owned;\n"
-                "        for (size_t vo_array_i = 0; vo_array_i < %s->count; ++vo_array_i) %s[vo_array_i] = %s;\n"
+                "        for (size_t meo_array_i = 0; meo_array_i < %s->count; ++meo_array_i) %s[meo_array_i] = %s;\n"
                 "    }\n", borrow->temporary, list, borrow->temporary,
                 borrow->temporary, list, list, borrow->temporary, borrow->temporary,
                 borrow->temporary, borrow->temporary, list, borrow->temporary, value);
@@ -955,17 +955,17 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
        argument is encountered: a later expression may close it. */
     for (unsigned index = 0; index < count; ++index)
         if (resources[index]) {
-            fprintf(ctx->output, "    void *%s = vo_native_resource_borrow(%s);\n",
+            fprintf(ctx->output, "    void *%s = meo_native_resource_borrow(%s);\n",
                     values[index], resource_code(resources[index]));
             if (resources[index]->native_resource_pointee == CHAR4 &&
                 function->parameters) {
-                /* Typed char4 inputs must be valid just as Vo4 locals are.
+                /* Typed char4 inputs must be valid just as Meo locals are.
                    Void-resource borrows make no pointee guarantee. */
                 Binding *parameter = function->parameters;
                 for (unsigned i = 0; i < index; ++i)
                     parameter = parameter->next;
                 if (parameter->native_pointer)
-                    fprintf(ctx->output, "    (void)vo_native_char4_result(*(const uint32_t *)%s);\n",
+                    fprintf(ctx->output, "    (void)meo_native_char4_result(*(const uint32_t *)%s);\n",
                             values[index]);
             }
             StructType *structure = struct_for_type(resources[index]->native_resource_pointee);
@@ -1005,36 +1005,36 @@ void emit_c_lowering_class_field_defaults(EmitCContext *ctx, Class *class_type, 
         const char *value = emit_c_value_default(field->type);
         if (value)
             fprintf(ctx->output, "    %s->%s = %s;\n", object,
-                    emit_c_name("vo_field_", field->name), value);
+                    emit_c_name("meo_field_", field->name), value);
     }
 }
 
 const char *emit_c_child_symbol(Class *type, int tag) {
     int child = nested_list_child(tag);
     if (child)
-        return map_or_set_tag(child) ? "vo_value_map" : "vo_embedded_list";
-    return emit_c_symbol("vo_class_", type->name);
+        return map_or_set_tag(child) ? "meo_value_map" : "meo_embedded_list";
+    return emit_c_symbol("meo_class_", type->name);
 }
 
 const char *emit_c_stage_child(EmitCContext *ctx, Class *type, int tag, const char **owner) {
     if (!tag)
         return emit_c_lowering_stage_object(ctx, type, owner);
-    *owner = emit_c_format("vo_child_owner_%d", ++ctx->temporary_id);
-    fprintf(ctx->output, "    VoOwner %s;\n", *owner);
+    *owner = emit_c_format("meo_child_owner_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    MeoOwner %s;\n", *owner);
     if (map_or_set_tag(tag))
-        fprintf(ctx->output, "    vo_map_new_owner(&%s, &vo_map_type_%d);\n", *owner, -tag);
+        fprintf(ctx->output, "    meo_map_new_owner(&%s, &meo_map_type_%d);\n", *owner, -tag);
     else if (stored_list(tag))
-        fprintf(ctx->output, "    vo_list_new_stored(&%s, %s);\n", *owner, emit_c_lowering_list_storage_arguments(tag));
+        fprintf(ctx->output, "    meo_list_new_stored(&%s, %s);\n", *owner, emit_c_lowering_list_storage_arguments(tag));
     else
-        fprintf(ctx->output, "    vo_list_new_owner(&%s, &%s_type);\n", *owner, emit_c_child_symbol(type, tag));
+        fprintf(ctx->output, "    meo_list_new_owner(&%s, &%s_type);\n", *owner, emit_c_child_symbol(type, tag));
     return emit_c_format("%s.object", *owner);
 }
 
 const char *emit_c_lowering_stage_object(EmitCContext *ctx, Class *class_type, const char **entry) {
-    const char *type = emit_c_symbol("vo_class_", class_type->name);
-    const char *object = emit_c_format("vo_constructed_%d", ++ctx->temporary_id);
-    *entry = emit_c_format("vo_staged_owner_%d", ++ctx->temporary_id);
-    fprintf(ctx->output, "    VoOwner %s;\n    %s *%s = vo_new_owner(&%s, &%s_type);\n",
+    const char *type = emit_c_symbol("meo_class_", class_type->name);
+    const char *object = emit_c_format("meo_constructed_%d", ++ctx->temporary_id);
+    *entry = emit_c_format("meo_staged_owner_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    MeoOwner %s;\n    %s *%s = meo_new_owner(&%s, &%s_type);\n",
             *entry, type, object, *entry, type);
     emit_c_lowering_class_field_defaults(ctx, class_type, object);
     return object;

@@ -1,0 +1,16 @@
+module text;
+
+// meo:binding start
+extern "C" atomic_safe c_out string meo_text_template_start();
+
+// meo:binding literal
+extern "C" atomic_safe c_out string meo_text_template_literal(c_in string v_part);
+
+// meo:binding text
+extern "C" atomic_safe c_out string meo_text_template_text(c_in string v_part);
+
+// meo:binding null
+extern "C" atomic_safe c_out string meo_text_template_null();
+
+// meo:binding finish
+extern "C" atomic_safe c_out string meo_text_template_finish();

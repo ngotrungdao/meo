@@ -198,7 +198,7 @@ def main():
                  f"--sysroot={compiler.parent / 'mingw'}",
                  f"--ld-path={compiler.parent / 'llvm' / 'bin' / 'ld.lld.exe'}",
                  "-rtlib=libgcc", "-static"]
-    with tempfile.TemporaryDirectory(prefix="vo4-native-char4-fields-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-native-char4-fields-") as directory:
         root = Path(directory)
         temp = root / "temp"
         temp.mkdir()
@@ -215,12 +215,12 @@ def main():
             return result
 
         header, provider = root / "api.h", root / "provider.c"
-        source, generated = root / "program.vo4", root / "program.c"
+        source, generated = root / "program.meo", root / "program.c"
         executable = root / ("probe.exe" if os.name == "nt" else "probe")
         header.write_text(HEADER, encoding="utf-8")
         provider.write_text(PROVIDER, encoding="utf-8")
         command = [compiler, "--emit-c", "--c-header", header, source, generated]
-        build = [cc, *flags, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
+        build = [cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root,
                  "-o", executable, Path(__file__).parent / "allocation_probe.c", provider]
         if os.name != "nt":
             build.append("-lm")
@@ -289,11 +289,11 @@ def main():
                           "NativeResource s_new = new NativeResource(boxes_factory(s_boxes, 1), array_release);"):
             emit(box_setup + "unsafe { NativeResource s_resource = new NativeResource("
                  "open_resource(), release_resource); " + operation + ' print("UNREACHABLE"); }')
-            run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+            run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
         for failure in range(1, 65):
             result = run(executable, failure, status=1)
             text = result.stdout + result.stderr
-            if "VO4 invalid Unicode scalar from native function" in text:
+            if "MEO invalid Unicode scalar from native function" in text:
                 if failure == 1:
                     raise RuntimeError("struct array allocation sweep missed failures")
                 break
@@ -305,12 +305,12 @@ def main():
              "s_boxes.add(LetterBox(Letters('A', 'B'), null, null)); "
              "unsafe { NativeResource s_resource = new NativeResource(open_resource(), release_resource); "
              "boxes(s_boxes, s_boxes, grow_boxes(s_boxes), 1); }")
-        run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+        run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
         emit("List<WideBox> s_wide = new List<WideBox>(); s_wide.add(WideBox(1)); "
              "unsafe { NativeResource s_resource = new NativeResource(open_resource(), release_resource); "
              "boxes_wide(s_wide); }")
         code = generated.read_text(encoding="utf-8")
-        helper = re.search(r"static uint64_t vo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
+        helper = re.search(r"static uint64_t meo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
                            code, re.DOTALL)
         guard = "if (UINTMAX_MAX > UINT64_MAX)"
         if not helper or helper.group().count(guard) != 1:
@@ -318,9 +318,9 @@ def main():
         generated.write_text(code.replace(helper.group(), helper.group().replace(guard, "if (1)", 1), 1),
                              encoding="utf-8")
         run(*build)
-        run(executable, status=1, contains="VO4 unsupported C integer width for uintmax_t")
+        run(executable, status=1, contains="MEO unsupported C integer width for uintmax_t")
 
-        # Simulate ONLY the generated native-to-Vo4 result width guard, not
+        # Simulate ONLY the generated native-to-Meo result width guard, not
         # UINTMAX_MAX or the input conversion. The provider must run first.
         # This is branch coverage for an unsupported ABI, not a wide host ABI.
         events = root / "wide-events"
@@ -336,7 +336,7 @@ def main():
                      ' print("after"); }')
                 code = generated.read_text(encoding="utf-8")
                 helper = re.search(
-                    r"static uint64_t vo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
+                    r"static uint64_t meo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
                     code, re.DOTALL)
                 if not helper or helper.group().count(guard) != 1:
                     raise RuntimeError("could not locate nullable struct array result width guard")
@@ -346,10 +346,10 @@ def main():
                 run(*build)
                 if present:
                     result = run(executable, status=1,
-                                 contains="VO4 unsupported C integer width for uintmax_t")
+                                 contains="MEO unsupported C integer width for uintmax_t")
                     if (result.stdout or result.stderr.strip() !=
-                            "VO4 unsupported C integer width for uintmax_t"):
-                        raise RuntimeError("nullable wide array did not fail before returning to Vo4")
+                            "MEO unsupported C integer width for uintmax_t"):
+                        raise RuntimeError("nullable wide array did not fail before returning to Meo")
                 elif run(executable).stdout.splitlines() != ["after"]:
                     raise RuntimeError("null wide array incorrectly entered copyback validation")
                 if not events.exists() or events.read_text(encoding="utf-8") != expected_events:
@@ -367,15 +367,15 @@ def main():
             ):
                 emit(array_setup + "unsafe { NativeResource s_resource = new NativeResource("
                      "open_resource(), release_resource); " + operation + ' print("UNREACHABLE"); }')
-                result = run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+                result = run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
                 if "UNREACHABLE" in result.stdout:
-                    raise RuntimeError("invalid native array reached Vo4 code")
+                    raise RuntimeError("invalid native array reached Meo code")
             emit("List<char4> s_late = new List<char4>(); s_late.add('A'); "
                  f"unsafe {{ array_mutate(s_late, s_late, s_late, grow_chars(s_late), {kind}); "
                  'print("UNREACHABLE"); }')
-            result = run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+            result = run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
             if "UNREACHABLE" in result.stdout:
-                raise RuntimeError("late-grown invalid native array reached Vo4 code")
+                raise RuntimeError("late-grown invalid native array reached Meo code")
         # Sweep the factory case, including ownership established immediately
         # before post-call validation fails.
         emit(array_setup + "unsafe { NativeResource s_resource = new NativeResource("
@@ -384,7 +384,7 @@ def main():
         for failure in range(1, 65):
             result = run(executable, failure, status=1)
             text = result.stdout + result.stderr
-            if "VO4 invalid Unicode scalar from native function" in text:
+            if "MEO invalid Unicode scalar from native function" in text:
                 if failure == 1:
                     raise RuntimeError("array allocation sweep did not exercise a failure")
                 break
@@ -406,14 +406,14 @@ def main():
                 emit("NativeBuffer s_buffer = new NativeBuffer(3); Letters v_a; Letters v_b; "
                      "unsafe { NativeResource s_resource = new NativeResource(open_resource(), release_resource); "
                      + operation + ' print("UNREACHABLE"); }')
-                result = run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+                result = run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
                 if "UNREACHABLE" in result.stdout:
-                    raise RuntimeError("invalid native field reached Vo4 code")
+                    raise RuntimeError("invalid native field reached Meo code")
 
         for failure in range(1, 65):
             result = run(executable, failure, status=1)
             text = result.stdout + result.stderr
-            if "VO4 invalid Unicode scalar from native function" in text:
+            if "MEO invalid Unicode scalar from native function" in text:
                 if failure == 1:
                     raise RuntimeError("allocation sweep did not exercise a failure")
                 break
@@ -509,10 +509,10 @@ def main():
             obj = package / "provider.o"
             run(cc, "-std=c99", "-fPIC", "-c", package / "provider.c", "-o", obj)
             run("ar", "rcs", native_library, obj)
-        (package / "vo4.toml").write_text(
+        (package / "meo.toml").write_text(
             "[package]\nname = 'lib'\nkind = 'library'\n"
             f"[native]\nheaders = ['api.h']\nlibraries = ['{native_library.name}']\n", encoding="utf-8")
-        (module / "main.vo4").write_text(
+        (module / "main.meo").write_text(
             "module lib; " + DECL +
             'export "C" int64 run(int64 v_kind, bool v_factory) { Letters v_a; Letters v_b; '
             'unsafe { NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
@@ -543,7 +543,7 @@ def main():
 
 def consumer(path):
     lib = ctypes.CDLL(str(path))
-    prefix = "vo4_p3_lib_"
+    prefix = "meo_p3_lib_"
     create = getattr(lib, prefix + "context_create")
     destroy = getattr(lib, prefix + "context_destroy")
     call = getattr(lib, prefix + "run")
@@ -565,7 +565,7 @@ def consumer(path):
                                   (call_boxes, 0), (call_boxes, 1)):
             context, value = ctypes.c_void_p(), ctypes.c_int64(123)
             if create(ctypes.byref(context)) or selected(context, kind, factory, ctypes.byref(value)) != 7:
-                raise RuntimeError("invalid library field did not report VO4_FATAL")
+                raise RuntimeError("invalid library field did not report MEO_FATAL")
             if value.value != 123 or count(control, ctypes.byref(value)):
                 raise RuntimeError("library result was modified or count failed")
             previous += 1 + factory

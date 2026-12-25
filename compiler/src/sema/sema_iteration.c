@@ -247,7 +247,7 @@ static int snapshot_dispatch(const SnapshotScope *scope, Expression *e) {
     /* Include every concrete target. Discovery may add implementations,
        so generated steps retain the receiver, never a provisional answer. */
     int found = 0;
-    for (Class *type = vo4_context->classes; type; type = type->next) {
+    for (Class *type = meo_context->classes; type; type = type->next) {
         if (type->abstract_class || type->interface_type || !reference_assignable(type, view)) continue;
         if (!snapshot_enqueue(scope->calls, find_method(type, e->token.text), NULL)) return 0;
         found = 1;
@@ -651,7 +651,7 @@ void bind_iteration(Statement *s) {
     for (unsigned i = 0; i < count; ++i) {
         CollectionMember item = plan ? plan->items[i] : iteration_declaration(s, i);
         bind_token(i ? &s->iteration_value : &s->token, iteration_slot(item));
-        vo4_context->locals->class_type = item.referent;
-        vo4_context->locals->list_type = item.child;
+        meo_context->locals->class_type = item.referent;
+        meo_context->locals->list_type = item.child;
     }
 }

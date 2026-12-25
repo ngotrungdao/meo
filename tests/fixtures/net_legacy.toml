@@ -1,13 +1,13 @@
 readiness = """
-provider voNet;
+provider meoNet;
 owner TcpListener;
 owner TcpStream;
-open TcpListener listen voNetListen;
-openWait TcpStream connectAsync voNetConnect;
-derive TcpListener acceptAsync TcpStream voNetAccept;
-query TcpListener localPort voNetPort;
+open TcpListener listen meoNetListen;
+openWait TcpStream connectAsync meoNetConnect;
+derive TcpListener acceptAsync TcpStream meoNetAccept;
+query TcpListener localPort meoNetPort;
 close TcpListener close;
 close TcpStream close;
-read TcpStream readAsync voNetRead;
-write TcpStream writeAsync voNetWrite;
+read TcpStream readAsync meoNetRead;
+write TcpStream writeAsync meoNetWrite;
 """

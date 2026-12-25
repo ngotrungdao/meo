@@ -17,7 +17,7 @@ from test_support import build_windows_coff_archive, build_windows_executable, f
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).resolve().parent
 ALLOCATION_FAILURE = re.compile(
-    r"VO4 (object allocation|string allocation|native buffer allocation|exception storage|"
+    r"MEO (object allocation|string allocation|native buffer allocation|exception storage|"
     r"weak handle acquisition|embedded object allocation|embedded list allocation|"
     r"map allocation|set allocation) failed"
 )
@@ -33,8 +33,8 @@ def main():
     ar = find_archiver(cc) if os.name != "nt" else None
     cases = json.loads((FIXTURES / "example_cases.json").read_text(encoding="utf-8-sig"))
     env = os.environ.copy()
-    env.pop("VO4_FS_FAULT", None)
-    with tempfile.TemporaryDirectory(prefix="vo4-example-tests-") as directory:
+    env.pop("MEO_FS_FAULT", None)
+    with tempfile.TemporaryDirectory(prefix="meo-example-tests-") as directory:
         root = Path(directory)
         for item in cases["files"]:
             relative = Path(*PureWindowsPath(item).parts)
@@ -53,7 +53,7 @@ def main():
             folder = root / name
             cwd = folder if module and name != "63_owned_native_string" else root
             source_folder = folder / module if module else folder
-            source = source_folder / "main.vo4"
+            source = source_folder / "main.meo"
             program = source_folder / ("main" + suffix)
             generated = folder / "program.c"
             probe = folder / "allocation.exe"
@@ -71,18 +71,18 @@ def main():
             probe_source = "allocation_probe.c"
             if module and not native:
                 probe_source = "filesystem_probe.c" if os.name == "nt" else "linux_filesystem_probe.c"
-            command = [cc, "-DVO4_RUNTIME_VALIDATE", "-I", folder, "-o", probe, FIXTURES / probe_source]
+            command = [cc, "-DMEO_RUNTIME_VALIDATE", "-I", folder, "-o", probe, FIXTURES / probe_source]
             if native:
-                command.append("-DVO4_EXAMPLE_NATIVE_PROBE")
+                command.append("-DMEO_EXAMPLE_NATIVE_PROBE")
             elif archive:
                 command.append(archive)
             if os.name == "nt":
                 sources = [FIXTURES / probe_source]
                 if not native and archive:
                     sources.append(archive)
-                flags = ["-DVO4_RUNTIME_VALIDATE"]
+                flags = ["-DMEO_RUNTIME_VALIDATE"]
                 if native:
-                    flags.append("-DVO4_EXAMPLE_NATIVE_PROBE")
+                    flags.append("-DMEO_EXAMPLE_NATIVE_PROBE")
                 build_windows_executable(compiler, probe, sources, cwd, include_dirs=[folder],
                                          extra_flags=flags)
             else:
@@ -111,12 +111,12 @@ def main():
             test_source(**case)
             name = case["name"]
             if name in ("85_filesystem_write_text", "87_filesystem_save_text"):
-                filename = "vo4-write-text-example.txt" if name.startswith("85") else "vo4-save-text-example.txt"
+                filename = "meo-write-text-example.txt" if name.startswith("85") else "meo-save-text-example.txt"
                 if (root / name / filename).read_text(encoding="utf-8") != case["expected"]:
                     raise RuntimeError(f"Example {name} produced incorrect file contents")
             if name == "86_binary_files":
                 folder = root / name
-                binary = folder / "vo4-binary-example.bin"
+                binary = folder / "meo-binary-example.bin"
                 if binary.read_bytes() != bytes((0, 255, 65, 128)):
                     raise RuntimeError("Binary example produced incorrect file contents")
                 probe = folder / "allocation.exe"
@@ -128,7 +128,7 @@ def main():
                     if binary.exists():
                         binary.unlink()
                     fault_env = env.copy()
-                    fault_env["VO4_FS_FAULT"] = fault
+                    fault_env["MEO_FS_FAULT"] = fault
                     require([probe], folder, expected, fault_env)
                 binary.write_bytes(b"\x07")
                 require([probe], folder, f"open\n{80 if os.name == 'nt' else errno.EEXIST}")
@@ -136,9 +136,9 @@ def main():
                     raise RuntimeError("Binary example did not protect an existing file")
 
         folder = root / "65_filesystem_create"
-        require([compiler, folder / "create" / "main.vo4"])
+        require([compiler, folder / "create" / "main.meo"])
         require([folder / "create" / ("main" + suffix)], folder, "3\n1\n86")
-        if (folder / "vo4-new-example.bin").read_text(encoding="utf-8") != "V":
+        if (folder / "meo-new-example.bin").read_text(encoding="utf-8") != "V":
             raise RuntimeError("Filesystem creation example did not truncate the file")
 
         def make_archive(folder):
@@ -175,7 +175,7 @@ def main():
         provider = make_archive(native)
         if sys.platform == "darwin":
             # The macOS driver accepts dylibs. Only edit the disposable manifest.
-            manifest = native.parent / "vo4.toml"
+            manifest = native.parent / "meo.toml"
             manifest.write_text(manifest.read_text().replace("api.a", provider.name))
         app = root / "55_native_package" / "app"
         require([compiler, "build"], app)

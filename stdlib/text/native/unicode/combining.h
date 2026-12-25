@@ -1,5 +1,5 @@
-#ifndef VO4_COMBINING_H
-#define VO4_COMBINING_H
+#ifndef MEO_COMBINING_H
+#define MEO_COMBINING_H
 /* Unicode 17.0.0
 UNICODE LICENSE V3
 
@@ -42,9 +42,9 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 */
-typedef struct { uint32_t first, last, value; } VoUnicodeRange;
-#define VO_LEN(a) (sizeof(a) / sizeof(*(a)))
-static unsigned vo_property(const VoUnicodeRange *rows, size_t n, uint32_t cp) {
+typedef struct { uint32_t first, last, value; } MeoUnicodeRange;
+#define MEO_LEN(a) (sizeof(a) / sizeof(*(a)))
+static unsigned meo_property(const MeoUnicodeRange *rows, size_t n, uint32_t cp) {
     size_t lo = 0;
     while (lo < n) {
         size_t mid = lo + (n - lo) / 2;
@@ -54,8 +54,8 @@ static unsigned vo_property(const VoUnicodeRange *rows, size_t n, uint32_t cp) {
     }
     return 0;
 }
-#define VO_PROP(rows, cp) vo_property(rows, VO_LEN(rows), cp)
-static const VoUnicodeRange vo_ccc_table[] = {
+#define MEO_PROP(rows, cp) meo_property(rows, MEO_LEN(rows), cp)
+static const MeoUnicodeRange meo_ccc_table[] = {
     {768,768,230},
     {769,769,230},
     {770,770,230},
@@ -1025,8 +1025,8 @@ static const VoUnicodeRange vo_ccc_table[] = {
     {125257,125257,230},
     {125258,125258,7},
 };
-#define vo_ccc(cp) VO_PROP(vo_ccc_table, cp)
-static const VoUnicodeRange vo_soft_dotted[] = {
+#define meo_ccc(cp) MEO_PROP(meo_ccc_table, cp)
+static const MeoUnicodeRange meo_soft_dotted[] = {
     {105,106,1},
     {303,303,1},
     {585,585,1},

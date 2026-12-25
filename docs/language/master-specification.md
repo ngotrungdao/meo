@@ -56,7 +56,7 @@ A [native resource transfer](syntax.md#explicit-resource-transfers) changes
 the slot responsible for releasing a handle. It cannot move an ordinary
 managed object, promote a weak reference or reparent an embedded child.
 
-```vo4
+```meo
 import std.console { print };
 class Person {
     int64 v_age;
@@ -75,7 +75,7 @@ void main() {
 }
 ```
 
-```vo4
+```meo
 class Node {
     List<embed Node> e_children;
     Node w_parent;
@@ -97,7 +97,7 @@ void runTask() {
 These examples illustrate [current binding syntax](syntax.md#ownership-and-visibility-prefixes).
 The `embed` modifier inside a collection type describes its elements.
 It does not replace the field prefix. See the
-[scope fixture](../../tests/fixtures/strong_scope_cleanup.vo4) for executable coverage.
+[scope fixture](../../tests/fixtures/strong_scope_cleanup.meo) for executable coverage.
 
 ## 3. Ownership and lifetime
 

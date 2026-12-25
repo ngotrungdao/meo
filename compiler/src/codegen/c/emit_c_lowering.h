@@ -1,5 +1,5 @@
-#ifndef VO4_EMIT_C_LOWERING_H
-#define VO4_EMIT_C_LOWERING_H
+#ifndef MEO_EMIT_C_LOWERING_H
+#define MEO_EMIT_C_LOWERING_H
 
 #include "emit_c_callable.h"
 #include "emit_c_dispatch.h"

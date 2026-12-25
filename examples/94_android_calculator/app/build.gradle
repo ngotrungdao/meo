@@ -2,24 +2,24 @@ plugins {
     id 'com.android.application'
 }
 
-def vo4Abi = providers.gradleProperty('vo4Abi').getOrElse('x86_64')
+def meoAbi = providers.gradleProperty('meoAbi').getOrElse('x86_64')
 def targets = ['x86_64': 'x86_64', 'arm64-v8a': 'aarch64']
-if (!targets.containsKey(vo4Abi)) {
-    throw new GradleException("Unsupported vo4Abi: ${vo4Abi}")
+if (!targets.containsKey(meoAbi)) {
+    throw new GradleException("Unsupported meoAbi: ${meoAbi}")
 }
-def generatedJni = layout.buildDirectory.dir("generated/vo4/${vo4Abi}/jniLibs")
-def outputDir = generatedJni.map { it.dir(vo4Abi) }
+def generatedJni = layout.buildDirectory.dir("generated/meo/${meoAbi}/jniLibs")
+def outputDir = generatedJni.map { it.dir(meoAbi) }
 
 android {
-    namespace 'org.vo4.calculator'
+    namespace 'org.meo.calculator'
     compileSdk 37
 
     defaultConfig {
-        applicationId 'org.vo4.calculator'
+        applicationId 'org.meo.calculator'
         minSdk 35
         targetSdk 35
         ndk {
-            abiFilters vo4Abi
+            abiFilters meoAbi
         }
     }
     sourceSets.main.jniLibs.srcDir(generatedJni.get().asFile)
@@ -28,9 +28,9 @@ android {
     }
 }
 
-tasks.register('buildVo4Jni', Exec) {
-    def bundleProperty = providers.gradleProperty('vo4Bundle')
-    def ndkProperty = providers.gradleProperty('vo4Ndk')
+tasks.register('buildMeoJni', Exec) {
+    def bundleProperty = providers.gradleProperty('meoBundle')
+    def ndkProperty = providers.gradleProperty('meoNdk')
         .orElse(providers.environmentVariable('ANDROID_NDK_HOME'))
     inputs.file(layout.projectDirectory.file('src/main/cpp/calculator_jni.c'))
     outputs.dir(outputDir)
@@ -38,7 +38,7 @@ tasks.register('buildVo4Jni', Exec) {
     outputs.upToDateWhen { false }
     doFirst {
         if (!bundleProperty.present || !ndkProperty.present) {
-            throw new GradleException('Set -Pvo4Bundle and -Pvo4Ndk (or ANDROID_NDK_HOME)')
+            throw new GradleException('Set -PmeoBundle and -PmeoNdk (or ANDROID_NDK_HOME)')
         }
         def bundle = file(bundleProperty.get())
         def header = new File(bundle, 'calculator.h')
@@ -59,10 +59,10 @@ tasks.register('buildVo4Jni', Exec) {
         }
         def destination = outputDir.get().asFile
         destination.mkdirs()
-        commandLine clang, "--target=${targets[vo4Abi]}-linux-android35",
+        commandLine clang, "--target=${targets[meoAbi]}-linux-android35",
             '-std=c99', '-shared', '-fPIC', '-I', bundle,
             file('src/main/cpp/calculator_jni.c'), '-L', bundle, '-lcalculator',
-            '-o', new File(destination, 'libvo4example.so')
+            '-o', new File(destination, 'libmeoexample.so')
     }
     doLast {
         copy {
@@ -73,5 +73,5 @@ tasks.register('buildVo4Jni', Exec) {
 }
 
 tasks.named('preBuild').configure {
-    dependsOn tasks.named('buildVo4Jni')
+    dependsOn tasks.named('buildMeoJni')
 }

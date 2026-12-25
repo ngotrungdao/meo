@@ -21,10 +21,10 @@ def main():
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     cases = json.loads((FIXTURES / "filesystem_write_cases.json").read_text(encoding="utf-8"))
     env = os.environ.copy()
-    env.pop("VO4_FS_FAULT", None)
+    env.pop("MEO_FS_FAULT", None)
     with tempfile.TemporaryDirectory(prefix="filesystem-write-tests-") as directory:
         root = Path(directory)
-        source = root / "app" / "main.vo4"
+        source = root / "app" / "main.meo"
         source.parent.mkdir()
         data, unicode = root / "write.bin", root / "caf\u00e9.bin"
         build_number = 0
@@ -44,7 +44,7 @@ def main():
             if status:
                 raise RuntimeError(f"Filesystem write emission failed: {text}")
             status, text = run_command(
-                [cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", include, "-o", probe,
+                [cc, "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", include, "-o", probe,
                  FIXTURES / "filesystem_probe.c"], root, env
             )
             if status:
@@ -81,8 +81,8 @@ def main():
         package = root / "package"
         package_app = package / "src" / "app"
         package_app.mkdir(parents=True)
-        (package / "vo4.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
-        (package_app / "main.vo4").write_text("""\
+        (package / "meo.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
+        (package_app / "main.meo").write_text("""\
 module app; import std.console { print }; import std.filesystem { writeAt, FileError };
 void main() {
     NativeBuffer s_buffer = new NativeBuffer(1); s_buffer[0] = 88;
@@ -101,15 +101,15 @@ void main() {
         output, probe = build(cases["faultProgram"])
         for fault in cases["faults"]:
             reset()
-            status, text = run_command([probe], root, dict(env, VO4_FS_FAULT=fault["Name"]))
+            status, text = run_command([probe], root, dict(env, MEO_FS_FAULT=fault["Name"]))
             if status or text != fault["Output"]:
                 raise RuntimeError(f"Filesystem {fault['Name']} failure was incorrect: {text}")
             check_file(fault["File"])
-        sweep_file_allocations(probe, root, dict(env, VO4_FS_FAULT="write-close"), reset)
+        sweep_file_allocations(probe, root, dict(env, MEO_FS_FAULT="write-close"), reset)
         output, probe = build(cases["zeroProgram"])
         for fault, expected in (("write", "0"), ("open", "open"), ("seek", "seek"), ("close", "close")):
             reset()
-            status, text = run_command([probe], root, dict(env, VO4_FS_FAULT=fault))
+            status, text = run_command([probe], root, dict(env, MEO_FS_FAULT=fault))
             if status or text != expected:
                 raise RuntimeError(f"Zero-length write skipped {fault} handling: {text}")
             check_file("abcde")
@@ -142,17 +142,17 @@ void main() {
             ("short-write", "ok", "XYZ"), ("zero-write", "write\n29\nfalse\n0", ""),
         ):
             reset()
-            status, text = run_command([probe], root, dict(env, VO4_FS_FAULT=fault))
+            status, text = run_command([probe], root, dict(env, MEO_FS_FAULT=fault))
             if status or text != expected:
                 raise RuntimeError(f"Filesystem text write {fault} failure was incorrect: {text}")
             check_file(contents)
-        sweep_file_allocations(probe, root, dict(env, VO4_FS_FAULT="write-close"), reset)
+        sweep_file_allocations(probe, root, dict(env, MEO_FS_FAULT="write-close"), reset)
         output, probe = build(cases["emptyTextProgram"])
         for fault, expected, contents in (
             ("write", "ok", ""), ("open", "open", "abcde"), ("close", "close", ""),
         ):
             reset()
-            status, text = run_command([probe], root, dict(env, VO4_FS_FAULT=fault))
+            status, text = run_command([probe], root, dict(env, MEO_FS_FAULT=fault))
             if status or text != expected:
                 raise RuntimeError(f"Empty text write skipped {fault} handling: {text}")
             check_file(contents)

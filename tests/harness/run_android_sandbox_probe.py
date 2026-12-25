@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Probe generated Vo4 code inside a disposable Android application sandbox."""
+"""Probe generated Meo code inside a disposable Android application sandbox."""
 
 import argparse
 import os
@@ -58,16 +58,16 @@ def main():
     arch = {"x86_64": "x86_64", "arm64-v8a": "aarch64"}.get(abi)
     if arch is None:
         raise RuntimeError(f"Unsupported Android device ABI: {abi}")
-    package = "org.vo4.probe.p" + uuid.uuid4().hex
-    jni_symbol = "Java_" + package.replace(".", "_") + "_ProbeActivity_runVo4"
-    with tempfile.TemporaryDirectory(prefix="vo4-android-app-") as directory:
+    package = "org.meo.probe.p" + uuid.uuid4().hex
+    jni_symbol = "Java_" + package.replace(".", "_") + "_ProbeActivity_runMeo"
+    with tempfile.TemporaryDirectory(prefix="meo-android-app-") as directory:
         root = Path(directory)
         manifest, activity, shim = root / "AndroidManifest.xml", root / "ProbeActivity.java", root / "shim.c"
         manifest.write_text(
             f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{package}">'
             '<uses-sdk android:minSdkVersion="35" android:targetSdkVersion="35"/>'
             '<application android:debuggable="true" android:extractNativeLibs="true" '
-            'android:label="Vo4 sandbox probe">'
+            'android:label="Meo sandbox probe">'
             '<activity android:name=".ProbeActivity" android:exported="true"/>'
             '</application></manifest>', encoding="utf-8")
         library_name = "calculator" if args.library_bundle else "stock" if args.stock_library_bundle else None
@@ -80,12 +80,12 @@ import java.io.File;
 import java.io.FileOutputStream;
 
 public class ProbeActivity extends Activity {{
-    static {{ {load_library}System.loadLibrary("vo4sandbox"); }}
-    private static native int runVo4(String directory);
+    static {{ {load_library}System.loadLibrary("meosandbox"); }}
+    private static native int runMeo(String directory);
     public void onCreate(Bundle state) {{
         super.onCreate(state);
         try {{
-            int result = runVo4(getFilesDir().getAbsolutePath());
+            int result = runMeo(getFilesDir().getAbsolutePath());
             try (FileOutputStream output = new FileOutputStream(new File(getFilesDir(), "status"))) {{
                 output.write(Integer.toString(result).getBytes("UTF-8"));
             }}
@@ -99,24 +99,24 @@ public class ProbeActivity extends Activity {{
         shim.write_text(f"""\
 #include <jni.h>
 #include <unistd.h>
-int vo4_probe_main(void);
+int meo_probe_main(void);
 JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory) {{
     (void)type;
     const char *path = (*env)->GetStringUTFChars(env, directory, 0);
     if (!path) return -1;
     int status = chdir(path);
     (*env)->ReleaseStringUTFChars(env, directory, path);
-    return status ? -2 : vo4_probe_main();
+    return status ? -2 : meo_probe_main();
 }}
 """, encoding="utf-8")
-        generated, library = root / "program.c", root / "libvo4sandbox.so"
+        generated, library = root / "program.c", root / "libmeosandbox.so"
         app = root / "app"
         app.mkdir()
-        fixture = app / "main.vo4"
+        fixture = app / "main.meo"
         fixture.write_text("""\
 module app; import std.filesystem as fs; import std.process as p;
 void main() {
-    fs.writeText("vo4-write-text-example.txt", "Hello, Vo4!");
+    fs.writeText("meo-write-text-example.txt", "Hello, Meo!");
     try {
         List<string> s_args = new List<string>();
         p.ChildProcess s_child = new p.ChildProcess("/system/bin/true", s_args);
@@ -140,29 +140,29 @@ void main() {
 #include "calculator.h"
 JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory) {{
     (void)env; (void)type; (void)directory;
-    vo4_context *context = 0;
+    meo_context *context = 0;
     int64_t value = 0;
-    vo4_buffer greeting = {{0}}, bytes = {{0}};
+    meo_buffer greeting = {{0}}, bytes = {{0}};
     const unsigned char input[] = {{0, 255}};
-    if (vo4_p10_calculator_context_create(&context) != VO4_OK) return 1;
-    vo4_status status = vo4_p10_calculator_add(context, 19, 23, &value);
-    if (status == VO4_OK)
-        status = vo4_p10_calculator_greet(context, (const unsigned char *)"Vo4", 3, &greeting);
-    if (status == VO4_OK)
-        status = vo4_p10_calculator_invert_bytes(context, input, sizeof(input), &bytes);
-    int correct = status == VO4_OK && value == 42 && greeting.length == 11 &&
-                  !memcmp(greeting.data, "Hello, Vo4!", 11) &&
+    if (meo_p10_calculator_context_create(&context) != MEO_OK) return 1;
+    meo_status status = meo_p10_calculator_add(context, 19, 23, &value);
+    if (status == MEO_OK)
+        status = meo_p10_calculator_greet(context, (const unsigned char *)"Meo", 3, &greeting);
+    if (status == MEO_OK)
+        status = meo_p10_calculator_invert_bytes(context, input, sizeof(input), &bytes);
+    int correct = status == MEO_OK && value == 42 && greeting.length == 11 &&
+                  !memcmp(greeting.data, "Hello, Meo!", 11) &&
                   bytes.length == 2 && bytes.data[0] == 255 && bytes.data[1] == 0;
     if (correct) {{
         char message[1024];
         size_t required = 0;
-        correct = vo4_p10_calculator_fail(context) == VO4_EXCEPTION &&
-                  vo4_p10_calculator_last_error_message(context, message, sizeof(message), &required) == VO4_OK &&
+        correct = meo_p10_calculator_fail(context) == MEO_EXCEPTION &&
+                  meo_p10_calculator_last_error_message(context, message, sizeof(message), &required) == MEO_OK &&
                   strstr(message, "CalculatorError") != NULL;
     }}
-    int released = vo4_p10_calculator_buffer_release(&greeting) == VO4_OK;
-    released = vo4_p10_calculator_buffer_release(&bytes) == VO4_OK && released;
-    int destroyed = vo4_p10_calculator_context_destroy(context) == VO4_OK;
+    int released = meo_p10_calculator_buffer_release(&greeting) == MEO_OK;
+    released = meo_p10_calculator_buffer_release(&bytes) == MEO_OK && released;
+    int destroyed = meo_p10_calculator_context_destroy(context) == MEO_OK;
     return correct && released && destroyed ? 0 : 2;
 }}
 """, encoding="utf-8")
@@ -176,20 +176,20 @@ JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory)
                 raise RuntimeError(f"Missing stock header or library in {bundle}")
             shim.write_text(f"""\
 #include <jni.h>
-int vo4_probe_main(void);
+int meo_probe_main(void);
 JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory) {{
     (void)env; (void)type; (void)directory;
-    return vo4_probe_main();
+    return meo_probe_main();
 }}
 """, encoding="utf-8")
             run(clang, f"--target={arch}-linux-android35", "-std=c99", "-shared", "-fPIC",
-                "-Dmain=vo4_probe_main", "-I", bundle,
+                "-Dmain=meo_probe_main", "-I", bundle,
                 ROOT / "examples" / "95_stock_library" / "consumer.c", shim,
                 "-L", bundle, "-lstock", "-o", library)
         else:
             run(compiler, "--emit-c", fixture, generated)
             run(clang, f"--target={arch}-linux-android35", "-std=c99", "-shared", "-fPIC",
-                "-Dmain=vo4_probe_main", generated, shim, "-lm", "-o", library)
+                "-Dmain=meo_probe_main", generated, shim, "-lm", "-o", library)
         image = library.read_bytes()
         machine = 62 if arch == "x86_64" else 183
         if image[:6] != b"\x7fELF\x02\x01" or int.from_bytes(image[18:20], "little") != machine:
@@ -205,14 +205,14 @@ JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory)
         run(build / ("aapt" + exe), "package", "-f", "-M", manifest, "-I", android_jar, "-F", unsigned)
         with zipfile.ZipFile(unsigned, "a") as apk:
             apk.write(dex / "classes.dex", "classes.dex")
-            apk.write(library, f"lib/{abi}/libvo4sandbox.so")
+            apk.write(library, f"lib/{abi}/libmeosandbox.so")
             if bundled_library:
                 apk.write(bundled_library, f"lib/{abi}/{bundled_library.name}")
         run(build / ("zipalign" + exe), "-f", "4", unsigned, aligned)
         keystore = root / "debug.keystore"
         run(java / "bin" / ("keytool" + exe), "-genkeypair", "-keystore", keystore,
             "-storepass", "android", "-keypass", "android", "-alias", "probe",
-            "-dname", "CN=Vo4 sandbox probe", "-keyalg", "RSA", "-validity", "1")
+            "-dname", "CN=Meo sandbox probe", "-keyalg", "RSA", "-validity", "1")
         run(build / ("apksigner" + batch), "sign", "--ks", keystore, "--ks-pass", "pass:android",
             "--key-pass", "pass:android", "--out", signed, aligned)
         run(*device, "install", signed)
@@ -224,7 +224,7 @@ JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory)
                                         env=environment, capture_output=True, text=True, timeout=10)
                 if result.returncode == 0:
                     if result.stdout.strip() != "0":
-                        raise RuntimeError(f"Vo4 sandbox entry returned {result.stdout!r}")
+                        raise RuntimeError(f"Meo sandbox entry returned {result.stdout!r}")
                     break
                 time.sleep(1)
             else:
@@ -234,13 +234,13 @@ JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory)
                 print(f"PASS Android {abi} ({execution}) app consumed {library_name} library exports")
             else:
                 output = run(*device, "shell", "run-as", package, "cat",
-                             "files/vo4-write-text-example.txt")
-                if output != "Hello, Vo4!":
+                             "files/meo-write-text-example.txt")
+                if output != "Hello, Meo!":
                     raise RuntimeError(f"Unexpected Android sandbox file contents: {output!r}")
                 output = run(*device, "shell", "run-as", package, "cat", "files/child-status")
                 if output != "ok":
                     raise RuntimeError(f"Android sandbox child launch failed: {output!r}")
-                print(f"PASS Android {abi} ({execution}) sandbox loaded generated Vo4 code, "
+                print(f"PASS Android {abi} ({execution}) sandbox loaded generated Meo code, "
                       "used private storage, and launched a child")
         finally:
             run(*device, "uninstall", package)

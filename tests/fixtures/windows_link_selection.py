@@ -51,7 +51,7 @@ def trace_compiler(root, compiler):
     output = root / "install"
     subprocess.run([sys.executable, root / "scripts/build.py", "--llvm-root", compiler.parent,
                     "--output-dir", output], check=True)
-    return output / "vo4c.exe"
+    return output / "meoc.exe"
 
 
 def check(root, compiler, trace=False):
@@ -74,8 +74,8 @@ def check(root, compiler, trace=False):
         project = root / name
         folder = project / "src" / name
         folder.mkdir(parents=True)
-        manifest = project / "vo4.toml"
-        source = folder / "main.vo4"
+        manifest = project / "meo.toml"
+        source = folder / "main.meo"
         prefix = f"module {name}; {imports} "
         for kind in ("direct", "application", "library"):
             code = ('export "C" int64 checkValue() { ' + body + ' return 42; }'
@@ -104,15 +104,15 @@ def check(root, compiler, trace=False):
             print("PASS", name, kind, "Winsock import", network, flush=True)
 
 
-    # A synchronous native DLL can require sockets without a Vo4 scheduler.
+    # A synchronous native DLL can require sockets without a Meo scheduler.
     project = root / "socketlib"
     folder = project / "src/socketlib"
     folder.mkdir(parents=True)
-    (project / "vo4.toml").write_text(
+    (project / "meo.toml").write_text(
         '[package]\nname="socketlib"\nkind="library"\n[native]\nsource="adapter.h"\n')
     (project / "adapter.h").write_text(
         '#include <winsock2.h>\nstatic int64_t socket_error(void) { return WSAGetLastError(); }\n')
-    (folder / "lib.vo4").write_text('module socketlib; extern "C" int64 socket_error(); '
+    (folder / "lib.meo").write_text('module socketlib; extern "C" int64 socket_error(); '
                                     'export "C" int64 lastError() { unsafe { return socket_error(); } }')
     result = subprocess.run([compiler, "build"], cwd=project, text=True, capture_output=True, check=True)
     verify_request(result, True)

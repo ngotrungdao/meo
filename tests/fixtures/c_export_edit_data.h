@@ -1,13 +1,13 @@
 static int32_t cells[] = {1, 2, 3};
-static vo4_i4_edit_0_0_update_view rows[] = {{cells, 2}, {cells + 2, 1}, {NULL, 0}};
-static vo4_n4_edit_int32 values[] = {{0, 99}, {1, 5}};
-static vo4_i4_edit_1_0_update_pair groups[] = {{7, {values, 2}}};
+static meo_i4_edit_0_0_update_view rows[] = {{cells, 2}, {cells + 2, 1}, {NULL, 0}};
+static meo_n4_edit_int32 values[] = {{0, 99}, {1, 5}};
+static meo_i4_edit_1_0_update_pair groups[] = {{7, {values, 2}}};
 static int32_t ids[] = {2, 4};
-static vo4_i4_edit_3_0_update_pair pairs[] = {{{0, 11}, 12}, {{1, 3}, 44}};
+static meo_i4_edit_3_0_update_pair pairs[] = {{{0, 11}, 12}, {{1, 3}, 44}};
 static int32_t flat = 55, result = -1;
-static vo4_p4_edit_array_int32 out;
+static meo_p4_edit_array_int32 out;
 
-#define UPDATE(action, slot) vo4_p4_edit_update(ctx, rows, 3, groups, 1, ids, 2, pairs, 2, \
+#define UPDATE(action, slot) meo_p4_edit_update(ctx, rows, 3, groups, 1, ids, 2, pairs, 2, \
                                                 &flat, 1, &out, action, slot)
 
 static int unchanged(void) {

@@ -17,18 +17,18 @@ const char *emit_c_function_name(Function *function) {
     if (function->external)
         return function->name.text;
     if (function->generic_instance)
-        return emit_c_format("vo_generic_%u", function->generic_instance->id);
+        return emit_c_format("meo_generic_%u", function->generic_instance->id);
     if (function->struct_owner)
-        return emit_c_format("%s_%s", emit_c_symbol("vo_sm_", function->struct_owner->name),
+        return emit_c_format("%s_%s", emit_c_symbol("meo_sm_", function->struct_owner->name),
                       emit_c_name("method_", function->name.text));
     if (function->owner)
-        return emit_c_format("%s_%s", emit_c_symbol("vo_m_", function->owner->name),
+        return emit_c_format("%s_%s", emit_c_symbol("meo_m_", function->owner->name),
                       emit_c_name("method_", function->name.text));
-    return emit_c_format("%s_%u", emit_c_symbol("vo_f_", function->name), parameter_count(function));
+    return emit_c_format("%s_%u", emit_c_symbol("meo_f_", function->name), parameter_count(function));
 }
 
 static const char *callable_wrapper_name(StructType *callable, Function *function) {
-    return emit_c_name("vo_callable_", emit_c_format("%s_%s", emit_c_symbol("", callable->name),
+    return emit_c_name("meo_callable_", emit_c_format("%s_%s", emit_c_symbol("", callable->name),
                                          emit_c_function_name(function)));
 }
 
@@ -55,14 +55,14 @@ void emit_c_callable_wrappers(FILE *output, CallableWrapper *wrappers) {
             fail("%s must be called directly", function->name.text);
         }
         if (!function->reachable) continue;
-        fprintf(output, "static %s %s(VoWeakControl *vo_context",
+        fprintf(output, "static %s %s(MeoWeakControl *meo_context",
                 emit_c_type(callable->callable_result),
                 callable_wrapper_name(callable, function));
         unsigned index = 0;
         for (CallableParameter *parameter = callable->callable_parameters;
              parameter; parameter = parameter->next)
-            fprintf(output, ", %s vo_callable_arg_%u", emit_c_type(parameter->type), index++);
-        fputs(") {\n    (void)vo_context;\n", output);
+            fprintf(output, ", %s meo_callable_arg_%u", emit_c_type(parameter->type), index++);
+        fputs(") {\n    (void)meo_context;\n", output);
         fputs("    ", output);
         if (callable->callable_result != VOID)
             fputs("return ", output);
@@ -70,15 +70,15 @@ void emit_c_callable_wrappers(FILE *output, CallableWrapper *wrappers) {
         fprintf(output, "%s(", bound && function->virtual_root ?
                 emit_c_dispatch_name(function->virtual_root) : emit_c_function_name(function));
         if (bound)
-            fputs("vo_context", output);
+            fputs("meo_context", output);
         for (index = 0; index < parameter_count(function); index++)
-            fprintf(output, "%svo_callable_arg_%u", (index || bound) ? ", " : "", index);
+            fprintf(output, "%smeo_callable_arg_%u", (index || bound) ? ", " : "", index);
         fputs(");\n}\n\n", output);
     }
 }
 
 const char *emit_c_dispatch_name(Function *root) {
-    return emit_c_format("vo_dispatch_%s", emit_c_function_name(root));
+    return emit_c_format("meo_dispatch_%s", emit_c_function_name(root));
 }
 
 Value emit_c_lower_callable_call(EmitCContext *ctx, Expression *e, StructType *callable,
@@ -125,7 +125,7 @@ Value emit_c_lower_callable_call(EmitCContext *ctx, Expression *e, StructType *c
 
     const char *present = NULL;
     if (may_skip) {
-        const char *live = emit_c_format("%s.invoke && (!%s.target || vo_weak_target(%s.target))",
+        const char *live = emit_c_format("%s.invoke && (!%s.target || meo_weak_target(%s.target))",
                                          target.code, target.code, target.code);
         if (nullable_result && !has_nullable_storage(result_type)) {
             present = emit_c_lowering_temporary(ctx, (Value){live, BOOL}).code;

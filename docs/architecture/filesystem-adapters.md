@@ -4,31 +4,31 @@
 
 ## 8.4.2 boundary
 
-The [package manifest](../../stdlib/filesystem/vo4.toml) selects
+The [package manifest](../../stdlib/filesystem/meo.toml) selects
 [native/filesystem.h](../../stdlib/filesystem/native/filesystem.h) through
 ordinary `native.source`. Revision 11 replaces five bodyless declarations
-with ordinary Vo4 functions and private C calls. These operations also work
+with ordinary Meo functions and private C calls. These operations also work
 in a renamed local package with an unchanged compiler.
 
 Revision 13 completes the extraction. Direct calls and function references
-use ordinary Vo4 bodies. The compiler still recognizes the standard package
+use ordinary Meo bodies. The compiler still recognizes the standard package
 name and its legacy alias through the catalog. It has no filesystem API
 installer, layout validator, dedicated call lowering or file runtime.
 
 ## 8.4.3 public types
 
-[The Vo4 package](../../stdlib/filesystem/src/filesystem/api.vo4) declares
+[The Meo package](../../stdlib/filesystem/src/filesystem/api.meo) declares
 `FileError`, `FileInfo` and `PathKind` once. Both import spellings resolve
 to those declarations. For compiler-only hosts, `scripts/embed_basic.py`
 generates the legacy fallback from the same source.
 
 The package constructs `FileError` and `FileInfo` directly and uses named
-`PathKind` members. Their layouts are ordinary Vo4 declarations.
+`PathKind` members. Their layouts are ordinary Meo declarations.
 
 ## 8.4.4 binary operations
 
-The [Vo4 provider](../../stdlib/filesystem/src/filesystem/api.vo4) calls
-`vo4FsRead` with mutable bytes and `vo4FsWrite` with read-only bytes.
+The [Meo provider](../../stdlib/filesystem/src/filesystem/api.meo) calls
+`meoFsRead` with mutable bytes and `meoFsWrite` with read-only bytes.
 The caller's capacity and requested length stay separate. A negative
 offset, invalid length or overflowing write range fails before opening.
 
@@ -41,7 +41,7 @@ An error does not undo a partial transfer.
 
 ## 8.4.5 creation, truncation and metadata
 
-The [Vo4 package](../../stdlib/filesystem/src/filesystem/api.vo4) defines
+The [Meo package](../../stdlib/filesystem/src/filesystem/api.meo) defines
 `createFile`, `truncateFile` and `info`. Both direct calls and function
 references execute those bodies. The package maps native metadata to
 `FileInfo` and uses size −1 for missing paths and non-files.
@@ -50,7 +50,7 @@ Creation remains exclusive. Truncation requires an existing file and a
 nonnegative length. A close failure can follow a successful change and
 does not reverse it. Missing files and missing parent directories produce
 a missing record. Other metadata errors throw `FileError`. The native
-adapter closes any handle before returning to Vo4.
+adapter closes any handle before returning to Meo.
 
 ## Package entry points
 
@@ -63,14 +63,14 @@ No native heap allocation or managed runtime representation is required.
 
 | Private C call | Inputs after scratch and path byte count | Success |
 | --- | --- | --- |
-| `vo4FsRead` | Mutable data, capacity, offset | Bytes read |
-| `vo4FsWrite` | Read-only data, capacity, length, offset | Bytes written |
-| `vo4FsCreate` | None | Zero |
-| `vo4FsTruncate` | Length | Zero |
-| `vo4FsInfo` | None | Regular file size or zero |
+| `meoFsRead` | Mutable data, capacity, offset | Bytes read |
+| `meoFsWrite` | Read-only data, capacity, length, offset | Bytes written |
+| `meoFsCreate` | None | Zero |
+| `meoFsTruncate` | Length | Zero |
+| `meoFsInfo` | None | Regular file size or zero |
 
 After the last OS call, four 64-bit words replace the start of scratch.
-`vo4FsField` reads the primary code, close code, kind and close flag via
+`meoFsField` reads the primary code, close code, kind and close flag via
 `memcpy`. Negative status selects the operation name. All handles close
 before error translation, even on type and seek errors. A close failure
 preserves any earlier failure and is reported independently.
@@ -78,10 +78,10 @@ preserves any earlier failure and is reported independently.
 ## 8.4.6 synchronous text files
 
 Revision 12 moves both `readText` overloads, `writeText` and `saveText`
-into [the package](../../stdlib/filesystem/src/filesystem/api.vo4).
+into [the package](../../stdlib/filesystem/src/filesystem/api.meo).
 Direct calls, named arguments and function references use the same bodies.
 These calls are synchronous and can block. The private `atomic_safe`
-declarations promise that they do not suspend the Vo4 task.
+declarations promise that they do not suspend the Meo task.
 
 ### Reading
 
@@ -89,7 +89,7 @@ The one-argument overload supplies `INT64_MAX`. Negative limits fail
 before opening a path. A single local `NativeResource` owns the open file.
 A POSIX descriptor is encoded as descriptor plus one to reserve null for
 open failure. A failed type check closes the handle before returning.
-`vo4FsFill` borrows the handle and mutable buffer only for the call.
+`meoFsFill` borrows the handle and mutable buffer only for the call.
 The caller may grow the buffer between calls without reopening the path.
 Short reads continue until EOF. A one-byte probe distinguishes exact EOF
 from exceeding a limit, including a zero-byte limit.
@@ -159,8 +159,8 @@ scratch and the limit. The stream budget includes spare output capacity.
 This changes the exact pressure threshold for small custom budgets.
 The default pool has two ordinary workers, one [reserve](../language/async-runtime.md#bounded-worker-relief-l18),
 64 requests and 16 MiB of staged data. Explicit worker counts stay fixed.
-The package maps the existing `VO4_FILE_WORKERS`, `VO4_FILE_REQUESTS` and
-`VO4_FILE_BYTES` overrides to the shared stream pool. The caller's full
+The package maps the existing `MEO_FILE_WORKERS`, `MEO_FILE_REQUESTS` and
+`MEO_FILE_BYTES` overrides to the shared stream pool. The caller's full
 read limit is never reserved up front. A blocked OS read can delay shutdown.
 
 ### Native read cancellation (R3.1.3–4)
@@ -177,7 +177,7 @@ five-millisecond wait interval is a polling interval, not a latency bound.
 | Linux | Probe a private two-entry io_uring for single mapping, read and asynchronous cancellation. Submit one explicit-offset read. After withdrawal, consume the original completion and any accepted [cancellation completion](https://man7.org/linux/man-pages/man3/io_uring_prep_cancel.3.html) in either order before reusing the ring. Release both mappings and close the ring on every exit. |
 | macOS | Use POSIX AIO with no signal delivery. Check `aio_error`, request `aio_cancel` on withdrawal and call [aio_return](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/aio_return.2.html) once after each accepted request becomes terminal. |
 
-Define `VO4_FS_BLOCKING_READS` when compiling generated C to force the
+Define `MEO_FS_BLOCKING_READS` when compiling generated C to force the
 portable blocking path. Missing platform support or failed setup also
 selects it. A rejected first read can switch only where the provider
 proves no submission and the sequential file position is still at zero.
@@ -206,7 +206,7 @@ removal alongside the earlier binary and text checks. See the
 
 ## Windows regression coverage
 
-The [error fixture](../../tests/fixtures/filesystem_adapter_errors.vo4)
+The [error fixture](../../tests/fixtures/filesystem_adapter_errors.meo)
 compares both callable overloads and a direct read across standard and
 legacy imports. The [read harness](../../tests/fixtures/filesystem_tests.py)
 injects combined read and close failures and close-only failures, then

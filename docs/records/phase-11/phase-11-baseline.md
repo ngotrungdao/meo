@@ -41,7 +41,7 @@ candidate build. The original rollback build environments were not reconstructed
    [driver_run_source_build](../../../driver/common/source_build.c) wires a
    graph and native adapters for loose sources. [package_run_build](../../../driver/common/package_compile.c)
    obtains entry sources from a package graph and configures library or executable output.
-2. The in-memory `vo4_generate_*` family in [compiler.c](../../../compiler/src/core/compiler.c)
+2. The in-memory `meo_generate_*` family in [compiler.c](../../../compiler/src/core/compiler.c)
    supplies caller streams, loaders and optional native callbacks to the same
    `compiler_generate_source_build`. Embedding alone does not launch a linker.
 3. [compiler_load_modules](../../../compiler/src/core/compiler_modules.c) resolves imports,
@@ -58,7 +58,7 @@ candidate build. The original rollback build environments were not reconstructed
    unless emitting C only. Package builds finish streams and delegate publication
    to the host. [Toolchain adapters](../../../driver/toolchain) supply
    target, libraries and native units to Clang. The comparison times explicit
-   C compilation and linking together, separately from VO4 emission.
+   C compilation and linking together, separately from MEO emission.
 
 ## State and cleanup
 
@@ -68,13 +68,13 @@ belong to the generated program. Follow [ownership](../../language/ownership.md)
 
 | Owner and mutable state | Borrow and release boundary |
 | --- | --- |
-| compiler.c — allocations, recovery, source_path, line, vo4_disabled_features | Entry copies the build descriptor and initializes location and recovery. Source strings remain borrowed. Success and longjmp failure converge on release_allocations. |
+| compiler.c — allocations, recovery, source_path, line, meo_disabled_features | Entry copies the build descriptor and initializes location and recovery. Source strings remain borrowed. Success and longjmp failure converge on release_allocations. |
 | compiler_modules.c — modules, units, identities, package_resolver, package_context, use_installed_providers, default_binding_loader, default_bindings, sink_units, module_scope_count, compiler_readiness, ready_types and ready_ops | compiler_reset_modules clears callbacks and arena-backed registries before freeing blocks. Package data stays graph-owned. Redirect and embedded owner addresses are identity tokens. |
 | compiler.c and sema — entry_module, functions, classes, structs, struct_layouts, map_types, nested_lists, function_index and unindexed | reset_project drops roots and calls reset_function_index, reset_generics and reset_nested_lists. Arena owns nodes. |
 | frontend/parser_generics.c and parser_generic_validation.c — generic classes, structs, functions, struct specializations, counts, active expansion, type uses, pending calls, queue tails and cursors, seal flag, pending iterations, constraints and bound declarations | reset_generics rebuilds cursors and calls parser_reset_generic_constraints. parser_expressions.c has a separate persistent lambda_count. |
 | sema_lookup.c, sema_flow.c and sema_specialization.c — locals, declared, current_class, current_struct, current_this_live, current_flow and next_iteration_id | reset_bindings clears lexical and flow state. Specialization initializes iteration numbering separately. The suspension pass uses a static unknown target sentinel. |
 | compiler.c — function_output and Windows function_output_path | Close scratch stream and delete the named Windows file on release, then free the allocation chain. Caller destination streams remain caller-owned. |
-| source_build.c and package_compile.c — vo4_link_units, graph, merged header and library arrays, adapter paths, generated C, declarations, symbols and library header | Save and restore link units. Source driver frees graph after generation, restores borrowed arrays and frees merged storage and adapters. Package finish_stream closes completed streams. Host cleanup owns residual files and streams on error. |
+| source_build.c and package_compile.c — meo_link_units, graph, merged header and library arrays, adapter paths, generated C, declarations, symbols and library header | Save and restore link units. Source driver frees graph after generation, restores borrowed arrays and frees merged storage and adapters. Package finish_stream closes completed streams. Host cleanup owns residual files and streams on error. |
 | Host state — Linux selected_target and macOS stream_interrupted | Target points at a static descriptor. Stream guard scopes signal handling. Neither belongs to the compiler arena. |
 
 ## Test selection
@@ -93,7 +93,7 @@ any guard trip. Only the comparison and focused observations below ran here.
 ## Reproduction
 
 Use a fresh directory B on each host. Retained B locations are
-`tiny/phase11/11.1-55811e5` on Windows and `~/vo4-baselines/11.1-55811e5` on POSIX.
+`tiny/phase11/11.1-55811e5` on Windows and `~/meo-baselines/11.1-55811e5` on POSIX.
 Create the archive once from the repository root and transfer the same file
 and the new harness to each host. Use absolute paths for B and R.
 
@@ -109,7 +109,7 @@ LLVM root containing llvm/bin/clang.exe, ld.lld.exe and the mingw sysroot,
 ```powershell
 $R = (Resolve-Path tiny/phase10/10.9-final/windows).Path
 python -B "$B/src/scripts/build.py" --llvm-root "$R" --output-dir "$B/windows"
-python -B tests/harness/phase11_baseline.py --source "$B/src" --compiler "$B/windows/vo4c.exe" --reference "$R/vo4c.exe" --save "$B/win1"
+python -B tests/harness/phase11_baseline.py --source "$B/src" --compiler "$B/windows/meoc.exe" --reference "$R/meoc.exe" --save "$B/win1"
 ```
 
 The local Python launcher was under `AppData/Local/Python/bin`. The retained
@@ -125,15 +125,15 @@ the indicated relative path. Choose one host per invocation.
 ```sh
 case "$(uname -s)" in
   Linux) R="$PWD/tiny/phase10/10.9-final/linux"; D=linux; S=linux1 ;;
-  Darwin) R="$HOME/vo4-baselines/10.9-final/install"; D=install; S=mac1 ;;
+  Darwin) R="$HOME/meo-baselines/10.9-final/install"; D=install; S=mac1 ;;
 esac
-python3 -B "$B/src/scripts/build.py" --clang /usr/bin/clang --output "$B/$D/vo4c"
-python3 -B tests/harness/phase11_baseline.py --source "$B/src" --compiler "$B/$D/vo4c" --reference "$R/vo4c" --save "$B/$S"
+python3 -B "$B/src/scripts/build.py" --clang /usr/bin/clang --output "$B/$D/meoc"
+python3 -B tests/harness/phase11_baseline.py --source "$B/src" --compiler "$B/$D/meoc" --reference "$R/meoc" --save "$B/$S"
 ```
 
 The retained reference binaries are local prerequisites for exact comparison.
 For each report directory inspect `report.json`, then `{candidate,reference}/{basic,text}/`
-for accepted.vo4, rejected.vo4, program.c, app.exe and count.exe. Preserve
+for accepted.meo, rejected.meo, program.c, app.exe and count.exe. Preserve
 these paths when comparing C hashes because generated traces embed paths.
 
 ## Observations
@@ -141,8 +141,8 @@ these paths when comparing C hashes because generated traces embed paths.
 Both pairs on all hosts printed 42 for direct console output and a trimmed
 string parsed as int64. Both rejected the second line with exit 1 and preserved
 the prior C byte-for-byte. After path normalization the diagnostics were
-`main.vo4:2: too many arguments to 'print'` and
-`main.vo4:2: string method 'count' expects 1 argument(s)`.
+`main.meo:2: too many arguments to 'print'` and
+`main.meo:2: string method 'count' expects 1 argument(s)`.
 Windows C differences included trace and throw site paths across installations.
 
 | Candidate | Basic emit / compile-link ms | Text emit / compile-link ms | Basic / text emitter peak KiB |
@@ -159,39 +159,39 @@ reference timings, execution times, sizes and C hashes.
 
 Both pairs recorded 9 and 10 allocation attempts with 184 and 216 bytes peak
 respectively and zero final bytes. The candidate-source compiler probe ran
-phase9_resolution_compiler.vo4, invalid count, then the original in one process.
+phase9_resolution_compiler.meo, invalid count, then the original in one process.
 Each return had balanced frees and zero blocks and bytes. Accepted C matched.
 Peak was 327680 bytes and the final generation reported 20 attempts.
 WSL text passed `-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all`
 with `ASAN_OPTIONS=detect_leaks=1` and -lm. macOS `leaks --atExit --` reported
-zero leaks for candidate/text/app.exe and sequence.exe with the fixture and bad.vo4.
+zero leaks for candidate/text/app.exe and sequence.exe with the fixture and bad.meo.
 
 ### Closure reproducer
 
-In a fresh directory save the following as a.vo4 and run the report directory's
-`sequence.exe a.vo4 /absolute/path/to/bad.vo4` using its bad.vo4. Compare first.c
+In a fresh directory save the following as a.meo and run the report directory's
+`sequence.exe a.meo /absolute/path/to/bad.meo` using its bad.meo. Compare first.c
 and second.c separately after exit 0. The normal harness checks equality for
 the original fixture only.
 
-```vo4
+```meo
 alias TextReader = string Function();
 void main() { TextReader s_reader = () { return " 42 "; }; s_reader(); }
 ```
 
-All three hosts produced different C. Windows encoded __vo_lambda_1 then
-__vo_lambda_2 in closure type names. [lambda_count](../../../compiler/src/frontend/parser_expressions.c)
+All three hosts produced different C. Windows encoded __meo_lambda_1 then
+__meo_lambda_2 in closure type names. [lambda_count](../../../compiler/src/frontend/parser_expressions.c)
 increments outside reset_project. Each probe peaked at 65536 bytes and ended
 at zero. Preserve this case for 11.4. The baseline leaves compiler behavior intact.
 
 ## Rollback
 
 1. Stop using the candidate path. No active installation or PATH was replaced.
-2. Select R for the host above. Hash its vo4c binary and regenerate the
+2. Select R for the host above. Hash its meoc binary and regenerate the
    library manifest with the harness identity function in a fresh folder.
    Compare both full hashes to the host's reference entry before use. Stop
    on mismatch or missing files. Keep the entire sibling stdlib and Windows
    toolchain with that binary.
-3. Point the build command back to R/vo4c (R/vo4c.exe on Windows). Run the
+3. Point the build command back to R/meoc (R/meoc.exe on Windows). Run the
    comparison with a fresh --save path to recheck the reference first.
    Both retained examples and rejection checks passed in this run.
 

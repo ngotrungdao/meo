@@ -5,7 +5,7 @@
 ## 8.4.1 baseline
 
 The original compiler installed 16 signatures across 14 names. As of
-revision 13 the [package](../../../stdlib/filesystem/src/filesystem/api.vo4)
+revision 13 the [package](../../../stdlib/filesystem/src/filesystem/api.meo)
 owns those functions and all three types. The catalog retains one identity
 for standard and legacy imports. See the [current boundary](../../architecture/filesystem-adapters.md).
 
@@ -97,7 +97,7 @@ No tracked allocation or handle leaks were reported.
 
 The [read suite](../../../tests/fixtures/filesystem_tests.py) checks package and
 standalone imports, input validation, UTF-8 boundaries, partial reads and
-combined operation and close errors. The [callable fixture](../../../tests/fixtures/filesystem_callables.vo4)
+combined operation and close errors. The [callable fixture](../../../tests/fixtures/filesystem_callables.meo)
 uses standard functions and catches the legacy exception type. Counted
 sweeps inject one failure and then persistent failures at each measured
 allocation position. Each mutating callable run has an isolated directory

@@ -253,7 +253,7 @@ static Token parse_object_type(Parser *p, int *list_type, RuntimeType *runtime, 
         return at_type_use(parse_endpoint(p)->name, declaration);
     if (take(p, "Channel")) {
         Type message = parse_message_type(p);
-        Class **tail = &vo4_context->classes;
+        Class **tail = &meo_context->classes;
         while (*tail) {
             if ((*tail)->channel_message == message)
                 return at_type_use((*tail)->name, declaration);
@@ -278,7 +278,7 @@ static Token parse_object_type(Parser *p, int *list_type, RuntimeType *runtime, 
         require(p, ">");
         if (is_native_pointer(result))
             fail("task results cannot be native pointers");
-        Class **tail = &vo4_context->classes;
+        Class **tail = &meo_context->classes;
         while (*tail) {
             if ((*tail)->task_result == result && (*tail)->isolate == isolate)
                 return at_type_use((*tail)->name, declaration);
@@ -345,15 +345,15 @@ void parser_check_disabled_collection(Parser *p) {
     if (p->token.kind != NAME)
         return;
     if (equal(p->token.text, "Set")) {
-        feature = VO4_DISABLE_WEAK_SETS;
+        feature = MEO_DISABLE_WEAK_SETS;
         message = "weak sets are disabled by compiler option";
     } else if (equal(p->token.text, "Map")) {
-        feature = VO4_DISABLE_WEAK_MAP_KEYS;
+        feature = MEO_DISABLE_WEAK_MAP_KEYS;
         message = "weak map keys are disabled by compiler option";
     } else {
         return;
     }
-    if (!(vo4_context->disabled_features & feature))
+    if (!(meo_context->disabled_features & feature))
         return;
     Parser probe = *p;
     advance(&probe);

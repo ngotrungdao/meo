@@ -46,13 +46,13 @@ static int probe_chmod(const char *path, mode_t mode) {
 static int probe_renamex_np(const char *from, const char *to, unsigned int flags) {
     if (fail_os_call())
         return -1;
-    if (getenv("VO4_PROBE_RENAME_COLLISION")) {
+    if (getenv("MEO_PROBE_RENAME_COLLISION")) {
         if (mkdir(to, 0700))
             abort();
         struct stat info;
         if (stat(to, &info))
             abort();
-        fprintf(stderr, "VO4_PROBE_COLLISION=%llu:%s\n",
+        fprintf(stderr, "MEO_PROBE_COLLISION=%llu:%s\n",
                 (unsigned long long)info.st_ino, to);
     }
     return renamex_np(from, to, flags);
@@ -147,7 +147,7 @@ static void probe_free(void *pointer) {
 #define fdopen probe_fdopen
 #define tmpfile probe_tmpfile
 #define fcntl probe_fcntl
-#define main vo4_instrumented_main
+#define main meo_instrumented_main
 #include "../../driver/cli/main_macos.c"
 #include "../../driver/host/macos/package_macos.c"
 #include "../../driver/host/macos/native_macos_image.c"
@@ -168,17 +168,17 @@ static void probe_free(void *pointer) {
 #undef malloc
 
 int main(int argc, char **argv) {
-    const char *failure = getenv("VO4_PROBE_FAIL_AT");
+    const char *failure = getenv("MEO_PROBE_FAIL_AT");
     if (failure)
         fail_at = (unsigned)strtoul(failure, NULL, 10);
-    failure = getenv("VO4_PROBE_OS_FAIL_AT");
+    failure = getenv("MEO_PROBE_OS_FAIL_AT");
     if (failure)
         os_fail_at = (unsigned)strtoul(failure, NULL, 10);
     int descriptors = 0;
     for (int fd = 3; fd < 1024; ++fd)
         if (fcntl(fd, F_GETFD) >= 0)
             ++descriptors;
-    int status = vo4_instrumented_main(argc, argv);
+    int status = meo_instrumented_main(argc, argv);
     for (int fd = 3; fd < 1024; ++fd)
         if (fcntl(fd, F_GETFD) >= 0)
             --descriptors;
@@ -192,6 +192,6 @@ int main(int argc, char **argv) {
             return 98;
         }
     }
-    fprintf(stderr, "VO4_PROBE_ALLOCATIONS=%u VO4_PROBE_OS_CALLS=%u\n", attempts, os_attempts);
+    fprintf(stderr, "MEO_PROBE_ALLOCATIONS=%u MEO_PROBE_OS_CALLS=%u\n", attempts, os_attempts);
     return status;
 }

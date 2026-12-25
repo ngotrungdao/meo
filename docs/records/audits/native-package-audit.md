@@ -17,13 +17,13 @@ The console uses `NativeBuffer.readUtf8` to validate complete lines and
 catches `native.NativeStringError` to report the byte offset. Applications
 using the console need no direct native import.
 
-| Package | Shipped Vo4 and native inputs | Remaining implementation dependency |
+| Package | Shipped Meo and native inputs | Remaining implementation dependency |
 | --- | --- | --- |
-| [console](../../../stdlib/console/src/console/api.vo4) | Public API, error, formatting, input state, two private C declarations and [console.h](../../../stdlib/console/native/console.h) | Native error identity, core buffers and counted UTF-8 conversion |
-| [filesystem](../../../stdlib/filesystem/src/filesystem/api.vo4) | Three public types, five wrappers and five private declarations | Compiler-bound operations, managed strings, caller-owned buffers and lists, async file backend |
-| [process](../../../stdlib/process/src/process/api.vo4) | ProcessError, StreamReady, ChildProcess, pipes, argument conversion and status validation | Startup handoff and scheduler timers |
-| [native](../../../stdlib/native/src/native/native.vo4) | [NativeStringError](../../../stdlib/native/src/native/api.vo4) since section 3 | Conversion error layout checks, decoder type and runtime implementation |
-| [net](../../../stdlib/net/src/net/net.vo4) | Module declaration only | Installed exception, socket types, factories and readiness backend |
+| [console](../../../stdlib/console/src/console/api.meo) | Public API, error, formatting, input state, two private C declarations and [console.h](../../../stdlib/console/native/console.h) | Native error identity, core buffers and counted UTF-8 conversion |
+| [filesystem](../../../stdlib/filesystem/src/filesystem/api.meo) | Three public types, five wrappers and five private declarations | Compiler-bound operations, managed strings, caller-owned buffers and lists, async file backend |
+| [process](../../../stdlib/process/src/process/api.meo) | ProcessError, StreamReady, ChildProcess, pipes, argument conversion and status validation | Startup handoff and scheduler timers |
+| [native](../../../stdlib/native/src/native/native.meo) | [NativeStringError](../../../stdlib/native/src/native/api.meo) since section 3 | Conversion error layout checks, decoder type and runtime implementation |
+| [net](../../../stdlib/net/src/net/net.meo) | Module declaration only | Installed exception, socket types, factories and readiness backend |
 
 `NativeBuffer`, `NativeView`, `NativeResource` and `NativeCallback` have
 no module owner in the [runtime type table](../../../compiler/src/core/compiler_modules.c).
@@ -37,8 +37,8 @@ today. The other packages do not import console to report errors.
 1. [Parser imports](../../../compiler/src/frontend/parser_headers.c) route
    both spellings through `module_standard` in [compiler_modules.c](../../../compiler/src/core/compiler_modules.c).
    CLI builds resolve installed providers and share their identity. Legacy
-   compiler-only imports can use [generated Vo4 sources and include paths](../../../scripts/embed_basic.py).
-   Replacing installed C does not update that fallback's Vo4 declarations.
+   compiler-only imports can use [generated Meo sources and include paths](../../../scripts/embed_basic.py).
+   Replacing installed C does not update that fallback's Meo declarations.
 2. [package_graph.c](../../../driver/common/package_graph.c)
    resolves `std.*` and records the provider on the requesting package
    unless already present. [package_native.c](../../../driver/common/package_native.c)
@@ -64,16 +64,16 @@ today. The other packages do not import console to report errors.
 
 ### Console and native
 
-`vo4ConsoleRead` and `vo4ConsoleWrite` are the only shipped `extern "C"`
+`meoConsoleRead` and `meoConsoleWrite` are the only shipped `extern "C"`
 declarations. Both are synchronous `atomic_safe` promises called inside
 `unsafe` blocks. They borrow local buffers. The package C uses the C
 library and Windows terminal APIs. No console-specific C emitter remains.
 [Construction](../../../compiler/src/lowering/emit_c_statement_bindings.c)
-still creates `VoUtf8Decoder` with a tracked owner. The
+still creates `MeoUtf8Decoder` with a tracked owner. The
 [embedded runtime](../../../runtime/collections/embedded_runtime.h) implements
-`vo_utf8_decode`, `vo_utf8_finish` and `vo_utf8_encode`.
-The [network package](../../../stdlib/net/src/net/api.vo4) now supplies
-`NetworkError`. The native exception and `StreamReady` come from Vo4.
+`meo_utf8_decode`, `meo_utf8_finish` and `meo_utf8_encode`.
+The [network package](../../../stdlib/net/src/net/api.meo) now supplies
+`NetworkError`. The native exception and `StreamReady` come from Meo.
 
 ### Filesystem
 
@@ -86,12 +86,12 @@ The removal APIs share one target with different directory flags.
 
 | Public operations | C targets | Binding |
 | --- | --- | --- |
-| `readAt`, `writeAt` | `vo_file_read_at`, `vo_file_write_at` | Vo4 wrappers over private primitives |
-| `createFile`, `truncateFile`, `info` | `vo_file_create`, `vo_file_truncate`, `vo_file_info` | Vo4 wrappers over private primitives |
-| `readText`, `readTextAsync` | `vo_file_read_text`, `vo_file_read_text_async` | Installed overloads, omitted limit becomes `INT64_MAX` |
-| `writeText`, `saveText` | `vo_file_write_text`, `vo_file_save_text` | Installed functions |
-| `createDirectory`, `listDirectory` | `vo_directory_create`, `vo_directory_list` | Installed functions |
-| `removeFile`, `removeDirectory`, `rename` | `vo_path_remove`, `vo_path_rename` | Installed functions |
+| `readAt`, `writeAt` | `meo_file_read_at`, `meo_file_write_at` | Meo wrappers over private primitives |
+| `createFile`, `truncateFile`, `info` | `meo_file_create`, `meo_file_truncate`, `meo_file_info` | Meo wrappers over private primitives |
+| `readText`, `readTextAsync` | `meo_file_read_text`, `meo_file_read_text_async` | Installed overloads, omitted limit becomes `INT64_MAX` |
+| `writeText`, `saveText` | `meo_file_write_text`, `meo_file_save_text` | Installed functions |
+| `createDirectory`, `listDirectory` | `meo_directory_create`, `meo_directory_list` | Installed functions |
+| `removeFile`, `removeDirectory`, `rename` | `meo_path_remove`, `meo_path_rename` | Installed functions |
 
 At revision 9, the compiler validated type layouts, bound selected buffer
 parameters, lowered calls and embedded both synchronous and asynchronous
@@ -112,14 +112,14 @@ to the same package. There is no child runtime type tag or receiver lowering.
 [Semantic lookup](../../../compiler/src/sema/sema.c) recognizes `listen`
 and `connectAsync` by module identity. [Expression checks](../../../compiler/src/lowering/emit_c_expressions.c)
 restrict initializers. Receiver lowering creates owned `TcpListener` and
-`TcpStream` values via `vo_tcp_new` and calls `vo_tcp_listen`, `vo_tcp_connect`,
-`vo_tcp_accept`, `vo_tcp_port`, `vo_tcp_read`, `vo_tcp_write` and
-`vo_tcp_close`. [TCP readiness](../../../runtime/async/readiness_runtime.h) uses
-`vo_io_start`, `vo_io_wait_ready` and `vo_io_complete`.
+`TcpStream` values via `meo_tcp_new` and calls `meo_tcp_listen`, `meo_tcp_connect`,
+`meo_tcp_accept`, `meo_tcp_port`, `meo_tcp_read`, `meo_tcp_write` and
+`meo_tcp_close`. [TCP readiness](../../../runtime/async/readiness_runtime.h) uses
+`meo_io_start`, `meo_io_wait_ready` and `meo_io_complete`.
 
 [Program emission](../../../compiler/src/codegen/c/emit_c.c) selects file
 and TCP code separately. [Isolate startup](../../../runtime/concurrency/isolate_runtime.h)
-installs `vo_file_backend` and `vo_tcp_backend` explicitly. The
+installs `meo_file_backend` and `meo_tcp_backend` explicitly. The
 [shared async runtime](../../../runtime/async/async_operation_runtime.h)
 already has internal registration, admission, cancellation and completion
 machinery. A package interface must preserve acknowledgement before

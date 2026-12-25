@@ -15,7 +15,7 @@ literal syntax.
 
 The [lexer](../../../compiler/src/frontend/lexer.c) and [module validator](../../../compiler/src/frontend/parser_names.c)
 share identifier_end after UTF-8 validation. The package graph and platform
-source loaders use vo4_valid_module_name. Unicode decimal digits are category
+source loaders use meo_valid_module_name. Unicode decimal digits are category
 Nd in Unicode 17. Other non-ASCII starts and continuations retain V1 behavior.
 No normalization or case folding is introduced. Composed and decomposed names
 remain distinct. Keep the existing reserved words and bare ownership prefix
@@ -110,6 +110,6 @@ with the retained 11.6 compiler as reference and fresh output. Keep the
 when reproducing pre-11.7 candidates. The Unicode generation check ran
 on Windows before the same archived header was built on both POSIX hosts.
 Windows results use tiny/phase11/context9 under probe1, rules1, cli1,
-compare and parity. POSIX results use ~/vo4-baselines/11.7-lex0001.
+compare and parity. POSIX results use ~/meo-baselines/11.7-lex0001.
 For rollback restore the complete verified context7/windows or
 11.6-diag001/install pair. Retain failure logs and the approved policy.

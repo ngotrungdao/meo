@@ -5,9 +5,9 @@
 **Decision — defer new syntax.** Keep inference and conservative rejection
 in V1. A checked callable type is feasible and would help APIs that accept
 replaceable cleanup callbacks through shared weak handles. The current
-[read-only example](../../tests/fixtures/suspension_weak.vo4) already works
+[read-only example](../../tests/fixtures/suspension_weak.meo) already works
 without an annotation. The remaining fixtures demonstrate a precision gap,
-but the standard library review found no Vo4 callable declaration that
+but the standard library review found no Meo callable declaration that
 requires this feature. Revisit when a concrete API needs that guarantee
 across a boundary where the compiler loses the target.
 
@@ -17,13 +17,13 @@ Two existing tests show why checking a storage location matters.
 
 | Existing program | Current result | With a checked field and fallback |
 |---|---|---|
-| [Independent weak alias](../../tests/fixtures/reject_suspend_weak_alias.vo4) | The compiler loses the identity of the callback and rejects the call in `finally`. | Accept the call if every value that can enter the field satisfies the contract. |
-| [Mutation through a weak parameter](../../tests/fixtures/reject_suspend_weak_write.vo4) | The callback is unknown at the call. | Reject the assignment of `pause` at the write, even if nobody calls it. |
-| [Suspending fallback](../../tests/fixtures/reject_suspend_weak_fallback.vo4) | The fallback can yield. | Reject the conversion of the combined value to a checked callable. |
+| [Independent weak alias](../../tests/fixtures/reject_suspend_weak_alias.meo) | The compiler loses the identity of the callback and rejects the call in `finally`. | Accept the call if every value that can enter the field satisfies the contract. |
+| [Mutation through a weak parameter](../../tests/fixtures/reject_suspend_weak_write.meo) | The callback is unknown at the call. | Reject the assignment of `pause` at the write, even if nobody calls it. |
+| [Suspending fallback](../../tests/fixtures/reject_suspend_weak_fallback.meo) | The fallback can yield. | Reject the conversion of the combined value to a checked callable. |
 
 Illustrative syntax only. The compiler does **not** accept this proposal.
 
-```vo4
+```meo
 alias Cleanup = nonsuspending void Function();
 class Box { Cleanup v_job; }
 

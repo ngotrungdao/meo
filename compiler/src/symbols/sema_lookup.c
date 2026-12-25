@@ -4,13 +4,13 @@
 
 /* Generated closures have their own receiver, but inherit lexical access. */
 Class *access_class(void) {
-    return vo4_context->current_class && vo4_context->current_class->generated_closure ?
-        vo4_context->current_class->methods->lexical_class : vo4_context->current_class;
+    return meo_context->current_class && meo_context->current_class->generated_closure ?
+        meo_context->current_class->methods->lexical_class : meo_context->current_class;
 }
 
 StructType *access_struct(void) {
-    return vo4_context->current_class && vo4_context->current_class->generated_closure ?
-        vo4_context->current_class->methods->lexical_struct : vo4_context->current_struct;
+    return meo_context->current_class && meo_context->current_class->generated_closure ?
+        meo_context->current_class->methods->lexical_struct : meo_context->current_struct;
 }
 
 Function *find_struct_method(StructType *structure, const char *name) {
@@ -49,7 +49,7 @@ Function *resolve_enum_static_method(Expression *e, StructType *enumeration) {
 }
 
 Binding *find_local(const char *name) {
-    for (Binding *local = vo4_context->locals; local; local = local->next)
+    for (Binding *local = meo_context->locals; local; local = local->next)
         if (equal(local->name, name))
             return local;
     return NULL;
@@ -59,7 +59,7 @@ Binding *find_local(const char *name) {
    Match only the original identity within the currently active scope. */
 Binding *find_local_declaration(BindingId id) {
     if (!id) return NULL;
-    for (Binding *local = vo4_context->locals; local; local = local->next)
+    for (Binding *local = meo_context->locals; local; local = local->next)
         if (local->id == id) return local;
     return NULL;
 }
@@ -71,7 +71,7 @@ static void bind_local(BindingId id, const char *name, Type type) {
     /* Lowering may revisit the same finally declaration after scope exit.
        Different declarations still cannot reuse a name in this function. */
     int repeated = 0;
-    for (Binding *previous = vo4_context->declared; previous; previous = previous->next_declared) {
+    for (Binding *previous = meo_context->declared; previous; previous = previous->next_declared) {
         if (!equal(previous->name, name)) continue;
         if (previous->id != id || previous->type != type || find_local(name))
             fail("duplicate variable '%s'", name);
@@ -79,9 +79,9 @@ static void bind_local(BindingId id, const char *name, Type type) {
         break;
     }
     local = allocate(sizeof(*local));
-    *local = (Binding){.id = id, .name = name, .type = type, .next = vo4_context->locals, .next_declared = vo4_context->declared};
-    vo4_context->locals = local;
-    if (!repeated) vo4_context->declared = local;
+    *local = (Binding){.id = id, .name = name, .type = type, .next = meo_context->locals, .next_declared = meo_context->declared};
+    meo_context->locals = local;
+    if (!repeated) meo_context->declared = local;
 }
 
 void bind_token(const Token *declaration, Type type) {
@@ -90,7 +90,7 @@ void bind_token(const Token *declaration, Type type) {
 
 void bind_receiver(Function *function, Type type) {
     bind_local(function, "this", type);
-    vo4_context->locals->class_type = function->owner;
+    meo_context->locals->class_type = function->owner;
 }
 
 Type declaration_type(Statement *s, Class **owner) {
@@ -107,34 +107,34 @@ Type declaration_type(Statement *s, Class **owner) {
 
 void bind_declaration(Statement *s, Type type, Class *owner) {
     bind_token(&s->token, type);
-    vo4_context->locals->class_type = owner;
-    vo4_context->locals->list_type = s->list_type;
-    vo4_context->locals->runtime_type = s->runtime_type;
-    if (s->runtime_type) vo4_context->locals->class_name = s->class_name;
-    vo4_context->locals->closure_owner = s->kind == OWN && type != OBJECT;
+    meo_context->locals->class_type = owner;
+    meo_context->locals->list_type = s->list_type;
+    meo_context->locals->runtime_type = s->runtime_type;
+    if (s->runtime_type) meo_context->locals->class_name = s->class_name;
+    meo_context->locals->closure_owner = s->kind == OWN && type != OBJECT;
 }
 
 void bind_catch(CatchClause *c) {
     if (c->binding.text) {
         bind_token(&c->binding, intern_struct(c->type_name)->type);
-        vo4_context->locals->exception_value = 1;
+        meo_context->locals->exception_value = 1;
     }
 }
 
 void bind_parameter(Binding *parameter) {
     parameter->id = parameter;
     bind_local(parameter->id, parameter->name, parameter->type);
-    vo4_context->locals->class_type = parameter->class_type;
-    vo4_context->locals->list_type = parameter->list_type;
-    vo4_context->locals->runtime_type = parameter->runtime_type;
-    vo4_context->locals->buffer_mode = parameter->buffer_mode;
-    vo4_context->locals->exception_value = parameter->exception_value;
+    meo_context->locals->class_type = parameter->class_type;
+    meo_context->locals->list_type = parameter->list_type;
+    meo_context->locals->runtime_type = parameter->runtime_type;
+    meo_context->locals->buffer_mode = parameter->buffer_mode;
+    meo_context->locals->exception_value = parameter->exception_value;
     if (parameter->resource_mode) {
-        vo4_context->locals->resource_mode = parameter->resource_mode;
-        vo4_context->locals->native_resource_contract = parameter->native_resource_contract;
-        vo4_context->locals->native_resource_release = parameter->native_resource_release;
-        vo4_context->locals->native_resource_pointee = parameter->native_resource_pointee;
-        vo4_context->locals->native_resource_const = parameter->native_resource_const;
+        meo_context->locals->resource_mode = parameter->resource_mode;
+        meo_context->locals->native_resource_contract = parameter->native_resource_contract;
+        meo_context->locals->native_resource_release = parameter->native_resource_release;
+        meo_context->locals->native_resource_pointee = parameter->native_resource_pointee;
+        meo_context->locals->native_resource_const = parameter->native_resource_const;
     }
 }
 
@@ -144,10 +144,10 @@ void bind_parameters(Function *function) {
 }
 
 void reset_bindings(void) {
-    vo4_context->current_flow = (FlowState){0};
+    meo_context->current_flow = (FlowState){0};
     flow_invalidate_receiver();
-    vo4_context->locals = NULL;
-    vo4_context->declared = NULL;
+    meo_context->locals = NULL;
+    meo_context->declared = NULL;
 }
 
 /* Pattern bindings have the same types during inference and execution.
@@ -155,7 +155,7 @@ void reset_bindings(void) {
 void bind_switch_pattern(SwitchPattern *pattern) {
     if (pattern->kind == SWITCH_TYPE && pattern->binding.text) {
         bind_token(&pattern->binding, WEAK);
-        vo4_context->locals->class_type = require_class(pattern->type_name);
+        meo_context->locals->class_type = require_class(pattern->type_name);
     }
     if (pattern->kind != SWITCH_STRUCT)
         return;
@@ -169,9 +169,9 @@ void bind_switch_pattern(SwitchPattern *pattern) {
         } else if (!equal(item->name.text, "_")) {
             if (field->type == WEAK || field->type == EMBEDDED) {
                 bind_token(&item->name, WEAK);
-                vo4_context->locals->class_type = field->class_type;
-                vo4_context->locals->list_type = field->list_type;
-                vo4_context->locals->runtime_type = field->runtime_type;
+                meo_context->locals->class_type = field->class_type;
+                meo_context->locals->list_type = field->list_type;
+                meo_context->locals->runtime_type = field->runtime_type;
             } else {
                 bind_token(&item->name, field->type);
             }
@@ -189,7 +189,7 @@ Type switch_arm_type(Expression *expression, SwitchArm *arm, int exact) {
 }
 
 SemanticScope save_scope(void) {
-    return (SemanticScope){vo4_context->locals, vo4_context->declared, vo4_context->current_flow, vo4_context->current_this_live};
+    return (SemanticScope){meo_context->locals, meo_context->declared, meo_context->current_flow, meo_context->current_this_live};
 }
 
 /* Probes may need lexical lookup before capture selection. Neither probes
@@ -197,16 +197,16 @@ SemanticScope save_scope(void) {
 SemanticScope enter_lambda_scope(Function *lambda) {
     SemanticScope outer = save_scope();
     reset_bindings();
-    vo4_context->locals = lambda->closure_signature ? lambda->captures : outer.locals;
+    meo_context->locals = lambda->closure_signature ? lambda->captures : outer.locals;
     bind_parameters(lambda);
     return outer;
 }
 
 void restore_scope(SemanticScope outer) {
-    vo4_context->locals = outer.locals;
-    vo4_context->declared = outer.declared;
-    vo4_context->current_flow = outer.flow;
-    vo4_context->current_this_live = outer.this_live;
+    meo_context->locals = outer.locals;
+    meo_context->declared = outer.declared;
+    meo_context->current_flow = outer.flow;
+    meo_context->current_this_live = outer.this_live;
 }
 
 int comparison(const char *operator) {
@@ -220,18 +220,18 @@ static FunctionBucket *bucket_for(const char *name) {
     unsigned hash = 0;
     for (const unsigned char *p = (const unsigned char *)name; *p; ++p)
         hash = hash * 33u + *p;
-    return &vo4_context->function_index[hash % (sizeof vo4_context->function_index / sizeof *vo4_context->function_index)];
+    return &meo_context->function_index[hash % (sizeof meo_context->function_index / sizeof *meo_context->function_index)];
 }
 
 Function *function_bucket(const char *name) {
-    while (*vo4_context->unindexed) {
-        Function *next = *vo4_context->unindexed;
+    while (*meo_context->unindexed) {
+        Function *next = *meo_context->unindexed;
         FunctionBucket *bucket = bucket_for(next->name.text);
         if (bucket->last) bucket->last->next_in_bucket = next;
         else bucket->first = next;
         next->next_in_bucket = NULL;
         bucket->last = next;
-        vo4_context->unindexed = &next->next;
+        meo_context->unindexed = &next->next;
     }
     return bucket_for(name)->first;
 }
@@ -361,7 +361,7 @@ Function *resolve_static_method(Expression *e, Class *owner) {
 Class *find_class(Token name) {
     if (name.generic_type)
         return generic_struct_export(name) >= 0 ? NULL : resolve_generic_class(name.generic_type);
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
         if (same_declaration_name(class_type->name, name))
             return class_type;
     return NULL;

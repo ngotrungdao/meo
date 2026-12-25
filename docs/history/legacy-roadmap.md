@@ -12,7 +12,7 @@ designs and approval gates are retained for future work.
 Status labels describe the current compiler implementation, not the completeness of the design or a release guarantee. The examples and tests under `examples/` and `tests/` define the behavior currently exercised.
 
 1. **Implemented:** Lexer, parser, AST, C generator and Clang/LLVM compile/run pipeline.
-2. **Implemented:** The Vo4 primitive types, variables, functions, control flow, checked lowering and native executable output. The primitive conversion/parsing subset and `char4` behavior are summarized in [types and values](../language/types.md#5-values-and-type-system); cross-platform verification for the recently added widths and `char4` remains limited as noted in [platform support](../architecture/platform-support.md).
+2. **Implemented:** The Meo primitive types, variables, functions, control flow, checked lowering and native executable output. The primitive conversion/parsing subset and `char4` behavior are summarized in [types and values](../language/types.md#5-values-and-type-system); cross-platform verification for the recently added widths and `char4` remains limited as noted in [platform support](../architecture/platform-support.md).
 3. **Implemented:** Structs, strings, V1 enums and flags.
 4. **Implemented:** Classes, single ownership, weak references and embedding.
 5. **Partial:** Automatic scope cleanup and allocation-failure behavior have test coverage. The allocation probe tracks live blocks and requested bytes, rejects unknown/double frees, checks for zero tracked allocations at process exit, and self-tests leak detection. Custom exception values, typed/universal catches, rethrow, cleanup during unwinding, and `finally` are implemented; built-in runtime faults and out-of-memory remain uncatchable. This is not a formal memory-safety proof.
@@ -34,7 +34,7 @@ Status labels describe the current compiler implementation, not the completeness
    once-per-call mutable copyback. Repeated same-type borrows share an address;
    incompatible native types for one local are rejected. Alias borrows require
    matching `int64`/`uint64` locals. Imported `c_borrow` scalar results copy
-   nullable C pointers immediately into nullable Vo4 scalars, including
+   nullable C pointers immediately into nullable Meo scalars, including
    `int64?`/`uint64?` for the aliases; the pointer does not escape or transfer
    ownership. The copy precedes copyback and temporary cleanup; see the
    [contract](../language/syntax.md#borrowed-scalar-results). Nullable scalar
@@ -59,7 +59,7 @@ Status labels describe the current compiler implementation, not the completeness
    Separately, standalone C library exports support `c_array List<T>` and
    `c_array_inout List<T>` pointer-plus-`size_t` parameters for fixed-width
    numeric values, bool, char4, and unmanaged structs (including nested
-   unmanaged structs). Inputs are copied into Vo4-owned lists; mutable
+   unmanaged structs). Inputs are copied into Meo-owned lists; mutable
    copyback is staged and requires an unchanged length. The caller retains
    ownership of its memory. Owned typed array outputs, immutable string
    array inputs/owned outputs, and borrowed inputs/owned outputs for
@@ -82,7 +82,7 @@ Status labels describe the current compiler implementation, not the completeness
    define the details and caller obligations. Conditional owned-output forms
    independently predicate each output on the exact raw bool, integer
    (including equality/inequality to a literal), or pointer result. A matching
-   slot is acquired immediately; on mismatch Vo4 does not read or acquire
+   slot is acquired immediately; on mismatch Meo does not read or acquire
    ownership from that slot, and C retains or releases anything it wrote.
    Existing unconditional `c_owned_out` behavior is unchanged.
    Explicit native ownership transfer supports API-specific boolean, integer
@@ -137,8 +137,8 @@ Status labels describe the current compiler implementation, not the completeness
    `c_in`/`c_inout` borrows are supported. Automatic string conversion remains
    unsupported.
    Mutable borrowed `char4` is checked after the call, with application fatal cleanup
-   or library `VO4_FATAL` and context poisoning. Library exports support those
-   fixed-width integers, `char4`, and `bool` as C `_Bool` (`vo4_bool` in the
+   or library `MEO_FATAL` and context poisoning. Library exports support those
+   fixed-width integers, `char4`, and `bool` as C `_Bool` (`meo_bool` in the
    generated header, C++ `bool`). ABI version `0x00020000` (major 2.0)
    intentionally breaks compatibility with major-1 exports that
    represented `bool` as `uint8_t`; generated headers reject mixed major
@@ -147,9 +147,9 @@ Status labels describe the current compiler implementation, not the completeness
    exports use minor 2. Imported
    external `bool` remains C `_Bool` as before. A C-provided `char4` result is
    scalar-validated after the native call: invalid results trigger fatal cleanup
-   in generated applications, and return `VO4_FATAL` while poisoning the context
+   in generated applications, and return `MEO_FATAL` while poisoning the context
    if reached inside an exported-library call. C library export arguments reject
-   invalid scalars with `VO4_INVALID_ARGUMENT` before entering Vo4, preserving outputs
+   invalid scalars with `MEO_INVALID_ARGUMENT` before entering Meo, preserving outputs
    and error state and leaving the context reusable. Scoped C struct fields
    support fixed-width integer types and `bool` with corresponding C members, in
    addition to the 17 C integer aliases, `float32`, `float64`, and non-null `char4` as
@@ -157,7 +157,7 @@ Status labels describe the current compiler implementation, not the completeness
    by-value fields and passed or returned within imported struct values.
    `char4` fields, including nested fields, of mutable borrows and returned
    values are scalar-validated after the call;
-   invalid values cause application fatal cleanup or library `VO4_FATAL` and
+   invalid values cause application fatal cleanup or library `MEO_FATAL` and
    context poisoning.
 
    Focused fixed-width scalar, scalar-pointer, and struct tests plus the
@@ -210,17 +210,17 @@ Status labels describe the current compiler implementation, not the completeness
 
 ABI `0x00020004` adds borrowed map, set and mixed nested inputs. ABI `0x00020005` adds matching owned outputs with one typed release per root. Windows and WSL Linux package tests passed, including C/C++ consumers and allocation failure sweeps for successful and duplicate inputs and multi-output rollback. Optimized Linux ASan/UBSan with leak detection passed for the focused consumers and sweeps. Direct collection returns, general collection handles, string or managed struct copyback and broader ownership forms remain unimplemented. See [C ABI expansion](#c-abi-expansion) below, the [C library export contract](../language/syntax.md#c-library-exports), and the exact [platform verification scope](../architecture/platform-support.md).
 
-The checked `c_size_t`/C `size_t` mapping uses Vo4 `uint64` values and preserves `SIZE_MAX` on tested 64-bit targets; this remains focused evidence, not C interop certification. The 17 C integer aliases listed in the syntax contract are implemented for external function parameters, results, scoped pointer parameters, borrowed scalar results, arrays, and C struct fields with target-header checks and target-range guards. None is an export type. A [focused C enum probe](../records/platform/native-runtime-and-abi.md#c-enum-integer-alias-probe) passed through compatible `c_int` and `c_unsigned_int` signatures on these three hosts; align Vo4 numeric values manually and explicitly convert results, with no automatic mapping or member-name validation. There is no generic nullable scalar FFI: `c_borrow` handles the explicit pointer-result convention, while other conventions require an API-specific wrapper/conversion. Callbacks, broader struct exports, broader ownership transfer and other ABI questions remain open. Focused non-null `char4`/C `uint32_t` paths have also been checked on Windows, Linux, and macOS, but these tests do not certify the C ABI.
+The checked `c_size_t`/C `size_t` mapping uses Meo `uint64` values and preserves `SIZE_MAX` on tested 64-bit targets; this remains focused evidence, not C interop certification. The 17 C integer aliases listed in the syntax contract are implemented for external function parameters, results, scoped pointer parameters, borrowed scalar results, arrays, and C struct fields with target-header checks and target-range guards. None is an export type. A [focused C enum probe](../records/platform/native-runtime-and-abi.md#c-enum-integer-alias-probe) passed through compatible `c_int` and `c_unsigned_int` signatures on these three hosts; align Meo numeric values manually and explicitly convert results, with no automatic mapping or member-name validation. There is no generic nullable scalar FFI: `c_borrow` handles the explicit pointer-result convention, while other conventions require an API-specific wrapper/conversion. Callbacks, broader struct exports, broader ownership transfer and other ABI questions remain open. Focused non-null `char4`/C `uint32_t` paths have also been checked on Windows, Linux, and macOS, but these tests do not certify the C ABI.
 
-**Project generation (planned):** Build a reusable project-generation package in Vo4, initially providing CLI, library, and Pico 2 project templates with Vo4 source. A proposed command is `vo4c create pico2 <path>`; syntax and template details remain open. The host compiler is currently written in C and cannot directly import a Vo4 package today, so compiler/tool integration requires bootstrapping; its method remains an open design.
+**Project generation (planned):** Build a reusable project-generation package in Meo, initially providing CLI, library, and Pico 2 project templates with Meo source. A proposed command is `meoc create pico2 <path>`; syntax and template details remain open. The host compiler is currently written in C and cannot directly import a Meo package today, so compiler/tool integration requires bootstrapping; its method remains an open design.
 
 **Embedded support (planned):** Start with Pico 2 RP2350 Arm, then plan RP2350 RISC-V and ESP32-C3/C6 as distinct SDK/board packages. These are goals, not supported-target claims.
 
-- Provide a separate Vo4 Pico SDK-wrapper package, using the SDK through a small native interface, with sensor and other device packages layered above it. Share portable APIs where practical without excluding Pico-specific PIO or arbitrary device capabilities. Core language and runtime work should enable safe resource ownership, low-level pin access, and peripheral communication without embedding board-specific features or imposing unnecessary restrictions.
+- Provide a separate Meo Pico SDK-wrapper package, using the SDK through a small native interface, with sensor and other device packages layered above it. Share portable APIs where practical without excluding Pico-specific PIO or arbitrary device capabilities. Core language and runtime work should enable safe resource ownership, low-level pin access, and peripheral communication without embedding board-specific features or imposing unnecessary restrictions.
 - Begin with GPIO input/output, then ADC, PWM, UART, I2C, SPI, interrupts, PIO, and device drivers. Account for board capabilities, pin conflicts, and electrical safety.
 - Aim to deliver a ready-to-use bundled cross compiler, Pico SDK, TinyUSB, build tools, and dependencies, with offline, relocatable project builds. Include the applicable third-party license texts and notices in each distributed standalone embedded bundle and comply with their terms. Select and validate component versions and host platforms separately; availability and compatibility are not yet guaranteed.
 - Validate on a physical device: the existing [USB serial test](../records/platform/pico-rp2350.md#pico-2-rp2350-feasibility-experiments) has not completed a verified run. Plan serial/debugging and test workflows, including safe device identification and complete capture.
-- Continue validating Vo4-to-Pico-SDK calls on the Pico 2 W, including target ABI and necessary C bridges, independent of the future Pico package. A [narrow timer-and-delay self-check](../../tests/platform/pico2_usb_serial/README.md#pico-2-w-vo4-to-sdk-interop-self-check) was cross-built and copied with authorization; the user reported its repeating success pattern. This does not establish peripheral support or general ABI compatibility.
+- Continue validating Meo-to-Pico-SDK calls on the Pico 2 W, including target ABI and necessary C bridges, independent of the future Pico package. A [narrow timer-and-delay self-check](../../tests/platform/pico2_usb_serial/README.md#pico-2-w-meo-to-sdk-interop-self-check) was cross-built and copied with authorization; the user reported its repeating success pattern. This does not establish peripheral support or general ABI compatibility.
 - Validate long-running 32-bit behavior, leak and allocation-failure paths, static and heap cleanup, and target threading; do not assume an OS is present. The earlier [buffer round-trip and injected-failure firmware](../../tests/platform/pico2_usb_serial/README.md#pico-2-w-historical-buffer-and-allocation-failure-firmware) was copied to a user-identified Pico 2 W; the user reported its repeating success pattern. Current [source probes](../../tests/platform/pico2_usb_serial/README.md#current-source-isolated-buffer-allocation-and-cleanup-probes) add first-allocation failure, resize-failure cleanup, and a finite repeated-lifetime batch. All three images were copied with user authorization, and the user reported each success pattern. Instrumentation covers generated-code allocations for these scenarios, not all native allocations or process shutdown.
 
 **Project refactoring (in progress):** Reorganize the growing compiler, runtime, tests, examples, and documentation incrementally, preserving language behavior, build workflows, and memory-safety and failure-path test coverage. Compiler sources, emitted runtime fragments, scripts, vendored dependencies, and test runners now have top-level homes. Compiler core units separate module loading and built-in registration from compilation orchestration, and the command-line driver separates source loading and backend handling. Package building separates graph discovery, source loading, lockfiles, native paths, and path helpers. Native library handling separates archive and PE inspection from staging and provider validation. The frontend separates names, types, expressions, statements, switches, declarations, module and import headers, external declarations, enum numeric parsing, generic specialization, argument validation, and constraint comparison. Semantic analysis separates types, lookup, expression hints, class validation, and struct validation. C code generation now separates expression lowering, call arguments and construction, strings, methods, operators, built-in operations, callables and closures, assignments, field access, function bodies, statement control flow, bindings, jumps and exception cleanup, static properties, dispatch, class, struct and map type emission, stored-list operations, embedded-map construction, other map/set and list operations, switch lowering and validation, runtime fragments, and shared formatting and value helpers. Lowering uses a per-emission context. Semantic analysis resolves expression types without calling the C backend. Weak-return and weak-reference lifetime fixtures have moved to `tests/runtime/weak_returns` and `tests/runtime/weak_lifetime`, and named runtime cases can be run with their allocation-failure sweeps. Further compiler decomposition and test fixture, example, and documentation reorganization remain planned.
@@ -231,7 +231,7 @@ The checked `c_size_t`/C `size_t` mapping uses Vo4 `uint64` values and preserves
 
 Generic callable aliases use concrete specializations:
 
-```vo4
+```meo
 import std.console { print };
 
 alias Transform<T : value> = T Function(T);
@@ -255,8 +255,8 @@ Each specialization has a concrete signature. The closure captures `v_prefix` by
 
 **Cross-platform follow-up (in progress):** Broader Linux support, Apple Silicon macOS, and iOS remain subject to compiler, SDK, and runtime validation. Intel macOS is deferred to day-two development:
 
-- **Portable C compiler distribution:** The product goal is to bundle LLVM with Vo4 so users do not need to install a C compiler separately. The designer approved replacing TCC; compatibility with existing TCC-produced native binaries is not required. Clang/LLVM is now the production C backend on Windows, Linux, and macOS; test C probes use the Clang/LLVM toolchain. Apple Silicon macOS is the current Apple target, with Intel deferred to day two. Apple SDK and Xcode integration remain separate requirements for building and signing Apple applications.
-- **iOS feasibility:** The experimental macOS source driver now has an arm64 iOS Simulator target that links against the iPhone Simulator SDK, packages an unsigned app bundle with an iOS 15.0 deployment floor, bridges UIKit lifecycle events to optional top-level Vo4 hooks, and links user-provided Objective-C `.m` shims through validated C headers. The smoke test passed on a local Apple Silicon Mac and the committed macOS workflow. Direct Objective-C method syntax, general native callbacks, package builds, device targets, device signing, and production iOS support remain future work. See [platform support](../records/platform/macos-backend-and-linker.md#experimental-macos-clang-backend).
+- **Portable C compiler distribution:** The product goal is to bundle LLVM with Meo so users do not need to install a C compiler separately. The designer approved replacing TCC; compatibility with existing TCC-produced native binaries is not required. Clang/LLVM is now the production C backend on Windows, Linux, and macOS; test C probes use the Clang/LLVM toolchain. Apple Silicon macOS is the current Apple target, with Intel deferred to day two. Apple SDK and Xcode integration remain separate requirements for building and signing Apple applications.
+- **iOS feasibility:** The experimental macOS source driver now has an arm64 iOS Simulator target that links against the iPhone Simulator SDK, packages an unsigned app bundle with an iOS 15.0 deployment floor, bridges UIKit lifecycle events to optional top-level Meo hooks, and links user-provided Objective-C `.m` shims through validated C headers. The smoke test passed on a local Apple Silicon Mac and the committed macOS workflow. Direct Objective-C method syntax, general native callbacks, package builds, device targets, device signing, and production iOS support remain future work. See [platform support](../records/platform/macos-backend-and-linker.md#experimental-macos-clang-backend).
 - **Compiler and tooling:** Build and test tooling now uses Python to prepare for cross-platform support. Continue validating Clang-based source and package builds, executable generation, module and path handling, and build/test workflows. Python entry points alone do not provide non-Windows compiler or runtime support.
 - **Linux validation:** An experimental Clang/LLD driver supports source files, local application packages and lockfiles, local modules, process arguments, exit status, child streams, and executable generation on Linux x86-64 Ubuntu WSL2. Source and local package builds validate native headers and link indexed static archives and ELF shared objects using sealed snapshots. Static providers receive final origin verification; shared providers use standard loader search and interposition rather than a runtime identity guarantee. Clang/LLD native linking and failure cleanup have passed the Linux WSL regression suites. Unsupported ELF relocation formats remain unsupported. Git dependencies and targeted updates are not available; this does not establish full Linux platform support.
 - **Filesystem.** Linux WSL and macOS share synchronous file and directory operations, staged saves and descriptor cleanup. Exclusive rename requires filesystem support for `renameat2` on Linux or `renamex_np` on macOS.
@@ -266,10 +266,10 @@ Each specialization has a concrete signature. The closure captures `v_prefix` by
   - Implement and validate runtime dylib identity and interposition protection; the opt-in `--require-pinned-native-libraries` currently refuses native-library builds instead of claiming a guarantee.
   - Extend macOS static-library support beyond in-memory `--emit-c` validation to linking, without weakening snapshot safety.
 - <a id="c-abi-expansion"></a>**C ABI expansion:** Prioritize broader C interoperability without requiring a shim for common APIs:
-  Structs, arrays, and other collection interfaces for C consumers of Vo4 libraries
+  Structs, arrays, and other collection interfaces for C consumers of Meo libraries
   would provide a practical foundation, not complete C interoperability. Callbacks,
   unions, function pointers, and other advanced cases remain future work.
-  1. **Scalars and enums:** External declarations map non-null fixed-width signed and unsigned integers to their corresponding C `intN_t`/`uintN_t` types, `bool` to C `_Bool`, `float32`/`float64` to `float`/`double`, and non-null `char4` to C `uint32_t` containing a Unicode scalar. Standalone-library exports support the fixed-width integers and `char4`, and exported `bool` uses C `_Bool` (`vo4_bool` in the generated header, C++ `bool`). Export ABI version `0x00020000` (major 2) intentionally breaks compatibility with the earlier `uint8_t` bool representation; headers reject mixed major versions and dynamically loaded libraries must pass the runtime version check. Imported external `bool` remains C `_Bool`. The 17 C integer pseudo-types listed in the syntax contract are implemented for external function parameters, results, and C struct fields with C type checks and target-range guards; none is a library-export type. Focused scalar and alias paths have been checked on Windows x86-64, WSL Linux x86-64, and Apple Silicon macOS; these are not full-suite passes or C ABI certification. No 32-bit or real greater-than-64-bit target was tested; width-guard tests simulate limits beyond the mapped Vo4 `int64`/`uint64` ranges, with guard gaps noted in the syntax contract. Direct nullable primitive arguments/results are outside the C ABI scope; the explicit `c_borrow` result handles nullable pointers by immediate scalar copy. Other C optionality conventions require an API-specific wrapper/conversion. No universal generated option struct is planned. C enum representations and their conversions still require target-header and compiler validation.
+  1. **Scalars and enums:** External declarations map non-null fixed-width signed and unsigned integers to their corresponding C `intN_t`/`uintN_t` types, `bool` to C `_Bool`, `float32`/`float64` to `float`/`double`, and non-null `char4` to C `uint32_t` containing a Unicode scalar. Standalone-library exports support the fixed-width integers and `char4`, and exported `bool` uses C `_Bool` (`meo_bool` in the generated header, C++ `bool`). Export ABI version `0x00020000` (major 2) intentionally breaks compatibility with the earlier `uint8_t` bool representation; headers reject mixed major versions and dynamically loaded libraries must pass the runtime version check. Imported external `bool` remains C `_Bool`. The 17 C integer pseudo-types listed in the syntax contract are implemented for external function parameters, results, and C struct fields with C type checks and target-range guards; none is a library-export type. Focused scalar and alias paths have been checked on Windows x86-64, WSL Linux x86-64, and Apple Silicon macOS; these are not full-suite passes or C ABI certification. No 32-bit or real greater-than-64-bit target was tested; width-guard tests simulate limits beyond the mapped Meo `int64`/`uint64` ranges, with guard gaps noted in the syntax contract. Direct nullable primitive arguments/results are outside the C ABI scope; the explicit `c_borrow` result handles nullable pointers by immediate scalar copy. Other C optionality conventions require an API-specific wrapper/conversion. No universal generated option struct is planned. C enum representations and their conversions still require target-header and compiler validation.
   The intended runtime ABI contract preserves existing ABI behavior
   within a major, but does not freeze application-specific exports: library
   developers can change their own names, signatures, and behavior separately.
@@ -289,7 +289,7 @@ Each specialization has a concrete signature. The closure captures `v_prefix` by
      typed internal returns, and owning instance fields; it is not general
      managed-object reparenting or host-language resource-handle exposure.
   3. **Callbacks:** Design C function-pointer adapters, synchronous and retained callback lifetimes, thread behavior, error boundaries, unregistration, and cleanup before implementation.
-  4. **Structs and unions:** Imported functions now accept and return the limited header-backed C structs by value, including nested native C struct fields; focused tests cover Windows x64, WSL Linux x86-64, and Apple Silicon macOS, not ABI certification. Library exports separately support non-empty unmanaged Vo4 structs by value, copy-in `c_in`, or copy-in-out `c_inout` pointer with fixed-width numeric, bool, char4 and recursively supported struct fields.
+  4. **Structs and unions:** Imported functions now accept and return the limited header-backed C structs by value, including nested native C struct fields; focused tests cover Windows x64, WSL Linux x86-64, and Apple Silicon macOS, not ABI certification. Library exports separately support non-empty unmanaged Meo structs by value, copy-in `c_in`, or copy-in-out `c_inout` pointer with fixed-width numeric, bool, char4 and recursively supported struct fields.
 
      Direct managed struct exports support borrowed value or `c_in` inputs and owned results with nested values, strings and owned collection fields. ABI `0x00020006` preserves collection presence and uses a single typed release per result. Windows and WSL Linux C/C++ package tests passed. Optimized Linux ASan/UBSan with leak detection passed the focused consumers and 58 injected allocation failures.
 
@@ -311,8 +311,8 @@ Each specialization has a concrete signature. The closure captures `v_prefix` by
 - **Runtime validation:** Exercise generated C and core language behavior, console input/output, UTF-8 handling, static initialization, exceptions, and cleanup on each target. Portable-looking code is not yet a claim of tested platform support. Include partial transfers, backpressure, timeouts, OS errors, and allocation-failure tests where applicable.
 
 **Reusable-library interoperability outlook (planned):** Enable libraries written
-in Vo4 to be consumed by applications in other programming languages through
-well-defined native interfaces. One example is a Vo4 CAD/calculation library
+in Meo to be consumed by applications in other programming languages through
+well-defined native interfaces. One example is a Meo CAD/calculation library
 called from Flutter/Dart via FFI, including on iOS; this goal is not limited to
 Flutter, Dart, CAD, or libraries with third-party dependencies.
 This is a product goal, not current integration or platform-support evidence.
@@ -330,11 +330,11 @@ The iOS Simulator app path is not an iOS library package.
 
 Work toward this outlook includes:
 
-- Produce and validate Vo4 library artifacts for iOS devices and simulators,
-  including a Vo4-produced static library where appropriate, XCFramework
+- Produce and validate Meo library artifacts for iOS devices and simulators,
+  including a Meo-produced static library where appropriate, XCFramework
   packaging, Xcode integration and applicable signing requirements. Validate
-  on real devices as well as simulators. A library may be entirely Vo4 and need
-  no third-party static archive; producing a Vo4 static library is distinct
+  on real devices as well as simulators. A library may be entirely Meo and need
+  no third-party static archive; producing a Meo static library is distinct
   from securely consuming third-party static archives. The latter requires its
   own provider validation and snapshot-safety work, as noted above.
 - Validate Flutter/Dart FFI integration as one consumer example, from generated
@@ -525,7 +525,7 @@ coverage where supported. Callback approval is not implied by I/O approval.
 **7.1 — Suspension semantics and analysis.** Implemented the
 [transitive check for finally](../language/concurrency.md#suspension-in-cleanup).
 The compiler follows ordinary calls, constructors, generic specializations,
-dynamic dispatch and callable targets. A [runtime fixture](../../tests/fixtures/suspension_cleanup.vo4)
+dynamic dispatch and callable targets. A [runtime fixture](../../tests/fixtures/suspension_cleanup.meo)
 checks scheduling through nested cleanup calls, nonblocking channel access
 and exception propagation. [Linux and macOS checks](../records/platform/coroutine-platform.md#step-71-suspension-analysis)
 passed the rejection suite and focused runtime cases. The check requires no new syntax. Explicit
@@ -540,7 +540,7 @@ unknown targets. See the [desktop results](../records/platform/coroutine-platfor
 **7.1.2 — Callable fields on local objects.** The compiler tracks direct
 field assignments on fresh, unaliased owners. It rejects calls through
 unknown targets when an alias could mutate the object. See the
-[field example](../../tests/fixtures/suspension_fields.vo4).
+[field example](../../tests/fixtures/suspension_fields.meo).
 
 **7.2 — [Atomic blocks](../language/concurrency.md#using-atomic-blocks).**
 Implemented nested `atomic { ... }` blocks with isolate-local scheduling,
@@ -578,13 +578,13 @@ now registers the pending value on the owner stack during each finalizer
 and disarms that guard on success. See the [desktop checks](../records/platform/coroutine-platform.md#step-734-pending-returns).
 
 **7.3.5 — [Consistent fatal unwinding and failure priority](../language/functions-and-closures.md#fatal-unwinding).**
-Checked fatal failures now traverse live Vo4 frames in plain executables
+Checked fatal failures now traverse live Meo frames in plain executables
 and C exports as well as scheduled tasks. Enclosing finalizers run, and
 fatal failure takes priority over cancellation and ordinary exceptions.
 See the [desktop checks](../records/platform/coroutine-platform.md#step-735-fatal-unwinding).
 
 **7.3.6 — Cancellation and termination budgets.**
-The [scheduler](../../runtime/concurrency/task_runtime.h) reads `VO4_CLEANUP_BUDGET`
+The [scheduler](../../runtime/concurrency/task_runtime.h) reads `MEO_CLEANUP_BUDGET`
 at startup. Each cancelled task gets its own allowance, including during
 isolate termination. Exhaustion stops user finalizers while mandatory
 releases continue. See the [desktop checks](../records/platform/coroutine-platform.md#step-736-cleanup-budgets).
@@ -595,11 +595,11 @@ The runtime preallocates four reusable records per context for catchable
 See the [desktop checks](../records/platform/coroutine-platform.md#step-737-emergency-allocation-failures).
 
 **7.3.8 — [Exception diagnostics and stack traces](../language/functions-and-closures.md#exception-diagnostics-and-stack-traces).**
-Ordinary throws capture bounded Vo4 source frames. Rethrow preserves the
+Ordinary throws capture bounded Meo source frames. Rethrow preserves the
 original trace, and repeated awaits keep independent delivery histories.
 Uncaught exceptions and unobserved task failures report the trace.
-`VO4_STACK_TRACE_LIMIT` and `VO4_AWAIT_TRACE_LIMIT` configure the two
-histories independently at startup. `VO4_EMERGENCY_AWAIT_LIMIT` configures
+`MEO_STACK_TRACE_LIMIT` and `MEO_AWAIT_TRACE_LIMIT` configure the two
+histories independently at startup. `MEO_EMERGENCY_AWAIT_LIMIT` configures
 preallocated await history for emergency failures in each runtime.
 See the [desktop checks](../records/platform/coroutine-platform.md#step-738-exception-traces).
 
@@ -673,7 +673,7 @@ and [verification results](../records/platform/coroutine-platform.md#ownership-c
 
 **7.4.4 — Resource-owning classes and methods.** Implemented for concrete
 class methods. See [resource-owning classes](../language/syntax.md#resource-owning-classes)
-and the [wrapper fixture](../../tests/fixtures/native_resource_wrapper.vo4).
+and the [wrapper fixture](../../tests/fixtures/native_resource_wrapper.meo).
 
 - 7.4.4.1–2 validate access through `this` and constructor acquisition.
 - 7.4.4.3–6 support borrowing, close, replacement, explicit returns and
@@ -685,7 +685,7 @@ and the [wrapper fixture](../../tests/fixtures/native_resource_wrapper.vo4).
 
 **7.4.5 — Complete explicit ownership transfers.** Implemented for
 `NativeResource`. See the [transfer matrix](../language/syntax.md#explicit-resource-transfers)
-and [executable fixture](../../tests/fixtures/native_transfer_matrix.vo4).
+and [executable fixture](../../tests/fixtures/native_transfer_matrix.meo).
 
 - 7.4.5.1–4 cover existing locals, owning fields and typed function and
   method results. Local-to-local replacement was completed in 7.4.2.3.
@@ -836,7 +836,7 @@ use a concrete weak class parameter and a specialized weak class parameter.
 - 7.5.4.10–7.5.4.11 reject conflicting or ambiguous arguments. The
   [backend-independent probe](../../tests/fixtures/semantic_expression_probe.c)
   checks that inferred and explicit calls share a specialization.
-  [Runtime tests](../../tests/fixtures/generic_contexts.vo4) include weak
+  [Runtime tests](../../tests/fixtures/generic_contexts.meo) include weak
   arguments and static construction. Constructor temporaries are released
   before the staged owner transfers to static storage.
 
@@ -850,7 +850,7 @@ use a concrete weak class parameter and a specialized weak class parameter.
   retain arity precedence. Explicit tuples select generic declarations.
   See [callable reference syntax](../language/syntax.md#generic-callable-references).
 - 7.5.5.7–7.5.5.8 separate capture analysis from environment generation.
-  [Callable tests](../../tests/fixtures/generic_callable_context.vo4) cover
+  [Callable tests](../../tests/fixtures/generic_callable_context.meo) cover
   interface dispatch and receiver expiry. The backend-independent probe
   checks capture selection and specialization before lowering. Runtime
   cleanup, allocation failures and native interop were verified on macOS
@@ -865,7 +865,7 @@ use a concrete weak class parameter and a specialized weak class parameter.
   and dependent bounds on inherited implementations.
 - 7.5.6.7–7.5.6.8 retain class-only object arguments and nonvirtual
   generic class methods. See the [design decisions](../language/type-capabilities.md).
-- 7.5.6.9 covers [dispatch, casts and runtime identity](../../tests/fixtures/generic_inheritance_views.vo4),
+- 7.5.6.9 covers [dispatch, casts and runtime identity](../../tests/fixtures/generic_inheritance_views.meo),
   compiler and runtime allocation failures, and native compatibility on
   macOS and Linux WSL.
 
@@ -877,7 +877,7 @@ use a concrete weak class parameter and a specialized weak class parameter.
 - 7.5.7.5–7.5.7.7 reuse value-key eligibility for `hashable`, expose
   endpoint payloads to generic inference and use one message check for
   channels, endpoints and `message` bounds. Channel owners stay local.
-- 7.5.7.8 verifies [snapshot independence](../../tests/fixtures/channel_generic_collections.vo4),
+- 7.5.7.8 verifies [snapshot independence](../../tests/fixtures/channel_generic_collections.meo),
   isolate restrictions, failure cleanup and C compatibility on Linux WSL
   and macOS. See [collection rules](../language/type-capabilities.md#collection-elements).
 
@@ -886,12 +886,12 @@ use a concrete weak class parameter and a specialized weak class parameter.
 - 7.5.8.1–7.5.8.4 share parameter resolution and binding, validate
   closure ownership and preserve weak lifetimes and embedded destruction.
   See the [ownership audit](../language/type-capabilities.md#ownership-after-specialization)
-  and [scope and exception tests](../../tests/fixtures/generic_ownership_effects.vo4).
+  and [scope and exception tests](../../tests/fixtures/generic_ownership_effects.meo).
 - 7.5.8.5–7.5.8.7 resolve fixed release functions and access modes on
   concrete signatures. The suspension checker uses the restriction on
   each specialization. Resource owners remain ineligible as type arguments.
 - 7.5.8.8–7.5.8.10 cover transitive suspension in atomic blocks and
-  cleanup, [cancellation](../../tests/fixtures/generic_ownership_cancel.vo4),
+  cleanup, [cancellation](../../tests/fixtures/generic_ownership_cancel.meo),
   exception priority, allocation failures and native handle accounting
   on macOS and Linux WSL.
 
@@ -900,7 +900,7 @@ use a concrete weak class parameter and a specialized weak class parameter.
 - 7.5.9.1–7.5.9.3 use one specialization record for functions, methods,
   classes, interfaces, structs and callable aliases. The same ordered
   argument comparison also handles nested collection referents.
-  [Recursion tests](../../tests/fixtures/generic_lifecycle.vo4) cover explicit
+  [Recursion tests](../../tests/fixtures/generic_lifecycle.meo) cover explicit
   and inferred calls, mutual recursion and separate generic receivers.
 - 7.5.9.4–7.5.9.7 queue dependent bounds, enforce the existing per-family
   budgets and report the requesting chain on overflow. Discovery finishes
@@ -919,7 +919,7 @@ use a concrete weak class parameter and a specialized weak class parameter.
 | 7.5.10.4 | Built [package tests](../../tests/fixtures/generic_package_tests.py) and rejected an invalid imported key type. |
 | 7.5.10.5 | Tested nesting through depth 128, rejection at 129, recursive calls, unbounded growth and [cache recovery](../../tests/fixtures/specialization_probe.c). |
 | 7.5.10.6 | Injected compiler allocation failures and tested single and persistent runtime failures. |
-| 7.5.10.7 | Verified [exceptions](../../tests/fixtures/generic_ownership_effects.vo4), [cancellation](../../tests/fixtures/generic_ownership_cancel.vo4) and [fatal cleanup](../../tests/fixtures/generic_fatal_cleanup.vo4). |
+| 7.5.10.7 | Verified [exceptions](../../tests/fixtures/generic_ownership_effects.meo), [cancellation](../../tests/fixtures/generic_ownership_cancel.meo) and [fatal cleanup](../../tests/fixtures/generic_fatal_cleanup.meo). |
 | 7.5.10.8 | Built the [catalog library and application](../../examples/97_generic_catalog/README.md) as separate packages. |
 | 7.5.10.9 | Ran sanitizers, allocation accounting, targeted leak checks and native interop tests. |
 | 7.5.10.10 | Reviewed the syntax and capability tables against the compiler and existing programs. |
@@ -963,7 +963,7 @@ Line changes were compiler +35/−24, tests +170/−0 and documentation +42/−5
 **7.5.10.2 — Positive and negative inference (complete).**
 [The semantic probe](../../tests/fixtures/semantic_expression_probe.c) checks
 that explicit and inferred calls share a specialization before C emission.
-[Runtime pairs](../../tests/fixtures/generic_inference_pairs.vo4) and five
+[Runtime pairs](../../tests/fixtures/generic_inference_pairs.meo) and five
 rejections cover partial tuples, named conflicts, references and weak nulls.
 Calls and references share the final completeness check. Line changes
 were compiler +20/−16, tests +70/−1 and documentation +26/−3.
@@ -994,12 +994,12 @@ bindings and separate break and continue paths. 7.6.7 adds [switch and pattern f
 with isolated arm proofs, stable subject narrowing, coverage checks and
 shared cleanup for statement and expression arms. 7.6.8 adds
 [exception and cleanup control flow](../language/control-flow.md#exception-and-cleanup-control-flow)
-for failed assignments, [typed catch entry](../../tests/fixtures/typed_handlers.vo4),
-nested handlers and [interruption-safe finalizers](../../tests/fixtures/cleanup_entries.vo4).
+for failed assignments, [typed catch entry](../../tests/fixtures/typed_handlers.meo),
+nested handlers and [interruption-safe finalizers](../../tests/fixtures/cleanup_entries.meo).
 7.6.9 covers [suspension, captures and mutation](../language/control-flow.md#suspension-captures-and-mutation).
 Generic discovery accounts for effects inside skipped expressions. Tests
-cover [receiver expiration](../../tests/fixtures/suspend_proofs.vo4) and
-[independent capture slots](../../tests/fixtures/capture_proofs.vo4).
+cover [receiver expiration](../../tests/fixtures/suspend_proofs.meo) and
+[independent capture slots](../../tests/fixtures/capture_proofs.meo).
 7.6.10 completes the [consolidation audit](../language/control-flow.md#final-consolidation-audit).
 Semantic analysis and C generation share switch arm scopes, iteration
 bindings and handler entry. Both macOS and Linux WSL passed the paired
@@ -1083,7 +1083,7 @@ Next is **7.7 — User-defined iteration and collection extensibility**.
 - [x] 7.6.7.5 Handle exhaustive and non-exhaustive switches
 - [x] 7.6.7.6 Merge switch expression and statement paths
 - [x] 7.6.7.7 Verify pattern-binding cleanup and expiry
-- [x] 7.6.7.8 Resolve [nested switch coverage](../../tests/fixtures/nested_coverage.vo4) in lexical scope and isolate provisional generic inference
+- [x] 7.6.7.8 Resolve [nested switch coverage](../../tests/fixtures/nested_coverage.meo) in lexical scope and isolate provisional generic inference
 
 #### 7.6.8 — Exception and cleanup control flow
 
@@ -1140,7 +1140,7 @@ cases produced byte-identical C with the 7.7.2 and 7.7.3 compilers on
 macOS and Linux WSL.
 
 7.7.4 implements the [user-defined iterator protocol](../language/iteration.md#user-defined-iterator-protocol).
-The [range example](../../examples/98_iterator_range/main.vo4) uses a fresh
+The [range example](../../examples/98_iterator_range/main.meo) uses a fresh
 loop-owned cursor and a weak source. Semantic expansion reuses ordinary
 construction, calls and cleanup. C interop is unchanged. All 89 existing
 iteration fixtures produced byte-identical C compared with 7.7.3 on macOS
@@ -1161,9 +1161,9 @@ on macOS and Linux WSL compared with 7.7.4.
 Each custom loop registers through its weak cleanup slot before constructing
 the cursor. Aliases cannot bypass the source field and structural mutation
 checks. Automatic weak removal invalidates affected custom selections.
-The [overlapping task test](../../tests/fixtures/iterator_simultaneous.vo4)
+The [overlapping task test](../../tests/fixtures/iterator_simultaneous.meo)
 checks independent positions and release of the final guard.
-The [native cursor probe](../../tests/fixtures/native_iterator_lifetime.vo4)
+The [native cursor probe](../../tests/fixtures/native_iterator_lifetime.meo)
 checks release after partial construction, return, break and exhaustion.
 
 7.7.7 integrates [iteration control flow and effects](../language/iteration.md#control-flow-and-effects).
@@ -1175,8 +1175,8 @@ suspension, cancellation and fatal cleanup.
 7.7.8 resolves [user-defined indexing](../language/iteration.md#user-defined-indexing)
 through ordinary getter and setter calls. Tests cover generic interfaces,
 weak expiration during argument evaluation, failed writes, managed copies
-and [combined iteration and access](../../tests/fixtures/indexed_managed.vo4).
-Before 7.7.9, [static owner writes](../../tests/fixtures/static_owner_write.vo4)
+and [combined iteration and access](../../tests/fixtures/indexed_managed.meo).
+Before 7.7.9, [static owner writes](../../tests/fixtures/static_owner_write.meo)
 were corrected to resolve the owner once before evaluating the input.
 Private static properties reject external writes and conflicting protected
 visibility.
@@ -1188,7 +1188,7 @@ sources directly.
 
 7.7.10 consolidates [iteration and index resolution](../language/iteration.md#final-consolidation-audit).
 On macOS and Linux WSL, 171 existing programs produced byte-identical C
-before and after consolidation. The [identity regression](../../tests/fixtures/iteration_identity.vo4)
+before and after consolidation. The [identity regression](../../tests/fixtures/iteration_identity.meo)
 pairs inferred and explicit calls with nested loops over distinct weak
 key and value types. Extended checks exercised 4,096 expiration cycles
 and 256 repetitions of each source replacement and invalidation case.
@@ -1303,7 +1303,7 @@ See the [7.8 design](../language/async-runtime.md) for the next milestone.
 - [x] 7.7.9.4 Implement a collection of weak objects
 - [x] 7.7.9.5 Implement a collection wrapping embedded storage
 - [x] 7.7.9.6 Implement a generic collection algorithm
-- [x] 7.7.9.7 Verify all examples use ordinary Vo4 language features
+- [x] 7.7.9.7 Verify all examples use ordinary Meo language features
 
 #### 7.7.10 — Compiler consolidation and final verification
 
@@ -1463,7 +1463,7 @@ failures, sanitizers and leak checks.
 
 The [built-in backends](../language/async-runtime.md#existing-backends-788)
 share admission, provider identity checks, cancellation, disposal and
-shutdown. The [mixed test](../../tests/fixtures/modules/async_mixed/main.vo4)
+shutdown. The [mixed test](../../tests/fixtures/modules/async_mixed/main.meo)
 verifies shared capacity and recovery across callbacks, TCP and files.
 Verified on Linux WSL and macOS with native C compatibility, sanitizer,
 leak and allocation-failure tests.
@@ -1478,12 +1478,12 @@ leak and allocation-failure tests.
 - [x] 7.8.8.8 Verify existing public API compatibility
 - [x] 7.8.8.9 Verify existing C interoperability
 
-#### 7.8.9 — General Vo4 library interface
+#### 7.8.9 — General Meo library interface
 
 The [package interface](../language/async-runtime.md#package-operations-789)
 shares blocking workers and the existing operation lifecycle. The
-[byteops module](../../tests/fixtures/modules/byteops/byteops.vo4)
-and [test application](../../tests/fixtures/modules/async_library/main.vo4)
+[byteops module](../../tests/fixtures/modules/byteops/byteops.meo)
+and [test application](../../tests/fixtures/modules/async_library/main.meo)
 exercise independent native adapters, typed wrappers, resource lifetime,
 partial results, rejected output, deadlines and cancellation. Verified
 on Linux WSL and macOS with allocation failures, sanitizers, leak checks
@@ -1496,7 +1496,7 @@ and C interoperability tests.
 - [x] 7.8.9.5 Enforce ownership and non-escape restrictions
 - [x] 7.8.9.6 Integrate compiler suspension analysis
 - [x] 7.8.9.7 Enforce atomic and cleanup restrictions
-- [x] 7.8.9.8 Support ordinary Vo4 package wrappers
+- [x] 7.8.9.8 Support ordinary Meo package wrappers
 - [x] 7.8.9.9 Implement an independent example asynchronous library
 - [x] 7.8.9.10 Verify that a new backend requires no compiler changes
 
@@ -1546,7 +1546,7 @@ implementation path. Keep library extraction in Phase 8.
 The [ownership audit](../language/ownership.md#ownership-verification-792)
 added root reachability checks and shared owner validation. Scope exit,
 replacement, cancellation and delayed native release are covered by the
-[combined regression](../../tests/fixtures/ownership_interactions.vo4).
+[combined regression](../../tests/fixtures/ownership_interactions.meo).
 
 - [x] 7.9.2.1 Verify single-owner invariants
 - [x] 7.9.2.2 Verify strong local and static root restrictions
@@ -1740,16 +1740,16 @@ supports `std.*` in package builds. Standalone sources still use `builtin.*`.
 
 - [x] 8.3.1 Audit console and basic process behavior ([contracts and extraction decisions](../records/audits/console-process-audit.md))
 - [x] 8.3.2 Define minimal console and process runtime primitives ([private contracts](../records/audits/console-process-audit.md#832-private-runtime-primitives))
-- [x] 8.3.3 Implement console declarations and exceptions in Vo4 ([provider contract](../language/core-packages.md#console-declarations-in-833))
-- [x] 8.3.4 Extract console input and output operations ([Vo4 wrappers and private operations](../language/core-packages.md#console-operations-in-834-and-8313))
-- [x] 8.3.5 Extract process argument and exit-code operations ([Vo4 process functions](../language/core-packages.md#process-arguments-and-exit-status-in-835))
+- [x] 8.3.3 Implement console declarations and exceptions in Meo ([provider contract](../language/core-packages.md#console-declarations-in-833))
+- [x] 8.3.4 Extract console input and output operations ([Meo wrappers and private operations](../language/core-packages.md#console-operations-in-834-and-8313))
+- [x] 8.3.5 Extract process argument and exit-code operations ([Meo process functions](../language/core-packages.md#process-arguments-and-exit-status-in-835))
 - [x] 8.3.6 Preserve Unicode, EOF, error and flushing behavior ([Windows compatibility checks](../language/core-packages.md#console-compatibility-in-836))
 - [x] 8.3.7 Preserve function references and callable compatibility ([signatures and ownership](../language/core-packages.md#function-references-in-837))
 - [x] 8.3.7.1 Share [Linux and macOS process argument access](../language/core-packages.md#macos-process-arguments-in-8371) across ordinary and scheduled programs
 - [x] 8.3.8 Move `print()` to `std.console`, migrate callers to explicit imports and remove the compiler special case
   - [Approved design](../language/core-packages.md#printing-after-838) supports
     `console.print(value)` or `import std.console { print };` with existing calls.
-  - The [formatting fixture](../../tests/fixtures/console_print.vo4) checks
+  - The [formatting fixture](../../tests/fixtures/console_print.meo) checks
     evaluation order, scalar and nullable values, and line endings. Each line
     flushes stdout. Output errors raise `ConsoleError`. Formatting temporaries
     participate in the allocation-failure sweep.
@@ -1758,7 +1758,7 @@ supports `std.*` in package builds. Standalone sources still use `builtin.*`.
 - [x] 8.3.10 Verify compatibility, allocation failures and cleanup ([rechecked after package separation](../records/audits/console-process-audit.md#8310-verification-after-package-separation))
 - [x] 8.3.11 Move [console platform I/O](../records/audits/console-process-audit.md#8311-native-implementation-and-ownership) into package-owned C and verify cleanup
 - [x] 8.3.12 Resolve [standalone C and managed string interop](../records/audits/console-process-audit.md#8312-standalone-c-and-managed-strings) and remove compiler-specific console bindings
-- [x] 8.3.13 [Independent console package](../records/audits/console-process-audit.md#8313-independent-console-package) using ordinary C interop and `vo4.toml`.
+- [x] 8.3.13 [Independent console package](../records/audits/console-process-audit.md#8313-independent-console-package) using ordinary C interop and `meo.toml`.
   - [Windows verification](../records/audits/console-process-audit.md#windows-verification) includes single and persistent allocation failures, error traces, package isolation and child handle cleanup.
 
 #### 8.3.14 — Independent native package architecture
@@ -1790,7 +1790,7 @@ Sections 1 and 2 cover the common design and dependency verification.
   - [x] 3.8 Physically extract [`std.native`](../language/native-packages.md#streaming-decoder-extraction-in-38) with ordinary class ownership and a package C adapter
   - [x] 3.9 Prove [independent replacement](../records/audits/c-interop-plan.md#39-prove-independent-replacement) with a fixed compiler on Windows, Linux WSL and macOS
 - [x] Checklist item 4 — [`std.text` shared UTF-8 utilities](../language/core-packages.md#shared-utf-8-conversions).
-  Revision 10 adds whole-string encoding and complete-range decoding in Vo4.
+  Revision 10 adds whole-string encoding and complete-range decoding in Meo.
   Console uses both operations. `std.native` retains the decoder and conversion error.
   The remaining text work stays in 8.6.
 - [x] 8.3.14.12 [Verify console dependencies, replacement and cleanup](../records/audits/console-process-audit.md#831412-console-dependency-review) on Windows, Linux WSL and macOS.
@@ -1866,7 +1866,7 @@ After `std.process` extraction, [review blocking console calls, partial output a
 
 #### 8.7 — Evaluate collection API extraction
 
-The [collection review](../records/audits/collection-extraction.md) retains existing methods and uses ordinary Vo4 for new algorithms that only require public access.
+The [collection review](../records/audits/collection-extraction.md) retains existing methods and uses ordinary Meo for new algorithms that only require public access.
 
 - [x] 8.7.1 Audit List, Map, Set and fixed-array operations
 - [x] 8.7.2 Classify ownership-sensitive and ordinary collection operations
@@ -1937,7 +1937,7 @@ admission, immediate rejection and cancellation on all three hosts.
 audit on Windows, Linux WSL and macOS, including cancellation accounting
 and repeated queue rotation.
 [R4](urgent-refactor-limitations.md#r4-verification) moved exception construction
-to private Vo4 adapters in `std.native` and `std.net`. Revision 17 shares
+to private Meo adapters in `std.native` and `std.net`. Revision 17 shares
 UTF-8 validation while retaining checked native memory operations.
 [R5 network package independence](urgent-refactor-limitations.md#r5-verification) passed on Windows, Linux WSL and macOS with standard library revision 18.
 [R6 child process readiness](urgent-refactor-limitations.md#r6-verification) uses local registrations with revision 19. Cleanup covers the direct child only.
@@ -2003,7 +2003,7 @@ are separate from committed milestones and the completed R1–R9 repairs.
 - [x] [L8.6 text compilation](../records/audits/v1-library-baseline.md#l86-text-compilation) verified on Windows, Linux WSL and macOS with revision 45. Keep the allocation arena and ordered function index scoped to one compilation. Borrow validated source files only within the owning graph. Compare against 9.10 using `profile_packages.py --text --compare` and require identical C. Run the collision and allocation probes, generic and diagnostic suites and separate leak checks. The older 7e8137e text cost gap remains.
 - [x] [L15 blocking worker review](urgent-refactor-limitations.md#l15-verification) verified on Windows, Linux WSL and macOS. Skip work revoked before the final entry check. Keep leases and charges until acknowledgement. Noninterruptible host calls can still delay shutdown indefinitely.
 - [x] [L17 stream storage handoff](urgent-refactor-limitations.md#l17-verification) verified on Windows, Linux WSL and macOS. Keep worker output private until acknowledgement and destination validation. Transfer its heap charge and storage together. Preserve rollback and test with `async_stream`.
-- [x] [L18 bounded worker relief](urgent-refactor-limitations.md#l18-verification) verified on Windows, Linux WSL and macOS. Each default library and stream pool may start one reserve after `VO4_IO_RELIEF_MS` (50 ms, zero disables). Preserve explicit worker limits, fair dispatch, charges and shutdown joins.
+- [x] [L18 bounded worker relief](urgent-refactor-limitations.md#l18-verification) verified on Windows, Linux WSL and macOS. Each default library and stream pool may start one reserve after `MEO_IO_RELIEF_MS` (50 ms, zero disables). Preserve explicit worker limits, fair dispatch, charges and shutdown joins.
 - [x] [L19 shared capacity](urgent-refactor-limitations.md#l19-verification) verified on Windows, Linux WSL and macOS. Default each isolate to 75% of shared request slots and bytes, rounded down with a one-unit minimum. Respect explicit ceilings and retain charges until acknowledgement. Test with `async_capacity`.
 - [x] [L20 console worker reuse](urgent-refactor-limitations.md#l20-verification) verified on Windows, Linux WSL and macOS. Share up to three package workers, allow one active async call per stream, acknowledge cancellation before reuse and join all workers at shutdown.
 - [x] [L21–L22 child ownership and cleanup](urgent-refactor-limitations.md#l21-and-l22-verification) verified on Windows, Linux WSL and macOS. Keep launches inside private jobs or groups. Preserve POSIX group identity until release and transfer only the unreaped PID after the 250 ms wait budget. Run process_tree_tests.py, process_reactor_tests.py and platform stream probes.
@@ -2059,9 +2059,9 @@ can finish earlier. Preserve single ownership and the public C ABI.
 This historical plan predates the completed package migrations. Continue
 with [Phase 9](#phase-9--independent-standard-library-apis) for the remaining dependencies.
 
-Keep `builtin.net` as the working reference until ordinary Vo4 packages can
+Keep `builtin.net` as the working reference until ordinary Meo packages can
 provide the same ownership, cancellation and cleanup guarantees. Prefer
-writing the standard library in Vo4, with native adapters for platform APIs.
+writing the standard library in Meo, with native adapters for platform APIs.
 
 1. Keep scheduling, deadlines, cancellation, resource ownership and safe
    buffer access in the runtime. Expose a general asynchronous I/O interface
@@ -2116,7 +2116,7 @@ keep the previous matched pair for rollback.
 Compare unchanged V1 programs against a reproducible reference installation.
 
 - [x] 9.1.1 Build `7e8137e` with stdlib revision 30 on Windows, Linux WSL and macOS. [Retained pairs, toolchains, flags, input hashes and rollback instructions](../records/phase-9/phase-9-baseline.md). All three compiled and ran the smoke program with identical library inputs.
-- [x] 9.1.2 Extend [string_method_tests.py](../../tests/fixtures/string_method_tests.py) with the two locale case conversions, two word title methods and four normalization methods from [unicode_extensions.vo4](../../tests/fixtures/unicode_extensions.vo4). The 58 isolated method compilations, combined runtime validation and 65 diagnostics passed on Windows, Linux WSL and macOS with the [9.1.1 compilers](../records/phase-9/phase-9-baseline.md).
+- [x] 9.1.2 Extend [string_method_tests.py](../../tests/fixtures/string_method_tests.py) with the two locale case conversions, two word title methods and four normalization methods from [unicode_extensions.meo](../../tests/fixtures/unicode_extensions.meo). The 58 isolated method compilations, combined runtime validation and 65 diagnostics passed on Windows, Linux WSL and macOS with the [9.1.1 compilers](../records/phase-9/phase-9-baseline.md).
 - [x] 9.1.3 Check all 58 string spellings individually without imports. [The matrix records signatures and result types](../../tests/fixtures/string_method_tests.py), checks the selected helper definition in each generated C file, and compiles each file with implicit declarations rejected. Unselected operation and Unicode helpers are absent. All 58 passed on Windows, Linux WSL and macOS using the [9.1.1 compilers](../records/phase-9/phase-9-baseline.md). The combined runtime check and 65 diagnostics passed on each host as well.
 - [x] 9.1.4 Capture rejected arity, named arguments, nullable access, generic misuse and wrong types under the [string rules](../language/syntax.md#string-values). Windows, Linux WSL and macOS passed 58 isolated calls, combined runtime validation and 73 rejections each. Every rejection returned 1, matched the expected message fragment, resolved source path and line, and preserved the previous C output byte for byte. V1 omits columns. A multiline call checks the bad argument on line 4 separately from the method on line 3.
   Run `python tests/fixtures/string_method_tests.py --compiler <reference> --cc <clang>` with the [9.1.1 pairs](../records/phase-9/phase-9-baseline.md). Use bundled `llvm/bin/clang.exe` on Windows and `python3` with `/usr/bin/clang` on WSL and macOS.
@@ -2143,19 +2143,19 @@ Keep accepted source and generated behavior stable while consolidating the compi
 A package author can add a query and replace its implementation with the same compiler executable.
 
 - [x] 9.3.1 Specify typed package declarations, default scope and explicit imports. Resolve real members and primitives first. Define ambiguity diagnostics, qualified calls and the behavior of existing V1 spellings. See the [binding contract](../records/phase-9/phase-9-package-bindings.md#lookup-and-scope).
-- [x] 9.3.2 Document the minimum declaration format and compatibility rules. Resolve any new language mechanism or syntax through [section 17](#17-open-issues-and-approval-gates) before adoption. The [minimum package data](../records/phase-9/phase-9-package-bindings.md#minimum-package-data) uses metadata and existing Vo4 function declarations; it adds no Vo4 source syntax.
+- [x] 9.3.2 Document the minimum declaration format and compatibility rules. Resolve any new language mechanism or syntax through [section 17](#17-open-issues-and-approval-gates) before adoption. The [minimum package data](../records/phase-9/phase-9-package-bindings.md#minimum-package-data) uses metadata and existing Meo function declarations; it adds no Meo source syntax.
 - [x] 9.3.3 Add a [minimal distribution index](../records/phase-9/phase-9-package-bindings.md#933-distribution-index) for default declarations. It records only `string.contains → std.text` at revision 30, without a duplicate signature or private `textcase` entry. `tests/harness/check_default_bindings.py` passed on Windows, Linux WSL and macOS. Compiler loading starts in 9.3.4.
-- [x] 9.3.4 Load the `contains` signature from stdlib through the ordinary Vo4 parser and use its checked result and argument types. Reject conflicts, mismatched signatures and unchecked effect metadata. The [implementation and three-host evidence](../records/phase-9/phase-9-package-bindings.md#934-typed-declaration-loading) include 58 methods, 73 diagnostics, six byte-identical C comparisons, runtime selection, 354 compiler allocation failures and a Linux LeakSanitizer sweep. Existing C lowering remains for 9.3.5–9.3.6.
+- [x] 9.3.4 Load the `contains` signature from stdlib through the ordinary Meo parser and use its checked result and argument types. Reject conflicts, mismatched signatures and unchecked effect metadata. The [implementation and three-host evidence](../records/phase-9/phase-9-package-bindings.md#934-typed-declaration-loading) include 58 methods, 73 diagnostics, six byte-identical C comparisons, runtime selection, 354 compiler allocation failures and a Linux LeakSanitizer sweep. Existing C lowering remains for 9.3.5–9.3.6.
 - [x] 9.3.5 Generate the V1 compatibility signature from the package declaration. Dead calls without stdlib emit no helper; live calls fail without changing prior output. Resolver-free hosts passed 218 injected compiler allocation failures on each host. [Evidence](../records/phase-9/phase-9-package-bindings.md#935-through-938-verification).
 - [x] 9.3.6 Pass both counted UTF-8 inputs as synchronous borrows to the package algorithm. Embedded zero, multibyte, owned, temporary, evaluation-order and throwing-argument cases passed on Windows, Linux WSL and macOS. [Evidence](../records/phase-9/phase-9-package-bindings.md#935-through-938-verification).
-- [x] 9.3.7 Bind an ordinary Vo4 function as a pilot control. A disposable `std.text` adds `containsPilot`; true, false and restored true implementations passed as both method and qualified calls with one unchanged compiler on all three hosts. The extra ordinary binding is restricted to a literal bool return pending general effect analysis. [Evidence](../records/phase-9/phase-9-package-bindings.md#935-through-938-verification).
+- [x] 9.3.7 Bind an ordinary Meo function as a pilot control. A disposable `std.text` adds `containsPilot`; true, false and restored true implementations passed as both method and qualified calls with one unchanged compiler on all three hosts. The extra ordinary binding is restricted to a literal bool return pending general effect analysis. [Evidence](../records/phase-9/phase-9-package-bindings.md#935-through-938-verification).
 - [x] 9.3.8 Check default and explicit lookup, same-named user function, missing native helper and unreachable calls. The handwritten string `contains` row and C helper name are gone; the helper name remains in package index data and its generated resolver-free snapshot. All three hosts passed 58 methods, 73 diagnostics, six byte-identical C comparisons, runtime selection and allocation probes. Linux LeakSanitizer passed. [Evidence](../records/phase-9/phase-9-package-bindings.md#935-through-938-verification).
 
 #### 9.4 — Prove owned results with string.trim
 
 A package transformation can return an independent managed value with the same failure behavior as V1.
 
-- [x] 9.4.1 Define a [result sink with one owner](../records/audits/string-owned-results.md). Generated C tracks an empty `VoString` before calling the package helper; `vo_text_append` invalidates views on growth, and normal return transfers the owned value once.
+- [x] 9.4.1 Define a [result sink with one owner](../records/audits/string-owned-results.md). Generated C tracks an empty `MeoString` before calling the package helper; `meo_text_append` invalidates views on growth, and normal return transfers the owned value once.
 - [x] 9.4.2 Bind `trim` and `trimSpace` to the same `std.text` helper in revision 31. Both package declarations return `string`; the generated V1 fallback remains available without a resolver. The [paired comparison](../records/audits/string-owned-results.md#verification) preserved six rejection diagnostics, source locations and existing C output on all three hosts.
 - [x] 9.4.3 Exercise empty, unchanged, multibyte and embedded-zero inputs, plus results outliving a temporary receiver and mutation of the original buffer. The [owned-result fixture and memory checks](../records/audits/string-owned-results.md#verification) passed on Windows, Linux WSL and macOS.
 - [x] 9.4.4 [Flow fixture](../records/audits/string-owned-results.md#944-947-verification) covers chained calls, a throwing receiver and argument, catch/finally, atomic and finally calls on Windows, Linux WSL and macOS.
@@ -2188,19 +2188,19 @@ See the [revision 33 audit and measurements](../records/phase-9/phase-9-text-mig
 - [x] 9.5B.1–5 Specify scalar `c_in string`, its public C view, parsing, type checks and signature generation.
 - [x] 9.5B.6–9 Borrow stable locals, retain temporary operands in source order and unwind on a throwing argument.
 - [x] 9.5B.10–12 Exercise empty, multibyte and embedded NUL strings, independent package use and allocation accounting.
-- [x] 9.5C.1–4 Declare the C implementation in count.vo4, use the shared view and delete its redirect.
-- [x] 9.5C.5–9 Resolve ordinary Vo4 calls, select live externs, check both call forms, embedded fallback and dead code.
+- [x] 9.5C.1–4 Declare the C implementation in count.meo, use the shared view and delete its redirect.
+- [x] 9.5C.5–9 Resolve ordinary Meo calls, select live externs, check both call forms, embedded fallback and dead code.
 - [x] 9.5C.10–12 Compare performance and verify package replacement and symbol rename on Windows, Linux WSL and macOS.
 - [x] 9.5C follow-up — [Profile and optimize scalar forwarding](../records/phase-9/phase-9-text-migration.md#forwarding-performance-follow-up). The 500,000-call workload improved by 34% on Windows, 57% on WSL and 83% on macOS with one allocation. It remains 26–55% slower than revision 32. Preserve trace capture, cancellation and cleanup.
 
 #### 9.5D — Managed native string results
 
 See the [native contract](../language/native-packages.md#managed-string-results),
-[public C header](../../compiler/include/vo4_string_sink.h) and
+[public C header](../../compiler/include/meo_string_sink.h) and
 [verification record](../records/phase-9/phase-9-text-migration.md#managed-output-verification).
 
 - [x] 9.5D.1 Parse and check synchronous `extern "C" c_out string` declarations and generate a leading sink argument.
-- [x] 9.5D.2 Keep the output under one Vo4 owner through publication and return.
+- [x] 9.5D.2 Keep the output under one Meo owner through publication and return.
 - [x] 9.5D.3 Check total reservation, append lengths and overflow. Preserve existing output when growing.
 - [x] 9.5D.4 Expose callbacks with an opaque context and keep managed layouts private.
 - [x] 9.5D.5 Register the empty result before evaluating native arguments.
@@ -2246,9 +2246,9 @@ See the [revision 36 verification](../records/phase-9/phase-9-text-migration.md#
 - [x] 9.5G.4 Bind float32 and float64 separately and test rounding and overflow.
 - [x] 9.5G.5 Keep false distinct from failed Boolean parsing.
 - [x] 9.5G.6 Preserve Char4 scalar validation, malformed UTF-8 rejection and U+0000.
-- [x] 9.5G.7 Return nullable values in Vo4 using the success byte.
+- [x] 9.5G.7 Return nullable values in Meo using the success byte.
 - [x] 9.5G.8 Apply checked narrowing in std.text.
-- [x] 9.5G.9 Throw ConversionError in strict Vo4 wrappers.
+- [x] 9.5G.9 Throw ConversionError in strict Meo wrappers.
 - [x] 9.5G.10 Preserve method locations, catch analysis, diagnostics and failed-build output.
 - [x] 9.5G.11 Remove 24 native redirects, parser flags and parser-specific C lowering.
 - [x] 9.5G.12 Verify both spellings, replacement, helper selection, boundaries and allocation cleanup on Windows, Linux WSL and macOS.
@@ -2290,7 +2290,7 @@ covers Windows, Linux WSL and macOS. Revision 38 remains the matched release.
 - [x] 9.5J.6 Save emitted C and compare native selection, allocations, C and executable sizes, emission and compile/link times on all three hosts.
 - [x] 9.5J.7 Repeat the 500,000-call count measurement and isolate WSL installation location. Track [package emission](../records/phase-9/phase-9-text-migration.md#wsl-filesystem-control) in 9.8 and [count performance](../records/phase-9/phase-9-text-migration.md#count-throughput) in 9.10.
 
-Phase 9.5 is complete. All 57 package methods resolve to Vo4 declarations.
+Phase 9.5 is complete. All 57 package methods resolve to Meo declarations.
 The count benchmark still costs more than revision 30 on every host.
 Preserve failure locations and cleanup when addressing that cost.
 
@@ -2357,7 +2357,7 @@ output and allocation counts. Reuse these controls in 9.7.2 and 9.7.3.
 - [x] 9.6C.1 Capture [existing join behavior](../records/phase-9/phase-9-text-migration.md#collection-adapter-audit) for strong, embedded and weak lists. Trace absent receivers, separator exceptions, clearing, replacement and expiry during argument evaluation.
 - [x] 9.6C.2 Specify a scoped read-only view of string elements with checked extent and lifetime. Keep raw list layout private. Reject retained views, writes, suspension and reentrant mutation while storage is borrowed.
 - [x] 9.6C.3 Implement the borrow after argument evaluation. Skip the separator on absence, evaluate it once otherwise, then revalidate a weak receiver before reading storage or count. Test both live and expired paths.
-- [x] 9.6C.4 Bind `List<string>.join` to a package declaration using the checked view and managed output. Track output before the first append, release the view on every exit and remove direct `vo_text_join` selection.
+- [x] 9.6C.4 Bind `List<string>.join` to a package declaration using the checked view and managed output. Track output before the first append, release the view on every exit and remove direct `meo_text_join` selection.
 - [x] 9.6C.5 Exercise empty and singleton lists, empty separators, embedded zeros, multibyte strings, repeated growth and overflow. Inject failures during growth and verify source integrity, independent output and exactly-once cleanup. Save `list_join` evidence for 9.7.
 
 #### 9.6D — Evaluate package-owned string construction
@@ -2386,7 +2386,7 @@ The module selector uses reachable externs. The package owns its adapters.
 Keep the 9.8 discovery work and the 9.10 size and timing review open.
 
 - [x] 9.6E.1 Inventory remaining text dependencies in handwritten frontend, semantics, runtime, code generation and build scripts. Link retained primitives to design guarantees and tests. Track package discovery and snapshot generalization separately in 9.8.
-- [x] 9.6E.2 Add a regression check for hardcoded algorithm names and redirects, including `vo_text_append_char4`, `vo_text_append_uint`, `vo_text_append_int`, `vo_text_append_float`, `vo_text_append_bool` and `vo_text_join`. Check generated snapshot freshness separately. Prove the guard detects an injected violation in a disposable copy.
+- [x] 9.6E.2 Add a regression check for hardcoded algorithm names and redirects, including `meo_text_append_char4`, `meo_text_append_uint`, `meo_text_append_int`, `meo_text_append_float`, `meo_text_append_bool` and `meo_text_join`. Check generated snapshot freshness separately. Prove the guard detects an injected violation in a disposable copy.
 - [x] 9.6E.3 Rename each private helper in disposable package inputs and update its declarations. Test installed resolution with the unchanged compiler and regenerate the resolver-free bundle for embedded tests. Verify behavior, required symbols and omission of obsolete and dead helpers.
 - [x] 9.6E.4 Add, replace and remove a fixture method using package files alone. Verify explicit, implicit and legacy resolution, private isolation, diagnostics and preservation of existing output on invalid metadata. Restore the original package and rerun.
 - [x] 9.6E.5 Automate the boundary checks in the regular test harness. Run the string matrix, formatting, templates, join, compiler cleanup, runtime selection and C/C++ ABI checks. Compare allocation counts, C and executable bytes, emission, compile/link and runtime separately.
@@ -2409,7 +2409,7 @@ cover Windows, Linux WSL and macOS. Install revision 44 compiler and stdlib toge
 passed on Windows, Linux WSL and macOS. Keep join in std.text. The four
 ordinary query helpers added one allocation attempt per call, so no
 additional method qualified for extraction. All 28 runtime cases passed,
-including the new [receiver checks](../../tests/fixtures/collection_queries.vo4).
+including the new [receiver checks](../../tests/fixtures/collection_queries.meo).
 Eight WSL sanitizer cases passed with leak detection.
 
 - [x] 9.7.1 Reconcile the 24 table entries and 23 names with the [collection review](../records/audits/collection-extraction.md). Identify value, weak and embedded receiver behavior for each candidate.
@@ -2467,9 +2467,9 @@ Carry the measured emission and executable size differences into 9.10.
 
 ### Phase 10 — Uniform native package architecture
 
-**Phase 10 complete (61 of 61).** See [three-host verification and rollback](../records/phase-10/phase-10-verification.md). Make public standard library APIs discoverable in Vo4 source and usable by ordinary package authors. Preserve V1 callers, package identity, single ownership, deterministic cleanup and the public C ABI.
+**Phase 10 complete (61 of 61).** See [three-host verification and rollback](../records/phase-10/phase-10-verification.md). Make public standard library APIs discoverable in Meo source and usable by ordinary package authors. Preserve V1 callers, package identity, single ownership, deterministic cleanup and the public C ABI.
 
-The [network readiness contract](../language/native-packages.md#network-readiness) uses [source declarations](../../stdlib/net/src/net/ready.vo4) in revision 47. Legacy manifests remain supported. Unicode externs already live in `std.text`. Revision 46 consolidates their private native inputs in the same package and preserves selective loading. The [section 17 decision](#17-open-issues-and-approval-gates) covers the readiness block only. Preserve source compatibility.
+The [network readiness contract](../language/native-packages.md#network-readiness) uses [source declarations](../../stdlib/net/src/net/ready.meo) in revision 47. Legacy manifests remain supported. Unicode externs already live in `std.text`. Revision 46 consolidates their private native inputs in the same package and preserves selective loading. The [section 17 decision](#17-open-issues-and-approval-gates) covers the readiness block only. Preserve source compatibility.
 
 | Steps | Milestone | Requires |
 | --- | --- | --- |
@@ -2478,7 +2478,7 @@ The [network readiness contract](../language/native-packages.md#network-readines
 | 10.3.1–10.3.6 | [Consolidate Unicode implementation in std.text](#103--consolidate-unicode-implementation-in-stdtext) | 10.2 (complete) |
 | 10.4.1–10.4.6 | [Design source declarations for native readiness](#104--design-source-declarations-for-native-readiness) | 10.2 (complete) |
 | 10.5.1–10.5.6 | [Implement reusable readiness interoperability](#105--implement-reusable-readiness-interoperability) | 10.4 decision (complete) |
-| 10.6.1–10.6.6 | [Declare TCP owners and operations in Vo4](#106--declare-tcp-owners-and-operations-in-vo4) | 10.5 (complete) |
+| 10.6.1–10.6.6 | [Declare TCP owners and operations in Meo](#106--declare-tcp-owners-and-operations-in-meo) | 10.5 (complete) |
 | 10.7.1–10.7.6 | [Separate TCP native implementation](#107--separate-tcp-native-implementation) | 10.6 (complete) |
 | 10.8.1–10.8.6 | [Review remaining host packages](#108--review-remaining-host-packages) | 10.2, 10.5 for migrations (complete) |
 | 10.9.1–10.9.6 | [Retire superseded declaration paths](#109--retire-superseded-declaration-paths) | 10.3, 10.7, 10.8 (complete) |
@@ -2490,8 +2490,8 @@ The [three-host audit](../records/phase-10/phase-10-native-audit.md) freezes 940
 
 - [x] 10.1.1 Freeze the post-L8.6 compiler and revision 45 stdlib on each host. Record source and binary hashes, tool versions, build flags, local changes and rollback commands.
 - [x] 10.1.2 Inventory every public entry and private provider. Map signatures, visibility, effects, ownership, errors, C symbols, selection rules and source locations. Flag APIs visible only in metadata.
-- [x] 10.1.3 Trace both TCP owners and all eight operations from [net/vo4.toml](../../stdlib/net/vo4.toml) through resolution, lowering, scheduling and [TCP native inputs](../records/phase-10/phase-10-tcp-native.md). Save representative emitted C.
-- [x] 10.1.4 Trace casing, folding and normalization from [case.vo4](../../stdlib/text/src/text/case.vo4) and [normalization.vo4](../../stdlib/text/src/text/normalization.vo4) to [the original textcase matrix](../records/phase-10/phase-10-native-audit.md#1014-unicode-trace). Inventory tables, generators, snapshots and consumers.
+- [x] 10.1.3 Trace both TCP owners and all eight operations from [net/meo.toml](../../stdlib/net/meo.toml) through resolution, lowering, scheduling and [TCP native inputs](../records/phase-10/phase-10-tcp-native.md). Save representative emitted C.
+- [x] 10.1.4 Trace casing, folding and normalization from [case.meo](../../stdlib/text/src/text/case.meo) and [normalization.meo](../../stdlib/text/src/text/normalization.meo) to [the original textcase matrix](../records/phase-10/phase-10-native-audit.md#1014-unicode-trace). Inventory tables, generators, snapshots and consumers.
 - [x] 10.1.5 Search handwritten compiler code, runtime fragments and generators for package-specific names, operation tables and flags. Link each retained rule to a language guarantee and regression test.
 - [x] 10.1.6 Capture accepted and rejected callers, diagnostic locations, helper selection, output preservation, allocation counts and costs for empty, storage, console, Unicode, TCP and non-network programs.
 
@@ -2499,7 +2499,7 @@ The [three-host audit](../records/phase-10/phase-10-native-audit.md) freezes 940
 
 The [native package contract](../language/native-packages.md#phase-10-native-package-contract) defines placement, discovery, ownership and selection. The [ordinary package exercise](../../tests/fixtures/package_independence_tests.py) and [three-host verification](../language/native-packages.md#102-verification) cover replacement, restoration, failure preservation and cleanup with revision 45. Source syntax remains a 10.4 decision.
 
-- [x] 10.2.1 Publish a placement table in [native packages](../language/native-packages.md). Assign declarations, validation and errors to Vo4, host calls to C and lifetime and scheduling enforcement to shared infrastructure.
+- [x] 10.2.1 Publish a placement table in [native packages](../language/native-packages.md). Assign declarations, validation and errors to Meo, host calls to C and lifetime and scheduling enforcement to shared infrastructure.
 - [x] 10.2.2 Classify each binding as an ordinary checked extern, scoped worker, event-driven operation or private implementation input. Identify guarantees V1 already expresses.
 - [x] 10.2.3 Define which signatures, effects, lifetimes and result owners must be discoverable from source. Map native entry points to checked declarations or documented private callbacks.
 - [x] 10.2.4 Specify acquisition, publication, partial failure, close, release failure and final acknowledgement. Identify who charges, retains and releases each buffer, handle and registration.
@@ -2512,8 +2512,8 @@ The [native package contract](../language/native-packages.md#phase-10-native-pac
 
 - [x] 10.3.1 Record input order and the per-symbol selection matrix for the private Unicode provider. Find direct consumers before changing its layout.
 - [x] 10.3.2 Move case conversion, word rules, normalization, shared output code and data under `stdlib/text/native/unicode/`. Preserve linkage and cleanup dependencies.
-- [x] 10.3.3 Update both Unicode generators. Verify reproducible Unicode 17 data and keep the existing checked externs and public signatures in Vo4.
-- [x] 10.3.4 Transfer selective inputs to [the text manifest](../../stdlib/text/vo4.toml). Measure file reads and emitted bytes. Keep unrelated tables out of ordinary search, formatting and console builds.
+- [x] 10.3.3 Update both Unicode generators. Verify reproducible Unicode 17 data and keep the existing checked externs and public signatures in Meo.
+- [x] 10.3.4 Transfer selective inputs to [the text manifest](../../stdlib/text/meo.toml). Measure file reads and emitted bytes. Keep unrelated tables out of ordinary search, formatting and console builds.
 - [x] 10.3.5 Update staging, snapshot generation and replacement tests. Remove the private dependency and empty module only after checking consumers. Preserve generic private dependency tests with an independent fixture.
 - [x] 10.3.6 Run `run_unicode_conformance.py`, the 58-method matrix, `check_text_boundary.py` and fault sweeps. Check locale rules, exact equality, invalid inputs, partial sink cleanup and L8.6 costs.
 
@@ -2541,7 +2541,7 @@ The [10.5 implementation and three-host results](../records/phase-10/phase-10-re
 - [x] 10.5.5 Test immediate completion, wakeup during registration, stale events, timeout, cancellation, partial acquisition, close during a wait, release errors and shutdown.
 - [x] 10.5.6 Extend `check_ready_factory.py` with replacement, restoration and failure sweeps. Prove that a third-party provider requires no network-specific branch in compiler or runtime.
 
-#### 10.6 — Declare TCP owners and operations in Vo4
+#### 10.6 — Declare TCP owners and operations in Meo
 
 [Revision 47 implementation and memory checks](../records/phase-10/phase-10-tcp-source.md) cover the installed and embedded TCP provider. The [comparison](../../tests/harness/check_net_source.py) runs separate source and legacy builds and checks callback selection, diagnostic locations, preserved output and native error codes.
 
@@ -2549,7 +2549,7 @@ The [10.5 implementation and three-host results](../records/phase-10/phase-10-re
 - [x] 10.6.2 Declare TcpListener, listen, localPort and listener close under `stdlib/net/src/net`. Test failed bind, port zero, query after close and implicit cleanup.
 - [x] 10.6.3 Declare TcpStream, connectAsync and acceptAsync. Check independent accepted-stream ownership, refused connections, deadlines and failures after acquisition.
 - [x] 10.6.4 Declare readAsync, writeAsync and stream close. Preserve buffer bounds, EOF, short transfers, destination validation and partial writes. Never replay an uncertain transfer.
-- [x] 10.6.5 Move public validation and error translation to Vo4 where permitted. Compare old and new paths in separate runs so one operation never creates two owners.
+- [x] 10.6.5 Move public validation and error translation to Meo where permitted. Compare old and new paths in separate runs so one operation never creates two owners.
 - [x] 10.6.6 Switch installed and embedded network providers together. Run TCP flow, async, ownership rejection and replacement suites. Check every public declaration and omitted callback.
 
 #### 10.7 — Separate TCP native implementation
@@ -2635,7 +2635,7 @@ remains unexplained. This Windows-only run used retained installations.
 It did not verify the working-tree lifecycle changes, repeat WSL or macOS
 testing or establish leak freedom beyond the measured programs.
 
-Keep socket policy, platform calls and reactor state in [std.net](../../stdlib/net/vo4.toml).
+Keep socket policy, platform calls and reactor state in [std.net](../../stdlib/net/meo.toml).
 Keep generic scheduling, operation IDs and final-access accounting in the runtime.
 Preserve [V1 syntax](../language/syntax.md), [single ownership](../language/ownership.md),
 [readiness contracts](../language/native-packages.md#readiness-provider-contract),

@@ -1,4 +1,4 @@
-"""Verify the Vo4 implementation controls both call forms and native selection."""
+"""Verify the Meo implementation controls both call forms and native selection."""
 import argparse
 from pathlib import Path
 import shutil
@@ -13,9 +13,9 @@ def check(root, installed, cc, sanitize):
     compiler = Path(shutil.copy2(installed, root))
     library = root / "stdlib"
     shutil.copytree(installed.parent / "stdlib", library)
-    wrapper = library / "text/src/text/search.vo4"
+    wrapper = library / "text/src/text/search.meo"
     original = wrapper.read_text()
-    source, output, exe = root / "probe.vo4", root / "program.c", root / "probe.exe"
+    source, output, exe = root / "probe.meo", root / "program.c", root / "probe.exe"
 
     harness = Path(__file__).with_name("allocation_probe.c")
     shutil.copy2(harness, root / "probe.c")
@@ -24,12 +24,12 @@ def check(root, installed, cc, sanitize):
         source.write_text(program, encoding="utf-8")
         run(root, compiler, "--emit-c", source, output)
         code = output.read_text(encoding="utf-8")
-        assert ("vo_text_count(" in code) == (symbol == "vo_text_count")
+        assert ("meo_text_count(" in code) == (symbol == "meo_text_count")
         assert not symbol or symbol + "(" in code
         flags = ["-fsanitize=address", "-g"] if sanitize else []
         if "OutOfMemoryException" in program:
             flags.append("-O2")
-        run(root, cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+        run(root, cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
             *flags, root / "probe.c", "-lm", "-o", exe)
         print(symbol, len(code.encode()), exe.stat().st_size, subprocess.check_output([exe, "count"], text=True, stderr=subprocess.STDOUT).strip())
 
@@ -46,20 +46,20 @@ void main() {
 void main() {
     if ("".count("") != 1 || "é猫".count("") != 3 ||
         "aaa".count("aa") != 1 || !"abc".contains("a")) { throw Wrong(); }
-}''', "vo_text_count")
-    probe(both, "vo_text_count")
+}''', "meo_text_count")
+    probe(both, "meo_text_count")
     # Force a runtime failure after native entry, while the temporary input
     # and wrapper frame are both live. The next call must still succeed.
     operations = library / "text/native/operations.h"
     saved = operations.read_bytes()
-    head = b"vo_text_count(VoTextSpan text, VoTextSpan part) {"
+    head = b"meo_text_count(MeoTextSpan text, MeoTextSpan part) {"
     assert saved.count(head) == 1
     operations.write_bytes(saved.replace(head, head + b"""
     if (text.length == 120) {
-        if (!vo_exception_frames || !vo_exception_frames->function ||
-            strcmp(vo_exception_frames->function->name, "count") ||
-            !vo_exception_frames->line || *vo_exception_frames->line <= 0) abort();
-        vo_text_fail(NULL);
+        if (!meo_exception_frames || !meo_exception_frames->function ||
+            strcmp(meo_exception_frames->function->name, "count") ||
+            !meo_exception_frames->line || *meo_exception_frames->line <= 0) abort();
+        meo_text_fail(NULL);
     }"""))
     probe("""exception Wrong {}
 void main() {
@@ -67,7 +67,7 @@ void main() {
     try { "abc".repeat(40).count("a"); }
     catch (OutOfMemoryException v_error) { v_caught = true; }
     if (!v_caught || "aba".count("a") != 2) { throw Wrong(); }
-}""", "vo_text_count")
+}""", "meo_text_count")
     operations.write_bytes(saved)
     probe('''import std.text as t;
 import std.native;
@@ -93,27 +93,27 @@ void main() {
     try { "abc".repeat(40).count(failPart()); }
     catch (Failed v_error) { return; }
     throw Wrong();
-}''', "vo_text_count")
+}''', "meo_text_count")
     probe('int64 dead() { return "a".count(""); } void main() {}', None)
     wrapper.write_text(original.split("extern")[0] + "public int64 count(string v_receiver, "
                        "string v_part) { return 123; }")
     probe(both.replace("!= 2", "!= 123"), None)
-    wrapper.write_text(original.replace("vo_text_count(v_receiver, v_part)",
-                                        "vo_text_count(v_receiver, true)"))
+    wrapper.write_text(original.replace("meo_text_count(v_receiver, v_part)",
+                                        "meo_text_count(v_receiver, true)"))
     source.write_text(both, encoding="utf-8")
     run(root, compiler, "--emit-c", source, output, error="expected string")
     wrapper.write_text(original)
-    for path in (wrapper, library / "text/native/operations.h", library / "text/vo4.toml"):
-        path.write_text(path.read_text(encoding="utf-8").replace("vo_text_count", "sampleCount"),
+    for path in (wrapper, library / "text/native/operations.h", library / "text/meo.toml"):
+        path.write_text(path.read_text(encoding="utf-8").replace("meo_text_count", "sampleCount"),
                         encoding="utf-8")
     probe(both, "sampleCount")
 
     dep = package(root, "views", '''extern "C" int64 sampleBytes(c_in string v_s);
 public int64 size(string v_s) { unsafe { return sampleBytes(v_s); } }''')
-    with (dep / "vo4.toml").open("a") as manifest:
+    with (dep / "meo.toml").open("a") as manifest:
         manifest.write('[native]\nsource="views.h"\n')
     (dep / "views.h").write_text(
-        "static int64_t sampleBytes(struct vo4_utf8_view s) { return s.length; }\n")
+        "static int64_t sampleBytes(struct meo_utf8_view s) { return s.length; }\n")
     app = package(root, "client", '''import views as v;
 exception Wrong {}
 void main() { if (v.size("é猫") != 5) { throw Wrong(); } }''', ["views"], "application")

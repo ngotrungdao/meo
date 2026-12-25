@@ -1,5 +1,5 @@
-#ifndef VO4_DRIVER_LINUX_TEMP_H
-#define VO4_DRIVER_LINUX_TEMP_H
+#ifndef MEO_DRIVER_LINUX_TEMP_H
+#define MEO_DRIVER_LINUX_TEMP_H
 
 #include <stdio.h>
 

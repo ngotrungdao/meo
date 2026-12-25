@@ -22,7 +22,7 @@ static int matches_provider(const NativeSymbol *symbol, const char *library) {
 static int test_library_exports(void) {
     unsigned char image[1024] = {0};
     NativeSymbol symbol = {0};
-    symbol.name = "vo4_p1_x_value";
+    symbol.name = "meo_p1_x_value";
     memcpy(image, "MZ", 2);
     put32(image + 60, 128);
     memcpy(image + 128, "PE\0\0", 4);
@@ -51,7 +51,7 @@ static int test_library_exports(void) {
     put16(image + 512 + 0x70, 1);
     put16(image + 512 + 0x72, 0);
     memcpy(image + 512 + 0x80, "unwanted", 9);
-    memcpy(image + 512 + 0x90, "vo4_p1_x_value", 15);
+    memcpy(image + 512 + 0x90, "meo_p1_x_value", 15);
     if (!native_isolate_dll_exports(image, sizeof(image), &symbol) ||
         native_u32(image + 512 + 24) != 1 || native_u32(image + 512 + 0x60) != 0x1090 ||
         native_u16(image + 512 + 0x70) != 0 || native_u32(image + 512 + 0x40) != 0x1100 ||

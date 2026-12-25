@@ -5,8 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VO4_DAP_MAX_BODY (64u * 1024u * 1024u)
-#define VO4_DAP_MAX_HEADER 8192u
+#define MEO_DAP_MAX_BODY (64u * 1024u * 1024u)
+#define MEO_DAP_MAX_HEADER 8192u
 
 static void dap_error(char *error, size_t capacity, const char *format, ...) {
     if (!error || !capacity)
@@ -27,7 +27,7 @@ static int dap_prefix(const char *text, const char *prefix) {
     return 1;
 }
 
-int vo4_dap_read_message(FILE *input, Vo4DapMessage *message,
+int meo_dap_read_message(FILE *input, MeoDapMessage *message,
                          char *error, size_t error_capacity) {
     if (error && error_capacity)
         error[0] = '\0';
@@ -48,7 +48,7 @@ int vo4_dap_read_message(FILE *input, Vo4DapMessage *message,
         }
         saw_header = 1;
         size_t length = strlen(line);
-        if (!length || length > VO4_DAP_MAX_HEADER)
+        if (!length || length > MEO_DAP_MAX_HEADER)
             return dap_error(error, error_capacity, "DAP header line is too long"), -1;
         if (line[length - 1] != '\n') {
             dap_error(error, error_capacity, "DAP header line is too long");
@@ -64,7 +64,7 @@ int vo4_dap_read_message(FILE *input, Vo4DapMessage *message,
                 ++number;
             char *end = NULL;
             unsigned long long parsed = strtoull(number, &end, 10);
-            if (end == number || *end || parsed > VO4_DAP_MAX_BODY) {
+            if (end == number || *end || parsed > MEO_DAP_MAX_BODY) {
                 dap_error(error, error_capacity, "invalid DAP Content-Length");
                 return -1;
             }
@@ -96,7 +96,7 @@ int vo4_dap_read_message(FILE *input, Vo4DapMessage *message,
     return 1;
 }
 
-int vo4_dap_write_message(FILE *output, const char *body, size_t length) {
+int meo_dap_write_message(FILE *output, const char *body, size_t length) {
     if (!output || !body ||
         fprintf(output, "Content-Length: %zu\r\n\r\n", length) < 0 ||
         fwrite(body, 1, length, output) != length || fflush(output))
@@ -104,7 +104,7 @@ int vo4_dap_write_message(FILE *output, const char *body, size_t length) {
     return 1;
 }
 
-void vo4_dap_message_dispose(Vo4DapMessage *message) {
+void meo_dap_message_dispose(MeoDapMessage *message) {
     if (!message)
         return;
     free(message->body);

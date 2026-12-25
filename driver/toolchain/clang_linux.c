@@ -2,26 +2,26 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-Vo4LinuxClangToolchain vo4_linux_clang_toolchain(void) {
-    const char *backend = getenv("VO4_CLANG");
-    Vo4LinuxClangToolchain toolchain = {backend && *backend ? backend : "clang", "-std=c99"};
+MeoLinuxClangToolchain meo_linux_clang_toolchain(void) {
+    const char *backend = getenv("MEO_CLANG");
+    MeoLinuxClangToolchain toolchain = {backend && *backend ? backend : "clang", "-std=c99"};
     return toolchain;
 }
 
-Vo4LinuxClangCommand vo4_linux_clang_executable_command_profile(const Vo4LinuxClangToolchain *toolchain,
+MeoLinuxClangCommand meo_linux_clang_executable_command_profile(const MeoLinuxClangToolchain *toolchain,
                                                                 const char *source, const char *output,
-                                                                Vo4BuildProfile profile) {
+                                                                MeoBuildProfile profile) {
     /* execvp does not modify argument strings despite its char-pointer API. */
-    Vo4LinuxClangCommand command = {{0}};
-    if (profile != VO4_BUILD_PROFILE_NORMAL && profile != VO4_BUILD_PROFILE_DEBUG)
+    MeoLinuxClangCommand command = {{0}};
+    if (profile != MEO_BUILD_PROFILE_NORMAL && profile != MEO_BUILD_PROFILE_DEBUG)
         return command;
     size_t n = 0;
     command.arguments[n++] = (char *)toolchain->executable;
     command.arguments[n++] = "-fuse-ld=lld";
-    if (profile == VO4_BUILD_PROFILE_DEBUG) {
+    if (profile == MEO_BUILD_PROFILE_DEBUG) {
         command.arguments[n++] = "-g";
         command.arguments[n++] = "-O0";
-        command.arguments[n++] = "-DVO4_RUNTIME_VALIDATE";
+        command.arguments[n++] = "-DMEO_RUNTIME_VALIDATE";
     }
     command.arguments[n++] = (char *)toolchain->c_standard;
     command.arguments[n++] = "-o";
@@ -32,15 +32,15 @@ Vo4LinuxClangCommand vo4_linux_clang_executable_command_profile(const Vo4LinuxCl
     return command;
 }
 
-Vo4LinuxClangCommand vo4_linux_clang_executable_command(const Vo4LinuxClangToolchain *toolchain,
+MeoLinuxClangCommand meo_linux_clang_executable_command(const MeoLinuxClangToolchain *toolchain,
                                                         const char *source, const char *output) {
-    return vo4_linux_clang_executable_command_profile(toolchain, source, output,
-                                                      VO4_BUILD_PROFILE_NORMAL);
+    return meo_linux_clang_executable_command_profile(toolchain, source, output,
+                                                      MEO_BUILD_PROFILE_NORMAL);
 }
 
-Vo4LinuxClangCommand vo4_linux_clang_header_command(const Vo4LinuxClangToolchain *toolchain,
+MeoLinuxClangCommand meo_linux_clang_header_command(const MeoLinuxClangToolchain *toolchain,
                                                     const char *source, const char *output, int strict) {
-    Vo4LinuxClangCommand command = {{0}};
+    MeoLinuxClangCommand command = {{0}};
     size_t index = 0;
     command.arguments[index++] = (char *)toolchain->executable;
     command.arguments[index++] = (char *)toolchain->c_standard;
@@ -63,30 +63,30 @@ static int append(char **arguments, size_t capacity, size_t *count, const char *
     return 1;
 }
 
-int vo4_linux_clang_native_builtin_define(char *output, size_t capacity, const char *name,
+int meo_linux_clang_native_builtin_define(char *output, size_t capacity, const char *name,
                                           const char *prefix, size_t index) {
     int written = snprintf(output, capacity, "-D%s=%swrap_%zu", name, prefix, index);
     return written >= 0 && (size_t)written < capacity;
 }
 
-int vo4_linux_clang_native_shared_option(char *output, size_t capacity, const char *name) {
+int meo_linux_clang_native_shared_option(char *output, size_t capacity, const char *name) {
     int written = snprintf(output, capacity, "-l:%s", name);
     return written >= 0 && (size_t)written < capacity;
 }
 
-int vo4_linux_clang_native_compile_command_profile(const Vo4LinuxClangToolchain *toolchain,
+int meo_linux_clang_native_compile_command_profile(const MeoLinuxClangToolchain *toolchain,
                                                     char **arguments, size_t capacity,
                                                     const char *source, const char *output,
                                                     char *const *defines, size_t define_count,
-                                                    Vo4BuildProfile profile) {
-    if (profile != VO4_BUILD_PROFILE_NORMAL && profile != VO4_BUILD_PROFILE_DEBUG)
+                                                    MeoBuildProfile profile) {
+    if (profile != MEO_BUILD_PROFILE_NORMAL && profile != MEO_BUILD_PROFILE_DEBUG)
         return 0;
     size_t n = 0;
     if (!append(arguments, capacity, &n, toolchain->executable) ||
-        (profile == VO4_BUILD_PROFILE_DEBUG &&
+        (profile == MEO_BUILD_PROFILE_DEBUG &&
          (!append(arguments, capacity, &n, "-g") ||
           !append(arguments, capacity, &n, "-O0") ||
-          !append(arguments, capacity, &n, "-DVO4_RUNTIME_VALIDATE"))) ||
+          !append(arguments, capacity, &n, "-DMEO_RUNTIME_VALIDATE"))) ||
         !append(arguments, capacity, &n, toolchain->c_standard) ||
         !append(arguments, capacity, &n, "-fno-builtin"))
         return 0;
@@ -100,26 +100,26 @@ int vo4_linux_clang_native_compile_command_profile(const Vo4LinuxClangToolchain 
            append(arguments, capacity, &n, NULL);
 }
 
-int vo4_linux_clang_native_compile_command(const Vo4LinuxClangToolchain *toolchain, char **arguments,
+int meo_linux_clang_native_compile_command(const MeoLinuxClangToolchain *toolchain, char **arguments,
                                            size_t capacity, const char *source, const char *output,
                                            char *const *defines, size_t define_count) {
-    return vo4_linux_clang_native_compile_command_profile(toolchain, arguments, capacity,
+    return meo_linux_clang_native_compile_command_profile(toolchain, arguments, capacity,
                                                           source, output, defines, define_count,
-                                                          VO4_BUILD_PROFILE_NORMAL);
+                                                          MEO_BUILD_PROFILE_NORMAL);
 }
 
-Vo4LinuxClangCommand vo4_linux_clang_native_probe_command(const Vo4LinuxClangToolchain *toolchain,
+MeoLinuxClangCommand meo_linux_clang_native_probe_command(const MeoLinuxClangToolchain *toolchain,
                                                           const char *output, const char *object) {
-    Vo4LinuxClangCommand command = {{(char *)toolchain->executable, "-fuse-ld=lld", "-r", "-o",
+    MeoLinuxClangCommand command = {{(char *)toolchain->executable, "-fuse-ld=lld", "-r", "-o",
                                      (char *)output, "-x", "none", (char *)object,
                                      "-x", "none", NULL}};
     return command;
 }
 
-int vo4_linux_clang_native_partial_command(const Vo4LinuxClangToolchain *toolchain, char **arguments,
+int meo_linux_clang_native_partial_command(const MeoLinuxClangToolchain *toolchain, char **arguments,
                                            size_t capacity, const char *output,
                                            const char *object, const char *anchor,
-                                           const Vo4LinuxNativeInput *inputs, size_t count) {
+                                           const MeoLinuxNativeInput *inputs, size_t count) {
     size_t n = 0;
     if (!append(arguments, capacity, &n, toolchain->executable) ||
         !append(arguments, capacity, &n, "-fuse-ld=lld") ||
@@ -143,10 +143,10 @@ int vo4_linux_clang_native_partial_command(const Vo4LinuxClangToolchain *toolcha
            append(arguments, capacity, &n, NULL);
 }
 
-int vo4_linux_clang_native_final_command(const Vo4LinuxClangToolchain *toolchain, char **arguments,
+int meo_linux_clang_native_final_command(const MeoLinuxClangToolchain *toolchain, char **arguments,
                                          size_t capacity, const char *output,
                                          const char *object, const char *witness, const char *shared_dir,
-                                         const Vo4LinuxNativeInput *inputs, size_t count) {
+                                         const MeoLinuxNativeInput *inputs, size_t count) {
     size_t n = 0;
     if (!append(arguments, capacity, &n, toolchain->executable) ||
         !append(arguments, capacity, &n, "-fuse-ld=lld") ||

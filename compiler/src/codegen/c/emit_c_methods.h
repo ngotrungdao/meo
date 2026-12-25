@@ -1,5 +1,5 @@
-#ifndef VO4_EMIT_C_METHODS_H
-#define VO4_EMIT_C_METHODS_H
+#ifndef MEO_EMIT_C_METHODS_H
+#define MEO_EMIT_C_METHODS_H
 
 #include "emit_c_lowering.h"
 

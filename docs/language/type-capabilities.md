@@ -128,7 +128,7 @@ supplies the exact result for inference, exception flow and lowering.
 A `tryTo` result remains nullable even when that particular conversion
 always succeeds. A contextual hint can use its underlying type. The same
 callable availability rule governs inference and code generation.
-[Regression cases](../../tests/fixtures/type_consistency.vo4) compare
+[Regression cases](../../tests/fixtures/type_consistency.meo) compare
 explicit and inferred calls, nullable equality, callable results and weak
 interface expiration. The [generic matrix](../../tests/harness/generic_matrix.py)
 checks type arguments independently of expression conversion.
@@ -138,7 +138,7 @@ Runtime-backed collection tags still require separate classification in
 
 ## Parameters and results
 
-| Category | Ordinary Vo4 parameter | Ordinary Vo4 result |
+| Category | Ordinary Meo parameter | Ordinary Meo result |
 |---|---|---|
 | Values, including supported nullable and managed values | Value | Value |
 | Class or interface | Weak | Explicit weak result |
@@ -161,7 +161,7 @@ parameter permits only supported pointee operations. See
 [weak resource parameters](syntax.md#weak-resource-parameters).
 
 Native consuming parameters, borrowed buffers, callback registration and
-export adapters have their own C contracts. An ordinary Vo4 call cannot
+export adapters have their own C contracts. An ordinary Meo call cannot
 consume a resource just because a native binding can. Generic C exports
 remain prohibited. No row grants a new C representation.
 
@@ -286,8 +286,8 @@ permits. Reject narrower or unprovable contracts.
   invariant arguments after substitution, including enclosing and later
   parameters. Layout checks can wait until forward-declared fields are known.
   These proofs never change ownership or extend a weak lifetime. See the
-  [combined constraint test](../../tests/fixtures/generic_unified_constraints.vo4)
-  and [compiler cleanup test](../../tests/fixtures/generic_unified_cleanup.vo4).
+  [combined constraint test](../../tests/fixtures/generic_unified_constraints.meo)
+  and [compiler cleanup test](../../tests/fixtures/generic_unified_cleanup.meo).
 - [Semantic inference](../../compiler/src/sema/sema_inference.c) binds arguments
   and matches type patterns for ordinary calls, methods and callable signatures.
   Collections supply element types and ownership from their storage descriptors.
@@ -296,7 +296,7 @@ permits. Reject narrower or unprovable contracts.
   results use the full types, including nullable storage, weak access
   and map lookup results. Pattern bindings are scoped to each switch arm.
   The [standalone semantic test](../../tests/fixtures/semantic_expression_probe.c)
-  links without the C backend. The [runtime cases](../../tests/fixtures/generic_expression_types.vo4)
+  links without the C backend. The [runtime cases](../../tests/fixtures/generic_expression_types.meo)
   check single evaluation, receiver lifetime and managed values.
 - [Specialization](../../compiler/src/frontend/generic_instances.c) keys each
   declaration by its ordered argument tuple. Forward-declared value types use
@@ -307,9 +307,9 @@ permits. Reject narrower or unprovable contracts.
   by generic interface dispatch. Each implementation must match its specialized
   interface signature. Once discovery finishes, lowering can reuse instances
   but cannot create new ones. The standalone test inspects the resolved calls
-  before emitting C. The [runtime test](../../tests/fixtures/generic_discovery.vo4)
+  before emitting C. The [runtime test](../../tests/fixtures/generic_discovery.meo)
   covers nested dispatch and a list element supplying a generic result type.
-- The [shared type test](../../tests/fixtures/generic_shared_types.vo4) combines
+- The [shared type test](../../tests/fixtures/generic_shared_types.meo) combines
   explicit and inferred calls, a class, a struct, an interface, a bound method,
   a callable alias and a list.
 
@@ -321,8 +321,8 @@ as calls. A specialized method retains its enclosing type arguments.
 Capture analysis selects only free bindings and clears ownership on copied
 callable handles. [C generation](../../compiler/src/lowering/emit_c_closure.c)
 constructs the environment and emits cleanup. See the
-[callable tests](../../tests/fixtures/generic_callable_context.vo4)
-and [module tests](../../tests/fixtures/modules/generic_callable_app/main.vo4).
+[callable tests](../../tests/fixtures/generic_callable_context.meo)
+and [module tests](../../tests/fixtures/modules/generic_callable_app/main.meo).
 
 ### Declaration rules
 
@@ -333,10 +333,10 @@ and [module tests](../../tests/fixtures/modules/generic_callable_app/main.vo4).
 | Struct | Each parameter must imply value | Derive managed storage from the concrete fields. Preserve weak references and copy embedded collections |
 | Interface | Any value or object constraint family | Check each concrete argument against all bounds |
 
-The [mixed class and struct test](../../tests/fixtures/generic_class_struct.vo4)
+The [mixed class and struct test](../../tests/fixtures/generic_class_struct.meo)
 checks nested nullable storage, deep collection copies, self-replacement,
 weak expiry and embedded child destruction. The
-[managed lifetime test](../../tests/fixtures/generic_managed_lifetime.vo4)
+[managed lifetime test](../../tests/fixtures/generic_managed_lifetime.meo)
 checks closure expiry, partial construction, replacement and static storage
 per specialization. The [native checks](../../tests/fixtures/native_type_capability_tests.py)
 apply the same pointer restrictions to generic classes and structs.
@@ -369,7 +369,7 @@ same shape. The rules differ by operation. A struct can copy a weak
 reference within an isolate. Sending it as part of a message is forbidden.
 Value keys and `hashable` use `map_key_supported`. A channel and both
 endpoint directions validate their payload through the same recursive
-check as `message`. See the [snapshot test](../../tests/fixtures/channel_generic_collections.vo4).
+check as `message`. See the [snapshot test](../../tests/fixtures/channel_generic_collections.meo).
 
 ## Capture, suspension and communication
 
@@ -400,7 +400,7 @@ cannot be extended this way.
 
 Baseline `a59df8d`. Source review covers all table families. The same
 105 temporary cases ran on Linux WSL and macOS. On each host 53 emitted C
-and passed Clang C99 syntax checking, and 52 were rejected by Vo4. The
+and passed Clang C99 syntax checking, and 52 were rejected by Meo. The
 outcomes and diagnostics agreed. Both totals include findings below.
 These were compile checks only. No generated program was executed, and
 neither runtime cleanup nor the entire Cartesian product of table cells was
@@ -410,7 +410,7 @@ tested at baseline.
 on each host produced 51 accepted and 54 rejected cases. Three explicit
 endpoint forms now compile. Five previously accepted forms are blocked
 across static channels, address-bearing generic records and isolate results.
-Separate [token lifetime tests](../../tests/fixtures/channel_generic_tokens.vo4)
+Separate [token lifetime tests](../../tests/fixtures/channel_generic_tokens.meo)
 exercise close, expiry and key lookup. [Record tests](../../tests/fixtures/native_type_capability_tests.py)
 exercise the generic and isolate boundaries alongside ordinary task results.
 
@@ -436,20 +436,20 @@ baseline, including existing restrictions that should remain in force.
 `Channel<int64> s_c = new Channel<int64>();` because two limits are
 required. The following declaration previously compiled.
 
-```vo4
+```meo
 class Outer { static Channel<int64> s_c = new Channel<int64>(); }
 void main() {}
 ```
 
 Supplying `(2, 80)` previously produced a constructor arity error.
 [Local lowering](../../compiler/src/lowering/emit_c_statement_bindings.c)
-calls `vo_channel_init`. [Static lowering](../../compiler/src/codegen/c/emit_c_statics.c)
+calls `meo_channel_init`. [Static lowering](../../compiler/src/codegen/c/emit_c_statics.c)
 takes the ordinary class path. Static strong and weak channel declarations
 are now rejected in the parser before either initializer can run.
 
 **A2 · Resolved — weak top-level parameters.**
 
-```vo4
+```meo
 class Item { constructor() {} }
 class Box<T : object> { constructor() {} }
 void read<T : object>(Box<T> w_box) {}
@@ -465,7 +465,7 @@ referent in the declaration's module. Direct `T w_item` bindings keep
 their already resolved class. A concrete weak parameter can also accompany
 an unrelated inferred value parameter, as in `project(null, 1)`.
 
-The [weak parameter cases](../../tests/fixtures/generic_weak_parameters.vo4)
+The [weak parameter cases](../../tests/fixtures/generic_weak_parameters.meo)
 cover weak expiry during a call, interrupted returns, null, subclass and
 interface arguments. The caller retains ownership. Incompatible classes,
 strong parameters and conversion from `Box<Child>` to `Box<Base>` remain
@@ -473,7 +473,7 @@ invalid. A8 allows inference from `read(s_box)` alone.
 
 **A3 · Resolved — channel endpoints.**
 
-```vo4
+```meo
 void inspect<T : hashable>(T v_data) {}
 void main() {
     Channel<int64> s_ch = new Channel<int64>(1, 64);
@@ -521,7 +521,7 @@ cover explicit and inferred calls, release accounting and failure paths.
 
 **A8 · Resolved — nested arguments and results.**
 
-```vo4
+```meo
 struct Pair<T : unmanaged> { T v_x; }
 void read<T : unmanaged>(Pair<T> v_pair) {}
 void main() {
@@ -537,7 +537,7 @@ supply a unique generic base or implemented interface view. Conflicting
 inferences and ambiguous interface views fail. A bare null gives no
 evidence. The [recursive matcher](../../compiler/src/sema/sema_inference.c)
 uses declaration and module identity, preserving nested invariance and
-ownership. See the [nested tests](../../tests/fixtures/generic_nested_inference.vo4).
+ownership. See the [nested tests](../../tests/fixtures/generic_nested_inference.meo).
 
 **7.5.4 — Contextual inference.** A nested call can supply part of a
 result pattern before its remaining arguments are known. Match the
@@ -546,7 +546,7 @@ and the expected result before choosing numeric defaults. A matching
 class destination supplies its declared tuple. Struct construction uses
 the constructor signature or the positional field types. Explicit and
 inferred calls use the same specialization cache and constraint checks.
-The [context tests](../../tests/fixtures/generic_contexts.vo4) cover named
+The [context tests](../../tests/fixtures/generic_contexts.meo) cover named
 arguments, partial tuples, nullable results and weak receivers. The
 [semantic probe](../../tests/fixtures/semantic_expression_probe.c) checks
 specialization identity without a C backend.
@@ -554,7 +554,7 @@ specialization identity without a C backend.
 **7.5.10.2 — Inference verification.** The semantic probe compares seven
 inferred calls with explicit calls before lowering. Each pair must share
 the same function instance, including nullable, coalesced, numeric and
-switch results. The [runtime pairs](../../tests/fixtures/generic_inference_pairs.vo4)
+switch results. The [runtime pairs](../../tests/fixtures/generic_inference_pairs.meo)
 check named arguments, nested constructors, callable targets and weak
 results. A typed weak destination can supply the missing class for a null
 argument. Without a destination or another source of evidence the call fails.
@@ -570,7 +570,7 @@ callable conflict and untyped weak null rejection.
 interface only at the outer weak parameter. Compare nested arguments
 invariantly. Check each candidate against a separate copy of the known
 bindings. Only a unique match contributes new bindings. See the
-[dispatch and cast tests](../../tests/fixtures/generic_inheritance_views.vo4).
+[dispatch and cast tests](../../tests/fixtures/generic_inheritance_views.meo).
 
 An interface argument can satisfy an object parameter in weak positions.
 Reject an embedded field, collection element or key that requires a concrete
@@ -655,9 +655,9 @@ concrete uses, including weak source compatibility. The audit found two
 ways a weak destination could change the selected call. Indexed assignment
 lost the referent needed for inference, and weak lookup could retry inference
 after ordinary overload selection. Both are covered by
-[successful calls and assignments](../../tests/fixtures/generic_consolidation.vo4),
-[wrong indexed referent](../../tests/fixtures/reject_generic_weak_index.vo4)
-and [ordinary overload priority](../../tests/fixtures/reject_generic_ordinary_priority.vo4).
+[successful calls and assignments](../../tests/fixtures/generic_consolidation.meo),
+[wrong indexed referent](../../tests/fixtures/reject_generic_weak_index.meo)
+and [ordinary overload priority](../../tests/fixtures/reject_generic_ordinary_priority.meo).
 Null assignment removes the weak entry. No strong owner is introduced.
 The public C interface, native release contracts and runtime are unchanged.
 

@@ -14,14 +14,14 @@ sys.path.insert(0, str(FIXTURES))
 from test_support import install_windows_clang_probe_config, run_command
 
 
-PROBE = r'''#define main vo4_generated_program_main
+PROBE = r'''#define main meo_generated_program_main
 #include "program.c"
 #undef main
 
 static int rejects(const unsigned char *bytes, size_t length) {
     uint8_t present = 1;
-    uint32_t value = vo_text_try_parse_char4(
-        (VoTextSpan){(const char *)bytes, length}, &present);
+    uint32_t value = meo_text_try_parse_char4(
+        (MeoTextSpan){(const char *)bytes, length}, &present);
     return !present && value == 0;
 }
 
@@ -44,12 +44,12 @@ int main(void) {
         !rejects(two_scalars, sizeof two_scalars) ||
         !rejects(nul, 0))
         return 1;
-    value = vo_text_try_parse_char4(
-        (VoTextSpan){(const char *)nul, sizeof nul}, &present);
+    value = meo_text_try_parse_char4(
+        (MeoTextSpan){(const char *)nul, sizeof nul}, &present);
     if (!present || value != 0)
         return 2;
-    value = vo_text_try_parse_char4(
-        (VoTextSpan){(const char *)supplementary, sizeof supplementary}, &present);
+    value = meo_text_try_parse_char4(
+        (MeoTextSpan){(const char *)supplementary, sizeof supplementary}, &present);
     if (!present || value != UINT32_C(0x1f600))
         return 3;
     return 0;
@@ -66,15 +66,15 @@ def main():
     if sys.platform == "win32":
         sysroot = args.sysroot or ROOT / "dist" / "mingw"
         atexit.register(install_windows_clang_probe_config(args.cc, sysroot))
-    with tempfile.TemporaryDirectory(prefix="vo4-char4-probe-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-char4-probe-") as directory:
         scratch = Path(directory)
         status, text = run_command(
-            [args.compiler.resolve(), "--emit-c", FIXTURES / "char4_primitives.vo4", "program.c"],
+            [args.compiler.resolve(), "--emit-c", FIXTURES / "char4_primitives.meo", "program.c"],
             scratch)
         if status:
-            raise RuntimeError(f"Vo4 compilation failed: {text}")
+            raise RuntimeError(f"Meo compilation failed: {text}")
         for invalid in (b"\xed\xa0\x80", b"\xf4\x90\x80\x80", b"\xc0\x80", b"\xf0\x9f"):
-            source = scratch / "invalid-scalar.vo4"
+            source = scratch / "invalid-scalar.meo"
             source.write_bytes(b"void main() { char4 v_value = '" + invalid + b"'; }")
             status, diagnostic = run_command(
                 [args.compiler.resolve(), "--emit-c", source, scratch / "rejected.c"], scratch)

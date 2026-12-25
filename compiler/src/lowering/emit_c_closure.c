@@ -30,7 +30,7 @@ Class *emit_c_prepare_closure(Expression *expression, StructType *callable) {
     class_type->methods = lambda;
     lambda->owner = class_type;
     lambda->closure_type = class_type;
-    Class **tail = &vo4_context->classes;
+    Class **tail = &meo_context->classes;
     while (*tail)
         tail = &(*tail)->next;
     *tail = class_type;
@@ -41,26 +41,26 @@ static const char *lower_environment(EmitCContext *ctx, Expression *expression, 
                                      const char *strong_owner_name, const char **owner_entry_out) {
     Class *class_type = emit_c_prepare_closure(expression, callable);
     const char *owner = strong_owner_name ?
-                        emit_c_name("vo_owner_", strong_owner_name) :
-                        emit_c_format("vo_lambda_owner_%d", ++ctx->temporary_id);
+                        emit_c_name("meo_owner_", strong_owner_name) :
+                        emit_c_format("meo_lambda_owner_%d", ++ctx->temporary_id);
     const char *environment = strong_owner_name ?
-                              emit_c_name("vo_closure_", strong_owner_name) :
-                              emit_c_format("vo_lambda_environment_%d", ++ctx->temporary_id);
-    const char *environment_type = emit_c_symbol("vo_class_", class_type->name);
-    fprintf(ctx->output, "    VoOwner %s;\n"
-                    "    %s *%s = vo_new_owner(&%s, &%s_type);\n",
+                              emit_c_name("meo_closure_", strong_owner_name) :
+                              emit_c_format("meo_lambda_environment_%d", ++ctx->temporary_id);
+    const char *environment_type = emit_c_symbol("meo_class_", class_type->name);
+    fprintf(ctx->output, "    MeoOwner %s;\n"
+                    "    %s *%s = meo_new_owner(&%s, &%s_type);\n",
             owner, environment_type, environment, owner, environment_type);
     if (owner_entry_out)
         *owner_entry_out = owner;
     for (Binding *capture = expression->lambda->captures; capture; capture = capture->next) {
         const char *field = emit_c_format("%s->%s", environment,
-                                   emit_c_name("vo_field_", capture->name));
-        const char *source = vo4_context->current_struct && vo4_context->current_struct->enum_type && equal(capture->name, "this") ?
-                             emit_c_lowering_struct_this_code(ctx) : emit_c_name("vo_v_", capture->name);
+                                   emit_c_name("meo_field_", capture->name));
+        const char *source = meo_context->current_struct && meo_context->current_struct->enum_type && equal(capture->name, "this") ?
+                             emit_c_lowering_struct_this_code(ctx) : emit_c_name("meo_v_", capture->name);
         if (capture->exception_value)
             source = emit_c_format("(*%s)", source);
         if (capture->type == WEAK) {
-            fprintf(ctx->output, "    %s = vo_weak_copy(%s);\n", field, source);
+            fprintf(ctx->output, "    %s = meo_weak_copy(%s);\n", field, source);
         } else {
             Value copy = emit_c_lowering_read_storage(ctx, capture->type, source);
             fprintf(ctx->output, "    %s = %s;\n", field,
@@ -86,19 +86,19 @@ const char *emit_c_launch_task(EmitCContext *ctx, Expression *expression, Class 
         fail("task result must be a value without object references");
     Function *body = expression->lambda;
     StructType *signature = analyze_task_closure(body, result);
-    const char *owner = emit_c_format("vo_task_owner_%d", ++ctx->temporary_id);
-    fprintf(ctx->output, "    VoOwner %s;\n    VoTaskHandle *%s = vo_new_owner(&%s, &%s_type);\n",
-            owner, slot, owner, emit_c_symbol("vo_class_", type->name));
+    const char *owner = emit_c_format("meo_task_owner_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    MeoOwner %s;\n    MeoTaskHandle *%s = meo_new_owner(&%s, &%s_type);\n",
+            owner, slot, owner, emit_c_symbol("meo_class_", type->name));
     const char *env_owner;
     lower_environment(ctx, expression, signature, NULL, &env_owner);
     emit_c_note_task(ctx, body);
-    fprintf(ctx->output, "    vo_cleanup_to(&%s);\n"
+    fprintf(ctx->output, "    meo_cleanup_to(&%s);\n"
                          "    %s(%s, &%s, %s_task, %s, %s);\n",
-            env_owner, type->isolate ? "vo_isolate_launch" : "vo_task_launch",
+            env_owner, type->isolate ? "meo_isolate_launch" : "meo_task_launch",
             slot, env_owner, emit_c_function_name(body),
             result == VOID ? "0" : emit_c_format("sizeof(%s)", emit_c_type(result)),
-            result == TEXT ? "vo_list_drop_text" : result == NULL_TEXT ? "vo_list_drop_maybe_text" :
-            emit_c_managed_struct(result) ? emit_c_struct_helper(result, "vo_struct_drop_") : "NULL");
+            result == TEXT ? "meo_list_drop_text" : result == NULL_TEXT ? "meo_list_drop_maybe_text" :
+            emit_c_managed_struct(result) ? emit_c_struct_helper(result, "meo_struct_drop_") : "NULL");
     return owner;
 }
 
@@ -117,9 +117,9 @@ Value emit_c_lower_lambda(EmitCContext *ctx, Expression *expression, Type expect
     const char *environment = lower_environment(ctx, expression, callable, strong_owner_name, owner_entry_out);
     if (environment_out)
         *environment_out = environment;
-    const char *slot = strong_owner_name ? emit_c_name("vo_v_", strong_owner_name) :
-                       emit_c_format("vo_lambda_callable_%d", ++ctx->temporary_id);
-    fprintf(ctx->output, "    %s %s = (%s){.target = vo_weak_from_owner((VoObject *)%s), "
+    const char *slot = strong_owner_name ? emit_c_name("meo_v_", strong_owner_name) :
+                       emit_c_format("meo_lambda_callable_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    %s %s = (%s){.target = meo_weak_from_owner((MeoObject *)%s), "
                     ".invoke = %s};\n",
             emit_c_type(callable->type), slot, emit_c_type(callable->type), environment,
             emit_c_function_name(expression->lambda));
@@ -143,13 +143,13 @@ Value emit_c_lower_embedded_closure_create(EmitCContext *ctx, Expression *method
     const char *parent_target;
     const char *held = NULL;
     if (parent->type == OBJECT) {
-        parent_target = emit_c_format("(VoObject *)%s", emit_c_name("vo_v_", parent->name));
+        parent_target = emit_c_format("(MeoObject *)%s", emit_c_name("meo_v_", parent->name));
     } else {
         held = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, field_expression->left,
                                               parent->class_type, parent->list_type), WEAK}).code;
         emit_c_lowering_track_weak(ctx, held);
-        parent_target = emit_c_format("vo_target_%d", ++ctx->temporary_id);
-        fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", parent_target, held);
+        parent_target = emit_c_format("meo_target_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    MeoObject *%s = meo_weak_target(%s);\n", parent_target, held);
         fprintf(ctx->output, "    if (%s) {\n", parent_target);
     }
 
@@ -161,11 +161,11 @@ Value emit_c_lower_embedded_closure_create(EmitCContext *ctx, Expression *method
     const char *parent_handle = emit_c_lowering_callable_field_code(field_expression, parent_target);
     emit_c_drop_storage(ctx->output, parent_handle, field->callable_signature->type);
     fprintf(ctx->output, "    %s = %s(&%s);\n", parent_handle,
-            emit_c_struct_helper(field->callable_signature->type, "vo_struct_take_"),
+            emit_c_struct_helper(field->callable_signature->type, "meo_struct_take_"),
             callback_slot);
-    fprintf(ctx->output, "    vo_cleanup_to(&%s);\n", owner);
-    fprintf(ctx->output, "    vo_disarm_owner(&%s);\n", owner);
-    fprintf(ctx->output, "    vo_commit_child(%s, &%s, (VoObject *)%s);\n",
+    fprintf(ctx->output, "    meo_cleanup_to(&%s);\n", owner);
+    fprintf(ctx->output, "    meo_disarm_owner(&%s);\n", owner);
+    fprintf(ctx->output, "    meo_commit_child(%s, &%s, (MeoObject *)%s);\n",
             parent_target, parent_field, environment);
     if (held)
         fputs("    }\n", ctx->output);

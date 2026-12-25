@@ -28,7 +28,7 @@ STUBS = """\
 #include <string.h>
 
 static const char *scenario(void) {
-    const char *value = getenv("VO4_WRAPPER_SCENARIO");
+    const char *value = getenv("MEO_WRAPPER_SCENARIO");
     return value ? value : "";
 }
 
@@ -36,7 +36,7 @@ bool stdio_init_all(void) {
     return strcmp(scenario(), "init_failure") != 0;
 }
 
-int vo4_generated_main(void) {
+int meo_generated_main(void) {
     if (strcmp(scenario(), "fixture") == 0) {
         puts("true\\ntrue\\n2\\ntrue\\n3\\n0");
         return 0;
@@ -51,13 +51,13 @@ int vo4_generated_main(void) {
 """
 
 PREFIX = (
-    "VO4_USB_TEST_BEGIN: weak_cleanup regression fixture\n"
-    "Expected Vo4 output:\n"
+    "MEO_USB_TEST_BEGIN: weak_cleanup regression fixture\n"
+    "Expected Meo output:\n"
 )
 
 
 def build_host_wrapper(executable, stub, root, windows):
-    bundled = ROOT / "dist" / "vo4c.exe"
+    bundled = ROOT / "dist" / "meoc.exe"
     bundled_clang = ROOT / "dist" / "llvm" / "bin" / "clang.exe"
     compiler = os.environ.get("CC")
     if compiler:
@@ -93,7 +93,7 @@ def build_host_wrapper(executable, stub, root, windows):
 class StdioWrapperBehaviorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temp = tempfile.TemporaryDirectory(prefix="vo4-pico-wrapper-")
+        cls.temp = tempfile.TemporaryDirectory(prefix="meo-pico-wrapper-")
         cls.addClassCleanup(cls.temp.cleanup)
         root = Path(cls.temp.name)
         (root / "pico").mkdir()
@@ -104,7 +104,7 @@ class StdioWrapperBehaviorTests(unittest.TestCase):
         build_host_wrapper(cls.executable, stub, root, os.name == "nt")
 
     def run_wrapper(self, scenario):
-        env = dict(os.environ, VO4_WRAPPER_SCENARIO=scenario)
+        env = dict(os.environ, MEO_WRAPPER_SCENARIO=scenario)
         # Host main returns normally; we do not emulate the Pico SDK's _exit loop.
         # A timeout also makes an accidental loop in the wrapper a test failure.
         return subprocess.run([str(self.executable)], env=env, capture_output=True,
@@ -121,15 +121,15 @@ class StdioWrapperBehaviorTests(unittest.TestCase):
 
     def test_fixture_output_and_zero_return(self):
         self.assert_result("fixture", 0, PREFIX + "true\ntrue\n2\ntrue\n3\n0\n"
-                           "VO4_USB_ENTRY_RETURNED_ZERO\n")
+                           "MEO_USB_ENTRY_RETURNED_ZERO\n")
 
     def test_wrong_output_and_zero_return_are_not_classified_as_success(self):
         self.assert_result("wrong_output", 0, PREFIX + "wrong fixture output\n"
-                           "VO4_USB_ENTRY_RETURNED_ZERO\n")
+                           "MEO_USB_ENTRY_RETURNED_ZERO\n")
 
     def test_nonzero_return(self):
         self.assert_result("nonzero", 1, PREFIX + "generated entrypoint returned an error\n"
-                           "VO4_USB_ENTRY_RETURNED_NONZERO: 37\n")
+                           "MEO_USB_ENTRY_RETURNED_NONZERO: 37\n")
 
 
 class HostCompilerSelectionTests(unittest.TestCase):

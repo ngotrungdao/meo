@@ -1,5 +1,5 @@
-#ifndef VO4_DRIVER_INTERNAL_H
-#define VO4_DRIVER_INTERNAL_H
+#ifndef MEO_DRIVER_INTERNAL_H
+#define MEO_DRIVER_INTERNAL_H
 
 #include "compiler.h"
 #include "native_libraries.h"
@@ -7,7 +7,7 @@
 #include "../../common/package_plan.h"
 
 typedef struct LoadedModule {
-    Vo4Source *files;
+    MeoSource *files;
     size_t count;
     struct LoadedModule *next;
 } LoadedModule;
@@ -24,8 +24,8 @@ typedef struct NativeValidation {
     const wchar_t **libraries;
     size_t library_count;
     int emit_only;
-    Vo4NativeSnapshots *snapshots;
-    Vo4NativeHeaderGuard *header_guard;
+    MeoNativeSnapshots *snapshots;
+    MeoNativeHeaderGuard *header_guard;
     int library;
     int clang_native;
 } NativeValidation;
@@ -43,10 +43,10 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
 int driver_has_extension(const wchar_t *path, const wchar_t *extension);
 char *driver_read_source(const wchar_t *path);
 char *driver_utf8_path(const wchar_t *path);
-int driver_prepare_sources(const wchar_t **inputs, size_t count, Vo4Source **sources, ProjectSources *project);
+int driver_prepare_sources(const wchar_t **inputs, size_t count, MeoSource **sources, ProjectSources *project);
 void driver_release_project_sources(ProjectSources *project);
-int driver_load_project_module(void *context, const char *name, const Vo4Source **result, size_t *count);
-void driver_release_sources(Vo4Source *sources, size_t count);
+int driver_load_project_module(void *context, const char *name, const MeoSource **result, size_t *count);
+void driver_release_sources(MeoSource *sources, size_t count);
 int driver_save_c(FILE *generated, const wchar_t *path);
 int driver_save_source_output(void *context, FILE *generated);
 int driver_link_source_output(void *context);
@@ -55,6 +55,6 @@ int driver_build_native_package(const wchar_t *c_path, const wchar_t *exe_path,
                                 FILE *generated, FILE *declarations, FILE *symbols,
                                 const wchar_t **headers, size_t header_count,
                                 const wchar_t **libraries, size_t library_count,
-                                Vo4BuildProfile profile);
+                                MeoBuildProfile profile);
 
 #endif

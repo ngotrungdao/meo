@@ -43,7 +43,7 @@ The usual ownership rules still apply. Class references captured through
 values before capturing them because struct `this` cannot escape. A closure
 can read private fields on another captured value of the declaring struct.
 Enum receivers are copied by value. See the
-[closure visibility example](../../tests/fixtures/closure_visibility.vo4).
+[closure visibility example](../../tests/fixtures/closure_visibility.meo).
 
 ### Callable ownership
 
@@ -76,7 +76,7 @@ observe its environment weakly and expire when its owner leaves scope.
 
 The current compiler supports explicit custom exception values and synchronous control flow:
 
-```vo4
+```meo
 exception Failure {
     int64 v_code;
     string v_message;
@@ -97,7 +97,7 @@ try {
 
 #### Exception diagnostics and stack traces
 
-An ordinary `throw` captures the active Vo4 functions before any owner
+An ordinary `throw` captures the active Meo functions before any owner
 cleanup or finalizer runs. This includes `throw v_error;` in a catch.
 `rethrow;` forwards the original record and trace, even after a nested
 handler has caught another failure.
@@ -108,15 +108,15 @@ frame shows the active source statement. Constructors, methods and
 static initializers include their owning type. A failed task retains the
 original trace. Each observer separately records the await sites through
 which the error reached it. For example, the
-[await fixture](../../tests/fixtures/trace_await.vo4) produces the following
+[await fixture](../../tests/fixtures/trace_await.meo) produces the following
 diagnostic with paths shortened here.
 
 ```text
-VO4 uncaught exception 'Failure' at trace_await.vo4:4
-  at fail (trace_await.vo4:4)
-  at <async> (trace_await.vo4:17)
-  awaited by relay (trace_await.vo4:7)
-  awaited by main (trace_await.vo4:22)
+MEO uncaught exception 'Failure' at trace_await.meo:4
+  at fail (trace_await.meo:4)
+  at <async> (trace_await.meo:17)
+  awaited by relay (trace_await.meo:7)
+  awaited by main (trace_await.meo:22)
 ```
 
 Set these environment variables before launching a compiled program.
@@ -125,16 +125,16 @@ isolates inherit the settings. A C library reads them at context creation.
 
 | Environment variable | Default | History kept |
 | --- | ---: | --- |
-| `VO4_STACK_TRACE_LIMIT` | 32 | Innermost Vo4 frames at the throw |
-| `VO4_AWAIT_TRACE_LIMIT` | 8 | First await sites for ordinary exceptions |
-| `VO4_EMERGENCY_AWAIT_LIMIT` | 8 | First await sites for out-of-memory and task result copy failures |
+| `MEO_STACK_TRACE_LIMIT` | 32 | Innermost Meo frames at the throw |
+| `MEO_AWAIT_TRACE_LIMIT` | 8 | First await sites for ordinary exceptions |
+| `MEO_EMERGENCY_AWAIT_LIMIT` | 8 | First await sites for out-of-memory and task result copy failures |
 
 Each accepts a decimal integer from 0 through 4294967295. Invalid settings
 fail startup or context creation with a diagnostic. Zero disables the
 corresponding history and its omission marker. The exception headline
 remains visible. Positive limits mark omitted entries. These settings
 affect diagnostics only. For example, on macOS or Linux, run
-`VO4_STACK_TRACE_LIMIT=64 VO4_AWAIT_TRACE_LIMIT=16 ./app`.
+`MEO_STACK_TRACE_LIMIT=64 MEO_AWAIT_TRACE_LIMIT=16 ./app`.
 
 The ordinary record allocation includes only the captured frames.
 The first eight await sites fit inline. Longer deliveries allocate space
@@ -142,7 +142,7 @@ for the additional sites as needed. If that allocation fails, the runtime
 keeps the original exception and marks the history as truncated. Emergency
 failures use their own limit even when ordinary await history is disabled.
 
-For example, `VO4_EMERGENCY_AWAIT_LIMIT=16` keeps up to sixteen await
+For example, `MEO_EMERGENCY_AWAIT_LIMIT=16` keeps up to sixteen await
 sites without allocating during failure propagation. At scheduler startup
 each runtime, including each child isolate, reserves four overflow nodes
 per site above eight, enough for four independent full histories. Limits
@@ -164,7 +164,7 @@ boundaries retain the bounded failure summary and raise a local
 
 #### Emergency allocation failures
 
-When a managed allocation fails, Vo4 raises `OutOfMemoryException`. A typed
+When a managed allocation fails, Meo raises `OutOfMemoryException`. A typed
 catch or a catch-all can handle it. If construction of another exception
 fails, the runtime releases the partial record and payload and raises
 `OutOfMemoryException` instead. A function that cannot allocate its initial
@@ -191,7 +191,7 @@ while a caught failure permits reuse.
 
 ### Fatal unwinding
 
-When a checked runtime operation fails fatally with live Vo4 frames, the
+When a checked runtime operation fails fatally with live Meo frames, the
 runtime unwinds those frames on their current stack. It releases registered
 owners and enters applicable `finally` blocks from the inside out. A fatal
 failure carries no catchable exception record. A finalizer can still throw
@@ -210,7 +210,7 @@ diagnostics.
 A plain executable exits with failure. A scheduled fatal failure drains
 the affected isolate's tasks. An awaiting parent receives `IsolateException`
 if a child isolate fails. A C export keeps its context busy during cleanup,
-leaves outputs uncommitted and returns `VO4_FATAL`. The failed context is
+leaves outputs uncommitted and returns `MEO_FATAL`. The failed context is
 poisoned. Independent contexts remain usable.
 
 These guarantees require intact runtime state and a live unwind boundary.
@@ -232,7 +232,7 @@ and fallible runtime helpers. Return values would be staged separately and
 committed only on success; a fatal path must drop partial results and release
 their owners. Each generated scope would route that status through its
 cleanup and applicable `finally` paths instead of calling the current
-`vo_cleanup_and_exit` directly. This includes constructors, indirect and
+`meo_cleanup_and_exit` directly. This includes constructors, indirect and
 virtual calls, statics and generated built-ins, not just explicit `throw`
 or object allocation. Ordinary exceptions could initially keep their current
 mechanism, subject to the migration issue below. Catchable out-of-memory exceptions and the emergency
@@ -272,7 +272,7 @@ questions for a future classifier, not guarantees about today's runtime:
 
 | Observation | Containment questions |
 | --- | --- |
-| A checked operation fails before committing its result. | Are its partial values and owners recoverable, and are all shared invariants intact? Task containment is a possibility only if the task and anything it affected can be isolated and cleaned up safely. A failure returned normally, such as a permitted `VO4_FAILED`, is not automatically fatal. |
+| A checked operation fails before committing its result. | Are its partial values and owners recoverable, and are all shared invariants intact? Task containment is a possibility only if the task and anything it affected can be isolated and cleaned up safely. A failure returned normally, such as a permitted `MEO_FAILED`, is not automatically fatal. |
 | A failure occurs after shared isolate state or a native resource was modified. | Which tasks, statics, native users and descendants can observe that state? An isolate or a wider scope may be necessary; external side effects are not rolled back merely by widening cleanup. |
 | Cleanup encounters a second failure or a native call remains active. | Does the secondary failure compromise more state, and can affected work quiesce? A blocked call alone is not proof of corruption, but its stack and accessible resources must remain live. Continue to honor the selected primary-failure and blocked-wait policies. |
 | A runtime invariant fails or native code may have corrupted memory. | Can the affected state and its boundaries actually be trusted? Context or process integrity may be at risk; in sufficiently damaged state, even coordinated cleanup or reporting may be unsafe or impossible. Arbitrary native corruption cannot be reliably classified by the runtime. |
@@ -283,7 +283,7 @@ quiescence, cleanup and safe access outside a candidate scope can be
 established. Consider task, isolate, context and process consequences as
 applicable; these are not necessarily interchangeable or a simple nesting
 hierarchy. Failure scope and the public boundary are separate: a fatal that
-escapes a C export still returns `VO4_FATAL` and poisons that context even if
+escapes a C export still returns `MEO_FATAL` and poisons that context even if
 the originating task could otherwise have been contained.
 
 The evidence must remain valid while other work runs, including across
@@ -448,7 +448,7 @@ other required cleanup state until all applicable work and descendant
 termination have safely completed. If a native call or required fatal
 cleanup never returns, retirement can remain pending indefinitely. At a C
 export boundary, keep the context unavailable while the call is active; a
-fatal outcome that escapes the export must follow the selected `VO4_FATAL`
+fatal outcome that escapes the export must follow the selected `MEO_FATAL`
 and context-poisoning contract, with output publication rules preserved.
 The map does not settle worker handoff, stack migration, ordinary-exception
 frames, failure classification or the reclamation-tracking mechanism below.
@@ -481,7 +481,7 @@ above. These are necessary conditions, not a complete proof or an approved
 implementation.
 
 **Blocked native-release trace.** In the current synchronous runtime,
-`vo_release_owner` removes the owner before destroying its object.
+`meo_release_owner` removes the owner before destroying its object.
 Destruction invalidates weak references, unlinks a node being reclaimed, and
 calls its release function before freeing that node. `NativeResource` disarms its
 handle and advances the view epoch before entering native release. If that
@@ -547,10 +547,10 @@ the first recorded failure primary and report the others. Recording order can
 vary between runs. A more severe failure may still require broader escalation.
 
 Mandatory runtime destruction must run without interruption or allocation.
-The [allocation failure regression](../../tests/fixtures/oom_mandatory_cleanup.vo4)
+The [allocation failure regression](../../tests/fixtures/oom_mandatory_cleanup.meo)
 checks that a live weak observer expires before the inner finalizer runs
 and that no further allocation is attempted after the injected failure.
-The [nested control-flow regression](../../tests/fixtures/cleanup_nested_routes.vo4)
+The [nested control-flow regression](../../tests/fixtures/cleanup_nested_routes.meo)
 checks scope exit, finalizer order and the original payload after rethrow.
 User-written `finally` code can allocate, and native calls can fail or block.
 Each registered cleanup or native release reached is *attempted* once under
@@ -598,7 +598,7 @@ handoff, or another supported mechanism remains a separate decision.
 
 Task-level containment within a context must not bypass the existing C export
 contract. The selected direction is that a contained task-level fatal failure
-that escapes an exported call returns `VO4_FATAL` and poisons its context.
+that escapes an exported call returns `MEO_FATAL` and poisons its context.
 
 Before production adoption, define failure classification, finalizer
 continuation and the mechanism for reporting waits.

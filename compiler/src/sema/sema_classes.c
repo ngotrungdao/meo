@@ -29,7 +29,7 @@ static void append_ordered_classes(Class *remaining, Class **tail, int late) {
 }
 
 void order_classes(void) {
-    append_ordered_classes(vo4_context->classes, &vo4_context->classes, 0);
+    append_ordered_classes(meo_context->classes, &meo_context->classes, 0);
 }
 
 int same_function_signature(Function *method, Function *inherited) {
@@ -278,12 +278,12 @@ void validate_class_members(Class *class_type) {
 }
 
 void validate_late_generic_classes(void) {
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next) {
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
         if (!class_type->generic_instance || class_type->ordered)
             continue;
         validate_class_members(class_type);
     }
-    Class *pending = NULL, **pending_tail = &pending, **tail = &vo4_context->classes;
+    Class *pending = NULL, **pending_tail = &pending, **tail = &meo_context->classes;
     while (*tail) {
         Class *class_type = *tail;
         if (!class_type->generic_instance || class_type->ordered) {

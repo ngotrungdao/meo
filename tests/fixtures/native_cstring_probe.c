@@ -30,7 +30,7 @@ static void check_cleanup(void) {
 
 #define malloc tracked_malloc
 #define free tracked_free
-#define main vo4_cstring_sample_main
+#define main meo_cstring_sample_main
 #include "program.c"
 #undef main
 #undef free
@@ -40,9 +40,9 @@ int main(void) {
     static const char invalid[] = {'a', 0, 'b'};
     if (atexit(check_cleanup))
         return 99;
-    VoString owned = vo_native_cstring(vo_string_literal("owned"));
-    VoOwner owner;
-    vo_track_text(&owner, &owned);
-    vo_native_cstring((VoString){invalid, sizeof(invalid), 0});
+    MeoString owned = meo_native_cstring(meo_string_literal("owned"));
+    MeoOwner owner;
+    meo_track_text(&owner, &owned);
+    meo_native_cstring((MeoString){invalid, sizeof(invalid), 0});
     return 42;
 }

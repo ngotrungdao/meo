@@ -25,8 +25,8 @@
 #include <string.h>
 int library_export(Function *function) {
     return function->c_export &&
-           (!vo4_context->entry_module || !vo4_context->entry_module->package ||
-            (function->name.unit && function->name.unit->package == vo4_context->entry_module->package));
+           (!meo_context->entry_module || !meo_context->entry_module->package ||
+            (function->name.unit && function->name.unit->package == meo_context->entry_module->package));
 }
 
 static int library_buffer_parameter(Binding *parameter) {
@@ -109,7 +109,7 @@ static int library_collection_contains(int tag, int (*matches)(Type)) {
 }
 
 static int library_has_nested_array(void) {
-    for (Function *function = vo4_context->functions; function; function = function->next)
+    for (Function *function = meo_context->functions; function; function = function->next)
         if (library_export(function))
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
                 if (library_nested_array(parameter))
@@ -120,11 +120,11 @@ static int library_has_nested_array(void) {
 static int library_struct_is_public(StructType *wanted);
 
 static int library_abi_version(void) {
-    for (Function *f = vo4_context->functions; f; f = f->next)
+    for (Function *f = meo_context->functions; f; f = f->next)
         if (library_export(f) && library_has_copyback_plan(f))
             return 0x00020009;
     int values = 0;
-    for (StructType *s = vo4_context->struct_layouts; s; s = s->layout_next) {
+    for (StructType *s = meo_context->struct_layouts; s; s = s->layout_next) {
         if (!library_struct_is_public(s))
             continue;
         if (s->enum_type)
@@ -137,7 +137,7 @@ static int library_abi_version(void) {
                 values = 1;
         }
     }
-    for (Function *f = vo4_context->functions; f; f = f->next)
+    for (Function *f = meo_context->functions; f; f = f->next)
         if (library_export(f))
             for (Binding *p = f->parameters; p; p = p->next) {
                 if (!library_array_parameter(p))
@@ -149,7 +149,7 @@ static int library_abi_version(void) {
             }
     if (values)
         return 0x00020007;
-    for (Function *function = vo4_context->functions; function; function = function->next)
+    for (Function *function = meo_context->functions; function; function = function->next)
         if (library_export(function)) {
             if (emit_c_managed_struct(function->type))
                 return 0x00020006;
@@ -158,7 +158,7 @@ static int library_abi_version(void) {
                     return 0x00020006;
         }
     int inputs = 0;
-    for (Function *function = vo4_context->functions; function; function = function->next)
+    for (Function *function = meo_context->functions; function; function = function->next)
         if (library_export(function)) {
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
                 if (library_collection_output(parameter))
@@ -173,7 +173,7 @@ static int library_abi_version(void) {
 }
 
 static int library_has_string_array(void) {
-    for (Function *function = vo4_context->functions; function; function = function->next)
+    for (Function *function = meo_context->functions; function; function = function->next)
         if (library_export(function)) {
             if (emit_c_managed_struct(function->type))
                 return 1;
@@ -189,12 +189,12 @@ static void library_output_overlap_check(FILE *output, const char *left, const c
     fprintf(output, "    if ((uintptr_t)%s <= (uintptr_t)%s ?\n"
                     "        (uintptr_t)%s - (uintptr_t)%s < sizeof(*%s) :\n"
                     "        (uintptr_t)%s - (uintptr_t)%s < sizeof(*%s))\n"
-                    "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                    "        return MEO_LIBRARY_INVALID_ARGUMENT;\n",
             left, right, right, left, left, left, right, right);
 }
 
 static const char *library_scalar_type(Type type, int header) {
-    return type == BOOL ? (header ? "vo4_bool" : "_Bool") : emit_c_type(type);
+    return type == BOOL ? (header ? "meo_bool" : "_Bool") : emit_c_type(type);
 }
 
 static const char *library_prefix(void);
@@ -207,10 +207,10 @@ static const char *library_nested_row_type_name(int header) {
 }
 
 static const char *library_nested_array_helper_name(void) {
-    const char *name = "vo_library_nested_int32_array_copy";
+    const char *name = "meo_library_nested_int32_array_copy";
     for (;;) {
         int conflict = 0;
-        for (Function *function = vo4_context->functions; function; function = function->next)
+        for (Function *function = meo_context->functions; function; function = function->next)
             if (function->external && equal(function->name.text, name)) {
                 conflict = 1;
                 break;
@@ -285,7 +285,7 @@ static int library_same_array_output(Binding *left, Binding *right) {
 }
 
 static int library_first_array_output(Function *target, Binding *wanted) {
-    for (Function *function = vo4_context->functions; function; function = function->next) {
+    for (Function *function = meo_context->functions; function; function = function->next) {
         if (!library_export(function))
             continue;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
@@ -303,7 +303,7 @@ static void emit_collection_output(FILE *output, Binding *parameter, int header)
 
 static void emit_library_array_types(FILE *output, int header) {
     int nested_rows_emitted = 0;
-    for (Function *function = vo4_context->functions; function; function = function->next) {
+    for (Function *function = meo_context->functions; function; function = function->next) {
         if (!library_export(function))
             continue;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
@@ -314,7 +314,7 @@ static void emit_library_array_types(FILE *output, int header) {
             nested_rows_emitted = 1;
         }
     }
-    for (Function *function = vo4_context->functions; function; function = function->next) {
+    for (Function *function = meo_context->functions; function; function = function->next) {
         if (!library_export(function))
             continue;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
@@ -338,14 +338,14 @@ static void emit_library_array_types(FILE *output, int header) {
 
 static const char *library_struct_type(StructType *structure) {
     Module *module = structure->module;
-    const char *package = vo4_context->entry_module ? vo4_context->entry_module->name : "";
+    const char *package = meo_context->entry_module ? meo_context->entry_module->name : "";
     const char *module_name = module ? module->name : "";
     const char *identity = emit_c_format("%s_m%s_s%s",
-            emit_c_name("vo4_t", package), emit_c_name("", module_name),
+            emit_c_name("meo_t", package), emit_c_name("", module_name),
             emit_c_name("", structure->name.text));
     /* Different package scopes can contain the same module name, through
        separate dependency paths. Disambiguate those rare cases as well. */
-    for (StructType *other = vo4_context->structs; other; other = other->next)
+    for (StructType *other = meo_context->structs; other; other = other->next)
         if (other != structure && other->module != module &&
             other->module && module && equal(other->module->name, module_name) &&
             equal(other->name.text, structure->name.text))
@@ -359,7 +359,7 @@ static const char *library_image_struct_type(StructType *structure) {
     const char *name = library_struct_type(structure);
     for (;;) {
         int conflict = 0;
-        for (Function *function = vo4_context->functions; function; function = function->next)
+        for (Function *function = meo_context->functions; function; function = function->next)
             if (function->external && equal(function->name.text, name)) {
                 conflict = 1;
                 break;
@@ -371,13 +371,13 @@ static const char *library_image_struct_type(StructType *structure) {
 }
 
 static const char *library_struct_helper(StructType *structure, const char *suffix) {
-    /* Public exports always start with vo4_p<length>_.  Keep private helpers
+    /* Public exports always start with meo_p<length>_.  Keep private helpers
        outside that namespace, regardless of the user's export names. */
-    const char *name = emit_c_format("vo4_library_%s_%s", suffix,
+    const char *name = emit_c_format("meo_library_%s_%s", suffix,
                                      library_struct_type(structure));
     for (;;) {
         int conflict = 0;
-        for (Function *function = vo4_context->functions; function; function = function->next)
+        for (Function *function = meo_context->functions; function; function = function->next)
             if (function->external && equal(function->name.text, name)) {
                 conflict = 1;
                 break;
@@ -418,7 +418,7 @@ static int library_input_contains_struct(int tag, StructType *wanted) {
 }
 
 static int library_struct_is_public(StructType *wanted) {
-    for (Function *function = vo4_context->functions; function; function = function->next) {
+    for (Function *function = meo_context->functions; function; function = function->next) {
         if (!library_export(function))
             continue;
         if (library_type_contains_struct(function->type, wanted))
@@ -440,11 +440,11 @@ static const char *library_legacy_struct_type(StructType *structure) {
               (*p >= '0' && *p <= '9') || *p == '_'))
             return NULL;
     const char *name = emit_c_format("%sstruct_%s", library_prefix(), structure->name.text);
-    for (StructType *other = vo4_context->structs; other; other = other->next)
+    for (StructType *other = meo_context->structs; other; other = other->next)
         if (other != structure && library_struct_is_public(other) &&
             equal(other->name.text, structure->name.text))
             return NULL;
-    for (Function *function = vo4_context->functions; function; function = function->next)
+    for (Function *function = meo_context->functions; function; function = function->next)
         if ((library_export(function) &&
              equal(emit_c_format("%s%s", library_prefix(), function->name.text), name)) ||
             (function->external && equal(function->name.text, name)))
@@ -454,11 +454,11 @@ static const char *library_legacy_struct_type(StructType *structure) {
 
 static const char *library_array_element_c_type(Type type, int header) {
     if (has_nullable_storage(type))
-        return emit_c_format("vo4_n%s%s", library_prefix() + strlen("vo4_p"),
+        return emit_c_format("meo_n%s%s", library_prefix() + strlen("meo_p"),
                              collection_leaf_name(base_value_type(type)));
     StructType *structure = struct_for_type(type);
     if (type == TEXT)
-        return "vo4_string_view";
+        return "meo_string_view";
     return structure ? (header ? library_struct_type(structure) :
                                   library_image_struct_type(structure)) :
                        library_scalar_type(type, header);
@@ -477,7 +477,7 @@ static void emit_optional_copy(FILE *out, const char *dst, const char *src) {
 }
 
 static void emit_library_struct_declarations(FILE *output, int header) {
-    for (StructType *structure = vo4_context->struct_layouts; structure; structure = structure->layout_next) {
+    for (StructType *structure = meo_context->struct_layouts; structure; structure = structure->layout_next) {
         if (structure->managed || !library_struct_is_public(structure))
             continue;
         const char *name = header ? library_struct_type(structure) : library_image_struct_type(structure);
@@ -491,7 +491,7 @@ static void emit_library_struct_declarations(FILE *output, int header) {
                     field->name);
         fprintf(output, "} %s;\n", name);
     }
-    for (StructType *structure = vo4_context->struct_layouts; structure; structure = structure->layout_next) {
+    for (StructType *structure = meo_context->struct_layouts; structure; structure = structure->layout_next) {
         if (structure->managed || !library_struct_is_public(structure))
             continue;
         const char *legacy = library_legacy_struct_type(structure);
@@ -501,7 +501,7 @@ static void emit_library_struct_declarations(FILE *output, int header) {
     }
     if (header)
         return;
-    for (StructType *structure = vo4_context->struct_layouts; structure; structure = structure->layout_next) {
+    for (StructType *structure = meo_context->struct_layouts; structure; structure = structure->layout_next) {
         if (structure->managed || !library_struct_is_public(structure))
             continue;
         const char *internal = emit_c_type(structure->type);
@@ -560,10 +560,10 @@ static void emit_library_struct_declarations(FILE *output, int header) {
                 fprintf(output, "    if (!%s(value.%s)) return 0;\n",
                         library_struct_helper(nested, "valid"), field->name);
             else if (field->type == CHAR4)
-                fprintf(output, "    if (!vo_char4_valid(value.%s)) return 0;\n",
+                fprintf(output, "    if (!meo_char4_valid(value.%s)) return 0;\n",
                         field->name);
             else if (field->type == NULL_CHAR4)
-                fprintf(output, "    if (value.%s.present && !vo_char4_valid(value.%s.value)) return 0;\n",
+                fprintf(output, "    if (value.%s.present && !meo_char4_valid(value.%s.value)) return 0;\n",
                         field->name, field->name);
         }
         fputs("    return 1;\n}\n", output);
@@ -572,7 +572,7 @@ static void emit_library_struct_declarations(FILE *output, int header) {
 }
 
 static const char *library_prefix(void) {
-    const unsigned char *name = (const unsigned char *)(vo4_context->entry_module ? vo4_context->entry_module->name : "");
+    const unsigned char *name = (const unsigned char *)(meo_context->entry_module ? meo_context->entry_module->name : "");
     const char *encoded = "";
     size_t length = 0;
     for (const unsigned char *p = name; *p; ++p, ++length) {
@@ -582,14 +582,14 @@ static const char *library_prefix(void) {
         else
             encoded = emit_c_format("%s_%02x", encoded, (unsigned)*p);
     }
-    return emit_c_format("vo4_p%zu_%s_", length, encoded);
+    return emit_c_format("meo_p%zu_%s_", length, encoded);
 }
 
 static const char *library_ranges_overlap_name(void) {
-    const char *name = "vo4_library_ranges_overlap";
+    const char *name = "meo_library_ranges_overlap";
     for (;;) {
         int conflict = 0;
-        for (Function *function = vo4_context->functions; function; function = function->next)
+        for (Function *function = meo_context->functions; function; function = function->next)
             if (function->external && equal(function->name.text, name)) {
                 conflict = 1;
                 break;
@@ -609,7 +609,7 @@ const char *native_struct_field_type(Binding *field) {
 
 void emit_native_transfer_literal_checks(FILE *output, int guard) {
     unsigned index = 0;
-    for (Function *function = vo4_context->functions; function; function = function->next)
+    for (Function *function = meo_context->functions; function; function = function->next)
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
             int transfer_literal = parameter->native_take_policy == 8 ||
                                    parameter->native_take_policy == 9;
@@ -619,16 +619,16 @@ void emit_native_transfer_literal_checks(FILE *output, int guard) {
             if (!function->external || (!transfer_literal && !output_literal))
                 continue;
             if (!index && guard)
-                fputs("#ifndef VO4_NATIVE_TRANSFER_LITERAL_CHECKS\n"
-                      "#define VO4_NATIVE_TRANSFER_LITERAL_CHECKS 1\n", output);
+                fputs("#ifndef MEO_NATIVE_TRANSFER_LITERAL_CHECKS\n"
+                      "#define MEO_NATIVE_TRANSFER_LITERAL_CHECKS 1\n", output);
             const char *type = emit_c_type(function->external_result);
             const char *literal = emit_c_native_transfer_literal(parameter);
             if (parameter->native_take_negative)
-                fprintf(output, "typedef char vo_native_transfer_literal_out_of_range_%u"
+                fprintf(output, "typedef char meo_native_transfer_literal_out_of_range_%u"
                         "[(((%s)-1 < (%s)0) && ((intmax_t)(%s)%s == %s)) ? 1 : -1];\n",
                         ++index, type, type, type, literal, literal);
             else
-                fprintf(output, "typedef char vo_native_transfer_literal_out_of_range_%u"
+                fprintf(output, "typedef char meo_native_transfer_literal_out_of_range_%u"
                         "[(((%s)%s >= (%s)0) && ((uintmax_t)(%s)%s == %s)) ? 1 : -1];\n",
                         ++index, type, literal, type, type, literal, literal);
         }
@@ -638,7 +638,7 @@ void emit_native_transfer_literal_checks(FILE *output, int guard) {
 
 /* Keep input-only types out of the export symbol namespace. */
 static const char *input_name(Function *function, unsigned index, unsigned depth) {
-    return emit_c_format("vo4_i%s%u_%u_%s", library_prefix() + strlen("vo4_p"),
+    return emit_c_format("meo_i%s%u_%u_%s", library_prefix() + strlen("meo_p"),
                          index, depth, function->name.text);
 }
 
@@ -656,13 +656,13 @@ static void emit_input_check(FILE *out, Type type, const char *value) {
         emit_input_check(out, base_value_type(type), emit_c_format("%s.value", value));
         fputs("        }\n", out);
     } else if (type == TEXT) {
-        fprintf(out, "        { vo4_string_view s = %s; size_t bad;\n"
+        fprintf(out, "        { meo_string_view s = %s; size_t bad;\n"
                      "          if ((!s.data && s.length) || s.length > INT64_MAX || s.length == SIZE_MAX ||\n"
                      "              s.length > UINTPTR_MAX - (uintptr_t)s.data || s.length > SIZE_MAX - *bytes ||\n"
-                     "              !vo_string_valid_utf8((VoString){(const char *)s.data, s.length, 0}, &bad)) return 0;\n"
+                     "              !meo_string_valid_utf8((MeoString){(const char *)s.data, s.length, 0}, &bad)) return 0;\n"
                      "          *bytes += s.length; }\n", value);
     } else if (type == CHAR4)
-        fprintf(out, "        if (!vo_char4_valid(%s)) return 0;\n", value);
+        fprintf(out, "        if (!meo_char4_valid(%s)) return 0;\n", value);
     else if (emit_c_managed_struct(type))
         fprintf(out, "        if (!%s(%s, bytes)) return 0;\n",
                 library_struct_helper(struct_for_type(type), "check"), value);
@@ -680,19 +680,19 @@ static void emit_input_value(FILE *out, Type type, const char *slot, const char 
     }
     /* Keep the guard in the insertion scope even for an absent, zeroed payload. */
     if (type == TEXT)
-        fprintf(out, "        VoOwner %s; vo_track_text(&%s, &%s);\n", guard, guard, slot);
+        fprintf(out, "        MeoOwner %s; meo_track_text(&%s, &%s);\n", guard, guard, slot);
     else if (emit_c_managed_struct(type))
-        fprintf(out, "        VoOwner %s; vo_track_value(&%s, &%s, %s, NULL);\n",
-                guard, guard, slot, emit_c_struct_helper(type, "vo_struct_drop_"));
+        fprintf(out, "        MeoOwner %s; meo_track_value(&%s, &%s, %s, NULL);\n",
+                guard, guard, slot, emit_c_struct_helper(type, "meo_struct_drop_"));
     if (optional) {
         fprintf(out, "        if (%s.present) {\n", source);
         source = emit_c_format("%s.value", source);
     }
     if (type == TEXT)
-        fprintf(out, "        vo_string_append(&%s, (VoString){(const char *)%s.data, %s.length, 0});\n",
+        fprintf(out, "        meo_string_append(&%s, (MeoString){(const char *)%s.data, %s.length, 0});\n",
                 slot, source, source);
     else if (emit_c_managed_struct(type))
-        fprintf(out, "        if (!%s(&%s, %s)) { vo_cleanup_to(owner); return 0; }\n",
+        fprintf(out, "        if (!%s(&%s, %s)) { meo_cleanup_to(owner); return 0; }\n",
                 library_struct_helper(struct_for_type(type), "read"), slot, source);
     else if (struct_for_type(type))
         fprintf(out, "        %s = %s(%s);\n", slot, library_struct_helper(struct_for_type(type), "to_internal"), source);
@@ -718,9 +718,9 @@ static void emit_packed_value(FILE *out, Type type, const char *source, const ch
         return;
     }
     if (type == TEXT) {
-        fprintf(out, "        { VoString s = %s; size_t bad;\n"
+        fprintf(out, "        { MeoString s = %s; size_t bad;\n"
                      "          if (s.length > INT64_MAX || s.length > limit - *used ||\n"
-                     "              (s.length && (!s.bytes || !vo_string_valid_utf8(s, &bad)))) return 0;\n"
+                     "              (s.length && (!s.bytes || !meo_string_valid_utf8(s, &bad)))) return 0;\n"
                      "          if (base) {\n"
                      "              if (s.length) memcpy(base + *used, s.bytes, s.length);\n"
                      "              %s.data = s.length ? base + *used : NULL;\n"
@@ -734,7 +734,7 @@ static void emit_packed_value(FILE *out, Type type, const char *source, const ch
         source = emit_c_format("%s(%s)", library_struct_helper(structure, "to_public"), source);
     if (structure || type == CHAR4)
         fprintf(out, "        if (!%s(%s)) return 0;\n",
-                structure ? library_struct_helper(structure, "valid") : "vo_char4_valid", source);
+                structure ? library_struct_helper(structure, "valid") : "meo_char4_valid", source);
     fprintf(out, "        if (base) %s = %s;\n", target, source);
 }
 
@@ -743,8 +743,8 @@ void emit_pack_level(FILE *out, int tag, const char *name, const char *item,
                             const char *next) {
     MapType *map = map_or_set_tag(tag) ? map_type(tag) : NULL;
     int pair = map && map->value != VOID;
-    const char *container = map ? "VoValueMap" : "VoEmbeddedList";
-    fprintf(out, "static int %s_pack(VoObject *object, unsigned char *base, size_t limit,\n"
+    const char *container = map ? "MeoValueMap" : "MeoEmbeddedList";
+    fprintf(out, "static int %s_pack(MeoObject *object, unsigned char *base, size_t limit,\n"
                  "        size_t *used, const %s **data, size_t *length) {\n"
                  "    %s *src = (%s *)object;\n"
                  "    if (!src || src->count > INT64_MAX) return 0;\n"
@@ -760,7 +760,7 @@ void emit_pack_level(FILE *out, int tag, const char *name, const char *item,
             name, item, container, container, item, item, item, item);
     if (map) {
         const char *entry = emit_c_map_entry_type(map);
-        fprintf(out, "        %s *entry = (%s *)vo_map_ordered(src)[i];\n", entry, entry);
+        fprintf(out, "        %s *entry = (%s *)meo_map_ordered(src)[i];\n", entry, entry);
         emit_packed_value(out, map->key, "entry->key", pair ? "items[i].key" : "items[i]");
     }
     if (next) {
@@ -772,7 +772,7 @@ void emit_pack_level(FILE *out, int tag, const char *name, const char *item,
         emit_packed_value(out, map->value, "entry->value", "items[i].value");
     else if (!map) {
         Type type = list_element_type(tag);
-        emit_packed_value(out, type, emit_c_format("*(const %s *)vo_list_stored_at(src, i)",
+        emit_packed_value(out, type, emit_c_format("*(const %s *)meo_list_stored_at(src, i)",
                           emit_c_type(type)), "items[i]");
     }
     fputs("    }\n    return 1;\n}\n", out);
@@ -793,29 +793,29 @@ static void emit_copyback_level(FILE *out, int tag, const char *name, const char
     MapType *map = map_or_set_tag(tag) ? map_type(tag) : NULL;
     int pair = map && map->value != VOID;
     const char *slot = pair ? "data[i].value" : "data[i]";
-    fprintf(out, "static int %s_ranges(VoCopyPlan *plan, %s *data, size_t count) {\n"
-                 "    int status = vo_copy_range(plan, data, count * sizeof(*data));\n", name, item);
+    fprintf(out, "static int %s_ranges(MeoCopyPlan *plan, %s *data, size_t count) {\n"
+                 "    int status = meo_copy_range(plan, data, count * sizeof(*data));\n", name, item);
     if (next)
         fprintf(out, "    for (size_t i = 0; !status && i < count; ++i)\n"
                      "        status = %s_ranges(plan, %s.data, %s.length);\n", next, slot, slot);
-    const char *container = map ? "VoValueMap" : "VoEmbeddedList";
+    const char *container = map ? "MeoValueMap" : "MeoEmbeddedList";
     fprintf(out, "    return status;\n}\n"
-                 "static int %s_stage(VoCopyPlan *plan, VoObject *object, %s *data, size_t count) {\n"
+                 "static int %s_stage(MeoCopyPlan *plan, MeoObject *object, %s *data, size_t count) {\n"
                  "    %s *src = (%s *)object;\n"
                  "    if (!src || src->count != count) return 0;\n"
                  "    if (!count) return 1;\n", name, item, container, container);
     if (!next)
-        fprintf(out, "    %s *items = vo_copy_stage(plan, data, count * sizeof(*data));\n"
+        fprintf(out, "    %s *items = meo_copy_stage(plan, data, count * sizeof(*data));\n"
                      "    if (!items) return 0;\n"
                      "    unsigned char *base = (unsigned char *)items;\n", item);
     fputs("    for (size_t i = 0; i < count; ++i) {\n", out);
     if (map) {
         const char *entry = emit_c_map_entry_type(map);
-        fprintf(out, "        %s *entry = (%s *)vo_map_ordered(src)[i];\n", entry, entry);
+        fprintf(out, "        %s *entry = (%s *)meo_map_ordered(src)[i];\n", entry, entry);
         if (pair) {
             fprintf(out, "        %s key = {0};\n", emit_c_type(map->key));
             emit_input_value(out, map->key, "key", "data[i].key", NULL);
-            fputs("        if (vo_map_at(src, &key) != &entry->header) return 0;\n", out);
+            fputs("        if (meo_map_at(src, &key) != &entry->header) return 0;\n", out);
         }
     }
     if (next)
@@ -826,7 +826,7 @@ static void emit_copyback_level(FILE *out, int tag, const char *name, const char
                           pair ? "items[i].value" : "items[i]");
     else {
         Type type = list_element_type(tag);
-        emit_packed_value(out, type, emit_c_format("*(const %s *)vo_list_stored_at(src, i)",
+        emit_packed_value(out, type, emit_c_format("*(const %s *)meo_list_stored_at(src, i)",
                           emit_c_type(type)), "items[i]");
     }
     fputs("    }\n    return 1;\n}\n", out);
@@ -847,7 +847,7 @@ static void emit_collection_level(FILE *out, Function *function, unsigned index,
         emit_nullable_item(out, map->key, header);
     emit_nullable_item(out, value, header);
     if (!header) {
-        for (Function *external = vo4_context->functions; external; external = external->next)
+        for (Function *external = meo_context->functions; external; external = external->next)
             if (external->external &&
                 ((pair && equal(external->name.text, item)) ||
                  (child && equal(external->name.text, emit_c_format("%s_view", name))) ||
@@ -894,50 +894,50 @@ static void emit_collection_level(FILE *out, Function *function, unsigned index,
         emit_input_check(out, value, source);
     fputs("    }\n    return 1;\n}\n", out);
 
-    fprintf(out, "static int %s_copy(VoOwner *owner, const %s *data, size_t count) {\n", name, item);
+    fprintf(out, "static int %s_copy(MeoOwner *owner, const %s *data, size_t count) {\n", name, item);
     if (map)
-        fprintf(out, "    VoValueMap *dst = vo_map_new_owner(owner, &vo_map_type_%d);\n", -tag);
+        fprintf(out, "    MeoValueMap *dst = meo_map_new_owner(owner, &meo_map_type_%d);\n", -tag);
     else if (child)
-        fprintf(out, "    VoEmbeddedList *dst = vo_list_new_owner(owner, &%s_type);\n",
+        fprintf(out, "    MeoEmbeddedList *dst = meo_list_new_owner(owner, &%s_type);\n",
                 emit_c_child_symbol(NULL, tag));
     else
-        fprintf(out, "    VoEmbeddedList *dst = vo_list_new_stored(owner, %s);\n",
+        fprintf(out, "    MeoEmbeddedList *dst = meo_list_new_stored(owner, %s);\n",
                 emit_c_lowering_list_storage_arguments(tag));
     fputs("    for (size_t i = 0; i < count; ++i) {\n", out);
     if (map) {
         fprintf(out, "        %s entry = {0};\n", emit_c_map_entry_type(map));
         emit_input_value(out, map->key, "entry.key", pair ? "data[i].key" : "data[i]", "key_guard");
-        fputs("        if (vo_map_at(dst, &entry.key)) { vo_cleanup_to(owner); return 0; }\n", out);
+        fputs("        if (meo_map_at(dst, &entry.key)) { meo_cleanup_to(owner); return 0; }\n", out);
     }
     if (child) {
-        fprintf(out, "        VoOwner nested;\n"
-                     "        if (!%s_copy(&nested, %s.data, %s.length)) { vo_cleanup_to(owner); return 0; }\n",
+        fprintf(out, "        MeoOwner nested;\n"
+                     "        if (!%s_copy(&nested, %s.data, %s.length)) { meo_cleanup_to(owner); return 0; }\n",
                 next, source, source);
         if (map)
-            fputs("        vo_map_require(vo_map_put_embedded(dst, &entry.key, &entry.header, &nested, 0));\n", out);
+            fputs("        meo_map_require(meo_map_put_embedded(dst, &entry.key, &entry.header, &nested, 0));\n", out);
         else
-            fputs("        vo_require_list(vo_list_append_prepared(dst, NULL, nested.object));\n"
-                  "        vo_disarm_owner(&nested);\n", out);
+            fputs("        meo_require_list(meo_list_append_prepared(dst, NULL, nested.object));\n"
+                  "        meo_disarm_owner(&nested);\n", out);
     } else if (map) {
         if (pair)
             emit_input_value(out, value, "entry.value", source, "value_guard");
-        fputs("        vo_map_require(vo_map_put(dst, &entry.key, &entry.header, 1));\n", out);
+        fputs("        meo_map_require(meo_map_put(dst, &entry.key, &entry.header, 1));\n", out);
         if (emit_c_managed_value(value))
-            fputs("        vo_disarm_owner(&value_guard);\n", out);
+            fputs("        meo_disarm_owner(&value_guard);\n", out);
     } else {
         fprintf(out, "        %s element = {0};\n", emit_c_type(value));
         emit_input_value(out, value, "element", source, "value_guard");
-        fputs("        vo_require_list(vo_list_add_stored(dst, &element));\n", out);
+        fputs("        meo_require_list(meo_list_add_stored(dst, &element));\n", out);
         if (emit_c_managed_value(value))
-            fputs("        vo_disarm_owner(&value_guard);\n", out);
+            fputs("        meo_disarm_owner(&value_guard);\n", out);
     }
     if (map && emit_c_managed_value(map->key))
-        fputs("        vo_disarm_owner(&key_guard);\n", out);
+        fputs("        meo_disarm_owner(&key_guard);\n", out);
     fputs("    }\n    return 1;\n}\n", out);
 }
 
 static const char *output_prefix_for(Binding *parameter) {
-    return emit_c_format("vo4_o%s%s", library_prefix() + strlen("vo4_p"),
+    return emit_c_format("meo_o%s%s", library_prefix() + strlen("meo_p"),
                          collection_shape(parameter->list_type));
 }
 
@@ -950,7 +950,7 @@ static void emit_collection_output(FILE *out, Binding *parameter, int header) {
 }
 
 static void emit_collection_inputs(FILE *out, int header) {
-    for (Function *function = vo4_context->functions; function; function = function->next) {
+    for (Function *function = meo_context->functions; function; function = function->next) {
         if (!library_export(function))
             continue;
         unsigned index = 0;
@@ -974,7 +974,7 @@ static const char *managed_release_name(StructType *s) {
 }
 
 static int managed_result_exported(StructType *s) {
-    for (Function *f = vo4_context->functions; f; f = f->next)
+    for (Function *f = meo_context->functions; f; f = f->next)
         if (library_export(f) && f->type == s->type)
             return 1;
     return 0;
@@ -1005,12 +1005,12 @@ static void emit_managed_conversions(FILE *out, StructType *s, const char *view)
         const char *dst = emit_c_format("dst->%s", emit_c_field_name(f));
         if (f->type == EMBEDDED)
             fprintf(out, "    if (%s.present) {\n"
-                         "        VoOwner child;\n"
-                         "        if (!%s_0_copy(&child, %s.data, %s.length)) { vo_release_owner(); return 0; }\n"
-                         "        %s = child.object; vo_disarm_owner(&child);\n"
+                         "        MeoOwner child;\n"
+                         "        if (!%s_0_copy(&child, %s.data, %s.length)) { meo_release_owner(); return 0; }\n"
+                         "        %s = child.object; meo_disarm_owner(&child);\n"
                          "    }\n", src, managed_field_prefix(s, f), src, src, dst);
         else if (f->type == TEXT)
-            fprintf(out, "    vo_string_append(&%s, (VoString){(const char *)%s.data, %s.length, 0});\n",
+            fprintf(out, "    meo_string_append(&%s, (MeoString){(const char *)%s.data, %s.length, 0});\n",
                     dst, src, src);
         else if (emit_c_managed_struct(f->type))
             fprintf(out, "    if (!%s(&%s, %s)) return 0;\n",
@@ -1040,11 +1040,11 @@ static void emit_managed_conversions(FILE *out, StructType *s, const char *view)
 
 static void emit_managed_views(FILE *out, int header) {
     int max_depth = 0;
-    for (StructType *s = vo4_context->struct_layouts; s; s = s->layout_next)
+    for (StructType *s = meo_context->struct_layouts; s; s = s->layout_next)
         if (s->managed && s->library_depth > max_depth)
             max_depth = s->library_depth;
     for (int depth = 1; depth <= max_depth; ++depth)
-    for (StructType *s = vo4_context->struct_layouts; s; s = s->layout_next) {
+    for (StructType *s = meo_context->struct_layouts; s; s = s->layout_next) {
         if (!s->managed || s->library_depth != depth || !library_struct_is_public(s))
             continue;
         const char *view = header ? library_struct_type(s) : library_image_struct_type(s);
@@ -1071,7 +1071,7 @@ static void emit_managed_views(FILE *out, int header) {
             continue;
         const char *owned = managed_result_type(s);
         const char *release = managed_release_name(s);
-        for (Function *f = vo4_context->functions; f; f = f->next)
+        for (Function *f = meo_context->functions; f; f = f->next)
             if ((library_export(f) && equal(emit_c_format("%s%s", library_prefix(), f->name.text), release)) ||
                 (f->external && (equal(f->name.text, release) || equal(f->name.text, owned)))) {
                 locate(f->name);
@@ -1079,37 +1079,37 @@ static void emit_managed_views(FILE *out, int header) {
             }
         fprintf(out, "typedef struct %s { const %s *data; uint64_t _token; } %s;\n", owned, view, owned);
         if (header)
-            fprintf(out, "vo4_status %s(vo4_context *context, %s *result);\n", release, owned);
+            fprintf(out, "meo_status %s(meo_context *context, %s *result);\n", release, owned);
     }
 }
 
 static void emit_copyback_preflight(FILE *out, Function *function) {
-    fputs("    VoCopyPlan *plan = &call_state->plan;\n", out);
+    fputs("    MeoCopyPlan *plan = &call_state->plan;\n", out);
     if (function->type != VOID)
-        fputs("    status = vo_copy_range(plan, result, sizeof(*result));\n", out);
+        fputs("    status = meo_copy_range(plan, result, sizeof(*result));\n", out);
     unsigned index = 0;
     for (Binding *p = function->parameters; p; p = p->next, ++index) {
         if (library_collection_copyback(p))
             fprintf(out, "    if (!status) status = %s_ranges(plan, argument_%u, argument_%u_length);\n",
                     input_name(function, index, 0), index, index);
         else if (library_array_copyback(p))
-            fprintf(out, "    if (!status) status = vo_copy_range(plan, argument_%u, argument_%u_length * sizeof(*argument_%u));\n",
+            fprintf(out, "    if (!status) status = meo_copy_range(plan, argument_%u, argument_%u_length * sizeof(*argument_%u));\n",
                     index, index, index);
         else if (library_array_output(p) || library_buffer_parameter(p))
-            fprintf(out, "    if (!status) status = vo_copy_range(plan, argument_%u_result, sizeof(*argument_%u_result));\n",
+            fprintf(out, "    if (!status) status = meo_copy_range(plan, argument_%u_result, sizeof(*argument_%u_result));\n",
                     index, index);
         else if (p->library_struct_pointer == 2)
-            fprintf(out, "    if (!status) status = vo_copy_range(plan, argument_%u, sizeof(*argument_%u));\n",
+            fprintf(out, "    if (!status) status = meo_copy_range(plan, argument_%u, sizeof(*argument_%u));\n",
                     index, index);
     }
-    fputs("    if (!status) status = vo_copy_validate(plan);\n"
+    fputs("    if (!status) status = meo_copy_validate(plan);\n"
           "    if (status) goto input_rejected;\n", out);
 }
 
 void emit_c_library_exports(FILE *output, FILE *header) {
     const char *prefix = library_prefix();
     if (header) {
-        for (Function *function = vo4_context->functions; function; function = function->next) {
+        for (Function *function = meo_context->functions; function; function = function->next) {
             if (!function->external && emit_c_is_entry(function)) {
                 locate(function->name);
                 fail("standalone C libraries cannot define main");
@@ -1127,7 +1127,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
             if (!library_export(function))
                 continue;
             const char *name = emit_c_format("%s%s", prefix, function->name.text);
-            for (Function *owner = vo4_context->functions; owner; owner = owner->next)
+            for (Function *owner = meo_context->functions; owner; owner = owner->next)
                 if (library_export(owner)) {
                     for (Binding *parameter = owner->parameters; parameter; parameter = parameter->next) {
                         if (library_nested_array(parameter)) {
@@ -1136,7 +1136,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                                 locate(function->name);
                                 fail("C export '%s' conflicts with a nested array row descriptor", name);
                             }
-                            for (Function *external = vo4_context->functions; external; external = external->next)
+                            for (Function *external = meo_context->functions; external; external = external->next)
                                 if (external->external && equal(external->name.text, row_type)) {
                                     locate(function->name);
                                     fail("external declaration conflicts with a nested array row descriptor");
@@ -1148,7 +1148,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                                 locate(function->name);
                                 fail("C export '%s' conflicts with a typed array descriptor", name);
                             }
-                            for (Function *external = vo4_context->functions; external; external = external->next)
+                            for (Function *external = meo_context->functions; external; external = external->next)
                                 if (external->external && equal(external->name.text, array_type)) {
                                     locate(function->name);
                                     fail("external declaration conflicts with a typed array descriptor");
@@ -1158,7 +1158,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                                 locate(function->name);
                                 fail("C export '%s' conflicts with a typed array release export", name);
                             }
-                            for (Function *external = vo4_context->functions; external; external = external->next)
+                            for (Function *external = meo_context->functions; external; external = external->next)
                                 if (external->external && equal(external->name.text, release)) {
                                     locate(function->name);
                                     fail("external declaration conflicts with a typed array release export");
@@ -1166,74 +1166,74 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                         }
                     }
                 }
-            for (Function *other = vo4_context->functions; other != function; other = other->next)
+            for (Function *other = meo_context->functions; other != function; other = other->next)
                 if (library_export(other) && equal(function->name.text, other->name.text)) {
                     locate(function->name);
                     fail("duplicate C export '%s'", name);
                 }
-            for (Function *other = vo4_context->functions; other; other = other->next)
+            for (Function *other = meo_context->functions; other; other = other->next)
                 if (other->external && equal(name, other->name.text)) {
                     locate(function->name);
                     fail("C export '%s' conflicts with an external declaration", name);
                 }
         }
         fputs("#include <stdint.h>\n#include <stddef.h>\n"
-              "#if defined(VO4_ABI_VERSION_MAJOR) && VO4_ABI_VERSION_MAJOR != 2\n"
-              "#error Incompatible Vo4 C ABI headers\n"
+              "#if defined(MEO_ABI_VERSION_MAJOR) && MEO_ABI_VERSION_MAJOR != 2\n"
+              "#error Incompatible Meo C ABI headers\n"
               "#endif\n"
-              "#ifndef VO4_ABI_VERSION_MAJOR\n"
-              "#define VO4_ABI_VERSION_MAJOR 2\n"
+              "#ifndef MEO_ABI_VERSION_MAJOR\n"
+              "#define MEO_ABI_VERSION_MAJOR 2\n"
               "#endif\n"
-              "#ifndef VO4_C_ABI_COMPAT_DEFINED\n"
-              "#define VO4_C_ABI_COMPAT_DEFINED\n"
-              "static inline int vo4_abi_compatible(uint32_t actual, uint32_t required) {\n"
+              "#ifndef MEO_C_ABI_COMPAT_DEFINED\n"
+              "#define MEO_C_ABI_COMPAT_DEFINED\n"
+              "static inline int meo_abi_compatible(uint32_t actual, uint32_t required) {\n"
               "    return (actual >> 16) == (required >> 16) && (actual & 0xffffu) >= (required & 0xffffu);\n"
               "}\n"
               "#endif\n"
-              "#ifndef VO4_C_ABI_TYPES_DEFINED\n"
-              "#define VO4_C_ABI_TYPES_DEFINED\n"
-              "typedef struct VoLibraryContext vo4_context;\n"
-              "typedef int32_t vo4_status;\n"
+              "#ifndef MEO_C_ABI_TYPES_DEFINED\n"
+              "#define MEO_C_ABI_TYPES_DEFINED\n"
+              "typedef struct MeoLibraryContext meo_context;\n"
+              "typedef int32_t meo_status;\n"
               "#ifdef __cplusplus\n"
-              "typedef bool vo4_bool;\n"
+              "typedef bool meo_bool;\n"
               "#else\n"
-              "typedef _Bool vo4_bool;\n"
+              "typedef _Bool meo_bool;\n"
               "#endif\n"
-              "typedef struct { unsigned char *data; size_t length; } vo4_buffer;\n"
-              "typedef struct { const char *name, *path; int32_t line; } vo4_error;\n"
-              "enum { VO4_OK, VO4_INVALID_ARGUMENT, VO4_BUSY, VO4_REENTRANT,\n"
-              "       VO4_FAILED, VO4_PLATFORM_ERROR, VO4_EXCEPTION, VO4_FATAL, VO4_BUFFER_TOO_SMALL };\n"
+              "typedef struct { unsigned char *data; size_t length; } meo_buffer;\n"
+              "typedef struct { const char *name, *path; int32_t line; } meo_error;\n"
+              "enum { MEO_OK, MEO_INVALID_ARGUMENT, MEO_BUSY, MEO_REENTRANT,\n"
+              "       MEO_FAILED, MEO_PLATFORM_ERROR, MEO_EXCEPTION, MEO_FATAL, MEO_BUFFER_TOO_SMALL };\n"
               "#endif\n"
               "#ifdef __cplusplus\nextern \"C\" {\n#endif\n", header);
         if (library_has_string_array())
-            fputs("#ifndef VO4_C_STRING_VIEW_DEFINED\n#define VO4_C_STRING_VIEW_DEFINED\n"
-                  "typedef struct { const unsigned char *data; size_t length; } vo4_string_view;\n"
+            fputs("#ifndef MEO_C_STRING_VIEW_DEFINED\n#define MEO_C_STRING_VIEW_DEFINED\n"
+                  "typedef struct { const unsigned char *data; size_t length; } meo_string_view;\n"
                   "#endif\n", header);
         fprintf(header, "#define %sABI_VERSION UINT32_C(0x%08x)\n"
                         "uint32_t %sabi_version(void);\n"
-                        "vo4_status %scontext_create(vo4_context **result);\n"
-                        "vo4_status %scontext_destroy(vo4_context *context);\n"
-                        "vo4_status %slast_error(vo4_context *context, vo4_error *result);\n"
-                        "vo4_status %slast_error_message(vo4_context *context, char *buffer, size_t capacity, size_t *required);\n"
-                        "vo4_status %sbuffer_release(vo4_buffer *buffer);\n",
+                        "meo_status %scontext_create(meo_context **result);\n"
+                        "meo_status %scontext_destroy(meo_context *context);\n"
+                        "meo_status %slast_error(meo_context *context, meo_error *result);\n"
+                        "meo_status %slast_error_message(meo_context *context, char *buffer, size_t capacity, size_t *required);\n"
+                        "meo_status %sbuffer_release(meo_buffer *buffer);\n",
                         prefix, library_abi_version(),
                         prefix, prefix, prefix, prefix, prefix, prefix);
         emit_library_struct_declarations(header, 1);
         emit_managed_views(header, 1);
         emit_library_array_types(header, 1);
         emit_collection_inputs(header, 1);
-        for (Function *function = vo4_context->functions; function; function = function->next)
+        for (Function *function = meo_context->functions; function; function = function->next)
             if (library_export(function))
                 for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
                     if (library_array_output(parameter) &&
                         library_first_array_output(function, parameter))
-                        fprintf(header, "vo4_status %s(vo4_context *context, %s *array);\n",
+                        fprintf(header, "meo_status %s(meo_context *context, %s *array);\n",
                                 library_array_release_name_for(parameter, 1),
                                 library_array_type_name_for(parameter, 1));
-        for (Function *function = vo4_context->functions; function; function = function->next) {
+        for (Function *function = meo_context->functions; function; function = function->next) {
             if (!library_export(function))
                 continue;
-            fprintf(header, "vo4_status %s%s(vo4_context *context", prefix, function->name.text);
+            fprintf(header, "meo_status %s%s(meo_context *context", prefix, function->name.text);
             unsigned index = 0;
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
                 if (library_array_output(parameter))
@@ -1254,7 +1254,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                                 index, index);
                 }
                 else if (library_buffer_parameter(parameter))
-                    fprintf(header, ", const unsigned char *argument_%u, size_t argument_%u_length, vo4_buffer *argument_%u_result",
+                    fprintf(header, ", const unsigned char *argument_%u, size_t argument_%u_length, meo_buffer *argument_%u_result",
                             index, index, index);
                 else if (parameter->type == TEXT)
                     fprintf(header, ", const unsigned char *argument_%u, size_t argument_%u_length", index, index);
@@ -1269,7 +1269,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
             if (function->type != VOID)
             {
                 StructType *structure = struct_for_type(function->type);
-                fprintf(header, ", %s *result", function->type == TEXT ? "vo4_buffer" :
+                fprintf(header, ", %s *result", function->type == TEXT ? "meo_buffer" :
                         structure && structure->managed ? managed_result_type(structure) :
                         structure ? library_struct_type(structure) : library_scalar_type(function->type, 1));
             }
@@ -1279,139 +1279,139 @@ void emit_c_library_exports(FILE *output, FILE *header) {
         if (fflush(header) || ferror(header))
             fail("could not write C library header");
     }
-    fputs("#ifdef VO4_LIBRARY_RUNTIME\n"
+    fputs("#ifdef MEO_LIBRARY_RUNTIME\n"
           "#ifdef _WIN32\n"
-          "#define VO4_LIBRARY_EXPORT __declspec(dllexport)\n"
+          "#define MEO_LIBRARY_EXPORT __declspec(dllexport)\n"
           "#else\n"
-          "#define VO4_LIBRARY_EXPORT __attribute__((visibility(\"default\")))\n"
+          "#define MEO_LIBRARY_EXPORT __attribute__((visibility(\"default\")))\n"
           "#endif\n", output);
-    fprintf(output, "VO4_LIBRARY_EXPORT uint32_t %sabi_version(void) {\n"
+    fprintf(output, "MEO_LIBRARY_EXPORT uint32_t %sabi_version(void) {\n"
           "    return UINT32_C(0x%08x);\n"
           "}\n"
-          "VO4_LIBRARY_EXPORT int32_t %scontext_create(VoLibraryContext **result) {\n"
-          "    return vo_library_context_create(result);\n"
+          "MEO_LIBRARY_EXPORT int32_t %scontext_create(MeoLibraryContext **result) {\n"
+          "    return meo_library_context_create(result);\n"
           "}\n"
-          "VO4_LIBRARY_EXPORT int32_t %scontext_destroy(VoLibraryContext *context) {\n"
-          "    return vo_library_context_destroy(context);\n"
+          "MEO_LIBRARY_EXPORT int32_t %scontext_destroy(MeoLibraryContext *context) {\n"
+          "    return meo_library_context_destroy(context);\n"
           "}\n"
-          "VO4_LIBRARY_EXPORT int32_t %slast_error(VoLibraryContext *context, VoLibraryError *result) {\n"
-          "    return vo_library_last_error(context, result);\n"
+          "MEO_LIBRARY_EXPORT int32_t %slast_error(MeoLibraryContext *context, MeoLibraryError *result) {\n"
+          "    return meo_library_last_error(context, result);\n"
           "}\n"
-          "VO4_LIBRARY_EXPORT int32_t %slast_error_message(VoLibraryContext *context, char *buffer, size_t capacity, size_t *required) {\n"
-          "    return vo_library_last_error_message(context, buffer, capacity, required);\n"
+          "MEO_LIBRARY_EXPORT int32_t %slast_error_message(MeoLibraryContext *context, char *buffer, size_t capacity, size_t *required) {\n"
+          "    return meo_library_last_error_message(context, buffer, capacity, required);\n"
           "}\n"
-          "VO4_LIBRARY_EXPORT int32_t %sbuffer_release(VoLibraryBuffer *buffer) {\n"
-          "    return vo_library_buffer_release(buffer);\n"
+          "MEO_LIBRARY_EXPORT int32_t %sbuffer_release(MeoLibraryBuffer *buffer) {\n"
+          "    return meo_library_buffer_release(buffer);\n"
           "}\n",           prefix, library_abi_version(),
           prefix, prefix, prefix, prefix, prefix);
     emit_library_struct_declarations(output, 0);
     if (library_has_string_array())
-        fputs("typedef struct { const unsigned char *data; size_t length; } vo4_string_view;\n"
-              "static int vo_library_string_array_copy(VoEmbeddedList *list, void **result) {\n"
+        fputs("typedef struct { const unsigned char *data; size_t length; } meo_string_view;\n"
+              "static int meo_library_string_array_copy(MeoEmbeddedList *list, void **result) {\n"
               "    size_t count = list->count, total, bad;\n"
-              "    if (count > SIZE_MAX / sizeof(vo4_string_view)) return VO4_LIBRARY_FAILED;\n"
-              "    total = count * sizeof(vo4_string_view);\n"
+              "    if (count > SIZE_MAX / sizeof(meo_string_view)) return MEO_LIBRARY_FAILED;\n"
+              "    total = count * sizeof(meo_string_view);\n"
               "    for (size_t i = 0; i < count; ++i) {\n"
-              "        VoString s = *(VoString *)vo_list_stored_at(list, i);\n"
-              "        if (!vo_string_valid_utf8(s, &bad) || s.length > SIZE_MAX - total)\n"
-              "            return VO4_LIBRARY_FAILED;\n"
+              "        MeoString s = *(MeoString *)meo_list_stored_at(list, i);\n"
+              "        if (!meo_string_valid_utf8(s, &bad) || s.length > SIZE_MAX - total)\n"
+              "            return MEO_LIBRARY_FAILED;\n"
               "        total += s.length;\n"
               "    }\n"
-              "    if (!total) { *result = NULL; return VO4_LIBRARY_OK; }\n"
-              "    vo4_string_view *copy = malloc(total);\n"
-              "    if (!copy) return VO4_LIBRARY_FAILED;\n"
+              "    if (!total) { *result = NULL; return MEO_LIBRARY_OK; }\n"
+              "    meo_string_view *copy = malloc(total);\n"
+              "    if (!copy) return MEO_LIBRARY_FAILED;\n"
               "    unsigned char *bytes = (unsigned char *)(copy + count);\n"
               "    for (size_t i = 0; i < count; ++i) {\n"
-              "        VoString s = *(VoString *)vo_list_stored_at(list, i);\n"
-              "        copy[i] = (vo4_string_view){s.length ? bytes : NULL, s.length};\n"
+              "        MeoString s = *(MeoString *)meo_list_stored_at(list, i);\n"
+              "        copy[i] = (meo_string_view){s.length ? bytes : NULL, s.length};\n"
               "        if (s.length) { memcpy(bytes, s.bytes, s.length); bytes += s.length; }\n"
               "    }\n"
-              "    *result = copy; return VO4_LIBRARY_OK;\n"
+              "    *result = copy; return MEO_LIBRARY_OK;\n"
               "}\n", output);
     emit_managed_views(output, 0);
     emit_library_array_types(output, 0);
     emit_collection_inputs(output, 0);
     if (library_has_nested_array())
         fprintf(output,
-                "static int %s(VoEmbeddedList *list, void **result) {\n"
-                "    if (!list || !result) return VO4_LIBRARY_FAILED;\n"
+                "static int %s(MeoEmbeddedList *list, void **result) {\n"
+                "    if (!list || !result) return MEO_LIBRARY_FAILED;\n"
                 "    size_t rows_count = list->count, value_count = 0, total_bytes;\n"
-                "    if (rows_count > INT64_MAX || rows_count > SIZE_MAX / sizeof(%s)) return VO4_LIBRARY_FAILED;\n"
+                "    if (rows_count > INT64_MAX || rows_count > SIZE_MAX / sizeof(%s)) return MEO_LIBRARY_FAILED;\n"
                 "    size_t rows_bytes = rows_count * sizeof(%s);\n"
                 "    for (size_t i = 0; i < rows_count; ++i) {\n"
-                "        VoEmbeddedList *row = (VoEmbeddedList *)list->items[i];\n"
-                "        int64_t count = row ? vo_list_count(row) : -1;\n"
+                "        MeoEmbeddedList *row = (MeoEmbeddedList *)list->items[i];\n"
+                "        int64_t count = row ? meo_list_count(row) : -1;\n"
                 "        if (count < 0 || (uint64_t)count > SIZE_MAX / sizeof(int32_t) ||\n"
                 "            (uint64_t)count > SIZE_MAX - value_count ||\n"
                 "            value_count + (size_t)count > SIZE_MAX / sizeof(int32_t) ||\n"
                 "            value_count + (size_t)count > INT64_MAX)\n"
-                "            return VO4_LIBRARY_FAILED;\n"
+                "            return MEO_LIBRARY_FAILED;\n"
                 "        value_count += (size_t)count;\n"
                 "    }\n"
                 "    size_t values_bytes = value_count * sizeof(int32_t);\n"
-                "    if (rows_bytes > SIZE_MAX - values_bytes) return VO4_LIBRARY_FAILED;\n"
+                "    if (rows_bytes > SIZE_MAX - values_bytes) return MEO_LIBRARY_FAILED;\n"
                 "    total_bytes = rows_bytes + values_bytes;\n"
-                "    if (!total_bytes) { *result = NULL; return VO4_LIBRARY_OK; }\n"
+                "    if (!total_bytes) { *result = NULL; return MEO_LIBRARY_OK; }\n"
                 "    %s *rows = malloc(total_bytes);\n"
-                "    if (!rows) return VO4_LIBRARY_FAILED;\n"
+                "    if (!rows) return MEO_LIBRARY_FAILED;\n"
                 "    int32_t *values = value_count ? (int32_t *)(rows + rows_count) : NULL;\n"
                 "    size_t offset = 0;\n"
                 "    for (size_t i = 0; i < rows_count; ++i) {\n"
-                "        VoEmbeddedList *row = (VoEmbeddedList *)list->items[i];\n"
+                "        MeoEmbeddedList *row = (MeoEmbeddedList *)list->items[i];\n"
                 "        size_t count = row->count;\n"
                 "        rows[i].data = count ? values + offset : NULL;\n"
                 "        rows[i].length = count;\n"
                 "        for (size_t j = 0; j < count; ++j)\n"
-                "            values[offset++] = *(const int32_t *)vo_list_stored_at(row, j);\n"
+                "            values[offset++] = *(const int32_t *)meo_list_stored_at(row, j);\n"
                 "    }\n"
                 "    *result = rows;\n"
-                "    return VO4_LIBRARY_OK;\n"
+                "    return MEO_LIBRARY_OK;\n"
                 "}\n",
                 library_nested_array_helper_name(), library_nested_row_type_name(0),
                 library_nested_row_type_name(0), library_nested_row_type_name(0));
-    fputs("static int vo_library_array_release_item(VoLibraryContext *context, void *data,\n"
+    fputs("static int meo_library_array_release_item(MeoLibraryContext *context, void *data,\n"
           "        size_t length, size_t element_size, uint64_t token, int element_type) {\n"
-          "    if (!context || context->identity != &vo_library_identity || !token)\n"
-          "        return VO4_LIBRARY_INVALID_ARGUMENT;\n"
-          "    if (!vo_runtime_thread_ready()) return VO4_LIBRARY_PLATFORM_ERROR;\n"
-          "    if (vo_active_runtime != &vo_default_runtime) return VO4_LIBRARY_REENTRANT;\n"
-          "    int status = vo_library_lock(context);\n"
-          "    if (status != VO4_LIBRARY_OK) return status;\n"
-          "    VoLibraryArray **link = &context->arrays;\n"
+          "    if (!context || context->identity != &meo_library_identity || !token)\n"
+          "        return MEO_LIBRARY_INVALID_ARGUMENT;\n"
+          "    if (!meo_runtime_thread_ready()) return MEO_LIBRARY_PLATFORM_ERROR;\n"
+          "    if (meo_active_runtime != &meo_default_runtime) return MEO_LIBRARY_REENTRANT;\n"
+          "    int status = meo_library_lock(context);\n"
+          "    if (status != MEO_LIBRARY_OK) return status;\n"
+          "    MeoLibraryArray **link = &context->arrays;\n"
           "    while (*link && (*link)->token != token) link = &(*link)->next;\n"
           "    if (!*link || (*link)->data != data || (*link)->length != length ||\n"
           "        (*link)->element_size != element_size || (*link)->element_type != element_type) {\n"
-          "        vo_library_unlock(context);\n"
-          "        return VO4_LIBRARY_INVALID_ARGUMENT;\n"
+          "        meo_library_unlock(context);\n"
+          "        return MEO_LIBRARY_INVALID_ARGUMENT;\n"
           "    }\n"
-          "    VoLibraryArray *owned = *link;\n"
+          "    MeoLibraryArray *owned = *link;\n"
           "    *link = owned->next;\n"
           "    free(owned->data);\n"
           "    free(owned);\n"
-          "    vo_library_unlock(context);\n"
-          "    return VO4_LIBRARY_OK;\n"
+          "    meo_library_unlock(context);\n"
+          "    return MEO_LIBRARY_OK;\n"
           "}\n", output);
-    for (StructType *s = vo4_context->struct_layouts; s; s = s->layout_next)
+    for (StructType *s = meo_context->struct_layouts; s; s = s->layout_next)
         if (s->managed && managed_result_exported(s))
             fprintf(output,
-                    "VO4_LIBRARY_EXPORT int32_t %s(VoLibraryContext *context, %s *result) {\n"
-                    "    if (!result) return VO4_LIBRARY_INVALID_ARGUMENT;\n"
-                    "    int status = vo_library_array_release_item(context, (void *)result->data,\n"
+                    "MEO_LIBRARY_EXPORT int32_t %s(MeoLibraryContext *context, %s *result) {\n"
+                    "    if (!result) return MEO_LIBRARY_INVALID_ARGUMENT;\n"
+                    "    int status = meo_library_array_release_item(context, (void *)result->data,\n"
                     "        1, sizeof(*result->data), result->_token, %d);\n"
-                    "    if (status == VO4_LIBRARY_OK) *result = (%s){0};\n"
+                    "    if (status == MEO_LIBRARY_OK) *result = (%s){0};\n"
                     "    return status;\n}\n",
                     managed_release_name(s), managed_result_type(s), 0x10000000 + s->type, managed_result_type(s));
-    for (Function *function = vo4_context->functions; function; function = function->next)
+    for (Function *function = meo_context->functions; function; function = function->next)
         if (library_export(function))
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
                 if (library_array_output(parameter) &&
                     library_first_array_output(function, parameter)) {
                     fprintf(output,
-                            "VO4_LIBRARY_EXPORT int32_t %s(VoLibraryContext *context, %s *array) {\n"
-                            "    if (!array) return VO4_LIBRARY_INVALID_ARGUMENT;\n"
-                            "    int status = vo_library_array_release_item(context, (void *)array->data,\n"
+                            "MEO_LIBRARY_EXPORT int32_t %s(MeoLibraryContext *context, %s *array) {\n"
+                            "    if (!array) return MEO_LIBRARY_INVALID_ARGUMENT;\n"
+                            "    int status = meo_library_array_release_item(context, (void *)array->data,\n"
                             "        array->length, array->element_size, array->_token, %d);\n"
-                            "    if (status == VO4_LIBRARY_OK) *array = (%s){0};\n"
+                            "    if (status == MEO_LIBRARY_OK) *array = (%s){0};\n"
                             "    return status;\n"
                             "}\n",
                             library_array_release_name_for(parameter, 0),
@@ -1426,11 +1426,11 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                     "    if (left_length > UINTPTR_MAX - a || right_length > UINTPTR_MAX - b) return 1;\n"
                     "    return a < b + right_length && b < a + left_length;\n"
                     "}\n", library_ranges_overlap_name());
-    for (Function *function = vo4_context->functions; function; function = function->next) {
+    for (Function *function = meo_context->functions; function; function = function->next) {
         if (!library_export(function))
             continue;
         StructType *managed = emit_c_managed_struct(function->type) ? struct_for_type(function->type) : NULL;
-        fprintf(output, "VO4_LIBRARY_EXPORT int32_t %s%s(VoLibraryContext *context",
+        fprintf(output, "MEO_LIBRARY_EXPORT int32_t %s%s(MeoLibraryContext *context",
                 prefix, function->name.text);
         unsigned index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
@@ -1452,7 +1452,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                             index, index);
             }
             else if (library_buffer_parameter(parameter))
-                fprintf(output, ", const unsigned char *argument_%u, size_t argument_%u_length, VoLibraryBuffer *argument_%u_result",
+                fprintf(output, ", const unsigned char *argument_%u, size_t argument_%u_length, MeoLibraryBuffer *argument_%u_result",
                         index, index, index);
             else if (parameter->type == TEXT)
                 fprintf(output, ", const unsigned char *argument_%u, size_t argument_%u_length", index, index);
@@ -1467,49 +1467,49 @@ void emit_c_library_exports(FILE *output, FILE *header) {
         if (function->type != VOID)
         {
             StructType *structure = struct_for_type(function->type);
-            fprintf(output, ", %s *result", function->type == TEXT ? "VoLibraryBuffer" :
+            fprintf(output, ", %s *result", function->type == TEXT ? "MeoLibraryBuffer" :
                     managed ? managed_result_type(managed) :
                     structure ? library_image_struct_type(structure) : library_scalar_type(function->type, 0));
         }
         fputs(") {\n", output);
         if (function->type != VOID)
-            fputs("    if (!result) return VO4_LIBRARY_INVALID_ARGUMENT;\n", output);
+            fputs("    if (!result) return MEO_LIBRARY_INVALID_ARGUMENT;\n", output);
         if (managed)
-            fputs("    if (result->data || result->_token) return VO4_LIBRARY_INVALID_ARGUMENT;\n", output);
-        const char *state_type = emit_c_format("VoLibraryState_%s",
+            fputs("    if (result->data || result->_token) return MEO_LIBRARY_INVALID_ARGUMENT;\n", output);
+        const char *state_type = emit_c_format("MeoLibraryState_%s",
                                                emit_c_function_name(function));
         fprintf(output, "    typedef struct %s {\n", state_type);
         int state_fields = 0;
         int copy_plan = library_has_copyback_plan(function);
         if (copy_plan)
-            fputs("        VoCopyPlan plan;\n", output);
+            fputs("        MeoCopyPlan plan;\n", output);
         if (managed) {
-            fputs("        VoLibraryArray *managed_result;\n", output);
+            fputs("        MeoLibraryArray *managed_result;\n", output);
             state_fields++;
         }
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
             if (library_buffer_parameter(parameter) || parameter->type == TEXT) {
-                fprintf(output, "        VoOwner owner_%u;\n", index);
+                fprintf(output, "        MeoOwner owner_%u;\n", index);
                 state_fields++;
             }
             if (parameter->type == TEXT) {
-                fprintf(output, "        VoString text_%u;\n", index);
+                fprintf(output, "        MeoString text_%u;\n", index);
                 state_fields++;
             }
             if (library_buffer_parameter(parameter)) {
-                fprintf(output, "        VoNativeBuffer *buffer_%u;\n", index);
+                fprintf(output, "        MeoNativeBuffer *buffer_%u;\n", index);
                 state_fields++;
             }
             if (library_array_parameter(parameter)) {
-                fprintf(output, "        VoOwner array_owner_%u, weak_owner_%u;\n"
-                                "        VoEmbeddedList *array_list_%u;\n"
-                                "        VoWeakControl *volatile array_handle_%u;\n"
+                fprintf(output, "        MeoOwner array_owner_%u, weak_owner_%u;\n"
+                                "        MeoEmbeddedList *array_list_%u;\n"
+                                "        MeoWeakControl *volatile array_handle_%u;\n"
                                 "        void *array_copy_%u;\n",
                         index, index, index, index, index);
                 state_fields += 5;
                 if (library_array_output(parameter)) {
-                    fprintf(output, "        VoLibraryArray *array_result_entry_%u;\n"
+                    fprintf(output, "        MeoLibraryArray *array_result_entry_%u;\n"
                                     "        void *array_result_data_%u;\n",
                             index, index);
                     state_fields += 2;
@@ -1517,13 +1517,13 @@ void emit_c_library_exports(FILE *output, FILE *header) {
             }
         }
         if (function->type == TEXT) {
-            fputs("        VoLibraryBuffer staged_text_result;\n", output);
+            fputs("        MeoLibraryBuffer staged_text_result;\n", output);
             state_fields++;
         }
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
             if (library_buffer_parameter(parameter)) {
-                fprintf(output, "        VoLibraryBuffer staged_buffer_%u;\n", index);
+                fprintf(output, "        MeoLibraryBuffer staged_buffer_%u;\n", index);
                 state_fields++;
             }
         if (!state_fields)
@@ -1553,7 +1553,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
             if (library_array_output(parameter)) {
-                fprintf(output, "    if (!argument_%u_result) return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                fprintf(output, "    if (!argument_%u_result) return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                         index);
                 if (function->type != VOID)
                     library_output_overlap_check(output,
@@ -1577,13 +1577,13 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                     else if (!copy_plan && library_array_copyback(other))
                         fprintf(output, "    if (%s(argument_%u_result, sizeof(*argument_%u_result),\n"
                                         "                               argument_%u, argument_%u_length * sizeof(*argument_%u)))\n"
-                                        "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                        "        return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                                 library_ranges_overlap_name(), index, index,
                                 other_index, other_index, other_index);
                 }
             } else if (library_collection_input(parameter)) {
                 fprintf(output, "    { size_t bytes = 0;\n"
-                                "      if (!%s_valid(argument_%u, argument_%u_length, &bytes)) return VO4_LIBRARY_INVALID_ARGUMENT; }\n",
+                                "      if (!%s_valid(argument_%u, argument_%u_length, &bytes)) return MEO_LIBRARY_INVALID_ARGUMENT; }\n",
                         input_name(function, index, 0), index, index);
             } else if (library_array_parameter(parameter)) {
                 Type element = library_array_element(parameter);
@@ -1591,7 +1591,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                                 "        argument_%u_length > INT64_MAX ||\n"
                                 "        argument_%u_length > SIZE_MAX / sizeof(*argument_%u) ||\n"
                                 "        argument_%u_length > (UINTPTR_MAX - (uintptr_t)argument_%u) / sizeof(*argument_%u))\n"
-                                "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                "        return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                         index, index, index, index, index, index, index, index);
                 if (library_nested_array(parameter))
                     fprintf(output,
@@ -1605,7 +1605,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                             "            row_length > SIZE_MAX - nested_sum_%u ||\n"
                             "            nested_sum_%u + row_length > INT64_MAX ||\n"
                             "            nested_sum_%u + row_length > SIZE_MAX / sizeof(int32_t))\n"
-                            "            return VO4_LIBRARY_INVALID_ARGUMENT;\n"
+                            "            return MEO_LIBRARY_INVALID_ARGUMENT;\n"
                             "        nested_sum_%u += row_length;\n"
                             "    }\n",
                             index,
@@ -1614,35 +1614,35 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                             index, index, index, index, index);
                 else if (element == CHAR4)
                     fprintf(output, "    for (size_t check_%u = 0; check_%u < argument_%u_length; ++check_%u)\n"
-                                    "        if (!vo_char4_valid(argument_%u[check_%u]))\n"
-                                    "            return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                    "        if (!meo_char4_valid(argument_%u[check_%u]))\n"
+                                    "            return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                             index, index, index, index, index, index);
                 else if (element == TEXT)
                     fprintf(output, "    for (size_t check_%u = 0; check_%u < argument_%u_length; ++check_%u) {\n"
-                                    "        vo4_string_view s = argument_%u[check_%u]; size_t bad;\n"
+                                    "        meo_string_view s = argument_%u[check_%u]; size_t bad;\n"
                                     "        if ((!s.data && s.length) || s.length == SIZE_MAX ||\n"
                                     "            s.length > UINTPTR_MAX - (uintptr_t)s.data ||\n"
                                     "            (uint64_t)s.length > INT64_MAX ||\n"
-                                    "            !vo_string_valid_utf8((VoString){(const char *)s.data, s.length, 0}, &bad))\n"
-                                    "            return VO4_LIBRARY_INVALID_ARGUMENT;\n"
+                                    "            !meo_string_valid_utf8((MeoString){(const char *)s.data, s.length, 0}, &bad))\n"
+                                    "            return MEO_LIBRARY_INVALID_ARGUMENT;\n"
                                     "    }\n",
                             index, index, index, index, index, index);
                 else if (struct_for_type(element))
                     fprintf(output, "    for (size_t check_%u = 0; check_%u < argument_%u_length; ++check_%u)\n"
                                     "        if (!%s(argument_%u[check_%u]))\n"
-                                    "            return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                    "            return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                             index, index, index, index,
                             library_struct_helper(struct_for_type(element), "valid"),
                             index, index);
             } else if (library_buffer_parameter(parameter)) {
                 fprintf(output, "    if (!argument_%u_result || (!argument_%u && argument_%u_length) ||\n"
-                                "        argument_%u_length > INT64_MAX) return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                "        argument_%u_length > INT64_MAX) return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                         index, index, index, index);
                 if (function->type != VOID)
                     fprintf(output, "    if ((uintptr_t)argument_%u_result <= (uintptr_t)result ?\n"
                                     "        (uintptr_t)result - (uintptr_t)argument_%u_result < sizeof(*argument_%u_result) :\n"
                                     "        (uintptr_t)argument_%u_result - (uintptr_t)result < sizeof(*result))\n"
-                                    "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                    "        return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                             index, index, index, index);
                 unsigned previous_index = 0;
                 for (Binding *previous = function->parameters; previous != parameter; previous = previous->next, ++previous_index)
@@ -1650,7 +1650,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                         fprintf(output, "    if ((uintptr_t)argument_%u_result <= (uintptr_t)argument_%u_result ?\n"
                                         "        (uintptr_t)argument_%u_result - (uintptr_t)argument_%u_result < sizeof(*argument_%u_result) :\n"
                                         "        (uintptr_t)argument_%u_result - (uintptr_t)argument_%u_result < sizeof(*argument_%u_result))\n"
-                                        "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                        "        return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                                 index, previous_index, previous_index, index, index,
                                 index, previous_index, previous_index);
                     else if (library_array_output(previous))
@@ -1658,26 +1658,26 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                                 emit_c_format("argument_%u_result", index),
                                 emit_c_format("argument_%u_result", previous_index));
             } else if (parameter->type == CHAR4)
-                fprintf(output, "    if (!vo_char4_valid(argument_%u)) return VO4_LIBRARY_INVALID_ARGUMENT;\n", index);
+                fprintf(output, "    if (!meo_char4_valid(argument_%u)) return MEO_LIBRARY_INVALID_ARGUMENT;\n", index);
             else if (struct_for_type(parameter->type)) {
                 if (parameter->library_struct_pointer)
-                    fprintf(output, "    if (!argument_%u) return VO4_LIBRARY_INVALID_ARGUMENT;\n", index);
-                fprintf(output, "    if (!%s(%sargument_%u)) return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                    fprintf(output, "    if (!argument_%u) return MEO_LIBRARY_INVALID_ARGUMENT;\n", index);
+                fprintf(output, "    if (!%s(%sargument_%u)) return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                         library_struct_helper(struct_for_type(parameter->type), "valid"),
                         parameter->library_struct_pointer ? "*" : "", index);
             }
             else if (parameter->type == TEXT)
-                fprintf(output, "    if (!argument_%u && argument_%u_length) return VO4_LIBRARY_INVALID_ARGUMENT;\n"
+                fprintf(output, "    if (!argument_%u && argument_%u_length) return MEO_LIBRARY_INVALID_ARGUMENT;\n"
                                 "    size_t bad_%u;\n"
-                                "    if (!vo_string_valid_utf8((VoString){(const char *)argument_%u, argument_%u_length, 0}, &bad_%u))\n"
-                                "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                "    if (!meo_string_valid_utf8((MeoString){(const char *)argument_%u, argument_%u_length, 0}, &bad_%u))\n"
+                                "        return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                         index, index, index, index, index, index);
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
             if (library_array_output(parameter))
                 fprintf(output, "    if (argument_%u_result->data || argument_%u_result->length ||\n"
                                 "        argument_%u_result->element_size || argument_%u_result->_token)\n"
-                                "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                "        return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                         index, index, index, index);
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
@@ -1687,7 +1687,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
             if (function->type != VOID)
                 fprintf(output, "    if (%s(argument_%u, argument_%u_length * sizeof(*argument_%u),\n"
                                 "                               result, sizeof(*result)))\n"
-                                "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                "        return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                         overlap, index, index, index);
             unsigned other_index = 0;
             for (Binding *other = function->parameters; other; other = other->next, ++other_index) {
@@ -1696,95 +1696,95 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                 if (other->library_struct_pointer == 2)
                     fprintf(output, "    if (%s(argument_%u, argument_%u_length * sizeof(*argument_%u),\n"
                                     "                               argument_%u, sizeof(*argument_%u)))\n"
-                                    "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                    "        return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                             overlap, index, index, index, other_index, other_index);
                 else if (library_buffer_parameter(other))
                     fprintf(output, "    if (%s(argument_%u, argument_%u_length * sizeof(*argument_%u),\n"
                                     "                               argument_%u_result, sizeof(*argument_%u_result)))\n"
-                                    "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                    "        return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                             overlap, index, index, index, other_index, other_index);
                 else if (library_array_copyback(other) && other_index < index)
                     fprintf(output, "    if (%s(argument_%u, argument_%u_length * sizeof(*argument_%u),\n"
                                     "                               argument_%u, argument_%u_length * sizeof(*argument_%u)))\n"
-                                    "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                    "        return MEO_LIBRARY_INVALID_ARGUMENT;\n",
                             overlap, index, index, index, other_index, other_index, other_index);
             }
         }
-        fputs("    int entered = vo_library_context_enter(context);\n"
-              "    if (entered != VO4_LIBRARY_OK) return entered;\n"
+        fputs("    int entered = meo_library_context_enter(context);\n"
+              "    if (entered != MEO_LIBRARY_OK) return entered;\n"
               "    call_state = calloc(1, sizeof(*call_state));\n"
               "    if (!call_state) {\n"
-              "        vo_library_context_leave(context);\n"
-              "        return VO4_LIBRARY_FAILED;\n"
+              "        meo_library_context_leave(context);\n"
+              "        return MEO_LIBRARY_FAILED;\n"
               "    }\n"
-              "    volatile int status = VO4_LIBRARY_OK;\n", output);
+              "    volatile int status = MEO_LIBRARY_OK;\n", output);
         if (copy_plan)
             emit_copyback_preflight(output, function);
         fputs("    jmp_buf fatal_boundary;\n"
               "    context->runtime.fatal_boundary = &fatal_boundary;\n"
               "    if (setjmp(fatal_boundary)) {\n"
-              "        status = VO4_LIBRARY_FATAL;\n"
+              "        status = MEO_LIBRARY_FATAL;\n"
               "    } else {\n"
-              "        VoExceptionFrame exception;\n"
-              "        vo_exception_frame_push(&exception, NULL);\n"
+              "        MeoExceptionFrame exception;\n"
+              "        meo_exception_frame_push(&exception, NULL);\n"
               "        if (setjmp(exception.target)) {\n"
-              "            vo_exception_frame_pop(&exception);\n"
-              "            if (!vo_pending_exception) vo_exception_forward();\n"
-              "            if (vo_pending_exception->emergency_message) vo_exception_forward();\n"
-              "            context->error = (VoLibraryError){vo_pending_exception->name, vo_pending_exception->path, vo_pending_exception->line};\n"
-              "            vo_exception_record_drop(&vo_pending_exception);\n"
-              "            status = VO4_LIBRARY_EXCEPTION;\n"
+              "            meo_exception_frame_pop(&exception);\n"
+              "            if (!meo_pending_exception) meo_exception_forward();\n"
+              "            if (meo_pending_exception->emergency_message) meo_exception_forward();\n"
+              "            context->error = (MeoLibraryError){meo_pending_exception->name, meo_pending_exception->path, meo_pending_exception->line};\n"
+              "            meo_exception_record_drop(&meo_pending_exception);\n"
+              "            status = MEO_LIBRARY_EXCEPTION;\n"
               "        } else {\n", output);
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
             if (library_buffer_parameter(parameter))
-                fprintf(output, "            call_state->buffer_%u = vo_native_buffer_new(&call_state->owner_%u, (int64_t)argument_%u_length);\n"
+                fprintf(output, "            call_state->buffer_%u = meo_native_buffer_new(&call_state->owner_%u, (int64_t)argument_%u_length);\n"
                                 "            if (argument_%u_length) memcpy(call_state->buffer_%u->bytes, argument_%u, argument_%u_length);\n",
                         index, index, index, index, index, index, index);
             else if (parameter->type == TEXT)
-                fprintf(output, "            vo_track_text(&call_state->owner_%u, &call_state->text_%u);\n"
-                                "            vo_string_append(&call_state->text_%u, (VoString){(const char *)argument_%u, argument_%u_length, 0});\n",
+                fprintf(output, "            meo_track_text(&call_state->owner_%u, &call_state->text_%u);\n"
+                                "            meo_string_append(&call_state->text_%u, (MeoString){(const char *)argument_%u, argument_%u_length, 0});\n",
                         index, index, index, index, index);
             else if (library_collection_output(parameter)) {
                 int tag = parameter->list_type;
                 if (library_general_list(tag))
-                    fprintf(output, "            vo_list_new_stored(&call_state->array_owner_%u, %s);\n",
+                    fprintf(output, "            meo_list_new_stored(&call_state->array_owner_%u, %s);\n",
                             index, emit_c_lowering_list_storage_arguments(tag));
                 else if (map_or_set_tag(tag))
-                    fprintf(output, "            vo_map_new_owner(&call_state->array_owner_%u, &vo_map_type_%d);\n",
+                    fprintf(output, "            meo_map_new_owner(&call_state->array_owner_%u, &meo_map_type_%d);\n",
                             index, -tag);
                 else
-                    fprintf(output, "            vo_list_new_owner(&call_state->array_owner_%u, &%s_type);\n",
+                    fprintf(output, "            meo_list_new_owner(&call_state->array_owner_%u, &%s_type);\n",
                             index, emit_c_child_symbol(NULL, tag));
-                fprintf(output, "            vo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
-                                "            call_state->array_handle_%u = vo_weak_from_owner(call_state->array_owner_%u.object);\n",
+                fprintf(output, "            meo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
+                                "            call_state->array_handle_%u = meo_weak_from_owner(call_state->array_owner_%u.object);\n",
                         index, index, index, index);
             } else if (library_array_output(parameter)) {
                 Type element = library_array_element(parameter);
                 if (library_nested_array(parameter))
                     fprintf(output,
-                            "            call_state->array_list_%u = vo_list_new_owner(&call_state->array_owner_%u, &vo_embedded_list_type);\n"
-                            "            vo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
-                            "            call_state->array_handle_%u = vo_weak_from_owner((VoObject *)call_state->array_list_%u);\n",
+                            "            call_state->array_list_%u = meo_list_new_owner(&call_state->array_owner_%u, &meo_embedded_list_type);\n"
+                            "            meo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
+                            "            call_state->array_handle_%u = meo_weak_from_owner((MeoObject *)call_state->array_list_%u);\n",
                             index, index, index, index, index, index);
                 else {
                     fprintf(output,
-                            "            call_state->array_list_%u = vo_list_new_stored(&call_state->array_owner_%u, sizeof(%s), %s);\n"
-                            "            vo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
-                            "            call_state->array_handle_%u = vo_weak_from_owner((VoObject *)call_state->array_list_%u);\n",
-                            index, index, emit_c_type(element), element == TEXT ? "vo_list_drop_text" : "NULL",
+                            "            call_state->array_list_%u = meo_list_new_stored(&call_state->array_owner_%u, sizeof(%s), %s);\n"
+                            "            meo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
+                            "            call_state->array_handle_%u = meo_weak_from_owner((MeoObject *)call_state->array_list_%u);\n",
+                            index, index, emit_c_type(element), element == TEXT ? "meo_list_drop_text" : "NULL",
                             index, index, index, index);
                 }
             } else if (library_collection_input(parameter)) {
                 fprintf(output, "            if (argument_%u) {\n"
                                 "                if (!%s_copy(&call_state->array_owner_%u, argument_%u, argument_%u_length)) {\n"
-                                "                    vo_exception_frame_pop(&exception);\n"
-                                "                    vo_cleanup_to(NULL);\n"
-                                "                    status = VO4_LIBRARY_INVALID_ARGUMENT;\n"
+                                "                    meo_exception_frame_pop(&exception);\n"
+                                "                    meo_cleanup_to(NULL);\n"
+                                "                    status = MEO_LIBRARY_INVALID_ARGUMENT;\n"
                                 "                    goto input_rejected;\n"
                                 "                }\n"
-                                "                vo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
-                                "                call_state->array_handle_%u = vo_weak_from_owner(call_state->array_owner_%u.object);\n"
+                                "                meo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
+                                "                call_state->array_handle_%u = meo_weak_from_owner(call_state->array_owner_%u.object);\n"
                                 "            }\n",
                         index, input_name(function, index, 0), index, index, index, index, index, index, index);
             } else if (library_array_parameter(parameter)) {
@@ -1793,16 +1793,16 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                 if (library_nested_array(parameter)) {
                     fprintf(output,
                             "            if (argument_%u) {\n"
-                            "                call_state->array_list_%u = vo_list_new_owner(&call_state->array_owner_%u, &vo_embedded_list_type);\n"
-                            "                vo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
-                            "                call_state->array_handle_%u = vo_weak_from_owner((VoObject *)call_state->array_list_%u);\n"
+                            "                call_state->array_list_%u = meo_list_new_owner(&call_state->array_owner_%u, &meo_embedded_list_type);\n"
+                            "                meo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
+                            "                call_state->array_handle_%u = meo_weak_from_owner((MeoObject *)call_state->array_list_%u);\n"
                             "                for (size_t row_%u = 0; row_%u < argument_%u_length; ++row_%u) {\n"
-                            "                    vo_require_embedded(vo_list_append(call_state->array_list_%u, NULL));\n"
-                            "                    VoEmbeddedList *nested_row_%u = (VoEmbeddedList *)call_state->array_list_%u->items[row_%u];\n"
-                            "                    vo_list_configure_storage(nested_row_%u, sizeof(int32_t), NULL);\n"
+                            "                    meo_require_embedded(meo_list_append(call_state->array_list_%u, NULL));\n"
+                            "                    MeoEmbeddedList *nested_row_%u = (MeoEmbeddedList *)call_state->array_list_%u->items[row_%u];\n"
+                            "                    meo_list_configure_storage(nested_row_%u, sizeof(int32_t), NULL);\n"
                             "                    for (size_t item_%u = 0; item_%u < argument_%u[row_%u].length; ++item_%u) {\n"
                             "                        int32_t array_value_%u = argument_%u[row_%u].data[item_%u];\n"
-                            "                        vo_require_list(vo_list_add_stored(nested_row_%u, &array_value_%u));\n"
+                            "                        meo_require_list(meo_list_add_stored(nested_row_%u, &array_value_%u));\n"
                             "                    }\n"
                             "                }\n"
                             "            }\n",
@@ -1815,28 +1815,28 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                 } else {
                     fprintf(output,
                         "            if (argument_%u) {\n"
-                        "                call_state->array_list_%u = vo_list_new_stored(&call_state->array_owner_%u, sizeof(%s), %s);\n"
-                        "                vo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
-                        "                call_state->array_handle_%u = vo_weak_from_owner((VoObject *)call_state->array_list_%u);\n"
+                        "                call_state->array_list_%u = meo_list_new_stored(&call_state->array_owner_%u, sizeof(%s), %s);\n"
+                        "                meo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
+                        "                call_state->array_handle_%u = meo_weak_from_owner((MeoObject *)call_state->array_list_%u);\n"
                         "                for (size_t item_%u = 0; item_%u < argument_%u_length; ++item_%u) {\n",
-                        index, index, index, emit_c_type(element), element == TEXT ? "vo_list_drop_text" : "NULL",
+                        index, index, index, emit_c_type(element), element == TEXT ? "meo_list_drop_text" : "NULL",
                         index, index, index, index,
                         index, index, index, index);
                 if (element == TEXT)
-                    fprintf(output, "                    VoString empty_%u = {0};\n"
-                                    "                    vo_require_list(vo_list_add_stored(call_state->array_list_%u, &empty_%u));\n"
-                                    "                    vo_string_append((VoString *)vo_list_stored_at(call_state->array_list_%u, item_%u),\n"
-                                    "                        (VoString){(const char *)argument_%u[item_%u].data, argument_%u[item_%u].length, 0});\n",
+                    fprintf(output, "                    MeoString empty_%u = {0};\n"
+                                    "                    meo_require_list(meo_list_add_stored(call_state->array_list_%u, &empty_%u));\n"
+                                    "                    meo_string_append((MeoString *)meo_list_stored_at(call_state->array_list_%u, item_%u),\n"
+                                    "                        (MeoString){(const char *)argument_%u[item_%u].data, argument_%u[item_%u].length, 0});\n",
                             index, index, index, index, index, index, index, index, index);
                 else if (structure)
                     fprintf(output, "                    %s array_value_%u = %s(argument_%u[item_%u]);\n"
-                                    "                    vo_require_list(vo_list_add_stored(call_state->array_list_%u, &array_value_%u));\n",
+                                    "                    meo_require_list(meo_list_add_stored(call_state->array_list_%u, &array_value_%u));\n",
                             emit_c_type(element), index,
                             library_struct_helper(structure, "to_internal"),
                             index, index, index, index);
                 else
                     fprintf(output, "                    %s array_value_%u = argument_%u[item_%u];\n"
-                                    "                    vo_require_list(vo_list_add_stored(call_state->array_list_%u, &array_value_%u));\n",
+                                    "                    meo_require_list(meo_list_add_stored(call_state->array_list_%u, &array_value_%u));\n",
                             emit_c_type(element), index, index, index, index, index);
                 fputs("                }\n            }\n", output);
                 }
@@ -1845,16 +1845,16 @@ void emit_c_library_exports(FILE *output, FILE *header) {
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
             StructType *structure = struct_for_type(parameter->type);
             if (structure && structure->managed)
-                fprintf(output, "            %s converted_%u = {0}; VoOwner guard_%u;\n"
-                                "            vo_track_value(&guard_%u, &converted_%u, %s, NULL);\n"
+                fprintf(output, "            %s converted_%u = {0}; MeoOwner guard_%u;\n"
+                                "            meo_track_value(&guard_%u, &converted_%u, %s, NULL);\n"
                                 "            if (!%s(&converted_%u, %sargument_%u)) {\n"
-                                "                vo_exception_frame_pop(&exception);\n"
-                                "                vo_cleanup_to(NULL);\n"
-                                "                status = VO4_LIBRARY_INVALID_ARGUMENT;\n"
+                                "                meo_exception_frame_pop(&exception);\n"
+                                "                meo_cleanup_to(NULL);\n"
+                                "                status = MEO_LIBRARY_INVALID_ARGUMENT;\n"
                                 "                goto input_rejected;\n"
                                 "            }\n",
                         emit_c_type(parameter->type), index, index, index, index,
-                        emit_c_struct_helper(parameter->type, "vo_struct_drop_"),
+                        emit_c_struct_helper(parameter->type, "meo_struct_drop_"),
                         library_struct_helper(structure, "read"), index,
                         parameter->library_struct_pointer ? "*" : "", index);
             else if (structure)
@@ -1863,7 +1863,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                         index, library_struct_helper(structure, "to_internal"),
                         parameter->library_struct_pointer ? "*" : "", index);
         }
-        fputs("            context->error = (VoLibraryError){0};\n", output);
+        fputs("            context->error = (MeoLibraryError){0};\n", output);
         if (function->type != VOID)
             fprintf(output, "            %s value = ", emit_c_type(function->type));
         else
@@ -1884,38 +1884,38 @@ void emit_c_library_exports(FILE *output, FILE *header) {
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
             if (parameter->library_struct_pointer == 2)
                 fprintf(output, ", &converted_%u", index);
-        fputs(");\n            vo_exception_frame_pop(&exception);\n", output);
+        fputs(");\n            meo_exception_frame_pop(&exception);\n", output);
         if (managed)
-            fprintf(output, "            VoOwner result_guard;\n"
-                            "            vo_track_value(&result_guard, &value, %s, NULL);\n",
-                    emit_c_struct_helper(managed->type, "vo_struct_drop_"));
-        fputs("            if (status == VO4_LIBRARY_OK) {\n", output);
+            fprintf(output, "            MeoOwner result_guard;\n"
+                            "            meo_track_value(&result_guard, &value, %s, NULL);\n",
+                    emit_c_struct_helper(managed->type, "meo_struct_drop_"));
+        fputs("            if (status == MEO_LIBRARY_OK) {\n", output);
         if (managed) {
             const char *pack = library_struct_helper(managed, "pack");
             fprintf(output,
                     "            size_t total = sizeof(*result->data), used = total;\n"
-                    "            VoLibraryArray *entry = calloc(1, sizeof(*entry));\n"
+                    "            MeoLibraryArray *entry = calloc(1, sizeof(*entry));\n"
                     "            call_state->managed_result = entry;\n"
                     "            if (!entry || !%s(&value, NULL, NULL, SIZE_MAX, &total))\n"
-                    "                status = VO4_LIBRARY_FAILED;\n"
+                    "                status = MEO_LIBRARY_FAILED;\n"
                     "            else {\n"
                     "                entry->data = calloc(1, total);\n"
                     "                entry->length = 1;\n"
                     "                entry->element_size = sizeof(*result->data);\n"
                     "                entry->element_type = %d;\n"
                     "                if (!entry->data || !%s(&value, entry->data, entry->data, total, &used) || used != total)\n"
-                    "                    status = VO4_LIBRARY_FAILED;\n"
-                    "                else status = vo_library_array_next_token(&entry->token);\n"
+                    "                    status = MEO_LIBRARY_FAILED;\n"
+                    "                else status = meo_library_array_next_token(&entry->token);\n"
                     "            }\n", pack, 0x10000000 + managed->type, pack);
         }
         if (function->type == TEXT)
-            fputs("                status = vo_library_buffer_copy(&call_state->staged_text_result, value.bytes, value.length);\n"
-                  "                vo_string_release(&value);\n", output);
+            fputs("                status = meo_library_buffer_copy(&call_state->staged_text_result, value.bytes, value.length);\n"
+                  "                meo_string_release(&value);\n", output);
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
             if (library_buffer_parameter(parameter))
-                fprintf(output, "                if (status == VO4_LIBRARY_OK)\n"
-                                "                    status = vo_library_buffer_copy(&call_state->staged_buffer_%u, call_state->buffer_%u->bytes, call_state->buffer_%u->length);\n",
+                fprintf(output, "                if (status == MEO_LIBRARY_OK)\n"
+                                "                    status = meo_library_buffer_copy(&call_state->staged_buffer_%u, call_state->buffer_%u->bytes, call_state->buffer_%u->length);\n",
                         index, index, index);
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
@@ -1924,39 +1924,39 @@ void emit_c_library_exports(FILE *output, FILE *header) {
             if (library_collection_copyback(parameter)) {
                 fprintf(output, "                if (!status && argument_%u && !%s_stage(plan,\n"
                                 "                    call_state->array_owner_%u.object, argument_%u, argument_%u_length))\n"
-                                "                    status = VO4_LIBRARY_FAILED;\n",
+                                "                    status = MEO_LIBRARY_FAILED;\n",
                         index, input_name(function, index, 0), index, index, index);
                 continue;
             }
             Type element = library_array_element(parameter);
             StructType *structure = struct_for_type(element);
             fprintf(output, "                if (argument_%u &&\n"
-                            "                    vo_list_count(call_state->array_list_%u) != (int64_t)argument_%u_length)\n"
-                            "                    status = VO4_LIBRARY_FAILED;\n"
-                            "                if (status == VO4_LIBRARY_OK && argument_%u_length) {\n"
+                            "                    meo_list_count(call_state->array_list_%u) != (int64_t)argument_%u_length)\n"
+                            "                    status = MEO_LIBRARY_FAILED;\n"
+                            "                if (status == MEO_LIBRARY_OK && argument_%u_length) {\n"
                             "                    call_state->array_copy_%u = malloc(argument_%u_length * sizeof(*argument_%u));\n"
-                            "                    if (!call_state->array_copy_%u) status = VO4_LIBRARY_FAILED;\n"
+                            "                    if (!call_state->array_copy_%u) status = MEO_LIBRARY_FAILED;\n"
                             "                }\n"
-                            "                if (status == VO4_LIBRARY_OK && argument_%u_length) {\n"
+                            "                if (status == MEO_LIBRARY_OK && argument_%u_length) {\n"
                             "                    for (size_t item_%u = 0; item_%u < argument_%u_length; ++item_%u) {\n",
                     index, index, index, index, index, index, index, index, index, index,
                     index, index, index);
             if (structure)
-                fprintf(output, "                        %s public_value_%u = %s(*(const %s *)vo_list_stored_at(call_state->array_list_%u, item_%u));\n",
+                fprintf(output, "                        %s public_value_%u = %s(*(const %s *)meo_list_stored_at(call_state->array_list_%u, item_%u));\n",
                         library_array_element_c_type(element, 0), index,
                         library_struct_helper(structure, "to_public"),
                         emit_c_type(element), index, index);
             else
-                fprintf(output, "                        %s public_value_%u = *(const %s *)vo_list_stored_at(call_state->array_list_%u, item_%u);\n",
+                fprintf(output, "                        %s public_value_%u = *(const %s *)meo_list_stored_at(call_state->array_list_%u, item_%u);\n",
                         library_array_element_c_type(element, 0), index,
                         emit_c_type(element), index, index);
             if (structure)
-                fprintf(output, "                        if (!%s(public_value_%u)) status = VO4_LIBRARY_FAILED;\n",
+                fprintf(output, "                        if (!%s(public_value_%u)) status = MEO_LIBRARY_FAILED;\n",
                         library_struct_helper(structure, "valid"), index);
             else if (element == CHAR4)
-                fprintf(output, "                        if (!vo_char4_valid(public_value_%u)) status = VO4_LIBRARY_FAILED;\n",
+                fprintf(output, "                        if (!meo_char4_valid(public_value_%u)) status = MEO_LIBRARY_FAILED;\n",
                         index);
-            fprintf(output, "                        if (status == VO4_LIBRARY_OK)\n"
+            fprintf(output, "                        if (status == MEO_LIBRARY_OK)\n"
                             "                            ((%s *)call_state->array_copy_%u)[item_%u] = public_value_%u;\n"
                             "                    }\n"
                             "                }\n",
@@ -1969,13 +1969,13 @@ void emit_c_library_exports(FILE *output, FILE *header) {
             if (library_collection_output(parameter)) {
                 const char *prefix = output_prefix_for(parameter);
                 fprintf(output,
-                        "                if (status == VO4_LIBRARY_OK) {\n"
-                        "                    VoObject *root = call_state->array_owner_%u.object;\n"
+                        "                if (status == MEO_LIBRARY_OK) {\n"
+                        "                    MeoObject *root = call_state->array_owner_%u.object;\n"
                         "                    size_t total = 0, used = 0;\n"
-                        "                    VoLibraryArray *entry = calloc(1, sizeof(*entry));\n"
+                        "                    MeoLibraryArray *entry = calloc(1, sizeof(*entry));\n"
                         "                    call_state->array_result_entry_%u = entry;\n"
                         "                    if (!entry || !%s_0_pack(root, NULL, SIZE_MAX, &total, NULL, NULL))\n"
-                        "                        status = VO4_LIBRARY_FAILED;\n"
+                        "                        status = MEO_LIBRARY_FAILED;\n"
                         "                    else {\n"
                         "                        entry->data = total ? malloc(total) : NULL;\n"
                         "                        call_state->array_result_data_%u = entry->data;\n"
@@ -1984,11 +1984,11 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                         "                        entry->element_type = %d;\n"
                         "                        if ((total && !entry->data) ||\n"
                         "                            !%s_0_pack(root, entry->data, total, &used, NULL, NULL) || used != total)\n"
-                        "                            status = VO4_LIBRARY_FAILED;\n"
-                        "                        else status = vo_library_array_next_token(&entry->token);\n"
+                        "                            status = MEO_LIBRARY_FAILED;\n"
+                        "                        else status = meo_library_array_next_token(&entry->token);\n"
                         "                    }\n"
                         "                }\n",
-                        index, index, prefix, index, map_or_set_tag(parameter->list_type) ? "VoValueMap" : "VoEmbeddedList",
+                        index, index, prefix, index, map_or_set_tag(parameter->list_type) ? "MeoValueMap" : "MeoEmbeddedList",
                         index, library_array_registry_type(parameter), prefix);
                 continue;
             }
@@ -1997,16 +1997,16 @@ void emit_c_library_exports(FILE *output, FILE *header) {
             const char *public_type = library_array_element_c_type(element, 0);
             if (library_nested_array(parameter)) {
                 fprintf(output,
-                        "                if (status == VO4_LIBRARY_OK) {\n"
+                        "                if (status == MEO_LIBRARY_OK) {\n"
                         "                    call_state->array_result_entry_%u = calloc(1, sizeof(*call_state->array_result_entry_%u));\n"
-                        "                    if (!call_state->array_result_entry_%u) status = VO4_LIBRARY_FAILED;\n"
+                        "                    if (!call_state->array_result_entry_%u) status = MEO_LIBRARY_FAILED;\n"
                         "                }\n"
-                        "                if (status == VO4_LIBRARY_OK)\n"
+                        "                if (status == MEO_LIBRARY_OK)\n"
                         "                    status = %s(call_state->array_list_%u,\n"
                         "                        &call_state->array_result_data_%u);\n"
-                        "                if (status == VO4_LIBRARY_OK)\n"
-                        "                    status = vo_library_array_next_token(&call_state->array_result_entry_%u->token);\n"
-                        "                if (status == VO4_LIBRARY_OK) {\n"
+                        "                if (status == MEO_LIBRARY_OK)\n"
+                        "                    status = meo_library_array_next_token(&call_state->array_result_entry_%u->token);\n"
+                        "                if (status == MEO_LIBRARY_OK) {\n"
                         "                    call_state->array_result_entry_%u->data = call_state->array_result_data_%u;\n"
                         "                    call_state->array_result_entry_%u->length = call_state->array_list_%u->count;\n"
                         "                    call_state->array_result_entry_%u->element_size = sizeof(%s);\n"
@@ -2020,18 +2020,18 @@ void emit_c_library_exports(FILE *output, FILE *header) {
             }
             if (element == TEXT) {
                 fprintf(output,
-                        "                if (status == VO4_LIBRARY_OK) {\n"
+                        "                if (status == MEO_LIBRARY_OK) {\n"
                         "                    call_state->array_result_entry_%u = calloc(1, sizeof(*call_state->array_result_entry_%u));\n"
-                        "                    if (!call_state->array_result_entry_%u) status = VO4_LIBRARY_FAILED;\n"
+                        "                    if (!call_state->array_result_entry_%u) status = MEO_LIBRARY_FAILED;\n"
                         "                }\n"
-                        "                if (status == VO4_LIBRARY_OK)\n"
-                        "                    status = vo_library_string_array_copy(call_state->array_list_%u, &call_state->array_result_data_%u);\n"
-                        "                if (status == VO4_LIBRARY_OK)\n"
-                        "                    status = vo_library_array_next_token(&call_state->array_result_entry_%u->token);\n"
-                        "                if (status == VO4_LIBRARY_OK) {\n"
+                        "                if (status == MEO_LIBRARY_OK)\n"
+                        "                    status = meo_library_string_array_copy(call_state->array_list_%u, &call_state->array_result_data_%u);\n"
+                        "                if (status == MEO_LIBRARY_OK)\n"
+                        "                    status = meo_library_array_next_token(&call_state->array_result_entry_%u->token);\n"
+                        "                if (status == MEO_LIBRARY_OK) {\n"
                         "                    call_state->array_result_entry_%u->data = call_state->array_result_data_%u;\n"
                         "                    call_state->array_result_entry_%u->length = call_state->array_list_%u->count;\n"
-                        "                    call_state->array_result_entry_%u->element_size = sizeof(vo4_string_view);\n"
+                        "                    call_state->array_result_entry_%u->element_size = sizeof(meo_string_view);\n"
                         "                    call_state->array_result_entry_%u->element_type = %d;\n"
                         "                }\n",
                         index, index, index, index, index, index, index, index,
@@ -2039,45 +2039,45 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                 continue;
             }
             fprintf(output,
-                    "                int64_t array_count_%u = vo_list_count(call_state->array_list_%u);\n"
+                    "                int64_t array_count_%u = meo_list_count(call_state->array_list_%u);\n"
                     "                if (array_count_%u < 0 || (uint64_t)array_count_%u >\n"
-                    "                    (uint64_t)(SIZE_MAX / sizeof(%s))) status = VO4_LIBRARY_FAILED;\n"
-                    "                if (status == VO4_LIBRARY_OK) {\n"
+                    "                    (uint64_t)(SIZE_MAX / sizeof(%s))) status = MEO_LIBRARY_FAILED;\n"
+                    "                if (status == MEO_LIBRARY_OK) {\n"
                     "                    call_state->array_result_entry_%u = calloc(1, sizeof(*call_state->array_result_entry_%u));\n"
-                    "                    if (!call_state->array_result_entry_%u) status = VO4_LIBRARY_FAILED;\n"
+                    "                    if (!call_state->array_result_entry_%u) status = MEO_LIBRARY_FAILED;\n"
                     "                }\n"
-                    "                if (status == VO4_LIBRARY_OK && array_count_%u) {\n"
+                    "                if (status == MEO_LIBRARY_OK && array_count_%u) {\n"
                     "                    call_state->array_result_data_%u = malloc((size_t)array_count_%u * sizeof(%s));\n"
-                    "                    if (!call_state->array_result_data_%u) status = VO4_LIBRARY_FAILED;\n"
+                    "                    if (!call_state->array_result_data_%u) status = MEO_LIBRARY_FAILED;\n"
                     "                }\n"
-                    "                if (status == VO4_LIBRARY_OK) {\n"
+                    "                if (status == MEO_LIBRARY_OK) {\n"
                     "                    for (int64_t item_%u = 0; item_%u < array_count_%u; ++item_%u) {\n",
                     index, index, index, index, public_type, index, index, index,
                     index, index, index, public_type, index, index, index, index, index);
             if (structure)
                 fprintf(output,
-                        "                        %s public_value_%u = %s(*(const %s *)vo_list_stored_at(call_state->array_list_%u, (size_t)item_%u));\n",
+                        "                        %s public_value_%u = %s(*(const %s *)meo_list_stored_at(call_state->array_list_%u, (size_t)item_%u));\n",
                         public_type, index, library_struct_helper(structure, "to_public"),
                         emit_c_type(element), index, index);
             else
                 fprintf(output,
-                        "                        %s public_value_%u = *(const %s *)vo_list_stored_at(call_state->array_list_%u, (size_t)item_%u);\n",
+                        "                        %s public_value_%u = *(const %s *)meo_list_stored_at(call_state->array_list_%u, (size_t)item_%u);\n",
                         public_type, index, emit_c_type(element), index, index);
             if (structure)
-                fprintf(output, "                        if (!%s(public_value_%u)) status = VO4_LIBRARY_FAILED;\n",
+                fprintf(output, "                        if (!%s(public_value_%u)) status = MEO_LIBRARY_FAILED;\n",
                         library_struct_helper(structure, "valid"), index);
             else if (element == CHAR4)
-                fprintf(output, "                        if (!vo_char4_valid(public_value_%u)) status = VO4_LIBRARY_FAILED;\n",
+                fprintf(output, "                        if (!meo_char4_valid(public_value_%u)) status = MEO_LIBRARY_FAILED;\n",
                         index);
             fprintf(output,
-                    "                        if (status == VO4_LIBRARY_OK)\n"
+                    "                        if (status == MEO_LIBRARY_OK)\n"
                     "                            ((%s *)call_state->array_result_data_%u)[item_%u] = public_value_%u;\n"
                     "                        else break;\n"
                     "                    }\n"
                     "                }\n"
-                    "                if (status == VO4_LIBRARY_OK) {\n"
-                    "                    status = vo_library_array_next_token(&call_state->array_result_entry_%u->token);\n"
-                    "                    if (status == VO4_LIBRARY_OK) {\n"
+                    "                if (status == MEO_LIBRARY_OK) {\n"
+                    "                    status = meo_library_array_next_token(&call_state->array_result_entry_%u->token);\n"
+                    "                    if (status == MEO_LIBRARY_OK) {\n"
                     "                        call_state->array_result_entry_%u->data = call_state->array_result_data_%u;\n"
                     "                        call_state->array_result_entry_%u->length = (size_t)array_count_%u;\n"
                     "                        call_state->array_result_entry_%u->element_size = sizeof(%s);\n"
@@ -2087,15 +2087,15 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                     public_type, index, index, index, index, index, index, index,
                     index, index, public_type, index, element);
         }
-        fputs("            vo_cleanup_to(NULL);\n", output);
+        fputs("            meo_cleanup_to(NULL);\n", output);
         if (function->type == CHAR4)
-            fputs("            if (status == VO4_LIBRARY_OK && !vo_char4_valid(value))\n"
-                  "                status = VO4_LIBRARY_FAILED;\n", output);
+            fputs("            if (status == MEO_LIBRARY_OK && !meo_char4_valid(value))\n"
+                  "                status = MEO_LIBRARY_FAILED;\n", output);
         else if (!managed && struct_for_type(function->type)) {
             StructType *structure = struct_for_type(function->type);
             fprintf(output, "            %s staged_struct_result = %s(value);\n"
-                            "            if (status == VO4_LIBRARY_OK && !%s(staged_struct_result))\n"
-                            "                status = VO4_LIBRARY_FAILED;\n",
+                            "            if (status == MEO_LIBRARY_OK && !%s(staged_struct_result))\n"
+                            "                status = MEO_LIBRARY_FAILED;\n",
                     library_image_struct_type(structure),
                     library_struct_helper(structure, "to_public"),
                     library_struct_helper(structure, "valid"));
@@ -2105,16 +2105,16 @@ void emit_c_library_exports(FILE *output, FILE *header) {
             if (parameter->library_struct_pointer == 2) {
                 StructType *structure = struct_for_type(parameter->type);
                 fprintf(output, "            %s staged_struct_%u = %s(converted_%u);\n"
-                                "            if (status == VO4_LIBRARY_OK && !%s(staged_struct_%u))\n"
-                                "                status = VO4_LIBRARY_FAILED;\n",
+                                "            if (status == MEO_LIBRARY_OK && !%s(staged_struct_%u))\n"
+                                "                status = MEO_LIBRARY_FAILED;\n",
                         library_image_struct_type(structure), index,
                         library_struct_helper(structure, "to_public"), index,
                         library_struct_helper(structure, "valid"), index);
             }
-        fputs("            if (status == VO4_LIBRARY_OK) {\n", output);
+        fputs("            if (status == MEO_LIBRARY_OK) {\n", output);
         if (function->type == TEXT)
             fputs("                *result = call_state->staged_text_result;\n"
-                  "                call_state->staged_text_result = (VoLibraryBuffer){0};\n", output);
+                  "                call_state->staged_text_result = (MeoLibraryBuffer){0};\n", output);
         else if (managed)
             fprintf(output, "                entry->next = context->arrays;\n"
                             "                context->arrays = entry;\n"
@@ -2128,7 +2128,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
             if (library_buffer_parameter(parameter))
                 fprintf(output, "                *argument_%u_result = call_state->staged_buffer_%u;\n"
-                                "                call_state->staged_buffer_%u = (VoLibraryBuffer){0};\n",
+                                "                call_state->staged_buffer_%u = (MeoLibraryBuffer){0};\n",
                         index, index, index);
             else if (parameter->library_struct_pointer == 2)
                 fprintf(output, "                *argument_%u = staged_struct_%u;\n", index, index);
@@ -2156,7 +2156,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                 fprintf(output, "            free(call_state->array_copy_%u);\n"
                                 "            call_state->array_copy_%u = NULL;\n", index, index);
         fputs("            } else {\n"
-              "                vo_cleanup_to(NULL);\n"
+              "                meo_cleanup_to(NULL);\n"
               "            }\n", output);
         fputs("        }\n"
               "    }\n", output);
@@ -2178,17 +2178,17 @@ void emit_c_library_exports(FILE *output, FILE *header) {
         if (function->type == TEXT)
             fputs("    free(call_state->staged_text_result.data);\n", output);
         if (copy_plan)
-            fputs("    vo_copy_finish(plan, status == VO4_LIBRARY_OK);\n", output);
+            fputs("    meo_copy_finish(plan, status == MEO_LIBRARY_OK);\n", output);
         if (managed)
             fputs("    if (call_state->managed_result) {\n"
                   "        free(call_state->managed_result->data);\n"
                   "        free(call_state->managed_result);\n"
                   "    }\n", output);
-        fputs("    if (vo_owners || vo_exception_frames || vo_pending_exception ||\n"
-              "        vo_catch_context || vo_pending_expirations) abort();\n"
+        fputs("    if (meo_owners || meo_exception_frames || meo_pending_exception ||\n"
+              "        meo_catch_context || meo_pending_expirations) abort();\n"
               "    context->runtime.fatal_boundary = NULL;\n"
               "    free(call_state);\n"
-              "    vo_library_context_leave(context);\n"
+              "    meo_library_context_leave(context);\n"
               "    return status;\n"
               "}\n", output);
     }

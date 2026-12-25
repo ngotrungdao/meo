@@ -59,15 +59,15 @@ def check(root, compiler, cc):
     # An implicit conversion needs only the API snapshot. No installed library
     # may be consulted to resolve a similarly named user method.
     tool = Path(shutil.copy2(compiler, root))
-    src, out, exe = root / "main.vo4", root / "program.c", root / "probe.exe"
+    src, out, exe = root / "main.meo", root / "program.c", root / "probe.exe"
     for program in (UNRELATED, BUFFER, POINTER):
         src.write_text(program, encoding="utf-8")
         run(root, tool, "--emit-c", src, out)
         code = out.read_text(encoding="utf-8")
-        for marker in ("VoUtf8Result", "VO4_UTF8_MALFORMED", "NativeStringError".encode().hex()):
+        for marker in ("MeoUtf8Result", "MEO_UTF8_MALFORMED", "NativeStringError".encode().hex()):
             assert (marker in code) == (program != UNRELATED), marker
-        assert "vo4StreamPrefix(" not in code
-        run(root, cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", out, "-lm", "-o", exe)
+        assert "meoStreamPrefix(" not in code
+        run(root, cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", out, "-lm", "-o", exe)
         if program == POINTER:
             run(root, exe, error=f"uncaught exception 'NativeStringError' at {src.resolve().as_posix()}:4")
         else:

@@ -39,7 +39,7 @@ class Tests(unittest.TestCase):
     def test_roles(self):
         self.assertEqual(guard.phase_of([process("Clang.exe")], 1), "build")
         self.assertEqual(guard.phase_of([process("clang.exe")], 2), "runtime")
-        self.assertEqual(guard.phase_of([process("vo4c.exe"), process("main.exe")], 2), "runtime")
+        self.assertEqual(guard.phase_of([process("meoc.exe"), process("main.exe")], 2), "runtime")
 
     def test_identity(self):
         for key in ("5@1", "5@2"):

@@ -23,7 +23,7 @@ Value emit_c_lowering_expect(EmitCContext *ctx, Expression *e, Type type) {
     if (is_native_pointer(type) && emit_c_is_null(e))
         return (Value){"NULL", type};
     if (has_nullable_storage(type) && emit_c_is_null(e))
-        return (Value){base == TEXT ? "(VoString){0}" :
+        return (Value){base == TEXT ? "(MeoString){0}" :
                        struct_for_type(base) && !struct_for_type(base)->enum_type ?
                        emit_c_format("(%s){0}", emit_c_type(base)) : "0", base, "0"};
     Value value = emit_c_lowering_lower(ctx, e, type);
@@ -37,7 +37,7 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
     if (!structure->constructor)
         require_positional_arguments(e);
     if (structure->constructor || structure->managed) {
-        const char *slot = emit_c_format("vo_constructed_value_%d", ++ctx->temporary_id);
+        const char *slot = emit_c_format("meo_constructed_value_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(structure->type), slot,
                 emit_c_struct_default(structure));
         emit_c_track_storage(ctx->output, &ctx->temporary_id, slot, structure->type);
@@ -49,7 +49,7 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
         } else {
             for (Binding *field = structure->fields; field; field = field->next) {
                 require_field_argument(structure, field, argument);
-                const char *member = emit_c_name("vo_field_", field->name);
+                const char *member = emit_c_name("meo_field_", field->name);
                 if (field->type == WEAK) {
                     const char *weak = emit_c_lowering_acquire_weak(ctx, argument, field->class_type, field->list_type);
                     fprintf(ctx->output, "    %s.%s = %s;\n", slot, member, weak);
@@ -60,7 +60,7 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
                             fail("embedded struct field '%s' requires a matching new collection or null", field->name);
                         const char *owner;
                         emit_c_stage_child(ctx, field->class_type, field->list_type, &owner);
-                        fprintf(ctx->output, "    %s.%s = %s.object;\n    vo_disarm_owner(&%s);\n",
+                        fprintf(ctx->output, "    %s.%s = %s.object;\n    meo_disarm_owner(&%s);\n",
                                 slot, member, owner, owner);
                     }
                 } else {
@@ -116,11 +116,11 @@ static Value lower_cast(EmitCContext *ctx, Expression *e) {
     }
     Value held = emit_c_lowering_temporary(ctx, (Value){source, WEAK});
     emit_c_lowering_track_weak(ctx, held.code);
-    const char *target = emit_c_format("vo_cast_target_%u", (unsigned)++ctx->temporary_id);
-    fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held.code);
+    const char *target = emit_c_format("meo_cast_target_%u", (unsigned)++ctx->temporary_id);
+    fprintf(ctx->output, "    MeoObject *%s = meo_weak_target(%s);\n", target, held.code);
     const char *matches = emit_c_type_match(ctx->output, &ctx->temporary_id, &ctx->interface_casts, target, target_type);
     if (e->cast_nullable) {
-        fprintf(ctx->output, "    if (!%s) { vo_weak_release(%s); %s = NULL; }\n",
+        fprintf(ctx->output, "    if (!%s) { meo_weak_release(%s); %s = NULL; }\n",
                 matches, held.code, held.code);
     } else {
         Token name = {NAME, "InvalidCastException", 0, NULL, NULL, NULL, NULL};
@@ -128,7 +128,7 @@ static Value lower_cast(EmitCContext *ctx, Expression *e) {
         if (!error || !error->exception_type)
             fail("missing built-in InvalidCastException type");
         fprintf(ctx->output, "    if (!%s) %s((%s){0}, %s, %d);\n", matches,
-                emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
+                emit_c_symbol("meo_throw_", error->name), emit_c_type(error->type),
                 emit_c_quoted_source_path(e->token.path), e->token.line);
     }
     return held;
@@ -142,14 +142,14 @@ static Value lower_type_test(EmitCContext *ctx, Expression *e) {
         if (binding->list_type || !binding->class_type)
             fail("type test source must be a class or interface reference");
         if (binding->type == OBJECT && e->left->kind == VARIABLE)
-            source = emit_c_name("vo_v_", binding->name);
+            source = emit_c_name("meo_v_", binding->name);
         else {
             Value value = emit_c_lowering_lower(ctx, e->left, binding->type);
             source = binding->type == WEAK ? emit_c_lowering_target_code(value) : value.code;
         }
     }
-    const char *target = emit_c_format("vo_type_test_target_%u", (unsigned)++ctx->temporary_id);
-    fprintf(ctx->output, "    VoObject *%s = (VoObject *)(%s);\n", target, source);
+    const char *target = emit_c_format("meo_type_test_target_%u", (unsigned)++ctx->temporary_id);
+    fprintf(ctx->output, "    MeoObject *%s = (MeoObject *)(%s);\n", target, source);
     return (Value){emit_c_type_match(ctx->output, &ctx->temporary_id, &ctx->interface_casts, target, target_type), BOOL};
 }
 
@@ -162,22 +162,22 @@ static Value lower_await(EmitCContext *ctx, Expression *e) {
     const char *weak = emit_c_lowering_acquire_weak(ctx, e->left, binding->class_type, 0);
     Value held = emit_c_lowering_temporary(ctx, (Value){weak, WEAK});
     emit_c_lowering_track_weak(ctx, held.code);
-    const char *pin = emit_c_format("vo_pin_%d", ++ctx->temporary_id);
-    const char *task = emit_c_format("vo_await_%d", ++ctx->temporary_id);
+    const char *pin = emit_c_format("meo_pin_%d", ++ctx->temporary_id);
+    const char *task = emit_c_format("meo_await_%d", ++ctx->temporary_id);
     StructType *error = find_struct((Token){NAME, binding->class_type->isolate ?
                                           "IsolateCancelledException" : "TaskCancelledException"});
-    fprintf(ctx->output, "    VoOwner %s_guard;\n    VoTask *%s = NULL;\n"
-                         "    VoTask *%s = vo_task_await(vo_weak_target(%s), &%s_guard, &%s, (VoTraceEntry){&vo_function_info, %d});\n"
+    fprintf(ctx->output, "    MeoOwner %s_guard;\n    MeoTask *%s = NULL;\n"
+                         "    MeoTask *%s = meo_task_await(meo_weak_target(%s), &%s_guard, &%s, (MeoTraceEntry){&meo_function_info, %d});\n"
                          "    if (!%s && %s) %s((%s){0}, %s, %d);\n",
             pin, pin, task, held.code, pin, pin, e->token.line, task, pin,
-            emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
+            emit_c_symbol("meo_throw_", error->name), emit_c_type(error->type),
             emit_c_quoted_source_path(e->token.path), e->token.line);
     if (binding->class_type->isolate) {
         StructType *failure = find_struct((Token){NAME, "IsolateException"});
         fprintf(ctx->output, "    if (%s && %s->failure[0]) {\n"
                              "        %s->observed = 1;\n"
                              "        %s((%s){0}, %s, %d);\n    }\n",
-                task, task, task, emit_c_symbol("vo_throw_", failure->name),
+                task, task, task, emit_c_symbol("meo_throw_", failure->name),
                 emit_c_type(failure->type), emit_c_quoted_source_path(e->token.path), e->token.line);
     }
     flow_invalidate_receiver();
@@ -185,22 +185,22 @@ static Value lower_await(EmitCContext *ctx, Expression *e) {
         return (Value){"(void)0", VOID};
     const char *type = emit_c_type(result);
     const char *data = emit_c_format("(*(%s *)%s->result)", type, task);
-    const char *slot = emit_c_format("vo_result_%d", ++ctx->temporary_id);
+    const char *slot = emit_c_format("meo_result_%d", ++ctx->temporary_id);
     fprintf(ctx->output, "    %s %s = {0};\n    if (%s) {\n", type, slot, task);
     if (emit_c_managed_value(result)) {
         StructType *copy_error = find_struct((Token){NAME, "TaskResultCopyException"});
         if (result == NULL_TEXT)
             fprintf(ctx->output, "        %s.present = %s.present;\n", slot, data);
         const char *copy = base_value_type(result) == TEXT ?
-            emit_c_format("vo_string_try_clone(&%s, %s)", emit_c_text_slot(slot, result),
+            emit_c_format("meo_string_try_clone(&%s, %s)", emit_c_text_slot(slot, result),
                           emit_c_text_slot(data, result)) :
-            emit_c_format("%s(&%s, &%s)", emit_c_struct_helper(result, "vo_struct_try_copy_"), slot, data);
+            emit_c_format("%s(&%s, &%s)", emit_c_struct_helper(result, "meo_struct_try_copy_"), slot, data);
         fprintf(ctx->output, "        if (!%s) {\n"
                              "            static %s payload;\n"
-                             "            static VoExceptionRecord error = {.permanent = 1, .type = %u,\n"
+                             "            static MeoExceptionRecord error = {.permanent = 1, .type = %u,\n"
                              "                .name = \"TaskResultCopyException\", .payload = &payload,\n"
                              "                .path = %s, .line = %d};\n"
-                             "            vo_exception_raise_record(&error);\n        }\n",
+                             "            meo_exception_raise_record(&error);\n        }\n",
                 copy, emit_c_type(copy_error->type), (unsigned)copy_error->type,
                 emit_c_quoted_source_path(e->token.path), e->token.line);
     } else {
@@ -264,7 +264,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         if (e->token.kind == CHARACTER)
             return (Value){emit_c_character_literal(text), CHAR4};
         if (e->token.kind == STRING)
-            return (Value){emit_c_format("vo_string_literal(%s)", emit_c_quoted_text(text + 1, text + strlen(text) - 1)), TEXT};
+            return (Value){emit_c_format("meo_string_literal(%s)", emit_c_quoted_text(text + 1, text + strlen(text) - 1)), TEXT};
         if (e->token.kind == TEMPLATE)
             return emit_c_lower_template(ctx, e);
         errno = 0;
@@ -306,11 +306,11 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             }
             require_variable(local, text);
         }
-        if (emit_c_lowering_is_struct_this(e) && vo4_context->current_struct->enum_type)
-            return emit_c_lowering_read_storage(ctx, vo4_context->current_struct->type, emit_c_lowering_struct_this_code(ctx));
+        if (emit_c_lowering_is_struct_this(e) && meo_context->current_struct->enum_type)
+            return emit_c_lowering_read_storage(ctx, meo_context->current_struct->type, emit_c_lowering_struct_this_code(ctx));
         require_value_binding(local);
         Value read = emit_c_lowering_read_storage(ctx, local->type, local->exception_value ?
-                            emit_c_format("(*%s)", emit_c_name("vo_v_", text)) : emit_c_name("vo_v_", text));
+                            emit_c_format("(*%s)", emit_c_name("meo_v_", text)) : emit_c_name("meo_v_", text));
         read.known_present = flow_present(local);
         return read;
     }
@@ -345,19 +345,19 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
            are above the mark and unwind together on every exit. */
         Value output = {0};
         if (string_sink_result(function))
-            output = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
+            output = emit_c_lowering_text_temporary(ctx, "(MeoString){0}", NULL);
         Value weak_result = function->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         NativeBorrow *borrows = NULL;
         const char *arguments = emit_c_lowering_native_arguments(ctx, e, e->arguments, function, "", &borrows);
         if (string_sink_result(function)) {
-            Value scratch = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
+            Value scratch = emit_c_lowering_text_temporary(ctx, "(MeoString){0}", NULL);
             int id = ++ctx->temporary_id;
             fprintf(ctx->output,
-                    "    VoSinkState vo_state_%d = {&%s, &%s, 0};\n"
-                    "    const struct vo4_string_sink vo_sink_%d = vo_sink_open(&vo_state_%d);\n"
-                    "    %s(&vo_sink_%d%s%s);\n"
-                    "    vo_sink_finish(&vo_state_%d);\n",
+                    "    MeoSinkState meo_state_%d = {&%s, &%s, 0};\n"
+                    "    const struct meo_string_sink meo_sink_%d = meo_sink_open(&meo_state_%d);\n"
+                    "    %s(&meo_sink_%d%s%s);\n"
+                    "    meo_sink_finish(&meo_state_%d);\n",
                     id, output.code, scratch.code, id, id, emit_c_function_name(function),
                     id, *arguments ? ", " : "", arguments, id);
             emit_c_lowering_cleanup_to(ctx, boundary);
@@ -376,7 +376,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                 fprintf(ctx->output, "    %s;\n", call);
                 call = "(void)0";
             } else {
-                const char *raw = emit_c_format("vo_native_raw_result_%d", ++ctx->temporary_id);
+                const char *raw = emit_c_format("meo_native_raw_result_%d", ++ctx->temporary_id);
                 StructType *structure = struct_for_type(function->external_result);
                 const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
                                    function->external_result == BOOL ? "_Bool" :
@@ -388,21 +388,21 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                 call = raw;
             }
             const char *error = emit_c_acquire_native_outputs(ctx, e->arguments, function, borrows, call);
-            fprintf(ctx->output, "    if (%s) { fputs(\"VO4 native owned output aliases an owned handle\\n\", stderr); vo_cleanup_and_exit(); }\n", error);
+            fprintf(ctx->output, "    if (%s) { fputs(\"MEO native owned output aliases an owned handle\\n\", stderr); meo_cleanup_and_exit(); }\n", error);
         }
         Value borrowed_result = {0};
         if (function->external_borrowed_result) {
             /* The provider retains ownership. Copy before borrow copyback or
                argument cleanup: its pointer may refer to a staged argument. */
             Type native = function->external_result;
-            const char *pointer = emit_c_format("vo_borrowed_result_%d", ++ctx->temporary_id);
-            const char *storage = emit_c_format("vo_borrowed_value_%d", ++ctx->temporary_id);
+            const char *pointer = emit_c_format("meo_borrowed_result_%d", ++ctx->temporary_id);
+            const char *storage = emit_c_format("meo_borrowed_value_%d", ++ctx->temporary_id);
             StructType *structure = struct_for_type(native);
             const char *pointee = structure ? emit_c_format("struct %s", structure->name.text) :
                                   native == BOOL ? "_Bool" : emit_c_type(native);
             const char *read = emit_c_format("*%s", pointer);
             if (native == CHAR4)
-                read = emit_c_format("vo_native_char4_result(%s)", read);
+                read = emit_c_format("meo_native_char4_result(%s)", read);
             else if (native >= C_INT && native <= C_UINTMAX_T)
                 read = emit_c_native_field_read(native, read);
             else if (native == BOOL)
@@ -419,41 +419,41 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         } else if (function->external && function->external_result == CSTRING)
             call = emit_c_format("(const void *)(%s)", call);
         else if (function->external && function->external_result == C_INT)
-            call = emit_c_format("vo_native_int_result(%s)", call);
+            call = emit_c_format("meo_native_int_result(%s)", call);
         else if (function->external && function->external_result == C_SIZE_T)
-            call = emit_c_format("vo_native_size_result(%s)", call);
+            call = emit_c_format("meo_native_size_result(%s)", call);
         else if (function->external && function->external_result == C_LONG)
-            call = emit_c_format("vo_native_long_result(%s)", call);
+            call = emit_c_format("meo_native_long_result(%s)", call);
         else if (function->external && function->external_result == C_UNSIGNED_LONG)
-            call = emit_c_format("vo_native_ulong_result(%s)", call);
+            call = emit_c_format("meo_native_ulong_result(%s)", call);
         else if (function->external && function->external_result == C_PTRDIFF_T)
-            call = emit_c_format("vo_native_ptrdiff_result(%s)", call);
+            call = emit_c_format("meo_native_ptrdiff_result(%s)", call);
         else if (function->external && function->external_result == C_INTPTR_T)
-            call = emit_c_format("vo_native_intptr_result(%s)", call);
+            call = emit_c_format("meo_native_intptr_result(%s)", call);
         else if (function->external && function->external_result == C_UINTPTR_T)
-            call = emit_c_format("vo_native_uintptr_result(%s)", call);
+            call = emit_c_format("meo_native_uintptr_result(%s)", call);
         else if (function->external && function->external_result == C_CHAR)
-            call = emit_c_format("vo_native_char_result(%s)", call);
+            call = emit_c_format("meo_native_char_result(%s)", call);
         else if (function->external && function->external_result == C_SIGNED_CHAR)
-            call = emit_c_format("vo_native_schar_result(%s)", call);
+            call = emit_c_format("meo_native_schar_result(%s)", call);
         else if (function->external && function->external_result == C_UNSIGNED_CHAR)
-            call = emit_c_format("vo_native_uchar_result(%s)", call);
+            call = emit_c_format("meo_native_uchar_result(%s)", call);
         else if (function->external && function->external_result == C_SHORT)
-            call = emit_c_format("vo_native_short_result(%s)", call);
+            call = emit_c_format("meo_native_short_result(%s)", call);
         else if (function->external && function->external_result == C_UNSIGNED_SHORT)
-            call = emit_c_format("vo_native_ushort_result(%s)", call);
+            call = emit_c_format("meo_native_ushort_result(%s)", call);
         else if (function->external && function->external_result == C_UNSIGNED_INT)
-            call = emit_c_format("vo_native_uint_result(%s)", call);
+            call = emit_c_format("meo_native_uint_result(%s)", call);
         else if (function->external && function->external_result == C_LONG_LONG)
-            call = emit_c_format("vo_native_llong_result(%s)", call);
+            call = emit_c_format("meo_native_llong_result(%s)", call);
         else if (function->external && function->external_result == C_UNSIGNED_LONG_LONG)
-            call = emit_c_format("vo_native_ullong_result(%s)", call);
+            call = emit_c_format("meo_native_ullong_result(%s)", call);
         else if (function->external && function->external_result == C_INTMAX_T)
-            call = emit_c_format("vo_native_intmax_result(%s)", call);
+            call = emit_c_format("meo_native_intmax_result(%s)", call);
         else if (function->external && function->external_result == C_UINTMAX_T)
-            call = emit_c_format("vo_native_uintmax_result(%s)", call);
+            call = emit_c_format("meo_native_uintmax_result(%s)", call);
         else if (function->external && function->external_result == CHAR4)
-            call = emit_c_format("vo_native_char4_result(%s)", call);
+            call = emit_c_format("meo_native_char4_result(%s)", call);
         Value result = {call, function->type};
         if (function->external_borrowed_result) {
             result = borrowed_result;

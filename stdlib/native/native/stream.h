@@ -1,13 +1,13 @@
-#ifndef VO4_NATIVE_STREAM_H
-#define VO4_NATIVE_STREAM_H
+#ifndef MEO_NATIVE_STREAM_H
+#define MEO_NATIVE_STREAM_H
 
 #include <stdint.h>
 #include <string.h>
 
-// vo4:auto
+// meo:auto
 /* Only withhold an incomplete scalar that could still become valid.
    Leave malformed input intact for readUtf8 to diagnose at the original offset. */
-static int64_t vo4StreamPrefix(const void *data, int64_t size, int64_t start, int64_t length) {
+static int64_t meoStreamPrefix(const void *data, int64_t size, int64_t start, int64_t length) {
     if (start < 0 || length < 0 || start > size || length > size - start) return -1;
     if (!length) return 0;
     const uint8_t *bytes = (const uint8_t *)data + start;
@@ -33,13 +33,13 @@ static int64_t vo4StreamPrefix(const void *data, int64_t size, int64_t start, in
     return length;
 }
 
-// vo4:end
-// vo4:auto
-static void vo4StreamAppend(void *out, int64_t size, const void *in, int64_t start, int64_t length) {
+// meo:end
+// meo:auto
+static void meoStreamAppend(void *out, int64_t size, const void *in, int64_t start, int64_t length) {
     /* The wrapper checked the input slice and allocated a distinct exact-size buffer. */
     if (length > 0 && length <= size)
         memcpy((uint8_t *)out + (size - length), (const uint8_t *)in + start, (size_t)length);
 }
-// vo4:end
+// meo:end
 
 #endif

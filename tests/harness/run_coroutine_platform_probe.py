@@ -63,7 +63,7 @@ def main():
     parser.add_argument("--sanitizers", action="store_true",
                         help="also try ASan/UBSan fiber hooks on Linux/macOS")
     generated = parser.add_mutually_exclusive_group()
-    generated.add_argument("--compiler", help="Vo4 compiler for generated-runtime integration")
+    generated.add_argument("--compiler", help="Meo compiler for generated-runtime integration")
     generated.add_argument("--program", type=Path, help="already-generated C runtime fixture")
     args = parser.parse_args()
     windows = os.name == "nt"
@@ -74,22 +74,22 @@ def main():
         parser.error("Windows sanitizer mode is not supported by this probe")
     base = compiler_base(args.cc, windows)
     env = dict(os.environ)
-    with tempfile.TemporaryDirectory(prefix="vo4-coroutine-platform-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-coroutine-platform-") as directory:
         runtime = bool(args.compiler or args.program)
         runtime_flags = []
         if runtime:
             program = Path(directory) / "program.c"
             if args.compiler:
                 compiler = Path(shutil.which(args.compiler) or args.compiler).resolve()
-                fixture = ROOT / "tests" / "fixtures" / "coroutine_runtime_exception.vo4"
+                fixture = ROOT / "tests" / "fixtures" / "coroutine_runtime_exception.meo"
                 header = fixture.with_suffix(".h")
                 result = run([compiler, "--emit-c", "--c-header", header, fixture, program], env)
                 if result.returncode:
-                    raise RuntimeError(f"Vo4 runtime fixture generation failed:\n"
+                    raise RuntimeError(f"Meo runtime fixture generation failed:\n"
                                        f"{result.stdout}\n{result.stderr}")
             else:
                 shutil.copyfile(args.program, program)
-            runtime_flags = ["-DVO_PROBE_GENERATED_RUNTIME", "-DVO4_RUNTIME_VALIDATE",
+            runtime_flags = ["-DMEO_PROBE_GENERATED_RUNTIME", "-DMEO_RUNTIME_VALIDATE",
                              "-isystem", str(program.parent)]
         exe = Path(directory) / ("probe.exe" if windows else "probe")
         for optimization in ("-O0", "-O2"):
@@ -107,10 +107,10 @@ def main():
             require_success(run([exe], env), expected, runtime)
         if mac and not runtime:
             for define, diagnostic in (
-                    ("VO_PROBE_BREAK_FPCR", "first switch failed: phase=1"),
-                    ("VO_PROBE_BREAK_FPSR", "first switch failed: phase=1"),
-                    ("VO_PROBE_BREAK_GPR", "second switch failed: phase=2 flags=64"),
-                    ("VO_PROBE_BREAK_REGISTER", "second switch failed: phase=2 flags=64")):
+                    ("MEO_PROBE_BREAK_FPCR", "first switch failed: phase=1"),
+                    ("MEO_PROBE_BREAK_FPSR", "first switch failed: phase=1"),
+                    ("MEO_PROBE_BREAK_GPR", "second switch failed: phase=2 flags=64"),
+                    ("MEO_PROBE_BREAK_REGISTER", "second switch failed: phase=2 flags=64")):
                 command = [*base, "-std=c11", "-O2", "-D" + define,
                            SOURCE, "-o", exe, "-pthread", "-lm"]
                 build = run(command, env)
@@ -149,7 +149,7 @@ def main():
         print("PASS actual alternate-stack overflow fault (not recovery)", flush=True)
         if runtime:
             broken = Path(directory) / ("broken-check.exe" if windows else "broken-check")
-            build = run([*base, "-std=c11", "-O2", *runtime_flags, "-DVO_PROBE_BREAK_STACK_CHECK",
+            build = run([*base, "-std=c11", "-O2", *runtime_flags, "-DMEO_PROBE_BREAK_STACK_CHECK",
                          SOURCE, "-o", broken, *([] if windows else ["-pthread", "-lm"])], env)
             if build.returncode:
                 raise RuntimeError(f"Stack-check negative control build failed:\n"
@@ -168,7 +168,7 @@ def main():
             print("PASS disabled manual stack-check negative control", flush=True)
         if args.sanitizers:
             sanitized = Path(directory) / "probe-sanitized"
-            command = [*base, "-std=c11", "-O1", "-g", "-DVO_PROBE_ASAN", *runtime_flags,
+            command = [*base, "-std=c11", "-O1", "-g", "-DMEO_PROBE_ASAN", *runtime_flags,
                        "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
                        "-fno-sanitize-recover=all", SOURCE, "-o", sanitized, "-pthread", "-lm"]
             build = run(command, env)

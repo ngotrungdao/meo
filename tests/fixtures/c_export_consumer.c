@@ -1,7 +1,7 @@
 #include <stdint.h>
 #include <stdio.h>
-#ifdef VO4_TEST_HEADER
-#include VO4_TEST_HEADER
+#ifdef MEO_TEST_HEADER
+#include MEO_TEST_HEADER
 #endif
 #ifdef _WIN32
 #include <windows.h>
@@ -17,16 +17,16 @@ static void *load_symbol(Library library, const char *name) { return dlsym(libra
 static int close_library(Library library) { return dlclose(library) == 0; }
 #endif
 
-typedef struct VoLibraryContext VoLibraryContext;
-#ifdef VO4_TEST_HEADER
+typedef struct MeoLibraryContext MeoLibraryContext;
+#ifdef MEO_TEST_HEADER
 typedef uint32_t (*Version)(void);
 #endif
-typedef int32_t (*Create)(VoLibraryContext **);
-typedef int32_t (*Destroy)(VoLibraryContext *);
-typedef int32_t (*Binary)(VoLibraryContext *, int64_t, int64_t, int64_t *);
-typedef int32_t (*Next)(VoLibraryContext *, int64_t *);
-typedef int32_t (*Clear)(VoLibraryContext *);
-typedef int32_t (*Invert)(VoLibraryContext *, _Bool, _Bool *);
+typedef int32_t (*Create)(MeoLibraryContext **);
+typedef int32_t (*Destroy)(MeoLibraryContext *);
+typedef int32_t (*Binary)(MeoLibraryContext *, int64_t, int64_t, int64_t *);
+typedef int32_t (*Next)(MeoLibraryContext *, int64_t *);
+typedef int32_t (*Clear)(MeoLibraryContext *);
+typedef int32_t (*Invert)(MeoLibraryContext *, _Bool, _Bool *);
 
 #define LOAD(type, variable, name) \
     type variable = (type)load_symbol(library, name); \
@@ -38,22 +38,22 @@ int main(int argc, char **argv) {
     Library library = open_library(argv[1]);
     if (!library)
         return 1;
-#ifdef VO4_TEST_HEADER
-    Version version = (Version)load_symbol(library, "vo4_p7_exports_abi_version");
-    if (!version || !vo4_abi_compatible(version(), vo4_p7_exports_ABI_VERSION)) {
+#ifdef MEO_TEST_HEADER
+    Version version = (Version)load_symbol(library, "meo_p7_exports_abi_version");
+    if (!version || !meo_abi_compatible(version(), meo_p7_exports_ABI_VERSION)) {
         fprintf(stderr, "missing or incompatible C ABI version\n");
         return close_library(library) ? 2 : 1;
     }
 #endif
-    LOAD(Create, create, "vo4_p7_exports_context_create")
-    LOAD(Destroy, destroy, "vo4_p7_exports_context_destroy")
-    LOAD(Binary, add, "vo4_p7_exports_add")
-    LOAD(Binary, divide, "vo4_p7_exports_divide")
-    LOAD(Next, next, "vo4_p7_exports_next")
-    LOAD(Next, throw_error, "vo4_p7_exports_throw_error")
-    LOAD(Clear, clear, "vo4_p7_exports_clear")
-    LOAD(Invert, invert, "vo4_p7_exports_invert")
-    VoLibraryContext *first = NULL, *second = NULL;
+    LOAD(Create, create, "meo_p7_exports_context_create")
+    LOAD(Destroy, destroy, "meo_p7_exports_context_destroy")
+    LOAD(Binary, add, "meo_p7_exports_add")
+    LOAD(Binary, divide, "meo_p7_exports_divide")
+    LOAD(Next, next, "meo_p7_exports_next")
+    LOAD(Next, throw_error, "meo_p7_exports_throw_error")
+    LOAD(Clear, clear, "meo_p7_exports_clear")
+    LOAD(Invert, invert, "meo_p7_exports_invert")
+    MeoLibraryContext *first = NULL, *second = NULL;
     int64_t result = -1;
     _Bool flag = 0;
     if (create(NULL) != 1 || create(&first) || create(&second))

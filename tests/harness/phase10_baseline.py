@@ -42,8 +42,8 @@ def audit_saved(cc, saved):
                 continue
             shutil.copyfile(source, root / "program.c")
             libs = ["-lws2_32"] if sys.platform == "win32" and name == "tcp" else []
-            subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
-                            *(["-DVO4_TCP_PROBE"] if name == "tcp" else []), "-I", root,
+            subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
+                            *(["-DMEO_TCP_PROBE"] if name == "tcp" else []), "-I", root,
                             FIXTURES / "allocation_probe.c", "-lm", *libs, "-o", exe], check=True)
             audit_allocations(name, probe, expected[name])
 
@@ -61,7 +61,7 @@ def sanitize_saved(cc, saved):
         for name, row in report["cases"].items():
             source = saved / (name + ".c")
             assert digest(source) == row["sha256"], name
-            build = [cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", source, "-lm", "-o", exe]
+            build = [cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", source, "-lm", "-o", exe]
             subprocess.run([*build, "-fsanitize=address,undefined", "-fno-omit-frame-pointer"], check=True)
             subprocess.run([exe], check=True, timeout=60, env=env)
             if mac:
@@ -83,7 +83,7 @@ def compare_saved(reference, tool, cc, saved, identical=False):
         active = root / "stdlib"
         (root / "app").mkdir()
         for name, expected in (("unicode", ""), ("tcp", "cancelled\n8388608\n117\n8388608")):
-            source = Path(shutil.copy2(saved / (name + ".vo4"), root / "app" / "main.vo4"))
+            source = Path(shutil.copy2(saved / (name + ".meo"), root / "app" / "main.meo"))
             flags = ["-lws2_32"] if name == "tcp" and sys.platform == "win32" else []
             times = {k: [[], []] for k in ("emit", "link", "run")}
             codes = {}
@@ -131,7 +131,7 @@ def run(tool, cc, saved, text=False):
         root = Path(tmp)
         app = root / "app"
         app.mkdir()
-        source = app / "main.vo4"
+        source = app / "main.meo"
         out = root / "program.c"
         exe = root / "program.exe"
         if sys.platform == "linux":
@@ -142,21 +142,21 @@ def run(tool, cc, saved, text=False):
         signal = root / "signal"
         signal.mkdir()
         signal_tool, _, _ = stage_signal(signal, tool)
-        tcp = (FIXTURES / "modules/tcp_flow/main.vo4").read_text().replace("module tcp_flow;", "module app;")
+        tcp = (FIXTURES / "modules/tcp_flow/main.meo").read_text().replace("module tcp_flow;", "module app;")
         tcp = tcp.replace("    print(await s_send);", "    print(await s_send);\n    s_peer.close(); s_server.close();")
         unicode = ('exception Wrong {} void main() { if ("abc".toUpper() != "ABC" || '
                    '!"Hello".equalFold("HELLO") || "I".toLowerLocale("tr").byteLength() != 2 || '
                    '"e\u0301".normalizeNFC() != "\u00e9") { throw Wrong(); } }')
-        network = ["voNetListen", "voNetConnect", "voNetPort", "voNetAccept", "voNetRead",
-                   "voNetWrite", "vo_ready_close(", "voNetRelease"]
-        tables = ["vo_text_to_upper(", "vo_text_equal_fold(", "vo_text_lower_locale(", "vo_text_nfc("]
+        network = ["meoNetListen", "meoNetConnect", "meoNetPort", "meoNetAccept", "meoNetRead",
+                   "meoNetWrite", "meo_ready_close(", "meoNetRelease"]
+        tables = ["meo_text_to_upper(", "meo_text_equal_fold(", "meo_text_lower_locale(", "meo_text_nfc("]
         cases = [
             ("empty", "void main() {}", "", []),
-            ("storage", 'void main() { string v_s = "abc"; int64 v_n = v_s.byteLength(); }', "", ["vo_string_byte_length("]),
-            ("console", 'import std.console { print }; void main() { print("ABC"); }', "ABC", ["vo4ConsoleWrite"]),
+            ("storage", 'void main() { string v_s = "abc"; int64 v_n = v_s.byteLength(); }', "", ["meo_string_byte_length("]),
+            ("console", 'import std.console { print }; void main() { print("ABC"); }', "ABC", ["meoConsoleWrite"]),
             ("unicode", unicode, "", tables),
             ("tcp", tcp, "cancelled\n8388608\n117\n8388608", network),
-            ("signal", (FIXTURES / "ready_signal.vo4").read_text(), EXPECTED, ["signal_create", "signal_release", "vo_ready_close("]),
+            ("signal", (FIXTURES / "ready_signal.meo").read_text(), EXPECTED, ["signal_create", "signal_release", "meo_ready_close("]),
         ]
         if text:
             from profile_packages import profile_cases
@@ -173,7 +173,7 @@ def run(tool, cc, saved, text=False):
             for trial in range(3):
                 ms, peak = measure(emit)
                 code = out.read_text(encoding="utf8")
-                for symbol in network + tables + ["signal_create", "signal_release", "vo_text_title_words("]:
+                for symbol in network + tables + ["signal_create", "signal_release", "meo_text_title_words("]:
                     assert (symbol in code) == (symbol in required), (name, symbol)
                 assert all(s in code for s in required), name
                 link, _ = measure([cc, "-std=c99", out, *libs, "-o", exe])
@@ -183,10 +183,10 @@ def run(tool, cc, saved, text=False):
                 assert result.stdout.strip() == expected and not result.stderr, result
                 samples.append([ms, link, runtime, peak])
             shutil.copyfile(out, saved / (name + ".c"))
-            shutil.copyfile(source, saved / (name + ".vo4"))
-            subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
-                            "-DVO4_REPORT_LIVE_BYTES",
-                            *(["-DVO4_TCP_PROBE"] if name == "tcp" else []), "-I", root,
+            shutil.copyfile(source, saved / (name + ".meo"))
+            subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
+                            "-DMEO_REPORT_LIVE_BYTES",
+                            *(["-DMEO_TCP_PROBE"] if name == "tcp" else []), "-I", root,
                             FIXTURES / "allocation_probe.c", *libs, "-o", exe.with_name("probe.exe")], check=True)
             probe = subprocess.run([exe.with_name("probe.exe"), "count"], capture_output=True,
                                    text=True, timeout=30, check=True)
@@ -204,12 +204,12 @@ def run(tool, cc, saved, text=False):
             source.write_text("module app;\n" + bad)
             before = digest(out)
             rejected = subprocess.run(emit, capture_output=True, text=True, timeout=30)
-            assert rejected.returncode == 1 and "main.vo4:2:" in rejected.stderr and digest(out) == before, rejected
-            diagnostic = rejected.stderr.split("main.vo4:2:")[-1].strip()
+            assert rejected.returncode == 1 and "main.meo:2:" in rejected.stderr and digest(out) == before, rejected
+            diagnostic = rejected.stderr.split("main.meo:2:")[-1].strip()
             row = dict(zip(["emit_ms", "link_ms", "runtime_ms", "peak_KiB"], map(median, zip(*samples))))
             row.update(c_bytes=out.stat().st_size, exe_bytes=exe.stat().st_size, attempts=int(match[2]),
                        peak_live_bytes=int(match[1]), final_live_bytes=0,
-                       rejection="main.vo4:2: " + diagnostic, sha256=before)
+                       rejection="main.meo:2: " + diagnostic, sha256=before)
             report["cases"][name] = row
             print("PASS", name, row, flush=True)
         (saved / "report.json").write_text(json.dumps(report, indent=2) + "\n")

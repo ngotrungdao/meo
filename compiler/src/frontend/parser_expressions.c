@@ -91,7 +91,7 @@ static Function *parse_lambda(Parser *p, int task) {
     Function *function = allocate(sizeof(*function));
     Token name = p->token;
     char *symbol = allocate(32);
-    snprintf(symbol, 32, "__vo_lambda_%u", ++vo4_context->lambda_count);
+    snprintf(symbol, 32, "__meo_lambda_%u", ++meo_context->lambda_count);
     name.kind = NAME;
     name.text = symbol;
     function->name = name;

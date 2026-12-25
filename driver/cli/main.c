@@ -13,8 +13,8 @@
 #include "../common/cli_commands.h"
 
 static int build_package_for_debug(void) {
-    return vo4_build_package(driver_build_native_package, 0, 0, 0, NULL, 0, 0,
-                             VO4_BUILD_PROFILE_DEBUG);
+    return meo_build_package(driver_build_native_package, 0, 0, 0, NULL, 0, 0,
+                             MEO_BUILD_PROFILE_DEBUG);
 }
 
 static int compile_file(int argc, wchar_t **argv) {
@@ -32,15 +32,15 @@ static int compile_file(int argc, wchar_t **argv) {
         goto cleanup;
     }
     for (int i = 1; i < argc; i++) {
-        if (vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_EMIT_C && !emit_only) {
+        if (meo_cli_option_wide(argv[i]) == MEO_CLI_OPTION_EMIT_C && !emit_only) {
             emit_only = 1;
-        } else if (vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_NO_WEAK_SETS && !(disabled_features & VO4_DISABLE_WEAK_SETS)) {
-            disabled_features |= VO4_DISABLE_WEAK_SETS;
-        } else if (vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled_features & VO4_DISABLE_WEAK_MAP_KEYS)) {
-            disabled_features |= VO4_DISABLE_WEAK_MAP_KEYS;
-        } else if (vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_C_HEADER && i + 1 < argc && argv[i + 1][0] != L'-') {
+        } else if (meo_cli_option_wide(argv[i]) == MEO_CLI_OPTION_NO_WEAK_SETS && !(disabled_features & MEO_DISABLE_WEAK_SETS)) {
+            disabled_features |= MEO_DISABLE_WEAK_SETS;
+        } else if (meo_cli_option_wide(argv[i]) == MEO_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled_features & MEO_DISABLE_WEAK_MAP_KEYS)) {
+            disabled_features |= MEO_DISABLE_WEAK_MAP_KEYS;
+        } else if (meo_cli_option_wide(argv[i]) == MEO_CLI_OPTION_C_HEADER && i + 1 < argc && argv[i + 1][0] != L'-') {
             headers[header_count++] = argv[++i];
-        } else if (vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_NATIVE_LIB && i + 1 < argc && argv[i + 1][0] != L'-') {
+        } else if (meo_cli_option_wide(argv[i]) == MEO_CLI_OPTION_NATIVE_LIB && i + 1 < argc && argv[i + 1][0] != L'-') {
             libraries[library_count++] = argv[++i];
         } else if (argv[i][0] == L'-') {
             goto usage;
@@ -53,7 +53,7 @@ static int compile_file(int argc, wchar_t **argv) {
     if (!source_count)
         goto usage;
     for (int i = 0; i < source_count; ++i)
-        if (!driver_has_extension(inputs[i], L".vo4"))
+        if (!driver_has_extension(inputs[i], L".meo"))
             goto usage;
     status = driver_compile_sources(inputs, (size_t)source_count, headers, (size_t)header_count,
                                     libraries, (size_t)library_count, destination, emit_only, disabled_features);
@@ -63,8 +63,8 @@ cleanup:
     free(libraries);
     return status;
 usage:
-    fputs("usage: vo4c [--no-weak-sets] [--no-weak-map-keys] [--c-header header.h ...] [--native-lib library ...] source.vo4 [more.vo4 ...]\n"
-          "       vo4c --emit-c [--no-weak-sets] [--no-weak-map-keys] [--c-header header.h ...] [--native-lib library ...] source.vo4 [more.vo4 ...] [output.c]\n", stderr);
+    fputs("usage: meoc [--no-weak-sets] [--no-weak-map-keys] [--c-header header.h ...] [--native-lib library ...] source.meo [more.meo ...]\n"
+          "       meoc --emit-c [--no-weak-sets] [--no-weak-map-keys] [--c-header header.h ...] [--native-lib library ...] source.meo [more.meo ...] [output.c]\n", stderr);
     status = 2;
     goto cleanup;
 }
@@ -74,48 +74,48 @@ int main(void) {
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv)
         return 1;
-    Vo4CliCommand command = argc > 1 ? vo4_cli_command_wide(argv[1]) : VO4_CLI_COMMAND_COMPILE;
+    MeoCliCommand command = argc > 1 ? meo_cli_command_wide(argv[1]) : MEO_CLI_COMMAND_COMPILE;
     if (argc > 1 && !wcscmp(argv[1], L"help")) {
-        vo4_cli_print_help();
+        meo_cli_print_help();
         status = 0;
-    } else if (command == VO4_CLI_COMMAND_CREATE) {
+    } else if (command == MEO_CLI_COMMAND_CREATE) {
         status = driver_windows_create_command(argc, argv);
-    } else if (command == VO4_CLI_COMMAND_RUN) {
+    } else if (command == MEO_CLI_COMMAND_RUN) {
         status = driver_windows_run_command(argc, argv);
-    } else if (command == VO4_CLI_COMMAND_DEBUG) {
-        status = vo4_windows_debug_command(argc, argv, build_package_for_debug);
-    } else if (command == VO4_CLI_COMMAND_CHECK) {
+    } else if (command == MEO_CLI_COMMAND_DEBUG) {
+        status = meo_windows_debug_command(argc, argv, build_package_for_debug);
+    } else if (command == MEO_CLI_COMMAND_CHECK) {
         fputs("this developer command is not implemented in this slice\n", stderr);
         status = 2;
-    } else if (command == VO4_CLI_COMMAND_BUILD || command == VO4_CLI_COMMAND_UPDATE) {
+    } else if (command == MEO_CLI_COMMAND_BUILD || command == MEO_CLI_COMMAND_UPDATE) {
         int update = !wcscmp(argv[1], L"update");
         int locked = 0, offline = 0, debug = 0, valid = 1;
         unsigned disabled_features = 0;
         const wchar_t *target = NULL;
         for (int i = 2; i < argc; i++) {
-            if (!update && vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_LOCKED && !locked)
+            if (!update && meo_cli_option_wide(argv[i]) == MEO_CLI_OPTION_LOCKED && !locked)
                 locked = 1;
-            else if (!update && vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_DEBUG && !debug)
+            else if (!update && meo_cli_option_wide(argv[i]) == MEO_CLI_OPTION_DEBUG && !debug)
                 debug = 1;
-            else if (!update && vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_OFFLINE && !offline)
+            else if (!update && meo_cli_option_wide(argv[i]) == MEO_CLI_OPTION_OFFLINE && !offline)
                 offline = 1;
-            else if (!update && vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_NO_WEAK_SETS && !(disabled_features & VO4_DISABLE_WEAK_SETS))
-                disabled_features |= VO4_DISABLE_WEAK_SETS;
-            else if (!update && vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled_features & VO4_DISABLE_WEAK_MAP_KEYS))
-                disabled_features |= VO4_DISABLE_WEAK_MAP_KEYS;
+            else if (!update && meo_cli_option_wide(argv[i]) == MEO_CLI_OPTION_NO_WEAK_SETS && !(disabled_features & MEO_DISABLE_WEAK_SETS))
+                disabled_features |= MEO_DISABLE_WEAK_SETS;
+            else if (!update && meo_cli_option_wide(argv[i]) == MEO_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled_features & MEO_DISABLE_WEAK_MAP_KEYS))
+                disabled_features |= MEO_DISABLE_WEAK_MAP_KEYS;
             else if (update && !target && argv[i][0] != L'-')
                 target = argv[i];
             else
                 valid = 0;
         }
         if (!valid) {
-            fputs("usage: vo4c build [--debug] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
-                  "       vo4c update [dependency.path]\n", stderr);
+            fputs("usage: meoc build [--debug] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
+                  "       meoc update [dependency.path]\n", stderr);
             status = 2;
         } else {
-            status = vo4_build_package(driver_build_native_package, locked, offline, update, target,
+            status = meo_build_package(driver_build_native_package, locked, offline, update, target,
                                        disabled_features, 1,
-                                       debug ? VO4_BUILD_PROFILE_DEBUG : VO4_BUILD_PROFILE_NORMAL);
+                                       debug ? MEO_BUILD_PROFILE_DEBUG : MEO_BUILD_PROFILE_NORMAL);
         }
     } else {
         status = compile_file(argc, argv);

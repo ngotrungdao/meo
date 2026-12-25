@@ -17,7 +17,7 @@ else:
 SOURCE = ROOT / "tests" / "fixtures" / "coroutine_blocked_release_probe.c"
 LIBRARY_SOURCE = ROOT / "tests" / "fixtures" / "coroutine_blocked_library_probe.c"
 RETIREMENT_SOURCE = ROOT / "tests" / "fixtures" / "coroutine_retirement_probe.c"
-FIXTURE = ROOT / "tests" / "fixtures" / "coroutine_blocked_release_generated.vo4"
+FIXTURE = ROOT / "tests" / "fixtures" / "coroutine_blocked_release_generated.meo"
 EXPECTED = "PASS blocked release tracks both detached resources and completes cleanup"
 EXPECTED_FATAL = "PASS actual fatal cleanup waits for native release and completes"
 EXPECTED_LIBRARY = "PASS blocked library fatal poisons only its context and preserves outputs"
@@ -25,17 +25,17 @@ EXPECTED_RETIREMENT = "PASS reclamation waits for the record reader before freei
 EXPECTED_ACQUIRE_FIRST = "PASS reader acquisition wins before retirement"
 EXPECTED_RETIRE_FIRST = "PASS retirement rejects a waiting reader"
 EXPECTED_TWO_READERS = "PASS retirement waits for both readers"
-FATAL_DIAGNOSTIC = "VO4 native view invalid, read-only, or out of bounds\n"
-ALLOCATION_DIAGNOSTIC = "VO4 object allocation failed\n"
-ALLOCATION_SIGNATURE = "static VoObject *vo_allocate_object(const VoTypeInfo *type) {\n"
-RECLAIM_SIGNATURE = "                type->release_fields(object);\n        #ifdef VO4_RUNTIME_VALIDATE\n"
+FATAL_DIAGNOSTIC = "MEO native view invalid, read-only, or out of bounds\n"
+ALLOCATION_DIAGNOSTIC = "MEO object allocation failed\n"
+ALLOCATION_SIGNATURE = "static MeoObject *meo_allocate_object(const MeoTypeInfo *type) {\n"
+RECLAIM_SIGNATURE = "                type->release_fields(object);\n        #ifdef MEO_RUNTIME_VALIDATE\n"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cc", required=True, help="host Clang executable")
     generated = parser.add_mutually_exclusive_group(required=True)
-    generated.add_argument("--compiler", help="Vo4 compiler for generating the runtime")
+    generated.add_argument("--compiler", help="Meo compiler for generating the runtime")
     generated.add_argument("--program", type=Path, help="already-generated C runtime")
     parser.add_argument("--sanitizers", action="store_true", help="also run ASan/UBSan")
     parser.add_argument("--thread-sanitizer", action="store_true", help="also run ThreadSanitizer")
@@ -47,7 +47,7 @@ def main():
         parser.error("Windows sanitizer mode is not supported by this probe")
     base = compiler_base(args.cc, windows)
     env = dict(os.environ)
-    with tempfile.TemporaryDirectory(prefix="vo4-blocked-release-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-blocked-release-") as directory:
         directory = Path(directory)
         program = directory / "program.c"
         if args.compiler:
@@ -68,12 +68,12 @@ def main():
         generated_source = generated_source.replace(
             RECLAIM_SIGNATURE,
             "                type->release_fields(object);\n"
-            "#ifdef VO_PROBE_RETIREMENT\n    probe_before_reclaim_free(node);\n#endif\n"
-            "        #ifdef VO4_RUNTIME_VALIDATE\n")
+            "#ifdef MEO_PROBE_RETIREMENT\n    probe_before_reclaim_free(node);\n#endif\n"
+            "        #ifdef MEO_RUNTIME_VALIDATE\n")
         program.write_text(generated_source, encoding="utf-8")
         exe = None
         build_number = 0
-        flags = ["-std=c11", "-DVO4_RUNTIME_VALIDATE", "-isystem", str(directory)]
+        flags = ["-std=c11", "-DMEO_RUNTIME_VALIDATE", "-isystem", str(directory)]
         libs = [] if windows else ["-pthread", "-lm"]
 
         def build(extra, library=False, retirement=False):
@@ -81,8 +81,8 @@ def main():
             build_number += 1
             exe = directory / (f"probe-{build_number}.exe" if windows else f"probe-{build_number}")
             source = RETIREMENT_SOURCE if retirement else LIBRARY_SOURCE if library else SOURCE
-            mode = (["-DVO_PROBE_RETIREMENT"] if retirement else
-                    ["-DVO4_LIBRARY_RUNTIME"] if library else [])
+            mode = (["-DMEO_PROBE_RETIREMENT"] if retirement else
+                    ["-DMEO_LIBRARY_RUNTIME"] if library else [])
             result = run([*base, *flags, *mode, *extra, source, "-o", exe, *libs], env)
             if result.returncode:
                 raise RuntimeError(f"probe build failed:\n{result.stdout}\n{result.stderr}")
@@ -155,7 +155,7 @@ def main():
             library_success(f"blocked-release {optimization}")
             build([optimization], retirement=True)
             retirement_success(f"blocked-release {optimization}")
-        for flag in ("VO_PROBE_OMIT_DETACHED", "VO_PROBE_RETIRE_EARLY"):
+        for flag in ("MEO_PROBE_OMIT_DETACHED", "MEO_PROBE_RETIRE_EARLY"):
             build(["-O2", "-D" + flag])
             result = run([exe], env)
             if result.returncode == 0 or "in-progress reclamation record incomplete" not in result.stderr:
@@ -199,7 +199,7 @@ def main():
                                    f"{library_allocation.stdout}\n{library_allocation.stderr}")
             print(f"PASS {flag} library allocation negative control", flush=True)
         for library in (False, True):
-            build(["-O2", "-DVO_PROBE_WRONG_ALLOCATION_TARGET"], library=library)
+            build(["-O2", "-DMEO_PROBE_WRONG_ALLOCATION_TARGET"], library=library)
             option = "--allocation" if library else "--generated-allocation"
             result = run([exe, option], env, disable_core=True)
             if result.returncode == 0 or "allocation injection target mismatch" not in result.stderr:
@@ -207,21 +207,21 @@ def main():
                                    f"{result.stdout}\n{result.stderr}")
             print(f"PASS {'library' if library else 'application'} allocation-target negative control",
                   flush=True)
-        build(["-O2", "-DVO_PROBE_NO_RETIRE_GUARD"], retirement=True)
+        build(["-O2", "-DMEO_PROBE_NO_RETIRE_GUARD"], retirement=True)
         result = run([exe], env)
         if result.returncode == 0 or "reclamation completed while reader held a record" not in result.stderr:
             raise RuntimeError(f"unguarded retirement control failed ({result.returncode}):\n"
                                f"{result.stdout}\n{result.stderr}")
         print("PASS unguarded retirement negative control", flush=True)
-        build(["-O2", "-DVO_PROBE_LATE_ACQUISITION"], retirement=True)
+        build(["-O2", "-DMEO_PROBE_LATE_ACQUISITION"], retirement=True)
         result = run([exe, "--acquire-first"], env)
         if result.returncode == 0 or "reader registered after record retirement" not in result.stderr:
             raise RuntimeError(f"late acquisition control failed ({result.returncode}):\n"
                                f"{result.stdout}\n{result.stderr}")
         print("PASS late acquisition negative control", flush=True)
-        build(["-O2", "-DVO_PROBE_SKIP_READER_WAIT"], retirement=True)
+        build(["-O2", "-DMEO_PROBE_SKIP_READER_WAIT"], retirement=True)
         broken_wait_control("blocked-release")
-        build(["-O2", "-DVO_PROBE_STOP_AFTER_ONE"], retirement=True)
+        build(["-O2", "-DMEO_PROBE_STOP_AFTER_ONE"], retirement=True)
         broken_wait_control("blocked-release two-reader", "--two-readers")
         if args.sanitizers:
             env["ASAN_OPTIONS"] = "detect_leaks=" + ("0" if sys.platform == "darwin" else "1") + ":halt_on_error=1"
@@ -237,11 +237,11 @@ def main():
             retirement_success("blocked-release ASan/UBSan")
             build(["-O1", "-g", "-fsanitize=address,undefined",
                    "-fno-omit-frame-pointer", "-fno-sanitize-recover=all",
-                   "-DVO_PROBE_SKIP_READER_WAIT"], retirement=True)
+                   "-DMEO_PROBE_SKIP_READER_WAIT"], retirement=True)
             broken_wait_control("blocked-release ASan/UBSan")
             build(["-O1", "-g", "-fsanitize=address,undefined",
                    "-fno-omit-frame-pointer", "-fno-sanitize-recover=all",
-                   "-DVO_PROBE_STOP_AFTER_ONE"], retirement=True)
+                   "-DMEO_PROBE_STOP_AFTER_ONE"], retirement=True)
             broken_wait_control("blocked-release ASan/UBSan two-reader", "--two-readers")
         if args.thread_sanitizer:
             env["TSAN_OPTIONS"] = "halt_on_error=1:exitcode=66"
@@ -252,11 +252,11 @@ def main():
             library_success("blocked-release ThreadSanitizer")
             build(tsan_flags, retirement=True)
             retirement_success("blocked-release ThreadSanitizer")
-            build([*tsan_flags, "-DVO_PROBE_SKIP_READER_WAIT"], retirement=True)
+            build([*tsan_flags, "-DMEO_PROBE_SKIP_READER_WAIT"], retirement=True)
             broken_wait_control("blocked-release ThreadSanitizer")
-            build([*tsan_flags, "-DVO_PROBE_STOP_AFTER_ONE"], retirement=True)
+            build([*tsan_flags, "-DMEO_PROBE_STOP_AFTER_ONE"], retirement=True)
             broken_wait_control("blocked-release ThreadSanitizer two-reader", "--two-readers")
-            build([*tsan_flags, "-DVO_PROBE_RELAXED_SYNC"])
+            build([*tsan_flags, "-DMEO_PROBE_RELAXED_SYNC"])
             result = run([exe], env)
             if result.returncode == 0 or "WARNING: ThreadSanitizer: data race" not in result.stderr:
                 raise RuntimeError(f"ThreadSanitizer negative control failed ({result.returncode}):\n"

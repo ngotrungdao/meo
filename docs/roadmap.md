@@ -1,4 +1,4 @@
-# VO4 roadmap
+# MEO roadmap
 
 > **Status:** current · **Authority:** phase planning · **Owner:** roadmap and work order
 
@@ -187,14 +187,14 @@ The driver now has one shared option-spelling table and one host-independent pac
 ## 11.16 — Expose reusable analysis
 
 **11.16 complete.** [Reusable analysis API](records/phase-11/phase-11-analysis.md) Â· [Measurements](records/phase-11/phase-11-analysis.json).
-The compiler exposes an opaque analysis context with reset/destroy lifecycle, exact-path in-memory source overrides, copied structured diagnostics and resolved symbol/type records with explicit result ownership. Each query uses the existing check-only front end and cannot emit C, invoke native tools, mutate packages or execute programs. Native target/header and linking checks remain outside this API and require the ordinary driver path; no `vo4c check` subcommand was added.
+The compiler exposes an opaque analysis context with reset/destroy lifecycle, exact-path in-memory source overrides, copied structured diagnostics and resolved symbol/type records with explicit result ownership. Each query uses the existing check-only front end and cannot emit C, invoke native tools, mutate packages or execute programs. Native target/header and linking checks remain outside this API and require the ordinary driver path; no `meoc check` subcommand was added.
 
 - [x] 11.16.1 Define creation, reset and destruction for analysis contexts behind a narrow API.
 - [x] 11.16.2 Support in-memory source overrides while retaining project and package identity.
 - [x] 11.16.3 Return structured diagnostics, resolved symbols and types with explicit result lifetimes.
 - [x] 11.16.4 Verify analysis without C output, native compilation, linking, package mutation or program execution.
 - [x] 11.16.5 Compare language diagnostics with ordinary builds. Clearly identify checks that still require target headers or linking.
-- [x] 11.16.6 Review a possible `vo4c check` interface separately. Exercise repeated analysis, cancelled queries and project closure.
+- [x] 11.16.6 Review a possible `meoc check` interface separately. Exercise repeated analysis, cancelled queries and project closure.
 
 ## 11.17 — Make distribution reproducible
 
@@ -246,9 +246,9 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
   provisioning. [Milestone 0 results](architecture/debugger-roadmap.md#milestone-0--retire-the-engine-and-packaging-risks-complete).
 - [x] 12.1 Classify the new developer commands through the shared CLI option and
   command layer while preserving raw compilation and existing package commands.
-- [x] 12.2 Add `vo4c create cli <name>` with a safe, no-overwrite project
+- [x] 12.2 Add `meoc create cli <name>` with a safe, no-overwrite project
   template and atomic failure cleanup.
-- [x] 12.3 Add `vo4c run [--] [program arguments...]` with nearest-manifest
+- [x] 12.3 Add `meoc run [--] [program arguments...]` with nearest-manifest
   discovery, direct process launch, argument forwarding, working-directory
   preservation and exit-status propagation over the existing package pipeline.
 - [x] 12.4 Add explicit normal/debug build profiles, `-g -O0` debug flags,
@@ -258,10 +258,10 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
 - [x] 12.5.1 Emit compiler-owned function/statement/local records and native
   `#line` mappings into debug builds and validate LLDB source breakpoints,
   including the control-flow/closure/generic matrix (Milestone 3).
-- [x] 12.6 Add `vo4c debug --dap` through the provisioned LLDB DAP path on
+- [x] 12.6 Add `meoc debug --dap` through the provisioned LLDB DAP path on
   Windows, WSL/Linux and experimental macOS arm64, including headless
   breakpoint/exit and error paths.
-- [x] 12.6.1 Present sidecar-backed Vo4 frame names, synthetic helper filtering,
+- [x] 12.6.1 Present sidecar-backed Meo frame names, synthetic helper filtering,
   scalars, booleans, enum/flags, nullable primitives, encoding-safe strings
   and simple struct fields through the DAP response view; the raw-C switch
   bypasses presentation. Validated on all three hosts (Milestone 5).
@@ -277,9 +277,9 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
 - [x] 12.6.3 Emit throw/rethrow statement site metadata for exception
   debugging; emitted and tested on Windows and WSL.
 - [x] 12.6.4 Add exception stop filters and trace presentation. The advertised
-  `vo4-throw` filter now stops at sidecar throw sites and matches the runtime
+  `meo-throw` filter now stops at sidecar throw sites and matches the runtime
   uncaught trace origin with exception reason and readable type;
-  `vo4-uncaught` stops uncaught throws and suppresses caught throws. Exception
+  `meo-uncaught` stops uncaught throws and suppresses caught throws. Exception
   type/origin and a readable frame chain are exposed through `exceptionInfo`;
   a pause lifetime probe verifies exactly-once catch/finally cleanup
   (Milestone 7 complete for synchronous ordinary exceptions). Throw-site
@@ -291,7 +291,7 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
   await-origin frames; debug builds enable runtime allocation validation for
   pause lifetime checks; runtime throw-trace frames are exposed separately
   from the native stack.
-- [ ] 12.7 Add `vo4c check` over the reusable analysis API.
+- [ ] 12.7 Add `meoc check` over the reusable analysis API.
 - [ ] 12.8 Add LSP, VS Code syntax highlighting and later `test` / `fmt` /
   `doctor` commands.
 

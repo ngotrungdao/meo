@@ -42,9 +42,9 @@ struct WideBox { uintmax_t wide; };
 #define malloc checked_malloc
 #define calloc checked_calloc
 #define free checked_free
-#define VO4_LIBRARY_RUNTIME
-#define VO4_RUNTIME_VALIDATE
-#define VO4_NATIVE_HEADERS_INCLUDED
+#define MEO_LIBRARY_RUNTIME
+#define MEO_RUNTIME_VALIDATE
+#define MEO_NATIVE_HEADERS_INCLUDED
 #include "alias.c"
 #undef malloc
 #undef calloc
@@ -52,7 +52,7 @@ struct WideBox { uintmax_t wide; };
 
 static void *native_live[8];
 static int opens, releases, calls;
-static VoLibraryContext *release_context;
+static MeoLibraryContext *release_context;
 /* Per-allocation ledger of real provider malloc/free, reset per call. */
 static void *acquired[16];
 static int released[16], ledger_count;
@@ -82,7 +82,7 @@ void release(struct Record *p) {
     for (int i = 0; i < 8; ++i) if (native_live[i] == p) {
         if (release_context) {
             int64_t value = 123;
-            if (vo4_p5_alias_value(release_context, &value) != VO4_LIBRARY_REENTRANT ||
+            if (meo_p5_alias_value(release_context, &value) != MEO_LIBRARY_REENTRANT ||
                 value != 123) abort();
         }
         native_live[i] = NULL; ++releases; free(p); return;
@@ -151,14 +151,14 @@ struct Record *owned_triple_factory(struct Record **a, struct Record **b, struct
 }
 /* The first allocation is export call storage, before the fatal boundary
    and before any native entry. Its failure must leave the context usable. */
-static int expected_failure(VoLibraryContext *context, int failure, int status, int64_t result) {
+static int expected_failure(MeoLibraryContext *context, int failure, int status, int64_t result) {
     int64_t value = 99;
     if (result != 12345678) return 0;
     if (failure == 1)
-        return attempts == 1 && !opens && !calls && status == VO4_LIBRARY_FAILED &&
-               vo4_p5_alias_value(context, &value) == VO4_LIBRARY_OK && value == 7;
-    return status == VO4_LIBRARY_FATAL &&
-           vo4_p5_alias_value(context, &value) == VO4_LIBRARY_FAILED && value == 99;
+        return attempts == 1 && !opens && !calls && status == MEO_LIBRARY_FAILED &&
+               meo_p5_alias_value(context, &value) == MEO_LIBRARY_OK && value == 7;
+    return status == MEO_LIBRARY_FATAL &&
+           meo_p5_alias_value(context, &value) == MEO_LIBRARY_FAILED && value == 99;
 }
 
 int main(int argc, char **argv) {
@@ -168,24 +168,24 @@ int main(int argc, char **argv) {
     for (int mode = 0; argc == 1 && mode < 4; ++mode) {
         int completed = 0;
         for (int failure = 0; failure < 64; ++failure) {
-            VoLibraryContext *context = NULL;
+            MeoLibraryContext *context = NULL;
             int64_t result = 12345678, value = 99;
             fail_at = 0;
-            if (vo4_p5_alias_context_create(&context) != VO4_LIBRARY_OK) return 1;
+            if (meo_p5_alias_context_create(&context) != MEO_LIBRARY_OK) return 1;
             attempts = opens = releases = calls = ledger_count = 0;
             fail_at = failure;
-            int status = vo4_p5_alias_exercise(context, mode, &result);
+            int status = meo_p5_alias_exercise(context, mode, &result);
             fail_at = 0;
             if (opens != releases || native_any() || !ledger_exact(opens)) return 2;
-            int reached = mode ? calls && (failure == 0 || attempts < failure) : status == VO4_LIBRARY_OK;
-            if (status == VO4_LIBRARY_OK) {
+            int reached = mode ? calls && (failure == 0 || attempts < failure) : status == MEO_LIBRARY_OK;
+            if (status == MEO_LIBRARY_OK) {
                 if (mode || result != 42 ||
-                    vo4_p5_alias_value(context, &value) != VO4_LIBRARY_OK || value != 7) return 3;
+                    meo_p5_alias_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 3;
             } else {
                 if (!expected_failure(context, failure, status, result)) return 4;
             }
             if (reached && (opens != (mode == 1 ? 3 : 2) || calls != 1)) return 5;
-            if (vo4_p5_alias_context_destroy(context) != VO4_LIBRARY_OK || runtime_live) return 6;
+            if (meo_p5_alias_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 6;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 7;
@@ -193,13 +193,13 @@ int main(int argc, char **argv) {
     for (int mode = 0; argc == 1 && mode < 2; ++mode) {
         int completed = 0;
         for (int failure = 0; failure < 64; ++failure) {
-            VoLibraryContext *context = NULL;
+            MeoLibraryContext *context = NULL;
             int64_t result = 12345678;
             fail_at = 0;
-            if (vo4_p5_alias_context_create(&context) != VO4_LIBRARY_OK) return 8;
+            if (meo_p5_alias_context_create(&context) != MEO_LIBRARY_OK) return 8;
             attempts = opens = releases = calls = ledger_count = 0;
             fail_at = failure;
-            int status = vo4_p5_alias_wide_exercise(context, mode, &result);
+            int status = meo_p5_alias_wide_exercise(context, mode, &result);
             fail_at = 0;
             /* The simulated result guard must fail only after native entry,
                and every acquired handle must be freed exactly once. */
@@ -207,7 +207,7 @@ int main(int argc, char **argv) {
             if (!expected_failure(context, failure, status, result)) return 10;
             int reached = calls && (failure == 0 || attempts < failure);
             if (reached && (calls != 1 || opens != mode + 1)) return 11;
-            if (vo4_p5_alias_context_destroy(context) != VO4_LIBRARY_OK || runtime_live) return 12;
+            if (meo_p5_alias_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 12;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 13;
@@ -215,13 +215,13 @@ int main(int argc, char **argv) {
     if (argc == 2) {
         int completed = 0;
         for (int failure = 0; failure < 64; ++failure) {
-            VoLibraryContext *context = NULL;
+            MeoLibraryContext *context = NULL;
             int64_t result = 12345678;
             fail_at = 0;
-            if (vo4_p5_alias_context_create(&context) != VO4_LIBRARY_OK) return 14;
+            if (meo_p5_alias_context_create(&context) != MEO_LIBRARY_OK) return 14;
             attempts = opens = releases = calls = ledger_count = stage_allocations = stage_frees = 0;
             fail_at = failure;
-            int status = vo4_p5_alias_pointer_exercise(context, &result);
+            int status = meo_p5_alias_pointer_exercise(context, &result);
             fail_at = 0;
             if (!expected_failure(context, failure, status, result)) return 15;
             if (opens != releases || opens > 1 || native_any() || !ledger_exact(opens) ||
@@ -229,7 +229,7 @@ int main(int argc, char **argv) {
             int reached = calls && (failure == 0 || attempts < failure);
             if (reached && (calls != 1 || opens != 1 || releases != 1 ||
                             stage_allocations != 1 || stage_frees != 1)) return 17;
-            if (vo4_p5_alias_context_destroy(context) != VO4_LIBRARY_OK || runtime_live ||
+            if (meo_p5_alias_context_destroy(context) != MEO_LIBRARY_OK || runtime_live ||
                 releases != opens || staged || stage_allocations != stage_frees) return 18;
             if (failure && reached) { completed = 1; break; }
         }
@@ -238,32 +238,32 @@ int main(int argc, char **argv) {
     for (int mode = 0; argc == 1 && mode < 9; ++mode) {
         int completed = 0;
         for (int failure = 0; failure < 64; ++failure) {
-            VoLibraryContext *context = NULL;
+            MeoLibraryContext *context = NULL;
             int64_t result = 12345678, value = 99;
             fail_at = 0;
-            if (vo4_p5_alias_context_create(&context) != VO4_LIBRARY_OK) return 21;
+            if (meo_p5_alias_context_create(&context) != MEO_LIBRARY_OK) return 21;
             attempts = opens = releases = calls = ledger_count = 0;
             fail_at = failure;
             release_context = context;
-            int status = vo4_p5_alias_owned_exercise(context, mode, &result);
+            int status = meo_p5_alias_owned_exercise(context, mode, &result);
             release_context = NULL;
             fail_at = 0;
             if (opens != releases || native_any() || !ledger_exact(opens)) return 22;
             int reached = calls && (failure == 0 || attempts < failure);
             if (failure == 0 && (mode < 3 || mode == 7) &&
-                status != (mode == 7 ? VO4_LIBRARY_EXCEPTION : VO4_LIBRARY_OK)) return 36;
-            if (status == VO4_LIBRARY_OK) {
+                status != (mode == 7 ? MEO_LIBRARY_EXCEPTION : MEO_LIBRARY_OK)) return 36;
+            if (status == MEO_LIBRARY_OK) {
                 if (mode >= 3 || result != -7 ||
-                    vo4_p5_alias_value(context, &value) != VO4_LIBRARY_OK || value != 7) return 23;
-            } else if (status == VO4_LIBRARY_EXCEPTION) {
+                    meo_p5_alias_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 23;
+            } else if (status == MEO_LIBRARY_EXCEPTION) {
                 if (mode != 7 || result != 12345678 ||
-                    vo4_p5_alias_value(context, &value) != VO4_LIBRARY_OK || value != 7) return 24;
+                    meo_p5_alias_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 24;
             } else {
                 if (!expected_failure(context, failure, status, result)) return 25;
             }
             if (reached && (calls != 1 || opens !=
                            (mode == 1 ? 1 : mode == 3 || mode == 4 || mode == 6 || mode == 8 ? 2 : 3))) return 26;
-            if (vo4_p5_alias_context_destroy(context) != VO4_LIBRARY_OK || runtime_live) return 27;
+            if (meo_p5_alias_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 27;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 28;
@@ -274,27 +274,27 @@ int main(int argc, char **argv) {
     for (int mode = 0; argc == 1 && mode < 9; ++mode) {
         int completed = 0;
         for (int failure = 0; failure < 64; ++failure) {
-            VoLibraryContext *context = NULL;
+            MeoLibraryContext *context = NULL;
             int64_t result = 12345678, value = 99;
             fail_at = 0;
-            if (vo4_p5_alias_context_create(&context) != VO4_LIBRARY_OK) return 29;
+            if (meo_p5_alias_context_create(&context) != MEO_LIBRARY_OK) return 29;
             attempts = opens = releases = calls = ledger_count = 0;
             fail_at = failure;
             release_context = context;
-            int status = vo4_p5_alias_triple_exercise(context, mode, &result);
+            int status = meo_p5_alias_triple_exercise(context, mode, &result);
             release_context = NULL;
             fail_at = 0;
             if (opens != releases || native_any() || !ledger_exact(opens)) return 30;
             int reached = calls && (failure == 0 || attempts < failure);
-            if (status == VO4_LIBRARY_OK) {
+            if (status == MEO_LIBRARY_OK) {
                 if ((mode != 3 && mode != 8) || result != (mode == 3 ? -9 : 42) ||
-                    vo4_p5_alias_value(context, &value) != VO4_LIBRARY_OK || value != 7) return 31;
+                    meo_p5_alias_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 31;
             } else if (!expected_failure(context, failure, status, result)) {
                 return 32;
             }
             if (reached && (calls != 1 || !ledger_exact(triple_opens[mode]) ||
-                            ((mode == 3 || mode == 8) != (status == VO4_LIBRARY_OK)))) return 33;
-            if (vo4_p5_alias_context_destroy(context) != VO4_LIBRARY_OK || runtime_live) return 34;
+                            ((mode == 3 || mode == 8) != (status == MEO_LIBRARY_OK)))) return 33;
+            if (meo_p5_alias_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 34;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 35;

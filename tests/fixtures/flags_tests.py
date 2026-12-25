@@ -41,7 +41,7 @@ def main():
     compiler = parser.parse_args().compiler.resolve()
     with tempfile.TemporaryDirectory(prefix="flags-tests-") as directory:
         root = Path(directory)
-        source = root / "main.vo4"
+        source = root / "main.meo"
         output = root / "program.c"
         for program, error in CASES:
             source.write_text(program, encoding="utf-8")
@@ -66,14 +66,14 @@ def main():
         library = root / "permissions"
         app.mkdir()
         library.mkdir()
-        (library / "main.vo4").write_text(
+        (library / "main.meo").write_text(
             "module permissions; public flags Access { Read, Write }", encoding="utf-8"
         )
-        (app / "main.vo4").write_text(
+        (app / "main.meo").write_text(
             "module app; import std.console { print }; import permissions { Access }; void main() { Access v_x = Access.Read | Access.Write; print(v_x == Access.all); }",
             encoding="utf-8"
         )
-        status, text = run_command([compiler, app / "main.vo4"], root)
+        status, text = run_command([compiler, app / "main.meo"], root)
         if status:
             raise RuntimeError(f"Imported flags failed to compile: {text}")
         status, text = run_command([app / ("main" + suffix)], root)

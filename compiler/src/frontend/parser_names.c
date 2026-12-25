@@ -45,7 +45,7 @@ static int bare_owner_prefix(const char *name) {
     return equal(name, "s_") || equal(name, "w_") || equal(name, "e_");
 }
 
-int vo4_valid_module_name(const char *name) {
+int meo_valid_module_name(const char *name) {
     if (!name || !*name || !valid_utf8((const unsigned char *)name) || *identifier_end(name))
         return 0;
     return !reserved_name(name) && !bare_owner_prefix(name);

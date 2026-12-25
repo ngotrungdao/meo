@@ -28,13 +28,13 @@ def main():
     if not cc.is_file() or not os.access(cc, os.X_OK):
         parser.error("The auxiliary C compiler must be an executable file")
 
-    with tempfile.TemporaryDirectory(prefix="vo4-linux-cli-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-linux-cli-") as directory:
         root = Path(directory)
-        compiler = root / "vo4c"
+        compiler = root / "meoc"
         subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py"),
                         "--clang", str(clang), "--output", str(compiler)], check=True)
         env = os.environ.copy()
-        env["VO4_CLANG"] = str(clang)
+        env["MEO_CLANG"] = str(clang)
 
         probe = root / "source-build-probe"
         subprocess.run([str(cc), "-std=c99", "-I", str(ROOT / "compiler" / "include"),
@@ -60,17 +60,17 @@ def main():
 
         build = [sys.executable, ROOT / "scripts" / "build.py", "--clang", clang]
         run([*build, "--output", clang], status=1, contains="cannot replace Clang")
-        run([*build, "--output", ROOT / "dist" / "vo4c-linux"], status=1,
+        run([*build, "--output", ROOT / "dist" / "meoc-linux"], status=1,
             contains="outside the Windows dist directory")
 
         app = root / "project with spaces" / "app"
         helper = app.parent / "helper"
         app.mkdir(parents=True)
         helper.mkdir()
-        source = app / "main.vo4"
+        source = app / "main.meo"
         source.write_text("module app; import std.console { print }; import helper; void main() { print(helper.value()); }", encoding="utf-8")
-        (helper / "a.vo4").write_text("module helper; public int64 value() { return number(); }", encoding="utf-8")
-        (helper / "b.vo4").write_text("module helper; int64 number() { return 42; }", encoding="utf-8")
+        (helper / "a.meo").write_text("module helper; public int64 value() { return number(); }", encoding="utf-8")
+        (helper / "b.meo").write_text("module helper; int64 number() { return 42; }", encoding="utf-8")
         run([compiler, source])
         executable = source.with_suffix("")
         if run([executable]).stdout != "42\n":
@@ -96,9 +96,9 @@ def main():
         fallback_env = dict(env, PATH=str(backend_dir) + os.pathsep + env.get("PATH", ""))
         for value in (None, ""):
             if value is None:
-                fallback_env.pop("VO4_CLANG", None)
+                fallback_env.pop("MEO_CLANG", None)
             else:
-                fallback_env["VO4_CLANG"] = value
+                fallback_env["MEO_CLANG"] = value
             run([compiler, source], environment=fallback_env)
             if run([executable]).stdout != "42\n":
                 raise RuntimeError("Backend PATH fallback produced incorrect output")
@@ -107,7 +107,7 @@ def main():
         run([compiler, "--emit-c", source, output])
         if not output.is_file():
             raise RuntimeError("Explicit C output is missing")
-        extra = app / "extra.vo4"
+        extra = app / "extra.meo"
         extra.write_text("module app; int64 another() { return 7; }", encoding="utf-8")
         run([compiler, "--emit-c", source, extra, output])
         extra.unlink()
@@ -120,24 +120,24 @@ def main():
         if source.read_bytes() != original_source or alias.is_symlink():
             raise RuntimeError("C output replaced its source through a symlink")
 
-        (helper / "b.vo4").unlink()
+        (helper / "b.meo").unlink()
         run([compiler, "--emit-c", source, output], status=1)
         if output.read_bytes() != original_c:
             raise RuntimeError("Compilation failure overwrote existing C output")
-        (helper / "b.vo4").write_text("module helper; int64 number() { return 42; }", encoding="utf-8")
+        (helper / "b.meo").write_text("module helper; int64 number() { return 42; }", encoding="utf-8")
         broken_env = env.copy()
-        broken_env["VO4_CLANG"] = str(root / "missing-clang")
+        broken_env["MEO_CLANG"] = str(root / "missing-clang")
         run([compiler, source], status=1, contains="could not start Clang", environment=broken_env)
         if executable.read_bytes() != original_binary or not generated.is_file():
             raise RuntimeError("Backend failure did not preserve outputs")
         empty_backend = root / "empty-backend"
         empty_backend.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         empty_backend.chmod(0o755)
-        broken_env["VO4_CLANG"] = str(empty_backend)
+        broken_env["MEO_CLANG"] = str(empty_backend)
         run([compiler, source], status=1, contains="did not produce an executable", environment=broken_env)
         if executable.read_bytes() != original_binary:
             raise RuntimeError("Empty backend output replaced the executable")
-        if list(app.glob("*.vo4-*")):
+        if list(app.glob("*.meo-*")):
             raise RuntimeError("Temporary output was not removed")
 
         check_process_arguments(compiler, cc, env)

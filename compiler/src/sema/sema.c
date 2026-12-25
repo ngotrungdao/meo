@@ -34,7 +34,7 @@ void validate_selective_imports(SourceUnit *units) {
                 int found = builtin || class_type || (structure && structure->defined);
                 int exported = builtin || (class_type && class_type->exported) ||
                                (structure && structure->defined && structure->exported);
-                for (Function *function = vo4_context->functions; function; function = function->next) {
+                for (Function *function = meo_context->functions; function; function = function->next) {
                     if (same_declaration_name(function->name, name)) {
                         found = 1;
                         exported |= function->exported;
@@ -192,7 +192,7 @@ Binding *buffer_argument_binding(CallArgument *bound, unsigned order) {
     int access = buffer_access(param);
     if (access == BUFFER_MUT) require_buffer_write(local);
     /* Existing unsafe C calls on owned locals permit explicit pointer aliases.
-       Scoped forwarding must still enforce the Vo4 parameter contract. */
+       Scoped forwarding must still enforce the Meo parameter contract. */
     if (!local->buffer_mode && !param->buffer_mode) return local;
     /* A scoped alias can only come from a direct binding. Every forwarding
        call enforces exclusivity, so distinct parameters cannot hide a writer. */
@@ -270,7 +270,7 @@ void validate_parameters(Function *function) {
 }
 
 void validate_specialization_types(void) {
-    for (StructType *structure = vo4_context->structs; structure; structure = structure->next) {
+    for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
         if (!structure->defined) {
             locate(structure->name);
             fail("unknown struct '%s'", structure->name.text);
@@ -278,7 +278,7 @@ void validate_specialization_types(void) {
         if (structure->external_use.text)
             require_visible(structure->external_use, structure->exported);
     }
-    for (MapType *type = vo4_context->map_types; type; type = type->next) {
+    for (MapType *type = meo_context->map_types; type; type = type->next) {
         if (type->key == WEAK || type->key == EMBEDDED) {
             type->key_referent = reference_class(type->key_referent_name, type->key_collection);
             if (type->key == EMBEDDED && !type->key_collection && type->key_referent->interface_type)
@@ -361,18 +361,18 @@ void validate_functions(int require_main) {
     validate_structs();
     validate_specialization_types();
     infer_struct_mutation();
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
         validate_class_members(class_type);
     validate_late_generic_structs();
     order_classes();
     validate_generic_constraints();
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
         validate_inheritance(class_type);
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
         validate_contracts(class_type);
     if (require_main && !find_function((Token){NAME, "main", 1, NULL}))
         fail("a runnable program requires void main()");
-    for (Function *function = vo4_context->functions; function; function = function->next) {
+    for (Function *function = meo_context->functions; function; function = function->next) {
         locate(function->name);
         if (function->c_export) {
             if (equal(function->name.text, "main") || equal(function->name.text, "context_create") ||
@@ -395,13 +395,13 @@ void validate_functions(int require_main) {
                 }
                 validate_library_abi_type(parameter->type, "parameter", parameter->library_struct_pointer != 2);
                 if (parameter->library_struct_pointer && !struct_for_type(parameter->type))
-                    fail("C export %s parameter requires an unmanaged Vo4 struct",
+                    fail("C export %s parameter requires an unmanaged Meo struct",
                          parameter->library_struct_pointer == 2 ? "c_inout" : "c_in");
                 if (!is_integer_type(parameter->type) && parameter->type != CHAR4 && parameter->type != FLOAT &&
                     parameter->type != FLOAT32 && parameter->type != BOOL && parameter->type != TEXT &&
                     !(parameter->type == OBJECT && parameter->runtime_type == RT_NATIVE_BUFFER) &&
                     !struct_for_type(parameter->type))
-                    fail("C export parameters must be a fixed-width integer, char4, float32, float64, bool, string, NativeBuffer, or an unmanaged Vo4 struct");
+                    fail("C export parameters must be a fixed-width integer, char4, float32, float64, bool, string, NativeBuffer, or an unmanaged Meo struct");
             }
         }
         if (function->external) {
@@ -411,7 +411,7 @@ void validate_functions(int require_main) {
                 fail("external function '%s' cannot be overloaded", function->name.text);
             StructType *result_struct = struct_for_type(function->external_result);
             if (result_struct && result_struct->callable_type)
-                fail("a Vo4 callable cannot be returned as a C function pointer");
+                fail("a Meo callable cannot be returned as a C function pointer");
             if (result_struct && result_struct->native_opaque &&
                 (!function->external_owned_result && !function->external_erased_result))
                 fail("opaque C struct '%s' cannot be returned by value or copied with c_borrow",
@@ -463,7 +463,7 @@ void validate_functions(int require_main) {
                 } else {
                     StructType *structure = struct_for_type(parameter->type);
                     if (structure && structure->callable_type)
-                        fail("external parameter '%s' cannot use a Vo4 callable as a C function pointer",
+                        fail("external parameter '%s' cannot use a Meo callable as a C function pointer",
                              parameter->name);
                     if (structure && structure->native_opaque)
                         fail("opaque C struct '%s' cannot be passed by value", structure->name.text);
@@ -494,13 +494,13 @@ void validate_functions(int require_main) {
                                   parameter_count(function));
         }
         if (equal(function->name.text, "main")) {
-            if (token_module(function->name) != vo4_context->entry_module)
+            if (token_module(function->name) != meo_context->entry_module)
                 fail("main may only be declared in the entry module");
             if (function->type != VOID || function->parameters)
                 fail("entry point must be void main()");
         }
         if (ios_lifecycle_callback_name(function->name.text)) {
-            if (token_module(function->name) != vo4_context->entry_module)
+            if (token_module(function->name) != meo_context->entry_module)
                 fail("iOS application lifecycle callback '%s' must be in the entry module",
                      function->name.text);
             if (function->external || function->owner || function->struct_owner ||

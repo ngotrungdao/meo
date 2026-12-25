@@ -24,8 +24,8 @@ def main():
     if os.name != "nt":
         if not args.clang:
             parser.error("--clang is required on non-Windows hosts")
-        environment["VO4_CLANG"] = str(args.clang.resolve())
-    with tempfile.TemporaryDirectory(prefix="vo4-stock-example-") as directory:
+        environment["MEO_CLANG"] = str(args.clang.resolve())
+    with tempfile.TemporaryDirectory(prefix="meo-stock-example-") as directory:
         root = Path(directory)
         package = root / "stock"
         shutil.copytree(ROOT / "examples" / "95_stock_library", package)

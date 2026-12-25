@@ -19,7 +19,7 @@ Function *emit_c_resource_contract(EmitCContext *ctx, Function *release) {
 const char *emit_c_resource_callback(Function *release) {
     if (!release->native_release_thunk)
         return emit_c_function_name(release);
-    return emit_c_format("vo_native_release_thunk_%d", release->native_release_thunk);
+    return emit_c_format("meo_native_release_thunk_%d", release->native_release_thunk);
 }
 
 /* Register a closed owner before any fallible acquisition. Staging roots
@@ -27,12 +27,12 @@ const char *emit_c_resource_callback(Function *release) {
 void emit_c_resource_owner(EmitCContext *ctx, Function *release, const char *owner, const char *local) {
     const char *callback = emit_c_resource_callback(release);
     int status = release->parameters->native_release_nonzero;
-    fprintf(ctx->output, "    VoOwner %s;\n", owner);
+    fprintf(ctx->output, "    MeoOwner %s;\n", owner);
     if (local)
-        fprintf(ctx->output, "    VoNativeResource *volatile %s = ", local);
+        fprintf(ctx->output, "    MeoNativeResource *volatile %s = ", local);
     else
         fputs("    (void)", ctx->output);
-    fprintf(ctx->output, "vo_native_resource_new_status(&%s, %s, %s);\n",
+    fprintf(ctx->output, "meo_native_resource_new_status(&%s, %s, %s);\n",
             owner, status ? "NULL" : callback, status ? callback : "NULL");
 }
 
@@ -69,7 +69,7 @@ void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *functio
     const char *args_scope = call->weak_access ? emit_c_lowering_cleanup_mark(ctx) : NULL;
     const char *arguments = emit_c_lowering_arguments(ctx, call, call->arguments, function, receiver);
     if (call->weak_access)
-        fprintf(ctx->output, "    if (vo_weak_target(%s))\n", receiver);
+        fprintf(ctx->output, "    if (meo_weak_target(%s))\n", receiver);
     fprintf(ctx->output, "    %s(&%s%s%s);\n", emit_c_function_name(function), owner,
             *arguments ? ", " : "", arguments);
     if (call->weak_access) {
@@ -83,9 +83,9 @@ void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *functio
 const char *emit_c_resource_provider(Binding *field, const char *parent) {
     Binding *provider = field->resource_provider;
     if (!provider) return "NULL";
-    return emit_c_format("&((%s *)vo_resource_parent((VoObject *)%s))->%s",
-                         emit_c_symbol("vo_class_", provider->declaring_class->name), parent,
-                         emit_c_name("vo_field_", provider->name));
+    return emit_c_format("&((%s *)meo_resource_parent((MeoObject *)%s))->%s",
+                         emit_c_symbol("meo_class_", provider->declaring_class->name), parent,
+                         emit_c_name("meo_field_", provider->name));
 }
 
 void emit_c_require_transferable_field(Binding *field) {
@@ -107,20 +107,20 @@ Binding *emit_c_resource_field(EmitCContext *ctx, Expression *expression,
            Resolve the weak handle again at every access to its slot. */
         const char *held;
         if (base->kind == VARIABLE && receiver->type == WEAK) {
-            held = emit_c_name("vo_v_", receiver->name);
+            held = emit_c_name("meo_v_", receiver->name);
         } else {
             const char *handle = emit_c_lowering_acquire_weak(ctx, base, receiver->class_type, 0);
             held = emit_c_lowering_temporary(ctx, (Value){handle, WEAK}).code;
             emit_c_lowering_track_weak(ctx, held);
         }
-        *parent = emit_c_format("vo_weak_target(%s)", held);
+        *parent = emit_c_format("meo_weak_target(%s)", held);
     } else {
         if (base->kind != VARIABLE || receiver->type != OBJECT || !receiver->class_type)
             fail("NativeResource field move requires a strong local class receiver");
-        *parent = emit_c_name("vo_v_", receiver->name);
+        *parent = emit_c_name("meo_v_", receiver->name);
     }
     emit_c_resource_contract(ctx, field->native_resource_release);
-    const char *checked = expression->weak_access ? emit_c_format("vo_resource_parent(%s)", *parent) : *parent;
+    const char *checked = expression->weak_access ? emit_c_format("meo_resource_parent(%s)", *parent) : *parent;
     *slot = emit_c_lowering_field_code(expression, checked);
     return field;
 }
@@ -155,26 +155,26 @@ static void emit_callback_local(EmitCContext *ctx, Statement *s) {
     if (!handler || handler->external || handler->generic_template || handler->closure_invoke ||
         handler->owner || handler->struct_owner || handler->type != VOID ||
         handler->parameters->type != INTEGER || handler->parameters->named_parameter)
-        fail("NativeCallback requires a named non-generic Vo4 handler with signature void (int64)");
+        fail("NativeCallback requires a named non-generic Meo handler with signature void (int64)");
     emit_c_reference(ctx, handler);
     start->external_called = stop->external_called = 1;
     emit_c_note_native(ctx, start);
     emit_c_note_native(ctx, stop);
     ctx->features |= USE_CALLBACKS;
-    const char *owner = emit_c_name("vo_owner_", s->token.text);
-    fprintf(ctx->output, "    VoOwner %s;\n    VoNativeCallback *%s = vo_callback_new(&%s, %s, %s, %s);\n",
-            owner, emit_c_name("vo_v_", s->token.text), owner, emit_c_function_name(start),
+    const char *owner = emit_c_name("meo_owner_", s->token.text);
+    fprintf(ctx->output, "    MeoOwner %s;\n    MeoNativeCallback *%s = meo_callback_new(&%s, %s, %s, %s);\n",
+            owner, emit_c_name("meo_v_", s->token.text), owner, emit_c_function_name(start),
             emit_c_function_name(stop), emit_c_function_name(handler));
     bind_declaration(s, OBJECT, NULL);
     flow_invalidate_receiver();
-    vo4_context->locals->native_resource_release = stop;
+    meo_context->locals->native_resource_release = stop;
 }
 
 /* An owner registered above its argument temporaries must outlive them. */
 static void finish_owner(EmitCContext *ctx, const char *boundary, const char *owner, const char *value) {
-    fprintf(ctx->output, "    vo_disarm_owner(&%s);\n", owner);
+    fprintf(ctx->output, "    meo_disarm_owner(&%s);\n", owner);
     emit_c_lowering_cleanup_to(ctx, boundary);
-    fprintf(ctx->output, "    vo_track_owner(&%s, (VoObject *)%s);\n", owner, value);
+    fprintf(ctx->output, "    meo_track_owner(&%s, (MeoObject *)%s);\n", owner, value);
 }
 
 static void emit_resource_local(EmitCContext *ctx, Statement *s) {
@@ -182,8 +182,8 @@ static void emit_resource_local(EmitCContext *ctx, Statement *s) {
     Expression *input = s->runtime_constructor == RT_NATIVE_RESOURCE && factory &&
                         factory->kind == TRANSFER && !factory->next && !factory->argument_label ?
                         factory->left : NULL;
-    const char *owner = emit_c_name("vo_owner_", s->token.text);
-    const char *resource = emit_c_name("vo_v_", s->token.text);
+    const char *owner = emit_c_name("meo_owner_", s->token.text);
+    const char *resource = emit_c_name("meo_v_", s->token.text);
     Function *closer;
     if (!input) {
         Function *opener;
@@ -198,15 +198,15 @@ static void emit_resource_local(EmitCContext *ctx, Statement *s) {
             const char *arguments = emit_c_lowering_native_arguments(ctx, NULL, factory->arguments, opener, "", &borrows);
             const char *call = emit_c_commit_native_transfer(ctx, factory->arguments, opener,
                 emit_c_format("%s(%s)", emit_c_function_name(opener), arguments));
-            const char *result = emit_c_format("vo_native_factory_result_%d", ++ctx->temporary_id);
+            const char *result = emit_c_format("meo_native_factory_result_%d", ++ctx->temporary_id);
             fprintf(ctx->output, "    void *%s = (void *)%s;\n", result, call);
             const char *output_error = emit_c_acquire_native_outputs(ctx, factory->arguments, opener, borrows, result);
             const char *result_alias = emit_c_guard_native_factory_result(ctx, factory->arguments, opener, result);
             /* No fallible work between acquiring a distinct handle and owning it. */
-            fprintf(ctx->output, "    if (!%s) vo_native_resource_acquire(%s, %s);\n", result_alias, resource, result);
-            fprintf(ctx->output, "    if (%s) { fputs(\"VO4 native factory result aliases a borrowed NativeResource handle\\n\", stderr); vo_cleanup_and_exit(); }\n", result_alias);
+            fprintf(ctx->output, "    if (!%s) meo_native_resource_acquire(%s, %s);\n", result_alias, resource, result);
+            fprintf(ctx->output, "    if (%s) { fputs(\"MEO native factory result aliases a borrowed NativeResource handle\\n\", stderr); meo_cleanup_and_exit(); }\n", result_alias);
             if (output_error)
-                fprintf(ctx->output, "    if (%s) { fputs(\"VO4 native owned output aliases an owned handle\\n\", stderr); vo_cleanup_and_exit(); }\n", output_error);
+                fprintf(ctx->output, "    if (%s) { fputs(\"MEO native owned output aliases an owned handle\\n\", stderr); meo_cleanup_and_exit(); }\n", output_error);
             emit_c_validate_native_borrows(ctx, factory->arguments, opener, borrows);
             emit_c_lowering_cleanup_to(ctx, boundary);
         }
@@ -215,9 +215,9 @@ static void emit_resource_local(EmitCContext *ctx, Statement *s) {
         Binding *field = emit_c_resource_field(ctx, input, &parent, &slot);
         emit_c_require_transferable_field(field);
         closer = field->native_resource_release;
-        fprintf(ctx->output, "    (void)vo_native_resource_borrow((VoNativeResource *)%s);\n", slot);
+        fprintf(ctx->output, "    (void)meo_native_resource_borrow((MeoNativeResource *)%s);\n", slot);
         emit_c_resource_owner(ctx, closer, owner, resource);
-        fprintf(ctx->output, "    vo_native_resource_take_field((VoObject *)%s, &%s, &%s);\n",
+        fprintf(ctx->output, "    meo_native_resource_take_field((MeoObject *)%s, &%s, &%s);\n",
                 parent, slot, owner);
     } else if (input->kind == CALL || input->kind == METHOD) {
         Function *function = emit_c_resource_callee(input);
@@ -232,21 +232,21 @@ static void emit_resource_local(EmitCContext *ctx, Statement *s) {
         closer = source->native_resource_release;
         /* Moving ownership also moves the implicit release into this scope. */
         emit_c_note_native(ctx, closer);
-        const char *source_owner = emit_c_name("vo_owner_", source->name);
-        const char *source_resource = emit_c_name("vo_v_", source->name);
-        fprintf(ctx->output, "    (void)vo_native_resource_borrow(%s);\n",
+        const char *source_owner = emit_c_name("meo_owner_", source->name);
+        const char *source_resource = emit_c_name("meo_v_", source->name);
+        fprintf(ctx->output, "    (void)meo_native_resource_borrow(%s);\n",
                 source_resource);
-        fprintf(ctx->output, "    VoOwner %s;\n"
-                "    VoNativeResource *volatile %s = vo_native_resource_new_status(&%s, %s->release, %s->release_status);\n"
-                "    vo_native_resource_move_local(&%s, &%s);\n"
-                "    %s = (VoNativeResource *)%s.object;\n",
+        fprintf(ctx->output, "    MeoOwner %s;\n"
+                "    MeoNativeResource *volatile %s = meo_native_resource_new_status(&%s, %s->release, %s->release_status);\n"
+                "    meo_native_resource_move_local(&%s, &%s);\n"
+                "    %s = (MeoNativeResource *)%s.object;\n",
                 owner, resource, owner, source_resource, source_resource,
                 source_owner, owner, source_resource, source_owner);
     }
     if (input)
-        fprintf(ctx->output, "    %s = (VoNativeResource *)%s.object;\n", resource, owner);
+        fprintf(ctx->output, "    %s = (MeoNativeResource *)%s.object;\n", resource, owner);
     bind_declaration(s, OBJECT, NULL);
-    bind_resource_contract(vo4_context->locals, closer);
+    bind_resource_contract(meo_context->locals, closer);
     flow_invalidate_receiver();
 }
 
@@ -262,7 +262,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     }
     if (s->value->kind == LAMBDA && s->value->lambda->task_body) {
         Class *type = reference_class(s->class_name, s->list_type);
-        emit_c_launch_task(ctx, s->value, type, emit_c_name("vo_v_", name));
+        emit_c_launch_task(ctx, s->value, type, emit_c_name("meo_v_", name));
         bind_declaration(s, OBJECT, type);
         return;
     }
@@ -283,14 +283,14 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             fail("NativeView of NativeResource requires an unsafe block and a native extent/lifetime contract");
         Value start = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, offset, INTEGER));
         Value length = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, count, INTEGER));
-        const char *owner = emit_c_name("vo_owner_", name);
-        fprintf(ctx->output, "    VoOwner %s;\n"
-                "    VoNativeView *%s = vo_native_view_new(&%s, (VoObject *)%s, %d, %d, %s, %s);\n",
-                owner, emit_c_name("vo_v_", name), owner,
-                resource_borrowed(backing) ? backing->native_resource_code : emit_c_name("vo_v_", backing->name),
+        const char *owner = emit_c_name("meo_owner_", name);
+        fprintf(ctx->output, "    MeoOwner %s;\n"
+                "    MeoNativeView *%s = meo_native_view_new(&%s, (MeoObject *)%s, %d, %d, %s, %s);\n",
+                owner, emit_c_name("meo_v_", name), owner,
+                resource_borrowed(backing) ? backing->native_resource_code : emit_c_name("meo_v_", backing->name),
                 resource, readonly, start.code, length.code);
         bind_declaration(s, OBJECT, NULL);
-        vo4_context->locals->native_resource_const = readonly;
+        meo_context->locals->native_resource_const = readonly;
         return;
     }
     StructType *owned_type = struct_for_type(s->type);
@@ -299,7 +299,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             fail("strong callable local '%s' requires a closure literal", name);
         emit_c_lower_lambda(ctx, s->value, s->type, name, NULL, NULL);
         bind_token(&s->token, s->type);
-        vo4_context->locals->closure_owner = 1;
+        meo_context->locals->closure_owner = 1;
         return;
     }
     if (s->runtime_type == RT_NATIVE_RESOURCE) {
@@ -317,7 +317,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
              s->runtime_type ? reference_traits(0, s->runtime_type).name :
              emit_c_lowering_reference_type_name(class_type, s->list_type));
     type_name = nested_list(s->list_type) || class_type ? emit_c_child_symbol(class_type, s->list_type) : NULL;
-    owner_name = emit_c_name("vo_owner_", name);
+    owner_name = emit_c_name("meo_owner_", name);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *arguments;
     Binding *copy_source = NULL;
@@ -347,24 +347,24 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     bind_declaration(s, OBJECT, class_type);
     if (!s->list_type && class_type) {
         s->resource_class = class_type;
-        vo4_context->locals->local_owner = s;
+        meo_context->locals->local_owner = s;
         if (!class_type->constructor && !class_type->base)
             s->local_class = class_type;
     }
-    fprintf(ctx->output, "    VoOwner %s;\n", owner_name);
+    fprintf(ctx->output, "    MeoOwner %s;\n", owner_name);
     if (weak_copy) {
-        const char *value_name = emit_c_name("vo_v_", name);
-        const char *target = emit_c_format("vo_copy_target_%u", ++ctx->temporary_id);
+        const char *value_name = emit_c_name("meo_v_", name);
+        const char *target = emit_c_format("meo_copy_target_%u", ++ctx->temporary_id);
         fprintf(ctx->output, "    %s *%s = NULL;\n", type_name, value_name);
-        fprintf(ctx->output, "    %s *%s = (%s *)vo_weak_target(%s);\n",
-                type_name, target, type_name, emit_c_name("vo_v_", copy_source->name));
+        fprintf(ctx->output, "    %s *%s = (%s *)meo_weak_target(%s);\n",
+                type_name, target, type_name, emit_c_name("meo_v_", copy_source->name));
         fprintf(ctx->output, "    if (%s) {\n", target);
-        fprintf(ctx->output, "        %s = vo_new_owner(&%s, &%s_type);\n",
+        fprintf(ctx->output, "        %s = meo_new_owner(&%s, &%s_type);\n",
                 value_name, owner_name, type_name);
         fprintf(ctx->output, "        %s(%s, %s);\n",
-                emit_c_symbol("vo_copy_fields_", class_type->name), value_name, target);
+                emit_c_symbol("meo_copy_fields_", class_type->name), value_name, target);
         fputs("    } else {\n", ctx->output);
-        fprintf(ctx->output, "        %s = vo_new_owner(&%s, &%s_type);\n",
+        fprintf(ctx->output, "        %s = meo_new_owner(&%s, &%s_type);\n",
                 value_name, owner_name, type_name);
         emit_c_lowering_class_field_defaults(ctx, class_type, value_name);
         if (class_type->constructor)
@@ -372,35 +372,35 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         fputs("    }\n", ctx->output);
     } else {
         if (s->runtime_type == RT_NATIVE_BUFFER)
-            fprintf(ctx->output, "    VoNativeBuffer *%s = vo_native_buffer_new(&%s, %s);\n",
-                    emit_c_name("vo_v_", name), owner_name, arguments);
+            fprintf(ctx->output, "    MeoNativeBuffer *%s = meo_native_buffer_new(&%s, %s);\n",
+                    emit_c_name("meo_v_", name), owner_name, arguments);
         else if (map_or_set_tag(s->list_type))
-            fprintf(ctx->output, "    VoValueMap *%s = vo_map_new_owner(&%s, &vo_map_type_%d);\n",
-                    emit_c_name("vo_v_", name), owner_name, -s->list_type);
+            fprintf(ctx->output, "    MeoValueMap *%s = meo_map_new_owner(&%s, &meo_map_type_%d);\n",
+                    emit_c_name("meo_v_", name), owner_name, -s->list_type);
         else if (stored_list(s->list_type))
-            fprintf(ctx->output, "    VoEmbeddedList *%s = vo_list_new_stored(&%s, %s);\n",
-                    emit_c_name("vo_v_", name), owner_name,
+            fprintf(ctx->output, "    MeoEmbeddedList *%s = meo_list_new_stored(&%s, %s);\n",
+                    emit_c_name("meo_v_", name), owner_name,
                     emit_c_lowering_list_storage_arguments(s->list_type));
         else
             fprintf(ctx->output, "    %s *%s = %s(&%s, &%s_type);\n",
-                    s->list_type ? "VoEmbeddedList" : type_name, emit_c_name("vo_v_", name),
-                    s->list_type ? "vo_list_new_owner" : "vo_new_owner", owner_name, type_name);
+                    s->list_type ? "MeoEmbeddedList" : type_name, emit_c_name("meo_v_", name),
+                    s->list_type ? "meo_list_new_owner" : "meo_new_owner", owner_name, type_name);
         if (copy_source)
-            fprintf(ctx->output, "    %s(%s, %s);\n", emit_c_symbol("vo_copy_fields_", class_type->name),
-                    emit_c_name("vo_v_", name), emit_c_name("vo_v_", copy_source->name));
+            fprintf(ctx->output, "    %s(%s, %s);\n", emit_c_symbol("meo_copy_fields_", class_type->name),
+                    emit_c_name("meo_v_", name), emit_c_name("meo_v_", copy_source->name));
         else if (!s->list_type && class_type)
-            emit_c_lowering_class_field_defaults(ctx, class_type, emit_c_name("vo_v_", name));
+            emit_c_lowering_class_field_defaults(ctx, class_type, emit_c_name("meo_v_", name));
     }
     if (class_type && class_type->channel_message)
-        fprintf(ctx->output, "    vo_channel_init(%s, %s);\n", emit_c_name("vo_v_", name), arguments);
+        fprintf(ctx->output, "    meo_channel_init(%s, %s);\n", emit_c_name("meo_v_", name), arguments);
     if (!s->list_type && class_type && class_type->constructor && !s->copy_constructor) {
-        emit_c_lowering_call_constructor(ctx, class_type, emit_c_name("vo_v_", name), arguments);
+        emit_c_lowering_call_constructor(ctx, class_type, emit_c_name("meo_v_", name), arguments);
         flow_invalidate_receiver();
     }
-    finish_owner(ctx, boundary, owner_name, emit_c_name("vo_v_", name));
+    finish_owner(ctx, boundary, owner_name, emit_c_name("meo_v_", name));
     if (s->snapshot_source && snapshot_cursor(class_type)) {
-        const char *entry = emit_c_name("vo_iteration_", s->snapshot_source);
-        fprintf(ctx->output, "    if (%s.source_state == VO_SOURCE_ACTIVE) %s.source_state = VO_SOURCE_SNAPSHOT;\n",
+        const char *entry = emit_c_name("meo_iteration_", s->snapshot_source);
+        fprintf(ctx->output, "    if (%s.source_state == MEO_SOURCE_ACTIVE) %s.source_state = MEO_SOURCE_SNAPSHOT;\n",
                 entry, entry);
     }
 }
@@ -408,17 +408,17 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
 void emit_c_statement_observe(EmitCContext *ctx, Statement *s) {
     const char *name = s->token.text;
     Class *class_type = reference_class(s->class_name, s->list_type);
-    const char *slot = emit_c_name("vo_v_", name);
+    const char *slot = emit_c_name("meo_v_", name);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *initial = emit_c_lowering_acquire_weak(ctx, s->value, class_type, s->list_type);
     bind_declaration(s, WEAK, class_type);
-    fprintf(ctx->output, "    VoWeakControl *%s = %s;\n", slot, initial);
+    fprintf(ctx->output, "    MeoWeakControl *%s = %s;\n", slot, initial);
     emit_c_lowering_cleanup_to(ctx, boundary);
     if (s->iterator_source) {
-        const char *entry = emit_c_name("vo_iteration_", name);
-        fprintf(ctx->output, "    VoOwner %s;\n    vo_begin_source_iteration(&%s, &%s);\n", entry, entry, slot);
+        const char *entry = emit_c_name("meo_iteration_", name);
+        fprintf(ctx->output, "    MeoOwner %s;\n    meo_begin_source_iteration(&%s, &%s);\n", entry, entry, slot);
         if (s->iterator_source == ITERATION_PAIRED)
-            fprintf(ctx->output, "    %s.source_state = VO_SOURCE_PAIRED;\n", entry);
+            fprintf(ctx->output, "    %s.source_state = MEO_SOURCE_PAIRED;\n", entry);
     } else {
         emit_c_lowering_track_weak(ctx, slot);
     }
@@ -426,7 +426,7 @@ void emit_c_statement_observe(EmitCContext *ctx, Statement *s) {
 
 void emit_c_statement_declare(EmitCContext *ctx, Statement *s) {
     const char *name = s->token.text;
-    const char *slot = emit_c_name("vo_v_", name);
+    const char *slot = emit_c_name("meo_v_", name);
     int owns_storage = emit_c_managed_value(s->type);
     StructType *declared_type = struct_for_type(base_value_type(s->type));
     if (declared_type && declared_type->exception_type)
@@ -460,8 +460,8 @@ void emit_c_statement_declare(EmitCContext *ctx, Statement *s) {
             initial = has_nullable_storage(s->type) || struct_for_type(s->type) ?
                       emit_c_format("(%s){0}", emit_c_type(s->type)) : "0";
         if (s->exception_frame_storage)
-            fprintf(ctx->output, "    vo_exception_state->%s = %s;\n",
-                    emit_c_name("vo_frame_", name), initial);
+            fprintf(ctx->output, "    meo_exception_state->%s = %s;\n",
+                    emit_c_name("meo_frame_", name), initial);
         else
             fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(s->type), slot, initial);
     }

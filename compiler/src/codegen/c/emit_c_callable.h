@@ -1,5 +1,5 @@
-#ifndef VO4_EMIT_C_CALLABLE_H
-#define VO4_EMIT_C_CALLABLE_H
+#ifndef MEO_EMIT_C_CALLABLE_H
+#define MEO_EMIT_C_CALLABLE_H
 
 #include "core/compiler_internal.h"
 

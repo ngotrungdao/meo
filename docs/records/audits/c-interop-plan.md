@@ -10,13 +10,13 @@ These numbers belong to the [urgent refactor](../../../urgent_refactor.md).
 
 Follow [ownership and lifetime](../../language/ownership.md), [C interoperability](../../language/io-and-native.md) and the [native package boundary](../../language/native-packages.md). Keep one owner per allocation. Strong roots remain local to functions or in approved class statics. Embedded state follows its owner. End borrows before their storage expires and unwind acquired resources deterministically. Unsafe C must honor the documented bounds and lifetime contract.
 
-Use the same facilities for ordinary and standard packages. Prefer a wrapper using existing C forms, then a general language or runtime capability when a test demonstrates the need. This plan approves no new syntax or ABI version. Preserve exported C and C++ clients independently of changes to how Vo4 imports C.
+Use the same facilities for ordinary and standard packages. Prefer a wrapper using existing C forms, then a general language or runtime capability when a test demonstrates the need. This plan approves no new syntax or ABI version. Preserve exported C and C++ clients independently of changes to how Meo imports C.
 
 ## 3.1 Audit the C interoperability contract
 
 Completed by the [3.1 contract audit](c-interop-audit.md). The recorded scope follows.
 
-Trace each required operation from Vo4 source through parsing, semantic checks, C emission, runtime cleanup and package linking. Separate C imports, exported library ABI v2, and private runtime helpers. Record the owner, byte extent, mutability, expiry, failure behavior and test for each crossing.
+Trace each required operation from Meo source through parsing, semantic checks, C emission, runtime cleanup and package linking. Separate C imports, exported library ABI v2, and private runtime helpers. Record the owner, byte extent, mutability, expiry, failure behavior and test for each crossing.
 
 Start with these concrete cases.
 
@@ -51,7 +51,7 @@ Provide a checked path from an initialized byte range to an independently owned 
 
 ## 3.4 Standardize native results and error translation
 
-Try existing scalar statuses, C value structs and explicit outputs first. Specify initialized lengths, success, EOF, partial progress, primary failure and secondary close failure. Validate all counts before publishing results. Translate to typed exceptions in Vo4 after cleanup is secured. Preserve the existing intrinsic error identity for implicit callers.
+Try existing scalar statuses, C value structs and explicit outputs first. Specify initialized lengths, success, EOF, partial progress, primary failure and secondary close failure. Validate all counts before publishing results. Translate to typed exceptions in Meo after cleanup is secured. Preserve the existing intrinsic error identity for implicit callers.
 
 **Exit evidence** — An ordinary wrapper reports both operation and close failures, rejects invalid native counts, releases temporary storage once and leaves a failed replacement unchanged. Document any unavoidable external ABI change before implementation.
 
@@ -75,7 +75,7 @@ Run the [frozen ABI v2 clients](../../language/io-and-native.md#abi-v2-compatibi
 
 ## 3.8 Physically extract std.native
 
-Completed with the [package decoder](../../../stdlib/native/src/native/native.vo4)
+Completed with the [package decoder](../../../stdlib/native/src/native/native.meo)
 and [C adapter](../../../stdlib/native/native/stream.h). The
 [ownership and runtime boundary](../../language/native-packages.md#streaming-decoder-extraction-in-38)
 records the approved change from strong-local-only storage to ordinary
@@ -100,7 +100,7 @@ Every run splits the UTF-8 bytes of `¢` across two reads. It checks the
 exception from an incomplete finish, overwrites the first input byte, then
 resumes decoding. The replacement changes the joined scalar to `£`.
 The test reports 84 for `¢` and 85 for `£`. It checks the compiler, locks,
-manifests and Vo4 sources against their original SHA-256 digests at every
+manifests and Meo sources against their original SHA-256 digests at every
 stage. Only consumers are rebuilt.
 
 | Temporary C header changed | Standalone standard and legacy | Locked app, ordinary / standard | C client via ordinary library |

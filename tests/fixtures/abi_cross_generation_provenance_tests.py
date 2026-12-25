@@ -28,7 +28,7 @@ def main():
     if "unverified" not in help_result.stdout.lower() or ACK not in help_result.stdout:
         raise RuntimeError("CLI help does not disclose the acknowledgement and limitation")
 
-    with tempfile.TemporaryDirectory(prefix="vo4-abi-impostor-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-abi-impostor-") as directory:
         impostor = Path(directory) / args.compiler.name
         shutil.copy2(args.compiler, impostor)
         if os.name == "nt":

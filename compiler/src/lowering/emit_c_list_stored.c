@@ -32,14 +32,14 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
     const char *result = NULL;
     const char *present = NULL;
     if (output_type != VOID) {
-        result = emit_c_format("vo_stored_result_%d", ++ctx->temporary_id);
+        result = emit_c_format("meo_stored_result_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(output_type), result, index_of ? "-1" : "{0}");
         if (output_type == WEAK)
             emit_c_lowering_track_weak(ctx, result);
         else
             emit_c_track_storage(ctx->output, &ctx->temporary_id, result, output_type);
         if (e->weak_access && output_type != WEAK) {
-            present = emit_c_format("vo_stored_present_%d", ++ctx->temporary_id);
+            present = emit_c_format("meo_stored_present_%d", ++ctx->temporary_id);
             fprintf(ctx->output, "    uint8_t %s = 0;\n", present);
         }
     }
@@ -51,21 +51,21 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
         held = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, e->left, binding->class_type, binding->list_type), WEAK}).code;
         emit_c_lowering_track_weak(ctx, held);
         emit_c_guard_weak(ctx, held);
-        list = emit_c_format("vo_stored_list_%d", ++ctx->temporary_id);
-        fprintf(ctx->output, "    VoEmbeddedList *%s;\n", list);
+        list = emit_c_format("meo_stored_list_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    MeoEmbeddedList *%s;\n", list);
     }
     const char *operands = emit_c_lowering_cleanup_mark(ctx);
     const char *position = NULL;
     if (index) {
         Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, index, INTEGER));
         if (held)
-            emit_c_revalidate_collection(ctx, list, "VoEmbeddedList", held);
-        position = emit_c_format("vo_position_%d", ++ctx->temporary_id);
-        fprintf(ctx->output, "    size_t %s = vo_list_index(%s);\n", position, offset.code);
+            emit_c_revalidate_collection(ctx, list, "MeoEmbeddedList", held);
+        position = emit_c_format("meo_position_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    size_t %s = meo_list_index(%s);\n", position, offset.code);
         if (replacement || replacing)
-            fprintf(ctx->output, "    (void)vo_list_stored_at(%s, %s);\n", list, position);
+            fprintf(ctx->output, "    (void)meo_list_stored_at(%s, %s);\n", list, position);
         if (inserting)
-            fprintf(ctx->output, "    if (%s > %s->count) vo_require_list(VO_EMBED_BOUNDS);\n", position, list);
+            fprintf(ctx->output, "    if (%s > %s->count) meo_require_list(MEO_EMBED_BOUNDS);\n", position, list);
     }
     if (input) {
         Value staged = type == WEAK ?
@@ -77,26 +77,26 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
         else
             emit_c_track_storage(ctx->output, &ctx->temporary_id, staged.code, type);
         if (held)
-            emit_c_revalidate_collection(ctx, list, "VoEmbeddedList", held);
+            emit_c_revalidate_collection(ctx, list, "MeoEmbeddedList", held);
         if (type == WEAK && inserting)
-            fprintf(ctx->output, "    vo_require_list(vo_list_insert_weak(%s, %s, &%s));\n", list, position, staged.code);
+            fprintf(ctx->output, "    meo_require_list(meo_list_insert_weak(%s, %s, &%s));\n", list, position, staged.code);
         else if (type == WEAK && adding)
-            fprintf(ctx->output, "    vo_require_list(vo_list_add_weak(%s, &%s));\n", list, staged.code);
+            fprintf(ctx->output, "    meo_require_list(meo_list_add_weak(%s, &%s));\n", list, staged.code);
         else if (type == WEAK)
-            fprintf(ctx->output, "    vo_require_list(vo_list_set_weak(%s, %s, &%s));\n", list, position, staged.code);
+            fprintf(ctx->output, "    meo_require_list(meo_list_set_weak(%s, %s, &%s));\n", list, position, staged.code);
         else if (inserting)
-            fprintf(ctx->output, "    vo_require_list(vo_list_insert_stored(%s, %s, &%s));\n", list, position, staged.code);
+            fprintf(ctx->output, "    meo_require_list(meo_list_insert_stored(%s, %s, &%s));\n", list, position, staged.code);
         else if (adding)
-            fprintf(ctx->output, "    vo_require_list(vo_list_add_stored(%s, &%s));\n", list, staged.code);
+            fprintf(ctx->output, "    meo_require_list(meo_list_add_stored(%s, &%s));\n", list, staged.code);
         else
-            fprintf(ctx->output, "    vo_list_set_stored(%s, %s, &%s);\n", list, position, staged.code);
+            fprintf(ctx->output, "    meo_list_set_stored(%s, %s, &%s);\n", list, position, staged.code);
         emit_c_clear_moved_storage(ctx->output, staged.code, type);
         if (held)
             fputs("    }\n", ctx->output);
     } else if (reading) {
-        const char *slot = emit_c_format("*(%s *)vo_list_stored_at(%s, %s)", emit_c_type(type), list, position);
+        const char *slot = emit_c_format("*(%s *)meo_list_stored_at(%s, %s)", emit_c_type(type), list, position);
         if (type == WEAK)
-            fprintf(ctx->output, "    %s = vo_weak_copy(vo_list_read_weak(%s, %s));\n", result, list, position);
+            fprintf(ctx->output, "    %s = meo_weak_copy(meo_list_read_weak(%s, %s));\n", result, list, position);
         else if (emit_c_managed_value(type)) {
             Value copy = emit_c_lowering_read_storage(ctx, type, slot);
             fprintf(ctx->output, "    %s = %s;\n", result, emit_c_lowering_storage_code(copy, type, 1));
@@ -105,11 +105,11 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
         if (present)
             fprintf(ctx->output, "    %s = 1;\n", present);
     } else if (removing) {
-        fprintf(ctx->output, "    vo_require_list(vo_list_remove(%s, %s));\n", list, position);
+        fprintf(ctx->output, "    meo_require_list(meo_list_remove(%s, %s));\n", list, position);
     } else if (joining) {
         Value separator = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, TEXT));
         if (held)
-            emit_c_revalidate_collection(ctx, list, "VoEmbeddedList", held);
+            emit_c_revalidate_collection(ctx, list, "MeoEmbeddedList", held);
         /* No storage is borrowed while evaluating the separator. Output
            ownership predates the borrow and survives its cleanup boundary. */
         Function *target = compiler_default_binding(EMBEDDED, e->token);
@@ -119,22 +119,22 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
         ctx->features |= USE_STRING_LIST_VIEW;
         fprintf(ctx->output,
                 "    {\n"
-                "        VoOwner vo_view_owner;\n"
-                "        uint64_t vo_view = vo_string_list_begin(&vo_view_owner, %s);\n"
-                "        VO4_SINK_CALL(&%s, %s(&vo_sink, vo_view, vo_string_span(%s)));\n"
-                "        vo_cleanup_to(vo_view_owner.previous);\n"
+                "        MeoOwner meo_view_owner;\n"
+                "        uint64_t meo_view = meo_string_list_begin(&meo_view_owner, %s);\n"
+                "        MEO_SINK_CALL(&%s, %s(&meo_sink, meo_view, meo_string_span(%s)));\n"
+                "        meo_cleanup_to(meo_view_owner.previous);\n"
                 "    }\n", list, result, emit_c_function_name(target), separator.code);
         if (present)
             fprintf(ctx->output, "    %s = 1;\n    }\n", present);
     } else if (searching) {
         Value needle = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, type));
         if (held)
-            emit_c_revalidate_collection(ctx, list, "VoEmbeddedList", held);
-        const char *offset = emit_c_format("vo_search_offset_%d", ++ctx->temporary_id);
-        const char *i = last_index ? emit_c_format("vo_search_index_%d", ++ctx->temporary_id) : offset;
+            emit_c_revalidate_collection(ctx, list, "MeoEmbeddedList", held);
+        const char *offset = emit_c_format("meo_search_offset_%d", ++ctx->temporary_id);
+        const char *i = last_index ? emit_c_format("meo_search_index_%d", ++ctx->temporary_id) : offset;
         const char *kept = NULL;
         if (remove_all) {
-            kept = emit_c_format("vo_kept_%d", ++ctx->temporary_id);
+            kept = emit_c_format("meo_kept_%d", ++ctx->temporary_id);
             fprintf(ctx->output, "    size_t %s = 0;\n", kept);
         }
         fprintf(ctx->output, "    for (size_t %s = 0; %s < %s->count; ++%s) {\n", offset, offset, list, offset);
@@ -144,13 +144,13 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
         Value item = emit_c_unpack_storage(emit_c_lowering_temporary(ctx, (Value){slot, type}), NULL);
         const char *matches = emit_c_value_equality(item, needle);
         if (remove_all) {
-            fprintf(ctx->output, "    %s = vo_list_compact_slot(%s, %s, %s, %s);\n    }\n",
+            fprintf(ctx->output, "    %s = meo_list_compact_slot(%s, %s, %s, %s);\n    }\n",
                     kept, list, i, kept, matches);
-            fprintf(ctx->output, "    %s = vo_list_finish_compaction(%s, %s);\n", result, list, kept);
+            fprintf(ctx->output, "    %s = meo_list_finish_compaction(%s, %s);\n", result, list, kept);
         } else {
             fprintf(ctx->output, "    if (%s) {\n", matches);
             if (remove_match)
-                fprintf(ctx->output, "        vo_require_list(vo_list_remove(%s, %s));\n", list, i);
+                fprintf(ctx->output, "        meo_require_list(meo_list_remove(%s, %s));\n", list, i);
             fprintf(ctx->output, "        %s = %s;\n        break;\n    }\n    }\n",
                     result, index_of ? emit_c_format("(int64_t)%s", i) : "1");
         }
@@ -158,8 +158,8 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
             fprintf(ctx->output, "    %s = 1;\n    }\n", present);
     } else {
         if (held)
-            fprintf(ctx->output, "    %s = (VoEmbeddedList *)vo_weak_target(%s);\n", list, held);
-        fprintf(ctx->output, "    %s = vo_list_remove_expired(%s);\n", result, list);
+            fprintf(ctx->output, "    %s = (MeoEmbeddedList *)meo_weak_target(%s);\n", list, held);
+        fprintf(ctx->output, "    %s = meo_list_remove_expired(%s);\n", result, list);
         if (present)
             fprintf(ctx->output, "    %s = 1;\n", present);
     }

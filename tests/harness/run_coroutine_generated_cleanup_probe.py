@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise an explicit-status Vo4 fixture through existing generated cleanup paths."""
+"""Exercise an explicit-status Meo fixture through existing generated cleanup paths."""
 
 import argparse
 import os
@@ -22,7 +22,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cc", required=True, help="host Clang executable")
     generated = parser.add_mutually_exclusive_group(required=True)
-    generated.add_argument("--compiler", help="Vo4 compiler for the fixture")
+    generated.add_argument("--compiler", help="Meo compiler for the fixture")
     generated.add_argument("--program", type=Path, help="already-generated C fixture")
     parser.add_argument("--sanitizers", action="store_true", help="enable ASan/UBSan on Linux/macOS")
     args = parser.parse_args()
@@ -35,13 +35,13 @@ def main():
     base = compiler_base(args.cc, windows)
     env = dict(os.environ)
     libs = [] if windows else ["-pthread", "-lm"]
-    with tempfile.TemporaryDirectory(prefix="vo4-generated-cleanup-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-generated-cleanup-") as directory:
         directory = Path(directory)
         program = directory / "program.c"
         exe = directory / ("probe.exe" if windows else "probe")
         if args.compiler:
             compiler = Path(shutil.which(args.compiler) or args.compiler).resolve()
-            source = FIXTURES / "coroutine_generated_cleanup.vo4"
+            source = FIXTURES / "coroutine_generated_cleanup.meo"
             result = run([compiler, "--emit-c", "--c-header", source.with_suffix(".h"),
                           source, program], env)
             if result.returncode:
@@ -51,7 +51,7 @@ def main():
 
         def build(flags):
             result = run([*base, "-std=c11", "-isystem", directory, "-I", FIXTURES,
-                          "-DVO4_RUNTIME_VALIDATE", *flags, SOURCE, "-o", exe, *libs], env)
+                          "-DMEO_RUNTIME_VALIDATE", *flags, SOURCE, "-o", exe, *libs], env)
             if result.returncode:
                 raise RuntimeError(f"probe build failed:\n{result.stdout}\n{result.stderr}")
             if result.stderr:
@@ -64,7 +64,7 @@ def main():
                     expected = [str(0 if stage == -1 else 91),
                                 "77" if secondary else "allocated value",
                                 "PASS generated cleanup adapter"]
-                    stderr = ("VO4 secondary exception in finally: Failure\n"
+                    stderr = ("MEO secondary exception in finally: Failure\n"
                               if secondary and stage == -1 else "")
                     if result.returncode or result.stdout.splitlines() != expected or result.stderr != stderr:
                         raise RuntimeError(f"{label} stage={stage} part={part} secondary={secondary} "
@@ -74,7 +74,7 @@ def main():
         def generated_fatal(label):
             result = run([exe, "-1", "0", "0", "generated-fatal"], env)
             if (result.returncode != 1 or result.stdout or
-                    result.stderr != "VO4 exception storage failed\n"
+                    result.stderr != "MEO exception storage failed\n"
                                      "generated fatal control: finalizers skipped, ledger empty\n"):
                 raise RuntimeError(f"generated fatal diagnostic {label} failed "
                                    f"({result.returncode}):\n{result.stdout}\n{result.stderr}")
@@ -87,7 +87,7 @@ def main():
         for flag, arguments, diagnostic in (
                 ("CHECKED_FREE", ["1", "2", "0"], "generated cleanup incomplete: live=1"),
                 ("FINALIZER_EVENT", ["-1", "0", "0"], "wrong finalizer or catch counts")):
-            build(["-O2", "-DVO_PROBE_BREAK_" + flag])
+            build(["-O2", "-DMEO_PROBE_BREAK_" + flag])
             result = run([exe, *arguments], env, disable_core=True)
             if result.returncode == 0 or diagnostic not in result.stderr:
                 raise RuntimeError(f"{flag} negative control failed ({result.returncode}):\n"

@@ -38,7 +38,7 @@ const char *emit_c_name(const char *prefix, const char *name) {
        inout storage.  Never let those aliases capture a native function
        reference in the same body.  Hex-encoded local names themselves
        contain no underscores, so suffixes do not collide with each other. */
-    if (equal(prefix, "vo_v_")) {
+    if (equal(prefix, "meo_v_")) {
         const char *name = result;
         for (;;) {
             int conflict = 0;
@@ -56,7 +56,7 @@ const char *emit_c_name(const char *prefix, const char *name) {
 }
 
 const char *emit_c_field_name(Binding *field) {
-    return field->native_field_name ? field->native_field_name : emit_c_name("vo_field_", field->name);
+    return field->native_field_name ? field->native_field_name : emit_c_name("meo_field_", field->name);
 }
 
 const char *emit_c_symbol(const char *prefix, Token name) {

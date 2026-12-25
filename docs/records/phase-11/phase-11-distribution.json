@@ -1,7 +1,7 @@
 {
   "manifest_format": 1,
   "stdlib_revision": 49,
-  "manifest": "stdlib/.vo4-distribution.json",
+  "manifest": "stdlib/.meo-distribution.json",
   "verification": {
     "windows_manifest": true,
     "windows_clean_build": true,

@@ -47,9 +47,9 @@ def main():
         subprocess.run([str(part) for part in command], cwd=root, check=True)
         # Exercise parser arena teardown with a dead source provider. A
         # failed block must leave no owner registration for the next build.
-        ready = root / "signal.vo4"
-        invalid = root / "invalid.vo4"
-        sample = (fixtures / "ready_source.vo4").read_text() + """
+        ready = root / "signal.meo"
+        invalid = root / "invalid.meo"
+        sample = (fixtures / "ready_source.meo").read_text() + """
 exception Failure { string v_label; int64 v_code; }
 void raiseRuntimeError(string v_label, int64 v_detail) { throw Failure(v_label, v_detail); }
 void main() {}
@@ -58,9 +58,9 @@ void main() {}
         invalid.write_text(sample.replace("query Signal", "query Missing"))
         subprocess.run([probe, ready, invalid], cwd=root, check=True, timeout=120)
         result = subprocess.run(
-            [str(probe), str(args.positive.resolve() if args.positive else fixtures / "phase9_resolution_compiler.vo4"),
-             str(fixtures / "reject_generic_inference.vo4"),
-             str(fixtures / "reject_generic_inference_conflict.vo4")],
+            [str(probe), str(args.positive.resolve() if args.positive else fixtures / "phase9_resolution_compiler.meo"),
+             str(fixtures / "reject_generic_inference.meo"),
+             str(fixtures / "reject_generic_inference_conflict.meo")],
             cwd=root, capture_output=True, text=True, timeout=120)
         if result.returncode or "PASS compiler arena cleanup after diagnostics and " not in result.stdout:
             raise RuntimeError(f"compiler probe failed ({result.returncode})\n"

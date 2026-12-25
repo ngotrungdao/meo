@@ -31,11 +31,11 @@ def stage_signal(root, compiler):
     package = library / "signal"
     entry = package / "src/signal"
     entry.mkdir(parents=True)
-    (entry / "api.vo4").write_text(
+    (entry / "api.meo").write_text(
         "module signal; public exception SignalError { string v_label; int64 v_code; } "
         "void raiseRuntimeError(string v_label, int64 v_detail) { throw SignalError(v_label, v_detail); }")
     shutil.copyfile(FIXTURES / "ready_signal.h", package / "signal.h")
-    manifest = package / "vo4.toml"
+    manifest = package / "meo.toml"
     config = (f'[package]\nname="signal"\nkind="library"\n{revision}\n'
               f'[native]\nsource="signal.h"\nreadiness="""{CONTRACT}"""\n')
     manifest.write_text(config)
@@ -57,7 +57,7 @@ def check_ledger(root, cc):
 def run_signal(root, cc, sanitize, name, expected=EXPECTED, sweep=True, leaks=False):
     exe = root / "signal.exe"
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
-    subprocess.run([cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+    subprocess.run([cc, "-std=c99", *flags, "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
                     "-I", root, FIXTURES / "allocation_probe.c", "-lm", "-o", exe], check=True)
 
     def probe(*args):
@@ -75,7 +75,7 @@ def run_signal(root, cc, sanitize, name, expected=EXPECTED, sweep=True, leaks=Fa
         audit_allocations(name, probe, expected)
     if leaks:
         plain = root / "plain"
-        subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", root / "program.c",
+        subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", root / "program.c",
                         "-lm", "-o", plain], check=True)
         report = subprocess.run(["leaks", "--atExit", "--", plain], capture_output=True,
                                 text=True, timeout=30, check=True)
@@ -87,8 +87,8 @@ def check(root, compiler, cc, baseline, sanitize, leaks=False):
     tool, manifest, config = stage_signal(root, compiler)
     app = root / "app"
     app.mkdir()
-    source, generated = app / "main.vo4", root / "program.c"
-    good = (FIXTURES / "ready_signal.vo4").read_text()
+    source, generated = app / "main.meo", root / "program.c"
+    good = (FIXTURES / "ready_signal.meo").read_text()
     generated.write_bytes(b"preserve")
 
     def emit(text, rejected=False):
@@ -108,7 +108,7 @@ def check(root, compiler, cc, baseline, sanitize, leaks=False):
     check_ledger(root, cc)
     emit(good)
     code = generated.read_bytes()
-    assert b"signal_create" in code and b"voNet" not in code and b"WSAStartup(" not in code
+    assert b"signal_create" in code and b"meoNet" not in code and b"WSAStartup(" not in code
     run_signal(root, cc, sanitize, "ready_signal", leaks=leaks)
     for replacement in ["", "42, true", "true, true, \"abc\"", "42, true, \"abc\", 1, 2",
                         "42, true, \"abc\", false"]:
@@ -122,25 +122,25 @@ def check(root, compiler, cc, baseline, sanitize, leaks=False):
     manifest.write_text(config.replace("int64, bool", "NativeBuffer, bool"))
     assert "int64, bool or string" in emit(good, True)
     manifest.write_text(config)
-    stress = (FIXTURES / "ready_stress.vo4").read_text()
+    stress = (FIXTURES / "ready_stress.meo").read_text()
     emit(stress)
     stress_control = generated.read_bytes()
     check_source(root, manifest, config, good, code, emit, generated, cc, sanitize, leaks)
     emit(stress)
     assert generated.read_bytes() == stress_control
-    # Vo4 forbids capturing this owner. Close from the runtime between
+    # Meo forbids capturing this owner. Close from the runtime between
     # registration and parking to exercise the otherwise inaccessible race.
-    wait = "int ready = vo_io_wait_ready(watch.interest.id, deadline);"
+    wait = "int ready = meo_io_wait_ready(watch.interest.id, deadline);"
     for rounds in (1, 32):
         emit(stress.replace("< 32", f"< {rounds}"))
         text = generated.read_text(encoding="utf8")
-        assert wait in text and "vo_providers[i]->drain();" in text
-        text = text.replace(wait, "if (target->handle == 13) vo_ready_close(target); " + wait, 1)
+        assert wait in text and "meo_providers[i]->drain();" in text
+        text = text.replace(wait, "if (target->handle == 13) meo_ready_close(target); " + wait, 1)
         # Require all planned cycles on the successful stress run. Injected
         # failures can stop earlier, but must still leave balanced counters.
         totals = ("if (signal_acquired != 225 || signal_arms != 160) abort();" if rounds == 32 else "")
-        text = text.replace("vo_providers[i]->drain();", "{ vo_providers[i]->drain(); "
-                            "if (vo_io_pending || vo_io_requests || vo_io_buffer_bytes) abort(); " + totals + " }")
+        text = text.replace("meo_providers[i]->drain();", "{ meo_providers[i]->drain(); "
+                            "if (meo_io_pending || meo_io_requests || meo_io_buffer_bytes) abort(); " + totals + " }")
         generated.write_text(text, encoding="utf8")
         run_signal(root, cc, sanitize, f"ready_stress_{rounds}", "9", rounds == 1, leaks)
     print("PASS 32 cycles of stale events, partial arm, concurrent close, release failure and cancellation")
@@ -151,12 +151,12 @@ def check_source(root, manifest, config, good, control, emit, generated, cc, san
     package = manifest.parent
     header = package / "signal.h"
     original = header.read_bytes()
-    unit = package / "src/signal/ready.vo4"
-    block = (FIXTURES / "ready_source.vo4").read_text()
+    unit = package / "src/signal/ready.meo"
+    block = (FIXTURES / "ready_source.meo").read_text()
     unit.write_text(block)
     manifest.write_text(config)
     error = emit(good, True)
-    assert "duplicate native.readiness provider" in error and "ready.vo4:3:" in error, error
+    assert "duplicate native.readiness provider" in error and "ready.meo:3:" in error, error
     manifest.write_text(config.split("readiness=")[0])
     emit(good)
     assert generated.read_bytes() == control, "manifest/source C mismatch"
@@ -170,7 +170,7 @@ def check_source(root, manifest, config, good, control, emit, generated, cc, san
     ]:
         unit.write_text(block.replace(old, new))
         diagnostic = emit(good, True)
-        assert message in diagnostic and f"ready.vo4:{line}:" in diagnostic, diagnostic
+        assert message in diagnostic and f"ready.meo:{line}:" in diagnostic, diagnostic
     unit.write_text(block + block[block.index("extern"):])
     assert "duplicate native.readiness provider" in emit(good, True)
     unit.write_text(block)
@@ -183,7 +183,7 @@ def check_source(root, manifest, config, good, control, emit, generated, cc, san
         "List<sig.Signal> s_bad = new List<sig.Signal>();",
     ]:
         error = emit("module app; import std.signal as sig; void main() {\n" + bad + "\n}", True)
-        assert "main.vo4:2:" in error, error
+        assert "main.meo:2:" in error, error
     # Own-module forward references, selective imports and contextual names.
     unit.write_text("module signal;\nvoid localTest() { Signal s_one = empty(); s_one.close(); }\n"
                     "int64 readiness() { return 1; }\n/* extern \"C\" readiness { */\n" +

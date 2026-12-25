@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the compiler API and cleanup probes on Linux with a C compiler.
 
-This does not build the Windows-specific Vo4 CLI or test unsupported Linux
+This does not build the Windows-specific Meo CLI or test unsupported Linux
 platform APIs. Windows artifacts are never modified.
 """
 
@@ -42,7 +42,7 @@ def main():
                 ROOT / "third_party" / "tomlc17"]
     flags = [value for path in includes for value in ("-I", path)]
     units = [path for group in ("core", "sema", "frontend", "codegen") for path in sources(group)]
-    with tempfile.TemporaryDirectory(prefix="vo4-linux-core-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-linux-core-") as directory:
         scratch = Path(directory)
 
         def run(command, expected=None, status=0, environment=None, cwd=scratch):
@@ -81,10 +81,10 @@ def main():
         run([cc, "-std=c99", *flags, "-o", library_compiler,
              FIXTURES / "c_library_compiler_probe.c", ROOT / "compiler" / "src" / "core" / "compiler.c",
              *units, "-lm"])
-        run([library_compiler, FIXTURES / "c_exports.vo4", scratch / "library.c",
+        run([library_compiler, FIXTURES / "c_exports.meo", scratch / "library.c",
              scratch / "generated.h", scratch / "declarations.c", scratch / "symbols.txt"])
-        run([cc, "-std=c99", "-shared", "-fPIC", "-DVO4_LIBRARY_RUNTIME",
-             "-DVO4_RUNTIME_VALIDATE", "-I", ROOT / "stdlib", "-o", library, scratch / "library.c", "-pthread", "-lm"])
+        run([cc, "-std=c99", "-shared", "-fPIC", "-DMEO_LIBRARY_RUNTIME",
+             "-DMEO_RUNTIME_VALIDATE", "-I", ROOT / "stdlib", "-o", library, scratch / "library.c", "-pthread", "-lm"])
         run([cc, "-std=c99", "-I", scratch, "-I", ROOT / "stdlib", "-o", consumer,
              FIXTURES / "c_export_link_consumer.c", library])
         library_env = dict(os.environ)
@@ -95,7 +95,7 @@ def main():
         run([consumer, library], expected="PASS C consumer: contexts, exports, exceptions and fatal cleanup")
         print("PASS generated C header and shared exports without main", flush=True)
         allocation = scratch / "c-export-allocation"
-        run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", scratch, "-I", ROOT / "stdlib", "-o", allocation,
+        run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", scratch, "-I", ROOT / "stdlib", "-o", allocation,
              FIXTURES / "c_export_allocation_probe.c", "-pthread", "-lm"])
         run([allocation], expected="")
         print("PASS C string and buffer export allocation failures and cleanup", flush=True)
@@ -117,14 +117,14 @@ def main():
             work.mkdir()
             group = COMPILER_GROUPS[index]
             fixture_root = ROOT / "tests" / "runtime" / "weak_returns" if index == 4 else FIXTURES
-            output, error = run([probes[index == 6], *(fixture_root / (name + ".vo4") for name in group)], cwd=work)
+            output, error = run([probes[index == 6], *(fixture_root / (name + ".meo") for name in group)], cwd=work)
             if not output.startswith("PASS compiler arena cleanup after diagnostics and "):
                 raise RuntimeError(f"Compiler cleanup group {group[0]} returned unexpected output: {output}{error}")
             print(output, flush=True)
             if index == 0:
                 shutil.copyfile(work / "compiler-output.c", scratch / "program.c")
                 runtime_probe = scratch / "runtime"
-                run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", scratch, "-I", ROOT / "stdlib", "-o", runtime_probe,
+                run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", scratch, "-I", ROOT / "stdlib", "-o", runtime_probe,
                      FIXTURES / "allocation_probe.c", "-lm"])
                 cases = json.loads((ROOT / "tests" / "harness" / "runtime_cases.json").read_text(encoding="utf-8"))
                 expected = next(case["Output"] for case in cases if case["Name"] == group[0])
@@ -138,7 +138,7 @@ def main():
                             raise RuntimeError("Runtime allocation sweep did not exercise a failure")
                         break
                     if (result.returncode != 1 or not re.search(
-                            r"VO4 (object allocation|embedded object allocation|weak handle acquisition|"
+                            r"MEO (object allocation|embedded object allocation|weak handle acquisition|"
                             r"string allocation|native buffer allocation|exception storage) failed", result.stderr)
                             or "allocation accounting mismatch" in result.stderr
                             or "live allocation at exit" in result.stderr):
@@ -149,7 +149,7 @@ def main():
                 print(f"PASS Linux runtime cleanup after {failure - 1} allocation failures", flush=True)
                 for validation in (False, True):
                     context_probe = scratch / ("runtime-context-validate" if validation else "runtime-context")
-                    defines = ["-DVO4_RUNTIME_VALIDATE"] if validation else []
+                    defines = ["-DMEO_RUNTIME_VALIDATE"] if validation else []
                     run([cc, "-std=c99", *defines, "-I", scratch, "-I", ROOT / "stdlib", "-o", context_probe,
                          FIXTURES / "runtime_context_probe.c", "-lm"])
                     run([context_probe], expected="")
@@ -161,46 +161,46 @@ def main():
         if not args.contexts_only:
             with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
                 list(pool.map(check_group, order))
-        run([probes[False], FIXTURES / "static_members.vo4",
-             FIXTURES / "reject_static_virtual_method.vo4"])
+        run([probes[False], FIXTURES / "static_members.meo",
+             FIXTURES / "reject_static_virtual_method.meo"])
         shutil.copyfile(scratch / "compiler-output.c", scratch / "program.c")
         for validation in (False, True):
             context_probe = scratch / ("static-context-validate" if validation else "static-context")
-            defines = ["-DVO4_TEST_STATICS"]
+            defines = ["-DMEO_TEST_STATICS"]
             if validation:
-                defines.append("-DVO4_RUNTIME_VALIDATE")
+                defines.append("-DMEO_RUNTIME_VALIDATE")
             run([cc, "-std=c99", *defines, "-I", scratch, "-I", ROOT / "stdlib", "-o", context_probe,
                  FIXTURES / "runtime_context_probe.c", "-lm"])
             run([context_probe], expected="")
         print("PASS independent class static state and cleanup", flush=True)
         for validation in (False, True):
             context_probe = scratch / ("fatal-context-validate" if validation else "fatal-context")
-            defines = ["-DVO4_LIBRARY_RUNTIME", "-DVO4_TEST_FATAL"]
+            defines = ["-DMEO_LIBRARY_RUNTIME", "-DMEO_TEST_FATAL"]
             if validation:
-                defines.append("-DVO4_RUNTIME_VALIDATE")
+                defines.append("-DMEO_RUNTIME_VALIDATE")
             run([cc, "-std=c99", *defines, "-I", scratch, "-I", ROOT / "stdlib", "-o", context_probe,
                  FIXTURES / "runtime_context_probe.c", "-pthread", "-lm"])
             _, error = run([context_probe], expected="")
-            if "VO4 object allocation failed" not in error:
+            if "MEO object allocation failed" not in error:
                 raise RuntimeError(f"Fatal context probe missed the allocation diagnostic: {error}")
         print("PASS fatal context cleanup and recovery boundary", flush=True)
         for validation in (False, True):
             context_probe = scratch / ("lifecycle-validate" if validation else "lifecycle")
-            defines = ["-DVO4_LIBRARY_RUNTIME", "-DVO4_TEST_LIFECYCLE"]
+            defines = ["-DMEO_LIBRARY_RUNTIME", "-DMEO_TEST_LIFECYCLE"]
             if validation:
-                defines.append("-DVO4_RUNTIME_VALIDATE")
+                defines.append("-DMEO_RUNTIME_VALIDATE")
             run([cc, "-std=c99", *defines, "-I", scratch, "-I", ROOT / "stdlib", "-o", context_probe,
                  FIXTURES / "runtime_context_probe.c", "-lpthread", "-lm"])
             _, error = run([context_probe], expected="")
-            if ("VO4 object allocation failed" not in error or
-                    "VO4 emergency stop: recursive library cleanup" not in error):
+            if ("MEO object allocation failed" not in error or
+                    "MEO emergency stop: recursive library cleanup" not in error):
                 raise RuntimeError(f"Missing lifecycle diagnostic: {error}")
         print("PASS runtime context lifecycle, exclusion and fatal recovery", flush=True)
         for validation in (False, True):
             context_probe = scratch / ("parallel-context-validate" if validation else "parallel-context")
-            defines = ["-DVO4_LIBRARY_RUNTIME"]
+            defines = ["-DMEO_LIBRARY_RUNTIME"]
             if validation:
-                defines.append("-DVO4_RUNTIME_VALIDATE")
+                defines.append("-DMEO_RUNTIME_VALIDATE")
             run([cc, "-std=c99", *defines, "-I", scratch, "-I", ROOT / "stdlib", "-o", context_probe,
                  FIXTURES / "runtime_context_threads_probe.c", "-lpthread", "-lm"])
             run([context_probe], expected="")

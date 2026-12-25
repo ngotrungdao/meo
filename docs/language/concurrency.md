@@ -30,7 +30,7 @@ and current tests for implementation status.
 
 ### Using tasks
 
-```vo4
+```meo
 import std.console { print };
 void main() {
     int64 v_base = 20;
@@ -78,12 +78,12 @@ first checkpoint beyond the limit reports exhaustion once for that task.
 Ordinary handlers cannot catch exhaustion. The runtime skips remaining
 user cleanup and still releases owned values and pending returns.
 
-Set the environment variable `VO4_CLEANUP_BUDGET` to a decimal integer
+Set the environment variable `MEO_CLEANUP_BUDGET` to a decimal integer
 from 0 through 4294967295 to change the allowance. The scheduler reads it
 once before starting user code or worker threads. Invalid values produce
 a diagnostic and startup failure. Zero skips user cleanup on cancellation.
 Normal execution and fatal cleanup are exempt. Checkpoints measure work
-in Vo4 code and cannot interrupt a blocked native call.
+in Meo code and cannot interrupt a blocked native call.
 
 The root and each unfinished task reserve 1 MiB by default. On desktop,
 each starts with a 64 KiB accounting charge that grows with observed stack
@@ -99,7 +99,7 @@ The compiler rejects a call in `finally` if it can reach an operation
 that may suspend the current task. For example, this program is rejected
 at the call to `clean`, even when the body of `pause` is declared later.
 
-```vo4
+```meo
 void clean() { pause(); }
 void pause() { yield(); }
 void main() {
@@ -119,7 +119,7 @@ Two values of the same callable type can have different suspension behavior.
 This program is accepted. The first call to `run` can yield. The second
 receives a copy of `finish` made before the reassignment.
 
-```vo4
+```meo
 import std.console { print };
 alias Action = void Function();
 void finish() { print("done"); }
@@ -155,17 +155,17 @@ without an initializer. Constructors can assign simple names other than
 arms contribute possible targets. A missing assignment retains the incoming
 state, which starts unknown. Calls and loops in constructors disable this
 proof. Each construction uses its own bound arguments, including reordered
-named arguments. See the [constructor example](../../tests/fixtures/suspension_constructor.vo4).
+named arguments. See the [constructor example](../../tests/fixtures/suspension_constructor.meo).
 
 A direct assignment can replace a target independently of other fields
-and owners. See the [field example](../../tests/fixtures/suspension_fields.vo4).
+and owners. See the [field example](../../tests/fixtures/suspension_fields.meo).
 
 Passing a strong local directly to a read-only weak parameter preserves
 the proof. The compiler checks the helper body. It accepts ordinary free
 functions that copy callback fields, select fallbacks with `??` and invoke
 local callbacks without arguments, including inside atomic blocks and
 try/finally. Every possible fallback must also be safe. See the
-[weak parameter example](../../tests/fixtures/suspension_weak.vo4).
+[weak parameter example](../../tests/fixtures/suspension_weak.meo).
 
 A separate weak alias, mutation, forwarding or an unrecognized helper
 disables the proof for the owner's lifetime. This exception to conservative
@@ -187,7 +187,7 @@ about native blocking, reentry or failure handling.
 
 ### Using isolates
 
-```vo4
+```meo
 import std.console { print };
 void main() {
     int64 v_base = 21;
@@ -231,7 +231,7 @@ published before the scheduler checks expiry takes priority. After a
 timeout or cancellation, the runtime retains storage still accessible to
 the backend until it acknowledges final access. A late result is discarded.
 
-The build setting `VO4_SHUTDOWN_WARNING_MS` defaults to 5000 milliseconds.
+The build setting `MEO_SHUTDOWN_WARNING_MS` defaults to 5000 milliseconds.
 The scheduler can report a delay while it waits for isolates or backends.
 It continues waiting so that it can release resources safely and join
 workers. A native call that never returns or a backend that never
@@ -242,7 +242,7 @@ and [backend cancellation](async-runtime.md#cancellation-and-shutdown-785).
 
 ### Using channels
 
-```vo4
+```meo
 import std.console { print };
 void main() {
     Channel<string> s_jobs = new Channel<string>(0, 1024);
@@ -312,7 +312,7 @@ An `atomic` block prevents the current isolate from switching tasks, even
 inside a helper or a loop. Other isolates can still run. For example, a
 task in the same isolate cannot run between these two updates.
 
-```vo4
+```meo
 atomic {
     s_account.v_balance = s_account.v_balance - v_amount;
     s_account.v_count = s_account.v_count + 1;
@@ -334,7 +334,7 @@ of C `clock()` time produces a warning. There is no time limit.
 
 Native functions require an explicit unsafe promise on each declaration.
 
-```vo4
+```meo
 import std.console { print };
 extern "C" atomic_safe int64 atomic_increment(int64 v_value);
 void main() {

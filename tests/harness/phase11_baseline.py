@@ -51,7 +51,7 @@ def compiler_check(src, folder, cc):
     # Reuse the instrumented arena and run_generation, without invoking its fault sweep.
     unit = folder / "sequence.c"
     unit.write_text('''#define COMPILER_PROBE
-#define VO4_ALLOCATION_PROBE_ENTRY unused_sweep
+#define MEO_ALLOCATION_PROBE_ENTRY unused_sweep
 #include "allocation_probe.c"
 int main(int argc, char **argv) {
     if (argc != 3 || atexit(check_cleanup)) return 90;
@@ -70,9 +70,9 @@ int main(int argc, char **argv) {
     exe = folder / "sequence.exe"
     run([*cc, *["-I" + str(src / i) for i in includes], unit, *units, "-lm",
          *(["-liconv"] if sys.platform == "darwin" else []), "-o", exe], folder)
-    invalid = folder / "bad.vo4"
+    invalid = folder / "bad.meo"
     invalid.write_text('void main() { "abc".count(); }', encoding="utf8")
-    p, _ = run([exe, src / "tests/fixtures/phase9_resolution_compiler.vo4", invalid], folder)
+    p, _ = run([exe, src / "tests/fixtures/phase9_resolution_compiler.meo", invalid], folder)
     check("count" in p.stderr and "final 0" in p.stderr, p.stderr)
     check(digest(folder / "first.c") == digest(folder / "second.c"), "A/B/A output changed")
     return p.stderr.strip()
@@ -96,7 +96,7 @@ def main():
               "-rtlib=libgcc", "-static"]
     version, _ = run([*cc, "--version"], out)
     cc += ["-std=c99"]
-    probe = [*cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-DVO4_REPORT_LIVE_BYTES"]
+    probe = [*cc, "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-DMEO_REPORT_LIVE_BYTES"]
     report = dict(host=platform.platform(), clang=version.stdout.splitlines()[:2],
                   python=sys.version.split()[0], embedded=digest(src / "compiler/src/embedded_basic.h"))
     cases = [
@@ -113,7 +113,7 @@ def main():
         for name, body, bad, expected in cases:
             folder = root / name
             folder.mkdir()
-            source, generated, exe = (folder / f for f in ("main.vo4", "program.c", "app.exe"))
+            source, generated, exe = (folder / f for f in ("main.meo", "program.c", "app.exe"))
             source.write_text(body, encoding="utf8")
             emit = [binary, "--emit-c", source, generated]
             ms, peak = measure(emit)
@@ -125,12 +125,12 @@ def main():
             run([*probe, "-I", folder, src / "tests/fixtures/allocation_probe.c",
                  "-lm", "-o", counter], folder)
             counted = ledger(counter, folder, expected, ["count"])
-            source.rename(folder / "accepted.vo4")
+            source.rename(folder / "accepted.meo")
             source.write_text(body.splitlines()[0] + "\n" + bad, encoding="utf8")
             rejected, _ = run(emit, folder, 1)
-            check("main.vo4:2:" in rejected.stderr and before == digest(generated), rejected)
-            diagnostic = rejected.stderr.replace(str(source), "main.vo4").strip()
-            source.rename(folder / "rejected.vo4")
+            check("main.meo:2:" in rejected.stderr and before == digest(generated), rejected)
+            diagnostic = rejected.stderr.replace(str(source), "main.meo").strip()
+            source.rename(folder / "rejected.meo")
             item[name] = dict(emit_ms=ms, peak_KiB=peak, link_ms=link, run_ms=runtime,
                               c_bytes=generated.stat().st_size, exe_bytes=exe.stat().st_size,
                               sha256=before, output=result.stdout, diagnostic=diagnostic, **counted)

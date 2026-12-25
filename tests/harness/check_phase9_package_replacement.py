@@ -1,4 +1,4 @@
-"""Replace an ordinary default-bound Vo4 method with one compiler binary."""
+"""Replace an ordinary default-bound Meo method with one compiler binary."""
 
 from pathlib import Path
 import argparse
@@ -9,7 +9,7 @@ import tempfile
 
 
 def run(compiler, cc, root, answer, explicit="std.text"):
-    source, output, executable = root / "main/main.vo4", root / "main.c", root / "main-check"
+    source, output, executable = root / "main/main.meo", root / "main.c", root / "main-check"
     source.write_text("module main; " + (f'import {explicit} as t; ' if explicit else '') + 'exception Wrong {}\n'
                       'void main() { bool v_method = "x".containsPilot("y"); ' +
                       ('bool v_function = t.containsPilot("x", "y"); ' if explicit else '') +
@@ -38,7 +38,7 @@ def main():
         index = root / "stdlib/default-bindings.toml"
         original = index.read_bytes()
         (root / "main").mkdir()
-        source, output = root / "main/main.vo4", root / "main.c"
+        source, output = root / "main/main.meo", root / "main.c"
         baseline = 'module main; void main() { "ab".contains("b"); }'
         source.write_text(baseline)
         subprocess.run([compiler, "--emit-c", source, output], check=True)
@@ -46,7 +46,7 @@ def main():
         index.write_text(index.read_text(encoding="utf-8").replace(
             '[default.string]', '[default.string]\ncontainsPilot = "std.text"'),
                          encoding="utf-8")
-        implementation = root / "stdlib/text/src/text/containsPilot.vo4"
+        implementation = root / "stdlib/text/src/text/containsPilot.meo"
 
         def write(value):
             implementation.write_text(
@@ -80,7 +80,7 @@ def main():
         for call in ('"x".containsPilot(true)', '"x".containsPilot()',
                      '"x".containsPilot(v_pattern = "y")',
                      '"x".containsPilot<int64>("y")'):
-            reject(f'void main() {{ {call}; }}', "main.vo4:1:")
+            reject(f'void main() {{ {call}; }}', "main.meo:1:")
         trial = 'void main() { "x".containsPilot("y"); }'
         write("pilotPrivate()")
         run(compiler, args.cc.resolve(), root, "true", explicit=False)
@@ -89,7 +89,7 @@ def main():
         index.write_text(metadata.replace('containsPilot = "std.text"', 'containsPilot = "std.textcase"'))
         reject(trial, "cannot load default declaration")
         index.write_text(metadata, encoding="utf-8")
-        manifest = root / "stdlib/text/vo4.toml"
+        manifest = root / "stdlib/text/meo.toml"
         saved = manifest.read_bytes()
         stale, count = re.subn(rb"(stdlib_revision\s*=\s*)(\d+)",
                                lambda m: m[1] + str(int(m[2]) - 1).encode(), saved)

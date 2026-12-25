@@ -25,7 +25,7 @@ SOURCE_ROOTS = {
     "examples": ROOT / "examples",
 }
 ALLOCATION_FAILURE = re.compile(
-    r"^VO4 ((embedded )?object allocation|embedded list allocation|map allocation|"
+    r"^MEO ((embedded )?object allocation|embedded list allocation|map allocation|"
     r"set allocation|weak handle acquisition|string allocation|task allocation|"
     r"native buffer allocation|exception storage) failed$",
     re.MULTILINE | re.IGNORECASE,
@@ -55,7 +55,7 @@ def audit_allocations(name, run_probe, expected):
             if status == 0 and text == expected:
                 continue
             if (status in (0, 1) and re.search(
-                    r"VO4 .*(?:allocation failed|acquisition failed|startup failed|storage failed|"
+                    r"MEO .*(?:allocation failed|acquisition failed|startup failed|storage failed|"
                     r"OutOfMemoryException|IsolateException|TaskResultCopyException)|^OutOfMemoryException$", text, re.MULTILINE)
                     and not re.search(r"Sanitizer|runtime error:|leak|accounting mismatch", text)):
                 continue
@@ -96,7 +96,7 @@ def main():
             parser.error("--sysroot is not supported on Linux")
         clang = args.clang.resolve()
         backend_flags, libraries = ["-std=c99"], ["-lm"]
-        backend_env = dict(os.environ, VO4_CLANG=str(clang))
+        backend_env = dict(os.environ, MEO_CLANG=str(clang))
     elif args.clang:
         parser.error("Clang runtime fixtures are supported on Windows and Linux")
     elif args.sysroot:
@@ -134,7 +134,7 @@ def main():
             shutil.copyfile(FIXTURES / "allocation_probe.c", scratch / "probe.c")
             name = case["Name"]
             root = SOURCE_ROOTS[case["FixtureRoot"]] if "FixtureRoot" in case else FIXTURES
-            files = case.get("Sources", [name + ".vo4"])
+            files = case.get("Sources", [name + ".meo"])
             sources = [root.joinpath(*PureWindowsPath(filename).parts) for filename in files]
             headers = (["--c-header", FIXTURES / "callback_int64.h"] if name in ("async_mixed", "async_provider") else
                        ["--c-header", FIXTURES / "modules/async_library/main.h"] if name == "ownership_interactions" else
@@ -145,12 +145,12 @@ def main():
                                    "task_stack_growth") else [])
             status, text = run_command([compiler, "--emit-c", *headers, *sources, "program.c"], scratch)
             if status:
-                raise RuntimeError(f"VO4 compilation failed for {name}: {text}")
+                raise RuntimeError(f"MEO compilation failed for {name}: {text}")
             if text:
                 print(text, flush=True)
 
             if name == "async_file":
-                for mode, flags in (("native", []), ("blocking", ["-DVO4_FS_BLOCKING_READS"])):
+                for mode, flags in (("native", []), ("blocking", ["-DMEO_FS_BLOCKING_READS"])):
                     reader = scratch / f"file-read-{mode}.exe"
                     subprocess.run([backend, *backend_flags, *flags, FIXTURES / "file_cancel_probe.c",
                                     "-o", reader, *libraries], cwd=scratch, env=backend_env, check=True)
@@ -161,70 +161,70 @@ def main():
                 defines.append("-DPROCESS_ARGUMENT_PROBE")
             measure_allocations = args.async_audit or name == "async_file" or case.get("CountAllocations")
             if measure_allocations:
-                defines.append("-DVO4_COUNT_ATTEMPTS")
+                defines.append("-DMEO_COUNT_ATTEMPTS")
             if name == "oom_library":
-                defines.extend(["-DVO4_LIBRARY_RUNTIME", "-DVO4_OOM_LIBRARY"])
+                defines.extend(["-DMEO_LIBRARY_RUNTIME", "-DMEO_OOM_LIBRARY"])
             if name in ("oom_await_limit", "oom_mandatory_cleanup"):
-                defines.append("-DVO4_CHECK_LAST_ALLOCATION")
+                defines.append("-DMEO_CHECK_LAST_ALLOCATION")
             if name == "oom_explicit":
-                defines.append("-DVO4_CHECK_NO_ALLOCATIONS")
+                defines.append("-DMEO_CHECK_NO_ALLOCATIONS")
             if name == "pending_return_library":
-                defines.extend(["-DVO4_LIBRARY_RUNTIME", "-DVO4_PENDING_RETURN_LIBRARY"])
+                defines.extend(["-DMEO_LIBRARY_RUNTIME", "-DMEO_PENDING_RETURN_LIBRARY"])
             if name == "retained_callback":
-                defines.extend(["-DVO4_CALLBACK_PROBE", "-DVO4_SHUTDOWN_WARNING_MS=150"])
+                defines.extend(["-DMEO_CALLBACK_PROBE", "-DMEO_SHUTDOWN_WARNING_MS=150"])
                 shutil.copy(FIXTURES / "retained_callback_probe.h", scratch)
             if name in ("tcp", "tcp_async", "tcp_flow", "async_mixed"):
-                defines.append("-DVO4_TCP_PROBE")
+                defines.append("-DMEO_TCP_PROBE")
             if name == "tcp_flow":
                 # 8 MiB send and 64 KiB receives must need no payload staging.
-                defines.append("-DVO4_IO_BYTES=1")
+                defines.append("-DMEO_IO_BYTES=1")
             if name == "async_socket":
-                defines.append("-DVO4_SOCKET_PROBE")
+                defines.append("-DMEO_SOCKET_PROBE")
                 shutil.copy(ROOT / "runtime" / "socket_pilot.h", scratch)
                 shutil.copy(FIXTURES / "async_socket_probe.h", scratch)
             if name == "async_mixed":
                 # The default share of three process slots is two.
-                defines.append("-DVO4_IO_REQUESTS=3")
+                defines.append("-DMEO_IO_REQUESTS=3")
             if name == "async_provider":
-                defines.append("-DVO4_SHUTDOWN_WARNING_MS=30")
+                defines.append("-DMEO_SHUTDOWN_WARNING_MS=30")
             if name == "async_capacity":
-                defines.extend(["-DVO4_CAPACITY_PROBE", "-DVO4_IO_REQUESTS=4", "-DVO4_IO_BYTES=8"])
+                defines.extend(["-DMEO_CAPACITY_PROBE", "-DMEO_IO_REQUESTS=4", "-DMEO_IO_BYTES=8"])
             if name in ("async_file", "async_file_pool", "async_mixed"):
                 (scratch / "async-input.txt").write_bytes(b"hello")
                 (scratch / "async-large.txt").write_bytes(b"a" * 4095 + b"\xf0\x9f\x98\x80" + b"z" * 4096)
                 (scratch / "async-empty.txt").write_bytes(b"")
                 (scratch / "async-bad.txt").write_bytes(b"\xc3")
             if name == "async_relief":
-                defines.extend(["-DVO4_RELIEF_PROBE", "-DVO4_IO_RELIEF_MS=10"])
+                defines.extend(["-DMEO_RELIEF_PROBE", "-DMEO_IO_RELIEF_MS=10"])
             if name == "async_worker_error":
-                defines.append("-DVO4_WORKER_ERROR_PROBE")
+                defines.append("-DMEO_WORKER_ERROR_PROBE")
             if name == "async_stream":
                 # One MiB plus the input fits. Two full copies cannot coexist.
-                defines.extend(["-DVO4_PROCESS_HEAP_BYTES=1572864", "-DVO4_STREAM_BYTES=1048577"])
+                defines.extend(["-DMEO_PROCESS_HEAP_BYTES=1572864", "-DMEO_STREAM_BYTES=1048577"])
             if name == "async_library":
-                defines.extend(["-DVO4_IO_ISOLATE_REQUESTS=4", "-DVO4_IO_ISOLATE_BYTES=128"])
+                defines.extend(["-DMEO_IO_ISOLATE_REQUESTS=4", "-DMEO_IO_ISOLATE_BYTES=128"])
             if name == "async_file_pool":
-                defines.extend(["-DVO4_FILE_POOL_PROBE", "-DVO4_FILE_WORKERS=1",
-                                "-DVO4_FILE_REQUESTS=2", "-DVO4_FILE_BYTES=8192"])
+                defines.extend(["-DMEO_FILE_POOL_PROBE", "-DMEO_FILE_WORKERS=1",
+                                "-DMEO_FILE_REQUESTS=2", "-DMEO_FILE_BYTES=8192"])
             if name == "async_backend":
-                defines.extend(["-DVO4_SHUTDOWN_WARNING_MS=150", "-DVO4_IO_LIMIT_PROBE",
-                                "-DVO4_IO_REQUESTS=4", "-DVO4_IO_BYTES=8", "-DVO4_IO_WORKERS=1",
-                                "-DVO4_IO_ISOLATE_REQUESTS=2", "-DVO4_IO_ISOLATE_BYTES=4"])
+                defines.extend(["-DMEO_SHUTDOWN_WARNING_MS=150", "-DMEO_IO_LIMIT_PROBE",
+                                "-DMEO_IO_REQUESTS=4", "-DMEO_IO_BYTES=8", "-DMEO_IO_WORKERS=1",
+                                "-DMEO_IO_ISOLATE_REQUESTS=2", "-DMEO_IO_ISOLATE_BYTES=4"])
             if name in ("async_operation", "async_backend"):
                 defines.append(f"-D{name.upper()}_PROBE")
                 shutil.copy(FIXTURES / f"{name}_probe.h", scratch)
             if name == "task_stack_growth":
                 defines.append("-DSTACK_GROWTH_PROBE")
             if "Workers" in case:
-                defines.extend(["-DISOLATE_PROBE", f"-DVO4_WORKERS={case['Workers']}"])
+                defines.extend(["-DISOLATE_PROBE", f"-DMEO_WORKERS={case['Workers']}"])
                 if name == "isolate_overlap":
                     defines.append("-DISOLATE_OVERLAP")
                 if name == "isolate_limit":
-                    defines.append("-DVO4_ISOLATE_LIMIT=2")
+                    defines.append("-DMEO_ISOLATE_LIMIT=2")
                 if name == "isolate_shutdown":
-                    defines.extend(["-DISOLATE_SHUTDOWN", "-DVO4_SHUTDOWN_WARNING_MS=10"])
+                    defines.extend(["-DISOLATE_SHUTDOWN", "-DMEO_SHUTDOWN_WARNING_MS=10"])
                 if name == "isolate_heap":
-                    defines.append("-DVO4_ISOLATE_HEAP_BYTES=65536")
+                    defines.append("-DMEO_ISOLATE_HEAP_BYTES=65536")
             if case.get("CollectionCleanupProbe"):
                 defines.append("-DCOLLECTION_CLEANUP_PROBE")
             if case.get("CollectionReplacementProbe"):
@@ -232,21 +232,21 @@ def main():
                                 scratch / "collection_replacement_probe.h")
                 defines.append("-DCOLLECTION_REPLACEMENT_PROBE")
             if case.get("RuntimeValidation"):
-                defines.append("-DVO4_RUNTIME_VALIDATE")
+                defines.append("-DMEO_RUNTIME_VALIDATE")
             if "TaskStackBudgetMiB" in case:
-                defines.append(f"-DVO4_TASK_STACK_BUDGET_MIB={case['TaskStackBudgetMiB']}")
+                defines.append(f"-DMEO_TASK_STACK_BUDGET_MIB={case['TaskStackBudgetMiB']}")
             if "TaskStackMaxKiB" in case:
-                defines.append(f"-DVO4_TASK_STACK_MAX_KIB={case['TaskStackMaxKiB']}")
+                defines.append(f"-DMEO_TASK_STACK_MAX_KIB={case['TaskStackMaxKiB']}")
             if "TaskStackChargeKiB" in case:
-                defines.append(f"-DVO4_TASK_STACK_CHARGE_KIB={case['TaskStackChargeKiB']}")
+                defines.append(f"-DMEO_TASK_STACK_CHARGE_KIB={case['TaskStackChargeKiB']}")
             if "ProcessStackChargeKiB" in case:
-                defines.append(f"-DVO4_PROCESS_STACK_CHARGE_KIB={case['ProcessStackChargeKiB']}")
+                defines.append(f"-DMEO_PROCESS_STACK_CHARGE_KIB={case['ProcessStackChargeKiB']}")
             if case.get("EmptyBeforeCallocAfter"):
                 defines.append(f"-DEXPECT_EMPTY_BEFORE_CALLOC_AFTER={case['EmptyBeforeCallocAfter']}")
             if case.get("OnlyOwnerBeforeWeakAfter"):
                 defines.append(f"-DEXPECT_ONLY_OWNER_BEFORE_WEAK_AFTER={case['OnlyOwnerBeforeWeakAfter']}")
             probe = scratch / f"probe-{name}.exe"
-            extra = ["-lws2_32"] if (name == "async_socket" or "-DVO4_TCP_PROBE" in defines) and sys.platform == "win32" else []
+            extra = ["-lws2_32"] if (name == "async_socket" or "-DMEO_TCP_PROBE" in defines) and sys.platform == "win32" else []
             if name in ("callback_int64", "async_mixed", "async_provider"):
                 extra.append(FIXTURES / "callback_int64_provider.c")
             if name in ("async_library", "ownership_interactions"):
@@ -264,12 +264,12 @@ def main():
             probe_env = os.environ.copy()
             if name in ("async_child", "async_provider"):
                 probe_env["PATH"] = str(scratch) + os.pathsep + probe_env.get("PATH", "")
-            probe_env.pop("VO4_STACK_TRACE_LIMIT", None)
-            probe_env.pop("VO4_AWAIT_TRACE_LIMIT", None)
-            probe_env.pop("VO4_EMERGENCY_AWAIT_LIMIT", None)
-            probe_env.pop("VO4_CLEANUP_BUDGET", None)
+            probe_env.pop("MEO_STACK_TRACE_LIMIT", None)
+            probe_env.pop("MEO_AWAIT_TRACE_LIMIT", None)
+            probe_env.pop("MEO_EMERGENCY_AWAIT_LIMIT", None)
+            probe_env.pop("MEO_CLEANUP_BUDGET", None)
             if "CleanupBudget" in case:
-                probe_env["VO4_CLEANUP_BUDGET"] = str(case["CleanupBudget"])
+                probe_env["MEO_CLEANUP_BUDGET"] = str(case["CleanupBudget"])
 
             def run_probe(*arguments):
                 if "Workers" not in case:
@@ -293,62 +293,62 @@ def main():
 
             if name == "async_operation":
                 for move in ("local", "field"):
-                    probe_env["VO4_PROBE_BUSY_MOVE"] = move
+                    probe_env["MEO_PROBE_BUSY_MOVE"] = move
                     rejected, message = run_probe()
-                    del probe_env["VO4_PROBE_BUSY_MOVE"]
-                    if rejected != 1 or message != "VO4 native resource has pending operations":
+                    del probe_env["MEO_PROBE_BUSY_MOVE"]
+                    if rejected != 1 or message != "MEO native resource has pending operations":
                         raise RuntimeError(f"Unexpected busy {move} move ({rejected}): {message}")
 
             if name == "retained_callback":
-                probe_env["VO4_PROBE_DELAY_CALLBACK"] = "1"
+                probe_env["MEO_PROBE_DELAY_CALLBACK"] = "1"
                 delayed, output = run_probe()
-                del probe_env["VO4_PROBE_DELAY_CALLBACK"]
-                warning = (r"(?m)^VO4 still waiting for native callback unregistration "
+                del probe_env["MEO_PROBE_DELAY_CALLBACK"]
+                warning = (r"(?m)^MEO still waiting for native callback unregistration "
                            r"\(pending: 1, retained queue bytes: [1-9][0-9]*\)\n")
                 remaining, count = re.subn(warning, "", output)
                 if delayed or count != 1 or remaining != expected:
                     raise RuntimeError(f"Unexpected delayed callback acknowledgement ({delayed}): {output}")
 
             if name == "async_relief":
-                probe_env["VO4_DENY_RELIEF"] = "1"
+                probe_env["MEO_DENY_RELIEF"] = "1"
                 denied, output = run_probe()
-                del probe_env["VO4_DENY_RELIEF"]
+                del probe_env["MEO_DENY_RELIEF"]
                 if denied or output != expected:
                     raise RuntimeError(f"Unexpected reserve worker failure ({denied}): {output}")
 
             if name == "async_backend":
-                probe_env["VO4_PROBE_SKIP_WORK"] = "1"
+                probe_env["MEO_PROBE_SKIP_WORK"] = "1"
                 skipped, output = run_probe()
-                del probe_env["VO4_PROBE_SKIP_WORK"]
+                del probe_env["MEO_PROBE_SKIP_WORK"]
                 if skipped or output != expected:
                     raise RuntimeError(f"Unexpected cancellation before native entry ({skipped}): {output}")
-                probe_env["VO4_PROBE_DELAY_ACK"] = "1"
+                probe_env["MEO_PROBE_DELAY_ACK"] = "1"
                 delayed, output = run_probe()
-                del probe_env["VO4_PROBE_DELAY_ACK"]
+                del probe_env["MEO_PROBE_DELAY_ACK"]
                 lines = output.splitlines()
-                warning = r"VO4 readiness backend #2 operation #\d+ age (\d+) ms: awaiting acknowledgement"
+                warning = r"MEO readiness backend #2 operation #\d+ age (\d+) ms: awaiting acknowledgement"
                 ages = [int(m[1]) for line in lines if (m := re.fullmatch(warning, line))]
                 if (delayed or len(ages) != 1 or ages[0] < 150 or len(lines) != 4 or expected not in lines or
-                        "VO4 still waiting for asynchronous backend shutdown" not in lines or
-                        "VO4 outstanding asynchronous operations: 1" not in lines):
+                        "MEO still waiting for asynchronous backend shutdown" not in lines or
+                        "MEO outstanding asynchronous operations: 1" not in lines):
                     raise RuntimeError(f"Unexpected delayed acknowledgement ({delayed}): {output}")
 
             if name == "oom_await_limit":
                 source = sources[0].as_posix()
                 sites = [("<async>", n) for n in range(6, 23, 2)] + [("<async>", 25), ("main", 30)]
-                probe_env["VO4_AWAIT_TRACE_LIMIT"] = "0"
+                probe_env["MEO_AWAIT_TRACE_LIMIT"] = "0"
                 for limit in (0, 2, 8, 9, 10, 11, 64):
-                    probe_env["VO4_EMERGENCY_AWAIT_LIMIT"] = str(limit)
+                    probe_env["MEO_EMERGENCY_AWAIT_LIMIT"] = str(limit)
                     # Reserving overflow storage adds one allocation before the task fails.
                     status, text = run_probe(45 + int(limit > 8), "repeat")
-                    lines = ["VO4 object allocation failed"]
+                    lines = ["MEO object allocation failed"]
                     lines.extend(f"  awaited by {fn} ({source}:{line})" for fn, line in sites[:limit])
                     if 0 < limit < len(sites):
                         lines.append("  ... later awaits omitted")
                     if status != 1 or text.splitlines() != lines:
                         raise RuntimeError(f"Emergency await limit {limit} ({status}): {text}")
                 status, text = run_probe(1, "repeat")
-                if status != 1 or text != "VO4 emergency await storage allocation failed":
+                if status != 1 or text != "MEO emergency await storage allocation failed":
                     raise RuntimeError(f"Emergency reserve failure ({status}): {text}")
 
             if name in ("trace_limit", "trace_await_limit"):
@@ -356,8 +356,8 @@ def main():
                 source = sources[0].as_posix()
                 for frames, awaits in ((0, 0), (0, 2), (1, 0), (2, 1), (33, 9),
                                        (42, 10), (42, 11), (4294967295, 4294967295)):
-                    probe_env.update(VO4_STACK_TRACE_LIMIT=str(frames), VO4_AWAIT_TRACE_LIMIT=str(awaits))
-                    lines = [f"VO4 uncaught exception 'Failure' at {source}:4"]
+                    probe_env.update(MEO_STACK_TRACE_LIMIT=str(frames), MEO_AWAIT_TRACE_LIMIT=str(awaits))
+                    lines = [f"MEO uncaught exception 'Failure' at {source}:4"]
                     if name == "trace_limit":
                         stack = [("recurse", 4)] + [("recurse", 5)] * 40 + [("main", 8)]
                         history = []
@@ -381,7 +381,7 @@ def main():
                         shortened = lines[:2 + kept] + ["  ... later awaits omitted"]
                         if status != 1 or text.splitlines() != shortened:
                             raise RuntimeError(f"Await trace allocation {fault} ({status}): {text}")
-                for key in ("VO4_STACK_TRACE_LIMIT", "VO4_AWAIT_TRACE_LIMIT", "VO4_EMERGENCY_AWAIT_LIMIT"):
+                for key in ("MEO_STACK_TRACE_LIMIT", "MEO_AWAIT_TRACE_LIMIT", "MEO_EMERGENCY_AWAIT_LIMIT"):
                     for invalid in ("-1", "12x", "4294967296"):
                         probe_env[key] = invalid
                         status, text = run_probe()
@@ -400,18 +400,18 @@ def main():
                     # Failed child isolates expose IsolateException to the parent.
                     if (name in ("retained_callback", "async_socket", "channel_collections")
                             and status == 1 and re.fullmatch(
-                                r"VO4 uncaught exception 'IsolateException' at (" +
+                                r"MEO uncaught exception 'IsolateException' at (" +
                                 re.escape(sources[0].as_posix()) + r":\d+)\n  at main \(\1\)", text)):
                         continue
                     if name == "channel_collections" and status == 0:
-                        diagnostic = "VO4 unobserved task exception 'OutOfMemoryException' at <runtime>:0"
+                        diagnostic = "MEO unobserved task exception 'OutOfMemoryException' at <runtime>:0"
                         if sorted(text.splitlines()) == sorted([*expected.splitlines(), diagnostic]):
                             continue
                     if name in ("retained_callback", "callback_int64"):
                         if status == 0 and text == expected:
                             break
                         if status == 1 and re.search(
-                                r"^VO4 (callback allocation|operation allocation|worker pool allocation|string allocation|"
+                                r"^MEO (callback allocation|operation allocation|worker pool allocation|string allocation|"
                                 r"object allocation|task allocation|weak handle acquisition|isolate startup|"
                                 r"exception storage) failed$", text, re.MULTILINE):
                             continue
@@ -420,22 +420,22 @@ def main():
                         if status == 0 and text == expected:
                             break
                         if status == 1 and re.search(
-                                r"^VO4 (operation allocation|worker pool allocation|string allocation|"
+                                r"^MEO (operation allocation|worker pool allocation|string allocation|"
                                 r"task allocation|object allocation|weak handle acquisition|native buffer allocation|exception storage) failed$",
                                 text, re.MULTILINE):
                             continue
                         # If the sender fails before connecting, accept times out
                         # before the parent reaches await. Both failures must surface.
                         if (name == "tcp_async" and status == 1 and
-                                "VO4 unobserved task exception 'OutOfMemoryException' at <runtime>:0" in text and
-                                re.search(r"^VO4 uncaught exception 'NetworkError' at .+:25$", text, re.MULTILINE)):
+                                "MEO unobserved task exception 'OutOfMemoryException' at <runtime>:0" in text and
+                                re.search(r"^MEO uncaught exception 'NetworkError' at .+:25$", text, re.MULTILINE)):
                             continue
                         raise RuntimeError(f"Unexpected TCP fault {failure} ({status}): {text}")
                     if name == "async_socket":
                         if status == 0 and text == expected:
                             break
                         if status == 1 and re.fullmatch(
-                                r"VO4 (operation allocation|worker pool allocation|isolate startup|"
+                                r"MEO (operation allocation|worker pool allocation|isolate startup|"
                                 r"task allocation|object allocation|weak handle acquisition|native buffer allocation) failed"
                                 r"(?:\n  awaited by main \(" + re.escape(sources[0].as_posix()) +
                                 r":\d+\))?", text):
@@ -444,14 +444,14 @@ def main():
                     if name in ("async_library", "ownership_interactions"):
                         # The final print can itself fail during cancellation.
                         if (status == 0 and text == expected.replace(
-                                "cancelled", "VO4 secondary exception in finally: OutOfMemoryException")):
+                                "cancelled", "MEO secondary exception in finally: OutOfMemoryException")):
                             continue
                         if status == 0 and text == expected.replace("cancelled", "OutOfMemoryException\ncancelled"):
                             continue
                         if status == 0 and text == expected:
                             break
                         if status == 1 and re.search(
-                                r"^VO4 (?:(?:(?:embedded )?object|operation|worker pool|buffer|native buffer|task|string) allocation|"
+                                r"^MEO (?:(?:(?:embedded )?object|operation|worker pool|buffer|native buffer|task|string) allocation|"
                                 r"weak handle acquisition|exception storage) failed$", text, re.MULTILINE):
                             continue
                         raise RuntimeError(f"Unexpected library fault {failure} ({status}): {text}")
@@ -461,32 +461,32 @@ def main():
                         # A failed admission inside s_clock propagates at its await.
                         source = re.escape(sources[0].as_posix())
                         if name == "async_operation" and status == 1 and re.fullmatch(
-                                r"VO4 (?:(?:object|task|operation) allocation|weak handle acquisition) failed"
+                                r"MEO (?:(?:object|task|operation) allocation|weak handle acquisition) failed"
                                 rf"(?:\n  awaited by [^\n]+ \({source}:\d+\))?"
                                 rf"\n  awaited by checkScheduler \({source}:\d+\)", text):
                             continue
                         if status == 1 and re.fullmatch(
-                                r"VO4 operation allocation failed\n"
-                                rf"VO4 uncaught exception 'IsolateException' at {source}:(\d+)\n"
+                                r"MEO operation allocation failed\n"
+                                rf"MEO uncaught exception 'IsolateException' at {source}:(\d+)\n"
                                 rf"  at main \({source}:\1\)", text):
                             continue
                         if status == 1 and re.fullmatch(
-                                r"VO4 (operation allocation|worker pool allocation|isolate startup|"
+                                r"MEO (operation allocation|worker pool allocation|isolate startup|"
                                 r"task allocation|object allocation|weak handle acquisition) failed"
                                 r"(?:\nowner cleanup)?", text):
                             continue
                         raise RuntimeError(f"Unexpected operation fault {failure} ({status}): {text}")
                     if name.startswith("channel") and status == 1 and re.search(
-                            r"^VO4 (channel allocation|worker pool allocation|isolate startup) failed$", text, re.MULTILINE):
+                            r"^MEO (channel allocation|worker pool allocation|isolate startup) failed$", text, re.MULTILINE):
                         continue
                     if name == "isolate_fault" and status == 1 and re.fullmatch(
-                            r"VO4 (?:worker pool allocation failed|isolate startup failed|"
+                            r"MEO (?:worker pool allocation failed|isolate startup failed|"
                             r"(?:string allocation failed\n)?uncaught exception "
                             r"(?:'IsolateException' at (.+:\d+)\n  at main \(\1\)|"
                             r"'TaskResultCopyException' at .+:\d+))", text):
                         continue
                     if name in ("tasks", "task_lifetime") and status == 1 and re.search(
-                            r"^VO4 uncaught exception 'TaskResultCopyException' at .+:\d+$", text, re.MULTILINE):
+                            r"^MEO uncaught exception 'TaskResultCopyException' at .+:\d+$", text, re.MULTILINE):
                         continue
                     if name == "tasks":
                         if status == 0 and text == expected.replace("hello world", "copy failed", 1):
@@ -500,15 +500,15 @@ def main():
                         break
                     if name == "iterator_fatal" and status == 1:
                         # Either finally print can allocate while the original fatal unwinds.
-                        secondary = "VO4 secondary exception in finally: OutOfMemoryException"
+                        secondary = "MEO secondary exception in finally: OutOfMemoryException"
                         if any(sorted(text.splitlines()) == sorted(expected.replace(label, secondary).splitlines())
                                for label in ("current", "outer")):
                             continue
                     if case.get("SweepFaults") and status == case["Status"] and text == expected:
                         break
                     if (name in ("pending_return_fatal_text", "pending_return_fatal_struct")
-                            and status == 1 and text == "VO4 integer arithmetic error\n"
-                            "VO4 exception superseded by fatal failure: OutOfMemoryException"):
+                            and status == 1 and text == "MEO integer arithmetic error\n"
+                            "MEO exception superseded by fatal failure: OutOfMemoryException"):
                         continue
                     if status != 1 or not ALLOCATION_FAILURE.search(text):
                         raise RuntimeError(f"Unexpected result injecting allocation failure {failure} into {name}: {text}")

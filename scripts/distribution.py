@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and verify the versioned Vo4 installation manifest."""
+"""Build and verify the versioned Meo installation manifest."""
 
 import argparse
 import hashlib
@@ -11,7 +11,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parent.parent
-MANIFEST = ".vo4-distribution.json"
+MANIFEST = ".meo-distribution.json"
 FORMAT = 1
 
 
@@ -39,16 +39,16 @@ def tree_digest(root, exclude=()):
 
 def stdlib_revision(root):
     path = Path(root) / "compiler/src/standard_packages.h"
-    match = re.search(r"#define\s+VO4_STDLIB_REVISION\s+(\d+)", path.read_text(encoding="utf-8"))
+    match = re.search(r"#define\s+MEO_STDLIB_REVISION\s+(\d+)", path.read_text(encoding="utf-8"))
     if not match:
-        raise RuntimeError("missing VO4_STDLIB_REVISION")
+        raise RuntimeError("missing MEO_STDLIB_REVISION")
     return int(match.group(1))
 
 
 def components(source_root, installed_root, compiler):
     source_root, installed_root, compiler = map(Path, (source_root, installed_root, compiler))
     runtime_digest, runtime_files = tree_digest(source_root / "runtime")
-    stdlib_digest, stdlib_files = tree_digest(installed_root, (MANIFEST, ".vo4-stdlib"))
+    stdlib_digest, stdlib_files = tree_digest(installed_root, (MANIFEST, ".meo-stdlib"))
     embedded = source_root / "compiler/src/embedded_basic.h"
     return {
         "compiler": {"path": compiler.name, "sha256": file_digest(compiler),
@@ -113,7 +113,7 @@ def verify_install(installed_root, source_root=None):
     if file_digest(installed / "providers.toml") != parts["provider_catalog"]["sha256"] or \
             file_digest(installed / "default-bindings.toml") != parts["default_bindings"]["sha256"]:
         raise RuntimeError("provider catalog or default bindings do not match distribution manifest")
-    library_digest, library_files = tree_digest(installed, (MANIFEST, ".vo4-stdlib"))
+    library_digest, library_files = tree_digest(installed, (MANIFEST, ".meo-stdlib"))
     if parts["installed_library"] != {"sha256": library_digest, "files": library_files}:
         raise RuntimeError("installed library does not match distribution manifest")
     if manifest.get("set_sha256") != set_digest(parts):

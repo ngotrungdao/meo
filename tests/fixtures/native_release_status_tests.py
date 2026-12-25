@@ -42,7 +42,7 @@ PROVIDER = '''
 #include <stdlib.h>
 static int slots[100], used[100];
 static int releases;
-#ifdef VO4_EXAMPLE_NATIVE_PROBE
+#ifdef MEO_EXAMPLE_NATIVE_PROBE
 static unsigned cleanup_attempts;
 void forbid_allocations(void) {
     cleanup_attempts = attempts;
@@ -60,7 +60,7 @@ static void check_native_handles(void) {
 #endif
 int close_count(void) { return releases; }
 void *open_handle(int status) {
-#ifdef VO4_EXAMPLE_NATIVE_PROBE
+#ifdef MEO_EXAMPLE_NATIVE_PROBE
     static int registered;
     if (!registered) { if (atexit(check_native_handles)) abort(); registered = 1; }
 #endif
@@ -93,7 +93,7 @@ def main():
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     with tempfile.TemporaryDirectory(prefix="native-release-") as directory:
         root = Path(directory)
-        source, output = root / "program.vo4", root / "program.c"
+        source, output = root / "program.meo", root / "program.c"
         header, provider = root / "api.h", root / "api.c"
         probe = root / ("probe.exe" if os.name == "nt" else "probe")
         header.write_text(HEADER)
@@ -110,7 +110,7 @@ def main():
 
         def build(program):
             emit(program)
-            flags = ["-DVO4_RUNTIME_VALIDATE", "-DVO4_EXAMPLE_NATIVE_PROBE", "-DVO4_COUNT_ATTEMPTS"]
+            flags = ["-DMEO_RUNTIME_VALIDATE", "-DMEO_EXAMPLE_NATIVE_PROBE", "-DMEO_COUNT_ATTEMPTS"]
             if args.asan:
                 flags += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
             if os.name == "nt":
@@ -157,10 +157,10 @@ void main() { unsafe {
         if "#if INT_MAX > INT64_MAX || INT_MIN < INT64_MIN" not in code:
             raise RuntimeError("missing target C int width guard")
         status, text = run([probe])
-        lines = [line for line in text.splitlines() if line != "VO4 native resource release failed"]
+        lines = [line for line in text.splitlines() if line != "MEO native resource release failed"]
         expected = ["0", "true", "-42", "true", "true", "23", "0", "-2147483648",
                     "2147483647", "false", "1", "true", "true", "0", "11"]
-        if status or text.count("VO4 native resource release failed") != 2 or lines != expected:
+        if status or text.count("MEO native resource release failed") != 2 or lines != expected:
             raise RuntimeError(f"normal release: {status}\n{text}")
         if os.name != "nt":
             process = subprocess.Popen([str(probe)], cwd=root, stdout=subprocess.DEVNULL,
@@ -184,7 +184,7 @@ void main() { unsafe {
 '''
         build(fault)
         status, text = run([probe])
-        if status != 1 or "VO4 native view invalid" not in text or text.count("release failed") != 1:
+        if status != 1 or "MEO native view invalid" not in text or text.count("release failed") != 1:
             raise RuntimeError(f"fatal cleanup: {status}\n{text}")
         thrown = DECL + '''
 exception Problem { int64 v_code; }
@@ -234,7 +234,7 @@ void main() { unsafe {
 } }
 """)
         status, text = run([probe])
-        report = "VO4 native resource release failed"
+        report = "MEO native resource release failed"
         if status or text.count(report) != 3 or [line for line in text.splitlines()
                 if line != report] != ["3", "-13", "true", "11", "5"]:
             raise RuntimeError(f"composite release: {status}\n{text}")
@@ -267,14 +267,14 @@ void main() {
             emit("""module releaseprobe;
 import std.net as net;
 void main() { net.TcpListener s_listener = net.listen("127.0.0.1", 0); }
-""", module / "main.vo4")
+""", module / "main.meo")
             flags = ["-fsanitize=address,undefined"] if args.asan else []
-            status, text = run([cc, *flags, "-DVO4_RUNTIME_VALIDATE", "-I", root,
+            status, text = run([cc, *flags, "-DMEO_RUNTIME_VALIDATE", "-I", root,
                                 FIXTURES / "native_release_probe.c", "-pthread", "-lm", "-o", probe])
             if status:
                 raise RuntimeError(text)
             status, text = run([probe])
-            if status or text.count("VO4 TCP close failed (code ") != 1 or text.count(report) != 1:
+            if status or text.count("MEO TCP close failed (code ") != 1 or text.count(report) != 1:
                 raise RuntimeError(f"release probe: {status}\n{text}")
             reader, writer = os.pipe()
             os.close(reader)
@@ -323,10 +323,10 @@ void main() { net.TcpListener s_listener = net.listen("127.0.0.1", 0); }
                 status, text = run([find_archiver(cc), "rcs", library, root / "api.o"])
             if status:
                 raise RuntimeError(text)
-        (package / "vo4.toml").write_text(
+        (package / "meo.toml").write_text(
             "[package]\nname = 'releasecheck'\nkind = 'library'\n"
             f"[native]\nheaders = ['api.h']\nlibraries = ['{library.name}']\n")
-        (module / "lib.vo4").write_text('module releasecheck;\n' + DECL + '''
+        (module / "lib.meo").write_text('module releasecheck;\n' + DECL + '''
 export "C" int64 fatal() { unsafe {
     NativeResource s_a = new NativeResource(open_handle(1), close_handle);
     NativeResource s_b = new NativeResource(open_handle(2), close_handle);
@@ -344,10 +344,10 @@ export "C" int64 count() { unsafe { return close_count(); } }
         script = '''
 import ctypes, sys
 lib = ctypes.CDLL(sys.argv[1])
-create = lib.vo4_p12_releasecheck_context_create
-destroy = lib.vo4_p12_releasecheck_context_destroy
-fatal = lib.vo4_p12_releasecheck_fatal
-count = lib.vo4_p12_releasecheck_count
+create = lib.meo_p12_releasecheck_context_create
+destroy = lib.meo_p12_releasecheck_context_destroy
+fatal = lib.meo_p12_releasecheck_fatal
+count = lib.meo_p12_releasecheck_count
 create.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
 destroy.argtypes = [ctypes.c_void_p]
 fatal.argtypes = count.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
@@ -362,7 +362,7 @@ assert destroy(a) == 0 and destroy(b) == 0
         result = subprocess.run([sys.executable, "-c", script, str(bundle / library_name)],
                                 cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True)
-        if result.returncode or result.stdout.count("VO4 native resource release failed") != 2:
+        if result.returncode or result.stdout.count("MEO native resource release failed") != 2:
             raise RuntimeError(f"library cleanup: {result.returncode}\n{result.stdout}")
         print(f"Native status releases: normal, fatal, exception, library, header, {failure} allocation failures, {len(rejections)} rejections")
 

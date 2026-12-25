@@ -102,7 +102,7 @@ def main():
                  f"--sysroot={compiler.parent / 'mingw'}",
                  f"--ld-path={compiler.parent / 'llvm' / 'bin' / 'ld.lld.exe'}",
                  "-rtlib=libgcc", "-static"]
-    with tempfile.TemporaryDirectory(prefix="vo4-struct-value-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-struct-value-") as directory:
         root = Path(directory)
         tmp = root / "temp"
         tmp.mkdir()
@@ -119,7 +119,7 @@ def main():
             return result
 
         header, provider = root / "api.h", root / "api.c"
-        source, generated = root / "program.vo4", root / "program.c"
+        source, generated = root / "program.meo", root / "program.c"
         obj, exe = root / "provider.o", root / ("program.exe" if os.name == "nt" else "program")
         header.write_text(HEADER, encoding="utf-8")
         provider.write_text(PROVIDER, encoding="utf-8")
@@ -129,7 +129,7 @@ def main():
         def emit(body):
             source.write_text(DECL + "void main() { " + body + " }", encoding="utf-8")
             run(*command)
-            run(cc, *flags, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
+            run(cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root,
                 "-o", exe, Path(__file__).parent / "allocation_probe.c", obj,
                 *([] if os.name == "nt" else ["-lm"]))
 
@@ -163,14 +163,14 @@ def main():
                 emit("NativeBuffer s_buffer = new NativeBuffer(3); "
                      "unsafe { NativeResource s_resource = new NativeResource(open_resource(), release_resource); "
                      + operation + ' print("UNREACHABLE"); }')
-                result = run(exe, status=1, contains="VO4 invalid Unicode scalar from native function")
+                result = run(exe, status=1, contains="MEO invalid Unicode scalar from native function")
                 if "UNREACHABLE" in result.stdout:
                     raise RuntimeError("invalid result escaped validation")
 
         for failure in range(1, 65):
             result = run(exe, failure, status=1)
             text = result.stdout + result.stderr
-            if "VO4 invalid Unicode scalar from native function" in text:
+            if "MEO invalid Unicode scalar from native function" in text:
                 if failure == 1:
                     raise RuntimeError("allocation sweep did not exercise a failure")
                 break
@@ -250,10 +250,10 @@ def main():
         else:
             run(cc, "-std=c99", "-fPIC", "-c", package / "provider.c", "-o", obj)
             run("ar", "rcs", library, obj)
-        (package / "vo4.toml").write_text(
+        (package / "meo.toml").write_text(
             "[package]\nname = 'lib'\nkind = 'library'\n"
             f"[native]\nheaders = ['api.h']\nlibraries = ['{library.name}']\n", encoding="utf-8")
-        (module / "main.vo4").write_text(
+        (module / "main.meo").write_text(
             "module lib; " + DECL +
             'export "C" int64 run(int64 v_kind) { unsafe { '
             'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
@@ -268,8 +268,8 @@ def main():
 
 def consumer(path):
     lib = ctypes.CDLL(str(path))
-    create, destroy = lib.vo4_p3_lib_context_create, lib.vo4_p3_lib_context_destroy
-    call, count = lib.vo4_p3_lib_run, lib.vo4_p3_lib_count
+    create, destroy = lib.meo_p3_lib_context_create, lib.meo_p3_lib_context_destroy
+    call, count = lib.meo_p3_lib_run, lib.meo_p3_lib_count
     create.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
     destroy.argtypes = [ctypes.c_void_p]
     call.argtypes = [ctypes.c_void_p, ctypes.c_int64, ctypes.POINTER(ctypes.c_int64)]
@@ -283,7 +283,7 @@ def consumer(path):
     for kind in (1, 2, 3):
         context, result = ctypes.c_void_p(), ctypes.c_int64(123)
         if create(ctypes.byref(context)) or call(context, kind, ctypes.byref(result)) != 7:
-            raise RuntimeError("invalid struct result did not return VO4_FATAL")
+            raise RuntimeError("invalid struct result did not return MEO_FATAL")
         if result.value != 123 or count(control, ctypes.byref(result)) or result.value != kind + 1:
             raise RuntimeError("fatal result or native resource cleanup incorrect")
         result.value = 123

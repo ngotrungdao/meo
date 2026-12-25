@@ -4,7 +4,7 @@
 
 Keep the existing collection methods available without imports. No new
 package, syntax, C ABI or standard library revision is needed. Use ordinary
-Vo4 functions for new algorithms that only need public access. A function
+Meo functions for new algorithms that only need public access. A function
 taking a weak receiver cannot silently replace method syntax, especially
 when an absent receiver must skip argument evaluation.
 
@@ -66,7 +66,7 @@ programs with Clang `-O2`. Each performs 102,500 lookups in a live
 independently computed checksum. Times include process startup and are
 medians of five runs after warmup.
 
-| Host | `indexOf` | Vo4 loop | Additional emitted C for loop |
+| Host | `indexOf` | Meo loop | Additional emitted C for loop |
 | --- | ---: | ---: | ---: |
 | Windows | 33.76 ms | 72.23 ms | 4,193 bytes |
 | Linux WSL | 27.18 ms | 55.72 ms | 4,077 bytes |
@@ -138,7 +138,7 @@ stale handles, provider replacement and dead-call omission also passed.
 
 ### 9.7.4 and 9.7.5 — Ordinary implementations
 
-Run `python tests/harness/collection_cost.py --compiler VO4C --cc CLANG`.
+Run `python tests/harness/collection_cost.py --compiler MEOC --cc CLANG`.
 Clang C99 -O2 times below are median milliseconds including startup for
 five runs after warmup. The harness checks each executable against an independent
 checksum. Searches use 102,600 queries over two copies of
@@ -181,7 +181,7 @@ shares typed equality with remove and stable removeAll compaction.
 also serves remove. The string list view is still selected only by live
 join lowering. No helper selection became obsolete.
 
-Run `tests/harness/run_runtime_cases.py --compiler VO4C --cc CLANG --scratch DIR --test-case`
+Run `tests/harness/run_runtime_cases.py --compiler MEOC --cc CLANG --scratch DIR --test-case`
 with the following 28 cases on Windows, Linux WSL and macOS. All passed
 with the configured output, status, ownership and fault checks.
 
@@ -196,7 +196,7 @@ iterator_guard_initializer iterator_guard_static iterator_guard_virtual
 cursor_pair_cancel cursor_pair_mutate cursor_pair_resume cursor_pair_weak cursor_pairs
 ```
 
-[Collection queries](../../../tests/fixtures/collection_queries.vo4) checks
+[Collection queries](../../../tests/fixtures/collection_queries.meo) checks
 absent, empty and populated List, Map and Set receivers, equal strings in
 different positions during traversal and a search argument that destroys
 its receiver. It passed 86 single and 86 persistent failure positions per

@@ -76,11 +76,11 @@ def main():
                           f"--sysroot={compiler.parent / 'mingw'}",
                           f"--ld-path={compiler.parent / 'llvm' / 'bin' / 'ld.lld.exe'}",
                           "-rtlib=libgcc", "-static"]
-    with tempfile.TemporaryDirectory(prefix="vo4-native-struct-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-native-struct-") as directory:
         root = Path(directory)
         header_dir = root / "headers café"
         header_dir.mkdir()
-        source, header, generated = root / "program.vo4", header_dir / "api.h", root / "program.c"
+        source, header, generated = root / "program.meo", header_dir / "api.h", root / "program.c"
         provider, obj, archive = root / "provider.c", root / "provider.o", root / "provider.a"
         bridge, bridge_obj = root / "bridge.c", root / "bridge.o"
         executable = root / ("program.exe" if os.name == "nt" else "program")
@@ -194,7 +194,7 @@ void main() {
                     "-o", native_library, obj, bridge_obj)
             else:
                 shutil.copyfile(archive, native_library)
-            (package / "vo4.toml").write_text(
+            (package / "meo.toml").write_text(
                 f"[package]\nname = '{name}'\nkind = '{kind}'\n"
                 f"[native]\nheaders = ['api.h']\nlibraries = ['{native_library.name}']\n", encoding="utf-8")
             if kind == "application":
@@ -205,7 +205,7 @@ void main() {
                 program = ("module lib; " + DECLARATIONS +
                            'export "C" int64 value() { CPoint v_point = CPoint(40, 0); '
                            "unsafe { point_update(v_point, v_point); } return v_point.v_y; }")
-            (module / "main.vo4").write_text(program, encoding="utf-8")
+            (module / "main.meo").write_text(program, encoding="utf-8")
             run(compiler, "build", cwd=package)
             if kind == "application":
                 app = package / "build" / ("app.exe" if os.name == "nt" else "app")
@@ -213,7 +213,7 @@ void main() {
                 if run(app).strip() != package_expected:
                     raise RuntimeError("native struct application package produced the wrong result")
             else:
-                bundles = list((package / "build").glob("*.vo4lib"))
+                bundles = list((package / "build").glob("*.meolib"))
                 if len(bundles) != 1:
                     raise RuntimeError("native struct library bundle was not created")
                 library = bundles[0] / ("lib.dll" if os.name == "nt" else
@@ -223,9 +223,9 @@ import ctypes, sys
 lib = ctypes.CDLL(sys.argv[1])
 context = ctypes.c_void_p()
 value = ctypes.c_int64()
-if lib.vo4_p3_lib_context_create(ctypes.byref(context)): sys.exit(1)
-if lib.vo4_p3_lib_value(context, ctypes.byref(value)) or value.value != 42: sys.exit(2)
-if lib.vo4_p3_lib_context_destroy(context): sys.exit(3)
+if lib.meo_p3_lib_context_create(ctypes.byref(context)): sys.exit(1)
+if lib.meo_p3_lib_value(context, ctypes.byref(value)) or value.value != 42: sys.exit(2)
+if lib.meo_p3_lib_context_destroy(context): sys.exit(3)
 """
                 run(sys.executable, "-c", check, library)
 
@@ -261,7 +261,7 @@ if lib.vo4_p3_lib_context_destroy(context): sys.exit(3)
             run(compiler, "--emit-c", "--c-header", header, source, generated)
             allocation_probe = Path(__file__).resolve().parent / "allocation_probe.c"
             probe = root / ("probe.exe" if os.name == "nt" else "probe")
-            probe_command = [generated_cc, *generated_flags, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
+            probe_command = [generated_cc, *generated_flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root,
                              "-o", probe, allocation_probe, generated_obj]
             if os.name != "nt":
                 probe_command.append("-lm")

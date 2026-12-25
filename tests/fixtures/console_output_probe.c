@@ -45,7 +45,7 @@ int main(void) {
     for (scenario = 1; scenario <= 5; ++scenario) {
         writes = flushes = 0;
         int64_t offset;
-        int64_t code = vo_console_write("test", 4, 0, NULL, &offset);
+        int64_t code = meo_console_write("test", 4, 0, NULL, &offset);
         if (bad || !!code != (scenario != 1) || offset != progress[scenario] ||
             writes != attempts[scenario] || flushes != 1) return scenario;
     }

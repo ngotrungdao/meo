@@ -14,7 +14,7 @@ static int receiver_seen;
 
 static const char *observe_arguments(EmitCContext *ctx, Expression *result, Expression *arg,
                                      Function *fn, const char *args) {
-    if (!strcmp(result->token.text, "count") && !strcmp(result->token.path, "ranges.vo4")) {
+    if (!strcmp(result->token.text, "count") && !strcmp(result->token.path, "ranges.meo")) {
         if (arg && arg != result->left && selects(arg->range, "\"aa\"") &&
             arg->range.file == result->range.file && arg->range.begin == result->left->range.begin &&
             selects(result->token.range, "count") && selects(result->range, "\"aa\".count(\"a\")"))
@@ -63,7 +63,7 @@ static int positions(void *unused) {
 
 static int inspect_ranges(void *data, FILE *out, FILE *decls, FILE *symbols) {
     int main_seen = 0, specialized = 0;
-    for (Function *fn = vo4_context->functions; fn; fn = fn->next) {
+    for (Function *fn = meo_context->functions; fn; fn = fn->next) {
         if (!strcmp(fn->name.text, "main")) {
             Statement *s = fn->body;
             EXPECT_RANGE(s && selects(s->range, "string v_label = \x60" "first\n$" "{keep(42)}\x60;"));
@@ -88,15 +88,15 @@ static int inspect_ranges(void *data, FILE *out, FILE *decls, FILE *symbols) {
 }
 
 static int check_source_ranges(void) {
-    Vo4Source input = {"ranges.vo4", "\xef\xbb\xbf" "T keep<T : value>(T v_a) { return v_a; }\r\n"
+    MeoSource input = {"ranges.meo", "\xef\xbb\xbf" "T keep<T : value>(T v_a) { return v_a; }\r\n"
         "void main() {\n\tstring v_label = \x60" "first\n$" "{keep(42)}\x60; // end\r\n"
         "int64 v_count = \"aa\".count(\"a\");\n}"};
     EXPECT_RANGE(compiler_with_context(positions, NULL) && clean());
     FILE *out = tmpfile(), *decls = tmpfile(), *symbols = tmpfile();
     int called = 0, ok = out && decls && symbols;
-    if (ok) ok = !vo4_generate("invalid.vo4", "\xc0\xaf", out, 1) && clean();
-    if (ok) ok = !vo4_generate("partial.vo4", "void main() {\r\n/*", out, 1) && clean();
-    if (ok) ok = vo4_generate_native_project(&input, 1, out, 1, NULL, NULL,
+    if (ok) ok = !meo_generate("invalid.meo", "\xc0\xaf", out, 1) && clean();
+    if (ok) ok = !meo_generate("partial.meo", "void main() {\r\n/*", out, 1) && clean();
+    if (ok) ok = meo_generate_native_project(&input, 1, out, 1, NULL, NULL,
                                               decls, symbols, inspect_ranges, &called) && called == 1;
     if (out && fclose(out)) ok = 0;
     if (decls && fclose(decls)) ok = 0;

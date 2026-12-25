@@ -38,7 +38,7 @@ removed Windows CR lookahead and hardened write failures.
   Console output no longer pulls in the streaming decoder. A live adapter
   still contributes its entire C source. Consider splitting independent
   operations such as argument access and child management under R8.
-  Keep shared exception identity and validate unused Vo4 bodies.
+  Keep shared exception identity and validate unused Meo bodies.
 
 ### Child readiness after R6.1
 

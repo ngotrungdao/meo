@@ -114,12 +114,12 @@ static void check_cleanup(void) {
 #define main generated_main
 #include "program.c"
 
-static VoChildArg probe_arg(const char *s) { return (VoChildArg){s, strlen(s)}; }
+static MeoChildArg probe_arg(const char *s) { return (MeoChildArg){s, strlen(s)}; }
 
-static void drop_probe_child(void *handle) { vo4ChildDrop(handle); }
-static VoChildProcess *vo_child_new(VoOwner *owner) {
-    VoChildProcess *child = (VoChildProcess *)vo4ChildCreate();
-    vo_track_value(owner, child, drop_probe_child, NULL);
+static void drop_probe_child(void *handle) { meoChildDrop(handle); }
+static MeoChildProcess *meo_child_new(MeoOwner *owner) {
+    MeoChildProcess *child = (MeoChildProcess *)meoChildCreate();
+    meo_track_value(owner, child, drop_probe_child, NULL);
     return child;
 }
 #undef main
@@ -158,22 +158,22 @@ int main(int argc, char **argv) {
     require(WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1,
                                 executable, sizeof(executable), NULL, NULL) > 0,
             "could not encode probe path");
-    VoChildArg arguments[] = {
+    MeoChildArg arguments[] = {
         probe_arg(executable), probe_arg("child"), probe_arg("exit"),
         probe_arg("two words"), probe_arg("quote\"here"), probe_arg("tail\\")
     };
-    VoOwner owner;
-    VoChildProcess *child = vo_child_new(&owner);
+    MeoOwner owner;
+    MeoChildProcess *child = meo_child_new(&owner);
     if (argc > 1 && (!strcmp(argv[1], "exit-race") || !strcmp(argv[1], "exit-race-wait-failure"))) {
         arguments[2] = probe_arg("hold");
-        VoProcessResult race_result = vo_child_start(child, arguments, 3);
+        MeoProcessResult race_result = meo_child_start(child, arguments, 3);
         require(!race_result.operation && child->process, "could not start race-test child");
         HANDLE observer = NULL;
         require(DuplicateHandle(GetCurrentProcess(), child->process, GetCurrentProcess(), &observer,
                                 SYNCHRONIZE | PROCESS_QUERY_INFORMATION, FALSE, 0), "could not observe race-test child");
         exit_race = 1;
         fail_confirmation = !strcmp(argv[1], "exit-race-wait-failure");
-        vo_cleanup_to(NULL);
+        meo_cleanup_to(NULL);
         require(exit_race_confirmed, "race exit was not confirmed with a bounded wait");
         DWORD status = 0;
         require(WaitForSingleObject(observer, 5000) == WAIT_OBJECT_0 &&
@@ -185,26 +185,26 @@ int main(int argc, char **argv) {
     }
     if (argc > 1 && !strcmp(argv[1], "exit-race-stress")) {
         char event_name[64];
-        snprintf(event_name, sizeof(event_name), "vo4-exit-race-%lu", (unsigned long)GetCurrentProcessId());
+        snprintf(event_name, sizeof(event_name), "meo-exit-race-%lu", (unsigned long)GetCurrentProcessId());
         HANDLE event = CreateEventA(NULL, TRUE, FALSE, event_name);
         require(event != NULL, "could not create race event");
         arguments[2] = probe_arg("race");
         arguments[3] = probe_arg(event_name);
         for (int i = 0; i < 64; ++i) {
             require(ResetEvent(event), "could not reset race event");
-            VoProcessResult race_result = vo_child_start(child, arguments, 4);
+            MeoProcessResult race_result = meo_child_start(child, arguments, 4);
             require(!race_result.operation && child->process, "could not start stress-test child");
             HANDLE observer = NULL;
             require(DuplicateHandle(GetCurrentProcess(), child->process, GetCurrentProcess(), &observer,
                                     SYNCHRONIZE | PROCESS_QUERY_INFORMATION, FALSE, 0), "could not observe stress-test child");
             require(WaitForSingleObject(event, 5000) == WAIT_OBJECT_0, "stress-test child did not signal");
-            vo_release_owner();
+            meo_release_owner();
             DWORD status = 0;
             require(WaitForSingleObject(observer, 5000) == WAIT_OBJECT_0 &&
                     GetExitCodeProcess(observer, &status) && (status == 1 || status == 259),
                     "stress-test child did not finish");
             require(CloseHandle(observer), "stress-test observer close failed");
-            if (i != 63) child = vo_child_new(&owner);
+            if (i != 63) child = meo_child_new(&owner);
         }
         require(CloseHandle(event), "race event close failed");
         puts("PASS child exit race stress");
@@ -218,17 +218,17 @@ int main(int argc, char **argv) {
         *separator = 0;
         require(SetEnvironmentVariableW(L"PATH", wide), "could not set failure-test PATH");
         arguments[0] = probe_arg(name + 1);
-        VoProcessResult failure_result = vo_child_start(child, arguments, 6);
+        MeoProcessResult failure_result = meo_child_start(child, arguments, 6);
         require(failure_result.operation && !strcmp(failure_result.operation, "path") &&
                 failure_result.code == (fail_lookup == 4 ? ERROR_INSUFFICIENT_BUFFER : ERROR_ACCESS_DENIED),
                 "lookup failure was not reported");
-        vo_release_owner();
+        meo_release_owner();
         puts("PASS child lookup failure cleanup");
         return 0;
     }
     if (argc > 1 && (!strcmp(argv[1], "terminate-failure") || !strcmp(argv[1], "terminate-other-failure") || !strcmp(argv[1], "close-failure") || !strcmp(argv[1], "slow-exit"))) {
         arguments[2] = probe_arg("hold");
-        VoProcessResult failure_result = vo_child_start(child, arguments, 3);
+        MeoProcessResult failure_result = meo_child_start(child, arguments, 3);
         require(!failure_result.operation && child->process, "could not start failure-test child");
         HANDLE observer = NULL;
         require(DuplicateHandle(GetCurrentProcess(), child->process, GetCurrentProcess(), &observer,
@@ -239,7 +239,7 @@ int main(int argc, char **argv) {
         fail_close = !strcmp(argv[1], "close-failure");
         delay_exit = !strcmp(argv[1], "slow-exit");
         DWORD cleanup_start = GetTickCount();
-        vo_cleanup_to(NULL);
+        meo_cleanup_to(NULL);
         require(!delay_exit && GetTickCount() - cleanup_start < 2000, "termination blocked cleanup");
         /* Closing the job can complete termination even if the direct request failed. */
         require(WaitForSingleObject(observer, 5000) == WAIT_OBJECT_0, "failure-test child did not exit");
@@ -247,60 +247,60 @@ int main(int argc, char **argv) {
         puts("PASS owned child cleanup failure reporting");
         return 0;
     }
-    VoProcessResult result = vo_child_start(child, arguments, 6);
+    MeoProcessResult result = meo_child_start(child, arguments, 6);
     require(!result.operation && child->process && child->thread, "could not start child");
-    VoProcessResult repeated = vo_child_start(child, arguments, 6);
+    MeoProcessResult repeated = meo_child_start(child, arguments, 6);
     require(repeated.operation && !strcmp(repeated.operation, "start") &&
             repeated.code == ERROR_INVALID_PARAMETER, "second child start was not rejected");
     DWORD wait = WaitForSingleObject(child->process, 5000);
     if (wait != WAIT_OBJECT_0) {
-        vo_release_owner();
+        meo_release_owner();
         require(0, "child did not finish");
     }
     DWORD code = 0;
     require(GetExitCodeProcess(child->process, &code) && code == 17, "child arguments or status incorrect");
-    vo_release_owner();
+    meo_release_owner();
     require(!child_process && !child_thread, "completed child handles leaked");
 
-    child = vo_child_new(&owner);
+    child = meo_child_new(&owner);
     arguments[2] = probe_arg("hold");
-    result = vo_child_start(child, arguments, 3);
+    result = meo_child_start(child, arguments, 3);
     require(!result.operation && child->process, "could not start long-running child");
     HANDLE observer = NULL;
     require(DuplicateHandle(GetCurrentProcess(), child->process, GetCurrentProcess(), &observer,
                             SYNCHRONIZE, FALSE, 0), "could not observe child");
     require(WaitForSingleObject(observer, 0) == WAIT_TIMEOUT, "child exited too soon");
-    vo_cleanup_to(NULL);
+    meo_cleanup_to(NULL);
     require(WaitForSingleObject(observer, 5000) == WAIT_OBJECT_0, "scope cleanup did not stop child");
     require(CloseHandle(observer), "observer close failed");
     require(!child_process && !child_thread, "running child handles leaked");
 
-    child = vo_child_new(&owner);
+    child = meo_child_new(&owner);
     fail_start = 1;
-    result = vo_child_start(child, arguments, 3);
+    result = meo_child_start(child, arguments, 3);
     require(result.operation && !strcmp(result.operation, "start") &&
             result.code == ERROR_ACCESS_DENIED && !child_process && !child_thread,
             "start failure not reported");
     fail_start = 0;
-    vo_release_owner();
+    meo_release_owner();
 
     char missing[MAX_PATH * 4 + 16];
     require(strlen(executable) + sizeof(".missing") <= sizeof(missing), "probe path too long");
     strcpy(missing, executable);
     strcat(missing, ".missing");
-    child = vo_child_new(&owner);
+    child = meo_child_new(&owner);
     arguments[0] = probe_arg(missing);
-    result = vo_child_start(child, arguments, 3);
+    result = meo_child_start(child, arguments, 3);
     require(result.operation && !strcmp(result.operation, "start") &&
             result.code != 0 && !child_process && !child_thread, "missing executable not reported");
-    vo_release_owner();
+    meo_release_owner();
 
-    child = vo_child_new(&owner);
+    child = meo_child_new(&owner);
     arguments[0] = probe_arg(".\\relative.exe");
-    result = vo_child_start(child, arguments, 3);
+    result = meo_child_start(child, arguments, 3);
     require(result.operation && !strcmp(result.operation, "path") &&
             result.code == ERROR_INVALID_NAME, "relative executable accepted");
-    vo_release_owner();
+    meo_release_owner();
 
     WCHAR non_directory[MAX_PATH];
     wcscpy(non_directory, wide);
@@ -322,36 +322,36 @@ int main(int argc, char **argv) {
     bare_name[strlen(bare_name) - 4] = 0;
     arguments[0] = probe_arg(bare_name);
     arguments[2] = probe_arg("exit");
-    child = vo_child_new(&owner);
-    result = vo_child_start(child, arguments, 6);
+    child = meo_child_new(&owner);
+    result = meo_child_start(child, arguments, 6);
     require(!result.operation && child->process, "PATH executable lookup failed");
     require(WaitForSingleObject(child->process, 5000) == WAIT_OBJECT_0 &&
             GetExitCodeProcess(child->process, &code) && code == 17, "PATH child arguments or status incorrect");
-    vo_release_owner();
+    meo_release_owner();
 
     arguments[0] = probe_arg(name + 1);
-    child = vo_child_new(&owner);
-    result = vo_child_start(child, arguments, 6);
+    child = meo_child_new(&owner);
+    result = meo_child_start(child, arguments, 6);
     require(!result.operation && child->process, "PATH lookup with extension failed");
     require(WaitForSingleObject(child->process, 5000) == WAIT_OBJECT_0 &&
             GetExitCodeProcess(child->process, &code) && code == 17, "explicit extension child failed");
-    vo_release_owner();
+    meo_release_owner();
 
     require(SetCurrentDirectoryW(wide), "could not set test working directory");
     require(SetEnvironmentVariableW(L"PATH", non_directory),
             "could not isolate test PATH");
-    child = vo_child_new(&owner);
-    result = vo_child_start(child, arguments, 6);
+    child = meo_child_new(&owner);
+    result = meo_child_start(child, arguments, 6);
     require(result.operation && !strcmp(result.operation, "path") && result.code != 0,
             "lookup searched outside PATH");
-    vo_release_owner();
+    meo_release_owner();
 
     require(SetEnvironmentVariableW(L"PATH", NULL), "could not clear test PATH");
-    child = vo_child_new(&owner);
-    result = vo_child_start(child, arguments, 6);
+    child = meo_child_new(&owner);
+    result = meo_child_start(child, arguments, 6);
     require(result.operation && !strcmp(result.operation, "path") && result.code == ERROR_FILE_NOT_FOUND,
             "missing PATH was not reported");
-    vo_release_owner();
+    meo_release_owner();
     puts("PASS owned child startup and cleanup");
     return 0;
 }

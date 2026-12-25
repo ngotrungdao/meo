@@ -1,5 +1,5 @@
-#ifndef VO4_NATIVE_MACOS_STREAM_H
-#define VO4_NATIVE_MACOS_STREAM_H
+#ifndef MEO_NATIVE_MACOS_STREAM_H
+#define MEO_NATIVE_MACOS_STREAM_H
 
 #include <stddef.h>
 
@@ -33,21 +33,21 @@ typedef struct {
    descriptor/path matching alone does not establish input identity,
    reexport closure, or trust.
    Selection is flattened in archive order and unchanged on failure. */
-int vo4_macos_parse_link_map(const unsigned char *data, size_t size,
+int meo_macos_parse_link_map(const unsigned char *data, size_t size,
                              const MacNativeMapInputs *inputs,
                              unsigned char *selected, size_t selected_size);
 
 /* Use these only in the single-threaded compiler; they temporarily replace signal handlers. */
-int vo4_macos_stream_link(const char *backend, char **arguments,
+int meo_macos_stream_link(const char *backend, char **arguments,
                           const MacNativeStream *streams, size_t count);
 /* map_argument identifies a standalone linker output-path argument. On
    success, map is an owned, non-NUL-terminated buffer and stream_fds receives
    count closed descriptor numbers for matching input paths in the map. */
-int vo4_macos_stream_link_map(const char *backend, char **arguments,
+int meo_macos_stream_link_map(const char *backend, char **arguments,
                               const MacNativeStream *streams, size_t count, size_t map_argument,
                               size_t max_map_size, unsigned char **map, size_t *map_size,
                               int *stream_fds);
-int vo4_macos_compile_memory(const char *backend, char **arguments,
+int meo_macos_compile_memory(const char *backend, char **arguments,
                              unsigned char **result, size_t *result_size);
 
 #endif

@@ -11,17 +11,17 @@ def spans(fields):
 
 def generate(directory):
     def save(name, lines):
-        guard = "VO4_" + name.upper() + "_H"
+        guard = "MEO_" + name.upper() + "_H"
         data = [f"#ifndef {guard}", f"#define {guard}", "/* Unicode 17.0.0",
                 (directory / "license.txt").read_text(encoding="utf-8-sig"), "*/", *lines, "#endif", ""]
         (ROOT / "stdlib/text/native/unicode" / (name + ".h")).write_bytes("\n".join(data).encode())
 
     def ranges(name, rows):
-        return [f"static const VoUnicodeRange {name}[] = {{",
+        return [f"static const MeoUnicodeRange {name}[] = {{",
                 *[f"    {{{a},{b},{v}}}," for a, b, v in sorted(rows)], "};"]
 
     def prop(file, key):
-        return ranges("vo_" + key.lower(), [(*spans(f), 1) for f in read_fields(directory, file) if f[1] == key])
+        return ranges("meo_" + key.lower(), [(*spans(f), 1) for f in read_fields(directory, file) if f[1] == key])
 
     excluded = set()
     for f in read_fields(directory, "DerivedNormalizationProps.txt"):
@@ -42,16 +42,16 @@ def generate(directory):
             mappings.append(f"    {{{cp},{len(values)},{len(seq)},{compat}}},")
             values.extend(seq)
     save("normalization_data", [
-        "static const uint32_t vo_parts[] = {",
+        "static const uint32_t meo_parts[] = {",
         *[",".join(map(str, values[i:i+16])) + "," for i in range(0, len(values), 16)], "};",
-        "static const struct { uint32_t cp, start, length, compat; } vo_decomp[] = {",
+        "static const struct { uint32_t cp, start, length, compat; } meo_decomp[] = {",
         *mappings, "};",
-        "static const struct { uint32_t a, b, cp; } vo_pairs[] = {",
+        "static const struct { uint32_t a, b, cp; } meo_pairs[] = {",
         *[f"    {{{a},{b},{cp}}}," for a, b, cp in sorted(pairs)], "};"])
     save("combining", [
-        "typedef struct { uint32_t first, last, value; } VoUnicodeRange;",
-        "#define VO_LEN(a) (sizeof(a) / sizeof(*(a)))",
-        "static unsigned vo_property(const VoUnicodeRange *rows, size_t n, uint32_t cp) {",
+        "typedef struct { uint32_t first, last, value; } MeoUnicodeRange;",
+        "#define MEO_LEN(a) (sizeof(a) / sizeof(*(a)))",
+        "static unsigned meo_property(const MeoUnicodeRange *rows, size_t n, uint32_t cp) {",
         "    size_t lo = 0;",
         "    while (lo < n) {",
         "        size_t mid = lo + (n - lo) / 2;",
@@ -61,13 +61,13 @@ def generate(directory):
         "    }",
         "    return 0;",
         "}",
-        "#define VO_PROP(rows, cp) vo_property(rows, VO_LEN(rows), cp)",
-        *ranges("vo_ccc_table", combining),
-        "#define vo_ccc(cp) VO_PROP(vo_ccc_table, cp)",
+        "#define MEO_PROP(rows, cp) meo_property(rows, MEO_LEN(rows), cp)",
+        *ranges("meo_ccc_table", combining),
+        "#define meo_ccc(cp) MEO_PROP(meo_ccc_table, cp)",
         *prop("PropList.txt", "Soft_Dotted")])
     words = [(*spans(f), "WB_" + f[1]) for f in read_fields(directory, "WordBreakProperty.txt")]
     save("word_data", ["enum { WB_Other, " + ", ".join(sorted({v for _, _, v in words})) + " };",
-                       *ranges("vo_word_property", words), *prop("emoji-data.txt", "Extended_Pictographic")])
+                       *ranges("meo_word_property", words), *prop("emoji-data.txt", "Extended_Pictographic")])
 
 
 if __name__ == "__main__":

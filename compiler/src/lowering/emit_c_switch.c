@@ -212,8 +212,8 @@ static SwitchSubject emit_c_switch_subject(EmitCContext *ctx, Expression *expres
             emit_c_lowering_acquire_weak(ctx, expression, binding->class_type, binding->list_type), WEAK
         }).code;
         emit_c_lowering_track_weak(ctx, subject.weak);
-        subject.target = emit_c_format("vo_switch_target_%u", (unsigned)++ctx->temporary_id);
-        fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n",
+        subject.target = emit_c_format("meo_switch_target_%u", (unsigned)++ctx->temporary_id);
+        fprintf(ctx->output, "    MeoObject *%s = meo_weak_target(%s);\n",
                 subject.target, subject.weak);
         subject.value.type = WEAK;
         return subject;
@@ -293,10 +293,10 @@ static void emit_struct_pattern_bindings(EmitCContext *ctx, SwitchPattern *patte
             emit_struct_pattern_bindings(ctx, binding->nested,
                                          struct_for_type(base_value_type(field->type)), field_code);
         } else if (!equal(binding->name.text, "_")) {
-            const char *slot = emit_c_name("vo_v_", binding->name.text);
+            const char *slot = emit_c_name("meo_v_", binding->name.text);
             if (field->type == WEAK || field->type == EMBEDDED) {
-                fprintf(ctx->output, "    VoWeakControl *%s = %s(%s);\n", slot,
-                        field->type == WEAK ? "vo_weak_copy" : "vo_weak_from_owner", field_code);
+                fprintf(ctx->output, "    MeoWeakControl *%s = %s(%s);\n", slot,
+                        field->type == WEAK ? "meo_weak_copy" : "meo_weak_from_owner", field_code);
                 emit_c_lowering_track_weak(ctx, slot);
                 continue;
             }
@@ -311,8 +311,8 @@ static void emit_struct_pattern_bindings(EmitCContext *ctx, SwitchPattern *patte
 static void emit_c_switch_bindings(EmitCContext *ctx, SwitchPlan *plan, SwitchSubject subject) {
     SwitchPattern *pattern = plan->arm->pattern;
     if (pattern->kind == SWITCH_TYPE && pattern->binding.text) {
-        const char *slot = emit_c_name("vo_v_", pattern->binding.text);
-        fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_copy(%s);\n", slot, subject.weak);
+        const char *slot = emit_c_name("meo_v_", pattern->binding.text);
+        fprintf(ctx->output, "    MeoWeakControl *%s = meo_weak_copy(%s);\n", slot, subject.weak);
         emit_c_lowering_track_weak(ctx, slot);
         return;
     }
@@ -353,7 +353,7 @@ static void emit_switch_arms(EmitCContext *ctx, Expression *source, SwitchArm *a
 
 FlowRoutes emit_c_statement_switch(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
     const char *scope = emit_c_lowering_cleanup_mark(ctx);
-    const char *label = emit_c_format("vo_switch_end_%u", (unsigned)++ctx->temporary_id);
+    const char *label = emit_c_format("meo_switch_end_%u", (unsigned)++ctx->temporary_id);
     LoopBoundary switch_boundary = {
         scope, ctx->active_exception_context, loop_boundary, 0, label
     };
@@ -368,7 +368,7 @@ Value emit_c_switch_expression(EmitCContext *ctx, Expression *expression, Type e
     Type result_type = expected != INVALID && expected != VOID ? expected : expression_value_type(expression);
     if (result_type == INVALID || result_type == VOID)
         fail("switch expression arms must produce a value");
-    const char *result = emit_c_format("vo_switch_result_%u", (unsigned)++ctx->temporary_id);
+    const char *result = emit_c_format("meo_switch_result_%u", (unsigned)++ctx->temporary_id);
     fprintf(ctx->output, "    %s %s = {0};\n", emit_c_type(result_type), result);
     emit_c_track_storage(ctx->output, &ctx->temporary_id, result, result_type);
 

@@ -1,7 +1,7 @@
-# A resource-owning Vo4 library
+# A resource-owning Meo library
 
 `roundtrip` writes one byte to a temporary file and reads it back. The
-caller owns a Vo4 context and passes an integer. The file stays inside Vo4.
+caller owns a Meo context and passes an integer. The file stays inside Meo.
 
 The constructor transfers a newly opened stream into an embedded resource
 field. Methods pass the opaque handle to C synchronously. On success the
@@ -11,7 +11,7 @@ preserves its output and that the same context can handle the next call.
 
 ## Build and run
 
-From this directory, put `vo4c` on PATH. On Linux run
+From this directory, put `meoc` on PATH. On Linux run
 
 ```sh
 cc -fPIC -c stream.c
@@ -27,7 +27,7 @@ cc -dynamiclib -install_name "$PWD/stream.native" stream.c -o stream.native
 On either host run
 
 ```sh
-bundle=$(vo4c build | tail -n 1)
+bundle=$(meoc build | tail -n 1)
 cc consumer.c -I "$bundle" -L "$bundle" -lscratch -Wl,-rpath,"$bundle" -o consumer
 ./consumer
 ```
@@ -39,5 +39,5 @@ To repeat the same test in a temporary directory with a limit of 64 open
 descriptors and the host leak detector, run from the repository root
 
 ```sh
-python3 tests/fixtures/native_scratch_tests.py --compiler "$(command -v vo4c)" --cc "$(command -v clang)" --leaks
+python3 tests/fixtures/native_scratch_tests.py --compiler "$(command -v meoc)" --cc "$(command -v clang)" --leaks
 ```

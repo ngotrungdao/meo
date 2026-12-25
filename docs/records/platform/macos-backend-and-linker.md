@@ -11,7 +11,7 @@ executable builds require matching headers and explicit dylib providers;
 `--emit-c` validates supplied headers and, when provided, libraries without
 linking. Packages use manifest-declared native inputs and local source
 dependencies. Standalone library packages publish a generated C header and a
-shared dylib together in a new `.vo4lib` directory, preserving older bundles.
+shared dylib together in a new `.meolib` directory, preserving older bundles.
 Their exported functions are checked against the generated header, and the
 dylib's install name is `@rpath/lib<package>.dylib`.
 The linked export-consumer test in the package harness supplies an explicit
@@ -21,11 +21,11 @@ test setup does not guarantee that an arbitrary consumer or deployment has a
 suitable runtime search path.
 Process argument access and exit status are supported for ordinary and
 scheduled macOS executables. Filesystem and child-process support are not
-established. Set `VO4_CLANG` to the
+established. Set `MEO_CLANG` to the
 backend path, or put `clang` on `PATH`. Build with:
 
 ```sh
-python3 scripts/build.py --clang /usr/bin/clang --output /path/to/vo4c
+python3 scripts/build.py --clang /usr/bin/clang --output /path/to/meoc
 ```
 
 The driver stages backend output under a fixed-prefix `/tmp` directory,
@@ -42,24 +42,24 @@ macOS target.
 Intel macOS is deferred to day-two development. The source driver also has an
 experimental `--target ios-arm64-simulator` path. It links an arm64 executable
 against the iOS Simulator SDK and packages it as an unsigned `.app` with an
-iOS 15.0 deployment floor. Set `VO4_IOS_SIMULATOR_SDK` to the output of
+iOS 15.0 deployment floor. Set `MEO_IOS_SIMULATOR_SDK` to the output of
 `xcrun --sdk iphonesimulator --show-sdk-path`; the macOS regression workflow
 ad-hoc signs, installs, and launches a smoke app in an available iPhone
-simulator. UIKit invokes Vo4 `main()` during launch and can dispatch the
+simulator. UIKit invokes Meo `main()` during launch and can dispatch the
 optional entry-module hooks `application_did_become_active`,
 `application_will_resign_active`, `application_did_enter_background`,
 `application_will_enter_foreground`, and `application_will_terminate`.
 Each hook must be a non-generic top-level `void` function with no parameters;
 callbacks run synchronously on UIKit's main thread. Bundle identifiers are
-generated as `com.vo4.<sanitized-source-basename>`.
-For example, the Vo4 program can call UIKit through a C-compatible shim:
+generated as `com.meo.<sanitized-source-basename>`.
+For example, the Meo program can call UIKit through a C-compatible shim:
 
 `UIKitBridge.h`:
 
 ```c
 #include <stdint.h>
 
-int64_t vo4_uikit_probe(void);
+int64_t meo_uikit_probe(void);
 ```
 
 `UIKitBridge.m`:
@@ -68,20 +68,20 @@ int64_t vo4_uikit_probe(void);
 #import <UIKit/UIKit.h>
 #include "UIKitBridge.h"
 
-int64_t vo4_uikit_probe(void) {
+int64_t meo_uikit_probe(void) {
     return [UIApplication class] ? 42 : 0;
 }
 ```
 
-`main.vo4`:
+`main.meo`:
 
-```vo4
+```meo
 import std.console { print };
-extern "C" int64 vo4_uikit_probe();
+extern "C" int64 meo_uikit_probe();
 
 void main() {
     unsafe {
-        print(vo4_uikit_probe());
+        print(meo_uikit_probe());
     }
 }
 
@@ -93,18 +93,18 @@ void application_did_become_active() {
 Build from macOS with:
 
 ```sh
-VO4_IOS_SIMULATOR_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)" \
-  VO4_CLANG="$(xcrun --find clang)" \
-  vo4c --target ios-arm64-simulator \
-    --c-header UIKitBridge.h --native-source UIKitBridge.m main.vo4
+MEO_IOS_SIMULATOR_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+  MEO_CLANG="$(xcrun --find clang)" \
+  meoc --target ios-arm64-simulator \
+    --c-header UIKitBridge.h --native-source UIKitBridge.m main.meo
 ```
 
 The app prints `42` from the shim call and `7` when UIKit reports that it
 became active. The iOS host line-buffers standard output so completed lines
 are visible while the app remains running.
-The C-compatible header is validated against Vo4 external declarations, and
+The C-compatible header is validated against Meo external declarations, and
 the Objective-C shim source is compiled into the app with UIKit and Foundation.
-This permits C ABI wrappers around UIKit; Vo4 does not call Objective-C methods
+This permits C ABI wrappers around UIKit; Meo does not call Objective-C methods
 directly. Native libraries, package builds, arbitrary retained callbacks,
 device targets, and device signing remain unsupported, so this is not a
 production support claim.
@@ -116,7 +116,7 @@ yet completed successfully on its Apple Silicon runner.
 
 The following observations describe earlier TinyCC experiments, not the
 current production backend. On macOS 15 Apple Silicon and Intel runners, TinyCC built and ran generated
-Vo4 C with a scalar provider, and its self-compiled C struct probe passed.
+Meo C with a scalar provider, and its self-compiled C struct probe passed.
 Apple Clang's self-compiled struct probe also passed. Cross-compiler tests
 failed at object linking in both directions: Apple's linker rejected the
 TinyCC object and TinyCC rejected the Clang object. On both architectures, a
@@ -128,7 +128,7 @@ probe failed across the two compilers in both directions; both same-compiler
 combinations passed. The same shared struct probe passed all four compiler
 pairings on Apple Silicon. On both architectures, a separate C-only pointer
 bridge around the mixed struct call passed both cross-compiler shared-library
-directions, including aliased pointers. These checks do not establish Vo4 struct
+directions, including aliased pointers. These checks do not establish Meo struct
 interop, general shared-library compatibility, or Apple ABI compatibility. The
 initial workflow dispatch was cancelled because its `macos-14` runner was
 no longer supported.
@@ -139,7 +139,7 @@ been removed; the findings are retained here. On an Apple Silicon Mac with
 Xcode 27.2 and iOS SDK 27.2, the tested
 TinyCC rejects `-target`, `-isysroot` and `--sysroot`, produces macOS images,
 and emits ELF objects that Apple's iOS linker rejects. Apple Clang compiled and
-linked generated Vo4 C as an iOS ARM64 executable; TinyCC failed to compile it with iOS-only headers,
+linked generated Meo C as an iOS ARM64 executable; TinyCC failed to compile it with iOS-only headers,
 even with experimental compatibility feature macros. A CoreFoundation header
 also failed; TinyCC rejects the framework search option `-F`.
 
@@ -150,24 +150,24 @@ Do not treat these stubs as verified iOS providers without target-aware
 validation. An isolated experiment changed the upstream TinyCC image platform
 and version constants and linked a small C program against the iOS libSystem
 stub. It produced an iOS-labeled, ad-hoc-signed image, but failed on generated
-Vo4 C with iOS-only headers. Changing metadata alone is not an iOS toolchain.
-The experiment was not integrated into Vo4. No TinyCC-generated iOS image has
+Meo C with iOS-only headers. Changing metadata alone is not an iOS toolchain.
+The experiment was not integrated into Meo. No TinyCC-generated iOS image has
 been device-signed, installed, or executed.
 
 The current driver now includes an experimental arm64 iOS Simulator source
 target; the latest committed version passed its Apple Silicon workflow. Device targets,
 SDK header compatibility, target-aware stub and native-provider validation,
 broader ABI/runtime tests, and device signing remain future work. An isolated
-Apple Silicon prototype combined Vo4, patched TinyCC, Clang and LLD 23.1.5, Clang headers,
+Apple Silicon prototype combined Meo, patched TinyCC, Clang and LLD 23.1.5, Clang headers,
 and the upstream Apple-platform runtime files. It measured 392.1 MB uncompressed
 and 118.6 MB as a gzip archive, excluding the separately installed Apple SDK.
-The relocated bundle built and ran a macOS Vo4 program and linked generated Vo4
+The relocated bundle built and ran a macOS Meo program and linked generated Meo
 C to an iOS ARM64 executable with bundled Clang and LLD. The iOS executable was
 not signed for a device or run. The prototype supports neither iOS native
 declarations nor package builds, and is not a complete or supported iOS
 toolchain; the tested upstream distribution did not include iOS sanitizer
-runtimes. It did not change Vo4's default backend. Apple SDK and signing
-requirements are separate from whether Vo4 bundles its C compiler.
+runtimes. It did not change Meo's default backend. Apple SDK and signing
+requirements are separate from whether Meo bundles its C compiler.
 
 Header validation checks declarations, types, scoped struct layout, external
 linkage, fixed arity, and generated C using Clang. Manual linking is outside

@@ -57,13 +57,13 @@ checks operand types and nullability and prepares the result storage and error p
   float-to-integer checks, Char4 validation, nullable `tryTo` results
   and throwing conversions in the compiler. Bool supports formatting
   but has no numeric conversion. Preserve the current method set.
-- [Console print](../../../stdlib/console/src/console/api.vo4) formats by
+- [Console print](../../../stdlib/console/src/console/api.meo) formats by
   interpolation in the package. Extraction must preserve interpolation
   without introducing a console import into string-only programs.
 
 ## Ownership and native boundaries
 
-[VoString](../../../runtime/memory/string_runtime.h) stores bytes, length
+[MeoString](../../../runtime/memory/string_runtime.h) stores bytes, length
 and capacity. Zero capacity means the value does not free the bytes.
 Static literals and transient views both use this representation. A
 borrowed view cannot be returned as an independent owned value.
@@ -95,8 +95,8 @@ Relevant implementations include [temporary tracking](../../../compiler/src/lowe
    operation table and unified [integer conversions](../../language/string-primitives.md#865-integer-conversions).
    Nullable and throwing calls share a parser.
 3. **8.6.8** Verify the existing extraction before moving anything else.
-   [std.text](../../../stdlib/text/src/text/api.vo4) wraps counted buffer
-   reads and writes. [std.native.Utf8Decoder](../../../stdlib/native/src/native/native.vo4)
+   [std.text](../../../stdlib/text/src/text/api.meo) wraps counted buffer
+   reads and writes. [std.native.Utf8Decoder](../../../stdlib/native/src/native/native.meo)
    owns up to three pending bytes as values and uses the
    [native adapter](../../../stdlib/native/native/stream.h). It commits the
    tail after successful decoding. [8.6.8](../../language/native-packages.md#868-streaming-utf-8)
@@ -129,6 +129,6 @@ first. Pass `--asan` to the UTF-8 runner on supported hosts and use a
 sanitizer-enabled Clang wrapper for the runtime runner.
 
 ```sh
-python3 tests/harness/run_runtime_cases.py --compiler "$VO4C" --cc "$CC" --scratch "$SCRATCH" --test-case generic_inferred_string_fault generic_string_fault string_values string_fault string_operations string_queries string_parse_int64 string_parse_int64_temporary numeric_conversions numeric_conversion_temporary conversion_matrix conversion_parse_noalloc float_formatting string_search_and_transform string_repeat_fault unicode_case unicode_case_queries string_slice string_slice_negative string_slice_reversed string_slice_past_end string_slice_empty_past_end nullable_string_fault struct_method_template
-python3 tests/fixtures/utf8_streaming_tests.py --compiler "$VO4C" --cc "$CC"
+python3 tests/harness/run_runtime_cases.py --compiler "$MEOC" --cc "$CC" --scratch "$SCRATCH" --test-case generic_inferred_string_fault generic_string_fault string_values string_fault string_operations string_queries string_parse_int64 string_parse_int64_temporary numeric_conversions numeric_conversion_temporary conversion_matrix conversion_parse_noalloc float_formatting string_search_and_transform string_repeat_fault unicode_case unicode_case_queries string_slice string_slice_negative string_slice_reversed string_slice_past_end string_slice_empty_past_end nullable_string_fault struct_method_template
+python3 tests/fixtures/utf8_streaming_tests.py --compiler "$MEOC" --cc "$CC"
 ```

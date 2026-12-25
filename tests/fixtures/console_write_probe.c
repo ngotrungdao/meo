@@ -11,10 +11,10 @@
 int main(void) {
     int64_t progress;
     if (!freopen(NULL_DEVICE, "r", stdout)) return 2;
-    if (!vo_console_write("prompt", 6, 0, NULL, &progress) || progress) return 3;
+    if (!meo_console_write("prompt", 6, 0, NULL, &progress) || progress) return 3;
     clearerr(stdout);
     if (!freopen(NULL_DEVICE, "r", stderr)) return 6;
-    if (!vo_console_write("error", 5, 1, NULL, &progress) || progress) return 7;
+    if (!meo_console_write("error", 5, 1, NULL, &progress) || progress) return 7;
     clearerr(stderr);
     return sample_main();
 }

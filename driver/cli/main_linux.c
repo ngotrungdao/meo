@@ -14,72 +14,72 @@
 #include <string.h>
 
 static int build_package_for_run(void) {
-    return vo4_build_linux_package(0, 0, NULL, 0, driver_linux_build_executable,
+    return meo_build_linux_package(0, 0, NULL, 0, driver_linux_build_executable,
                                    driver_linux_build_native_executable,
-                                   vo4_validate_linux_native_build, 0,
-                                   VO4_BUILD_PROFILE_NORMAL);
+                                   meo_validate_linux_native_build, 0,
+                                   MEO_BUILD_PROFILE_NORMAL);
 }
 
 static int build_package_for_debug(void) {
-    return vo4_build_linux_package(0, 0, NULL, 0, driver_linux_build_executable,
+    return meo_build_linux_package(0, 0, NULL, 0, driver_linux_build_executable,
                                    driver_linux_build_native_executable,
-                                   vo4_validate_linux_native_build, 0,
-                                   VO4_BUILD_PROFILE_DEBUG);
+                                   meo_validate_linux_native_build, 0,
+                                   MEO_BUILD_PROFILE_DEBUG);
 }
 
 static int command_help(void) {
-    vo4_cli_print_help();
+    meo_cli_print_help();
     return 0;
 }
 
 int main(int argc, char **argv) {
     int emit_only = 0, count = 0, status = 1;
     unsigned disabled = 0;
-    Vo4CliCommand command = argc > 1 ? vo4_cli_command_utf8(argv[1]) : VO4_CLI_COMMAND_COMPILE;
+    MeoCliCommand command = argc > 1 ? meo_cli_command_utf8(argv[1]) : MEO_CLI_COMMAND_COMPILE;
     if (argc > 1 && !strcmp(argv[1], "help"))
         return command_help();
-    if (command == VO4_CLI_COMMAND_CREATE)
-        return vo4_posix_create_command(argc, argv);
-    if (command == VO4_CLI_COMMAND_RUN)
-        return vo4_posix_run_command(argc, argv, build_package_for_run);
-    if (command == VO4_CLI_COMMAND_DEBUG)
-        return vo4_linux_debug_command(argc, argv, build_package_for_debug);
-    if (command == VO4_CLI_COMMAND_CHECK) {
-        fprintf(stderr, "vo4c %s is not implemented in this developer-command slice\n", argv[1]);
+    if (command == MEO_CLI_COMMAND_CREATE)
+        return meo_posix_create_command(argc, argv);
+    if (command == MEO_CLI_COMMAND_RUN)
+        return meo_posix_run_command(argc, argv, build_package_for_run);
+    if (command == MEO_CLI_COMMAND_DEBUG)
+        return meo_linux_debug_command(argc, argv, build_package_for_debug);
+    if (command == MEO_CLI_COMMAND_CHECK) {
+        fprintf(stderr, "meoc %s is not implemented in this developer-command slice\n", argv[1]);
         return 2;
     }
-    if (command == VO4_CLI_COMMAND_BUILD || command == VO4_CLI_COMMAND_UPDATE) {
+    if (command == MEO_CLI_COMMAND_BUILD || command == MEO_CLI_COMMAND_UPDATE) {
         int update = !strcmp(argv[1], "update"), locked = 0, offline = 0, debug = 0;
         const char *target = NULL, *platform = NULL;
         for (int i = 2; i < argc; ++i) {
-            if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_LOCKED && !locked)
+            if (!update && meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_LOCKED && !locked)
                 locked = 1;
-            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_DEBUG && !debug)
+            else if (!update && meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_DEBUG && !debug)
                 debug = 1;
-            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_OFFLINE && !offline)
+            else if (!update && meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_OFFLINE && !offline)
                 offline = 1;
-            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_SETS && !(disabled & VO4_DISABLE_WEAK_SETS))
-                disabled |= VO4_DISABLE_WEAK_SETS;
-            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled & VO4_DISABLE_WEAK_MAP_KEYS))
-                disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
-            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_TARGET && !platform && i + 1 < argc && argv[i + 1][0] != '-')
+            else if (!update && meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_NO_WEAK_SETS && !(disabled & MEO_DISABLE_WEAK_SETS))
+                disabled |= MEO_DISABLE_WEAK_SETS;
+            else if (!update && meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled & MEO_DISABLE_WEAK_MAP_KEYS))
+                disabled |= MEO_DISABLE_WEAK_MAP_KEYS;
+            else if (!update && meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_TARGET && !platform && i + 1 < argc && argv[i + 1][0] != '-')
                 platform = argv[++i];
             else if (update && !target && argv[i][0] != '-')
                 target = argv[i];
             else {
-                fputs("usage: vo4c build [--debug] [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
-                      "       vo4c update [dependency.path]\n", stderr);
+                fputs("usage: meoc build [--debug] [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
+                      "       meoc update [dependency.path]\n", stderr);
                 return 2;
             }
         }
-        if (platform && !vo4_select_linux_target(platform)) {
+        if (platform && !meo_select_linux_target(platform)) {
             fprintf(stderr, "unsupported target '%s'\n", platform);
             return 2;
         }
-        return vo4_build_linux_package(locked, update, target, disabled, driver_linux_build_executable,
+        return meo_build_linux_package(locked, update, target, disabled, driver_linux_build_executable,
                                        driver_linux_build_native_executable,
-                                       vo4_validate_linux_native_build, 1,
-                                       debug ? VO4_BUILD_PROFILE_DEBUG : VO4_BUILD_PROFILE_NORMAL);
+                                       meo_validate_linux_native_build, 1,
+                                       debug ? MEO_BUILD_PROFILE_DEBUG : MEO_BUILD_PROFILE_NORMAL);
     }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     const char **headers = calloc((size_t)argc, sizeof(*headers));
@@ -91,22 +91,22 @@ int main(int argc, char **argv) {
         goto cleanup;
     }
     for (int i = 1; i < argc; ++i) {
-        if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_EMIT_C && !emit_only)
+        if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_EMIT_C && !emit_only)
             emit_only = 1;
-        else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_SETS && !(disabled & VO4_DISABLE_WEAK_SETS))
-            disabled |= VO4_DISABLE_WEAK_SETS;
-        else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled & VO4_DISABLE_WEAK_MAP_KEYS))
-            disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
-        else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_TARGET && !platform && i + 1 < argc && argv[i + 1][0] != '-')
+        else if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_NO_WEAK_SETS && !(disabled & MEO_DISABLE_WEAK_SETS))
+            disabled |= MEO_DISABLE_WEAK_SETS;
+        else if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_NO_WEAK_MAP_KEYS && !(disabled & MEO_DISABLE_WEAK_MAP_KEYS))
+            disabled |= MEO_DISABLE_WEAK_MAP_KEYS;
+        else if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_TARGET && !platform && i + 1 < argc && argv[i + 1][0] != '-')
             platform = argv[++i];
-        else if (vo4_cli_command_utf8(argv[i]) != VO4_CLI_COMMAND_COMPILE || !strcmp(argv[i], "help")) {
+        else if (meo_cli_command_utf8(argv[i]) != MEO_CLI_COMMAND_COMPILE || !strcmp(argv[i], "help")) {
             fputs("package commands must be the first argument\n", stderr);
             goto cleanup;
-        } else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_C_HEADER) {
+        } else if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_C_HEADER) {
             if (++i == argc)
                 goto usage;
             headers[header_count++] = argv[i];
-        } else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NATIVE_LIB) {
+        } else if (meo_cli_option_utf8(argv[i]) == MEO_CLI_OPTION_NATIVE_LIB) {
             if (++i == argc)
                 goto usage;
             libraries[library_count++] = argv[i];
@@ -120,9 +120,9 @@ int main(int argc, char **argv) {
     if (!count)
         goto usage;
     for (int i = 0; i < count; ++i)
-        if (!driver_linux_has_extension(inputs[i], ".vo4"))
+        if (!driver_linux_has_extension(inputs[i], ".meo"))
             goto usage;
-    if (platform && !vo4_select_linux_target(platform)) {
+    if (platform && !meo_select_linux_target(platform)) {
         fprintf(stderr, "unsupported target '%s'\n", platform);
         status = 2;
         goto cleanup;
@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
                                           libraries, library_count, destination, emit_only, disabled);
     goto cleanup;
 usage:
-    fputs("usage: vo4c [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--emit-c] [--c-header path] [--native-lib path] [--no-weak-sets] [--no-weak-map-keys] source.vo4 [more.vo4 ...] [output.c]\n", stderr);
+    fputs("usage: meoc [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--emit-c] [--c-header path] [--native-lib path] [--no-weak-sets] [--no-weak-map-keys] source.meo [more.meo ...] [output.c]\n", stderr);
     status = 2;
 cleanup:
     free(libraries);

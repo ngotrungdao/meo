@@ -1,5 +1,5 @@
-#ifndef VO4_COMPILER_CONTEXT_H
-#define VO4_COMPILER_CONTEXT_H
+#ifndef MEO_COMPILER_CONTEXT_H
+#define MEO_COMPILER_CONTEXT_H
 
 /* Included after the internal compiler types. All pointers below are borrowed
    from this invocation or owned by its arena, never by the thread. */
@@ -45,7 +45,7 @@ typedef struct CompilerContext {
     const void *(*package_resolver)(void *, const void *, const char *);
     void *package_context;
     int use_installed_providers;
-    int (*default_binding_loader)(void *, const char *, const char *, struct Vo4Source *, const void **);
+    int (*default_binding_loader)(void *, const char *, const char *, struct MeoSource *, const void **);
     const char *(*readiness)(void *, const void *, const char *);
     struct DefaultBindingCache *default_bindings;
     struct SinkUnit *sink_units;
@@ -85,8 +85,8 @@ typedef struct CompilerContext {
 
 /* A scoped accessor for existing internal passes. Only the invocation owns
    storage. Restoring the prior binding also handles nested host callbacks. */
-extern _Thread_local CompilerContext *vo4_context;
-int compiler_check_sources(const struct Vo4Source *, size_t, DiagnosticReport *);
+extern _Thread_local CompilerContext *meo_context;
+int compiler_check_sources(const struct MeoSource *, size_t, DiagnosticReport *);
 void syntax_error(Token token, const char *format, ...);
 void declaration_error(Token token, Token previous, const char *format, ...);
 void compiler_stop(void);

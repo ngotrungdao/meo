@@ -52,18 +52,18 @@ def main():
 
     for name, expected in data["rejections"].items():
         root = ROOT / "tests" / "runtime" / "weak_returns" if name in WEAK_RETURNS else FIXTURES
-        status, text = reject(root / (name + ".vo4"))
+        status, text = reject(root / (name + ".meo"))
         if status != 1 or expected not in text or output.exists():
             raise RuntimeError(f"Unexpected result for {name}: {text}")
         print(f"PASS {name}", flush=True)
-    bad_library = FIXTURES / "multifile" / "bad_library.vo4"
-    good_file = ROOT / "examples" / "01_hello" / "main.vo4"
+    bad_library = FIXTURES / "multifile" / "bad_library.meo"
+    good_file = ROOT / "examples" / "01_hello" / "main.meo"
     status, text = reject(good_file, bad_library)
     if status != 1 or f"{bad_library}:2:" not in text or output.exists():
         raise RuntimeError(f"Unexpected multi-file diagnostic: {text}")
     print("PASS multi-file diagnostics identify the source file", flush=True)
     for name, expected in data["modules"].items():
-        source = FIXTURES / "modules" / name / "main.vo4"
+        source = FIXTURES / "modules" / name / "main.meo"
         status, text = reject(source)
         if status != 1 or expected not in text or output.exists():
             raise RuntimeError(f"Unexpected module diagnostic for {name}: {text}")

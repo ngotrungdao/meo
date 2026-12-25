@@ -28,20 +28,20 @@ static const struct {
     const char *function_name;
     const char *bridge_name;
 } ios_callbacks[] = {
-    {"application_did_become_active", "vo4_ios_application_did_become_active"},
-    {"application_will_resign_active", "vo4_ios_application_will_resign_active"},
-    {"application_did_enter_background", "vo4_ios_application_did_enter_background"},
-    {"application_will_enter_foreground", "vo4_ios_application_will_enter_foreground"},
-    {"application_will_terminate", "vo4_ios_application_will_terminate"}
+    {"application_did_become_active", "meo_ios_application_did_become_active"},
+    {"application_will_resign_active", "meo_ios_application_will_resign_active"},
+    {"application_did_enter_background", "meo_ios_application_did_enter_background"},
+    {"application_will_enter_foreground", "meo_ios_application_will_enter_foreground"},
+    {"application_will_terminate", "meo_ios_application_will_terminate"}
 };
 
 static void emit_ios_application_callbacks(FILE *output) {
-    fputs("\n#ifdef VO4_IOS_APP\n", output);
+    fputs("\n#ifdef MEO_IOS_APP\n", output);
     for (size_t i = 0; i < sizeof(ios_callbacks) / sizeof(ios_callbacks[0]); ++i) {
         fprintf(output, "void %s(void) {\n", ios_callbacks[i].bridge_name);
-        for (Function *function = vo4_context->functions; function; function = function->next)
+        for (Function *function = meo_context->functions; function; function = function->next)
             if (!function->external && !function->owner && !function->struct_owner &&
-                token_module(function->name) == vo4_context->entry_module &&
+                token_module(function->name) == meo_context->entry_module &&
                 equal(function->name.text, ios_callbacks[i].function_name))
                 fprintf(output, "    %s();\n", emit_c_function_name(function));
         fputs("}\n", output);
@@ -54,22 +54,22 @@ static void emit_ios_application_callbacks(FILE *output) {
 
 static void emit_native_string_arrays(FILE *out, int vectors, int depth) {
     if (vectors)
-        fputs("static void *vo_native_cstring_vector(VoEmbeddedList *list) {\n"
-              "    if (list->count >= SIZE_MAX / sizeof(const char *)) vo_string_failure();\n"
+        fputs("static void *meo_native_cstring_vector(MeoEmbeddedList *list) {\n"
+              "    if (list->count >= SIZE_MAX / sizeof(const char *)) meo_string_failure();\n"
               "    size_t total = (list->count + 1) * sizeof(const char *);\n"
               "    for (size_t i = 0; i < list->count; ++i) {\n"
-              "        VoString s = *(VoString *)vo_list_stored_at(list, i);\n"
-              "        if (s.length >= SIZE_MAX - total) vo_string_failure();\n"
+              "        MeoString s = *(MeoString *)meo_list_stored_at(list, i);\n"
+              "        if (s.length >= SIZE_MAX - total) meo_string_failure();\n"
               "        if (s.length && memchr(s.bytes, 0, s.length)) {\n"
-              "            fputs(\"VO4 C string contains NUL\\n\", stderr); vo_cleanup_and_exit();\n"
+              "            fputs(\"MEO C string contains NUL\\n\", stderr); meo_cleanup_and_exit();\n"
               "        }\n"
               "        total += s.length + 1;\n"
               "    }\n"
               "    const char **items = malloc(total);\n"
-              "    if (!items) vo_string_failure();\n"
+              "    if (!items) meo_string_failure();\n"
               "    char *bytes = (char *)(items + list->count + 1);\n"
               "    for (size_t i = 0; i < list->count; ++i) {\n"
-              "        VoString s = *(VoString *)vo_list_stored_at(list, i);\n"
+              "        MeoString s = *(MeoString *)meo_list_stored_at(list, i);\n"
               "        items[i] = bytes;\n"
               "        if (s.length) memcpy(bytes, s.bytes, s.length);\n"
               "        bytes[s.length] = 0; bytes += s.length + 1;\n"
@@ -79,9 +79,9 @@ static void emit_native_string_arrays(FILE *out, int vectors, int depth) {
               "}\n", out);
     for (int d = 1; d <= depth; ++d) {
         emit_pack_level(out, d == 1 ? value_list_type(TEXT) : LIST_EMBED,
-                        emit_c_format("vo_native_utf8_%d", d),
-                        emit_c_format("struct vo4_utf8_view_%d", d),
-                        d > 1 ? emit_c_format("vo_native_utf8_%d", d - 1) : NULL);
+                        emit_c_format("meo_native_utf8_%d", d),
+                        emit_c_format("struct meo_utf8_view_%d", d),
+                        d > 1 ? emit_c_format("meo_native_utf8_%d", d - 1) : NULL);
     }
 }
 
@@ -119,22 +119,22 @@ static void record_dispatch(EmitCContext *ctx, Function *root) {
         fail("cannot measure virtual dispatch");
 }
 
-static const char *select_functions(EmitCContext *ctx, Vo4SourceBuild *build) {
+static const char *select_functions(EmitCContext *ctx, MeoSourceBuild *build) {
     int rooted = 0;
-    for (Function *fn = vo4_context->functions; fn; fn = fn->next) {
+    for (Function *fn = meo_context->functions; fn; fn = fn->next) {
         if (fn->external) continue;
         if (emit_c_is_entry(fn) || library_export(fn)) {
             enqueue(ctx, fn);
             rooted = 1;
         }
-        if (!fn->owner && !fn->struct_owner && token_module(fn->name) == vo4_context->entry_module)
+        if (!fn->owner && !fn->struct_owner && token_module(fn->name) == meo_context->entry_module)
             for (size_t i = 0; i < sizeof(ios_callbacks) / sizeof(ios_callbacks[0]); i++)
                 if (equal(fn->name.text, ios_callbacks[i].function_name)) enqueue(ctx, fn);
     }
     /* A C fragment without entry points can be called by its host. */
     if (!rooted) {
         for (EmitBody *b = ctx->bodies; b; b = b->next) enqueue(ctx, b->function);
-        for (Function *fn = vo4_context->functions; fn; fn = fn->next) enqueue(ctx, fn);
+        for (Function *fn = meo_context->functions; fn; fn = fn->next) enqueue(ctx, fn);
     }
     while (ctx->pending) {
         Function *fn = ctx->pending;
@@ -216,25 +216,25 @@ static int uses_native_symbol(void *owner, const char *name) {
             if (n->native_used && n->ready_provider && equal(m->ready_provider, n->ready_provider) &&
                 compiler_uses_helper(n->ready_uses, name)) return 1;
     }
-    for (Function *fn = vo4_context->functions; fn; fn = fn->next)
+    for (Function *fn = meo_context->functions; fn; fn = fn->next)
         if (fn->external && equal(fn->name.text, name) && provider(fn->name) == owner) {
             if (fn->reachable) return 1;
             declared = 1;
         }
-    for (StructType *s = vo4_context->structs; s; s = s->next)
+    for (StructType *s = meo_context->structs; s; s = s->next)
         if (s->native_struct && provider(s->name) == owner && equal(s->name.text, name)) return 1;
     return declared ? 0 : -1;
 }
 
 static int needs_native_paths(const void *owner) {
-    for (Function *fn = vo4_context->functions; fn; fn = fn->next)
+    for (Function *fn = meo_context->functions; fn; fn = fn->next)
         if (needs_declaration(fn) && provider(fn->name) == owner) return 1;
-    for (StructType *s = vo4_context->structs; s; s = s->next)
+    for (StructType *s = meo_context->structs; s; s = s->next)
         if (s->native_struct && provider(s->name) == owner) return 1;
     return 0;
 }
 
-void emit_program(Vo4SourceBuild *build) {
+void emit_program(MeoSourceBuild *build) {
     EmitCContext context = {0};
     EmitCContext *ctx = &context;
     emit_c_debug_program_begin(ctx, build->debug_map, build->generated_source_path);
@@ -248,11 +248,11 @@ void emit_program(Vo4SourceBuild *build) {
     emit_c_lower_program_functions(ctx);
     body_size = ftell(bodies);
     EmitBody *functions_start = ctx->bodies;
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
         for (Function *method = class_type->methods; method; method = method->next)
             if (method->virtual_root == method && !method->generic_template)
                 record_dispatch(ctx, method);
-    for (Function *function = vo4_context->functions; function; function = function->next)
+    for (Function *function = meo_context->functions; function; function = function->next)
         if (function->generic_origin && function->virtual_root == function)
             record_dispatch(ctx, function);
     /* All virtual targets are known before resource flow and reachability. */
@@ -268,7 +268,7 @@ void emit_program(Vo4SourceBuild *build) {
     FILE *destination = build->generated, *external_declarations = build->declarations;
     FILE *external_symbols = build->symbols, *library_header = build->library_header;
     int string_depth = 0, string_vectors = 0;
-    for (Function *function = vo4_context->functions; function; function = function->next)
+    for (Function *function = meo_context->functions; function; function = function->next)
         if (function->external && (function->reachable || needs_declaration(function)))
             for (Binding *p = function->parameters; p; p = p->next) {
                 if (p->native_string_depth > string_depth)
@@ -278,20 +278,20 @@ void emit_program(Vo4SourceBuild *build) {
             }
     int has_native_structs = string_depth != 0;
     if (string_depth && external_declarations) {
-        fputs("#define VO4_NEEDS_NATIVE_STRUCT_HEADERS 1\n", external_declarations);
+        fputs("#define MEO_NEEDS_NATIVE_STRUCT_HEADERS 1\n", external_declarations);
         for (int d = 1; d <= string_depth; ++d)
-            fprintf(external_declarations, "struct vo4_utf8_view_%d;\n", d);
+            fprintf(external_declarations, "struct meo_utf8_view_%d;\n", d);
     }
-    for (StructType *structure = vo4_context->structs; structure; structure = structure->next)
+    for (StructType *structure = meo_context->structs; structure; structure = structure->next)
         if (structure->native_struct) {
             if (!external_declarations)
                 fail("C structs require native header validation");
             if (!has_native_structs)
-                fputs("#define VO4_NEEDS_NATIVE_STRUCT_HEADERS 1\n", external_declarations);
+                fputs("#define MEO_NEEDS_NATIVE_STRUCT_HEADERS 1\n", external_declarations);
             has_native_structs = 1;
             fprintf(external_declarations, "struct %s;\n", structure->name.text);
         }
-    for (Function *function = vo4_context->functions; function; function = function->next) {
+    for (Function *function = meo_context->functions; function; function = function->next) {
         if (!needs_declaration(function)) continue;
         if (!external_declarations) {
             locate(function->name);
@@ -300,10 +300,10 @@ void emit_program(Vo4SourceBuild *build) {
         {
             ctx->output = external_declarations;
             if (string_sink_result(function))
-                fputs("struct vo4_string_sink;\n", ctx->output);
+                fputs("struct meo_string_sink;\n", ctx->output);
             for (Binding *p = function->parameters; p; p = p->next)
                 if (p->type == TEXT) {
-                    fputs("struct vo4_utf8_view;\n", ctx->output);
+                    fputs("struct meo_utf8_view;\n", ctx->output);
                     break;
                 }
             fputs("extern ", ctx->output);
@@ -320,48 +320,48 @@ void emit_program(Vo4SourceBuild *build) {
     if (external_declarations)
         emit_native_transfer_literal_checks(external_declarations, 1);
     if (has_native_structs) {
-        fputs("#ifdef VO4_NATIVE_STRUCT_CHECKS\n", external_declarations);
+        fputs("#ifdef MEO_NATIVE_STRUCT_CHECKS\n", external_declarations);
         for (int d = 1; d <= string_depth; ++d) {
-            const char *tag = emit_c_format("vo4_utf8_view_%d", d);
-            const char *element = d == 1 ? "unsigned char" : emit_c_format("struct vo4_utf8_view_%d", d - 1);
+            const char *tag = emit_c_format("meo_utf8_view_%d", d);
+            const char *element = d == 1 ? "unsigned char" : emit_c_format("struct meo_utf8_view_%d", d - 1);
             fprintf(external_declarations,
-                    "struct __vo4_shadow_%s { const %s *data; size_t length; };\n"
-                    "typedef char __vo4_check_%s[(sizeof(struct %s) == sizeof(struct __vo4_shadow_%s) &&\n"
-                    "    _Alignof(struct %s) == _Alignof(struct __vo4_shadow_%s) &&\n"
+                    "struct __meo_shadow_%s { const %s *data; size_t length; };\n"
+                    "typedef char __meo_check_%s[(sizeof(struct %s) == sizeof(struct __meo_shadow_%s) &&\n"
+                    "    _Alignof(struct %s) == _Alignof(struct __meo_shadow_%s) &&\n"
                     "    offsetof(struct %s, data) == 0 &&\n"
-                    "    offsetof(struct %s, length) == offsetof(struct __vo4_shadow_%s, length) &&\n"
+                    "    offsetof(struct %s, length) == offsetof(struct __meo_shadow_%s, length) &&\n"
                     "    __builtin_types_compatible_p(__typeof__(&((struct %s *)0)->data), const %s **) &&\n"
                     "    __builtin_types_compatible_p(__typeof__(&((struct %s *)0)->length), size_t *)) ? 1 : -1];\n",
                     tag, element, tag, tag, tag, tag, tag, tag, tag, tag, tag, element, tag);
         }
-        for (StructType *structure = vo4_context->structs; structure; structure = structure->next) {
+        for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
             if (!structure->native_struct || structure->native_opaque)
                 continue;
             const char *tag = structure->name.text;
-            fprintf(external_declarations, "struct __vo4_shadow_%s {\n", tag);
+            fprintf(external_declarations, "struct __meo_shadow_%s {\n", tag);
             for (Binding *field = structure->fields; field; field = field->next)
                 fprintf(external_declarations, "    %s %s;\n", native_struct_field_type(field),
                         field->native_field_name);
             fprintf(external_declarations,
-                    "};\nstruct __vo4_align_native_%s { char c; struct %s value; };\n"
-                    "struct __vo4_align_shadow_%s { char c; struct __vo4_shadow_%s value; };\n"
-                    "typedef char __vo4_size_%s[(sizeof(struct %s) == sizeof(struct __vo4_shadow_%s)) ? 1 : -1];\n"
-                    "typedef char __vo4_align_%s[(offsetof(struct __vo4_align_native_%s, value) == "
-                    "offsetof(struct __vo4_align_shadow_%s, value)) ? 1 : -1];\n",
+                    "};\nstruct __meo_align_native_%s { char c; struct %s value; };\n"
+                    "struct __meo_align_shadow_%s { char c; struct __meo_shadow_%s value; };\n"
+                    "typedef char __meo_size_%s[(sizeof(struct %s) == sizeof(struct __meo_shadow_%s)) ? 1 : -1];\n"
+                    "typedef char __meo_align_%s[(offsetof(struct __meo_align_native_%s, value) == "
+                    "offsetof(struct __meo_align_shadow_%s, value)) ? 1 : -1];\n",
                     tag, tag, tag, tag, tag, tag, tag, tag, tag, tag);
             unsigned index = 0;
             for (Binding *field = structure->fields; field; field = field->next, ++index) {
                 fprintf(external_declarations,
-                        "typedef char __vo4_offset_%s_%u[(offsetof(struct %s, %s) == "
-                        "offsetof(struct __vo4_shadow_%s, %s)) ? 1 : -1];\n",
+                        "typedef char __meo_offset_%s_%u[(offsetof(struct %s, %s) == "
+                        "offsetof(struct __meo_shadow_%s, %s)) ? 1 : -1];\n",
                         tag, index, tag, field->native_field_name, tag, field->native_field_name);
                 fprintf(external_declarations,
-                        "typedef char __vo4_type_%s_%u[__builtin_types_compatible_p("
+                        "typedef char __meo_type_%s_%u[__builtin_types_compatible_p("
                         "__typeof__(((struct %s *)0)->%s), %s) ? 1 : -1];\n",
                         tag, index, tag, field->native_field_name,
                         native_struct_field_type(field));
             }
-            fprintf(external_declarations, "static void __vo4_fields_%s(void) {\n", tag);
+            fprintf(external_declarations, "static void __meo_fields_%s(void) {\n", tag);
             index = 0;
             for (Binding *field = structure->fields; field; field = field->next, ++index)
                 fprintf(external_declarations, "    %s *p%u = &((struct %s *)0)->%s; (void)p%u;\n",
@@ -378,50 +378,50 @@ void emit_program(Vo4SourceBuild *build) {
         fail("could not write temporary C output");
     ctx->output = destination;
     int tasks = 0, isolates = 0, channels = 0;
-    for (Class *type = vo4_context->classes; type; type = type->next) {
+    for (Class *type = meo_context->classes; type; type = type->next) {
         if (type->task_result) tasks = 1;
         if (type->isolate) isolates = 1;
         if (type->channel_message) channels = 1;
     }
-    for (StructType *type = vo4_context->structs; type; type = type->next)
+    for (StructType *type = meo_context->structs; type; type = type->next)
         if (type->endpoint_message) channels = 1;
     if (channels) {
         tasks = isolates = 1;
-        fputs("#define VO4_CHANNELS 1\n", destination);
+        fputs("#define MEO_CHANNELS 1\n", destination);
     }
     int stream = ctx->features & USE_STREAM;
     int async_ops = (ctx->features & USE_LIBRARY) || stream || (ctx->features & USE_READINESS) || (ctx->features & USE_CALLBACKS) || (tasks && (ctx->features & USE_TIMER));
     if (async_ops) {
         tasks = isolates = 1;
-        fputs("#define VO4_ASYNC_OPERATIONS 1\n", destination);
+        fputs("#define MEO_ASYNC_OPERATIONS 1\n", destination);
         if ((ctx->features & USE_CALLBACKS))
-            fputs("#define VO4_RETAINED_CALLBACKS 1\n", destination);
+            fputs("#define MEO_RETAINED_CALLBACKS 1\n", destination);
         if ((ctx->features & USE_LIBRARY))
-            fputs("#define VO4_ASYNC_LIBRARY 1\n", destination);
+            fputs("#define MEO_ASYNC_LIBRARY 1\n", destination);
         if (stream)
-            fputs("#define VO4_ASYNC_STREAM 1\n", destination);
+            fputs("#define MEO_ASYNC_STREAM 1\n", destination);
         if (ctx->features & USE_READINESS)
-            fputs("#define VO4_READINESS 1\n#if defined(_WIN32) && !defined(WIN32_LEAN_AND_MEAN)\n#define WIN32_LEAN_AND_MEAN 1\n"
+            fputs("#define MEO_READINESS 1\n#if defined(_WIN32) && !defined(WIN32_LEAN_AND_MEAN)\n#define WIN32_LEAN_AND_MEAN 1\n"
                   "#elif defined(__linux__) && !defined(_GNU_SOURCE)\n#define _GNU_SOURCE 1\n#endif\n", destination);
     }
     if (isolates)
-        fputs("#define VO4_ISOLATES 1\n", destination);
+        fputs("#define MEO_ISOLATES 1\n", destination);
     fputs("#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)\n#define _DARWIN_C_SOURCE 1\n#endif\n", destination);
     if (tasks) {
         if (library_header)
             fail("tasks require an executable scheduler");
-        fputs("#define VO4_TASKS 1\n#define VO4_INTERNAL_COROUTINE_STATE 1\n"
+        fputs("#define MEO_TASKS 1\n#define MEO_INTERNAL_COROUTINE_STATE 1\n"
               "#ifndef _DEFAULT_SOURCE\n#define _DEFAULT_SOURCE 1\n#endif\n", destination);
     }
-    fputs("#ifdef VO4_IOS_APP\n#define main vo4_program_main\n#endif\n", ctx->output);
+    fputs("#ifdef MEO_IOS_APP\n#define main meo_program_main\n#endif\n", ctx->output);
     if (isolates)
-        fputs(vo4_isolate_heap, destination);
-    if (ctx->features & USE_READINESS) fputs(vo4_readiness_api, ctx->output);
+        fputs(meo_isolate_heap, destination);
+    if (ctx->features & USE_READINESS) fputs(meo_readiness_api, ctx->output);
     emit_c_runtime_prefix(ctx->output, late_source, ctx->features);
     emit_native_transfer_literal_checks(ctx->output, 0);
-    fputs("#ifdef VO4_LIBRARY_RUNTIME\n#define VO4_INTERNAL static\n"
-          "#else\n#define VO4_INTERNAL\n#endif\n", ctx->output);
-    for (StructType *structure = vo4_context->struct_layouts; structure; structure = structure->layout_next)
+    fputs("#ifdef MEO_LIBRARY_RUNTIME\n#define MEO_INTERNAL static\n"
+          "#else\n#define MEO_INTERNAL\n#endif\n", ctx->output);
+    for (StructType *structure = meo_context->struct_layouts; structure; structure = structure->layout_next)
         if (structure->enum_type)
             emit_c_enum_type(ctx->output, structure);
     for (Type type = NULL_INTEGER; type <= NULL_TEXT; type++) {
@@ -436,50 +436,50 @@ void emit_program(Vo4SourceBuild *build) {
     fputc('\n', ctx->output);
     emit_c_runtime_after_types(ctx->output, ctx->features);
     if (tasks)
-        fputs(vo4_task_runtime, ctx->output);
+        fputs(meo_task_runtime, ctx->output);
     if (channels)
-        fputs(vo4_channel_types, ctx->output);
+        fputs(meo_channel_types, ctx->output);
     if (has_native_structs)
-        fputs("/* VO4_NATIVE_HEADER_INCLUDES */\n#ifndef VO4_NATIVE_HEADERS_INCLUDED\n"
-              "#error C struct headers must be supplied by the Vo4 driver\n#endif\n", ctx->output);
+        fputs("/* MEO_NATIVE_HEADER_INCLUDES */\n#ifndef MEO_NATIVE_HEADERS_INCLUDED\n"
+              "#error C struct headers must be supplied by the Meo driver\n#endif\n", ctx->output);
     emit_native_string_arrays(ctx->output, string_vectors, string_depth);
-    for (StructType *structure = vo4_context->struct_layouts; structure; structure = structure->layout_next) {
+    for (StructType *structure = meo_context->struct_layouts; structure; structure = structure->layout_next) {
         emit_c_struct(ctx->output, structure);
         if (structure->exception_type)
             emit_c_exception_type(ctx->output, structure);
     }
     /* Managed results need their generated layout before the package bridge. */
-    for (MapType *type = vo4_context->map_types; type; type = type->next)
+    for (MapType *type = meo_context->map_types; type; type = type->next)
         emit_c_map_type(ctx->output, &ctx->temporary_id, type);
     emit_c_struct_collection_copies(ctx->output);
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
         emit_c_class(ctx->output, class_type);
     emit_c_class_copies(ctx->output);
     emit_c_interface_casts(ctx->output, ctx->interface_casts);
     emit_c_static_declarations(ctx);
     if (isolates) {
-        fputs(vo4_isolate_runtime, ctx->output);
-        fputs(vo4_async_operation_runtime, ctx->output);
-        /* Native probes can enable callbacks independently of Vo4 declarations. */
-        fputs(vo4_retained_callback_runtime, ctx->output);
+        fputs(meo_isolate_runtime, ctx->output);
+        fputs(meo_async_operation_runtime, ctx->output);
+        /* Native probes can enable callbacks independently of Meo declarations. */
+        fputs(meo_retained_callback_runtime, ctx->output);
         if (ctx->features & USE_READINESS) {
-            fputs("static const Vo4ReadyProvider *const vo_providers[] = {\n", ctx->output);
+            fputs("static const MeoReadyProvider *const meo_providers[] = {\n", ctx->output);
             for (Module *m = first_module(); m; m = m->next)
                 if (m->native_used && m->ready_provider)
                     fprintf(ctx->output, "    &%s,\n", m->ready_provider);
             fputs("    NULL\n};\n", ctx->output);
-            fputs(vo4_readiness_runtime, ctx->output);
+            fputs(meo_readiness_runtime, ctx->output);
         }
         if (stream)
-            fputs(vo4_async_stream_runtime, ctx->output);
+            fputs(meo_async_stream_runtime, ctx->output);
         if ((ctx->features & USE_LIBRARY))
-            fputs(vo4_async_library_runtime, ctx->output);
-        fputs(vo4_isolate_scheduler, ctx->output);
+            fputs(meo_async_library_runtime, ctx->output);
+        fputs(meo_isolate_scheduler, ctx->output);
     }
     if (channels)
-        fputs(vo4_channel_runtime, ctx->output);
-    fputs(tasks ? "#define VO4_ENTRY vo_task_main\n" : "#define VO4_ENTRY main\n", ctx->output);
-    for (Function *function = vo4_context->functions; function; function = function->next) {
+        fputs(meo_channel_runtime, ctx->output);
+    fputs(tasks ? "#define MEO_ENTRY meo_task_main\n" : "#define MEO_ENTRY main\n", ctx->output);
+    for (Function *function = meo_context->functions; function; function = function->next) {
         if (!function->reachable || function->abstract_method)
             continue;
         if (emit_c_has_call_site(function)) {
@@ -489,10 +489,10 @@ void emit_program(Vo4SourceBuild *build) {
         emit_c_signature(ctx->output, function);
         fputs(";\n", ctx->output);
     }
-    for (Function *function = vo4_context->functions; function; function = function->next) {
+    for (Function *function = meo_context->functions; function; function = function->next) {
         if (!function->reachable) continue;
         if (function->native_async_thunk) {
-            fprintf(ctx->output, "static int64_t vo_async_thunk_%d(VoLibraryJob *job, uint8_t *data) "
+            fprintf(ctx->output, "static int64_t meo_async_thunk_%d(MeoLibraryJob *job, uint8_t *data) "
                     "{ return %s(data, job->length", function->native_async_thunk, emit_c_function_name(function));
             unsigned i = 0;
             for (Binding *p = function->parameters->next->next; p; p = p->next) {
@@ -518,15 +518,15 @@ void emit_program(Vo4SourceBuild *build) {
         const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
                            parameter->type == BOOL ? "_Bool" : emit_c_type(parameter->type);
         if (parameter->native_release_nonzero && !parameter->native_pointer)
-            fprintf(ctx->output, "static int64_t vo_native_release_thunk_%d(void *handle) { return (int64_t)%s(handle); }\n",
+            fprintf(ctx->output, "static int64_t meo_native_release_thunk_%d(void *handle) { return (int64_t)%s(handle); }\n",
                     function->native_release_thunk, emit_c_function_name(function));
         else
-            fprintf(ctx->output, "static %s vo_native_release_thunk_%d(void *handle) { %s%s((%s%s *)handle); }\n",
+            fprintf(ctx->output, "static %s meo_native_release_thunk_%d(void *handle) { %s%s((%s%s *)handle); }\n",
                     parameter->native_release_nonzero ? "int64_t" : "void",
                     function->native_release_thunk, parameter->native_release_nonzero ? "return (int64_t)" : "",
                     emit_c_function_name(function), parameter->native_pointer == 1 ? "const " : "", type);
     }
-    for (StructType *structure = vo4_context->structs; structure; structure = structure->next) {
+    for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
         if (structure->constructor && structure->constructor->reachable) {
             emit_c_signature(ctx->output, structure->constructor);
             fputs(";\n", ctx->output);
@@ -538,7 +538,7 @@ void emit_program(Vo4SourceBuild *build) {
             fputs(";\n", ctx->output);
         }
     }
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next) {
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
         if (class_type->constructor && class_type->constructor->reachable) {
             emit_c_signature(ctx->output, class_type->constructor);
             fputs(";\n", ctx->output);
@@ -550,7 +550,7 @@ void emit_program(Vo4SourceBuild *build) {
             fputs(";\n", ctx->output);
             if (method->task_body) {
                 const char *name = emit_c_function_name(method);
-                fprintf(ctx->output, "static void %s_task(VoObject *env, void *out) {\n    ", name);
+                fprintf(ctx->output, "static void %s_task(MeoObject *env, void *out) {\n    ", name);
                 if (method->type != VOID)
                     fprintf(ctx->output, "*(%s *)out = ", emit_c_type(method->type));
                 fprintf(ctx->output, "%s(env);\n}\n", name);
@@ -571,12 +571,12 @@ void emit_program(Vo4SourceBuild *build) {
         }
     copy_range(ctx, bodies, destination, start, body_size);
     if (tasks) {
-        fputs("static void vo_main_body(VoObject *env, void *out) { *(int *)out = vo_task_main(); }\n", destination);
-        fputs("#ifdef VO4_PROCESS_ARGV\n"
+        fputs("static void meo_main_body(MeoObject *env, void *out) { *(int *)out = meo_task_main(); }\n", destination);
+        fputs("#ifdef MEO_PROCESS_ARGV\n"
                   "int main(int argc, char **argv) {\n"
-                  "    vo_process_init(argc, argv);\n"
+                  "    meo_process_init(argc, argv);\n"
                   "#else\nint main(void) {\n#endif\n", destination);
-        fputs("    return vo_task_schedule(vo_main_body);\n}\n", destination);
+        fputs("    return meo_task_schedule(meo_main_body);\n}\n", destination);
     }
     emit_ios_application_callbacks(ctx->output);
     emit_c_library_exports(ctx->output, library_header);

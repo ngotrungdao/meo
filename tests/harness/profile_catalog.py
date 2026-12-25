@@ -18,7 +18,7 @@ def compare(root, compilers):
         tools.append(Path(shutil.copy2(path, pair)))
         shutil.copytree(path.parent / "stdlib", pair / "stdlib")
 
-    source, output = root / "main.vo4", root / "main.c"
+    source, output = root / "main.meo", root / "main.c"
     for case, (body, _) in benchmark_cases().items():
         source.write_text(body)
         samples = {tool: [] for tool in tools}
@@ -28,10 +28,10 @@ def compare(root, compilers):
                 subprocess.run([tool, "--emit-c", source, output], check=True)
                 elapsed = perf_counter() - start
                 code = output.read_bytes()
-                for symbol in (b"vo_text_to_upper(", b"vo_case_upper[]"):
+                for symbol in (b"meo_text_to_upper(", b"meo_case_upper[]"):
                     if (symbol in code) != (case == "case"):
                         raise RuntimeError(f"{tool}: incorrect {symbol!r} selection for {case}")
-                if b"vo_stream_wait(" in code:
+                if b"meo_stream_wait(" in code:
                     raise RuntimeError(f"{tool}: unused stream support in {case}")
                 if trial >= 2:
                     samples[tool].append(elapsed * 1000)

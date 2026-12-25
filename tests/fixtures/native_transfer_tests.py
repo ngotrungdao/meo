@@ -158,7 +158,7 @@ _Bool queue_false(struct Item *p) {
         freed(p, 'C'); return 0; /* false, despite consumption having succeeded */
     }
     if (p->mode == 2) p->leaf.ch = 0xd800;
-    return 1; /* true, but ownership remains with Vo4 */
+    return 1; /* true, but ownership remains with Meo */
 }
 _Bool queue_always(struct Item *p) {
     mark('A'); p->ch = 0xd800; int result = p->mode;
@@ -323,7 +323,7 @@ def main():
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     with tempfile.TemporaryDirectory(prefix="native-transfer-") as directory:
         root = Path(directory)
-        source, output = root / "program.vo4", root / "program.c"
+        source, output = root / "program.meo", root / "program.c"
         header, provider, archive = root / "api.h", root / "api.c", root / "api.a"
         header.write_text(HEADER, encoding="utf-8")
         provider.write_text(PROVIDER, encoding="utf-8")
@@ -362,24 +362,24 @@ def main():
                   expected_integer_transfers=0):
             emit(DECL + body)
             code = output.read_text(encoding="utf-8")
-            old_calls = re.findall(r"    _Bool (vo_native_take_result_\d+) = [^\n]+;\n"
-                                   r"    if \(\1\) vo_native_resource_consumed\(\w+\);\n", code)
-            false_calls = re.findall(r"    _Bool (vo_native_take_result_\d+) = [^\n]+;\n"
-                                     r"    if \(!\(\1\)\) vo_native_resource_consumed\(\w+\);\n", code)
-            bool_total = code.count("_Bool vo_native_take_result_")
+            old_calls = re.findall(r"    _Bool (meo_native_take_result_\d+) = [^\n]+;\n"
+                                   r"    if \(\1\) meo_native_resource_consumed\(\w+\);\n", code)
+            false_calls = re.findall(r"    _Bool (meo_native_take_result_\d+) = [^\n]+;\n"
+                                     r"    if \(!\(\1\)\) meo_native_resource_consumed\(\w+\);\n", code)
+            bool_total = code.count("_Bool meo_native_take_result_")
             always_direct = len(re.findall(
-                r"    _Bool (vo_native_take_result_\d+) = [^\n]+;\n"
-                r"    if \(1\) vo_native_resource_consumed\(\w+\);\n", code))
+                r"    _Bool (meo_native_take_result_\d+) = [^\n]+;\n"
+                r"    if \(1\) meo_native_resource_consumed\(\w+\);\n", code))
             void_direct = len(re.findall(
                 r"    [A-Za-z_]\w*\([^\n]*\);\n"
-                r"    if \(1\) vo_native_resource_consumed\(\w+\);\n", code))
+                r"    if \(1\) meo_native_resource_consumed\(\w+\);\n", code))
             pointer_direct = len(re.findall(
                 r"    (?:const )?(?:void|char|int|uint32_t|struct Item) \*+\s*"
-                r"(vo_native_take_result_\d+) = [^\n]+;\n"
-                r"    if \((?:!\(\1\)|\(\1 != NULL\))\) vo_native_resource_consumed\(\w+\);\n", code))
+                r"(meo_native_take_result_\d+) = [^\n]+;\n"
+                r"    if \((?:!\(\1\)|\(\1 != NULL\))\) meo_native_resource_consumed\(\w+\);\n", code))
             integer_direct = len(re.findall(
-                r"    [^\n;]+ (vo_native_take_result_\d+) = [^\n]+;\n"
-                r"    if \(\(\1 (?:==|!=) 0\)\) vo_native_resource_consumed\(\w+\);\n", code))
+                r"    [^\n;]+ (meo_native_take_result_\d+) = [^\n]+;\n"
+                r"    if \(\(\1 (?:==|!=) 0\)\) meo_native_resource_consumed\(\w+\);\n", code))
             if (bool_total != expected_transfers or
                     len(old_calls) + len(false_calls) + always_direct != bool_total or
                     void_direct != expected_void_transfers or
@@ -392,7 +392,7 @@ def main():
                                    "immediately according to its raw policy")
             exe = root / "probe.exe"
             cbuild(exe, [FIXTURES / "allocation_probe.c", archive], [root],
-                   ["-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS"])
+                   ["-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS"])
             return exe
 
         def run(exe, failure=None):
@@ -485,9 +485,9 @@ void main() {
                 emit(DECL + "void main() { unsafe {" + OWNER.replace("MODE", "1") +
                      f"status_c_size_t_{policy}(transfer s_item); }} }}")
                 code = output.read_text(encoding="utf-8")
-                signature = "static uint64_t vo_native_size_result(size_t value) {\n#if SIZE_MAX > UINT64_MAX"
-                replacement = "static uint64_t vo_native_size_result(unsigned __int128 value) {\n#if 1"
-                pattern = rf"size_t (vo_native_take_result_\d+) = (status_c_size_t_{policy}\([^\n;]+\));"
+                signature = "static uint64_t meo_native_size_result(size_t value) {\n#if SIZE_MAX > UINT64_MAX"
+                replacement = "static uint64_t meo_native_size_result(unsigned __int128 value) {\n#if 1"
+                pattern = rf"size_t (meo_native_take_result_\d+) = (status_c_size_t_{policy}\([^\n;]+\));"
                 code, count = re.subn(pattern,
                     r"unsigned __int128 \1 = (\2, ((unsigned __int128)UINT64_MAX + 1));", code)
                 if count != 1 or code.count(signature) != 1:
@@ -495,7 +495,7 @@ void main() {
                 output.write_text(code.replace(signature, replacement, 1), encoding="utf-8")
                 exe = root / "wide-transfer.exe"
                 cbuild(exe, [FIXTURES / "allocation_probe.c", archive], [root],
-                       ["-DVO4_RUNTIME_VALIDATE"])
+                       ["-DMEO_RUNTIME_VALIDATE"])
                 status, text, events = run(exe)
                 expected_events = "OS" + ("V" if policy == "zero" else "C")
                 if status != 1 or "c_size_t result out of range" not in text or events != expected_events:
@@ -710,8 +710,8 @@ void main() { unsafe {
             raise RuntimeError(f"scalar false validation: {status} {events}\n{text}")
 
         # A true result may have freed a struct whose *nested* char4 is now
-        # invalid. No recursive validation or Vo4 release is legal afterwards.
-        # Normal Vo4 named calls remain supported, including a transfer call
+        # invalid. No recursive validation or Meo release is legal afterwards.
+        # Normal Meo named calls remain supported, including a transfer call
         # as the value of a named argument (the C call itself is positional).
         for mode, expected, events in (
             (0, "false\ntrue", "OTV"),
@@ -731,7 +731,7 @@ void main() { unsafe {
             emit(DECL + body)
             exe = root / "multi.exe"
             cbuild(exe, [FIXTURES / "allocation_probe.c", archive], [root],
-                   ["-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS"])
+                   ["-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS"])
             return exe
 
         owners = (OWNER.replace("s_item", "s_a").replace("MODE", "0") +
@@ -991,7 +991,7 @@ int main(void) {
         executable = root / "asan-transfer"
         # Compile both generated code and the freeing provider with ASan.
         cbuild(executable, [FIXTURES / "allocation_probe.c", provider], [root],
-               flags + ["-DVO4_RUNTIME_VALIDATE"])
+               flags + ["-DMEO_RUNTIME_VALIDATE"])
         status, text, events = run(executable)
         if status != 0 or text != "true\nfalse" or events != "OTC":
             raise RuntimeError(f"ASan transfer mode {mode}: {status} {events}\n{text}")
@@ -1000,7 +1000,7 @@ int main(void) {
              f"{name}(transfer s_item); print(s_item.isOpen()); }} }}")
         executable = root / "asan-pointer-transfer"
         cbuild(executable, [FIXTURES / "allocation_probe.c", provider], [root],
-               flags + ["-DVO4_RUNTIME_VALIDATE"])
+               flags + ["-DMEO_RUNTIME_VALIDATE"])
         status, text, events = run(executable)
         expected = "OPC" if name == "take_nonnull" else "ONC"
         if status != 0 or text != "false" or events != expected:
@@ -1010,7 +1010,7 @@ int main(void) {
              f"status_c_int_{policy}(transfer s_item); print(s_item.isOpen()); }} }}")
         executable = root / "asan-integer-transfer"
         cbuild(executable, [FIXTURES / "allocation_probe.c", provider], [root],
-               flags + ["-DVO4_RUNTIME_VALIDATE"])
+               flags + ["-DMEO_RUNTIME_VALIDATE"])
         status, text, events = run(executable)
         if status != 0 or text != "false" or events != "OSC":
             raise RuntimeError(f"ASan integer transfer {policy}: {status} {events}\n{text}")
@@ -1022,7 +1022,7 @@ int main(void) {
     } }''')
     executable = root / "asan-mixed"
     cbuild(executable, [FIXTURES / "allocation_probe.c", provider], [root],
-           flags + ["-DVO4_RUNTIME_VALIDATE"])
+           flags + ["-DMEO_RUNTIME_VALIDATE"])
     status, text, events = run(executable)
     if status != 0 or text != "true" or events != "OOMCV":
         raise RuntimeError(f"ASan mixed transfer: {status} {events}\n{text}")
@@ -1030,7 +1030,7 @@ int main(void) {
 
 
 def check_module_signatures(compiler, root, cbuild, checked):
-    app, a, b = (root / name / "main.vo4" for name in ("app", "a", "b"))
+    app, a, b = (root / name / "main.meo" for name in ("app", "a", "b"))
     for path in (app, a, b):
         path.parent.mkdir()
     app.write_text("module app; import a; import b; void main() {}", encoding="utf-8")
@@ -1119,16 +1119,16 @@ def check_library(compiler, root, cbuild, checked):
     if supported == 0:
         pilot = root / "pilot.c"
         code = pilot.read_text(encoding="utf-8")
-        signature = "static int64_t vo_native_int_result(int value)"
+        signature = "static int64_t meo_native_int_result(int value)"
         guard = "if (sizeof(int) > sizeof(int64_t) || INT_MIN < INT64_MIN || INT_MAX > INT64_MAX)"
         helper = re.search(re.escape(signature) + r" \{\n.*?\n\}", code, re.DOTALL)
         if not helper or helper.group().count(guard) != 1:
             raise RuntimeError("could not model library wide result helper")
-        changed = helper.group().replace(signature, "static int64_t vo_native_int_result(__int128 value)", 1)
+        changed = helper.group().replace(signature, "static int64_t meo_native_int_result(__int128 value)", 1)
         changed = changed.replace(guard, "if (value > INT64_MAX || value < INT64_MIN)", 1)
         code = code.replace(helper.group(), changed, 1)
         for policy in ("zero", "nonzero"):
-            pattern = rf"int (vo_native_take_result_\d+) = (status_{policy}\([^\n;]+\));"
+            pattern = rf"int (meo_native_take_result_\d+) = (status_{policy}\([^\n;]+\));"
             code, count = re.subn(pattern,
                 r"__int128 \1 = (\2, ((__int128)INT64_MAX + 1));", code)
             if count != 1:

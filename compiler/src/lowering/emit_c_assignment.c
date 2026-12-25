@@ -8,11 +8,11 @@
 /* Keep a call result registered independently until the callee and its
    finally blocks succeed. A skipped weak call leaves the staging root closed. */
 static const char *stage_resource_result(EmitCContext *ctx, Expression *call, Function *release) {
-    const char *owner = emit_c_format("vo_move_result_%d", ++ctx->temporary_id);
+    const char *owner = emit_c_format("meo_move_result_%d", ++ctx->temporary_id);
     emit_c_resource_owner(ctx, release, owner, NULL);
     emit_c_resource_call(ctx, call, emit_c_resource_callee(call), release, owner);
     if (call->weak_access)
-        fprintf(ctx->output, "    if (((VoNativeResource *)%s.object)->handle)\n", owner);
+        fprintf(ctx->output, "    if (((MeoNativeResource *)%s.object)->handle)\n", owner);
     return owner;
 }
 
@@ -53,11 +53,11 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             held = emit_c_lowering_temporary(ctx, (Value){handle, WEAK}).code;
             emit_c_lowering_track_weak(ctx, held);
             emit_c_guard_weak(ctx, held);
-            target = emit_c_format("vo_target_%d", ++ctx->temporary_id);
+            target = emit_c_format("meo_target_%d", ++ctx->temporary_id);
             slot = emit_c_lowering_field_code(destination, target);
         } else {
             const char *receiver = emit_c_lowering_strong_field_receiver(ctx, destination->left);
-            strong_receiver = emit_c_format("(VoObject *)%s", receiver);
+            strong_receiver = emit_c_format("(MeoObject *)%s", receiver);
             slot = emit_c_lowering_field_code(destination, receiver);
         }
     } else {
@@ -65,7 +65,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         if (resource_owner(binding) &&
             s->value->kind == TRANSFER) {
             Expression *input = s->value->left;
-            const char *dst = emit_c_name("vo_owner_", binding->name);
+            const char *dst = emit_c_name("meo_owner_", binding->name);
             if (input->kind == FIELD || input->kind == CALL || input->kind == METHOD) {
                 const char *boundary = emit_c_lowering_cleanup_mark(ctx);
                 Function *release = binding->native_resource_release;
@@ -76,14 +76,14 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                     emit_c_require_transferable_field(field);
                     if (field->native_resource_release != release)
                         fail("NativeResource release contracts do not match");
-                    fprintf(ctx->output, "    vo_native_resource_take_field((VoObject *)%s, &%s, &%s);\n",
+                    fprintf(ctx->output, "    meo_native_resource_take_field((MeoObject *)%s, &%s, &%s);\n",
                             parent, field_slot, dst);
                 } else {
                     const char *result = stage_resource_result(ctx, input, release);
-                    fprintf(ctx->output, "    vo_native_resource_move_local(&%s, &%s);\n", result, dst);
+                    fprintf(ctx->output, "    meo_native_resource_move_local(&%s, &%s);\n", result, dst);
                 }
-                fprintf(ctx->output, "    %s = (VoNativeResource *)%s.object;\n",
-                        emit_c_name("vo_v_", binding->name), dst);
+                fprintf(ctx->output, "    %s = (MeoNativeResource *)%s.object;\n",
+                        emit_c_name("meo_v_", binding->name), dst);
                 emit_c_lowering_cleanup_to(ctx, boundary);
                 flow_invalidate_receiver();
                 return;
@@ -95,16 +95,16 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             if (from->native_resource_release != binding->native_resource_release)
                 fail("NativeResource release contracts do not match");
             emit_c_note_native(ctx, binding->native_resource_release);
-            const char *src = emit_c_name("vo_owner_", from->name);
-            fprintf(ctx->output, "    vo_native_resource_move_local(&%s, &%s);\n"
-                    "    %s = (VoNativeResource *)%s.object;\n"
-                    "    %s = (VoNativeResource *)%s.object;\n",
-                    src, dst, emit_c_name("vo_v_", from->name), src,
-                    emit_c_name("vo_v_", binding->name), dst);
+            const char *src = emit_c_name("meo_owner_", from->name);
+            fprintf(ctx->output, "    meo_native_resource_move_local(&%s, &%s);\n"
+                    "    %s = (MeoNativeResource *)%s.object;\n"
+                    "    %s = (MeoNativeResource *)%s.object;\n",
+                    src, dst, emit_c_name("meo_v_", from->name), src,
+                    emit_c_name("meo_v_", binding->name), dst);
             return;
         }
         require_local_write(binding);
-        slot = emit_c_name("vo_v_", binding->name);
+        slot = emit_c_name("meo_v_", binding->name);
     }
     /* Guard both evaluation and commit. A callback or suspension can
        populate the field or destroy its weak receiver during the RHS. */
@@ -112,8 +112,8 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     if (s->assign_if_absent) {
         require_conditional_target(binding);
         if (held)
-            fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held);
-        absent = binding->type == WEAK ? emit_c_format("!vo_weak_target(%s)", slot)
+            fprintf(ctx->output, "    MeoObject *%s = meo_weak_target(%s);\n", target, held);
+        absent = binding->type == WEAK ? emit_c_format("!meo_weak_target(%s)", slot)
                                       : emit_c_format("!(%s).present", slot);
         fprintf(ctx->output, "    if (%s) {\n", absent);
     }
@@ -138,23 +138,23 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                 fail("NativeResource release contracts do not match");
             if (destination->weak_access)
                 fprintf(ctx->output, "    if (%s)\n", parent);
-            fprintf(ctx->output, "    vo_native_resource_field_to_field(&%s, (VoObject *)%s, &%s, %s);\n",
+            fprintf(ctx->output, "    meo_native_resource_field_to_field(&%s, (MeoObject *)%s, &%s, %s);\n",
                     source_slot, parent, field_slot, provider);
         } else if (input && (input->kind == CALL || input->kind == METHOD)) {
             const char *result = stage_resource_result(ctx, input, closer);
             if (destination->weak_access)
                 fprintf(ctx->output, "    if (%s)\n", parent);
-            fprintf(ctx->output, "    vo_native_resource_commit_field((VoObject *)%s, &%s, &%s, %s);\n",
+            fprintf(ctx->output, "    meo_native_resource_commit_field((MeoObject *)%s, &%s, &%s, %s);\n",
                     parent, field_slot, result, provider);
         } else {
             Binding *local = input && input->kind == VARIABLE ? find_local(input->token.text) : NULL;
             require_resource_transfer(local, "NativeResource field assignment requires transfer of a strong local");
             if (local->native_resource_release != closer)
                 fail("NativeResource release contracts do not match");
-            const char *owner = emit_c_name("vo_owner_", local->name);
-            fprintf(ctx->output, "    vo_native_resource_local_to_field(&%s, (VoObject *)%s, &%s, %s);\n"
-                    "    %s = (VoNativeResource *)%s.object;\n",
-                    owner, parent, field_slot, provider, emit_c_name("vo_v_", local->name), owner);
+            const char *owner = emit_c_name("meo_owner_", local->name);
+            fprintf(ctx->output, "    meo_native_resource_local_to_field(&%s, (MeoObject *)%s, &%s, %s);\n"
+                    "    %s = (MeoNativeResource *)%s.object;\n",
+                    owner, parent, field_slot, provider, emit_c_name("meo_v_", local->name), owner);
         }
         emit_c_lowering_cleanup_to(ctx, staged);
         if (destination->weak_access) fputs("    }\n", ctx->output);
@@ -170,15 +170,15 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             if (!binding->declaring_class)
                 fail("embedded tasks require a class owner");
             if (held)
-                fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held);
-            fprintf(ctx->output, "    vo_check_source_write(%s, NULL, VO_WRITE_STRUCTURAL);\n", held ? target : strong_receiver);
-            const char *child = emit_c_format("vo_task_child_%d", ++ctx->temporary_id);
+                fprintf(ctx->output, "    MeoObject *%s = meo_weak_target(%s);\n", target, held);
+            fprintf(ctx->output, "    meo_check_source_write(%s, NULL, MEO_WRITE_STRUCTURAL);\n", held ? target : strong_receiver);
+            const char *child = emit_c_format("meo_task_child_%d", ++ctx->temporary_id);
             const char *entry = emit_c_launch_task(ctx, source, class_type, child);
-            fprintf(ctx->output, "    vo_disarm_owner(&%s);\n"
-                                 "    vo_commit_child(%s, &%s, (VoObject *)%s);\n",
+            fprintf(ctx->output, "    meo_disarm_owner(&%s);\n"
+                                 "    meo_commit_child(%s, &%s, (MeoObject *)%s);\n",
                     entry, held ? target : strong_receiver, slot, child);
             if (held)
-                fputs("    }\n    vo_release_owner();\n", ctx->output);
+                fputs("    }\n    meo_release_owner();\n", ctx->output);
             flow_invalidate_receiver();
             return;
         }
@@ -190,18 +190,18 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         if (!emit_c_is_null(source) && !binding->list_type)
             require_concrete(class_type);
         if (held) {
-            fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held);
+            fprintf(ctx->output, "    MeoObject *%s = meo_weak_target(%s);\n", target, held);
             fprintf(ctx->output, "    if (%s) {\n", target);
         }
         if (binding->declaring_class)
-            fprintf(ctx->output, "    vo_check_source_write(%s, NULL, VO_WRITE_STRUCTURAL);\n", held ? target : strong_receiver);
+            fprintf(ctx->output, "    meo_check_source_write(%s, NULL, MEO_WRITE_STRUCTURAL);\n", held ? target : strong_receiver);
         if (emit_c_is_null(source)) {
-            fprintf(ctx->output, "    vo_embedded_clear(&%s);\n", slot);
+            fprintf(ctx->output, "    meo_embedded_clear(&%s);\n", slot);
         } else if (!binding->declaring_class) {
             const char *owner;
             emit_c_stage_child(ctx, class_type, binding->list_type, &owner);
-            fprintf(ctx->output, "    vo_embedded_clear(&%s);\n"
-                                 "    %s = %s.object;\n    vo_disarm_owner(&%s);\n",
+            fprintf(ctx->output, "    meo_embedded_clear(&%s);\n"
+                                 "    %s = %s.object;\n    meo_disarm_owner(&%s);\n",
                     slot, slot, owner, owner);
         } else if (!binding->list_type) {
             /* Even implicit construction must initialize inherited value fields. */
@@ -209,25 +209,25 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             if (class_type->constructor)
                 emit_c_lowering_call_constructor(ctx, class_type, object, arguments);
             if (held && class_type->constructor) {
-                fprintf(ctx->output, "    %s = vo_weak_target(%s);\n", target, held);
+                fprintf(ctx->output, "    %s = meo_weak_target(%s);\n", target, held);
                 fprintf(ctx->output, "    if (%s) {\n", target);
             }
             /* Construction can suspend before the staged owner is committed. */
             if (class_type->constructor)
-                fprintf(ctx->output, "    vo_check_source_write(%s, NULL, VO_WRITE_STRUCTURAL);\n", held ? target : strong_receiver);
-            fprintf(ctx->output, "    vo_disarm_owner(&%s);\n", entry);
-            fprintf(ctx->output, "    vo_commit_child(%s, &%s, (VoObject *)%s);\n",
+                fprintf(ctx->output, "    meo_check_source_write(%s, NULL, MEO_WRITE_STRUCTURAL);\n", held ? target : strong_receiver);
+            fprintf(ctx->output, "    meo_disarm_owner(&%s);\n", entry);
+            fprintf(ctx->output, "    meo_commit_child(%s, &%s, (MeoObject *)%s);\n",
                     held ? target : strong_receiver, slot, object);
             if (held && class_type->constructor)
-                fputs("    } else vo_release_owner();\n", ctx->output);
+                fputs("    } else meo_release_owner();\n", ctx->output);
         } else if (map_or_set_tag(binding->list_type)) {
-            fprintf(ctx->output, "    vo_map_require(vo_map_create_field(%s, &%s, &vo_map_type_%d));\n",
+            fprintf(ctx->output, "    meo_map_require(meo_map_create_field(%s, &%s, &meo_map_type_%d));\n",
                     held ? target : strong_receiver, slot, -binding->list_type);
         } else if (stored_list(binding->list_type)) {
-            fprintf(ctx->output, "    vo_require_list(vo_list_create_stored(%s, &%s, %s));\n",
+            fprintf(ctx->output, "    meo_require_list(meo_list_create_stored(%s, &%s, %s));\n",
                     held ? target : strong_receiver, slot, emit_c_lowering_list_storage_arguments(binding->list_type));
         } else {
-            fprintf(ctx->output, "    vo_require_list(vo_list_create_field(%s, &%s, &%s_type));\n",
+            fprintf(ctx->output, "    meo_require_list(meo_list_create_field(%s, &%s, &%s_type));\n",
                     held ? target : strong_receiver, slot,
                     emit_c_child_symbol(binding->class_type, binding->list_type));
         }
@@ -235,7 +235,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             fputs("    }\n", ctx->output);
         emit_c_lowering_cleanup_to(ctx, boundary);
         if (held)
-            fputs("    }\n    vo_release_owner();\n", ctx->output);
+            fputs("    }\n    meo_release_owner();\n", ctx->output);
         flow_invalidate_receiver();
         return;
     }
@@ -256,18 +256,18 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     else
         value = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, s->value, expected));
     if (held)
-        fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held);
+        fprintf(ctx->output, "    MeoObject *%s = meo_weak_target(%s);\n", target, held);
     if (held || absent)
         fprintf(ctx->output, "    if (%s%s%s) {\n", held ? target : "",
                 held && absent ? " && " : "", absent ? absent : "");
     if (held || strong_receiver)
-        fprintf(ctx->output, "    vo_check_source_write(%s, %s, %s);\n",
+        fprintf(ctx->output, "    meo_check_source_write(%s, %s, %s);\n",
                 held ? target : strong_receiver, binding->type == WEAK ? value.code : "NULL",
-                snapshot_value(binding->type) ? "VO_WRITE_VALUE" : "VO_WRITE_FIELD");
+                snapshot_value(binding->type) ? "MEO_WRITE_VALUE" : "MEO_WRITE_FIELD");
     if (binding->type == WEAK)
-        fprintf(ctx->output, "    vo_weak_replace(&%s, %s);\n", slot, value.code);
+        fprintf(ctx->output, "    meo_weak_replace(&%s, %s);\n", slot, value.code);
     else if (base_value_type(binding->type) == TEXT) {
-        fprintf(ctx->output, "    vo_string_replace(&%s, %s);\n", emit_c_text_slot(slot, binding->type),
+        fprintf(ctx->output, "    meo_string_replace(&%s, %s);\n", emit_c_text_slot(slot, binding->type),
                 emit_c_lowering_take_text(value));
         if (binding->type == NULL_TEXT)
             fprintf(ctx->output, "    (%s).present = %s;\n", slot, value.present ? value.present : "1");
@@ -289,13 +289,13 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     if (held || absent) {
         fputs("    }", ctx->output);
         if (binding->type == WEAK)
-            fprintf(ctx->output, " else vo_weak_release(%s);", value.code);
+            fprintf(ctx->output, " else meo_weak_release(%s);", value.code);
         fputc('\n', ctx->output);
     }
     emit_c_lowering_cleanup_to(ctx, boundary);
     if (absent) fputs("    }\n", ctx->output);
     if (held)
-        fputs("    }\n    vo_release_owner();\n", ctx->output);
+        fputs("    }\n    meo_release_owner();\n", ctx->output);
     flow_stored(s, emit_c_lowering_nullable(value));
 }
 

@@ -1,5 +1,5 @@
-#ifndef VO4_NATIVE_ELF_OBJECT_H
-#define VO4_NATIVE_ELF_OBJECT_H
+#ifndef MEO_NATIVE_ELF_OBJECT_H
+#define MEO_NATIVE_ELF_OBJECT_H
 
 #include "../archive/native_archive.h"
 

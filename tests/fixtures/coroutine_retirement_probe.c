@@ -15,19 +15,19 @@
 #include <time.h>
 #endif
 
-struct VoTypeInfo;
-union VoAllocation;
-static void probe_note_allocation_type(const struct VoTypeInfo *type) {
+struct MeoTypeInfo;
+union MeoAllocation;
+static void probe_note_allocation_type(const struct MeoTypeInfo *type) {
     (void)type;
 }
-static void probe_before_reclaim_free(union VoAllocation *node);
+static void probe_before_reclaim_free(union MeoAllocation *node);
 
-#define main vo_generated_program_main
+#define main meo_generated_program_main
 #include "program.c"
 #undef main
 
 typedef struct ReclamationRecord {
-    VoNativeResource *resources[2];
+    MeoNativeResource *resources[2];
 } ReclamationRecord;
 
 static _Atomic int phase, reader_held, retired_while_held, acquisition_attempted;
@@ -36,7 +36,7 @@ static _Atomic int second_ready, second_go, second_done, second_ok;
 static _Atomic unsigned observed_reader_counts;
 static atomic_flag publication_lock = ATOMIC_FLAG_INIT;
 static ReclamationRecord *published;
-static VoAllocation *protected_node;
+static MeoAllocation *protected_node;
 static int handles[2];
 static unsigned releases[2];
 static unsigned reader_leases;
@@ -70,7 +70,7 @@ static void lock_after_contention(_Atomic int *signal, int value) {
     lock_publication();
 }
 
-static void probe_before_reclaim_free(VoAllocation *node) {
+static void probe_before_reclaim_free(MeoAllocation *node) {
     if (node != protected_node)
         return;
     protected_node = NULL;
@@ -79,14 +79,14 @@ static void probe_before_reclaim_free(VoAllocation *node) {
         published = NULL;
         unlock_publication();
         atomic_store_explicit(&phase, 4, memory_order_release);
-#ifndef VO_PROBE_SKIP_READER_WAIT
+#ifndef MEO_PROBE_SKIP_READER_WAIT
         for (;;) {
             lock_publication();
             unsigned readers = reader_leases;
             unlock_publication();
             if (!readers)
                 break;
-#ifdef VO_PROBE_STOP_AFTER_ONE
+#ifdef MEO_PROBE_STOP_AFTER_ONE
             if (race_mode == 3 && readers == 1)
                 break;
 #endif
@@ -97,7 +97,7 @@ static void probe_before_reclaim_free(VoAllocation *node) {
             pause_briefly();
         }
 #endif
-#ifndef VO_PROBE_LATE_ACQUISITION
+#ifndef MEO_PROBE_LATE_ACQUISITION
         lock_publication();
         unsigned readers = reader_leases;
         unlock_publication();
@@ -118,7 +118,7 @@ static void probe_before_reclaim_free(VoAllocation *node) {
         return;
     }
     atomic_store_explicit(&phase, 3, memory_order_release);
-#ifdef VO_PROBE_NO_RETIRE_GUARD
+#ifdef MEO_PROBE_NO_RETIRE_GUARD
     if (atomic_load_explicit(&reader_held, memory_order_acquire))
         atomic_store_explicit(&retired_while_held, 1, memory_order_release);
 #else
@@ -142,16 +142,16 @@ static int64_t release_handle(void *handle) {
     return 0;
 }
 
-void *vo_block_open(int index) { (void)index; abort(); }
-int vo_block_release(void *handle) { (void)handle; abort(); }
-void vo_block_before_failure(void) { abort(); }
-void vo_block_before_allocation(void) { abort(); }
-int64_t vo_block_mode(void) { abort(); }
+void *meo_block_open(int index) { (void)index; abort(); }
+int meo_block_release(void *handle) { (void)handle; abort(); }
+void meo_block_before_failure(void) { abort(); }
+void meo_block_before_allocation(void) { abort(); }
+int64_t meo_block_mode(void) { abort(); }
 
 static void run_cleanup(void) {
-    VoOwner list_owner;
+    MeoOwner list_owner;
     ReclamationRecord record = {0};
-    VoEmbeddedList *list = vo_list_new_owner(&list_owner, &vo_native_resource_type);
+    MeoEmbeddedList *list = meo_list_new_owner(&list_owner, &meo_native_resource_type);
     list->items = calloc(2, sizeof(*list->items));
     if (!list->items) {
         fputs("retirement probe list allocation failed\n", stderr);
@@ -159,30 +159,30 @@ static void run_cleanup(void) {
     }
     list->count = list->capacity = 2;
     for (size_t i = 0; i < 2; ++i) {
-        VoNativeResource *resource = (VoNativeResource *)vo_allocate_object(&vo_native_resource_type);
+        MeoNativeResource *resource = (MeoNativeResource *)meo_allocate_object(&meo_native_resource_type);
         if (!resource) {
             fputs("retirement probe resource allocation failed\n", stderr);
             abort();
         }
         resource->handle = &handles[i];
         resource->release_status = release_handle;
-        vo_link_child(&list->header, &resource->header);
+        meo_link_child(&list->header, &resource->header);
         list->items[i] = &resource->header;
         record.resources[i] = resource;
     }
-    vo_validate_runtime(1);
-    protected_node = vo_allocation(&record.resources[0]->header);
+    meo_validate_runtime(1);
+    protected_node = meo_allocation(&record.resources[0]->header);
     published = &record;
-    if (vo_list_clear(list) != VO_EMBED_OK) {
+    if (meo_list_clear(list) != MEO_EMBED_OK) {
         fputs("retirement probe list clear failed\n", stderr);
         abort();
     }
     if (!race_mode)
         published = NULL;
-    vo_cleanup_to(NULL);
-    vo_validate_runtime(1);
-    if (vo_debug_live_allocations || vo_debug_live_weak_controls ||
-        vo_debug_live_weak_entries) {
+    meo_cleanup_to(NULL);
+    meo_validate_runtime(1);
+    if (meo_debug_live_allocations || meo_debug_live_weak_controls ||
+        meo_debug_live_weak_entries) {
         fputs("retirement probe runtime allocations retained\n", stderr);
         abort();
     }
@@ -249,8 +249,8 @@ static void wait_for_signal(_Atomic int *signal) {
 }
 
 static int record_intact(ReclamationRecord *held) {
-    return vo_debug_has_object(&held->resources[0]->header) &&
-           vo_debug_has_object(&held->resources[1]->header) &&
+    return meo_debug_has_object(&held->resources[0]->header) &&
+           meo_debug_has_object(&held->resources[1]->header) &&
            !held->resources[0]->handle && held->resources[0]->view_epoch == 1 &&
            held->resources[1]->handle == &handles[1] &&
            releases[0] == 1 && releases[1] == 0;
@@ -322,7 +322,7 @@ int main(int argc, char **argv) {
             fputs("reader could not find the published record\n", stderr);
             abort();
         }
-#ifndef VO_PROBE_LATE_ACQUISITION
+#ifndef MEO_PROBE_LATE_ACQUISITION
         ReclamationRecord *held = published;
         ++reader_leases;
 #endif
@@ -332,7 +332,7 @@ int main(int argc, char **argv) {
             abort();
         }
         unlock_publication();
-#ifdef VO_PROBE_LATE_ACQUISITION
+#ifdef MEO_PROBE_LATE_ACQUISITION
         wait_for_phase(5);
         lock_publication();
         ++reader_leases;
@@ -405,12 +405,12 @@ int main(int argc, char **argv) {
         }
 #endif
     } else {
-#ifndef VO_PROBE_NO_RETIRE_GUARD
+#ifndef MEO_PROBE_NO_RETIRE_GUARD
         ReclamationRecord *held = published;
 #endif
         atomic_store_explicit(&reader_held, 1, memory_order_release);
         atomic_store_explicit(&phase, 2, memory_order_release);
-#ifdef VO_PROBE_NO_RETIRE_GUARD
+#ifdef MEO_PROBE_NO_RETIRE_GUARD
         wait_for_phase(4);
         observed = atomic_load_explicit(&retired_while_held, memory_order_acquire);
 #else
@@ -430,13 +430,13 @@ int main(int argc, char **argv) {
         return 1;
     }
 #endif
-#ifdef VO_PROBE_NO_RETIRE_GUARD
+#ifdef MEO_PROBE_NO_RETIRE_GUARD
     if (!race_mode && observed) {
         fputs("reclamation completed while reader held a record\n", stderr);
         return 1;
     }
 #endif
-#ifdef VO_PROBE_LATE_ACQUISITION
+#ifdef MEO_PROBE_LATE_ACQUISITION
     if (race_mode == 1 && observed) {
         fputs("reader registered after record retirement\n", stderr);
         return 1;

@@ -8,9 +8,9 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 
-static int has_vo4(const char *name) {
+static int has_meo(const char *name) {
     size_t length = strlen(name);
-    return length > 4 && !strcmp(name + length - 4, ".vo4");
+    return length > 4 && !strcmp(name + length - 4, ".meo");
 }
 
 static int entry_type(DIR *dir, const char *name, int directory) {
@@ -31,7 +31,7 @@ int package_list_sources(ModuleDir *module, const PackagePath *path) {
             ok = !errno;
             break;
         }
-        if (!has_vo4(entry->d_name)) continue;
+        if (!has_meo(entry->d_name)) continue;
         int present = entry_type(dir, entry->d_name, 0);
         if (present < 0 || (present && !package_add_source(module, path, entry->d_name)))
             break;
@@ -71,7 +71,7 @@ done:
     return ok;
 }
 
-int package_entry_sources(Graph *graph, Package *package, const Vo4Source **files, size_t *count) {
+int package_entry_sources(Graph *graph, Package *package, const MeoSource **files, size_t *count) {
     if (!strcmp(package->manifest.kind, "library"))
         return package_load_module(graph, package, package->manifest.name, files, count);
     const char *entry = package->manifest.entry;
@@ -79,10 +79,10 @@ int package_entry_sources(Graph *graph, Package *package, const Vo4Source **file
     int ok = 0;
     if (!entry) {
         size_t length = strlen(package->manifest.name);
-        if (length > SIZE_MAX - sizeof("src//main.vo4") ||
-            !(default_entry = malloc(length + sizeof("src//main.vo4"))))
+        if (length > SIZE_MAX - sizeof("src//main.meo") ||
+            !(default_entry = malloc(length + sizeof("src//main.meo"))))
             goto done;
-        sprintf(default_entry, "src/%s/main.vo4", package->manifest.name);
+        sprintf(default_entry, "src/%s/main.meo", package->manifest.name);
         entry = default_entry;
     }
     PackagePath *entry_path = package_path_from_utf8(entry);
@@ -107,7 +107,7 @@ int package_entry_sources(Graph *graph, Package *package, const Vo4Source **file
         } else
             parts[used++] = part;
     }
-    if (used != 3 || strcmp(parts[0], "src") || !vo4_valid_module_name(parts[1]) || !has_vo4(parts[2]))
+    if (used != 3 || strcmp(parts[0], "src") || !meo_valid_module_name(parts[1]) || !has_meo(parts[2]))
         goto done;
     if (!package_load_module(graph, package, parts[1], files, count))
         goto done;

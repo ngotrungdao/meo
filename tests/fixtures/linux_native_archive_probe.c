@@ -117,11 +117,11 @@ int main(int argc, char **argv) {
     unsigned char *marked = NULL;
     size_t marked_size = 0;
     int ok = !strcmp(argv[3], "archive-mark")
-        ? native_mark_coff_witness_archive(data, (size_t)length, &symbol, "__vo4_probe_", NULL, 1,
+        ? native_mark_coff_witness_archive(data, (size_t)length, &symbol, "__meo_probe_", NULL, 1,
                                            native_inspect_coff_archive_member, native_mark_coff_witness_object,
                                            native_coff_witness_names_available, &marked, &marked_size)
         : !strcmp(argv[3], "mark")
-        ? native_mark_coff_witness_object(data, (size_t)length, &symbol, "__vo4_probe_", NULL, &marked, &marked_size)
+        ? native_mark_coff_witness_object(data, (size_t)length, &symbol, "__meo_probe_", NULL, &marked, &marked_size)
         : !strcmp(argv[3], "witness")
         ? native_verify_pe_witness(data, (size_t)length, marker, (size_t)strtoul(argv[2], NULL, 10))
         : !strcmp(argv[3], "witness-dll")

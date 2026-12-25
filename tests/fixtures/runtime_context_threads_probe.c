@@ -6,12 +6,12 @@
 #include <windows.h>
 #endif
 
-#define main vo_program_main
+#define main meo_program_main
 #include "program.c"
 #undef main
 
 typedef struct Worker {
-    VoLibraryContext *context;
+    MeoLibraryContext *context;
     int index;
     int result;
 } Worker;
@@ -46,28 +46,28 @@ static int wait_for_start(Worker *worker) {
 #endif
 
 static void run_worker(Worker *worker) {
-    if (vo_library_context_enter(worker->context) != VO4_LIBRARY_OK) {
+    if (meo_library_context_enter(worker->context) != MEO_LIBRARY_OK) {
         worker->result = 1;
         return;
     }
     if (!wait_for_start(worker)) {
         worker->result = 1;
-        vo_library_context_leave(worker->context);
+        meo_library_context_leave(worker->context);
         return;
     }
     for (int i = 0; i < 5000; ++i) {
-        if (vo_m_5265676973747279_method_726561645f726f6f74() != 41 ||
-            vo_m_5265676973747279_method_726561645f636f756e74() != i + 1) {
+        if (meo_m_5265676973747279_method_726561645f726f6f74() != 41 ||
+            meo_m_5265676973747279_method_726561645f636f756e74() != i + 1) {
             worker->result = 2;
             break;
         }
     }
-#ifdef VO4_RUNTIME_VALIDATE
-    vo_validate_runtime(1);
+#ifdef MEO_RUNTIME_VALIDATE
+    meo_validate_runtime(1);
 #endif
-    if (vo_owners || vo_exception_frames || vo_pending_exception)
+    if (meo_owners || meo_exception_frames || meo_pending_exception)
         worker->result = 3;
-    vo_library_context_leave(worker->context);
+    meo_library_context_leave(worker->context);
 }
 
 #ifdef _WIN32
@@ -84,10 +84,10 @@ static void *worker_entry(void *argument) {
 
 int main(void) {
     Worker workers[2] = {{0}, {0}};
-    if (vo_library_context_create(&workers[0].context) != VO4_LIBRARY_OK)
+    if (meo_library_context_create(&workers[0].context) != MEO_LIBRARY_OK)
         return 1;
-    if (vo_library_context_create(&workers[1].context) != VO4_LIBRARY_OK) {
-        vo_library_context_destroy(workers[0].context);
+    if (meo_library_context_create(&workers[1].context) != MEO_LIBRARY_OK) {
+        meo_library_context_destroy(workers[0].context);
         return 1;
     }
     workers[1].index = 1;
@@ -100,8 +100,8 @@ int main(void) {
         if (start_event) CloseHandle(start_event);
         if (ready_events[0]) CloseHandle(ready_events[0]);
         if (ready_events[1]) CloseHandle(ready_events[1]);
-        vo_library_context_destroy(workers[0].context);
-        vo_library_context_destroy(workers[1].context);
+        meo_library_context_destroy(workers[0].context);
+        meo_library_context_destroy(workers[1].context);
         return 1;
     }
     int ok = 1;
@@ -114,8 +114,8 @@ int main(void) {
     }
     if (ok && WaitForMultipleObjects(2, ready_events, TRUE, 30000) != WAIT_OBJECT_0)
         ok = 0;
-    if (ok && (vo_library_context_enter(workers[0].context) != VO4_LIBRARY_BUSY ||
-               vo_library_context_destroy(workers[0].context) != VO4_LIBRARY_BUSY))
+    if (ok && (meo_library_context_enter(workers[0].context) != MEO_LIBRARY_BUSY ||
+               meo_library_context_destroy(workers[0].context) != MEO_LIBRARY_BUSY))
         ok = 0;
     if (!SetEvent(start_event))
         ok = 0;
@@ -151,8 +151,8 @@ int main(void) {
     while (ok && ready < count)
         if (pthread_cond_timedwait(&start_condition, &start_mutex, &deadline))
             ok = 0;
-    if (ok && (vo_library_context_enter(workers[0].context) != VO4_LIBRARY_BUSY ||
-               vo_library_context_destroy(workers[0].context) != VO4_LIBRARY_BUSY))
+    if (ok && (meo_library_context_enter(workers[0].context) != MEO_LIBRARY_BUSY ||
+               meo_library_context_destroy(workers[0].context) != MEO_LIBRARY_BUSY))
         ok = 0;
     started = 1;
     if (pthread_cond_broadcast(&start_condition))
@@ -167,9 +167,9 @@ int main(void) {
     if (pthread_mutex_destroy(&start_mutex))
         ok = 0;
 #endif
-    if (vo_library_context_destroy(workers[0].context) != VO4_LIBRARY_OK)
+    if (meo_library_context_destroy(workers[0].context) != MEO_LIBRARY_OK)
         ok = 0;
-    if (vo_library_context_destroy(workers[1].context) != VO4_LIBRARY_OK)
+    if (meo_library_context_destroy(workers[1].context) != MEO_LIBRARY_OK)
         ok = 0;
     return !ok || workers[0].result || workers[1].result;
 }

@@ -41,7 +41,7 @@ def sweep_native_owners(run, exe, expected, expected_events=None):
         if not status and text == expected and (expected_events is None or events == expected_events):
             continue
         if status != 1 or not re.search(
-                r"VO4 (object allocation|string allocation|exception storage|out of memory|"
+                r"MEO (object allocation|string allocation|exception storage|out of memory|"
                 r"native (?:buffer|string|array) allocation|embedded list allocation)", text):
             raise RuntimeError(f"native allocation {failure}: {status}\n{text}")
 
@@ -59,7 +59,7 @@ def sweep_file_allocations(probe, root, env, reset=None, verify=None):
                 reset()
             status, text = run_command([probe, failure, mode], root, env)
             if status != 1 or not re.search(
-                r"VO4 (object allocation|native buffer allocation|string allocation|embedded list allocation|exception storage) failed", text
+                r"MEO (object allocation|native buffer allocation|string allocation|embedded list allocation|exception storage) failed", text
             ):
                 raise RuntimeError(f"Filesystem {mode} allocation failure {failure} was not cleaned up: {text}")
             if verify:
@@ -73,7 +73,7 @@ def sweep_utf8_allocations(probe, root, label):
     for site in sites:
         for mode in ("once", "repeat"):
             status, text = run_command([probe, site, mode], root)
-            match = re.search(r"VO4 ([a-z ]+ allocation|exception storage|weak handle acquisition) failed", text)
+            match = re.search(r"MEO ([a-z ]+ allocation|exception storage|weak handle acquisition) failed", text)
             if status != 1 or not match or re.search(r"live allocation|Sanitizer|runtime error:", text):
                 raise RuntimeError(f"{label} fault {site} {mode}: {status} {text}")
             diagnostics.add(match[1])
@@ -99,7 +99,7 @@ def sweep_io_allocations(exe, data, expected, message, status=0, stderr=b"", *, 
         for index in range(1, count + 1):
             result = run(index, mode)
             prefix = stderr.replace(b"{index}", str(index).encode())
-            error = re.fullmatch(rb"(.*)VO4 (?:string allocation|exception storage|object allocation|"
+            error = re.fullmatch(rb"(.*)MEO (?:string allocation|exception storage|object allocation|"
                                  rb"native buffer allocation) failed\r?\n", result.stderr)
             if (result.returncode != 1 or not expected.startswith(result.stdout) or
                     not error or not prefix.startswith(error[1])):
@@ -221,7 +221,7 @@ def _indexed_coff_archive(objects):
     members = []
     for index, data in enumerate(objects):
         offsets.append(cursor)
-        member = _archive_member(f"vo4-{index}.obj/", data)
+        member = _archive_member(f"meo-{index}.obj/", data)
         members.append(member)
         cursor += len(member)
     table = (struct.pack(">I", len(symbol_entries)) +

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "vo4c.exe")
+    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "meoc.exe")
     parser.add_argument("--cc", type=Path, default=ROOT / "dist/llvm/bin/clang.exe")
     parser.add_argument("--sysroot", type=Path, default=ROOT / "dist/mingw")
     args = parser.parse_args()
@@ -25,7 +25,7 @@ def main():
             f"--ld-path={cc.parent / 'ld.lld.exe'}", "-rtlib=libgcc", "--unwindlib=libgcc",
             "-static",
         ]
-    with tempfile.TemporaryDirectory(prefix="vo4-negative-controls-") as folder:
+    with tempfile.TemporaryDirectory(prefix="meo-negative-controls-") as folder:
         root = Path(folder)
         probe = root / ("allocation.exe" if sys.platform == "win32" else "allocation")
         build = subprocess.run([*compiler_command, "-DALLOCATION_PROBE_SELF_TEST", "-o", str(probe),
@@ -42,7 +42,7 @@ def main():
             raise RuntimeError(f"allocation negative control failed: {normal.returncode} {combined}")
         print("PASS allocation accounting detects the intentional live allocation")
 
-        source, output = root / "bad.vo4", root / "preserved.c"
+        source, output = root / "bad.meo", root / "preserved.c"
         source.write_text("void main() { missing(); }", encoding="utf-8")
         output.write_bytes(b"preserve-existing-output")
         result = subprocess.run([str(compiler), "--emit-c", str(source), str(output)],

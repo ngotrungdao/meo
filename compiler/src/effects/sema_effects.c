@@ -952,7 +952,7 @@ int sema_effects_validate(Function *function) {
 }
 
 static void prepare_dispatch_targets(Function *root) {
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next) {
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
         Function *method = find_method(class_type, root->name.text);
         if (!method || method->static_method || method->abstract_method || class_type->interface_type)
             continue;
@@ -994,11 +994,11 @@ static void check_suspension(void) {
 }
 
 void sema_effects_check(void) {
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
         for (Function *method = class_type->methods; method; method = method->next)
             if (method->virtual_root == method && !method->generic_template)
                 prepare_dispatch_targets(method);
-    for (Function *function = vo4_context->functions; function; function = function->next)
+    for (Function *function = meo_context->functions; function; function = function->next)
         if (function->generic_origin && function->virtual_root == function)
             prepare_dispatch_targets(function);
     check_suspension();

@@ -41,7 +41,7 @@ including receiver and argument evaluation.
 Candidates were built with [scripts/build.py](../../scripts/build.py) from
 the current source and unchanged stdlib revision 30. Windows and WSL
 candidates are in `tiny/phase9/9.2/{windows,linux}/`. The Mac candidate is
-in `~/vo4-baselines/9.2-candidate/macos/`, built from an isolated copy of
+in `~/meo-baselines/9.2-candidate/macos/`, built from an isolated copy of
 the pinned source with the five changed compiler files staged into it.
 The [9.1.1 pairs](../records/phase-9/phase-9-baseline.md#911--compiler-and-standard-library-pairs)
 remain the reference.

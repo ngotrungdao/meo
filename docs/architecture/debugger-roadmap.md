@@ -9,21 +9,21 @@ toolchain and distribution code in this tree.
 
 ## Decision and scope
 
-Build a **Vo4 source-level debugger using the Debug Adapter Protocol (DAP) and
+Build a **Meo source-level debugger using the Debug Adapter Protocol (DAP) and
 a native debugger engine**, initially Clang plus LLDB DAP. Do not build a
 separate interpreter, bytecode VM or memory debugger to obtain debugging.
 
-The compiler owns the mapping from Vo4 source to generated C. The C compiler
+The compiler owns the mapping from Meo source to generated C. The C compiler
 owns native debug information (DWARF first). LLDB owns execution control.
-Thin Vo4-specific code fills the semantic gaps that a C debugger cannot know:
+Thin Meo-specific code fills the semantic gaps that a C debugger cannot know:
 readable names, generic origins, ownership meaning and language-level frames.
 
 The first usable target is:
 
 ```text
-vo4c create cli cli_app
+meoc create cli cli_app
 cd cli_app
-vo4c debug --dap
+meoc debug --dap
 ```
 
 with ordinary synchronous functions, source-line breakpoints, stepping, call
@@ -43,7 +43,7 @@ evaluation and ownership-graph inspection are later milestones.
   `SourceRange`; functions and expressions carry origin tokens/ranges.
 - [emit_c_statements.c](../../compiler/src/lowering/emit_c_statements.c) sets
   `ctx->current_statement` for each statement in a sequence and already emits
-  `vo_source_line = <line>` for runtime exception traces. Other control-flow
+  `meo_source_line = <line>` for runtime exception traces. Other control-flow
   emitters also update that line at conditions and branches.
 - A simple CLI example generated roughly 8,700 lines of C. Most of that is
   generated/runtime support; a debugger cannot assume generated C structure
@@ -52,9 +52,9 @@ evaluation and ownership-graph inspection are later milestones.
 ### Function and stack metadata
 
 - [emit_c_functions.c](../../compiler/src/lowering/emit_c_functions.c) emits a
-  per-function `VoTraceFunction { name, path }` and a `vo_source_line` slot.
-- The runtime's `VoExceptionFrame` chain records the active function and line.
-  `VoThrowTrace` and `VoAwaitTrace` already provide readable exception and
+  per-function `MeoTraceFunction { name, path }` and a `meo_source_line` slot.
+- The runtime's `MeoExceptionFrame` chain records the active function and line.
+  `MeoThrowTrace` and `MeoAwaitTrace` already provide readable exception and
   await-site traces, including task origins.
 - This is useful for exception diagnostics and future logical stacks, but it
   is not a complete breakpoint/stepping line table.
@@ -65,7 +65,7 @@ evaluation and ownership-graph inspection are later milestones.
   `Specialization` has `first_use`, type arguments and a stable `id`.
 - Generated C names are not readable source names:
   `emit_c_name()` hex-encodes identifiers, producing names such as
-  `vo_f_...`, `vo_v_...` and field equivalents. The suffix can also encode
+  `meo_f_...`, `meo_v_...` and field equivalents. The suffix can also encode
   specialization identity.
 - Consequently, a native debugger can show a source line after line mapping
   while still showing opaque function/local names. A sidecar map is required
@@ -82,14 +82,14 @@ evaluation and ownership-graph inspection are later milestones.
 
 ### Driver and build pipeline
 
-- `vo4c create cli <name>` and `vo4c run` exist and share the existing package
+- `meoc create cli <name>` and `meoc run` exist and share the existing package
   pipeline. Package builds produce `build/<name>[.exe]` atomically and print
   their artifact path when `report` is set.
 - There is no debug build profile yet. Generated-C commands have no `-g` and
   no explicit optimization choice. Build callbacks receive only source and
   destination paths.
-- `vo4c debug` and `vo4c check` are reserved but return a not-implemented
-  error. `vo4c debug --dap` does not exist.
+- `meoc debug` and `meoc check` are reserved but return a not-implemented
+  error. `meoc debug --dap` does not exist.
 - The local development LLVM directory contains `lldb-dap.exe`, but the
   distribution scripts do not mention LLDB, and the Windows CI install list
   does not install an LLDB package. A local file is not proof that LLDB ships.
@@ -117,11 +117,11 @@ The debugger must preserve the language contract:
 | Approach | Decision |
 | --- | --- |
 | Compile generated C with `-g`, map lines, use LLDB DAP | Primary path; reuses existing toolchain and native execution. |
-| Build a Vo4 interpreter/VM just for debugging | Rejected for the MVP: duplicates semantics and ownership cleanup and makes drift a correctness risk. |
+| Build a Meo interpreter/VM just for debugging | Rejected for the MVP: duplicates semantics and ownership cleanup and makes drift a correctness risk. |
 | Build a debugger from scratch with ptrace/Win32 APIs | Rejected: high platform cost; LLDB/GDB already own this layer. |
 | Instrument every statement with runtime hooks only | Keep as a fallback for targets/backends without DWARF (for example future TCC/embedded work), not the primary MVP. |
 | Rely on runtime exception traces as the debugger | Rejected: they only observe failures, not arbitrary pauses, source breakpoints, stepping or locals. |
-| Expose generated C as the debugging source | Rejected as the product experience: cleanup gotos and generated names make it unusable for ordinary Vo4 users. |
+| Expose generated C as the debugging source | Rejected as the product experience: cleanup gotos and generated names make it unusable for ordinary Meo users. |
 
 ## Target repository layout
 
@@ -132,7 +132,7 @@ targeted changes are shown with `[modified]`.
 ```text
 compiler/
   include/
-    vo4_debug_map.h                    [new] public map schema/read API
+    meo_debug_map.h                    [new] public map schema/read API
   src/
     debug/                             [new]
       debug_map.h
@@ -156,10 +156,10 @@ driver/
     debug_plan.h                       [new] debug profile and launch policy
     debug_plan.c
   debug/                               [new] adapter/presentation layer
-    dap_server.h/.c                    DAP session for `vo4c debug --dap`
+    dap_server.h/.c                    DAP session for `meoc debug --dap`
     dap_message.h/.c                   Content-Length JSON-RPC framing
     dap_forward.h/.c                   LLDB DAP forwarding and lifecycle
-    debug_view.h/.c                    Vo4 names, frames and locals presentation
+    debug_view.h/.c                    Meo names, frames and locals presentation
   host/
     windows/debug_session.h/.c         [new] wide-path launch, pipes and child lifetime
     linux/debug_session.h/.c           [new] POSIX launch, pipes and child lifetime
@@ -173,14 +173,14 @@ runtime/
   debug/                               [new, later milestones]
     debug_runtime.h                    generated from readable fragments
     debug_runtime/
-      00_vo4_debug_runtime.inc         read-only task/ownership queries
+      00_meo_debug_runtime.inc         read-only task/ownership queries
 
 editors/
   vscode/                              [new]
     package.json
     tsconfig.json
     language-configuration.json
-    syntaxes/vo4.tmLanguage.json
+    syntaxes/meo.tmLanguage.json
     src/extension.ts
     src/debug.ts                       debug configuration/provider
     src/commands.ts                    create/build/run/debug CLI commands
@@ -216,7 +216,7 @@ docs/
 ```
 
 The compiler and adapter share only the public debug-map API. Host files never
-interpret Vo4 types; they only spawn processes and own pipes/signals.
+interpret Meo types; they only spawn processes and own pipes/signals.
 `driver/debug/` owns DAP presentation policy. Runtime introspection is added
 only in the later ownership/logical-stack milestones, not as a first-MVP
 dependency.
@@ -229,24 +229,24 @@ cli_app/
     cli_app[.exe]                      normal build
     debug/
       cli_app[.exe]                    debug build
-      cli_app.vo4dbg.json              compiler-owned debug map
+      cli_app.meodbg.json              compiler-owned debug map
 ```
 
 ## Milestone 0 — Retire the engine and packaging risks (complete)
 
 **Completed 2026-12-24.** The reproducer is
 [tests/harness/debug_engine_probe.py](../../tests/harness/debug_engine_probe.py).
-It creates a real project with `vo4c create cli m0_probe`, replaces the starter
+It creates a real project with `meoc create cli m0_probe`, replaces the starter
 source with a two-function program, emits C, compiles that C with `-g -O0`,
 starts LLDB DAP over stdio, sets one breakpoint in the generated C, checks the
 top frame and a local, continues, and verifies process exit. This is an engine
-spike, not Vo4 source debugging.
+spike, not Meo source debugging.
 
 ### Results
 
 | Host | Compiler | LLDB DAP | Breakpoint/frame result |
 | --- | --- | --- | --- |
-| Windows x64 | Clang 23.1.5, MinGW-w64 target | LLDB DAP 23.1.5 from the local LLVM bundle | PASS at generated `spike.c:4198`; top frame `vo_f_6d305f70726f62652e616464_2`; raw local `vo_v_765f73756d=3`; 11 locals entries; exit 0 |
+| Windows x64 | Clang 23.1.5, MinGW-w64 target | LLDB DAP 23.1.5 from the local LLVM bundle | PASS at generated `spike.c:4198`; top frame `meo_f_6d305f70726f62652e616464_2`; raw local `meo_v_765f73756d=3`; 11 locals entries; exit 0 |
 | WSL/Linux x64 | Ubuntu Clang 21.1.8 | Ubuntu LLDB DAP 21.1.8, extracted from `lldb-21`, `liblldb-21` and `python3-lldb-21` packages under `/tmp` because sudo was unavailable | PASS at `spike.c:4198` with the same generated frame/local names and value; exit 0 |
 | macOS arm64 | Apple Clang 21.0.0 | Xcode `lldb-dap` 21.0.0 (`lldb-2103.0.34.407`) | PASS at `spike.c:4198` with the same generated frame/local names and value; exit 0 after the debug-artifact fixes below |
 
@@ -257,7 +257,7 @@ The probe also established three integration facts:
    configuration requests after `initialized` and must not wait for the launch
    response first. LLDB 21.1.8 behaved with the same ordering in this probe.
 2. The generated C names are opaque even in a native frame and variable view:
-   `vo_f_6d305f70726f62652e616464_2` and `vo_v_765f73756d`, not `add` and
+   `meo_f_6d305f70726f62652e616464_2` and `meo_v_765f73756d`, not `add` and
    `v_sum`. This confirms that the compiler-owned sidecar and adapter name
    mapping are required; source `#line` alone cannot provide a usable debugger.
 3. Straight-line generated C is already debuggable after compiling with
@@ -307,7 +307,7 @@ debugger provisioning paths are recorded above.
 
 ## Milestone 1 — Add an explicit debug profile (complete)
 
-Implement `vo4c build --debug` and the shared build-profile contract.
+Implement `meoc build --debug` and the shared build-profile contract.
 
 Required plumbing:
 
@@ -331,20 +331,20 @@ signatures so tests can verify it.
 
 Tests must use the required workflow:
 
-1. `vo4c create cli <name>`;
+1. `meoc create cli <name>`;
 2. request a debug build;
 3. verify a separate artifact exists and the normal artifact is unchanged;
 4. run the debug artifact and compare output/exit behavior;
 5. force a build failure and verify the previous executable is preserved.
 
-**Gate:** `vo4c build --debug` works on Windows and WSL and the created CLI
-project continues to run unchanged. `vo4c run` still uses the normal profile.
+**Gate:** `meoc build --debug` works on Windows and WSL and the created CLI
+project continues to run unchanged. `meoc run` still uses the normal profile.
 
 **Completed 2026-12-24.** The debug profile is now part of
-`Vo4PackageRequest`/`Vo4PackagePlan` and reaches Linux, Windows and macOS
+`MeoPackageRequest`/`MeoPackagePlan` and reaches Linux, Windows and macOS
 package builders and Clang command construction. Windows, Linux and macOS
 commands add `-g -O0` only for debug builds. Debug applications publish to
-`build/debug/<name>[.exe]`; the normal `build/<name>` path, `vo4c run` and
+`build/debug/<name>[.exe]`; the normal `build/<name>` path, `meoc run` and
 existing package lock/publication behavior are unchanged. Debug library
 packages are rejected clearly because their bundle publishing path is not
 part of this profile yet.
@@ -368,9 +368,9 @@ The map must identify:
 - canonical source file IDs/paths and their encoding;
 - user functions: qualified display name, generic origin and specialization
   arguments/identity, generated C symbol;
-- statement records: Vo4 source range and the generated C interval or
+- statement records: Meo source range and the generated C interval or
   statement identifier it produced;
-- locals/parameters: Vo4 name, type, ownership role, generated C name and
+- locals/parameters: Meo name, type, ownership role, generated C name and
   lexical scope, where known;
 - explicit `synthetic` markers for cleanup, checks, dispatch and runtime
   support so consumers can hide them.
@@ -379,12 +379,12 @@ Use original statement/source ranges as authority. Do not derive locations by
 searching generated C text.
 
 Recommended first schema: deterministic JSON sidecar next to the debug
-artifact, for example `build/debug/<name>.vo4dbg.json`. A compact schema can
+artifact, for example `build/debug/<name>.meodbg.json`. A compact schema can
 replace it after measurement; the version and semantic fields must remain.
 Write it through the same staged/atomic publication path as the executable.
 
 **Completed 2026-12-24.** The version-1 contract is implemented in
-[compiler/include/vo4_debug_map.h](../../compiler/include/vo4_debug_map.h).
+[compiler/include/meo_debug_map.h](../../compiler/include/meo_debug_map.h).
 `compiler/src/debug/` owns the map model, clone/append validation, deterministic
 JSON writer and strict JSON reader. The contract carries compiler identity and
 standard-library revision, source-root convention, canonical source records,
@@ -405,7 +405,7 @@ on Windows and WSL/Linux; the Linux run also passed under ASan/UBSan.
 
 Add emitter helpers around the existing statement/control-flow emitters:
 
-- at each real user statement boundary emit a `#line <vo4-line> "<vo4-path>"`
+- at each real user statement boundary emit a `#line <meo-line> "<meo-path>"`
   mapping;
 - emit function entry location at the declaration or first executable
   statement, consistently with the line table tests;
@@ -417,7 +417,7 @@ Add emitter helpers around the existing statement/control-flow emitters:
 
 The simplest safe implementation is a line-tracking output wrapper plus paired
 `emit_c_debug_begin`/`emit_c_debug_end` calls. `EmitCContext.current_statement`
-and the runtime `vo_source_line` updates are useful anchors, but every direct
+and the runtime `meo_source_line` updates are useful anchors, but every direct
 emission point in the lowering files must be audited. Do not leave `#line`
 active after a statement and accidentally tag hundreds of generated lines.
 
@@ -426,7 +426,7 @@ sidecar map carries the richer truth. Test both:
 
 - compare map records against emitted C directives;
 - run `llvm-dwarfdump --debug-line` (or the backend equivalent) and assert
-  selected addresses map to expected `.vo4` file/line pairs;
+  selected addresses map to expected `.meo` file/line pairs;
 - assert generated helper addresses do not claim a user source line;
 - test spaces, Unicode, relative/absolute and Windows path spelling;
 - verify repeated compilation yields identical maps.
@@ -435,11 +435,11 @@ Start with one straight-line function plus a call, branch and loop. Extend to
 switch, try/catch/finally, closures, constructors, generic specializations and
 generated cleanup one at a time.
 
-**Gate:** setting a line breakpoint through LLDB at a Vo4 statement stops at
+**Gate:** setting a line breakpoint through LLDB at a Meo statement stops at
 that statement for a simple program on WSL, then Windows.
 
 **Completed 2026-12-24 on Windows x64, WSL/Linux and macOS arm64
-(experimental).** The debug profile writes `build/debug/<name>.vo4dbg.json`
+(experimental).** The debug profile writes `build/debug/<name>.meodbg.json`
 through a temporary file and publishes it only after the executable is built.
 Failed debug builds preserve the previous map and remove temporary map files.
 The emitted map carries compiler/source metadata, lowered functions with source
@@ -460,13 +460,13 @@ map captures exact generated line ranges from the same marker translation
 rather than searching C text.
 
 [debug_locations_tests.py](../../tests/harness/debug_locations_tests.py) creates
-real `vo4c create cli` projects under a path containing spaces and Unicode. It
+real `meoc create cli` projects under a path containing spaces and Unicode. It
 checks repeated debug builds produce identical maps, failed builds preserve the
 previous map, locals and parameters round-trip, and decoded DWARF lines contain
 the expected project lines without out-of-range user lines. It drives LLDB DAP
-to stop at `main.vo4:5` on Windows, WSL/Linux and macOS.
+to stop at `main.meo:5` on Windows, WSL/Linux and macOS.
 
-[m3_matrix.vo4](../../tests/fixtures/debugger/m3_matrix.vo4) adds map and native
+[m3_matrix.meo](../../tests/fixtures/debugger/m3_matrix.meo) adds map and native
 line-table coverage for while loops, switch arms, try/catch/finally, throw,
 closures, a constructor/method and a generic specialization. Closure functions
 are emitted with the synthetic marker; generated cleanup stays in the
@@ -476,9 +476,9 @@ On macOS, Apple Clang's temporary dSYM is published beside the debug executable
 as `build/debug/<name>.dSYM` using the executable basename for its DWARF
 member, with the previous dSYM backed up and restored if publication fails.
 The noninteractive SSH validation uses the documented ad-hoc get-task-allow
-signing step so LLDB DAP verifies and stops at the Vo4 source breakpoint.
+signing step so LLDB DAP verifies and stops at the Meo source breakpoint.
 
-## Milestone 4 — Implement `vo4c debug --dap` (complete)
+## Milestone 4 — Implement `meoc debug --dap` (complete)
 
 Add an explicit debug command, not a hidden flag on `run`.
 
@@ -499,7 +499,7 @@ GDB-DAP fallback for a C backend that provides DWARF but not LLDB. macOS comes
 after the protocol and build-profile behavior are proven, using the debugger
 available on that host.
 
-Add a headless DAP test harness that creates a CLI project with `vo4c create`,
+Add a headless DAP test harness that creates a CLI project with `meoc create`,
 starts the debug command, speaks initialize/launch/setBreakpoints/configurationDone/
 continue and asserts stopped/stackTrace/exit behavior. Do not require the VS
 Code UI to test the adapter.
@@ -510,9 +510,9 @@ usable debugger milestone even before VS Code integration.
 
 **Completed 2026-12-24 on Windows x64, WSL/Linux and macOS arm64
 (experimental).**
-`vo4c debug --dap [-- program arguments...]` resolves the nearest project manifest, validates that
+`meoc debug --dap [-- program arguments...]` resolves the nearest project manifest, validates that
 it is an application package, builds through the normal package plan in the
-debug profile, and requires both the debug executable and its `.vo4dbg.json`
+debug profile, and requires both the debug executable and its `.meodbg.json`
 sidecar. It then discovers the adapter and forwards the DAP session over
 stdin/stdout without mixing compiler output into the protocol stream.
 
@@ -522,7 +522,7 @@ directory, and `args` are the arguments after `--`; caller-supplied conflicting
 launch fields do not override these values. Compiler-side output remains on
 stderr while adapter responses inherit stdout directly.
 
-Linux uses host `lldb-dap` discovery from `PATH` (with `VO4_LLDB_DAP` override);
+Linux uses host `lldb-dap` discovery from `PATH` (with `MEO_LLDB_DAP` override);
 Windows discovers the bundled `llvm/bin/lldb-dap.exe` similarly, and macOS
 falls back to the active Xcode toolchain via `xcrun --find lldb-dap`. Missing
 project, library package, missing debugger, and failed debug build produce
@@ -530,26 +530,26 @@ clear nonzero failures with clean stdout. The adapter and forwarding worker
 are reaped after normal adapter exit.
 
 [debug_dap_tests.py](../../tests/harness/debug_dap_tests.py) creates a real
-`vo4c create cli` project, launches `vo4c debug --dap`, and drives initialize,
+`meoc create cli` project, launches `meoc debug --dap`, and drives initialize,
 launch, setBreakpoints, configurationDone, stopped, stackTrace, continue,
 exited and disconnect. The launched program verifies two forwarded arguments
 and a marker file in the original caller cwd, then exits with status 7. The
 test passes on Windows, WSL/Linux and macOS arm64. Before launching the adapter
-on macOS, `vo4c debug --dap` ad-hoc signs the debug executable with a temporary
+on macOS, `meoc debug --dap` ad-hoc signs the debug executable with a temporary
 `com.apple.security.get-task-allow` entitlement so noninteractive SSH can
 verify source breakpoints; normal builds are unchanged.
 
 ## Milestone 5 — Make frames and locals readable (complete)
 
 Native symbols alone are insufficient because generated identifiers are
-hex-encoded. Add a Vo4-aware presentation layer using the sidecar map.
+hex-encoded. Add a Meo-aware presentation layer using the sidecar map.
 
 Support, in order:
 
 1. function display names, owner/type prefix and generic specialization
    identity in stack frames;
 2. hiding generated helper frames and synthetic statements by default;
-3. arguments and in-scope locals with original Vo4 names and types;
+3. arguments and in-scope locals with original Meo names and types;
 4. primitive values, booleans, enum/flags and nullable primitives;
 5. strings using an explicit length/encoding-safe view; and
 6. simple class/struct fields only after ownership lifetime rules are clear.
@@ -562,7 +562,7 @@ Read-only inspection must not allocate through user allocators, invoke user
 code, mutate source line slots or retain references. Show expired/absent weak
 handles as such rather than promoting them.
 
-**Gate:** a paused frame shows meaningful Vo4 function names and scalar
+**Gate:** a paused frame shows meaningful Meo function names and scalar
 arguments/locals; generated temporaries are hidden unless a debug switch asks
 for raw C details.
 
@@ -570,14 +570,14 @@ for raw C details.
 response path is now a translator over the sidecar:
 [debug_view.c](../../driver/debug/debug_view.c) and
 [dap_json.c](../../driver/debug/dap_json.c) rewrite adapter responses after the
-adapter output pipe. Frames use qualified Vo4 names, generic arguments are
+adapter output pipe. Frames use qualified Meo names, generic arguments are
 shown with the function specialization, and frames without a sidecar function
-are removed. The top Vo4 frame initially selects the sidecar function; variables
-matching its mapped C names receive their original Vo4 names and types.
+are removed. The top Meo frame initially selects the sidecar function; variables
+matching its mapped C names receive their original Meo names and types.
 Generated temporaries and LLVM runtime frames are hidden. Primitive scalars
-and booleans display as Vo4 values. Enum and flags locals display a typed
+and booleans display as Meo values. Enum and flags locals display a typed
 numeric value (for example `Color(2)` or `Permission(3)`) using the sidecar
-type. `VO4_DEBUG_RAW_C=1` bypasses translation for raw C names and temporaries.
+type. `MEO_DEBUG_RAW_C=1` bypasses translation for raw C names and temporaries.
 Client `scopes` requests are observed by the request thread; selecting a
 non-top stack frame changes the sidecar function used to present that frame's
 Locals. Nullable primitive locals and strings trigger internal DAP `variables`
@@ -605,7 +605,7 @@ non-top frame. Milestone 5 is complete; Milestone 6 defines stepping policy.
 
 ## Milestone 6 — Define and verify stepping semantics (complete)
 
-C-level stepping is not automatically Vo4-level stepping. Cleanup `goto`s,
+C-level stepping is not automatically Meo-level stepping. Cleanup `goto`s,
 expanded conditions, short-circuit expressions, generated copy operations and
 exception bookkeeping can create multiple C locations for one source
 statement.
@@ -619,7 +619,7 @@ Define the policy:
   when its source map is available);
 - step out returns to the caller's next source-visible statement;
 - a generated/synthetic frame may appear only in raw-C mode;
-- uncaught runtime faults remain distinguishable from catchable Vo4
+- uncaught runtime faults remain distinguishable from catchable Meo
   exceptions.
 
 Build a fixture matrix rather than patching observed mismatches ad hoc:
@@ -645,7 +645,7 @@ for-in iteration, interface dispatch, and stepping out of catch-handler/
 finally/outer-catch cleanup are covered by
 [debug_stepping_tests.py](../../tests/harness/debug_stepping_tests.py). The
 second fixture is
-[m6_remaining_matrix.vo4](../../tests/fixtures/debugger/m6_remaining_matrix.vo4).
+[m6_remaining_matrix.meo](../../tests/fixtures/debugger/m6_remaining_matrix.meo).
 The sidecar now publishes top-level `handlers` records (`function_id`,
 `source_id`, `kind`, protected `try` range and handler body range) for every
 catch and finally body. The stepping harness asserts the emitted catch/finally
@@ -660,7 +660,7 @@ Caller-frame locations from the raw stack are consulted too, so a throw in a
 callee can land in the caller's catch handler in the same source file.
 Constructors are verified step-in/step-out targets. A checked arithmetic fault
 still reaches the user `finally` cleanup line before the process exits with
-status 1 and the `VO4 integer arithmetic error` diagnostic; continuing from
+status 1 and the `MEO integer arithmetic error` diagnostic; continuing from
 that cleanup does not expose generated stops. Caught exception stops therefore
 remain observably distinct from this uncatchable runtime-fault exit.
 
@@ -676,12 +676,12 @@ exception diagnostics agree.
 Add:
 
 - stop-on-throw and stop-on-uncaught-exception modes;
-- mapping runtime throw boundaries to the active Vo4 statement;
+- mapping runtime throw boundaries to the active Meo statement;
 - readable exception type and message where safe;
 - original throw frame chain, including awaiting/task origin where the runtime
   already records it.
 
-Do not assume native C unwinding is the complete Vo4 stack. `setjmp`/`longjmp`
+Do not assume native C unwinding is the complete Meo stack. `setjmp`/`longjmp`
 and runtime cleanup frames have different meanings. For synchronous code the
 native stack should agree with runtime frames; add cross-checks for both.
 
@@ -694,25 +694,25 @@ The sidecar now
 publishes a top-level `throws` array (`function_id`, `source_id`, `kind`,
 `begin`, `end`) for every `throw` and `rethrow` statement. The stepping
 harness asserts emitted throw/rethrow sites, including nested rethrow chains.
-The DAP `initialize` response advertises a `vo4-throw` exception filter.
+The DAP `initialize` response advertises a `meo-throw` exception filter.
 While enabled, `setBreakpoints` requests are rewritten to include sidecar
 throw/rethrow lines. A headless probe stops at the throwing statement
 `fail:8`; without the filter, the runtime uncaught diagnostic reports the same
-`main.vo4:8` origin and the `fail`/`main` frame chain. Throw-site records now
+`main.meo:8` origin and the `fail`/`main` frame chain. Throw-site records now
 carry `exception_type`; the stopped event is reclassified as
-`reason: "exception"` with `text: "Boom"` and a Vo4 description when the
-stopped frame is a known throw site. The `vo4-uncaught` filter is now
+`reason: "exception"` with `text: "Boom"` and a Meo description when the
+stopped frame is a known throw site. The `meo-uncaught` filter is now
 advertised: it stops an uncaught throw as an
 exception, while a caught throw is classified from handler ranges and
 automatically continued.
 The probe now also cross-checks native frame chains against the runtime trace
 origin: caught and uncaught throws stop at the same `fail:8` throw site, with
 `fail`/`main` frames at the matching caller lines; enabling only
-`vo4-uncaught` suppresses the caught throw while `vo4-throw` still stops it.
+`meo-uncaught` suppresses the caught throw while `meo-throw` still stops it.
 The DAP view also answers `exceptionInfo` for the last exception stop with
 `exceptionId`/`details.typeName` set to the sidecar exception type and a
 description/message carrying `type at path:line` (for example `Boom at ...:8`).
-`details.stackTrace` lists readable Vo4 frame names with source lines; this
+`details.stackTrace` lists readable Meo frame names with source lines; this
 native chain is asserted to agree with the uncaught runtime trace in the
 probe. A lifetime-gate probe stops at a caught throw, continues, and verifies
 the catch/finally message runs exactly once with exit 0, so the pause neither
@@ -720,10 +720,10 @@ skips nor duplicates user cleanup. On awaited task failure the runtime
 delivery hook records the logical await origin; `exceptionInfo` carries it in
 `details.stackTrace` as `awaited by main (...:10)` alongside the original task
 throw frame and message. Debug-profile project builds now enable the
-`VO4_RUNTIME_VALIDATE` allocation ledger; the lifetime probe allocates a
+`MEO_RUNTIME_VALIDATE` allocation ledger; the lifetime probe allocates a
 managed `List<int64>` before a throw pause and still reports exactly-once
 catch/finally cleanup with exit 0 and no ledger failure. The runtime hook also
-emits the captured `VoThrowTrace` separately from native frames: `exceptionInfo`
+emits the captured `MeoThrowTrace` separately from native frames: `exceptionInfo`
 provides `details.runtimeTrace`, and `details.stackTrace` appends the runtime
 frames after the native/await chain. Awaited task delivery demonstrates the
 divergence: the native/logical origin is the caller's await site while the
@@ -741,10 +741,10 @@ the DAP view. Both literal and non-literal values are included in
 
 After the DAP server works independently:
 
-1. Add a minimal extension with a `.vo4` TextMate grammar generated from the
+1. Add a minimal extension with a `.meo` TextMate grammar generated from the
    lexer token vocabulary and language-configuration comments/brackets.
-2. Add a debug configuration type for Vo4 that launches
-   `vo4c debug --dap` or delegates to LLDB DAP with the generated launch data.
+2. Add a debug configuration type for Meo that launches
+   `meoc debug --dap` or delegates to LLDB DAP with the generated launch data.
 3. Add commands for create/build/run/debug by invoking the CLI, not duplicating
    build policy in TypeScript.
 4. Add a clear status/error surface for missing LLDB and unsupported targets.
@@ -753,7 +753,7 @@ LSP is separate work. Reuse the analysis API for diagnostics, go-to-definition
 and hover later; do not block the debugger on the language server.
 
 **Gate:** a user can install the extension, open a created CLI project, set a
-breakpoint in the editor, launch the debugger and stop on a Vo4 line without
+breakpoint in the editor, launch the debugger and stop on a Meo line without
 editing generated C.
 
 ## Later milestones
@@ -800,7 +800,7 @@ backend workstream, not a requirement for the Clang/LLDB MVP.
 | 1 | `build --debug`, separate artifact | Created-project debug build tests |
 | 2 | Versioned debug map and canonical source IDs | Deterministic map fixtures |
 | 3 | `#line` emission and DWARF line-table validation | Breakpoint line mapping |
-| 4 | `vo4c debug --dap` launch path | Headless DAP session |
+| 4 | `meoc debug --dap` launch path | Headless DAP session |
 | 5 | Readable frames and scalar locals | DAP frame/variable assertions |
 | 6 | Stepping policy across control flow | Stepping fixture matrix |
 | 7 | Exception stops and trace agreement | Caught/uncaught tests |
@@ -810,7 +810,7 @@ backend workstream, not a requirement for the Clang/LLDB MVP.
 ## Verification principles
 
 - Every user-facing milestone adds or updates a regression test that starts
-  from `vo4c create cli <name>` as required by `AGENTS.md`.
+  from `meoc create cli <name>` as required by `AGENTS.md`.
 - Keep the low-level emitter/source-map tests where raw generated C is the
   subject; they are required in addition to, not instead of, the CLI-project
   test.
@@ -826,7 +826,7 @@ backend workstream, not a requirement for the Clang/LLDB MVP.
 ## MVP definition of done
 
 A developer can create a CLI project, compile it in the debug profile, launch
-the debugger from VS Code, set a line breakpoint on ordinary synchronous Vo4
+the debugger from VS Code, set a line breakpoint on ordinary synchronous Meo
 code, step over/in/out, see a readable call stack and inspect primitive
 arguments/locals, all on the chosen primary host, without exposing generated C
 or breaking ownership/cleanup semantics.

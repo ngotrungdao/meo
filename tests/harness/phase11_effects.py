@@ -41,7 +41,7 @@ def main():
     for name, expected in cases["rejections"].items():
         if not selected(name, expected):
             continue
-        source = FIXTURES / (name + ".vo4")
+        source = FIXTURES / (name + ".meo")
         if not source.exists():
             continue
         directory = args.save / name
@@ -61,7 +61,7 @@ def main():
         observations.append(entry)
     unreachable = args.save / "unreachable"
     unreachable.mkdir()
-    source = unreachable / "unreachable.vo4"
+    source = unreachable / "unreachable.meo"
     source.write_text("void dead() { atomic { yield(); } }\nvoid main() {}\n", encoding="utf-8")
     code, text = run([str(probe), "--check", str(source)], unreachable)
     if code == 0 or "yield is not allowed in atomic blocks" not in text:
@@ -71,7 +71,7 @@ def main():
     observations.append({"name": "unreachable_effect", "check_only": True})
     cycle = args.save / "unreachable_cycle"
     cycle.mkdir()
-    source = cycle / "unreachable_cycle.vo4"
+    source = cycle / "unreachable_cycle.meo"
     source.write_text(
         "class Cycle { static int64 v_a = Cycle.v_b; static int64 v_b = Cycle.v_a; }\nvoid main() {}\n",
         encoding="utf-8",

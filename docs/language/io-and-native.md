@@ -41,10 +41,10 @@ and [TCP clients and servers](syntax.md#built-in-tcp).
 
 - Static state is isolate-local and lazily initialized, with independent state. Mutable value properties and weak references may be reassigned; weak references never keep objects alive. Class static strong properties are the only global-lifetime ownership exception: syntax uses a class member such as `static Node s_root = new Node();`; it is initialized once, cannot be reassigned or transferred, and is destroyed at isolate shutdown. Static strong properties must be initialized from fresh construction, not from another owner. Top-level strong globals and static embedded roots remain prohibited. Static methods have no instance receiver and are non-virtual. Immutable compile-time constants may share. No direct cross-isolate access; channels synchronize.
 - Each isolate initializes a static property on first access. The initializer runs in an implicit [atomic block](concurrency.md#using-atomic-blocks). The same call restrictions apply through helpers, constructors and callable arguments. An initializer can allocate objects and read other statics. It cannot suspend, launch an isolate or call unmarked native code.
-- The compiler rejects unconditional static initialization cycles, even for properties that the program never reads. It reports the chain of properties and calls. For example, the [constructor cycle](../../tests/fixtures/reject_static_cycle_constructor.vo4) produces `Registry.v_marker -> Registry.s_root -> Node.constructor() -> Registry.v_marker`.
+- The compiler rejects unconditional static initialization cycles, even for properties that the program never reads. It reports the chain of properties and calls. For example, the [constructor cycle](../../tests/fixtures/reject_static_cycle_constructor.meo) produces `Registry.v_marker -> Registry.s_root -> Node.constructor() -> Registry.v_marker`.
 - The [analysis](../../compiler/src/effects/sema_initialization.c) follows resolved static accesses, direct calls, arguments and constructors. It checks conditions and dependencies shared by both arms of an `if`. A dependency in only one branch, a short-circuit right operand, an indirect call or a protected body with a catch can require a runtime check. The compiler also leaves loop bodies and switch arms to the runtime.
-- Reading a property while its initializer is running throws `CircularInitializationException`. The read never exposes a partial value. An initializer can [catch the cycle and supply a fallback](../../tests/fixtures/static_initializer_cycle.vo4). If it completes normally, subsequent reads return the completed value.
-- When an exception escapes an initializer, the first caller receives that exception unchanged. Each initializer it unwinds releases partial construction, restores scheduling and marks its property failed in that isolate. Cancellation also marks the property failed and remains uncatchable. Every subsequent access to a failed property throws a fresh `InitializationException`. The runtime retains neither the original exception nor its payload. It never retries the initializer or rolls back unrelated changes. See the [single-attempt example](../../tests/fixtures/static_initializer_failure.vo4).
+- Reading a property while its initializer is running throws `CircularInitializationException`. The read never exposes a partial value. An initializer can [catch the cycle and supply a fallback](../../tests/fixtures/static_initializer_cycle.meo). If it completes normally, subsequent reads return the completed value.
+- When an exception escapes an initializer, the first caller receives that exception unchanged. Each initializer it unwinds releases partial construction, restores scheduling and marks its property failed in that isolate. Cancellation also marks the property failed and remains uncatchable. Every subsequent access to a failed property throws a fresh `InitializationException`. The runtime retains neither the original exception nor its payload. It never retries the initializer or rolls back unrelated changes. See the [single-attempt example](../../tests/fixtures/static_initializer_failure.meo).
 - A `finally` block can read initialized statics. First access to an uninitialized property during cleanup produces a fatal diagnostic, including through a helper. Initialize any property needed by cleanup before entering the protected region. Each isolate unwinds tasks before releasing static roots, managed values and weak handles in reverse order of successful initialization.
 - Events runtime-supported library, event owns subscription records, callbacks weak, auto unlink on either destruction, manual unsubscribe, registration order, synchronous default, explicit task for async, isolate-local. Dual linked lists proposed. During emission removal skips, new excluded, destruction stops, recursion independent bounded cursors; callbacks may suspend, revalidate, exception stops/propagates, cleanup all exits, no full copy. Registration high-water mark and safe cursor updates; cursor cost/exhaustion pending.
 - Timers single-owner function-local strong or embedded, one-shot/repeating, monotonic clock, fixed delay default, fixed rate skips missed ticks, no overlap/unbounded queue, callbacks owning isolate may suspend. Nonowning registration, auto stop callback destruction, idempotent stop/restart, generation guards stale events, prompt removal, no dedicated thread, indexed min heap proposed. Running callback safe completion; exact cancellation/exception API pending.
@@ -57,13 +57,13 @@ and [TCP clients and servers](syntax.md#built-in-tcp).
 
 ### Unsafe responsibilities
 
-`unsafe` permits a native operation in its lexical block. Vo4 still checks
+`unsafe` permits a native operation in its lexical block. Meo still checks
 ownership, type compatibility, suspension and cleanup. A closure, task or
 isolate declared inside that block needs its own `unsafe` block for native
 calls. Ordinary calls and resource factories both require direct positional
 arguments. See the [declaration tests](../../tests/fixtures/external_declaration_cases.json).
 
-| Boundary | Vo4 checks or manages | Binding author and C provider must ensure |
+| Boundary | Meo checks or manages | Binding author and C provider must ensure |
 |---|---|---|
 | C import | Supported declarations, argument types and header compatibility | Matching binary, calling convention, layout and actual behavior |
 | Pointer or view | Declared type, permitted uses and tracked owner lifetime where available | Valid address, extent, alignment, mutability and lifetime. Keep call-scoped pointers within the call. |
@@ -77,7 +77,7 @@ indefinitely. See [native blocking and shutdown](concurrency.md#native-blocking-
 
 ### ABI v2 compatibility baseline
 
-The [frozen package](../../tests/fixtures/abi_v2/exports.vo4) and
+The [frozen package](../../tests/fixtures/abi_v2/exports.meo) and
 [original header](../../tests/fixtures/abi_v2/exports.h) define the v2.0
 client baseline. Keep these files fixed. Compile the
 [C](../../tests/fixtures/abi_v2/client.c) and
@@ -101,17 +101,17 @@ checks cover this target and the exercised signatures only.
 
 ### Supported native forms
 
-- Experimental outbound C interoperability: Vo4 library packages can
+- Experimental outbound C interoperability: Meo library packages can
   produce platform-appropriate shared libraries for use by other applications.
   Functions intended for the C interface must be explicitly marked; ordinary
-  public Vo4 functions are not automatically C exports. Experimental compiler
+  public Meo functions are not automatically C exports. Experimental compiler
   support top-level `export "C"` functions and generate C wrappers
   and a header for the implemented primitive, struct and array
   forms. Standalone library builds are available
   but this is not a stable public ABI. Exported functions
   return a status code to C and write successful non-void results through an
   output parameter. Exported `bool` parameters and result pointers use C
-  `_Bool`, exposed as `vo4_bool` in generated headers (`bool` in C++). The
+  `_Bool`, exposed as `meo_bool` in generated headers (`bool` in C++). The
   exported ABI version is `0x00020009` for nested, map, set or nullable
   item copyback, otherwise `0x00020008` for nullable collection items,
   otherwise `0x00020007` for enums, flags, nullable primitive
@@ -149,14 +149,14 @@ checks cover this target and the exercised signatures only.
   not an escaping pointer. The separate `c_ptr T` declaration supports only
   the opaque non-owning pointer results described below. Mutable `char4` values are checked
   after the call, with application fatal cleanup or exported-library
-  `VO4_FATAL` and context poisoning. A C-provided
+  `MEO_FATAL` and context poisoning. A C-provided
   `char4` result is checked as a Unicode scalar after the native call. In an
   application this triggers the existing fatal runtime cleanup; inside an
-  exported-library call it returns `VO4_FATAL` and poisons the context.
+  exported-library call it returns `MEO_FATAL` and poisons the context.
   Exported-library C arguments with invalid `char4` scalars are rejected with
-  `VO4_INVALID_ARGUMENT` before Vo4 is entered, preserving outputs and error
+  `MEO_INVALID_ARGUMENT` before Meo is entered, preserving outputs and error
   state and leaving the context reusable. Imported `c_borrow T` and
-  `const c_borrow T` results copy C `T *` and `const T *` into nullable Vo4
+  `const c_borrow T` results copy C `T *` and `const T *` into nullable Meo
   scalars, including checked `int64?`/`uint64?` for the C aliases. Null
   remains distinct from zero. The non-null pointee must be valid, aligned and
   readable through the immediate copy, before borrow copyback and temporary
@@ -174,11 +174,11 @@ checks cover this target and the exercised signatures only.
   `c_uintptr_t`, `c_intmax_t`, and `c_uintmax_t`. These 17 aliases retain
   their exact target C types in external function parameters and results,
   scoped pointer parameters, and C struct fields, and use
-  checked Vo4 `int64` or `uint64` values as specified in the
+  checked Meo `int64` or `uint64` values as specified in the
   [syntax contract](syntax.md#initial-c-interoperability-milestone). None of
-  the aliases is an ordinary Vo4 value type or a C library export type. The
+  the aliases is an ordinary Meo value type or a C library export type. The
   declaration and supplied-header checks use the exact target C types, not
-  just matching sizes. A target type whose range exceeds mapped Vo4 `int64`
+  just matching sizes. A target type whose range exceeds mapped Meo `int64`
   or `uint64` is explicitly unsupported; width-guard tests simulate such
   paths but are not tests on real wider targets. Also supported are
   opaque nullable non-owning `NativePtr`/`void *` and
@@ -187,23 +187,23 @@ checks cover this target and the exercised signatures only.
   `const nativebuffer`/`const void *` parameters, borrowed `cstring`/
   `const char *` returns represented as nullable `NativeConstPtr`, and `void` returns.
   Zero-initialized `NativeBuffer` strong locals support checked byte access,
-  resizing and synchronous native calls. Calls are synchronous; normal Vo4
+  resizing and synchronous native calls. Calls are synchronous; normal Meo
   checks and cleanup remain active. In standalone-library exports, fixed-width
   integers use corresponding C types, floats use `float`/`double`, exported
-  `bool` uses C `_Bool` through header type `vo4_bool`, and non-null `char4`
+  `bool` uses C `_Bool` through header type `meo_bool`, and non-null `char4`
   uses `uint32_t`. This is ABI major 2; old major-1 headers and libraries must
   not be mixed with the new ABI. Imported external `bool` remains C `_Bool`,
   independently of this export ABI revision.
-  C callers supplying an invalid `char4` scalar receive `VO4_INVALID_ARGUMENT`
-  before Vo4 is entered. Nullable `char4` remains unsupported at this boundary.
+  C callers supplying an invalid `char4` scalar receive `MEO_INVALID_ARGUMENT`
+  before Meo is entered. Nullable `char4` remains unsupported at this boundary.
   Other native ownership forms, general owned `char *` conversion, callbacks,
   variadics and additional platform-specific C types not listed in the
   implemented scalar mappings remain later work.
 - Local native resource milestone: `NativeResource` strong locals own a unique handle acquired by a direct external `NativePtr` or typed `c_owned T` factory, and released by a matching external `void` function or supported status-release binding. Typed scalar and complete/incomplete native-struct pointees are supported; `c_in`/`c_inout` resource borrows must match the exact pointee and constness. Explicit idempotent close and scope/error cleanup release once; `nativeresource` parameters borrow open `void *` handles synchronously. Unsafe native code must honor unique-ownership, non-retention and release contracts. `c_owned_out T` separately acquires outputs into matching initially closed owners, registers NULL or unique handles regardless of the native status result, and cleans them up on scope exit and failure. Transfer parameters support independent binding-declared boolean, integer (including exact literal equality/inequality), pointer-nullness, or unconditional policies for multiple owners; this remains a narrow `NativeResource` mechanism, not general ownership transfer. See the [owned resource](syntax.md#owned-native-strings), [owned output](syntax.md#owned-native-output-slots), and [conditional transfer](syntax.md#conditional-native-ownership-transfer-pilot) contracts.
-- Native strings: `NativeResource.copyUtf8Z`, `NativePtr.copyUtf8Z`, and `NativeConstPtr.copyUtf8Z` perform bounded UTF-8 copies only inside `unsafe`, yielding independent Vo4 strings; conversion errors are catchable as `builtin.native.NativeStringError`. A `cstring` result or C struct field is a nullable `NativeConstPtr` borrowing exactly C `const char *`, not an automatic copy or owned return, and cannot feed mutable `void *`. For a field, reads and writes only access the borrowed pointer; the user must guarantee the pointer's lifetime, constness, and readable bound. Copy with `copyUtf8Z` inside `unsafe` using the actual readable extent. `cstring` parameters still copy for the call. See [owned](syntax.md#owned-native-strings) and [borrowed](syntax.md#borrowed-native-strings) contracts.
-- Scoped native structs: `extern "C" struct` defines a limited header-backed value. Imported external functions can pass and return it by value; `c_in`/`c_inout` borrow matching locals for synchronous calls. Fields support the 17 C integer aliases above, fixed-width integers, `bool`/C `_Bool`, `float32`/`float64` with C `float`/`double`, non-null `char4`/C `uint32_t`, `NativePtr`/C `void *`, `NativeConstPtr`/C `const void *`, borrowed `cstring`/C `const char *` exposed as `NativeConstPtr`, and already-defined native C structs embedded by value. The actual header-defined storage is used and field types, offsets, size, and alignment are checked; repeated borrows preserve identity. Pointer fields are nullable but non-owning; ordinary managed struct/class fields still reject native pointers. Invalid returned or mutably borrowed `char4` fields, including nested fields, cause application fatal cleanup or library `VO4_FATAL` and context poisoning. Nullable value fields remain unsupported. Separate [library exports](syntax.md#c-library-exports) support a limited unmanaged Vo4 struct slice by value. See the [import contract and limits](syntax.md#scoped-pointers-to-c-structs).
+- Native strings: `NativeResource.copyUtf8Z`, `NativePtr.copyUtf8Z`, and `NativeConstPtr.copyUtf8Z` perform bounded UTF-8 copies only inside `unsafe`, yielding independent Meo strings; conversion errors are catchable as `builtin.native.NativeStringError`. A `cstring` result or C struct field is a nullable `NativeConstPtr` borrowing exactly C `const char *`, not an automatic copy or owned return, and cannot feed mutable `void *`. For a field, reads and writes only access the borrowed pointer; the user must guarantee the pointer's lifetime, constness, and readable bound. Copy with `copyUtf8Z` inside `unsafe` using the actual readable extent. `cstring` parameters still copy for the call. See [owned](syntax.md#owned-native-strings) and [borrowed](syntax.md#borrowed-native-strings) contracts.
+- Scoped native structs: `extern "C" struct` defines a limited header-backed value. Imported external functions can pass and return it by value; `c_in`/`c_inout` borrow matching locals for synchronous calls. Fields support the 17 C integer aliases above, fixed-width integers, `bool`/C `_Bool`, `float32`/`float64` with C `float`/`double`, non-null `char4`/C `uint32_t`, `NativePtr`/C `void *`, `NativeConstPtr`/C `const void *`, borrowed `cstring`/C `const char *` exposed as `NativeConstPtr`, and already-defined native C structs embedded by value. The actual header-defined storage is used and field types, offsets, size, and alignment are checked; repeated borrows preserve identity. Pointer fields are nullable but non-owning; ordinary managed struct/class fields still reject native pointers. Invalid returned or mutably borrowed `char4` fields, including nested fields, cause application fatal cleanup or library `MEO_FATAL` and context poisoning. Nullable value fields remain unsupported. Separate [library exports](syntax.md#c-library-exports) support a limited unmanaged Meo struct slice by value. See the [import contract and limits](syntax.md#scoped-pointers-to-c-structs).
 - Scalar borrows: imported external parameters support non-null and nullable `c_in`/`c_inout` for fixed-width signed/unsigned integers, `float32`, `float64`, `char4`, `bool`, and all 17 C integer aliases, with exact C pointee and const types. Nullable absence passes `NULL`; present nullable locals use call-scoped staging, and mutable copyback never changes presence. Nullable parameters also accept matching non-null locals, without allowing the reverse. Bool uses staged C `_Bool`, not `uint8_t`; aliases stage exact C types with checked conversion. Repeated same-type borrows of one local share an address, including mixed nullable and non-null parameters. Non-null fixed-width integer, float, and `char4` storage remains borrowed directly; nullable values, bool, and aliases are staged. This does not add scalar borrows to the C library export ABI. The same scalar set supports [immediate-copy `c_borrow` results](syntax.md#borrowed-scalar-results). See the [scalar pointer contract](syntax.md#scoped-pointers-to-scalar-values).
-- Use repeatable `--c-header` and `--native-lib` inputs for precompiled DLLs and compatible static libraries, not user-provided C source. Packages may declare ordered `native.headers` and `native.libraries` paths. Explicit Vo4 declarations must match a supplied header and have exactly one provider among the supplied libraries; macros and static inline implementations cannot provide the external functions. `--emit-c` checks headers without linking or requiring libraries. Users deploy DLLs separately. See [initial C interoperability syntax](syntax.md#initial-c-interoperability-milestone).
+- Use repeatable `--c-header` and `--native-lib` inputs for precompiled DLLs and compatible static libraries, not user-provided C source. Packages may declare ordered `native.headers` and `native.libraries` paths. Explicit Meo declarations must match a supplied header and have exactly one provider among the supplied libraries; macros and static inline implementations cannot provide the external functions. `--emit-c` checks headers without linking or requiring libraries. Users deploy DLLs separately. See [initial C interoperability syntax](syntax.md#initial-c-interoperability-milestone).
 - Experimental macOS source-file and application package builds accept compatible dylibs using Clang, protected snapshots, and final import checks. See the [macOS Clang backend status](../records/platform/macos-backend-and-linker.md#experimental-macos-clang-backend).
 - Compiling C sources included in packages is deferred; consider explicit opt-in support later, after defining toolchain, reproducibility and trust rules.
 - A complete or stable C ABI remains future work; supported scalar mappings do not complete C interop. Broader C-compatible structs and C types not listed in the implemented scalar mappings remain future work. C++ ABI is deferred.
@@ -243,7 +243,7 @@ checks cover this target and the exercised signatures only.
 - Conditional owned outputs are implemented with per-output raw-result
   predicates (`true`/`false`, zero/nonzero, NULL/non-NULL, and exact integer
   equality/inequality). On a matching result C must supply NULL or a unique
-  owned handle; otherwise Vo4 does not read or validate the slot and C retains
+  owned handle; otherwise Meo does not read or validate the slot and C retains
   or releases anything it wrote. Existing `c_owned_out` remains unconditional.
   Matching outputs are registered before fallible post-call work. See the
   [owned-output contract](syntax.md#owned-native-output-slots).
@@ -258,7 +258,7 @@ checks cover this target and the exercised signatures only.
   remain planned.
 
   **Binding contract:** the native release must consume the handle on every
-  return, including nonzero status. Vo4 disarms the owner before calling C.
+  return, including nonzero status. Meo disarms the owner before calling C.
   Explicit `close()` returns the raw status as `int64?`; `null` means no
   release call was made because the owner was already closed, including after
   transfer. Explicit close reports no diagnostic: the caller handles the
@@ -272,7 +272,7 @@ checks cover this target and the exercised signatures only.
   remain future work. See
   [status-returning releases](syntax.md#status-returning-releases).
   Bounded strong-local byte views are implemented as
-  `new NativeView(owner, offset, count)`, with Vo4-known buffer bounds or an
+  `new NativeView(owner, offset, count)`, with Meo-known buffer bounds or an
   explicit unsafe native-resource extent/lifetime contract. Const resources
   yield read-only views. Weak backing identity plus non-wrapping structural
   epochs reject access before touching storage after a size-changing resize,
@@ -314,7 +314,7 @@ before publication. Preserve map keys and order; sets may change members
 without changing size. Remaining work
 includes direct collection returns and managed struct or string-array
 copyback; additional declaration forms and
-their interactions with ordinary Vo4 values require specification and tests.
+their interactions with ordinary Meo values require specification and tests.
 
 **Recursive collection outputs.** Borrowed inputs
 are deep-copied, with duplicate map keys and set elements rejected before
@@ -324,7 +324,7 @@ tracks each staged block until all outputs succeed. Only then does it publish
 descriptors and register tokens for typed release with the same live context.
 Overlapping writable slots and nonzero output descriptors are rejected.
 
-Vo4 supports [nested collections](collections.md#nested-collection-ownership)
+Meo supports [nested collections](collections.md#nested-collection-ownership)
 such as `List<embed List<int32>>` and `Map<string, embed Set<int32>>`.
 Both accept borrowed C input and support owned output.
 Embedded input children are always present, even when empty.
@@ -336,7 +336,7 @@ If nullable nested slots are introduced, their search and removal semantics
 must agree, without changing ordinary weak or embedded lists, and construction
 and recursive destruction need allocation-failure, overflow, and lifetime tests.
 
-**Target scalars and enums.** The implemented scalar subset maps Vo4 fixed-width
+**Target scalars and enums.** The implemented scalar subset maps Meo fixed-width
 signed and unsigned integer types to the matching C `intN_t`/`uintN_t` types,
 external `bool` to the target C compiler's `_Bool` type, `float32` and
 `float64` to `float` and `double`, and non-null `char4` parameters/results to
@@ -345,7 +345,7 @@ for external declarations, standalone-library exports, and non-null C struct
 fields. Supplied-header validation checks declared types, not only
 size. Standalone library exports use the fixed-width integer and floating-point
 types, and exported `bool` uses `_Bool` for both parameters and output pointers.
-The generated header exposes `vo4_bool` as `_Bool` in C and `bool` in C++; its
+The generated header exposes `meo_bool` as `_Bool` in C and `bool` in C++; its
 generated implementation signatures use `_Bool`. ABI version `0x00020000`
 (major 2) intentionally breaks compatibility with the earlier `uint8_t` bool
 representation. Generated headers reject mixed major-1 and major-2 headers,
@@ -366,12 +366,12 @@ broader struct exports, and broader ownership remain unsupported or open
 as described above; see the exact
 [platform verification scope](../records/platform/native-runtime-and-abi.md#exported-bool-abi-v2).
 
-The 17 implemented C integer aliases and their checked Vo4 source/result
+The 17 implemented C integer aliases and their checked Meo source/result
 ranges are listed in the [syntax contract](syntax.md#initial-c-interoperability-milestone).
 Plain C `char` has target-dependent signedness and limits and represents a C
 byte, not the Unicode scalar `char4`; it was signed on the tested targets.
 C `long` is 32 bits on tested Windows x86-64 and 64 bits on tested Linux
-x86-64 and Apple Silicon macOS. `c_size_t` uses Vo4 `uint64` and preserves
+x86-64 and Apple Silicon macOS. `c_size_t` uses Meo `uint64` and preserves
 `SIZE_MAX` on the tested 64-bit targets. The wider-result check uses
 `unsigned __int128` to simulate a result above `UINT64_MAX`; no actual
 wider-`size_t` target was tested. No 32-bit or greater-than-64-bit target is
@@ -381,9 +381,9 @@ Define and validate any further aliases before adding them.
 
 C enum functions can practically use `c_int` or `c_unsigned_int` when the
 target C enum is compatible with that integer type and the compiler accepts
-the actual header signature. A Vo4 enum backing type does not establish that
+the actual header signature. A Meo enum backing type does not establish that
 compatibility. Align member values manually and explicitly convert the
-integer result to the Vo4 enum; `fromInt64` rejects unknown values and
+integer result to the Meo enum; `fromInt64` rejects unknown values and
 `tryFromInt64` returns null. There is no automatic C enum mapping or
 member-name validation. See the [syntax and conversion details](syntax.md#c-enum-calls-through-integer-aliases)
 and [focused platform evidence](../records/platform/native-runtime-and-abi.md#c-enum-integer-alias-probe).
@@ -430,8 +430,8 @@ dereferencing, pointer arithmetic, and general ownership transfer remain
 unsupported and require separate lifetime and ownership design.
 Header-backed C structs also support inherently nullable, non-owning
 `NativePtr`/C `void *` and `NativeConstPtr`/C `const void *` fields.
-Ordinary Vo4 struct and class fields still reject these types. The user owns
-pointee lifetimes and release; Vo4 does not dereference or free these fields.
+Ordinary Meo struct and class fields still reject these types. The user owns
+pointee lifetimes and release; Meo does not dereference or free these fields.
 Native mutation through a pointer field remains unsafe, including through a
 shallow `c_in` struct borrow. See the [C struct contract](syntax.md#scoped-pointers-to-c-structs).
 For returned native strings, specify borrowed versus owned storage, nullability,
@@ -440,17 +440,17 @@ explicitly. Borrowed strings are copied while their native storage is known to
 remain valid; owned strings must be released exactly once on success and all
 error paths. Native memory is never implicitly freed with an unrelated allocator.
 
-Ordinary Vo4 struct layout is not automatically a C ABI promise. C-layout
+Ordinary Meo struct layout is not automatically a C ABI promise. C-layout
 declarations must describe supported fields and their C types, declaration
 order, nesting, target alignment, size and padding, and must be checked against
 the supplied C header for the target compiler. Field representation and offsets
 must agree, not just total size. Do not assume that separately declared C
 struct types can be freely aliased; use an ABI-correct representation and
-conversion strategy. Managed references, nullable Vo4 representations, packed
+conversion strategy. Managed references, nullable Meo representations, packed
 fields, bitfields, unions, flexible arrays, and compiler-specific attributes
 are not automatically C-compatible. Imported struct-by-value arguments and
 results are implemented for the limited header-backed fields in the syntax
-contract. Library exports separately support non-empty unmanaged Vo4 structs by
+contract. Library exports separately support non-empty unmanaged Meo structs by
 value or through copy-in `c_in` and copy-in-out `c_inout` pointers, with fixed-width numeric, bool,
 char4 and recursively supported struct fields; see the
 [export contract](syntax.md#c-library-exports). Further combinations require
@@ -471,12 +471,12 @@ do not prove that the header contains no omitted members; the binding author
 must supply a complete, supported declaration and honor the native lifetime
 contract. The implemented `c_int` conversion rejects out-of-range values
 before writing native-width storage; fixed-width fields use their matching
-Vo4 and C types. Any future field conversion must likewise reject
+Meo and C types. Any future field conversion must likewise reject
 out-of-range values.
 
 The implemented scoped pointer binding uses this syntax:
 
-```vo4
+```meo
 // C header: struct CPoint { int x; };
 extern "C" struct CPoint {
     c_int v_x as "x";
@@ -494,7 +494,7 @@ specified in [syntax](syntax.md#scoped-pointers-to-c-structs).
 
 For an API that cannot use the implemented struct-value subset, a binding
 author may be able to provide a precompiled C bridge that exposes supported
-scoped pointers to Vo4. For example:
+scoped pointers to Meo. For example:
 
 ```c
 /* The native API declares struct CMeasure and measure_by_value. */
@@ -506,7 +506,7 @@ void measure_bridge(const struct CMeasure *input, struct CMeasure *output) {
 Declare `measure_bridge` in the supplied header and bind it with `c_in` and
 `c_inout`:
 
-```vo4
+```meo
 // C header: struct CMeasure { int64_t serial; double fraction; };
 extern "C" struct CMeasure {
     int64 v_serial as "serial";
@@ -518,12 +518,12 @@ extern "C" void measure_bridge(c_in CMeasure v_input, c_inout CMeasure v_output)
 Compile the bridge with a compiler and settings compatible with the native
 library's ABI, and distribute the resulting native library for each target.
 The bridge must honor the scoped-pointer contract and the called API's
-ownership rules. This does not extend the supported Vo4 field types or fix
-incompatible native object formats; the Vo4 backend must still be able to link
+ownership rules. This does not extend the supported Meo field types or fix
+incompatible native object formats; the Meo backend must still be able to link
 the bridge. The Linux x86-64 regression tests exercise a GCC-built bridge and
-provider with a Clang-built Vo4 caller, including aliased input and output.
+provider with a Clang-built Meo caller, including aliased input and output.
 
-**Callback design.** A Vo4 callable is not a C function pointer. Initial
+**Callback design.** A Meo callable is not a C function pointer. Initial
 support requires an explicit signature and an adapter conforming to the target
 C ABI. The callback's registration owns or otherwise tracks its adapter and
 state until native unregistration has completed and all in-flight calls have
@@ -536,7 +536,7 @@ Keep separate synchronous and retained-callback contracts when extending
 either. Synchronous callbacks must specify reentrancy and the enclosing
 context; retained callbacks must specify foreign threads, dispatch to the
 owning context or isolate, shutdown, and a non-deadlocking unregistration
-protocol. No Vo4 exception or runtime unwind may cross C frames: adapters need
+protocol. No Meo exception or runtime unwind may cross C frames: adapters need
 an explicit error result/reporting contract appropriate to the C signature.
 Arbitrary C code can violate these contracts, so callback use requires an
 unsafe boundary. General callback signatures, thread attachment, error
@@ -544,7 +544,7 @@ mapping and APIs without a user-data pointer remain open design decisions.
 
 **Retained callbacks:** the [public binding](syntax.md#retained-native-callbacks)
 accepts `int64` notifications. The [runtime adapter](../architecture/runtime.md#retained-callback-pilot)
-copies the value or reports rejection; it never calls Vo4 on the producer's thread.
+copies the value or reports rejection; it never calls Meo on the producer's thread.
 Registration failure must leave no retained pointer or in-flight call.
 Successful registration requires a nonblocking stop request and exactly one
 acknowledgment after all admitted calls return and further calls are impossible.
@@ -552,10 +552,10 @@ Providers unable to guarantee this lifetime are outside the pilot contract.
 
 ### Synchronous callback feasibility
 
-**Step 6.6 decision — defer synchronous C-to-Vo4 calls.** A C visitor
+**Step 6.6 decision — defer synchronous C-to-Meo calls.** A C visitor
 that needs an immediate answer cannot use `NativeCallback`. Its post result
 reports queue admission. The handler runs later when the owner dispatches.
-The compiler rejects Vo4 callable aliases as C parameters and results.
+The compiler rejects Meo callable aliases as C parameters and results.
 
 The review considered a named handler called repeatedly by one native
 function with a borrowed context. Even this narrow case requires three
@@ -570,18 +570,18 @@ runtime guarantees before it can be exposed.
   existing native borrows or change ownership mid-call.
 - **Suspension.** A helper called by the handler can yield or await even
   when the handler contains no explicit suspension. In the
-  [task runtime](../../runtime/concurrency/task_runtime.h), `vo_task_park`
+  [task runtime](../../runtime/concurrency/task_runtime.h), `meo_task_park`
   can switch stacks while the native caller still holds locks. Some waits
   have already linked a waiter at this point. Enforce the restriction
   before publishing a wait or changing scheduler state, including through
   indirect calls.
 - **Failure and cancellation.** The [object runtime](../../runtime/memory/object_runtime.h)
-  uses `longjmp` to reach the current exception frame. An outer Vo4 catch
+  uses `longjmp` to reach the current exception frame. An outer Meo catch
   would skip intervening C cleanup. Generated statement checkpoints can
   also initiate cancellation, and fatal failures use coroutine unwind.
   A future adapter must contain all exits locally, preserve the first
   failure, suppress subsequent handler calls and return a provider-defined
-  stop status. Resume Vo4 propagation only after C returns and native
+  stop status. Resume Meo propagation only after C returns and native
   ownership outcomes have been applied. A normal exception catch alone
   cannot establish this contract.
 
@@ -596,16 +596,16 @@ The experimental iOS Simulator host uses a separate, fixed lifecycle bridge,
 not the general C callback ABI described here. It invokes `main()` during
 UIKit launch and optional entry-module lifecycle hooks synchronously on the
 main thread. Hooks are plain top-level `void` functions with no parameters;
-the Objective-C delegate calls generated C wrappers and retains no Vo4 closure
+the Objective-C delegate calls generated C wrappers and retains no Meo closure
 or callback state. iOS Simulator builds can also compile user-provided
-Objective-C `.m` shims against UIKit and Foundation; Vo4 calls their
+Objective-C `.m` shims against UIKit and Foundation; Meo calls their
 C-compatible functions through validated headers and the existing `unsafe`
 native-call boundary. This does not add direct Objective-C method syntax,
 callback function-pointer parameters, callbacks from foreign threads, or
 general retained callbacks.
 
 The binding must specify how a callback reports failure to its particular C
-API. An adapter catches Vo4 errors before returning across C, records the error,
+API. An adapter catches Meo errors before returning across C, records the error,
 and returns a documented C error value when the API supports one. For a `void`
 callback, reporting the recorded error after the enclosing call returns is
 only valid if the API contract permits the native operation to continue. C may
@@ -619,6 +619,6 @@ a counter alone cannot close a race with a callback that has not entered yet.
 Registration failure, immediate callbacks during registration, concurrent
 unregistration, callbacks attempting to unregister themselves, and shutdown
 all need defined behavior and tests. Foreign-thread dispatch must not access
-the Vo4 heap directly; any queued design needs bounded capacity, explicit
+the Meo heap directly; any queued design needs bounded capacity, explicit
 overflow and error behavior, and cleanup when its owning context shuts down.
 APIs that cannot establish quiescence cannot use this retained-callback design.

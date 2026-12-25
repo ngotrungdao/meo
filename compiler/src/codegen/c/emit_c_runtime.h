@@ -1,5 +1,5 @@
-#ifndef VO4_EMIT_C_RUNTIME_H
-#define VO4_EMIT_C_RUNTIME_H
+#ifndef MEO_EMIT_C_RUNTIME_H
+#define MEO_EMIT_C_RUNTIME_H
 
 #include <stdio.h>
 

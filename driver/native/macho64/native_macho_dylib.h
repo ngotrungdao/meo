@@ -1,5 +1,5 @@
-#ifndef VO4_NATIVE_MACHO_DYLIB_H
-#define VO4_NATIVE_MACHO_DYLIB_H
+#ifndef MEO_NATIVE_MACHO_DYLIB_H
+#define MEO_NATIVE_MACHO_DYLIB_H
 
 #include "../../common/native_internal.h"
 

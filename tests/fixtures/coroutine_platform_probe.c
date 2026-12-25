@@ -28,24 +28,24 @@ __attribute__((noinline)) static void exhaust_alternate_stack(size_t depth) {
     stack_guard_sink ^= block[0] ^ block[sizeof(block) - 1];
 }
 
-#ifdef VO_PROBE_GENERATED_RUNTIME
-#ifndef VO4_RUNTIME_VALIDATE
+#ifdef MEO_PROBE_GENERATED_RUNTIME
+#ifndef MEO_RUNTIME_VALIDATE
 #error The generated-runtime probe requires runtime validation.
 #endif
-#define main vo_generated_program_main
+#define main meo_generated_program_main
 #include "program.c"
 #undef main
 
-static VoOwner *suspended_owners;
-static VoExceptionFrame *suspended_frames;
-static VoExceptionRecord *suspended_exception;
-static VoCatchContext *suspended_catch;
+static MeoOwner *suspended_owners;
+static MeoExceptionFrame *suspended_frames;
+static MeoExceptionRecord *suspended_exception;
+static MeoCatchContext *suspended_catch;
 static uintptr_t runtime_stack_bottom;
 static size_t limit_calls, limit_remaining;
 
 /* ASan's fake-stack storage cannot measure remaining native stack space. */
 __attribute__((noinline, no_sanitize("address", "undefined")))
-int64_t vo_probe_stack_low(void) {
+int64_t meo_probe_stack_low(void) {
     volatile unsigned char marker;
     uintptr_t current = (uintptr_t)&marker;
     if (!runtime_stack_bottom || current < runtime_stack_bottom ||
@@ -54,7 +54,7 @@ int64_t vo_probe_stack_low(void) {
         abort();
     }
     ++limit_calls;
-#ifdef VO_PROBE_BREAK_STACK_CHECK
+#ifdef MEO_PROBE_BREAK_STACK_CHECK
     if (limit_calls == 33) {
         fputs("stack-limit-control: manual check disabled\n", stderr);
         fflush(stderr);
@@ -70,27 +70,27 @@ int64_t vo_probe_stack_low(void) {
 }
 
 static int runtime_matches_suspension(void) {
-    return vo_owners == suspended_owners && vo_exception_frames == suspended_frames &&
-           vo_pending_exception == suspended_exception && vo_catch_context == suspended_catch;
+    return meo_owners == suspended_owners && meo_exception_frames == suspended_frames &&
+           meo_pending_exception == suspended_exception && meo_catch_context == suspended_catch;
 }
 
 static void record_runtime_suspension(void) {
-    if (!vo_owners || !vo_exception_frames || !vo_exception_frames->previous ||
-        !vo_debug_live_allocations) {
+    if (!meo_owners || !meo_exception_frames || !meo_exception_frames->previous ||
+        !meo_debug_live_allocations) {
         fputs("runtime did not retain an object and nested exception frames\n", stderr);
         abort();
     }
-    vo_validate_runtime(1);
-    suspended_owners = vo_owners;
-    suspended_frames = vo_exception_frames;
-    suspended_exception = vo_pending_exception;
-    suspended_catch = vo_catch_context;
+    meo_validate_runtime(1);
+    suspended_owners = meo_owners;
+    suspended_frames = meo_exception_frames;
+    suspended_exception = meo_pending_exception;
+    suspended_catch = meo_catch_context;
 }
 
 static void run_generated_runtime(void) {
-    if (vo_generated_program_main() != 0 || vo_owners || vo_exception_frames ||
-        vo_pending_exception || vo_catch_context || vo_debug_live_allocations ||
-        vo_debug_live_weak_controls || vo_debug_live_weak_entries) {
+    if (meo_generated_program_main() != 0 || meo_owners || meo_exception_frames ||
+        meo_pending_exception || meo_catch_context || meo_debug_live_allocations ||
+        meo_debug_live_weak_controls || meo_debug_live_weak_entries) {
         fputs("generated runtime cleanup did not reach zero live state\n", stderr);
         abort();
     }
@@ -99,14 +99,14 @@ static void run_generated_runtime(void) {
                 limit_calls, limit_remaining);
         abort();
     }
-    vo_validate_runtime(1);
+    meo_validate_runtime(1);
     printf("PASS generated runtime exception, finally and ownership cleanup; "
            "manual stack check: %zu calls, %zu bytes remaining\n",
            limit_calls, limit_remaining);
 }
 #endif
 
-#ifdef VO_PROBE_ASAN
+#ifdef MEO_PROBE_ASAN
 #include <sanitizer/common_interface_defs.h>
 #endif
 
@@ -131,16 +131,16 @@ typedef struct Probe {
     volatile int fresh_tls;
 } Probe;
 
-#ifdef VO_PROBE_GENERATED_RUNTIME
+#ifdef MEO_PROBE_GENERATED_RUNTIME
 static Probe *runtime_probe;
 
-void vo_probe_suspend(void) {
+void meo_probe_suspend(void) {
     record_runtime_suspension();
     runtime_probe->phase = 4;
     SwitchToFiber(runtime_probe->return_fiber);
     if (!runtime_matches_suspension())
         abort();
-    vo_validate_runtime(1);
+    meo_validate_runtime(1);
 }
 #endif
 
@@ -170,7 +170,7 @@ static VOID WINAPI fiber_entry(void *argument) {
     if (thread_value != 11 || fesetround(FE_DOWNWARD) != 0)
         probe->failed = 1;
     check_exception(probe);
-#ifdef VO_PROBE_GENERATED_RUNTIME
+#ifdef MEO_PROBE_GENERATED_RUNTIME
     runtime_probe = probe;
     MEMORY_BASIC_INFORMATION stack_info;
     if (!VirtualQuery((void *)&local, &stack_info, sizeof(stack_info)))
@@ -232,7 +232,7 @@ static int run_switch(void) {
         fegetround() != FE_UPWARD)
         return 1;
     SwitchToFiber(probe.fiber);
-#ifdef VO_PROBE_GENERATED_RUNTIME
+#ifdef MEO_PROBE_GENERATED_RUNTIME
     if (probe.phase != 4 || probe.failed || thread_value != 11 ||
         fegetround() != FE_UPWARD || !runtime_matches_suspension()) {
         fputs("generated runtime state changed while suspended\n", stderr);
@@ -312,15 +312,15 @@ _Static_assert(offsetof(MachineContext, fpcr) == 104, "invalid fpcr offset");
 _Static_assert(offsetof(MachineContext, fpsr) == 112, "invalid fpsr offset");
 _Static_assert(offsetof(MachineContext, d8_to_d15) == 128, "invalid FP register offset");
 
-void vo_probe_switch(MachineContext *from, const MachineContext *to);
-void vo_probe_start(void);
-int vo_probe_test_registers(void (*yield)(void));
+void meo_probe_switch(MachineContext *from, const MachineContext *to);
+void meo_probe_start(void);
+int meo_probe_test_registers(void (*yield)(void));
 
 __asm__(
     ".text\n"
     ".p2align 2\n"
-    ".globl _vo_probe_switch\n"
-    "_vo_probe_switch:\n"
+    ".globl _meo_probe_switch\n"
+    "_meo_probe_switch:\n"
     "stp x19, x20, [x0, #0]\n"
     "stp x21, x22, [x0, #16]\n"
     "stp x23, x24, [x0, #32]\n"
@@ -338,7 +338,7 @@ __asm__(
     "stp d12, d13, [x0, #160]\n"
     "stp d14, d15, [x0, #176]\n"
     "ldp x19, x20, [x1, #0]\n"
-#ifdef VO_PROBE_BREAK_GPR
+#ifdef MEO_PROBE_BREAK_GPR
     "cmp x20, #20\n"
     "b.ne 3f\n"
     "mov x20, #0\n"
@@ -350,31 +350,31 @@ __asm__(
     "ldp x27, x28, [x1, #64]\n"
     "ldp x29, x30, [x1, #80]\n"
     "ldr x9, [x1, #104]\n"
-#ifndef VO_PROBE_BREAK_FPCR
+#ifndef MEO_PROBE_BREAK_FPCR
     "msr fpcr, x9\n"
 #endif
     "ldr x9, [x1, #112]\n"
-#ifndef VO_PROBE_BREAK_FPSR
+#ifndef MEO_PROBE_BREAK_FPSR
     "msr fpsr, x9\n"
 #endif
     "ldp d8, d9, [x1, #128]\n"
     "ldp d10, d11, [x1, #144]\n"
     "ldp d12, d13, [x1, #160]\n"
     "ldp d14, d15, [x1, #176]\n"
-#ifdef VO_PROBE_BREAK_REGISTER
+#ifdef MEO_PROBE_BREAK_REGISTER
     "fmov d8, xzr\n"
 #endif
     "ldr x9, [x1, #96]\n"
     "mov sp, x9\n"
     "ret\n"
     ".p2align 2\n"
-    ".globl _vo_probe_start\n"
-    "_vo_probe_start:\n"
+    ".globl _meo_probe_start\n"
+    "_meo_probe_start:\n"
     "mov x30, #0\n"
     "b _child_entry\n"
     ".p2align 2\n"
-    ".globl _vo_probe_test_registers\n"
-    "_vo_probe_test_registers:\n"
+    ".globl _meo_probe_test_registers\n"
+    "_meo_probe_test_registers:\n"
     "stp x29, x30, [sp, #-160]!\n"
     "mov x29, sp\n"
     "stp x19, x20, [sp, #16]\n"
@@ -482,13 +482,13 @@ typedef struct Context {
 #else
     ucontext_t machine;
 #endif
-#ifdef VO_PROBE_ASAN
+#ifdef MEO_PROBE_ASAN
     void *fake_stack;
 #endif
 } Context;
 
 static Context root, child;
-#ifndef VO_PROBE_ASAN
+#ifndef MEO_PROBE_ASAN
 static Context worker_root;
 static Context *return_context = &root;
 static pthread_t first_thread;
@@ -515,7 +515,7 @@ static int fp_status_is(int flag) {
 }
 #endif
 
-#ifdef VO_PROBE_ASAN
+#ifdef MEO_PROBE_ASAN
 static int asan_stack_control;
 
 __attribute__((noinline, no_sanitize("undefined"))) static void corrupt_stack(void) {
@@ -533,7 +533,7 @@ __attribute__((noinline)) static int read_thread_value(void) {
 
 static void switch_context(Context *from, Context *to, const void *bottom,
                            size_t size, int final) {
-#ifdef VO_PROBE_ASAN
+#ifdef MEO_PROBE_ASAN
     __sanitizer_start_switch_fiber(final ? NULL : &from->fake_stack, bottom, size);
 #else
     (void)bottom;
@@ -541,26 +541,26 @@ static void switch_context(Context *from, Context *to, const void *bottom,
     (void)final;
 #endif
 #ifdef __APPLE__
-    vo_probe_switch(&from->machine, &to->machine);
+    meo_probe_switch(&from->machine, &to->machine);
 #else
     if (swapcontext(&from->machine, &to->machine) != 0) {
         perror("swapcontext");
         exit(1);
     }
 #endif
-#ifdef VO_PROBE_ASAN
+#ifdef MEO_PROBE_ASAN
     __sanitizer_finish_switch_fiber(from->fake_stack, NULL, NULL);
 #endif
 }
 
-#ifdef VO_PROBE_GENERATED_RUNTIME
-void vo_probe_suspend(void) {
+#ifdef MEO_PROBE_GENERATED_RUNTIME
+void meo_probe_suspend(void) {
     record_runtime_suspension();
     phase = 4;
     switch_context(&child, &root, root_bottom, root_size, 0);
     if (!runtime_matches_suspension())
         abort();
-    vo_validate_runtime(1);
+    meo_validate_runtime(1);
 }
 #endif
 
@@ -586,13 +586,13 @@ static void child_body(void) {
 #endif
     )
         failed |= 1;
-#ifndef VO_PROBE_ASAN
+#ifndef MEO_PROBE_ASAN
     first_thread = pthread_self();
 #endif
     if (setjmp(boundary) == 0) {
         phase = 1;
 #ifdef __APPLE__
-        if (vo_probe_test_registers(suspend_to_root))
+        if (meo_probe_test_registers(suspend_to_root))
             failed |= 64;
 #else
         switch_context(&child, &root, root_bottom, root_size, 0);
@@ -608,16 +608,16 @@ static void child_body(void) {
     }
     if (local != 41)
         failed |= 4;
-#ifdef VO_PROBE_GENERATED_RUNTIME
+#ifdef MEO_PROBE_GENERATED_RUNTIME
     runtime_stack_bottom = (uintptr_t)stack_base;
     run_generated_runtime();
 #endif
     phase = 2;
-#ifdef VO_PROBE_ASAN
+#ifdef MEO_PROBE_ASAN
     switch_context(&child, &root, root_bottom, root_size, 1);
 #else
 #ifdef __APPLE__
-    if (vo_probe_test_registers(suspend_to_root))
+    if (meo_probe_test_registers(suspend_to_root))
         failed |= 64;
 #else
     switch_context(&child, &root, root_bottom, root_size, 0);
@@ -644,7 +644,7 @@ static void (*child_body_entry)(void) = child_body;
 __attribute__((used, noinline, no_sanitize("address", "undefined")))
 #endif
 static void child_entry(void) {
-#ifdef VO_PROBE_ASAN
+#ifdef MEO_PROBE_ASAN
     __sanitizer_finish_switch_fiber(child.fake_stack, &root_bottom, &root_size);
     if (asan_stack_control)
         corrupt_stack();
@@ -652,7 +652,7 @@ static void child_entry(void) {
     child_body_entry();
 }
 
-#ifndef VO_PROBE_ASAN
+#ifndef MEO_PROBE_ASAN
 static void *worker_entry(void *unused) {
     (void)unused;
     thread_value = 22;
@@ -710,7 +710,7 @@ static int run_switch(void) {
     frame[0] = 0;
     frame[1] = 0;
     child.machine.fp = (uintptr_t)frame;
-    child.machine.lr = (uintptr_t)vo_probe_start;
+    child.machine.lr = (uintptr_t)meo_probe_start;
     child.machine.sp = (uintptr_t)frame;
     __asm__ volatile("mrs %0, fpcr" : "=r"(child.machine.fpcr));
     __asm__ volatile("mrs %0, fpsr" : "=r"(child.machine.fpsr));
@@ -737,7 +737,7 @@ static int run_switch(void) {
         return 1;
     }
     switch_context(&root, &child, stack_base, stack_size, 0);
-#ifdef VO_PROBE_GENERATED_RUNTIME
+#ifdef MEO_PROBE_GENERATED_RUNTIME
     if (phase != 4 || failed || thread_value != 11 || fegetround() != FE_UPWARD ||
         !runtime_matches_suspension()) {
         fputs("generated runtime state changed while suspended\n", stderr);
@@ -754,7 +754,7 @@ static int run_switch(void) {
                 phase, failed, thread_value, fegetround(), FE_UPWARD, fetestexcept(FE_ALL_EXCEPT));
         return 1;
     }
-#ifndef VO_PROBE_ASAN
+#ifndef MEO_PROBE_ASAN
     pthread_t worker;
     int error = pthread_create(&worker, NULL, worker_entry, NULL);
     if (error) {
@@ -781,7 +781,7 @@ static int run_switch(void) {
 #else
     puts("PASS ucontext: independent stack, same-thread setjmp, TLS and FP rounding");
 #endif
-#ifndef VO_PROBE_ASAN
+#ifndef MEO_PROBE_ASAN
     puts("PASS experimental stack handoff (not a safe migration guarantee)");
     printf("TLS after migration: inline=%d fresh=%d (expected new-thread value 22)\n",
            observed_tls, fresh_tls);
@@ -796,7 +796,7 @@ static int run_switch(void) {
     return 0;
 }
 
-#ifdef VO_PROBE_ASAN
+#ifdef MEO_PROBE_ASAN
 __attribute__((noinline)) static int read_freed(volatile int *value) {
     return *value;
 }
@@ -839,7 +839,7 @@ int main(int argc, char **argv) {
         stack_guard_control = 1;
         return run_switch();
     }
-#if defined(VO_PROBE_ASAN) && !defined(_WIN32)
+#if defined(MEO_PROBE_ASAN) && !defined(_WIN32)
     if (argc == 2 && strcmp(argv[1], "asan-control") == 0)
         return run_asan_control();
     if (argc == 2 && strcmp(argv[1], "asan-stack-control") == 0) {

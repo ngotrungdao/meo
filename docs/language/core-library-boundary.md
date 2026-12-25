@@ -61,7 +61,7 @@ from import through failure cleanup before removing its special case.
 | --- | --- |
 | 8.1 | `src/compiler_internal.h` encodes eight runtime-backed types alongside collection tags. `frontend/parser_types.c`, `sema/sema_lookup.c`, `sema/sema_expressions.c` and `sema/sema_iteration.c` under `src/` use this information. Separate type identity from capabilities first. Preserve explicit non-iterability diagnostics and generic restrictions. |
 | 8.2 | `src/compiler_modules.c` resolves built-ins by distinct package identity. `src/compiler_builtins.c` installs declarations, errors, overloads and flags. Decide how standard packages are located, versioned and distributed, and how old imports resolve to the same types. A user package with the same name gets no privileges. |
-| 8.3 | Move console `readLine`, `write`, `writeError` and process `argumentCount`, `argumentAt`, `setExitCode` first. Console uses [ordinary C interop](../../stdlib/console/vo4.toml). Trace the [console C adapter](../../stdlib/console/native/console.h) and `process_runtime.h`. Keep startup arguments, exit propagation and fatal reporting available independently. Since 8.3.8, import `print` from `std.console`. See the [behavior audit](../records/audits/console-process-audit.md). |
+| 8.3 | Move console `readLine`, `write`, `writeError` and process `argumentCount`, `argumentAt`, `setExitCode` first. Console uses [ordinary C interop](../../stdlib/console/meo.toml). Trace the [console C adapter](../../stdlib/console/native/console.h) and `process_runtime.h`. Keep startup arguments, exit propagation and fatal reporting available independently. Since 8.3.8, import `print` from `std.console`. See the [behavior audit](../records/audits/console-process-audit.md). |
 | 8.4 | The [filesystem package](../architecture/filesystem-adapters.md) owns all file and directory APIs and native operations. Core supplies scoped borrows, list storage and generic worker scheduling. |
 | 8.5 | R5 moved owner and operation declarations to the package manifest. [Package readiness](native-packages.md#package-readiness-declarations) retains checked suspension, cancellation and scoped buffer access. |
 | 8.6 | Trace `emit_c_strings.c`, `string_runtime.h`, `stdlib/text/native/floating.h` and `stdlib/text/native/unicode/unicode_case.h`. Decide how to retain method spelling and Unicode version behavior without new implicit conversions. |
@@ -69,7 +69,7 @@ from import through failure cleanup before removing its special case.
 | 8.8–8.9 | Remove superseded recognition, effect checks, lowering and runtime inclusion together only after parity. Check `emit_c_expressions.c`, `emit_c_runtime.c`, `runtime/embedded_runtime.h` and target feature flags. Repeat the V1 matrix before retiring compatibility paths. |
 
 The emitter files are in `src/codegen/c/` and runtime headers in `runtime/`.
-Prefer Vo4 implementations with narrow platform adapters. Choosing package
+Prefer Meo implementations with narrow platform adapters. Choosing package
 names, a compatibility lifetime or new syntax requires a separate decision.
 
 ## Compatibility gates
@@ -77,7 +77,7 @@ names, a compatibility lifetime or new syntax requires a separate decision.
 1. Compile unchanged callers with qualified and selective imports, local
    name collisions, named arguments, overloads and supported callable forms.
    Check unsupported targets and invalid uses still reject. Start with
-   [builtin_identity](../../tests/fixtures/modules/process/main.vo4).
+   [builtin_identity](../../tests/fixtures/modules/process/main.meo).
 2. Compare results, errors, suspension and cleanup against the same fixtures
    on both implementations. Include allocation failures, expired views,
    repeated close, cancellation and late completion. Verify allocations

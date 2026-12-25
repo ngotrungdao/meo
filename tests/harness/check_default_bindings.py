@@ -53,8 +53,8 @@ def check(root: Path) -> None:
         private.setdefault(identity.split(".")[-1], set()).add(role)
     folder = root / "text/src/text"
     for stem, roles in private.items():
-        unit = (folder / (stem + ".vo4")).read_text(encoding="utf-8")
-        module, *parts = re.split(r"// vo4:binding (\w+)[ \t]*\n", unit)
+        unit = (folder / (stem + ".meo")).read_text(encoding="utf-8")
+        module, *parts = re.split(r"// meo:binding (\w+)[ \t]*\n", unit)
         assert module.strip() == "module text;" and sorted(parts[::2]) == sorted(roles), stem
         for role, declaration in zip(parts[::2], parts[1::2]):
             if role in append:
@@ -73,11 +73,11 @@ def check(root: Path) -> None:
     sources = read_section(index_path, "source.string")
     assert set(sources) == methods
     assert set(sources.values()).isdisjoint(private)
-    assert {path.stem for path in folder.glob("*.vo4")} == (
+    assert {path.stem for path in folder.glob("*.meo")} == (
         {"api", "text"} | set(sources.values()) | set(private))
     assert all(stem.isascii() and stem.isidentifier() for stem in sources.values())
     for name in methods:
-        assert (root / "text/src/text" / (sources.get(name, name) + ".vo4")).is_file()
+        assert (root / "text/src/text" / (sources.get(name, name) + ".meo")).is_file()
     direct = {"count", "contains", "containsAny", "containsRune", "startsWith", "endsWith",
               "indexOf", "lastIndexOf", "compare", "codePointCount"}
     direct.update({"trim", "trimSpace", "slice", "trimPrefix", "trimSuffix", "trimChars",
@@ -91,7 +91,7 @@ def check(root: Path) -> None:
     assert methods == direct
     circular = set()
     for name in methods:
-        source = (root / "text/src/text" / (sources.get(name, name) + ".vo4")).read_text(encoding="utf-8")
+        source = (root / "text/src/text" / (sources.get(name, name) + ".meo")).read_text(encoding="utf-8")
         assert re.search(r"\bpublic\s+\w+\??\s+" + re.escape(name) + r"\(", source), name
         if re.search(r"\bv_receiver\s*\.\s*" + re.escape(name) + r"\s*\(", source):
             circular.add(name)
@@ -103,7 +103,7 @@ def check(root: Path) -> None:
             assert leaf and leaf.isidentifier()
             provider = (root / leaf).resolve(strict=True)
             assert provider.parent == root, "provider escapes installed distribution"
-            package = read_section(provider / "vo4.toml", "package")
+            package = read_section(provider / "meo.toml", "package")
             assert package["name"] == leaf
             assert package["kind"] == "library"
             assert package["stdlib_revision"] == header["stdlib_revision"]

@@ -28,13 +28,13 @@ def check(root, installed, cc, sanitize):
     library = root / "stdlib"
     shutil.copytree(installed.parent / "stdlib", library)
     shutil.copy2(Path(__file__).with_name("allocation_probe.c"), root)
-    src, out, exe = root / "main.vo4", root / "program.c", root / "probe.exe"
+    src, out, exe = root / "main.meo", root / "program.c", root / "probe.exe"
     for replace in (False, True):
         lines = ['import std.text as t;', 'exception Wrong {}', 'void main() {',
                  'string v_s = " 猫🙂 " + "";']
         for name, (arguments, expected) in CASES.items():
             if replace:
-                path = library / "text/src/text" / (name + ".vo4")
+                path = library / "text/src/text" / (name + ".meo")
                 signature = path.read_text().split("public ")[1].split("{")[0]
                 expected = "changed-" + name
                 path.write_text(f'module text; public {signature}{{ return "{expected}"; }}')
@@ -49,11 +49,11 @@ def check(root, installed, cc, sanitize):
         src.write_text("\n".join(lines + ["}"]), encoding="utf-8")
         run(root, compiler, "--emit-c", src, out)
         flags = ["-fsanitize=address", "-g"] if sanitize else []
-        run(root, cc, "-std=c99", "-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+        run(root, cc, "-std=c99", "-O2", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
             *flags, "allocation_probe.c", "-lm", "-o", exe)
         run(root, exe, expected="")
         if replace:
-            assert "vo_sink_open" not in out.read_text()
+            assert "meo_sink_open" not in out.read_text()
         else:
             sweep_utf8_allocations(exe, root, "transformations")
             src.write_text("""import std.native;
@@ -73,7 +73,7 @@ void main() {
     throw Wrong();
 }""", encoding="utf-8")
             run(root, compiler, "--emit-c", src, out)
-            run(root, cc, "-std=c99", "-O2", "-DVO4_RUNTIME_VALIDATE",
+            run(root, cc, "-std=c99", "-O2", "-DMEO_RUNTIME_VALIDATE",
                 *flags, "allocation_probe.c", "-lm", "-o", exe)
             run(root, exe, expected="")
     print("PASS 11 direct transformations, both spellings and package replacement")

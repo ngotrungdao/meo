@@ -22,10 +22,10 @@ def main():
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     data = json.loads((FIXTURES / "filesystem_mutation_cases.json").read_text(encoding="utf-8"))
     env = os.environ.copy()
-    env.pop("VO4_FS_FAULT", None)
+    env.pop("MEO_FS_FAULT", None)
     with tempfile.TemporaryDirectory(prefix="filesystem-mutation-tests-") as directory:
         root = Path(directory)
-        source, output = root / "app" / "main.vo4", root / "program.c"
+        source, output = root / "app" / "main.meo", root / "program.c"
         source.parent.mkdir()
         existing, created, unicode = root / "existing.bin", root / "created.bin", root / "caf\u00e9.bin"
         probe_index = 0
@@ -45,7 +45,7 @@ def main():
             if status:
                 raise RuntimeError(f"Filesystem mutation emission failed: {text}")
             status, text = run_command(
-                [cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", root, "-o", probe,
+                [cc, "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root, "-o", probe,
                  FIXTURES / "filesystem_probe.c"], root, env
             )
             if status:
@@ -75,11 +75,11 @@ def main():
         probe = build(data["faultProgram"])
         for fault in data["faults"]:
             reset()
-            status, text = run_command([probe], root, dict(env, VO4_FS_FAULT=fault["Name"]))
+            status, text = run_command([probe], root, dict(env, MEO_FS_FAULT=fault["Name"]))
             if status or text != fault["Output"]:
                 raise RuntimeError(f"Filesystem {fault['Name']} mutation failure was incorrect: {text}")
             check_existing(fault["File"])
-        sweep_file_allocations(probe, root, dict(env, VO4_FS_FAULT="truncate-close"), reset)
+        sweep_file_allocations(probe, root, dict(env, MEO_FS_FAULT="truncate-close"), reset)
         probe = build(data["createFault"])
         for fault, expected, is_created in (
             ("open", "open\n5\nfalse\n0", False), ("type", "type\n5\nfalse\n0", True),
@@ -87,15 +87,15 @@ def main():
             ("close", "close\n6\ntrue\n6", True),
         ):
             reset()
-            status, text = run_command([probe], root, dict(env, VO4_FS_FAULT=fault))
+            status, text = run_command([probe], root, dict(env, MEO_FS_FAULT=fault))
             if status or text != expected or created.exists() != is_created:
                 raise RuntimeError(f"Filesystem {fault} creation failure was incorrect: {text}")
             check_existing("abcde")
         package = root / "package"
         package_app = package / "src" / "app"
         package_app.mkdir(parents=True)
-        (package / "vo4.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
-        (package_app / "main.vo4").write_text("""\
+        (package / "meo.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
+        (package_app / "main.meo").write_text("""\
 module app; import std.console { print }; import std.filesystem { createFile, truncateFile, FileError };
 void main() {
     try { createFile("created.bin"); truncateFile("created.bin", 2); print("ok"); }

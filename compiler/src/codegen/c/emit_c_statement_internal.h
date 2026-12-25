@@ -1,5 +1,5 @@
-#ifndef VO4_EMIT_C_STATEMENT_INTERNAL_H
-#define VO4_EMIT_C_STATEMENT_INTERNAL_H
+#ifndef MEO_EMIT_C_STATEMENT_INTERNAL_H
+#define MEO_EMIT_C_STATEMENT_INTERNAL_H
 
 #include "emit_c_statements.h"
 

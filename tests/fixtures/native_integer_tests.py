@@ -251,12 +251,12 @@ WIDTHS = (
 
 
 def check_c_enum_interop(compiler, cc, ar):
-    # C enum tags are not inferred by Vo4. An explicitly chosen native
+    # C enum tags are not inferred by Meo. An explicitly chosen native
     # integer alias works only when the C implementation makes it compatible;
-    # convert Vo4 enums explicitly at the call boundary.
+    # convert Meo enums explicitly at the call boundary.
     with tempfile.TemporaryDirectory(prefix="native-enum-tests-") as directory:
         root = Path(directory)
-        source, output = root / "program.vo4", root / "program.c"
+        source, output = root / "program.meo", root / "program.c"
         header, provider = root / "api.h", root / "api.c"
         obj, wrapper = root / "api.o", root / "combined.c"
         native_library = root / ("api.dylib" if sys.platform == "darwin" else "api.a")
@@ -368,7 +368,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="native-integer-tests-") as directory:
         root = Path(directory)
-        source, output = root / "program.vo4", root / "program.c"
+        source, output = root / "program.meo", root / "program.c"
         header, provider = root / "api.h", root / "api.c"
         obj, archive, marker = root / "api.o", root / "api.a", root / "calls"
 
@@ -394,9 +394,9 @@ def main():
             probe = root / name
             if os.name == "nt":
                 build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
-                                         include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+                                         include_dirs=[root], extra_flags=["-DMEO_RUNTIME_VALIDATE"])
             else:
-                require_cc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                require_cc(["-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", probe,
                             FIXTURES / "allocation_probe.c", archive, "-lm"])
             return probe
 
@@ -543,7 +543,7 @@ void main() {{
                 if failure == 1:
                     raise RuntimeError("Size ABI allocation sweep did not exercise an allocation")
                 break
-            if status != 1 or not re.search(r"VO4 .*allocation failed", text, re.IGNORECASE):
+            if status != 1 or not re.search(r"MEO .*allocation failed", text, re.IGNORECASE):
                 raise RuntimeError(f"Size ABI allocation failure {failure} leaked or failed unexpectedly: {text}")
         else:
             raise RuntimeError("Size ABI allocation sweep exceeded its limit")
@@ -562,12 +562,12 @@ void main() {{
         else:
             require_cc(["-std=c99", "-Wall", "-Wextra", "-Werror", "-o", feature_exe, feature])
         supported, _ = run_command([feature_exe], root)
-        helper = re.search(r"static uint64_t vo_native_size_result\(.*?\n}\n",
+        helper = re.search(r"static uint64_t meo_native_size_result\(.*?\n}\n",
                            output.read_text(encoding="utf-8"), re.DOTALL)
         if not helper:
             raise RuntimeError("Could not locate generated size result helper")
-        signature = "static uint64_t vo_native_size_result(size_t value) {\n#if SIZE_MAX > UINT64_MAX"
-        replacement = "static uint64_t vo_native_size_result(unsigned __int128 value) {\n#if 1"
+        signature = "static uint64_t meo_native_size_result(size_t value) {\n#if SIZE_MAX > UINT64_MAX"
+        replacement = "static uint64_t meo_native_size_result(unsigned __int128 value) {\n#if 1"
         if helper.group().count(signature) != 1:
             raise RuntimeError("Could not locate size result width guard")
         for wide in (False, True) if supported == 0 else (False,):
@@ -575,8 +575,8 @@ void main() {{
             warning_source = root / "size-warning.c"
             warning_source.write_text(
                 "#include <stdint.h>\n#include <stddef.h>\n#include <stdio.h>\n#include <stdlib.h>\n"
-                "#define vo_cleanup_and_exit() exit(1)\n" + helper_text +
-                "int main(void) { return vo_native_size_result(0) != 0; }\n", encoding="utf-8")
+                "#define meo_cleanup_and_exit() exit(1)\n" + helper_text +
+                "int main(void) { return meo_native_size_result(0) != 0; }\n", encoding="utf-8")
             warning_exe = root / "size-warning.exe"
             if os.name == "nt":
                 build_windows_executable(compiler, warning_exe, [warning_source], root,
@@ -593,11 +593,11 @@ void main() {{
                 emit(DECLARATIONS + " void main() { NativeBuffer s_buffer = new NativeBuffer(3); "
                      "unsafe { print(native_overflow()); } }", "Wide size model emission failed")
                 generated = output.read_text(encoding="utf-8")
-                call = "vo_native_size_result(native_overflow())"
+                call = "meo_native_size_result(native_overflow())"
                 if generated.count(signature) != 1 or generated.count(call) != 1:
                     raise RuntimeError("Wide size model could not locate generated helper and call")
                 generated = generated.replace(signature, replacement, 1)
-                generated = generated.replace(call, f"vo_native_size_result((native_overflow(), {expression}))", 1)
+                generated = generated.replace(call, f"meo_native_size_result((native_overflow(), {expression}))", 1)
                 output.write_text(generated, encoding="utf-8")
                 probe = build_probe(f"wide-size-{name}.exe")
                 status, text = run_command([probe], root)
@@ -605,7 +605,7 @@ void main() {{
                     raise RuntimeError(f"Wide size model did not call provider: {text}")
                 marker.unlink()
                 if expected is None:
-                    if status != 1 or text != "VO4 c_size_t result out of range":
+                    if status != 1 or text != "MEO c_size_t result out of range":
                         raise RuntimeError(f"Wide size model did not fail with cleanup: {text}")
                 elif status or text != expected:
                     raise RuntimeError(f"Wide size model rejected representable result: {text}")
@@ -623,22 +623,22 @@ void main() {
 }
 """, "Simulated wide int result fixture failed")
             generated = output.read_text(encoding="utf-8")
-            signature = "static int64_t vo_native_int_result(int value)"
+            signature = "static int64_t meo_native_int_result(int value)"
             guard = "if (sizeof(int) > sizeof(int64_t) || INT_MIN < INT64_MIN || INT_MAX > INT64_MAX)"
-            call = "vo_native_int_result(native_int_overflow())"
+            call = "meo_native_int_result(native_int_overflow())"
             helper = re.search(re.escape(signature) + r" \{\n.*?\n\}", generated, re.DOTALL)
             if not helper or helper.group().count(guard) != 1 or generated.count(call) != 1:
                 raise RuntimeError("Could not locate simulated wide int result helper and single wrapped call")
-            changed_helper = helper.group().replace(signature, "static int64_t vo_native_int_result(__int128 value)", 1)
+            changed_helper = helper.group().replace(signature, "static int64_t meo_native_int_result(__int128 value)", 1)
             changed_helper = changed_helper.replace(guard, "if (1)", 1)
             generated = generated.replace(helper.group(), changed_helper, 1)
             generated = generated.replace(
-                call, "vo_native_int_result((native_int_overflow(), ((__int128)INT64_MAX + 1)))", 1)
+                call, "meo_native_int_result((native_int_overflow(), ((__int128)INT64_MAX + 1)))", 1)
             output.write_text(generated, encoding="utf-8")
             probe = build_probe("simulated-wide-int-result.exe")
             status, text = run_command([probe], root)
             events = marker.read_text(encoding="utf-8") if marker.exists() else ""
-            if status != 1 or text != "VO4 unsupported C integer width for int" or events != "xc":
+            if status != 1 or text != "MEO unsupported C integer width for int" or events != "xc":
                 raise RuntimeError(f"Simulated wide int result did not fail after call and one release ({events}): {text}")
             marker.unlink()
             print("PASS simulated wider-than-64-bit int result and resource cleanup")
@@ -681,7 +681,7 @@ void main() {{
                 if failure == 1:
                     raise RuntimeError("Target integer allocation sweep did not exercise an allocation")
                 break
-            if status != 1 or not re.search(r"VO4 .*allocation failed", text, re.IGNORECASE):
+            if status != 1 or not re.search(r"MEO .*allocation failed", text, re.IGNORECASE):
                 raise RuntimeError(f"Target integer allocation failure {failure} leaked: {text}")
         else:
             raise RuntimeError("Target integer allocation sweep exceeded its limit")
@@ -723,7 +723,7 @@ void main() {{
                 emit(DECLARATIONS + f'void main() {{ NativeBuffer s_buffer = new NativeBuffer(3); '
                      f'unsafe {{ {function}(0); }} }}', "Wide max integer argument fixture failed")
                 generated = output.read_text(encoding="utf-8")
-                helper_name = "vo_native_intmax_arg" if native_type == "intmax_t" else "vo_native_uintmax_arg"
+                helper_name = "meo_native_intmax_arg" if native_type == "intmax_t" else "meo_native_uintmax_arg"
                 helper_match = re.search(
                     rf"static .*? {helper_name}\(.*?\n\}}\n", generated, re.DOTALL)
                 guard = ("if (INTMAX_MIN < INT64_MIN || INTMAX_MAX > INT64_MAX)" if native_type == "intmax_t"
@@ -734,14 +734,14 @@ void main() {{
                 output.write_text(generated, encoding="utf-8")
                 probe = build_probe(f"wide-{native_type}-argument.exe")
                 status, text = run_command([probe], root)
-                if status != 1 or f"VO4 unsupported C integer width for {native_type}" not in text or marker.exists():
+                if status != 1 or f"MEO unsupported C integer width for {native_type}" not in text or marker.exists():
                     raise RuntimeError(f"Wider {native_type} argument did not fail before native call: {text}")
 
                 result_function = "native_intmax_overflow" if native_type == "intmax_t" else "native_uintmax_overflow"
                 emit(DECLARATIONS + f'void main() {{ NativeBuffer s_buffer = new NativeBuffer(3); '
                      f'unsafe {{ print({result_function}()); }} }}', "Wide max integer result fixture failed")
                 generated = output.read_text(encoding="utf-8")
-                helper_name = "vo_native_intmax_result" if native_type == "intmax_t" else "vo_native_uintmax_result"
+                helper_name = "meo_native_intmax_result" if native_type == "intmax_t" else "meo_native_uintmax_result"
                 helper_match = re.search(
                     rf"static .*? {helper_name}\(.*?\n\}}\n", generated, re.DOTALL)
                 guard = ("if (INTMAX_MIN < INT64_MIN || INTMAX_MAX > INT64_MAX)" if native_type == "intmax_t"
@@ -752,7 +752,7 @@ void main() {{
                 output.write_text(generated, encoding="utf-8")
                 probe = build_probe(f"wide-{native_type}-result.exe")
                 status, text = run_command([probe], root)
-                if (status != 1 or f"VO4 unsupported C integer width for {native_type}" not in text or
+                if (status != 1 or f"MEO unsupported C integer width for {native_type}" not in text or
                         not marker.exists() or marker.read_text(encoding="utf-8") != "x"):
                     raise RuntimeError(f"Wider {native_type} result did not fail after native call: {text}")
                 marker.unlink()
@@ -778,19 +778,19 @@ void main() {{
 
         if supported == 0:
             for native_type, arg_signature, result_signature, arg_helper, result_helper, arg_guard, result_call, value in (
-                ("intmax_t", "static intmax_t vo_native_intmax_arg(int64_t value)",
-                 "static int64_t vo_native_intmax_result(intmax_t value)",
-                 "static __int128 vo_native_intmax_arg(int64_t value)",
-                 "static int64_t vo_native_intmax_result(__int128 value)",
+                ("intmax_t", "static intmax_t meo_native_intmax_arg(int64_t value)",
+                 "static int64_t meo_native_intmax_result(intmax_t value)",
+                 "static __int128 meo_native_intmax_arg(int64_t value)",
+                 "static int64_t meo_native_intmax_result(__int128 value)",
                  "if (INTMAX_MIN < INT64_MIN || INTMAX_MAX > INT64_MAX)",
-                 "vo_native_intmax_result(native_intmax_overflow())",
+                 "meo_native_intmax_result(native_intmax_overflow())",
                  "((__int128)INT64_MAX + 1)"),
-                ("uintmax_t", "static uintmax_t vo_native_uintmax_arg(uint64_t value)",
-                 "static uint64_t vo_native_uintmax_result(uintmax_t value)",
-                 "static unsigned __int128 vo_native_uintmax_arg(uint64_t value)",
-                 "static uint64_t vo_native_uintmax_result(unsigned __int128 value)",
+                ("uintmax_t", "static uintmax_t meo_native_uintmax_arg(uint64_t value)",
+                 "static uint64_t meo_native_uintmax_result(uintmax_t value)",
+                 "static unsigned __int128 meo_native_uintmax_arg(uint64_t value)",
+                 "static uint64_t meo_native_uintmax_result(unsigned __int128 value)",
                  "if (UINTMAX_MAX > UINT64_MAX)",
-                 "vo_native_uintmax_result(native_uintmax_overflow())",
+                 "meo_native_uintmax_result(native_uintmax_overflow())",
                  "((unsigned __int128)UINT64_MAX + 1)"),
             ):
                 arg_function = "native_intmax_guard" if native_type == "intmax_t" else "native_uintmax_guard"
@@ -806,7 +806,7 @@ void main() {{
                 output.write_text(generated, encoding="utf-8")
                 probe = build_probe(f"simulated-wide-{native_type}-argument.exe")
                 status, text = run_command([probe], root)
-                if (status != 1 or f"VO4 unsupported C integer width for {native_type}" not in text or
+                if (status != 1 or f"MEO unsupported C integer width for {native_type}" not in text or
                         marker.exists()):
                     raise RuntimeError(f"Simulated wide {native_type} argument did not stop before native call: {text}")
 
@@ -822,12 +822,12 @@ void main() {{
                 changed_result = changed_result.replace(arg_guard, "if (1)", 1)
                 generated = generated.replace(result_match.group(), changed_result, 1)
                 generated = generated.replace(
-                    result_call, f"vo_native_{'intmax' if native_type == 'intmax_t' else 'uintmax'}_result"
+                    result_call, f"meo_native_{'intmax' if native_type == 'intmax_t' else 'uintmax'}_result"
                     f"(({result_function}(), {value}))", 1)
                 output.write_text(generated, encoding="utf-8")
                 probe = build_probe(f"simulated-wide-{native_type}-result.exe")
                 status, text = run_command([probe], root)
-                if (status != 1 or f"VO4 unsupported C integer width for {native_type}" not in text or
+                if (status != 1 or f"MEO unsupported C integer width for {native_type}" not in text or
                         not marker.exists() or marker.read_text(encoding="utf-8") != "x"):
                     raise RuntimeError(f"Simulated wide {native_type} result did not fail safely: {text}")
                 marker.unlink()
@@ -891,7 +891,7 @@ void main() {{
                 if failure == 1:
                     raise RuntimeError("Fixed-width allocation sweep did not exercise an allocation")
                 break
-            if status != 1 or not re.search(r"VO4 .*allocation failed", text, re.IGNORECASE):
+            if status != 1 or not re.search(r"MEO .*allocation failed", text, re.IGNORECASE):
                 raise RuntimeError(f"Fixed-width allocation failure {failure} leaked or failed unexpectedly: {text}")
         else:
             raise RuntimeError("Fixed-width allocation sweep exceeded its limit")
@@ -981,7 +981,7 @@ void main() {
                  "invalid char4 result fixture failed")
             probe = build_probe(invalid_name + ".exe")
             status, text = run_command([probe], root)
-            if status != 1 or "VO4 invalid Unicode scalar from native function" not in text or \
+            if status != 1 or "MEO invalid Unicode scalar from native function" not in text or \
                     not marker.exists() or marker.read_text(encoding="utf-8") != "x":
                 raise RuntimeError(f"Malformed native char4 result did not fail after cleanup: {text}")
         if marker.exists():

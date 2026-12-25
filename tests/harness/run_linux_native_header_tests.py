@@ -18,17 +18,17 @@ def main():
     parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     args = parser.parse_args()
     compiler, clang, cc = args.compiler.resolve(), args.clang.resolve(), args.cc.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-linux-native-headers-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-linux-native-headers-") as directory:
         root = Path(directory)
         tmp = root / "temp"
         tmp.mkdir()
         nested = root / "headers café"
         nested.mkdir()
         header, other = nested / "api.h", nested / "extra.h"
-        source, output = root / "program.vo4", root / "program.c"
+        source, output = root / "program.meo", root / "program.c"
         source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
-        env = dict(os.environ, VO4_CLANG=str(clang), TMPDIR=str(tmp))
+        env = dict(os.environ, MEO_CLANG=str(clang), TMPDIR=str(tmp))
 
         def run(*arguments, status=0, contains=None, environment=env):
             result = subprocess.run([str(x) for x in arguments], cwd=root, env=environment,
@@ -98,7 +98,7 @@ def main():
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         header.write_text('#include "extra.h"\nint64_t add(int64_t, int64_t);', encoding="utf-8")
         output.write_text("preserved", encoding="utf-8")
-        bad_env = dict(env, VO4_CLANG=str(root / "missing-backend"))
+        bad_env = dict(env, MEO_CLANG=str(root / "missing-backend"))
         run(*command, status=1, contains="C header signature validation failed", environment=bad_env)
         if output.read_text(encoding="utf-8") != "preserved":
             raise RuntimeError("Missing validation backend modified output")
@@ -111,63 +111,63 @@ def main():
         print(f"PASS Linux native header validation and {attempts} allocation failures")
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_integer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_integer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_cstring_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_c_integer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_value_tests.py"),
                     "--compiler", str(compiler), "--cc", str(clang)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_nested_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_typed_pointer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     # This fixture compiles and exercises a large scalar/pointer matrix; allow
     # headroom for slow or virtualized Linux filesystems.
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_scalar_pointer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=1200)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=1200)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_resource_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_owned_out_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_release_status_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_transfer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_opaque_pointer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_borrowed_string_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_buffer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_view_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_owner_returns_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_type_capability_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_scratch_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
 
 
 if __name__ == "__main__":

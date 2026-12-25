@@ -20,10 +20,10 @@ def main():
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     env = os.environ.copy()
-    env.pop("VO4_FS_FAULT", None)
+    env.pop("MEO_FS_FAULT", None)
     with tempfile.TemporaryDirectory(prefix="filesystem-removal-tests-") as directory:
         root = Path(directory)
-        source = root / "app" / "main.vo4"
+        source = root / "app" / "main.meo"
         source.parent.mkdir()
         output = root / "program.c"
         probe_index = 0
@@ -37,7 +37,7 @@ def main():
             if status:
                 raise RuntimeError(f"Removal emission failed: {text}")
             status, text = run_command(
-                [cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", root, "-o", probe,
+                [cc, "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root, "-o", probe,
                  FIXTURES / "filesystem_probe.c"], root, env
             )
             if status:
@@ -97,7 +97,7 @@ void main() {
             ("rename", "rmdir\n145\nrename\n5"),
         ):
             reset_files()
-            fault_env = dict(env, VO4_FS_FAULT=fault)
+            fault_env = dict(env, MEO_FS_FAULT=fault)
             status, text = run_command([probe], root, fault_env)
             if status or text != expected:
                 raise RuntimeError(f"Removal fault {fault} failed: {text}")

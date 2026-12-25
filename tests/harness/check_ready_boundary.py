@@ -24,7 +24,7 @@ def check_native(native):
 
 def check_core(text, names):
     for token in re.findall(r"[A-Za-z_][A-Za-z_0-9]*", text):
-        if token in names or token.startswith(("vo_tcp_", "VO_TCP_", "voNet", "VoTcp")):
+        if token in names or token.startswith(("meo_tcp_", "MEO_TCP_", "meoNet", "MeoTcp")):
             raise ValueError("provider-specific token " + token)
 
 
@@ -47,8 +47,8 @@ def legacy_probe(cc):
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         lib = shutil.copytree(ROOT / "stdlib", root / "stdlib")
-        (lib / "net/src/net/ready.vo4").unlink()
-        with (lib / "net/vo4.toml").open("a", encoding="utf-8") as manifest:
+        (lib / "net/src/net/ready.meo").unlink()
+        with (lib / "net/meo.toml").open("a", encoding="utf-8") as manifest:
             manifest.write("\n" + (FIXTURES / "net_legacy.toml").read_text())
         with patch.object(embed_basic, "ROOT", root):
             (root / "embedded_basic.h").write_bytes(embed_basic.render().encode())
@@ -61,7 +61,7 @@ def legacy_probe(cc):
                     for path in original(group)]
 
         args = ["probe", "--cc", str(cc), "--run-generated", "--winsock",
-                "--positive", str(FIXTURES / "modules/net_identity/main.vo4")]
+                "--positive", str(FIXTURES / "modules/net_identity/main.meo")]
         with patch.object(probe, "sources", units), patch.object(sys, "argv", args):
             probe.main()
 
@@ -71,10 +71,10 @@ def main():
     parser.add_argument("--cc", type=Path, help="Also compile and run a legacy embedded SDK")
     args = parser.parse_args()
     legacy = embed_basic.tomllib.loads((FIXTURES / "net_legacy.toml").read_text())["readiness"]
-    source = (ROOT / "stdlib/net/src/net/ready.vo4").read_text()
+    source = (ROOT / "stdlib/net/src/net/ready.meo").read_text()
     check_contract(source, legacy)
     names = {word for line in legacy.split(";") for word in line.split()[1:]} - {"close"}
-    for unit in (ROOT / "stdlib").glob("*/src/*/*.vo4"):
+    for unit in (ROOT / "stdlib").glob("*/src/*/*.meo"):
         names.update(re.findall(r'^extern "C" [^(;\n]*?\b(\w+)\s*\(',
                                 unit.read_text(encoding="utf-8"), re.MULTILINE))
     for directory in ("compiler", "scripts"):
@@ -84,13 +84,13 @@ def main():
                     check_core(path.read_text(encoding="utf-8"), names)
                 except ValueError as error:
                     raise ValueError(f"{path}: {error}") from error
-    for path in (ROOT / "stdlib").glob("*/vo4.toml"):
+    for path in (ROOT / "stdlib").glob("*/meo.toml"):
         check_native(embed_basic.tomllib.loads(path.read_text(encoding="utf-8")).get("native", {}))
     if embed_basic.HEADER.read_bytes() != embed_basic.render().encode():
         raise ValueError("stale embedded snapshot")
     reject(check_core, 'if (equal(name, "connectAsync")) return 1;', names)
-    reject(check_core, "voNetNewOperation(call)", names)
-    reject(check_core, 'call("vo4ChildStart")', names)
+    reject(check_core, "meoNetNewOperation(call)", names)
+    reject(check_core, 'call("meoChildStart")', names)
     reject(check_native, {"readiness": legacy})
     reject(check_native, {"public_methods": ["hidden"]})
     reject(check_contract, source.replace("query TcpListener", "query Missing"), legacy)

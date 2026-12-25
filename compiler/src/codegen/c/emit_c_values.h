@@ -1,5 +1,5 @@
-#ifndef VO4_EMIT_C_VALUES_H
-#define VO4_EMIT_C_VALUES_H
+#ifndef MEO_EMIT_C_VALUES_H
+#define MEO_EMIT_C_VALUES_H
 
 #include "core/compiler_internal.h"
 

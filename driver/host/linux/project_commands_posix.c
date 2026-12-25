@@ -49,25 +49,25 @@ static int write_new_file(const char *path, const char *content) {
     return 1;
 }
 
-int vo4_posix_create_command(int argc, char **argv) {
+int meo_posix_create_command(int argc, char **argv) {
     if ((argc == 3 && !strcmp(argv[2], "--help")) ||
         (argc == 4 && !strcmp(argv[2], "cli") && !strcmp(argv[3], "--help"))) {
-        fputs("usage: vo4c create cli <name>\n", stdout);
+        fputs("usage: meoc create cli <name>\n", stdout);
         return 0;
     }
-    if (argc != 4 || strcmp(argv[2], "cli") || !vo4_cli_valid_project_name(argv[3])) {
-        fputs("usage: vo4c create cli <name>\n"
-              "  <name> must be a valid Vo4 module name\n", stderr);
+    if (argc != 4 || strcmp(argv[2], "cli") || !meo_cli_valid_project_name(argv[3])) {
+        fputs("usage: meoc create cli <name>\n"
+              "  <name> must be a valid Meo module name\n", stderr);
         return 2;
     }
     const char *name = argv[3];
     char *directory = strdup(name);
     char *source = join_path(directory, "src");
     char *module = source ? join_path(source, name) : NULL;
-    char *paths[VO4_CLI_TEMPLATE_COUNT] = {0};
-    char *contents[VO4_CLI_TEMPLATE_COUNT] = {0};
+    char *paths[MEO_CLI_TEMPLATE_COUNT] = {0};
+    char *contents[MEO_CLI_TEMPLATE_COUNT] = {0};
     int created_directory = 0, created_source = 0, created_module = 0;
-    int written[VO4_CLI_TEMPLATE_COUNT] = {0};
+    int written[MEO_CLI_TEMPLATE_COUNT] = {0};
     int status = 1;
     if (!directory || !source || !module) {
         fputs("cannot allocate project path\n", stderr);
@@ -89,21 +89,21 @@ int vo4_posix_create_command(int argc, char **argv) {
         goto cleanup;
     }
     created_module = 1;
-    for (int kind = 0; kind < VO4_CLI_TEMPLATE_COUNT; ++kind) {
-        contents[kind] = vo4_cli_template_file(kind, name);
+    for (int kind = 0; kind < MEO_CLI_TEMPLATE_COUNT; ++kind) {
+        contents[kind] = meo_cli_template_file(kind, name);
         char relative[512];
-        const char *relative_path = vo4_cli_template_relative_path(kind, name, relative, sizeof(relative));
+        const char *relative_path = meo_cli_template_relative_path(kind, name, relative, sizeof(relative));
         if (!contents[kind] || !relative_path) {
             fputs("cannot prepare project template\n", stderr);
             goto cleanup;
         }
-        if (kind == VO4_CLI_TEMPLATE_MAIN) {
+        if (kind == MEO_CLI_TEMPLATE_MAIN) {
             char leaf[512];
-            if (snprintf(leaf, sizeof(leaf), "%s/main.vo4", name) >= (int)sizeof(leaf)) {
+            if (snprintf(leaf, sizeof(leaf), "%s/main.meo", name) >= (int)sizeof(leaf)) {
                 fputs("project name is too long\n", stderr);
                 goto cleanup;
             }
-            paths[kind] = join_path(module, "main.vo4");
+            paths[kind] = join_path(module, "main.meo");
         } else {
             paths[kind] = join_path(directory, relative_path);
         }
@@ -117,10 +117,10 @@ int vo4_posix_create_command(int argc, char **argv) {
         }
         written[kind] = 1;
     }
-    printf("Created %s\nNext: cd %s && vo4c run\n", directory, directory);
+    printf("Created %s\nNext: cd %s && meoc run\n", directory, directory);
     status = 0;
 cleanup:
-    for (int kind = VO4_CLI_TEMPLATE_COUNT - 1; kind >= 0; --kind) {
+    for (int kind = MEO_CLI_TEMPLATE_COUNT - 1; kind >= 0; --kind) {
         if (status && written[kind])
             unlink(paths[kind]);
         free(paths[kind]);
@@ -181,7 +181,7 @@ static char *discover_project_root(const char *start) {
     if (!root)
         return NULL;
     for (;;) {
-        char *manifest = join_path(root, "vo4.toml");
+        char *manifest = join_path(root, "meo.toml");
         if (!manifest) {
             free(root);
             return NULL;
@@ -204,13 +204,13 @@ static char *discover_project_root(const char *start) {
 }
 
 static int run_usage(void) {
-    fputs("usage: vo4c run [--] [program arguments...]\n", stderr);
+    fputs("usage: meoc run [--] [program arguments...]\n", stderr);
     return 2;
 }
 
-int vo4_posix_run_command(int argc, char **argv, Vo4PosixPackageBuild build) {
+int meo_posix_run_command(int argc, char **argv, MeoPosixPackageBuild build) {
     if (argc == 3 && !strcmp(argv[2], "--help")) {
-        fputs("usage: vo4c run [--] [program arguments...]\n", stdout);
+        fputs("usage: meoc run [--] [program arguments...]\n", stdout);
         return 0;
     }
     int first_argument = argc;
@@ -224,21 +224,21 @@ int vo4_posix_run_command(int argc, char **argv, Vo4PosixPackageBuild build) {
     char *cwd = getcwd(NULL, 0);
     char *root = cwd ? discover_project_root(cwd) : NULL;
     if (!root) {
-        fputs("cannot find vo4.toml in this directory or its parents\n", stderr);
+        fputs("cannot find meo.toml in this directory or its parents\n", stderr);
         free(cwd);
         return 1;
     }
-    char *manifest_path = join_path(root, "vo4.toml");
+    char *manifest_path = join_path(root, "meo.toml");
     char *manifest_text = NULL;
     int manifest_length = 0;
-    Vo4Manifest manifest = {0};
+    MeoManifest manifest = {0};
     char *name = NULL, *executable = NULL;
     int status = 1;
     if (!manifest_path || !read_file(manifest_path, &manifest_text, &manifest_length)) {
         fputs("cannot read project manifest\n", stderr);
         goto cleanup;
     }
-    if (!vo4_parse_manifest(&manifest, manifest_path, manifest_text, manifest_length)) {
+    if (!meo_parse_manifest(&manifest, manifest_path, manifest_text, manifest_length)) {
         goto cleanup;
     }
     if (!manifest.kind || strcmp(manifest.kind, "application")) {
@@ -307,7 +307,7 @@ int vo4_posix_run_command(int argc, char **argv, Vo4PosixPackageBuild build) {
     else
         status = 1;
 cleanup:
-    vo4_free_manifest(&manifest);
+    meo_free_manifest(&manifest);
     free(manifest_text);
     free(manifest_path);
     free(executable);

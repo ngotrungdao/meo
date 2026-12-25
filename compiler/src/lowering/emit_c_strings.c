@@ -12,7 +12,7 @@ Value emit_c_string_operand(EmitCContext *ctx, Expression *e) {
     if (e->kind == VARIABLE) {
         Binding *local = find_local(e->token.text);
         if (local && local->type == TEXT)
-            return (Value){emit_c_name("vo_v_", local->name), TEXT};
+            return (Value){emit_c_name("meo_v_", local->name), TEXT};
     }
     return emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e, TEXT));
 }
@@ -27,7 +27,7 @@ Value emit_c_conversion_result(EmitCContext *ctx, Expression *e, Type target, Va
     if (!error || !error->exception_type)
         fail("missing built-in ConversionError type");
     fprintf(ctx->output, "    if (!%s) %s((%s){0}, %s, %d);\n", present,
-            emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
+            emit_c_symbol("meo_throw_", error->name), emit_c_type(error->type),
             emit_c_quoted_source_path(e->token.path), e->token.line);
     return result;
 }
@@ -37,7 +37,7 @@ Value emit_c_lower_string_method(EmitCContext *ctx, Expression *e) {
     if (!target) {
         Value receiver = emit_c_string_operand(ctx, e->left);
         return emit_c_lowering_temporary(ctx, (Value){
-            emit_c_format("vo_string_byte_length(%s)", receiver.code), INTEGER});
+            emit_c_format("meo_string_byte_length(%s)", receiver.code), INTEGER});
     }
     /* Bound arguments remain reachable during later suspension analysis. */
     Expression *first = allocate(sizeof(*first));
@@ -112,7 +112,7 @@ static TemplatePart **prepare_template(EmitCContext *ctx, TemplatePart **tail, E
 static void emit_sink_call(EmitCContext *ctx, Value output, Function *target, const char *argument) {
     target->external_called = 1;
     emit_c_reference(ctx, target);
-    fprintf(ctx->output, "    VO4_SINK_CALL(&%s, %s(&vo_sink%s%s));\n",
+    fprintf(ctx->output, "    MEO_SINK_CALL(&%s, %s(&meo_sink%s%s));\n",
             output.code, emit_c_function_name(target), argument ? ", " : "", argument ? argument : "");
 }
 
@@ -127,7 +127,7 @@ static void template_operation(EmitCContext *ctx, Value result, Token site,
     }
     target->external_called = 1;
     emit_c_reference(ctx, target);
-    fprintf(ctx->output, "    VO4_INPUT_CALL(&%s, %s, %s(&vo_sink, vo_string_span(vo_call.input)));\n",
+    fprintf(ctx->output, "    MEO_INPUT_CALL(&%s, %s, %s(&meo_sink, meo_string_span(meo_call.input)));\n",
             result.code, input, emit_c_function_name(target));
 }
 
@@ -139,7 +139,7 @@ void emit_c_append_value(EmitCContext *ctx, Value result, Value value, Function 
 
 Value emit_c_lower_template(EmitCContext *ctx, Expression *e) {
     TemplatePart *parts = NULL;
-    Value result = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
+    Value result = emit_c_lowering_text_temporary(ctx, "(MeoString){0}", NULL);
     /* Evaluate first. A substitution may throw or suspend before any sink is open. */
     prepare_template(ctx, &parts, e, 0);
     template_operation(ctx, result, e->token, "start", NULL);
@@ -147,7 +147,7 @@ Value emit_c_lower_template(EmitCContext *ctx, Expression *e) {
         Value value = part->value;
         if (part->start) {
             const char *literal = emit_c_quoted_text(part->start, part->end);
-            template_operation(ctx, result, e->token, "literal", emit_c_format("vo_string_literal(%s)", literal));
+            template_operation(ctx, result, e->token, "literal", emit_c_format("meo_string_literal(%s)", literal));
             continue;
         }
         if (part->null_literal || value.present) {

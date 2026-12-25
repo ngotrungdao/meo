@@ -33,9 +33,9 @@ def main():
             raise RuntimeError(f"{command}: exit {result.returncode}\n{result.stdout}{result.stderr}")
         return result
 
-    with tempfile.TemporaryDirectory(prefix="vo4-android-driver-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-android-driver-") as directory:
         root = Path(directory)
-        source, header, provider = root / "main.vo4", root / "api.h", root / "provider.c"
+        source, header, provider = root / "main.meo", root / "api.h", root / "provider.c"
         source.write_text("import std.console { print }; void main() { print(42); }\n", encoding="utf-8")
         header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
         provider.write_text("#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a + b; }\n",
@@ -46,7 +46,7 @@ def main():
             output = root / arch
             output.mkdir()
             backend = tools / f"{arch}-linux-android35-clang"
-            environment = dict(os.environ, VO4_CLANG=str(backend))
+            environment = dict(os.environ, MEO_CLANG=str(backend))
             executable = source.with_suffix("")
 
             def check_image(path):
@@ -63,9 +63,9 @@ def main():
             package = output / "package"
             app = package / "src" / "demo"
             app.mkdir(parents=True)
-            (package / "vo4.toml").write_text('[package]\nname = "demo"\nkind = "application"\n',
+            (package / "meo.toml").write_text('[package]\nname = "demo"\nkind = "application"\n',
                                               encoding="utf-8")
-            (app / "main.vo4").write_text('module demo; import std.console { print }; void main() { print(42); }\n', encoding="utf-8")
+            (app / "main.meo").write_text('module demo; import std.console { print }; void main() { print(42); }\n', encoding="utf-8")
             run([compiler, "build", "--target", target], package, environment)
             check_image(package / "build" / "demo")
             shutil.copy2(package / "build" / "demo", output / "package-simple")
@@ -73,9 +73,9 @@ def main():
             standalone = output / "library-package"
             library_source = standalone / "src" / "exports"
             library_source.mkdir(parents=True)
-            (standalone / "vo4.toml").write_text(
+            (standalone / "meo.toml").write_text(
                 '[package]\nname = "exports"\nkind = "library"\n', encoding="utf-8")
-            shutil.copyfile(ROOT / "tests" / "fixtures" / "c_exports.vo4", library_source / "exports.vo4")
+            shutil.copyfile(ROOT / "tests" / "fixtures" / "c_exports.meo", library_source / "exports.meo")
             bundle = Path(run([compiler, "build", "--target", target], standalone, environment).stdout.strip())
             library = bundle / "libexports.so"
             image = library.read_bytes()
@@ -89,7 +89,7 @@ def main():
                 run([clang, f"--target={arch}-linux-android35", "-std=c99",
                      ROOT / "tests" / "fixtures" / fixture, "-ldl", "-o", output / name], root)
             run([clang, f"--target={arch}-linux-android35", "-std=c99",
-                 '-DVO4_TEST_HEADER="exports.h"', "-I", bundle,
+                 '-DMEO_TEST_HEADER="exports.h"', "-I", bundle,
                  ROOT / "tests" / "fixtures" / "c_export_link_consumer.c", library,
                  "-o", output / "export-linked"], root)
 
@@ -112,22 +112,22 @@ def main():
             run([ar, "rcs", archive, obj], root)
             run([clang, ndk_target, "-shared", "-fPIC", "-Wl,-soname,libprovider.so",
                  provider, "-o", shared], root)
-            (library_source / "exports.vo4").write_text(
+            (library_source / "exports.meo").write_text(
                 'module exports; extern "C" int64 add(int64 v_a, int64 v_b); '
                 'export "C" int64 value() { unsafe { return add(19, 23); } }\n',
                 encoding="utf-8")
             native_consumer = root / "native-library-consumer.c"
             native_consumer.write_text(
                 '#include "exports.h"\n'
-                'int main(void) { vo4_context *context = 0; int64_t value = 0; '
-                'if (vo4_p7_exports_context_create(&context) || '
-                'vo4_p7_exports_value(context, &value) || value != 42 || '
-                'vo4_p7_exports_context_destroy(context)) return 1; return 0; }\n',
+                'int main(void) { meo_context *context = 0; int64_t value = 0; '
+                'if (meo_p7_exports_context_create(&context) || '
+                'meo_p7_exports_value(context, &value) || value != 42 || '
+                'meo_p7_exports_context_destroy(context)) return 1; return 0; }\n',
                 encoding="utf-8")
             for kind, library in (("static", archive), ("shared", shared)):
                 shutil.copyfile(header, standalone / "api.h")
                 shutil.copyfile(library, standalone / library.name)
-                (standalone / "vo4.toml").write_text(
+                (standalone / "meo.toml").write_text(
                     '[package]\nname = "exports"\nkind = "library"\n'
                     f"[native]\nheaders = ['api.h']\nlibraries = ['{library.name}']\n",
                     encoding="utf-8")
@@ -163,11 +163,11 @@ def main():
                 shutil.copy2(executable, output / kind)
                 shutil.copy2(header, package / header.name)
                 shutil.copy2(library, package / library.name)
-                (package / "vo4.toml").write_text(
+                (package / "meo.toml").write_text(
                     '[package]\nname = "demo"\nkind = "application"\n'
                     f"[native]\nheaders = ['api.h']\nlibraries = ['{library.name}']\n",
                     encoding="utf-8")
-                (app / "main.vo4").write_text("module demo; " + source.read_text(encoding="utf-8"),
+                (app / "main.meo").write_text("module demo; " + source.read_text(encoding="utf-8"),
                                                encoding="utf-8")
                 run([compiler, "build", "--target", target], package, environment)
                 check_image(package / "build" / "demo")
@@ -178,17 +178,17 @@ def main():
 
         executable = source.with_suffix("")
         previous = executable.read_bytes()
-        wrong_backend = dict(os.environ, VO4_CLANG=shutil.which("gcc") or "gcc")
+        wrong_backend = dict(os.environ, MEO_CLANG=shutil.which("gcc") or "gcc")
         result = run([compiler, "--target", "android-x86_64", source], root, wrong_backend, status=1)
         if "Android target requires an Android NDK API 35 backend" not in result.stderr:
             raise RuntimeError("Android target did not reject a non-Android backend")
         if executable.read_bytes() != previous:
             raise RuntimeError("Failed Android target build replaced an existing executable")
-        wrong_arch = dict(os.environ, VO4_CLANG=str(tools / "x86_64-linux-android35-clang"))
+        wrong_arch = dict(os.environ, MEO_CLANG=str(tools / "x86_64-linux-android35-clang"))
         run([compiler, "--target", "android-arm64", source], root, wrong_arch, status=1)
         if executable.read_bytes() != previous:
             raise RuntimeError("Mismatched Android backend replaced an existing executable")
-        wrong_api = dict(os.environ, VO4_CLANG=str(tools / "x86_64-linux-android34-clang"))
+        wrong_api = dict(os.environ, MEO_CLANG=str(tools / "x86_64-linux-android34-clang"))
         result = run([compiler, "--target", "android-x86_64", source], root, wrong_api, status=1)
         if "Android target requires an Android NDK API 35 backend" not in result.stderr:
             raise RuntimeError("Android target accepted the wrong NDK API level")
@@ -200,7 +200,7 @@ def main():
                          encoding="utf-8")
         spoof.chmod(0o755)
         result = run([compiler, "--target", "android-x86_64", source], root,
-                     dict(os.environ, VO4_CLANG=str(spoof)), status=1)
+                     dict(os.environ, MEO_CLANG=str(spoof)), status=1)
         if "did not produce an Android API 35 x86-64 executable" not in result.stderr:
             raise RuntimeError("Android target accepted a non-Android ELF interpreter")
         if executable.read_bytes() != previous:
@@ -211,7 +211,7 @@ def main():
         run([gcc, "-c", provider, "-o", linux_object], root)
         run([ar, "rcs", linux_archive, linux_object], root)
         result = run([compiler, "--target", "android-x86_64", "--c-header", header, "--native-lib",
-                      linux_archive, source], root, dict(os.environ, VO4_CLANG=str(spoof)), status=1)
+                      linux_archive, source], root, dict(os.environ, MEO_CLANG=str(spoof)), status=1)
         if "did not produce an Android API 35 x86-64 executable" not in result.stderr:
             raise RuntimeError("Android native build accepted a non-Android ELF interpreter")
         if executable.read_bytes() != previous:
@@ -231,7 +231,7 @@ def main():
             arch = {"x86_64": "x86_64", "arm64-v8a": "aarch64"}.get(abi)
             if arch is None:
                 raise RuntimeError(f"Unsupported Android device ABI: {abi}")
-            remote = "/data/local/tmp/vo4-target-" + uuid.uuid4().hex
+            remote = "/data/local/tmp/meo-target-" + uuid.uuid4().hex
             run([*device, "shell", "mkdir", remote], root)
             try:
                 names = ("simple", "static", "shared", "package-simple", "package-static", "package-shared")

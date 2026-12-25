@@ -13,7 +13,7 @@ RUNNER = ROOT / "tests" / "harness" / "run.py"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "vo4c.exe")
+    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "meoc.exe")
     compiler = parser.parse_args().compiler.resolve()
 
     def run(names):

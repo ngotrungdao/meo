@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-typedef struct VoLibraryContext Context;
+typedef struct MeoLibraryContext Context;
 typedef int32_t (*Create)(Context **);
 typedef int32_t (*Destroy)(Context *);
 
@@ -15,8 +15,8 @@ int main(int argc, char **argv) {
             fprintf(stderr, "dlopen iteration %d: %s\n", i, dlerror());
             return 2;
         }
-        Create create = (Create)dlsym(library, "vo4_p7_exports_context_create");
-        Destroy destroy = (Destroy)dlsym(library, "vo4_p7_exports_context_destroy");
+        Create create = (Create)dlsym(library, "meo_p7_exports_context_create");
+        Destroy destroy = (Destroy)dlsym(library, "meo_p7_exports_context_destroy");
         Context *context = NULL;
         int create_status = create ? create(&context) : -1;
         int destroy_status = !create_status && destroy ? destroy(context) : -1;

@@ -1,0 +1,20 @@
+module create;
+import std.console { print };
+import std.filesystem as fs;
+
+void main() {
+    try {
+        fs.createFile("meo-new-example.bin");
+        NativeBuffer s_bytes = new NativeBuffer(3);
+        s_bytes[0] = 86;
+        s_bytes[1] = 111;
+        s_bytes[2] = 52;
+        print(fs.writeAt("meo-new-example.bin", s_bytes, 3, 0));
+        fs.truncateFile("meo-new-example.bin", 1);
+        print(fs.readAt("meo-new-example.bin", s_bytes, 0));
+        print(s_bytes[0]);
+    } catch (fs.FileError v_error) {
+        print(v_error.v_operation);
+        print(v_error.v_code);
+    }
+}

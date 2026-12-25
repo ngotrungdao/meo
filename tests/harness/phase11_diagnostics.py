@@ -23,7 +23,7 @@ def main():
     args = parser.parse_args()
     folder = args.save.resolve()
     folder.mkdir(parents=True)
-    src, output = folder / "main.vo4", folder / "program.c"
+    src, output = folder / "main.meo", folder / "program.c"
 
     def emit(binary, text):
         src.write_bytes(text.encode("utf8"))

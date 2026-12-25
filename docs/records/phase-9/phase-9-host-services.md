@@ -11,11 +11,11 @@ generated translation unit. The exported C ABI is unchanged.
 
 | Adapter | Host dependencies | Package responsibilities |
 | --- | --- | --- |
-| [Process](../../../stdlib/process/native/process.h) | The [startup runtime](../../../runtime/platform/process_runtime.h) stores argc and argv on Linux and macOS for `vo4HostArgc` and `vo4HostArgv`. `vo_process_set_exit_code` records the requested status. The host returns it through `vo_process_return_status`. | Windows reads the wide command line and releases the parsed arguments. The package owns argument conversion, range checking and process errors. |
-| Child operations in process | `vo4HostAllocationFailure` raises the runtime allocation failure. `vo4HostReleaseError` reports cleanup failures. `vo4_event_arm` and `vo4_event_disarm` manage event subscriptions for a logical operation ID. | Launch, pipes, jobs or groups, termination, deferred reaping, interest masks and withdrawing all registrations before freeing watch storage. |
-| [Console](../../../stdlib/console/native/console.h) | `vo4_ready_reserve` charges staging. `vo4_ready_oom` reports allocation failure. `vo4_ready_notify` publishes the operation ID. `vo4_ready_cleanup` registers shutdown and `vo4_ready_report` records release errors. | Encoding, redirected and terminal I/O, partial writes, pending input, worker wakeup and joining the shared workers. |
+| [Process](../../../stdlib/process/native/process.h) | The [startup runtime](../../../runtime/platform/process_runtime.h) stores argc and argv on Linux and macOS for `meoHostArgc` and `meoHostArgv`. `meo_process_set_exit_code` records the requested status. The host returns it through `meo_process_return_status`. | Windows reads the wide command line and releases the parsed arguments. The package owns argument conversion, range checking and process errors. |
+| Child operations in process | `meoHostAllocationFailure` raises the runtime allocation failure. `meoHostReleaseError` reports cleanup failures. `meo_event_arm` and `meo_event_disarm` manage event subscriptions for a logical operation ID. | Launch, pipes, jobs or groups, termination, deferred reaping, interest masks and withdrawing all registrations before freeing watch storage. |
+| [Console](../../../stdlib/console/native/console.h) | `meo_ready_reserve` charges staging. `meo_ready_oom` reports allocation failure. `meo_ready_notify` publishes the operation ID. `meo_ready_cleanup` registers shutdown and `meo_ready_report` records release errors. | Encoding, redirected and terminal I/O, partial writes, pending input, worker wakeup and joining the shared workers. |
 | [Filesystem](../../../stdlib/filesystem/native/filesystem.h) | Checked native buffers, scoped resources, ordinary adapter results and worker completion. The synchronous file operations require no process startup or socket registration. | Decode paths, preserve primary and close errors, stage output, replace at commit, remove temporary files on failure and close file and directory handles. See [rollback rules](../audits/filesystem-audit.md). |
-| [Network](../../../stdlib/net/vo4.toml) | [Readiness](../../../runtime/async/readiness_runtime.h) tracks operation IDs, leases, deadline, disarm and final release. Provider coordination uses ready lock, unlock, notify and report services. | Socket setup, nonblocking steps, OS-specific interest registration, error translation, shutdown and reactor drain. |
+| [Network](../../../stdlib/net/meo.toml) | [Readiness](../../../runtime/async/readiness_runtime.h) tracks operation IDs, leases, deadline, disarm and final release. Provider coordination uses ready lock, unlock, notify and report services. | Socket setup, nonblocking steps, OS-specific interest registration, error translation, shutdown and reactor drain. |
 
 ## 9.9.2 — Feature masks
 
@@ -27,10 +27,10 @@ not executed.
 
 | Mask | Effect |
 | --- | --- |
-| `VO4_DISABLE_FILESYSTEM` (4) | Reject the gated provider at import. |
-| `VO4_DISABLE_PROCESS` (8) | Reject the process provider at import. |
-| `VO4_DISABLE_FILESYSTEM_CALLABLES` (16) | Reserved compatibility bit with no current consumer. Ordinary filesystem callables remain accepted. |
-| `VO4_DISABLE_PROCESS_CHILDREN` (32) | Emit `VO4_NO_CHILDREN`. Keep startup arguments and process status. The child adapter selects its unsupported branch, also used on targets without child support. |
+| `MEO_DISABLE_FILESYSTEM` (4) | Reject the gated provider at import. |
+| `MEO_DISABLE_PROCESS` (8) | Reject the process provider at import. |
+| `MEO_DISABLE_FILESYSTEM_CALLABLES` (16) | Reserved compatibility bit with no current consumer. Ordinary filesystem callables remain accepted. |
+| `MEO_DISABLE_PROCESS_CHILDREN` (32) | Emit `MEO_NO_CHILDREN`. Keep startup arguments and process status. The child adapter selects its unsupported branch, also used on targets without child support. |
 
 ## 9.9.3 and 9.9.4 — Windows linking
 

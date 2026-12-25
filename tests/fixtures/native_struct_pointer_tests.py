@@ -107,9 +107,9 @@ def main():
     parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-native-struct-pointers-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-native-struct-pointers-") as directory:
         root = Path(directory)
-        source, header, generated = root / "program.vo4", root / "api.h", root / "program.c"
+        source, header, generated = root / "program.meo", root / "api.h", root / "program.c"
         provider = root / "provider.c"
         executable = root / ("program.exe" if os.name == "nt" else "program")
         temp = root / "tmp"

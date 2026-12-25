@@ -24,15 +24,15 @@ as well as implemented subsets.
 - [Semantic type analysis](../../compiler/src/types/sema_types.c) and
   [type lowering](../../compiler/src/codegen/c/emit_c_types.c).
 - [Numeric conversion probe](../../tests/fixtures/numeric_conversion_probe.c),
-  [integer-width matrix](../../tests/fixtures/integer_width_matrix.vo4),
-  [uint64 boundaries](../../tests/fixtures/uint64_boundaries.vo4),
-  [`char4` primitive coverage](../../tests/fixtures/char4_primitives.vo4),
+  [integer-width matrix](../../tests/fixtures/integer_width_matrix.meo),
+  [uint64 boundaries](../../tests/fixtures/uint64_boundaries.meo),
+  [`char4` primitive coverage](../../tests/fixtures/char4_primitives.meo),
   [flags tests](../../tests/fixtures/flags_tests.py), and
   [runtime cases](../../tests/harness/runtime_cases.json).
 
 ## 5. Values and type system
 
-- The designed primitive set is `bool` (1 byte), `int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, `uint64`, `float32`, `float64`, and `char4` (a 4-byte Unicode scalar). All are implemented as ordinary Vo4 values, with nullable and generic uses where allowed; collection key and element eligibility follows the rules in the [syntax guide](syntax.md). See [primitive type names](syntax.md#primitive-type-names) for operation and native ABI limits.
+- The designed primitive set is `bool` (1 byte), `int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, `uint64`, `float32`, `float64`, and `char4` (a 4-byte Unicode scalar). All are implemented as ordinary Meo values, with nullable and generic uses where allowed; collection key and element eligibility follows the rules in the [syntax guide](syntax.md). See [primitive type names](syntax.md#primitive-type-names) for operation and native ABI limits.
 - **Design:** Checked integer arithmetic/conversions by default, including overflow, underflow, and division by zero. Explicit wrapping/saturating operations; no undefined behavior or global disable; same debug/release semantics. **Implemented subset:** arithmetic for the integer widths is checked, including unsigned overflow/underflow; wrapping and saturating operation forms are not implemented.
 - **Design:** Lossless implicit conversions only; lossy conversions explicit. Mixed numeric operands require compatible explicit types; no automatic promotion. Bool is not numeric. Literals contextual; default integer `int64`, floating literal `float64`.
 - **Design:** IEEE floating-point semantics including NaN, infinity, signed zero and subnormals. Explicit checked operations; float-to-int truncation with range/NaN/infinity checks; lossy int-to-float explicit; exact conversion and rounding facilities. Implemented conversion and parsing details are limited to the methods documented in [syntax](syntax.md#numeric-conversions).

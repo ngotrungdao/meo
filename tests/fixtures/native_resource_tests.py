@@ -287,7 +287,7 @@ def main():
     declarations = data["declarations"]
     with tempfile.TemporaryDirectory(prefix="native-resource-tests-") as directory:
         root = Path(directory)
-        source, output = root / "program.vo4", root / "program.c"
+        source, output = root / "program.meo", root / "program.c"
         header, provider = root / "api.h", root / "api.c"
         obj, archive, marker = root / "api.o", root / "api.a", root / "calls"
 
@@ -304,9 +304,9 @@ def main():
             probe = root / name
             if os.name == "nt":
                 build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
-                                         include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+                                         include_dirs=[root], extra_flags=["-DMEO_RUNTIME_VALIDATE"])
             else:
-                require_cc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                require_cc(["-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", probe,
                              FIXTURES / "allocation_probe.c", archive])
             return probe
 
@@ -349,7 +349,7 @@ def main():
             if status == 0 and text == expected:
                 break
             if status != 1 or not re.search(
-                r"VO4 (object allocation|string allocation|native string allocation|exception storage|out of memory)", text
+                r"MEO (object allocation|string allocation|native string allocation|exception storage|out of memory)", text
             ):
                 raise RuntimeError(f"Resource failure {failure} did not clean up ({events}): {text}")
         else:
@@ -369,7 +369,7 @@ def main():
             if status == 0 and text == expected_typed:
                 break
             if status != 1 or not re.search(
-                r"VO4 (object allocation|string allocation|native string allocation|exception storage|out of memory)", text
+                r"MEO (object allocation|string allocation|native string allocation|exception storage|out of memory)", text
             ):
                 raise RuntimeError(f"Typed failure {typed_failure} leaked ({events}): {text}")
         else:
@@ -386,7 +386,7 @@ def main():
             if status == 0 and text == expected_borrow:
                 break
             if status != 1 or not re.search(
-                r"VO4 (object allocation|string allocation|native string allocation|exception storage|out of memory)", text
+                r"MEO (object allocation|string allocation|native string allocation|exception storage|out of memory)", text
             ):
                 raise RuntimeError(f"Typed borrow failure {borrow_failure} leaked ({events}): {text}")
         else:
@@ -404,8 +404,8 @@ void main() { unsafe {
 '''
         probe = build(struct_program, "struct-resource.exe", "Struct resource fixture failed to compile")
         generated = output.read_text(encoding="utf-8")
-        if not re.search(r"vo_native_intmax_result\([^\n]*leaf\.s", generated) or not re.search(
-                r"vo_native_uintmax_result\([^\n]*leaf\.u", generated):
+        if not re.search(r"meo_native_intmax_result\([^\n]*leaf\.s", generated) or not re.search(
+                r"meo_native_uintmax_result\([^\n]*leaf\.u", generated):
             raise RuntimeError("Nested native integer validation guards were not emitted")
         for struct_failure in range(0, 100):
             status, text = run_command([probe] + ([struct_failure] if struct_failure else []), root)
@@ -416,7 +416,7 @@ void main() { unsafe {
                 if struct_failure:
                     break
             elif not struct_failure or status != 1 or not re.search(
-                    r"VO4 (object allocation|string allocation|native string allocation|exception storage|out of memory)", text):
+                    r"MEO (object allocation|string allocation|native string allocation|exception storage|out of memory)", text):
                 raise RuntimeError(f"Struct resource allocation failure {struct_failure} ({events}): {text}")
         else:
             raise RuntimeError("Struct resource allocation sweep exceeded its limit")
@@ -460,7 +460,7 @@ void main() { unsafe {
                         if alias_failure:
                             break
                     elif not alias_failure or status != 1 or not re.search(
-                            r"VO4 (object allocation|string allocation|native string allocation|exception storage|out of memory)", text):
+                            r"MEO (object allocation|string allocation|native string allocation|exception storage|out of memory)", text):
                         raise RuntimeError(f"Factory alias failure ({call}, {mode}, {alias_failure}): {events}: {text}")
                 else:
                     raise RuntimeError("Factory alias allocation/fatal sweep exceeded its limit")
@@ -502,7 +502,7 @@ void main() {{ unsafe {{
                             raise RuntimeError(f"Struct factory fatal cleanup failed ({events}): {text}")
                         break
                     if status != 1 or not re.search(
-                            r"VO4 (object allocation|string allocation|native string allocation|exception storage|out of memory)", text):
+                            r"MEO (object allocation|string allocation|native string allocation|exception storage|out of memory)", text):
                         raise RuntimeError(f"Struct factory allocation failure {failure_index} ({events}): {text}")
                 else:
                     raise RuntimeError("Struct factory allocation sweep exceeded its limit")

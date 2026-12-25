@@ -1,5 +1,5 @@
-#ifndef VO4_NATIVE_LIBRARY_INTERNAL_H
-#define VO4_NATIVE_LIBRARY_INTERNAL_H
+#ifndef MEO_NATIVE_LIBRARY_INTERNAL_H
+#define MEO_NATIVE_LIBRARY_INTERNAL_H
 
 #include <windows.h>
 #include "../../native/archive/native_archive.h"
@@ -17,9 +17,9 @@ typedef struct SnapshotItem {
     int file_created, directory_created, is_dll, witness_created;
 } SnapshotItem;
 
-struct Vo4NativeSnapshots {
+struct MeoNativeSnapshots {
     wchar_t root[32768];
-    Vo4ClangStage *private_stage;
+    MeoClangStage *private_stage;
     wchar_t **paths, **arguments;
     wchar_t **clang_arguments;
     NativeSymbol *symbols, *clang_symbols;

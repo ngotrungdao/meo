@@ -12,11 +12,11 @@ static int grammar(void *unused) {
     };
     static const int levels[] = {1,2,3,4,5,6,7,7,8,8,8,8,8,8,9,9,10,10,10,0,0,0,0,0,0};
     for (size_t i = 0; i < sizeof ops / sizeof *ops; ++i) {
-        Parser p = {.rest = ops[i], .path = "op.vo4", .line = 1};
+        Parser p = {.rest = ops[i], .path = "op.meo", .line = 1};
         advance(&p);
         FRONT(!*p.rest && selects(p.token.range, ops[i]) && infix_precedence(p.token.text) == levels[i]);
     }
-    Parser p = {.rest = "1 ?? 2 ?? 3 - 4 - 5 * 6", .path = "expr.vo4", .line = 1};
+    Parser p = {.rest = "1 ?? 2 ?? 3 - 4 - 5 * 6", .path = "expr.meo", .line = 1};
     advance(&p);
     Expression *e = parse_expression(&p, 1, 0);
     FRONT(p.token.kind == END && selects(e->right->range, "2 ?? 3 - 4 - 5 * 6"));
@@ -28,12 +28,12 @@ static int grammar(void *unused) {
 /* Start one slot below the real ceiling. The repeated outer call must hit
    the cache. Only the queued nested call may exhaust the budget. */
 static int expansion_boundary(void *report) {
-    Vo4Source source = {"limit.vo4",
+    MeoSource source = {"limit.meo",
         "T inner<T : value>(T v_x) { return v_x; } "
         "T outer<T : value>(T v_x) { return inner<T>(v_x); } "
         "void main() { outer<int64>(1); outer<int64>(2); }"};
-    vo4_context->report = report;
-    vo4_context->counts[FUNCTION_INSTANCE] = 1023;
+    meo_context->report = report;
+    meo_context->counts[FUNCTION_INSTANCE] = 1023;
     compiler_load_modules(&source, 1, NULL, NULL, NULL, NULL);
     specialize_functions();
     return 1;
@@ -54,7 +54,7 @@ static int check_frontend(void) {
         const char **names = good ? valid : invalid;
         size_t count = good ? sizeof valid / sizeof *valid : sizeof invalid / sizeof *invalid;
         for (size_t i = 0; i < count; ++i) {
-            FRONT(!!vo4_valid_module_name(names[i]) == good);
+            FRONT(!!meo_valid_module_name(names[i]) == good);
             snprintf(body, sizeof body, "void %s() {} void main() {}", names[i]);
             FRONT(diagnosed(body, &r, !good));
             if (!good && i >= 1 && i <= 3)
@@ -63,7 +63,7 @@ static int check_frontend(void) {
             FRONT(diagnosed(body, &r, !good));
         }
     }
-    FRONT(!vo4_valid_module_name("") && !vo4_valid_module_name("\xc0\xaf"));
+    FRONT(!meo_valid_module_name("") && !meo_valid_module_name("\xc0\xaf"));
     FRONT(diagnosed("void a\xcc\x81() {} void \xc3\xa1() {} void main() {}", &r, 0));
     FRONT(diagnosed("void main() { char4 v_ch = '\\n'; char4 v_face = '\xf0\x9f\x98\x80'; "
                     "string v_s = \x60$" "{1 + 2 * 3}\x60; }", &r, 0));

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Vo4 regression tests and allocation cleanup probes."""
+"""Run Meo regression tests and allocation cleanup probes."""
 
 import argparse
 import atexit
@@ -21,7 +21,7 @@ from test_support import install_windows_clang_probe_config, run_command
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "vo4c.exe")
+    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "meoc.exe")
     parser.add_argument("--test-case", nargs="*", help="Run only the named runtime cases")
     parser.add_argument("--clang", type=Path, help="Compile runtime cases with this Windows Clang")
     parser.add_argument("--sysroot", type=Path, help="MinGW sysroot for the Windows Clang backend")
@@ -46,7 +46,7 @@ def main():
                 for part in ("-I", ROOT.joinpath(*path.split("/")))]
     units = [ROOT / "compiler" / "src" / "core" / "compiler.c"]
     units += [path for group in ("core", "sema", "frontend", "codegen") for path in sources(group)]
-    with tempfile.TemporaryDirectory(prefix="vo4-tests-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-tests-") as directory:
         scratch = Path(directory)
         shutil.copyfile(FIXTURES / "allocation_probe.c", scratch / "probe.c")
 
@@ -145,7 +145,7 @@ def main():
             python(FIXTURES / "flags_tests.py", "--compiler", compiler)
             for name in ("filesystem", "console_input", "process_arguments", "cli_status"):
                 python(FIXTURES / (name + "_tests.py"), "--compiler", compiler, "--cc", cc)
-            checked([compiler, "--emit-c", FIXTURES / "phase96_scalar.vo4", "program.c"])
+            checked([compiler, "--emit-c", FIXTURES / "phase96_scalar.meo", "program.c"])
             numeric = scratch / "numeric-conversion-probe.exe"
             checked([cc, "-std=c99", "-I", scratch, "-o", numeric, FIXTURES / "numeric_conversion_probe.c"])
             expected = "PASS numeric conversion boundaries and rounding modes"

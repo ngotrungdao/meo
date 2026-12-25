@@ -25,7 +25,7 @@ def main():
     data = json.loads((FIXTURES / "native_buffer_cases.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="native-buffer-tests-") as directory:
         root = Path(directory)
-        source, output = root / "program.vo4", root / "program.c"
+        source, output = root / "program.meo", root / "program.c"
         exe = source.with_suffix(".exe" if os.name == "nt" else "")
         header, provider = root / "api.h", root / "api.c"
         obj, archive, probe = root / "api.o", root / "api.a", root / "allocation.exe"
@@ -41,7 +41,7 @@ def main():
             require([cc, *arguments], "C compiler buffer fixture failed")
 
         def build_probe():
-            flags = ["-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS"]
+            flags = ["-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS"]
             sources = [FIXTURES / "allocation_probe.c", archive]
             if os.name == "nt":
                 build_windows_executable(compiler, probe, sources, root, include_dirs=[root], extra_flags=flags)
@@ -55,7 +55,7 @@ def main():
             for site in sites:
                 status, text = run_command([probe, site], root)
                 if status != 1 or not re.search(
-                    r"^VO4 (object allocation|embedded list allocation|native array allocation|"
+                    r"^MEO (object allocation|embedded list allocation|native array allocation|"
                     r"native buffer allocation|weak handle acquisition|exception storage|string allocation) failed$",
                     text, re.MULTILINE
                 ):
@@ -107,9 +107,9 @@ def main():
             fault_probe = root / f"fault-{index}.exe"
             if os.name == "nt":
                 build_windows_executable(compiler, fault_probe, [FIXTURES / "allocation_probe.c"], root,
-                                         include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+                                         include_dirs=[root], extra_flags=["-DMEO_RUNTIME_VALIDATE"])
             else:
-                cc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", fault_probe,
+                cc_command(["-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", fault_probe,
                              FIXTURES / "allocation_probe.c"])
             status, text = run_command([fault_probe], root)
             if status != 1 or fault["Error"] not in text:
@@ -253,7 +253,7 @@ def main():
         provider.write_text((FIXTURES / "native_string_arrays.c").read_text(encoding="utf-8"),
                             encoding="utf-8")
         build_provider()
-        strings = (FIXTURES / "native_string_arrays.vo4").read_text(encoding="utf-8")
+        strings = (FIXTURES / "native_string_arrays.meo").read_text(encoding="utf-8")
         source.write_text(strings, encoding="utf-8")
         require([compiler, "--c-header", header, "--native-lib", direct_provider, source],
                 "Native string array build failed")
@@ -272,7 +272,7 @@ def main():
         sweep()
         string_probe(strings.replace('s_words.add("one");', 's_words.add(`${v_nul}`);'))
         status, text = run_command([probe], root)
-        if status != 1 or text != "VO4 C string contains NUL":
+        if status != 1 or text != "MEO C string contains NUL":
             raise RuntimeError(f"Native string vector NUL rejection or cleanup failed: {text}")
         source.write_text(strings.replace("inspect_strings(s_words,", "inspect_strings(s_rows,"),
                           encoding="utf-8")
@@ -355,7 +355,7 @@ def main():
         require([compiler, "--c-header", header, "--native-lib", direct_provider, source],
                 "Late-reserve iterator invariant fixture failed to build")
         status, text = run_command([exe], root)
-        if status != 1 or text != "VO4 cannot structurally modify a list during iteration":
+        if status != 1 or text != "MEO cannot structurally modify a list during iteration":
             raise RuntimeError(f"Late reserve bypassed the list iterator mutation guard: {text}")
         for decl, prototype in (
             ("c_inout int32[]", "const int32_t *"),
@@ -441,7 +441,7 @@ def main():
             f's_{vo}.add(1); '
             f'unsafe {{ print(array_{vo}(s_{vo}, s_{vo}, grow_{vo}(s_{vo}))); }} '
             for vo, _, _, _ in types)
-        # Read back through Vo4 and compare with values provided separately by C,
+        # Read back through Meo and compare with values provided separately by C,
         # avoiding host-language literal limitations at uint64/int64 boundaries.
         header.write_text(header.read_text(encoding="utf-8") + "".join(
             f"{c} low_{vo}(void); {c} high_{vo}(void);\n" for vo, c, _, _ in types), encoding="utf-8")
@@ -474,7 +474,7 @@ def main():
             raise RuntimeError("Scalar array allocation probe returned unexpected output")
         sweep()
         # Staged representations must use exact native C types, share pointers
-        # for aliases, and copy values back into the corresponding Vo4 slots.
+        # for aliases, and copy values back into the corresponding Meo slots.
         staged = (
             ("bool", "_Bool", "bool", "0", "1"),
             ("c_int", "int", "int64", "INT_MIN", "INT_MAX"),

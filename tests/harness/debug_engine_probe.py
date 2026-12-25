@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Milestone 0 spike: drive LLDB DAP against generated C compiled with -g -O0.
 
-This does not test Vo4 source debugging. It proves the selected native engine
+This does not test Meo source debugging. It proves the selected native engine
 can launch, break, inspect a frame/local and continue a generated program.
 """
 
@@ -79,7 +79,7 @@ class Dap:
         kind, value = self.received.get(timeout=timeout)
         if kind == "error":
             raise RuntimeError("DAP reader failed: " + value)
-        if os.environ.get("VO4_DAP_TRACE"):
+        if os.environ.get("MEO_DAP_TRACE"):
             print("DAP <- " + json.dumps(value, separators=(",", ":")), flush=True)
         return value
 
@@ -149,7 +149,7 @@ def main():
         work.mkdir(parents=True, exist_ok=True)
         temp = None
     else:
-        temp = tempfile.TemporaryDirectory(prefix="vo4-m0-debugger-")
+        temp = tempfile.TemporaryDirectory(prefix="meo-m0-debugger-")
         work = Path(temp.name)
     root = work / "m0_probe"
     if root.exists():
@@ -157,16 +157,16 @@ def main():
     created = subprocess.run([str(compiler), "create", "cli", "m0_probe"], cwd=work,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if created.returncode:
-        raise RuntimeError("vo4c create failed: " + created.stderr.decode("utf-8", "replace"))
-    source = root / "src" / "m0_probe" / "main.vo4"
+        raise RuntimeError("meoc create failed: " + created.stderr.decode("utf-8", "replace"))
+    source = root / "src" / "m0_probe" / "main.meo"
     source.write_text(SPIKE_SOURCE, encoding="utf-8")
     generated = root / "spike.c"
     emitted = subprocess.run([str(compiler), "--emit-c", str(source), str(generated)], cwd=root,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if emitted.returncode:
-        raise RuntimeError("vo4c --emit-c failed: " + emitted.stderr.decode("utf-8", "replace"))
+        raise RuntimeError("meoc --emit-c failed: " + emitted.stderr.decode("utf-8", "replace"))
     lines = generated.read_text(encoding="utf-8").splitlines()
-    markers = [index for index, line in enumerate(lines, 1) if line.strip() == "vo_source_line = 5;"]
+    markers = [index for index, line in enumerate(lines, 1) if line.strip() == "meo_source_line = 5;"]
     if len(markers) != 1:
         raise RuntimeError(f"expected one generated marker for source line 5; got {markers}")
     breakpoint_line = markers[0]
@@ -208,7 +208,7 @@ def main():
     dap = Dap([str(lldb_dap), "--no-lldbinit"], root, log_path)
     try:
         initialize = dap.send("initialize", {
-            "clientID": "vo4-engine-probe", "adapterID": "lldb",
+            "clientID": "meo-engine-probe", "adapterID": "lldb",
             "linesStartAt1": True, "columnsStartAt1": True, "pathFormat": "path",
             "supportsVariableType": True, "supportsRunInTerminalRequest": False,
             "supportsConfigurationDoneRequest": True,
@@ -255,7 +255,7 @@ def main():
         locals_reply = dap.response(dap.send("variables", {
             "variablesReference": local_scope["variablesReference"]}))
         variables = locals_reply["body"]["variables"]
-        expected_name = "vo_v_" + "v_sum".encode("utf-8").hex()
+        expected_name = "meo_v_" + "v_sum".encode("utf-8").hex()
         local = next((variable for variable in variables if variable.get("name") == expected_name), None)
         if not local or local.get("value") != "3":
             raise RuntimeError(f"expected {expected_name}=3 in locals; got {variables}")

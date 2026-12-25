@@ -1,4 +1,4 @@
-"""Measure which Vo4 programs need installed packages during C emission."""
+"""Measure which Meo programs need installed packages during C emission."""
 
 import argparse
 from pathlib import Path
@@ -26,7 +26,7 @@ CASES = {
 
 
 def emit(compiler, root, name, program):
-    source, output = root / "main.vo4", root / "program.c"
+    source, output = root / "main.meo", root / "program.c"
     source.write_text(program, encoding="utf-8")
     result = subprocess.run([compiler, "--emit-c", source, output], cwd=root,
                             capture_output=True, text=True, timeout=30)
@@ -49,7 +49,7 @@ def compare_arguments(compiler, cc, root):
                    'if (' + call + ' != 30) { throw Wrong(); } }')
         if not emit(compiler, root, call, program):
             raise RuntimeError(call)
-        subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+        subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
                         "probe.c", "-lm", "-o", probe], cwd=root, check=True, timeout=60)
         report = subprocess.check_output([probe, "count"], cwd=root, text=True,
                                          stderr=subprocess.STDOUT, timeout=10)
@@ -59,7 +59,7 @@ def compare_arguments(compiler, cc, root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", required=True, type=Path)
-    parser.add_argument("--cc", type=Path, help="Also compare allocation attempts for a Vo4 wrapper")
+    parser.add_argument("--cc", type=Path, help="Also compare allocation attempts for a Meo wrapper")
     args = parser.parse_args()
     installed = args.compiler.resolve()
     with tempfile.TemporaryDirectory() as directory:
@@ -83,10 +83,10 @@ def main():
                 if target:
                     (root / "held").rename(target)
 
-        # Distinguish loading the native implementation from parsing the Vo4 API.
+        # Distinguish loading the native implementation from parsing the Meo API.
         for package, cases in (("text", ["trim", "unused text import"]),
                                ("native", ["implicit native", "explicit native"])):
-            path = library / package / "src" / package / "api.vo4"
+            path = library / package / "src" / package / "api.meo"
             saved = path.read_bytes()
             print(f"Invalid std.{package} API")
             try:
@@ -97,7 +97,7 @@ def main():
                 path.write_bytes(saved)
 
         # Compare two spellings against exactly the same added declaration.
-        with (library / "text/src/text/api.vo4").open("a", encoding="utf-8") as api:
+        with (library / "text/src/text/api.meo").open("a", encoding="utf-8") as api:
             api.write("\npublic int64 probeLength(string v_s) { return v_s.byteLength(); }\n")
         direct = 'import std.text as t; void main() { t.probeLength("abc"); }'
         if not emit(compiler, root, "qualified", direct):

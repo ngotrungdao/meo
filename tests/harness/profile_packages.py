@@ -25,7 +25,7 @@ PHASES = {
                                "package_load_default_binding", "load_binding_index", "load_catalog"],
     ("host/windows/package_build.c" if WINDOWS else "host/linux/package_linux_paths.c"):
         ["package_stdlib_path"],
-    "common/package_manifest.c": ["vo4_parse_manifest"],
+    "common/package_manifest.c": ["meo_parse_manifest"],
     ("host/windows/package_sources.c" if WINDOWS else "host/linux/package_linux_sources.c"):
         ["package_list_sources"],
     "common/package_native.c": ["package_read_native_sources", "append_native_paths",
@@ -154,7 +154,7 @@ def compare(root, compiler, reference, cc, text=False, pairs=10, matched=False):
               for name, path in (("before", reference), ("after", compiler))]
     print("compiler_bytes", *(path.stat().st_size for path in builds))
     print("case before_ms after_ms paired_delta_ms faster_pairs c_bytes exe_bytes clang_ms")
-    src, out = root / "main.vo4", root / "main.c"
+    src, out = root / "main.meo", root / "main.c"
     for name, (body, expected) in profile_cases(text).items():
         src.write_text(body)
         samples = [[], []]
@@ -197,7 +197,7 @@ def main():
     parser.add_argument("--compare", action="store_true", help="time paired uninstrumented emissions")
     parser.add_argument("--text", action="store_true", help="Split the L8 text workload into its individual operations")
     parser.add_argument("--matched", action="store_true", help="Compare each compiler with its own installed stdlib")
-    parser.add_argument("--tcp", type=Path, help="Profile the saved Phase 10 tcp.vo4 workload")
+    parser.add_argument("--tcp", type=Path, help="Profile the saved Phase 10 tcp.meo workload")
     parser.add_argument("--pairs", type=int, default=10, help="Measured emission pairs after two warmups")
     args = parser.parse_args()
     if args.tcp and (args.compare or args.text):
@@ -209,14 +209,14 @@ def main():
     if args.compare and not args.reference:
         parser.error("--compare requires --reference")
     compiler = args.compiler.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-profile-") as folder:
+    with tempfile.TemporaryDirectory(prefix="meo-profile-") as folder:
         root = Path(folder)
         if args.compare:
             return compare(root, compiler, args.reference, args.cc.resolve(), args.text, args.pairs, args.matched)
         instrument(root)
         tools = root / "bin"
         tools.mkdir()
-        probe = tools / ("vo4c.exe" if WINDOWS else "vo4c")
+        probe = tools / ("meoc.exe" if WINDOWS else "meoc")
         flags = (["--llvm-root", compiler.parent, "--output-dir", tools] if WINDOWS else
                  ["--clang", args.cc.resolve(), "--output", probe])
         subprocess.run([sys.executable, root / "scripts/build.py", *flags], check=True)
@@ -224,12 +224,12 @@ def main():
         # must resolve the very same installed files for byte comparison.
         normal = tools / ("normal.exe" if WINDOWS else "normal")
         shutil.copy2(args.reference or compiler, normal)
-        src, out = root / "main.vo4", root / "main.c"
+        src, out = root / "main.meo", root / "main.c"
         print("case total_us", *NAMES, flush=True)
         cases = profile_cases(args.text)
         if args.tcp:
             (root / "app").mkdir()
-            src = root / "app/main.vo4"
+            src = root / "app/main.meo"
             cases = {"tcp": (args.tcp.read_text(encoding="utf8"), b"cancelled\n8388608\n117\n8388608")}
         for name, (body, expected) in cases.items():
             src.write_text(body)

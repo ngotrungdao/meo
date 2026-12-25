@@ -1,5 +1,5 @@
-#ifndef VO4_PARSER_INTERNAL_H
-#define VO4_PARSER_INTERNAL_H
+#ifndef MEO_PARSER_INTERNAL_H
+#define MEO_PARSER_INTERNAL_H
 
 #include "core/compiler_internal.h"
 

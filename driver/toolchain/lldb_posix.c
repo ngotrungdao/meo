@@ -19,11 +19,11 @@ static char *join_path(const char *directory, const char *name) {
     return path;
 }
 
-int vo4_posix_lldb_dap_find(char **result) {
+int meo_posix_lldb_dap_find(char **result) {
     if (!result)
         return 0;
     *result = NULL;
-    const char *override = getenv("VO4_LLDB_DAP");
+    const char *override = getenv("MEO_LLDB_DAP");
     if (override && *override) {
         if (access(override, X_OK))
             return 0;

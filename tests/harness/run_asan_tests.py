@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Vo4 ownership regression cases with Windows MSVC AddressSanitizer."""
+"""Run Meo ownership regression cases with Windows MSVC AddressSanitizer."""
 
 import argparse
 import os
@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests" / "fixtures"
 WEAK_LIFETIME = ROOT / "tests" / "runtime" / "weak_lifetime"
-COMPILER = ROOT / "dist" / "vo4c.exe"
+COMPILER = ROOT / "dist" / "meoc.exe"
 
 CASES = (
     ("weak_lifetime", WEAK_LIFETIME, "10\n10\nnull\ntrue\n99\n10"),
@@ -43,7 +43,7 @@ def developer_command(developer, command, cwd):
 
 def build_sanitized(developer, source, executable, cwd):
     command = (f'cl /nologo /std:c11 /fsanitize=address /Zi /Od /MD '
-               f'/DASAN_RUN /DVO4_RUNTIME_VALIDATE /Fe:"{executable}" "{source}"')
+               f'/DASAN_RUN /DMEO_RUNTIME_VALIDATE /Fe:"{executable}" "{source}"')
     result = developer_command(developer, command, cwd)
     if result.returncode:
         raise RuntimeError(f"AddressSanitizer build failed for {source} ({result.returncode}): {result.stdout}")
@@ -59,7 +59,7 @@ def invoke_sanitized(developer, executable, cwd, argument=None):
 def generate(compiler, source, destination, cwd):
     result = captured([str(compiler), "--emit-c", str(source), str(destination)], cwd)
     if result.returncode:
-        raise RuntimeError(f"VO4 C generation failed for {source}: {result.stdout}")
+        raise RuntimeError(f"MEO C generation failed for {source}: {result.stdout}")
 
 
 def main():
@@ -69,7 +69,7 @@ def main():
     if os.name != "nt":
         raise RuntimeError("AddressSanitizer tests currently require Windows and MSVC")
     if not compiler.is_file():
-        raise RuntimeError(f"VO4 compiler not found: {compiler}. Build it first.")
+        raise RuntimeError(f"MEO compiler not found: {compiler}. Build it first.")
     program_files = os.environ.get("ProgramFiles(x86)")
     vswhere = Path(program_files) / "Microsoft Visual Studio" / "Installer" / "vswhere.exe" if program_files else None
     if not vswhere or not vswhere.is_file():
@@ -82,7 +82,7 @@ def main():
     if not developer.is_file():
         raise RuntimeError(f"Visual Studio developer command script not found: {developer}")
 
-    with tempfile.TemporaryDirectory(prefix="vo4-asan-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-asan-") as directory:
         scratch = Path(directory)
         self_test = scratch / "asan-self-test.c"
         self_test.write_text(
@@ -105,7 +105,7 @@ def main():
         shutil.copy2(FIXTURES / "allocation_probe.c", probe)
         for name, source_root, expected in CASES:
             executable = scratch / f"{name}.exe"
-            generate(compiler, source_root / f"{name}.vo4", generated, scratch)
+            generate(compiler, source_root / f"{name}.meo", generated, scratch)
             build_sanitized(developer, probe, executable, scratch)
             result = invoke_sanitized(developer, executable, scratch)
             if result.returncode or result.stdout.rstrip("\r\n") != expected:
@@ -113,14 +113,14 @@ def main():
                                    f"({result.returncode}): {result.stdout}")
             print(f"PASS ASan {name}")
 
-        generate(compiler, WEAK_LIFETIME / "weak_reference_accounting.vo4", generated, scratch)
+        generate(compiler, WEAK_LIFETIME / "weak_reference_accounting.meo", generated, scratch)
         accounting_source = scratch / "weak_reference_accounting_probe.c"
         accounting_exe = scratch / "weak-reference-accounting-probe.exe"
         shutil.copy2(WEAK_LIFETIME / "weak_reference_accounting_probe.c", accounting_source)
         build_sanitized(developer, accounting_source, accounting_exe, scratch)
         for mode in ("duplicate", "overcount"):
             result = invoke_sanitized(developer, accounting_exe, scratch, mode)
-            if result.returncode == 0 or "VO4 runtime invariant failed: weak reference count does not match live weak handles" not in result.stdout:
+            if result.returncode == 0 or "MEO runtime invariant failed: weak reference count does not match live weak handles" not in result.stdout:
                 raise RuntimeError(f"Weak-reference accounting self-test failed for {mode} "
                                    f"({result.returncode}): {result.stdout}")
             print(f"PASS weak-accounting checker detects {mode}")

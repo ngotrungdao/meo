@@ -953,7 +953,7 @@ int native_rename_dll(unsigned char **data_pointer, size_t *size_pointer, const 
     memcpy(resized + raw_offset, name, name_size);
     unsigned char *header = resized + new_header;
     memset(header, 0, 40);
-    memcpy(header, ".vo4dll", 7);
+    memcpy(header, ".meodll", 7);
     put32(header + 8, (uint32_t)name_size);
     put32(header + 12, virtual_address);
     put32(header + 16, raw_size);

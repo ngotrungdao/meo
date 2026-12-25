@@ -43,8 +43,8 @@ int driver_save_source_output(void *context, FILE *generated) {
 int driver_link_source_output(void *context) {
     WindowsSourceOutput *output = context;
     int built = output->native->snapshots ?
-        vo4_clang_build_native_executable(output->generated, output->executable, output->native->snapshots) :
-        vo4_clang_build_executable(output->generated, output->executable);
+        meo_clang_build_native_executable(output->generated, output->executable, output->native->snapshots) :
+        meo_clang_build_executable(output->generated, output->executable);
     if (built)
         return 1;
     fputs("C backend failed to build the executable. The generated C file was retained.\n", stderr);
@@ -56,14 +56,14 @@ int driver_validate_native_output(void *context, FILE *generated, FILE *declarat
     int has_native;
     enum { CAPACITY = 32768 };
     wchar_t *paths = calloc((size_t)CAPACITY * 3, sizeof(*paths));
-    Vo4WindowsClang toolchain;
+    MeoWindowsClang toolchain;
     if (!paths) {
         fputs("could not allocate Clang toolchain paths\n", stderr);
         return 0;
     }
-    int headers_ok = vo4_windows_clang_toolchain(&toolchain, paths, paths + CAPACITY,
+    int headers_ok = meo_windows_clang_toolchain(&toolchain, paths, paths + CAPACITY,
                                                  paths + CAPACITY * 2, CAPACITY) &&
-                     vo4_validate_clang_native_headers(declarations, symbols, generated, native->generated,
+                     meo_validate_clang_native_headers(declarations, symbols, generated, native->generated,
                                                         native->headers, native->header_count, &has_native,
                                                         &toolchain, &native->header_guard);
     if (!headers_ok)
@@ -75,16 +75,16 @@ int driver_validate_native_output(void *context, FILE *generated, FILE *declarat
     const wchar_t **libraries = native->libraries;
     size_t library_count = native->library_count;
     if (library_count) {
-        if (!vo4_snapshot_clang_native_libraries(libraries, library_count, &native->snapshots))
+        if (!meo_snapshot_clang_native_libraries(libraries, library_count, &native->snapshots))
             return 0;
-        libraries = vo4_snapshot_paths(native->snapshots);
-        library_count = vo4_snapshot_count(native->snapshots);
-        int clang_supported = vo4_clang_native_snapshots_supported(native->snapshots);
+        libraries = meo_snapshot_paths(native->snapshots);
+        library_count = meo_snapshot_count(native->snapshots);
+        int clang_supported = meo_clang_native_snapshots_supported(native->snapshots);
         if (clang_supported < 0)
             return 0;
         if (!clang_supported) {
             if (native->emit_only)
-                return vo4_validate_native_libraries(symbols, libraries, library_count,
+                return meo_validate_native_libraries(symbols, libraries, library_count,
                                                      has_native && native->library_count,
                                                      native->snapshots);
             fputs("Clang cannot link legacy ELF archives on Windows; rebuild providers as COFF archives\n",
@@ -92,7 +92,7 @@ int driver_validate_native_output(void *context, FILE *generated, FILE *declarat
             return 0;
         }
     }
-    if (!vo4_validate_clang_native_libraries(symbols, libraries, library_count,
+    if (!meo_validate_clang_native_libraries(symbols, libraries, library_count,
                                              has_native && (!native->emit_only || native->library_count),
                                              native->snapshots))
         return 0;
@@ -103,19 +103,19 @@ int driver_build_native_package(const wchar_t *c_path, const wchar_t *exe_path,
                                 FILE *generated, FILE *declarations, FILE *symbols,
                                 const wchar_t **headers, size_t header_count,
                                 const wchar_t **libraries, size_t library_count,
-                                Vo4BuildProfile profile) {
+                                MeoBuildProfile profile) {
     NativeValidation native = {c_path, headers, header_count, libraries, library_count, 0, NULL, NULL, 0, 0};
     int ok = driver_validate_native_output(&native, generated, declarations, symbols);
     int built = ok && (native.snapshots ?
-        vo4_clang_build_native_executable_profile(generated, exe_path, native.snapshots, profile) :
-        vo4_clang_build_executable_profile(generated, exe_path, profile));
+        meo_clang_build_native_executable_profile(generated, exe_path, native.snapshots, profile) :
+        meo_clang_build_executable_profile(generated, exe_path, profile));
     if (ok && !built) {
         fputs("backend failed to build package\n", stderr);
         ok = 0;
     }
-    if (!vo4_release_native_snapshots(native.snapshots))
+    if (!meo_release_native_snapshots(native.snapshots))
         ok = 0;
-    if (!vo4_release_native_header_guard(native.header_guard))
+    if (!meo_release_native_header_guard(native.header_guard))
         ok = 0;
     return ok;
 }

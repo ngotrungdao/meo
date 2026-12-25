@@ -1,0 +1,13 @@
+module demo;
+import std.console { print };
+import std.filesystem as fs;
+
+void main() {
+    try {
+        fs.saveText("meo-save-text-example.txt", "Saved safely");
+        print(fs.readText("meo-save-text-example.txt"));
+    } catch (fs.FileError v_error) {
+        print(v_error.v_operation);
+        print(v_error.v_code);
+    }
+}

@@ -28,7 +28,7 @@ def main():
         root = Path(directory)
         app = root / "app"
         app.mkdir()
-        source, output = app / "main.vo4", root / "program.c"
+        source, output = app / "main.meo", root / "program.c"
         header, provider = root / "api.h", root / "api.c"
         obj, archive, marker = root / "api.o", root / ("api.dylib" if mac else "api.a"), root / "native_string_events"
         suffix = ".exe" if os.name == "nt" else ""
@@ -63,7 +63,7 @@ def main():
             probe_index += 1
             source.write_text(program, encoding="utf-8")
             require([compiler, "--emit-c", "--c-header", header, source, output])
-            require([cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_EXAMPLE_NATIVE_PROBE",
+            require([cc, "-DMEO_RUNTIME_VALIDATE", "-DMEO_EXAMPLE_NATIVE_PROBE",
                      "-I", root, "-o", probe, FIXTURES / "allocation_probe.c"])
             return probe
 
@@ -79,11 +79,11 @@ def main():
         user_native, user_builtin = root / "native", root / "builtin"
         user_native.mkdir()
         user_builtin.mkdir()
-        (user_native / "main.vo4").write_text(
+        (user_native / "main.meo").write_text(
             "module native; import std.native as built; public exception NativeStringError { int64 v_code; } public int64 value() { return 42; }",
             encoding="utf-8"
         )
-        (user_builtin / "main.vo4").write_text(
+        (user_builtin / "main.meo").write_text(
             "module builtin; public int64 value() { return 1; }", encoding="utf-8"
         )
         probe = build(data["program"])
@@ -106,8 +106,8 @@ def main():
                 break
             if status == 0 and text == "null":
                 seen_null = True
-            elif status == 1 and re.search(r"VO4 (native buffer allocation|object allocation|string allocation) failed", text):
-                seen_string |= "VO4 string allocation failed" in text
+            elif status == 1 and re.search(r"MEO (native buffer allocation|object allocation|string allocation) failed", text):
+                seen_string |= "MEO string allocation failed" in text
             else:
                 raise RuntimeError(f"Native string allocation failure {failure} leaked or failed incorrectly: {text}; {events}")
         else:
@@ -124,9 +124,9 @@ def main():
                 break
             if status == 0 and text == "null":
                 continue
-            if status != 1 or not re.search(r"VO4 (native buffer allocation|object allocation|string allocation|exception storage) failed", text):
+            if status != 1 or not re.search(r"MEO (native buffer allocation|object allocation|string allocation|exception storage) failed", text):
                 raise RuntimeError(f"Native string exception allocation failure {failure} was not cleaned up: {text}; {events}")
-            if "VO4 exception storage failed" in text:
+            if "MEO exception storage failed" in text:
                 exception_failures += 1
         else:
             raise RuntimeError("Native string exception allocation sweep exceeded its limit")
@@ -143,14 +143,14 @@ def main():
         package_app, package_native, package_lib = package / "src" / "app", package / "src" / "native", package / "native"
         for path in (package_app, package_native, package_lib):
             path.mkdir(parents=True)
-        (package / "vo4.toml").write_text(
+        (package / "meo.toml").write_text(
             f"[package]\nname = 'app'\nkind = 'application'\n[native]\nheaders = ['native/api.h']\nlibraries = ['native/{archive.name}']\n",
             encoding="utf-8"
         )
         shutil.copyfile(header, package_lib / "api.h")
         shutil.copyfile(archive, package_lib / archive.name)
-        shutil.copyfile(user_native / "main.vo4", package_native / "main.vo4")
-        (package_app / "main.vo4").write_text("""\
+        shutil.copyfile(user_native / "main.meo", package_native / "main.meo")
+        (package_app / "main.meo").write_text("""\
 module app; import std.console { print }; import std.native { NativeStringError }; import native as user;
 extern "C" NativePtr native_get(int64 v_mode);
 extern "C" void native_release(NativePtr v_pointer);

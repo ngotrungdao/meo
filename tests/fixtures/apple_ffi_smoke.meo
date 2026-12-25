@@ -1,0 +1,7 @@
+import std.console { print }; extern "C" int64 meo_apple_probe_add(int64 v_left, c_int v_right);
+
+void main() {
+    unsafe {
+        print(meo_apple_probe_add(19, 23));
+    }
+}

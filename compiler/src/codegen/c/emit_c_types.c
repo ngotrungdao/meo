@@ -6,10 +6,10 @@
 
 static const char *const c_types[] = {
     "invalid", "void", "int64_t", "int8_t", "int16_t", "int32_t", "uint8_t", "uint16_t", "uint32_t", "uint64_t",
-    "double", "float", "uint8_t", "VoString",
-    "VoMaybeInt64", "VoMaybeInt8", "VoMaybeInt16", "VoMaybeInt32", "VoMaybeUInt8", "VoMaybeUInt16", "VoMaybeUInt32", "VoMaybeUInt64",
-    "VoMaybeFloat64", "VoMaybeFloat32", "VoMaybeBool", "VoMaybeString", "uint32_t", "VoMaybeChar4", "invalid",
-    "VoWeakControl *", "VoObject *", "void *", "const char *", "void *", "const void *",
+    "double", "float", "uint8_t", "MeoString",
+    "MeoMaybeInt64", "MeoMaybeInt8", "MeoMaybeInt16", "MeoMaybeInt32", "MeoMaybeUInt8", "MeoMaybeUInt16", "MeoMaybeUInt32", "MeoMaybeUInt64",
+    "MeoMaybeFloat64", "MeoMaybeFloat32", "MeoMaybeBool", "MeoMaybeString", "uint32_t", "MeoMaybeChar4", "invalid",
+    "MeoWeakControl *", "MeoObject *", "void *", "const char *", "void *", "const void *",
     "int (*)(void *, int64_t)", "void (*)(void *)",
     "int", "size_t", "long", "unsigned long", "ptrdiff_t", "intptr_t", "uintptr_t",
     "char", "signed char", "unsigned char", "short", "unsigned short", "unsigned int",
@@ -89,23 +89,23 @@ int emit_c_native_field_unsigned(Type type) {
 
 const char *emit_c_native_field_read(Type type, const char *code) {
     const char *helper =
-        type == C_INT ? "vo_native_int_result" :
-        type == C_SIZE_T ? "vo_native_size_result" :
-        type == C_LONG ? "vo_native_long_result" :
-        type == C_UNSIGNED_LONG ? "vo_native_ulong_result" :
-        type == C_PTRDIFF_T ? "vo_native_ptrdiff_result" :
-        type == C_INTPTR_T ? "vo_native_intptr_result" :
-        type == C_UINTPTR_T ? "vo_native_uintptr_result" :
-        type == C_CHAR ? "vo_native_char_result" :
-        type == C_SIGNED_CHAR ? "vo_native_schar_result" :
-        type == C_UNSIGNED_CHAR ? "vo_native_uchar_result" :
-        type == C_SHORT ? "vo_native_short_result" :
-        type == C_UNSIGNED_SHORT ? "vo_native_ushort_result" :
-        type == C_UNSIGNED_INT ? "vo_native_uint_result" :
-        type == C_LONG_LONG ? "vo_native_llong_result" :
-        type == C_UNSIGNED_LONG_LONG ? "vo_native_ullong_result" :
-        type == C_INTMAX_T ? "vo_native_intmax_result" :
-        type == C_UINTMAX_T ? "vo_native_uintmax_result" : NULL;
+        type == C_INT ? "meo_native_int_result" :
+        type == C_SIZE_T ? "meo_native_size_result" :
+        type == C_LONG ? "meo_native_long_result" :
+        type == C_UNSIGNED_LONG ? "meo_native_ulong_result" :
+        type == C_PTRDIFF_T ? "meo_native_ptrdiff_result" :
+        type == C_INTPTR_T ? "meo_native_intptr_result" :
+        type == C_UINTPTR_T ? "meo_native_uintptr_result" :
+        type == C_CHAR ? "meo_native_char_result" :
+        type == C_SIGNED_CHAR ? "meo_native_schar_result" :
+        type == C_UNSIGNED_CHAR ? "meo_native_uchar_result" :
+        type == C_SHORT ? "meo_native_short_result" :
+        type == C_UNSIGNED_SHORT ? "meo_native_ushort_result" :
+        type == C_UNSIGNED_INT ? "meo_native_uint_result" :
+        type == C_LONG_LONG ? "meo_native_llong_result" :
+        type == C_UNSIGNED_LONG_LONG ? "meo_native_ullong_result" :
+        type == C_INTMAX_T ? "meo_native_intmax_result" :
+        type == C_UINTMAX_T ? "meo_native_uintmax_result" : NULL;
     if (!helper)
         fatal_error("internal error: invalid native C integer field type");
     return emit_c_format("%s(%s)", helper, code);
@@ -113,23 +113,23 @@ const char *emit_c_native_field_read(Type type, const char *code) {
 
 const char *emit_c_native_field_write(Type type, const char *code, int signed_value) {
     const char *helper =
-        type == C_INT ? "vo_native_int_field" :
-        type == C_SIZE_T ? (signed_value ? "vo_native_size_signed_arg" : "vo_native_size_arg") :
-        type == C_LONG ? "vo_native_long_arg" :
-        type == C_UNSIGNED_LONG ? (signed_value ? "vo_native_ulong_signed_arg" : "vo_native_ulong_arg") :
-        type == C_PTRDIFF_T ? "vo_native_ptrdiff_arg" :
-        type == C_INTPTR_T ? "vo_native_intptr_arg" :
-        type == C_UINTPTR_T ? (signed_value ? "vo_native_uintptr_signed_arg" : "vo_native_uintptr_arg") :
-        type == C_CHAR ? "vo_native_char_arg" :
-        type == C_SIGNED_CHAR ? "vo_native_schar_arg" :
-        type == C_UNSIGNED_CHAR ? (signed_value ? "vo_native_uchar_signed_arg" : "vo_native_uchar_arg") :
-        type == C_SHORT ? "vo_native_short_arg" :
-        type == C_UNSIGNED_SHORT ? (signed_value ? "vo_native_ushort_signed_arg" : "vo_native_ushort_arg") :
-        type == C_UNSIGNED_INT ? (signed_value ? "vo_native_uint_signed_arg" : "vo_native_uint_arg") :
-        type == C_LONG_LONG ? "vo_native_llong_arg" :
-        type == C_UNSIGNED_LONG_LONG ? (signed_value ? "vo_native_ullong_signed_arg" : "vo_native_ullong_arg") :
-        type == C_INTMAX_T ? "vo_native_intmax_arg" :
-        type == C_UINTMAX_T ? (signed_value ? "vo_native_uintmax_signed_arg" : "vo_native_uintmax_arg") : NULL;
+        type == C_INT ? "meo_native_int_field" :
+        type == C_SIZE_T ? (signed_value ? "meo_native_size_signed_arg" : "meo_native_size_arg") :
+        type == C_LONG ? "meo_native_long_arg" :
+        type == C_UNSIGNED_LONG ? (signed_value ? "meo_native_ulong_signed_arg" : "meo_native_ulong_arg") :
+        type == C_PTRDIFF_T ? "meo_native_ptrdiff_arg" :
+        type == C_INTPTR_T ? "meo_native_intptr_arg" :
+        type == C_UINTPTR_T ? (signed_value ? "meo_native_uintptr_signed_arg" : "meo_native_uintptr_arg") :
+        type == C_CHAR ? "meo_native_char_arg" :
+        type == C_SIGNED_CHAR ? "meo_native_schar_arg" :
+        type == C_UNSIGNED_CHAR ? (signed_value ? "meo_native_uchar_signed_arg" : "meo_native_uchar_arg") :
+        type == C_SHORT ? "meo_native_short_arg" :
+        type == C_UNSIGNED_SHORT ? (signed_value ? "meo_native_ushort_signed_arg" : "meo_native_ushort_arg") :
+        type == C_UNSIGNED_INT ? (signed_value ? "meo_native_uint_signed_arg" : "meo_native_uint_arg") :
+        type == C_LONG_LONG ? "meo_native_llong_arg" :
+        type == C_UNSIGNED_LONG_LONG ? (signed_value ? "meo_native_ullong_signed_arg" : "meo_native_ullong_arg") :
+        type == C_INTMAX_T ? "meo_native_intmax_arg" :
+        type == C_UINTMAX_T ? (signed_value ? "meo_native_uintmax_signed_arg" : "meo_native_uintmax_arg") : NULL;
     if (!helper)
         fatal_error("internal error: invalid native C integer field type");
     return emit_c_format("%s(%s)", helper, code);
@@ -143,13 +143,13 @@ const char *emit_c_type(Type type) {
     if (optional) {
         if (optional->exception_type || optional->callable_type)
             fail("type '%s' cannot be marked nullable", optional->name.text);
-        return emit_c_format("vo_nullable_%s_%s", optional->enum_type ? "enum" : "struct",
+        return emit_c_format("meo_nullable_%s_%s", optional->enum_type ? "enum" : "struct",
                              emit_c_symbol("", optional->name));
     }
     StructType *structure = struct_for_type(type);
     if (structure && structure->enum_type)
-        return emit_c_symbol("vo_enum_", structure->name);
-    return structure ? emit_c_symbol("vo_struct_", structure->name) : c_types[type];
+        return emit_c_symbol("meo_enum_", structure->name);
+    return structure ? emit_c_symbol("meo_struct_", structure->name) : c_types[type];
 }
 
 const char *emit_c_enum_backing_type(int backing) {
@@ -218,22 +218,22 @@ const char *emit_c_enum_valid_expression(StructType *enumeration, const char *va
 }
 
 void emit_c_enum_type(FILE *output, StructType *enumeration) {
-    const char *type = emit_c_symbol("vo_enum_", enumeration->name);
+    const char *type = emit_c_symbol("meo_enum_", enumeration->name);
     fprintf(output, "typedef %s %s;\n", emit_c_enum_backing_type(enumeration->enum_backing), type);
     if (has_nullable_storage(-enumeration->type))
-        fprintf(output, "typedef struct { uint8_t present; %s value; } vo_nullable_enum_%s;\n",
+        fprintf(output, "typedef struct { uint8_t present; %s value; } meo_nullable_enum_%s;\n",
                 type, emit_c_symbol("", enumeration->name));
     fprintf(output, "static const struct { const char *name; %s value; } %s[] = {\n",
-            type, emit_c_symbol("vo_enum_members_", enumeration->name));
+            type, emit_c_symbol("meo_enum_members_", enumeration->name));
     for (EnumMember *member = enumeration->enum_members; member; member = member->next) {
         fprintf(output, "    {%s, %s}%s\n",
                 emit_c_quoted_text(member->name.text, member->name.text + strlen(member->name.text)),
                 emit_c_enum_member(enumeration, member), member->next ? "," : "");
     }
     fprintf(output, "};\nstatic const size_t %s_count = sizeof(%s) / sizeof(%s[0]);\n\n",
-            emit_c_symbol("vo_enum_members_", enumeration->name),
-            emit_c_symbol("vo_enum_members_", enumeration->name),
-            emit_c_symbol("vo_enum_members_", enumeration->name));
+            emit_c_symbol("meo_enum_members_", enumeration->name),
+            emit_c_symbol("meo_enum_members_", enumeration->name),
+            emit_c_symbol("meo_enum_members_", enumeration->name));
 }
 
 

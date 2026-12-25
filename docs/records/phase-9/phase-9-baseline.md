@@ -16,9 +16,9 @@ match the pinned sources byte for byte on each host.
 
 | Host | Reference compiler | Bytes | SHA-256 of executable |
 | --- | --- | ---: | --- |
-| Windows | `tiny/phase9/9.1.1-7e8137e/windows/vo4c.exe` | 1,465,344 | `a3dab0cb8ddf60e4715a9766bbd41351def446f2461f9d46802f098bdf3bd957` |
-| WSL | `tiny/phase9/9.1.1-7e8137e/linux/vo4c` | 1,325,592 | `cb193b76bd1b4054a6172f246d998b0d2996458547c2905c8653cc8314060215` |
-| macOS | `~/vo4-baselines/9.1.1-7e8137e/macos/vo4c` | 1,351,720 | `91979bb6cab3f239fb0bdfb5a867c1d6a81efffcad7e2688c256aa0d17f4638d` |
+| Windows | `tiny/phase9/9.1.1-7e8137e/windows/meoc.exe` | 1,465,344 | `a3dab0cb8ddf60e4715a9766bbd41351def446f2461f9d46802f098bdf3bd957` |
+| WSL | `tiny/phase9/9.1.1-7e8137e/linux/meoc` | 1,325,592 | `cb193b76bd1b4054a6172f246d998b0d2996458547c2905c8653cc8314060215` |
+| macOS | `~/meo-baselines/9.1.1-7e8137e/macos/meoc` | 1,351,720 | `91979bb6cab3f239fb0bdfb5a867c1d6a81efffcad7e2688c256aa0d17f4638d` |
 
 Windows and WSL paths start at the repository root. The Mac path is on
 the configured test host. These are local artifacts outside version control.
@@ -80,10 +80,10 @@ Windows distribution root containing LLVM and MinGW.
 python source/scripts/build.py --llvm-root BUNDLE --output-dir windows
 # Linux WSL
 mkdir linux
-python3 source/scripts/build.py --clang /usr/bin/clang --output linux/vo4c
+python3 source/scripts/build.py --clang /usr/bin/clang --output linux/meoc
 # macOS
 mkdir macos
-python3 source/scripts/build.py --clang /usr/bin/clang --output macos/vo4c
+python3 source/scripts/build.py --clang /usr/bin/clang --output macos/meoc
 ```
 
 ### Checksums
@@ -91,7 +91,7 @@ python3 source/scripts/build.py --clang /usr/bin/clang --output macos/vo4c
 Each manifest line is a lowercase SHA-256 digest, two spaces, a relative
 path with forward slashes and a single LF. Input paths are sorted by name
 relative to `source/`. The stdlib digest covers just the 38 `stdlib/` lines.
-Pair manifests list the executable, generated `stdlib/.vo4-stdlib` marker
+Pair manifests list the executable, generated `stdlib/.meo-stdlib` marker
 and those 38 files in that order. The marker uses host line endings.
 The tools manifest covers the two bundled tool directories and
 `MINGW-PACKAGES.txt`. These hashes identify the retained files. Rebuilding
@@ -113,11 +113,11 @@ with different paths, timestamps or system SDKs may change executable hashes.
 
 ### Smoke verification
 
-Each retained compiler built the following `main.vo4` with its default
-executable build command, `vo4c main.vo4`. WSL and macOS used
-`VO4_CLANG=/usr/bin/clang`. The source uses LF after both lines.
+Each retained compiler built the following `main.meo` with its default
+executable build command, `meoc main.meo`. WSL and macOS used
+`MEO_CLANG=/usr/bin/clang`. The source uses LF after both lines.
 
-```vo4
+```meo
 import std.console { print };
 void main() { print(" 42 ".trim().parseInt64()); }
 ```
@@ -136,12 +136,12 @@ three hosts using the 9.1.1 compiler pairs. Run it with
 `--compiler <reference> --cc <clang> --save-c <output-directory>`.
 The four emitted C files for each host are retained under
 `tiny/phase9/9.1.7/{windows,linux,macos}/`. The Mac originals are also under
-`~/vo4-baselines/9.1.7-7e8137e/macos/`.
+`~/meo-baselines/9.1.7-7e8137e/macos/`.
 
 Emission is the median of runs two through six, in milliseconds. Compile/link
 time is one `clang -std=c99 -O2` build, in milliseconds. Allocation attempts
 come from a separate build of the same generated C with
-`VO4_RUNTIME_VALIDATE` and `VO4_COUNT_ATTEMPTS`; they are excluded from
+`MEO_RUNTIME_VALIDATE` and `MEO_COUNT_ATTEMPTS`; they are excluded from
 both timing windows. C and executable sizes are bytes. These are measurements
 of the retained reference, not cross-host speed rankings.
 

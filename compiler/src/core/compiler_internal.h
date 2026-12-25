@@ -1,5 +1,5 @@
-#ifndef VO4_INTERNAL_H
-#define VO4_INTERNAL_H
+#ifndef MEO_INTERNAL_H
+#define MEO_INTERNAL_H
 
 #include <stdio.h>
 #include <stdint.h>
@@ -7,7 +7,7 @@
 typedef enum { END, NAME, NUMBER, STRING, CHARACTER, TEMPLATE, SYMBOL } Kind;
 typedef struct Module Module;
 typedef struct SourceUnit SourceUnit;
-struct Vo4Source;
+struct MeoSource;
 typedef struct GenericTypeUse GenericTypeUse;
 /* File identity is invocation-local. Offsets include any UTF-8 BOM and
    exclude the terminating NUL. A null file denotes no source origin. */
@@ -376,7 +376,7 @@ typedef struct Binding {
     struct InitNode *init_node;
     /* Export-only ABI annotation: 1 copy-in, 2 copy-in/out. */
     int library_struct_pointer;
-    /* Export-only pointer/length input backed by a Vo4 List<T> parameter. */
+    /* Export-only pointer/length input backed by a Meo List<T> parameter. */
     int library_array;
     int native_pointer;
     /* Explicitly erased typed C pointer, 1 mutable / 2 const. */
@@ -947,15 +947,15 @@ Class *resolve_generic_class(GenericTypeUse *use);
 void validate_late_generic_classes(void);
 void validate_selective_imports(SourceUnit *units);
 
-struct Vo4SourceBuild;
+struct MeoSourceBuild;
 typedef struct NativeUse {
     Function *caller;
     const char *symbol;
     struct NativeUse *next;
 } NativeUse;
 int compiler_uses_helper(void *context, const char *name);
-const char *compiler_select_sources(struct Vo4SourceBuild *build);
-void emit_program(struct Vo4SourceBuild *build);
+const char *compiler_select_sources(struct MeoSourceBuild *build);
+void emit_program(struct MeoSourceBuild *build);
 
 #include "context/compiler_context.h"
 

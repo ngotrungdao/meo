@@ -113,7 +113,7 @@ void main() {
 }
 """
 INITIALIZE = {
-    "clientID": "vo4-exception-probe", "adapterID": "lldb",
+    "clientID": "meo-exception-probe", "adapterID": "lldb",
     "linesStartAt1": True, "columnsStartAt1": True, "pathFormat": "path",
     "supportsConfigurationDoneRequest": True,
 }
@@ -122,8 +122,8 @@ INITIALIZE = {
 def initialize(dap):
     reply = dap.response(dap.send("initialize", INITIALIZE))
     filters = reply.get("body", {}).get("exceptionBreakpointFilters", [])
-    if not any(item.get("filter") == "vo4-throw" for item in filters):
-        raise RuntimeError("vo4-throw exception filter was not advertised: " + repr(filters))
+    if not any(item.get("filter") == "meo-throw" for item in filters):
+        raise RuntimeError("meo-throw exception filter was not advertised: " + repr(filters))
     return dap.send("launch", {})
 
 
@@ -148,8 +148,8 @@ def main():
     args = parser.parse_args()
     compiler = args.compiler.resolve()
     if args.lldb_dap:
-        os.environ["VO4_LLDB_DAP"] = str(args.lldb_dap.resolve())
-    temp = tempfile.TemporaryDirectory(prefix="vo4-m7-exception-")
+        os.environ["MEO_LLDB_DAP"] = str(args.lldb_dap.resolve())
+    temp = tempfile.TemporaryDirectory(prefix="meo-m7-exception-")
     work = Path(temp.name)
     try:
         result = subprocess.run([str(compiler), "create", "cli", "m7_exception"],
@@ -157,7 +157,7 @@ def main():
         if result.returncode:
             raise RuntimeError("create failed: " + result.stderr.decode("utf-8", "replace"))
         project = work / "m7_exception"
-        source = project / "src" / "m7_exception" / "main.vo4"
+        source = project / "src" / "m7_exception" / "main.meo"
         source.write_text(SOURCE, encoding="utf-8")
 
         # Enable the advertised stop-on-throw filter before binding a user
@@ -167,7 +167,7 @@ def main():
             launch = initialize(dap)
             dap.event("initialized", timeout=120)
             reply = dap.response(dap.send("setExceptionBreakpoints", {
-                "filters": ["vo4-throw"],
+                "filters": ["meo-throw"],
             }))
             if not reply.get("success"):
                 raise RuntimeError("setExceptionBreakpoints failed")
@@ -210,7 +210,7 @@ def main():
             trace_text = info.get("details", {}).get("stackTrace", "")
             if "m7_exception.fail" not in trace_text or \
                     "m7_exception.main" not in trace_text or \
-                    "main.vo4:12" not in trace_text:
+                    "main.meo:12" not in trace_text:
                 raise RuntimeError("exceptionInfo did not expose readable frame chain: " +
                                    repr(trace_text))
             runtime_text = info.get("details", {}).get("runtimeTrace", "")
@@ -227,7 +227,7 @@ def main():
             raise RuntimeError("create m7_message failed: " +
                                result.stderr.decode("utf-8", "replace"))
         message_project = work / "m7_message"
-        message_source = message_project / "src" / "m7_message" / "main.vo4"
+        message_source = message_project / "src" / "m7_message" / "main.meo"
         message_source.write_text(MESSAGE_SOURCE, encoding="utf-8")
         dap = Dap([str(compiler), "debug", "--dap"], message_source.parent,
                   message_project / "message.log")
@@ -235,7 +235,7 @@ def main():
             launch = initialize(dap)
             dap.event("initialized", timeout=120)
             dap.response(dap.send("setExceptionBreakpoints", {
-                "filters": ["vo4-throw"],
+                "filters": ["meo-throw"],
             }))
             reply = dap.response(dap.send("setBreakpoints", {
                 "source": {"path": str(message_source.resolve())},
@@ -268,7 +268,7 @@ def main():
             raise RuntimeError("create m7_dynamic failed: " +
                                result.stderr.decode("utf-8", "replace"))
         dynamic_project = work / "m7_dynamic"
-        dynamic_source = dynamic_project / "src" / "m7_dynamic" / "main.vo4"
+        dynamic_source = dynamic_project / "src" / "m7_dynamic" / "main.meo"
         dynamic_source.write_text(DYNAMIC_SOURCE, encoding="utf-8")
         dap = Dap([str(compiler), "debug", "--dap"], dynamic_source.parent,
                   dynamic_project / "dynamic.log")
@@ -314,7 +314,7 @@ def main():
             launch = initialize(dap)
             dap.event("initialized", timeout=120)
             dap.response(dap.send("setExceptionBreakpoints", {
-                "filters": ["vo4-throw"],
+                "filters": ["meo-throw"],
             }))
             reply = dap.response(dap.send("setBreakpoints", {
                 "source": {"path": str(dynamic_source.resolve())},
@@ -353,7 +353,7 @@ def main():
             launch = initialize(dap)
             dap.event("initialized", timeout=120)
             dap.response(dap.send("setExceptionBreakpoints", {
-                "filters": ["vo4-uncaught"],
+                "filters": ["meo-uncaught"],
             }))
             reply = dap.response(dap.send("setBreakpoints", {
                 "source": {"path": str(source.resolve())},
@@ -368,13 +368,13 @@ def main():
             stopped = dap.event("stopped", timeout=60)
             if stopped["body"].get("reason") != "exception" or \
                     stopped["body"].get("text") != "Boom":
-                raise RuntimeError("vo4-uncaught did not produce exception stop: " +
+                raise RuntimeError("meo-uncaught did not produce exception stop: " +
                                    repr(stopped.get("body")))
             frames = dap.response(dap.send("stackTrace", {
                 "threadId": thread, "startFrame": 0, "levels": 1,
             }))["body"]["stackFrames"]
             if frames[0].get("line") != 8:
-                raise RuntimeError("vo4-uncaught stopped at unexpected frame: " + repr(frames))
+                raise RuntimeError("meo-uncaught stopped at unexpected frame: " + repr(frames))
         finally:
             dap.close()
 
@@ -385,7 +385,7 @@ def main():
             raise RuntimeError("create m7_caught failed: " +
                                result.stderr.decode("utf-8", "replace"))
         caught_project = work / "m7_caught"
-        caught_source = caught_project / "src" / "m7_caught" / "main.vo4"
+        caught_source = caught_project / "src" / "m7_caught" / "main.meo"
         caught_source.write_text(CAUGHT_SOURCE, encoding="utf-8")
         dap = Dap([str(compiler), "debug", "--dap"], caught_source.parent,
                   caught_project / "uncaught-only.log")
@@ -393,7 +393,7 @@ def main():
             launch = initialize(dap)
             dap.event("initialized", timeout=120)
             dap.response(dap.send("setExceptionBreakpoints", {
-                "filters": ["vo4-uncaught"],
+                "filters": ["meo-uncaught"],
             }))
             reply = dap.response(dap.send("setBreakpoints", {
                 "source": {"path": str(caught_source.resolve())},
@@ -422,7 +422,7 @@ def main():
                     exit_code = message.get("body", {}).get("exitCode")
                     break
             if unexpected_stop or exit_code != 0:
-                raise RuntimeError("vo4-uncaught did not suppress a caught throw: " +
+                raise RuntimeError("meo-uncaught did not suppress a caught throw: " +
                                    f"stopped={unexpected_stop} exit={exit_code!r}")
         finally:
             dap.close()
@@ -435,7 +435,7 @@ def main():
             launch = initialize(dap)
             dap.event("initialized", timeout=120)
             dap.response(dap.send("setExceptionBreakpoints", {
-                "filters": ["vo4-throw"],
+                "filters": ["meo-throw"],
             }))
             reply = dap.response(dap.send("setBreakpoints", {
                 "source": {"path": str(caught_source.resolve())},
@@ -463,7 +463,7 @@ def main():
 
         # Without the filter, the runtime diagnostic must report the same
         # throw origin and source frame chain that the sidecar identifies.
-        map_data = json.loads((project / "build" / "debug" / "m7_exception.vo4dbg.json")
+        map_data = json.loads((project / "build" / "debug" / "m7_exception.meodbg.json")
                               .read_text(encoding="utf-8"))
         source_bytes = source.read_bytes()
 
@@ -503,7 +503,7 @@ def main():
             if exit_code != 1:
                 raise RuntimeError("uncaught exception exit code was not 1: " + repr(exit_code))
             trace = "".join(outputs)
-            if "VO4 uncaught exception 'Boom'" not in trace or "main.vo4:8" not in trace:
+            if "MEO uncaught exception 'Boom'" not in trace or "main.meo:8" not in trace:
                 raise RuntimeError("runtime trace did not report the throw origin: " + repr(trace))
             if "at fail" not in trace or "at main" not in trace:
                 raise RuntimeError("runtime trace did not include the frame chain: " + repr(trace))
@@ -518,7 +518,7 @@ def main():
             raise RuntimeError("create m7_await failed: " +
                                result.stderr.decode("utf-8", "replace"))
         await_project = work / "m7_await"
-        await_source = await_project / "src" / "m7_await" / "main.vo4"
+        await_source = await_project / "src" / "m7_await" / "main.meo"
         await_source.write_text(AWAIT_SOURCE, encoding="utf-8")
         dap = Dap([str(compiler), "debug", "--dap"], await_source.parent,
                   await_project / "await.log")
@@ -526,7 +526,7 @@ def main():
             launch = initialize(dap)
             dap.event("initialized", timeout=120)
             dap.response(dap.send("setExceptionBreakpoints", {
-                "filters": ["vo4-throw"],
+                "filters": ["meo-throw"],
             }))
             reply = dap.response(dap.send("setBreakpoints", {
                 "source": {"path": str(await_source.resolve())},
@@ -558,7 +558,7 @@ def main():
                 raise RuntimeError("original task throw missing origin/message: " +
                                    repr(exception_traces[0]))
             if "awaited by main" not in exception_traces[1][1] or \
-                    "main.vo4:10" not in exception_traces[1][1] or \
+                    "main.meo:10" not in exception_traces[1][1] or \
                     "async-failure" not in exception_traces[1][0]:
                 raise RuntimeError("delivery stop missing logical await origin: " +
                                    repr(exception_traces[1]))
@@ -577,7 +577,7 @@ def main():
             raise RuntimeError("create m7_lifetime failed: " +
                                result.stderr.decode("utf-8", "replace"))
         lifetime_project = work / "m7_lifetime"
-        lifetime_source = lifetime_project / "src" / "m7_lifetime" / "main.vo4"
+        lifetime_source = lifetime_project / "src" / "m7_lifetime" / "main.meo"
         lifetime_source.write_text(LIFETIME_SOURCE, encoding="utf-8")
         dap = Dap([str(compiler), "debug", "--dap"], lifetime_source.parent,
                   lifetime_project / "lifetime.log")
@@ -585,7 +585,7 @@ def main():
             launch = initialize(dap)
             dap.event("initialized", timeout=120)
             dap.response(dap.send("setExceptionBreakpoints", {
-                "filters": ["vo4-throw"],
+                "filters": ["meo-throw"],
             }))
             reply = dap.response(dap.send("setBreakpoints", {
                 "source": {"path": str(lifetime_source.resolve())},
@@ -625,8 +625,8 @@ def main():
         finally:
             dap.close()
 
-        print("PASS Vo4 exception debugging probe")
-        print("vo4-throw/vo4-uncaught filters stop; caught throws are suppressed")
+        print("PASS Meo exception debugging probe")
+        print("meo-throw/meo-uncaught filters stop; caught throws are suppressed")
         print("throw stop pause preserves exactly-once catch/finally cleanup")
     finally:
         temp.cleanup()

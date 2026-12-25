@@ -8,7 +8,7 @@ typedef struct AnalysisSourceOverride {
     struct AnalysisSourceOverride *next;
 } AnalysisSourceOverride;
 
-struct Vo4AnalysisContext {
+struct MeoAnalysisContext {
     AnalysisSourceOverride *overrides;
 };
 
@@ -20,11 +20,11 @@ static char *copy_text(const char *text) {
     return copy;
 }
 
-Vo4AnalysisContext *vo4_analysis_create(void) {
-    return calloc(1, sizeof(Vo4AnalysisContext));
+MeoAnalysisContext *meo_analysis_create(void) {
+    return calloc(1, sizeof(MeoAnalysisContext));
 }
 
-void vo4_analysis_reset(Vo4AnalysisContext *context) {
+void meo_analysis_reset(MeoAnalysisContext *context) {
     if (!context) return;
     AnalysisSourceOverride *override = context->overrides;
     context->overrides = NULL;
@@ -37,13 +37,13 @@ void vo4_analysis_reset(Vo4AnalysisContext *context) {
     }
 }
 
-void vo4_analysis_destroy(Vo4AnalysisContext *context) {
+void meo_analysis_destroy(MeoAnalysisContext *context) {
     if (!context) return;
-    vo4_analysis_reset(context);
+    meo_analysis_reset(context);
     free(context);
 }
 
-int vo4_analysis_override_source(Vo4AnalysisContext *context, const char *path,
+int meo_analysis_override_source(MeoAnalysisContext *context, const char *path,
                                  const char *text) {
     if (!context || !path || !text) return 0;
     char *path_copy = copy_text(path);
@@ -73,7 +73,7 @@ int vo4_analysis_override_source(Vo4AnalysisContext *context, const char *path,
 }
 
 typedef struct {
-    Vo4AnalysisSymbol *items;
+    MeoAnalysisSymbol *items;
     size_t count, capacity;
     int failed;
 } SymbolCapture;
@@ -88,7 +88,7 @@ static int symbol_add(SymbolCapture *capture, const char *kind, const char *name
             capture->failed = 1;
             return 0;
         }
-        Vo4AnalysisSymbol *items = realloc(capture->items, capacity * sizeof(*items));
+        MeoAnalysisSymbol *items = realloc(capture->items, capacity * sizeof(*items));
         if (!items) {
             capture->failed = 1;
             return 0;
@@ -96,7 +96,7 @@ static int symbol_add(SymbolCapture *capture, const char *kind, const char *name
         capture->items = items;
         capture->capacity = capacity;
     }
-    Vo4AnalysisSymbol symbol = {0};
+    MeoAnalysisSymbol symbol = {0};
     symbol.kind = copy_text(kind);
     symbol.name = copy_text(name ? name : "");
     symbol.type = copy_text(type ? type : "");
@@ -116,7 +116,7 @@ static int symbol_add(SymbolCapture *capture, const char *kind, const char *name
 }
 
 static int symbol_order(const void *left, const void *right) {
-    const Vo4AnalysisSymbol *a = left, *b = right;
+    const MeoAnalysisSymbol *a = left, *b = right;
     int order = strcmp(a->kind, b->kind);
     if (order) return order;
     order = strcmp(a->path, b->path);
@@ -129,7 +129,7 @@ static int symbol_order(const void *left, const void *right) {
 
 static int capture_symbols(void *data) {
     SymbolCapture *capture = data;
-    for (Function *function = vo4_context->functions; function; function = function->next) {
+    for (Function *function = meo_context->functions; function; function = function->next) {
         const char *kind = function->task_body ? "task" :
                            function->isolate_body ? "isolate" :
                            function->external ? "external" :
@@ -140,7 +140,7 @@ static int capture_symbols(void *data) {
                         owner, function->name))
             return 0;
     }
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next) {
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
         if (!symbol_add(capture, class_type->interface_type ? "interface" : "class",
                         class_type->name.text, class_type->name.text, "", class_type->name))
             return 0;
@@ -149,7 +149,7 @@ static int capture_symbols(void *data) {
                             class_type->name.text, class_type->name))
                 return 0;
     }
-    for (StructType *structure = vo4_context->structs; structure; structure = structure->next) {
+    for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
         const char *kind = structure->enum_type ? "enum" :
                            structure->flags_type ? "flags" : "struct";
         if (!symbol_add(capture, kind, structure->name.text, type_name(structure->type),
@@ -165,7 +165,7 @@ static int capture_symbols(void *data) {
     return !capture->failed;
 }
 
-static void release_symbols(Vo4AnalysisSymbol *symbols, size_t count) {
+static void release_symbols(MeoAnalysisSymbol *symbols, size_t count) {
     if (!symbols) return;
     for (size_t i = 0; i < count; ++i) {
         free(symbols[i].kind);
@@ -177,41 +177,41 @@ static void release_symbols(Vo4AnalysisSymbol *symbols, size_t count) {
     free(symbols);
 }
 
-void vo4_analysis_result_destroy(Vo4AnalysisResult *result) {
+void meo_analysis_result_destroy(MeoAnalysisResult *result) {
     if (!result) return;
     release_symbols(result->symbols, result->symbol_count);
     memset(result, 0, sizeof(*result));
 }
 
-static void copy_diagnostics(Vo4AnalysisResult *result, const DiagnosticReport *report) {
+static void copy_diagnostics(MeoAnalysisResult *result, const DiagnosticReport *report) {
     result->diagnostic_count = report->count;
     result->diagnostics_truncated = report->limit_reached;
     for (size_t i = 0; i < report->count && i < 16; ++i) {
         const Diagnostic *from = &report->entries[i];
-        Vo4AnalysisDiagnostic *to = &result->diagnostics[i];
+        MeoAnalysisDiagnostic *to = &result->diagnostics[i];
         to->id = from->id;
         to->severity = (int)from->severity;
         to->legacy_line = from->legacy_line;
         to->truncated = from->truncated;
-        to->primary = (Vo4AnalysisSpan){from->primary.source_id, from->primary.begin,
+        to->primary = (MeoAnalysisSpan){from->primary.source_id, from->primary.begin,
                                         from->primary.end, {0}};
         memcpy(to->primary.path, from->primary.path, sizeof(to->primary.path));
-        to->declaration = (Vo4AnalysisSpan){from->declaration.source_id,
+        to->declaration = (MeoAnalysisSpan){from->declaration.source_id,
                                             from->declaration.begin, from->declaration.end, {0}};
         memcpy(to->declaration.path, from->declaration.path, sizeof(to->declaration.path));
-        to->origin = (Vo4AnalysisSpan){from->origin.source_id, from->origin.begin,
+        to->origin = (MeoAnalysisSpan){from->origin.source_id, from->origin.begin,
                                        from->origin.end, {0}};
         memcpy(to->origin.path, from->origin.path, sizeof(to->origin.path));
         memcpy(to->message, from->message, sizeof(to->message));
     }
 }
 
-int vo4_analysis_analyze(Vo4AnalysisContext *context, const Vo4Source *sources,
-                         size_t count, Vo4AnalysisResult *result) {
+int meo_analysis_analyze(MeoAnalysisContext *context, const MeoSource *sources,
+                         size_t count, MeoAnalysisResult *result) {
     if (!context || !result || (count && !sources)) return 0;
-    vo4_analysis_result_destroy(result);
+    meo_analysis_result_destroy(result);
     if (count > ((size_t)-1) / sizeof(*sources)) return 0;
-    Vo4Source *merged = count ? malloc(count * sizeof(*merged)) : NULL;
+    MeoSource *merged = count ? malloc(count * sizeof(*merged)) : NULL;
     if (count && !merged) return 0;
     for (size_t i = 0; i < count; ++i) {
         merged[i] = sources[i];
@@ -225,7 +225,7 @@ int vo4_analysis_analyze(Vo4AnalysisContext *context, const Vo4Source *sources,
     }
     DiagnosticReport report = {0};
     SymbolCapture capture = {0};
-    Vo4SourceBuild build = {.sources = merged, .count = count};
+    MeoSourceBuild build = {.sources = merged, .count = count};
     int accepted = compiler_check_source_build(&build, &report, capture_symbols, &capture);
     copy_diagnostics(result, &report);
     result->success = accepted && !report.count && !capture.failed;

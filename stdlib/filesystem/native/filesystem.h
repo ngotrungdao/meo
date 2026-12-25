@@ -1,7 +1,7 @@
 /* A call borrows UTF-8 bytes, conversion scratch and result storage from
-   one local buffer. Only the text reader transfers a handle to Vo4. */
-#ifndef VO4_STD_FILESYSTEM_H
-#define VO4_STD_FILESYSTEM_H
+   one local buffer. Only the text reader transfers a handle to Meo. */
+#ifndef MEO_STD_FILESYSTEM_H
+#define MEO_STD_FILESYSTEM_H
 #include <stdint.h>
 #include <stdio.h>
 #include <errno.h>
@@ -143,7 +143,7 @@ static int fs_posix_file_open(FsPath path, int flags, FsResult *result) {
 }
 #endif
 
-// vo4:auto
+// meo:auto
 static FsResult fs_transfer(FsPath path, unsigned char *output, const unsigned char *input,
                             size_t capacity, int64_t length, int64_t offset, int writing) {
     FsResult result = {0};
@@ -218,8 +218,8 @@ static FsResult fs_transfer(FsPath path, unsigned char *output, const unsigned c
     return result;
 }
 
-// vo4:end
-// vo4:auto
+// meo:end
+// meo:auto
 static FsResult fs_create(FsPath path) {
     FsResult result = {0};
 #ifdef _WIN32
@@ -234,8 +234,8 @@ static FsResult fs_create(FsPath path) {
     return result;
 }
 
-// vo4:end
-// vo4:auto
+// meo:end
+// meo:auto
 static FsResult fs_truncate(FsPath path, int64_t length) {
     FsResult result = {0};
 #ifdef _WIN32
@@ -269,8 +269,8 @@ static FsResult fs_truncate(FsPath path, int64_t length) {
     return result;
 }
 
-// vo4:end
-// vo4:auto
+// meo:end
+// meo:auto
 static FsResult fs_info(FsPath path) {
     FsResult result = {0};
 #ifdef _WIN32
@@ -330,7 +330,7 @@ static FsResult fs_info(FsPath path) {
 #endif
     return result;
 }
-// vo4:end
+// meo:end
 
 
 /* Replace the path after the last OS call. The first 32 bytes hold four
@@ -341,49 +341,49 @@ static int64_t fs_finish(void *scratch, FsResult result) {
     return result.operation ? -result.operation : result.count;
 }
 
-static int64_t vo4FsField(const void *scratch, int64_t index) {
+static int64_t meoFsField(const void *scratch, int64_t index) {
     int64_t value;
     if (index < 0 || index >= 4) return -1;
     memcpy(&value, (const char *)scratch + sizeof value * index, sizeof value);
     return value;
 }
 
-// vo4:auto
-static int64_t vo4FsRead(void *scratch, int64_t n, void *out, int64_t capacity, int64_t offset) {
+// meo:auto
+static int64_t meoFsRead(void *scratch, int64_t n, void *out, int64_t capacity, int64_t offset) {
     return fs_finish(scratch, fs_transfer((FsPath){scratch, n}, out, NULL, capacity, 0, offset, 0));
 }
 
-// vo4:end
-// vo4:auto
-static int64_t vo4FsWrite(void *scratch, int64_t n, const void *in, int64_t capacity,
+// meo:end
+// meo:auto
+static int64_t meoFsWrite(void *scratch, int64_t n, const void *in, int64_t capacity,
                           int64_t length, int64_t offset) {
     return fs_finish(scratch, fs_transfer((FsPath){scratch, n}, NULL, in, capacity, length, offset, 1));
 }
 
-// vo4:end
-// vo4:auto
-static int64_t vo4FsCreate(void *scratch, int64_t n) {
+// meo:end
+// meo:auto
+static int64_t meoFsCreate(void *scratch, int64_t n) {
     return fs_finish(scratch, fs_create((FsPath){scratch, n}));
 }
 
-// vo4:end
-// vo4:auto
-static int64_t vo4FsTruncate(void *scratch, int64_t n, int64_t length) {
+// meo:end
+// meo:auto
+static int64_t meoFsTruncate(void *scratch, int64_t n, int64_t length) {
     return fs_finish(scratch, fs_truncate((FsPath){scratch, n}, length));
 }
 
-// vo4:end
-// vo4:auto
-static int64_t vo4FsInfo(void *scratch, int64_t n) {
+// meo:end
+// meo:auto
+static int64_t meoFsInfo(void *scratch, int64_t n) {
     return fs_finish(scratch, fs_info((FsPath){scratch, n}));
 }
 
-// vo4:end
-// vo4:auto
+// meo:end
+// meo:auto
 /* One worker owns one file, with at most one read in flight. No native
    request may outlive its stack buffer, including after delivery expires. */
 typedef int (*FsAppend)(void *, const void *, size_t);
-#if defined(VO4_ASYNC_STREAM) && !defined(VO4_FS_BLOCKING_READS)
+#if defined(MEO_ASYNC_STREAM) && !defined(MEO_FS_BLOCKING_READS)
 #if defined(_WIN32)
 #define FS_OVERLAPPED_READ 1
 #elif defined(__APPLE__) && defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__)
@@ -664,11 +664,11 @@ static void *fs_open_text(void *scratch, int64_t n, int64_t limit, FsReader *rea
     return NULL;
 }
 
-static void *vo4FsOpenText(void *scratch, int64_t n, int64_t limit) {
+static void *meoFsOpenText(void *scratch, int64_t n, int64_t limit) {
     return fs_open_text(scratch, n, limit, NULL);
 }
 
-static int vo4FsCloseText(void *file) {
+static int meoFsCloseText(void *file) {
 #ifdef _WIN32
     return CloseHandle(file) ? 0 : (int)GetLastError();
 #elif defined(__linux__) || defined(__APPLE__)
@@ -678,9 +678,9 @@ static int vo4FsCloseText(void *file) {
 #endif
 }
 
-// vo4:end
-// vo4:auto
-static int64_t vo4FsEncodingCode(void) {
+// meo:end
+// meo:auto
+static int64_t meoFsEncodingCode(void) {
 #ifdef _WIN32
     return ERROR_NO_UNICODE_TRANSLATION;
 #else
@@ -688,8 +688,8 @@ static int64_t vo4FsEncodingCode(void) {
 #endif
 }
 
-// vo4:end
-// vo4:auto
+// meo:end
+// meo:auto
 /* Short reads are not EOF. Probe one byte beyond the limit without
    publishing that byte or growing the caller's buffer. */
 static int64_t fs_fill(FsReader *reader, void *file, void *scratch, void *out, int64_t used, int64_t end, int64_t limit) {
@@ -714,12 +714,12 @@ static int64_t fs_fill(FsReader *reader, void *file, void *scratch, void *out, i
     return result.operation ? fs_finish(scratch, result) : used;
 }
 
-static int64_t vo4FsFill(void *file, void *scratch, void *out, int64_t used, int64_t end, int64_t limit) {
+static int64_t meoFsFill(void *file, void *scratch, void *out, int64_t used, int64_t end, int64_t limit) {
     return fs_fill(NULL, file, scratch, out, used, end, limit);
 }
 
-// vo4:end
-// vo4:auto
+// meo:end
+// meo:auto
 #ifdef _WIN32
 typedef HANDLE FsFile;
 #else
@@ -744,9 +744,9 @@ static void fs_write_all(FsFile file, const char *bytes, size_t size, FsResult *
     }
 }
 
-// vo4:end
-// vo4:auto
-static int64_t vo4FsWriteText(void *scratch, int64_t n, const void *bytes, int64_t size) {
+// meo:end
+// meo:auto
+static int64_t meoFsWriteText(void *scratch, int64_t n, const void *bytes, int64_t size) {
     FsResult result = {0};
     FsPath path = {scratch, n};
 #ifdef _WIN32
@@ -766,11 +766,11 @@ static int64_t vo4FsWriteText(void *scratch, int64_t n, const void *bytes, int64
     return fs_finish(scratch, result);
 }
 
-// vo4:end
-// vo4:auto
+// meo:end
+// meo:auto
 #ifdef _WIN32
 /* The bundled Windows headers omit these handle-information declarations. */
-enum { VO_FILE_RENAME_INFO = 3, VO_FILE_DISPOSITION_INFO = 4 };
+enum { MEO_FILE_RENAME_INFO = 3, MEO_FILE_DISPOSITION_INFO = 4 };
 typedef int (WINAPI *FsSetInfo)(HANDLE, int, void *, DWORD);
 typedef struct FsRename {
     unsigned char replace;
@@ -780,7 +780,7 @@ typedef struct FsRename {
 } FsRename;
 
 #else
-static const char fs_pattern[] = ".vo4save-XXXXXX";
+static const char fs_pattern[] = ".meosave-XXXXXX";
 #endif
 
 /* Cleanup cannot allocate or let a broken diagnostic pipe interrupt close. */
@@ -812,7 +812,7 @@ static void fs_save_failure(unsigned long code, const char *name, FsPath path) {
     char digits[sizeof(code) * 3];
     size_t i = sizeof digits;
     do { digits[--i] = (char)('0' + code % 10); code /= 10; } while (code);
-    static const char message[] = "VO4 save cleanup failed: ";
+    static const char message[] = "MEO save cleanup failed: ";
     static const char suffix[] = "; temporary file ";
     fs_diagnostic(message, sizeof message - 1);
     fs_diagnostic(digits + i, sizeof digits - i);
@@ -828,7 +828,7 @@ static void fs_save_failure(unsigned long code, const char *name, FsPath path) {
 
 /* Preflight scratch before acquiring a temporary file. On Windows reserve
    separate regions for the rename record and the sibling temporary path. */
-static int64_t vo4FsSaveSpace(void *scratch, int64_t n) {
+static int64_t meoFsSaveSpace(void *scratch, int64_t n) {
     FsResult result = {0};
     FsPath path = {scratch, n};
 #ifdef _WIN32
@@ -848,7 +848,7 @@ static int64_t vo4FsSaveSpace(void *scratch, int64_t n) {
     return fs_finish(scratch, result);
 }
 
-static int64_t vo4FsSaveText(void *scratch, int64_t n, const void *bytes, int64_t size,
+static int64_t meoFsSaveText(void *scratch, int64_t n, const void *bytes, int64_t size,
                              void *work, int64_t space) {
     FsResult result = {0};
 #ifdef _WIN32
@@ -887,7 +887,7 @@ static int64_t vo4FsSaveText(void *scratch, int64_t n, const void *bytes, int64_
     HANDLE file = INVALID_HANDLE_VALUE;
     DWORD process = GetCurrentProcessId(), tick = GetTickCount();
     for (unsigned attempt = 0; attempt < 256; ++attempt) {
-        snprintf(name, sizeof(name), ".vo4save-%08lx-%08lx-%08x.tmp",
+        snprintf(name, sizeof(name), ".meosave-%08lx-%08lx-%08x.tmp",
                  (unsigned long)process, (unsigned long)tick, attempt);
         size_t i = 0;
         do { temporary[directory + i] = (unsigned char)name[i]; } while (name[i++]);
@@ -904,12 +904,12 @@ static int64_t vo4FsSaveText(void *scratch, int64_t n, const void *bytes, int64_
     }
     fs_check_disk(file, &result);
     fs_write_all(file, bytes, size, &result);
-    if (!result.operation && !set_info(file, VO_FILE_RENAME_INFO, record, (DWORD)rename_size)) {
+    if (!result.operation && !set_info(file, MEO_FILE_RENAME_INFO, record, (DWORD)rename_size)) {
         result.operation = FS_ERR_RENAME; result.code = GetLastError();
     }
     if (result.operation) {
         unsigned char remove = 1;
-        if (!set_info(file, VO_FILE_DISPOSITION_INFO, &remove, sizeof remove)) {
+        if (!set_info(file, MEO_FILE_DISPOSITION_INFO, &remove, sizeof remove)) {
             fs_save_failure(GetLastError(), name, path);
         }
     }
@@ -947,7 +947,7 @@ static int64_t vo4FsSaveText(void *scratch, int64_t n, const void *bytes, int64_
     return fs_finish(scratch, result);
 }
 
-// vo4:end
+// meo:end
 #ifndef _WIN32
 #include <dirent.h>
 #ifdef __linux__
@@ -959,8 +959,8 @@ extern long syscall(long, ...);
 #endif
 #endif
 
-// vo4:auto
-static int64_t vo4FsPath(void *state, int64_t n, int64_t action) {
+// meo:auto
+static int64_t meoFsPath(void *state, int64_t n, int64_t action) {
     FsResult result = {0};
     FsPath path = {state, n};
     int operation = action == 0 ? FS_ERR_MKDIR : action == 1 ? FS_ERR_REMOVE : FS_ERR_RMDIR;
@@ -979,9 +979,9 @@ static int64_t vo4FsPath(void *state, int64_t n, int64_t action) {
     return fs_finish(state, result);
 }
 
-// vo4:end
-// vo4:auto
-static int64_t vo4FsRename(void *state, int64_t n, void *target, int64_t m) {
+// meo:end
+// meo:auto
+static int64_t meoFsRename(void *state, int64_t n, void *target, int64_t m) {
     FsResult result = {0};
 #ifdef _WIN32
     wchar_t *from = fs_wide_path((FsPath){state, n}, &result);
@@ -1004,7 +1004,7 @@ static int64_t vo4FsRename(void *state, int64_t n, void *target, int64_t m) {
     return fs_finish(state, result);
 }
 
-// vo4:end
+// meo:end
 #ifdef _WIN32
 #ifndef WC_ERR_INVALID_CHARS
 #define WC_ERR_INVALID_CHARS 0x80
@@ -1018,10 +1018,10 @@ static int64_t vo4FsRename(void *state, int64_t n, void *target, int64_t m) {
 #define FS_BUSY EAGAIN
 #endif
 
-// vo4:auto
+// meo:auto
 /* FindFirst returns the first entry as well as a handle. Save a copy in
    the caller's entry buffer so no native pointer to it has to survive. */
-static void *vo4FsDirOpen(void *state, int64_t n, void *entry, int64_t count, int64_t bytes) {
+static void *meoFsDirOpen(void *state, int64_t n, void *entry, int64_t count, int64_t bytes) {
     FsResult result = {0};
     FsPath path = {state, n};
     void *handle = NULL;
@@ -1060,7 +1060,7 @@ static void *vo4FsDirOpen(void *state, int64_t n, void *entry, int64_t count, in
     return handle;
 }
 
-static int vo4FsDirClose(void *handle) {
+static int meoFsDirClose(void *handle) {
 #ifdef _WIN32
     return FindClose(handle) ? 0 : (int)GetLastError();
 #else
@@ -1068,7 +1068,7 @@ static int vo4FsDirClose(void *handle) {
 #endif
 }
 
-static int64_t vo4FsNext(void *handle, void *state, void *entry, int64_t first,
+static int64_t meoFsNext(void *handle, void *state, void *entry, int64_t first,
                          int64_t remaining, int64_t bytes) {
     FsResult result = {0};
     for (;;) {
@@ -1109,36 +1109,36 @@ static int64_t vo4FsNext(void *handle, void *state, void *entry, int64_t first,
     return fs_finish(state, result);
 }
 
-// vo4:end
-// vo4:auto
+// meo:end
+// meo:auto
 /* The request is copied before dispatch. The worker may publish chunks
-   only while running. It never sees a Vo4 owner or managed string. */
-#ifdef VO4_ASYNC_STREAM
-#ifdef VO4_FILE_WORKERS
-#define VO4_STREAM_WORKERS VO4_FILE_WORKERS
+   only while running. It never sees a Meo owner or managed string. */
+#ifdef MEO_ASYNC_STREAM
+#ifdef MEO_FILE_WORKERS
+#define MEO_STREAM_WORKERS MEO_FILE_WORKERS
 #endif
-#ifdef VO4_FILE_REQUESTS
-#define VO4_STREAM_REQUESTS VO4_FILE_REQUESTS
+#ifdef MEO_FILE_REQUESTS
+#define MEO_STREAM_REQUESTS MEO_FILE_REQUESTS
 #endif
-#ifdef VO4_FILE_BYTES
-#define VO4_STREAM_BYTES VO4_FILE_BYTES
+#ifdef MEO_FILE_BYTES
+#define MEO_STREAM_BYTES MEO_FILE_BYTES
 #endif
 #endif
 
-static int64_t vo4FsBusyCode(void) { return FS_BUSY; }
-static int64_t vo4FsSetLimit(void *state, int64_t size, int64_t limit) {
+static int64_t meoFsBusyCode(void) { return FS_BUSY; }
+static int64_t meoFsSetLimit(void *state, int64_t size, int64_t limit) {
     if (limit < 0) return fs_finish(state, (FsResult){.operation=FS_ERR_LENGTH, .code=FS_INVALID});
     memcpy((char *)state + size - sizeof limit, &limit, sizeof limit);
     return 0;
 }
 
-static int64_t vo4FsWorker(uint8_t *state, int64_t size, void *sink) {
+static int64_t meoFsWorker(uint8_t *state, int64_t size, void *sink) {
     if (size < 32 || !sink) return -6;
     FsReader reader = {.append = *(FsAppend *)sink, .sink = sink};
     int64_t limit;
     memcpy(&limit, state + size - sizeof limit, sizeof limit);
-#ifdef VO4_FILE_POOL_PROBE
-    vo_file_probe_before_read();
+#ifdef MEO_FILE_POOL_PROBE
+    meo_file_probe_before_read();
 #endif
     if (!fs_reader_active(&reader)) return 0;
     fs_reader_init(&reader);
@@ -1151,7 +1151,7 @@ static int64_t vo4FsWorker(uint8_t *state, int64_t size, void *sink) {
         int64_t got = fs_fill(&reader, file, state, block, 0, capacity, limit);
         if (got < 0) {
             result.operation = (int)-got;
-            result.code = (unsigned long)vo4FsField(state, 0);
+            result.code = (unsigned long)meoFsField(state, 0);
             break;
         }
         if (got && !reader.append(sink, block, (size_t)got)) {
@@ -1161,11 +1161,11 @@ static int64_t vo4FsWorker(uint8_t *state, int64_t size, void *sink) {
         limit -= got;
     }
     fs_reader_close(&reader);
-    result.close_code = (uint32_t)vo4FsCloseText(file);
+    result.close_code = (uint32_t)meoFsCloseText(file);
     result.close_failed = result.close_code != 0;
     result.kind = -result.operation;
     fs_finish(state, result);
     return 0;
 }
-// vo4:end
+// meo:end
 #endif

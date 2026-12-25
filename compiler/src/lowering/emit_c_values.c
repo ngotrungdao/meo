@@ -24,8 +24,8 @@ int emit_c_has_callable_weak_references(StructType *structure) {
 const char *emit_c_struct_weak_visitor(Type type) {
     StructType *structure = struct_for_type(base_value_type(type));
     return structure && emit_c_has_callable_weak_references(structure) ?
-           emit_c_symbol(has_nullable_storage(type) ? "vo_nullable_struct_visit_weak_refs_" :
-                    "vo_struct_visit_weak_refs_", structure->name) : "NULL";
+           emit_c_symbol(has_nullable_storage(type) ? "meo_nullable_struct_visit_weak_refs_" :
+                    "meo_struct_visit_weak_refs_", structure->name) : "NULL";
 }
 
 int emit_c_managed_value(Type type) {
@@ -33,7 +33,7 @@ int emit_c_managed_value(Type type) {
 }
 
 const char *emit_c_struct_helper(Type type, const char *prefix) {
-    return emit_c_symbol(has_nullable_storage(type) ? emit_c_format("vo_nullable_%s", prefix) : prefix,
+    return emit_c_symbol(has_nullable_storage(type) ? emit_c_format("meo_nullable_%s", prefix) : prefix,
                     struct_for_type(base_value_type(type))->name);
 }
 
@@ -43,9 +43,9 @@ const char *emit_c_text_slot(const char *slot, Type type) {
 
 void emit_c_drop_storage(FILE *output, const char *slot, Type type) {
     if (base_value_type(type) == TEXT)
-        fprintf(output, "    vo_string_release(&%s);\n", emit_c_text_slot(slot, type));
+        fprintf(output, "    meo_string_release(&%s);\n", emit_c_text_slot(slot, type));
     else if (emit_c_managed_struct(type))
-        fprintf(output, "    %s(&%s);\n", emit_c_struct_helper(type, "vo_struct_drop_"), slot);
+        fprintf(output, "    %s(&%s);\n", emit_c_struct_helper(type, "meo_struct_drop_"), slot);
 }
 
 Value emit_c_unpack_storage(Value storage, const char *guard) {
@@ -60,9 +60,9 @@ Value emit_c_unpack_storage(Value storage, const char *guard) {
 const char *emit_c_value_equality(Value left, Value right) {
     StructType *structure = struct_for_type(left.type);
     const char *same = structure && !structure->enum_type ?
-                       emit_c_format("%s(%s, %s)", emit_c_symbol("vo_struct_equal_", structure->name),
+                       emit_c_format("%s(%s, %s)", emit_c_symbol("meo_struct_equal_", structure->name),
                               left.code, right.code) : left.type == TEXT ?
-                       emit_c_format("vo_string_equal(%s, %s)", left.code, right.code) :
+                       emit_c_format("meo_string_equal(%s, %s)", left.code, right.code) :
                        emit_c_format("(%s == %s)", left.code, right.code);
     if (!left.present && !right.present)
         return same;
@@ -76,20 +76,20 @@ const char *emit_c_map_hash_code(Type type, const char *value, const char *seed)
     if (has_nullable_storage(type)) {
         const char *present = emit_c_format("(%s).present", value);
         const char *payload = emit_c_format("(%s).value", value);
-        const char *present_seed = emit_c_format("vo_map_mix(%s, 1)", seed);
-        return emit_c_format("(%s ? %s : vo_map_mix(%s, 0))", present,
+        const char *present_seed = emit_c_format("meo_map_mix(%s, 1)", seed);
+        return emit_c_format("(%s ? %s : meo_map_mix(%s, 0))", present,
                       emit_c_map_hash_code(base_value_type(type), payload, present_seed), seed);
     }
     StructType *structure = struct_for_type(type);
     if (structure && !structure->enum_type)
-        return emit_c_format("%s(%s, %s)", emit_c_symbol("vo_struct_hash_", structure->name), value, seed);
-    return type == TEXT ? emit_c_format("vo_map_hash_text(%s, %s)", seed, value) :
-           emit_c_format("vo_map_mix(%s, (uint64_t)(%s))", seed, value);
+        return emit_c_format("%s(%s, %s)", emit_c_symbol("meo_struct_hash_", structure->name), value, seed);
+    return type == TEXT ? emit_c_format("meo_map_hash_text(%s, %s)", seed, value) :
+           emit_c_format("meo_map_mix(%s, (uint64_t)(%s))", seed, value);
 }
 
 const char *emit_c_track_text(FILE *output, int *temporary_id, const char *slot) {
-    const char *entry = emit_c_format("vo_cleanup_%d", ++(*temporary_id));
-    fprintf(output, "    VoOwner %s;\n    vo_track_text(&%s, &%s);\n", entry, entry, slot);
+    const char *entry = emit_c_format("meo_cleanup_%d", ++(*temporary_id));
+    fprintf(output, "    MeoOwner %s;\n    meo_track_text(&%s, &%s);\n", entry, entry, slot);
     return entry;
 }
 
@@ -97,10 +97,10 @@ const char *emit_c_track_storage(FILE *output, int *temporary_id, const char *sl
     if (base_value_type(type) == TEXT) {
         return emit_c_track_text(output, temporary_id, emit_c_text_slot(slot, type));
     } else if (emit_c_managed_struct(type)) {
-        const char *entry = emit_c_format("vo_cleanup_%d", ++(*temporary_id));
-        fprintf(output, "    VoOwner %s;\n"
-                        "    vo_track_value(&%s, &%s, %s, %s);\n",
-                entry, entry, slot, emit_c_struct_helper(type, "vo_struct_drop_"),
+        const char *entry = emit_c_format("meo_cleanup_%d", ++(*temporary_id));
+        fprintf(output, "    MeoOwner %s;\n"
+                        "    meo_track_value(&%s, &%s, %s, %s);\n",
+                entry, entry, slot, emit_c_struct_helper(type, "meo_struct_drop_"),
                 emit_c_struct_weak_visitor(type));
         return entry;
     }
@@ -118,16 +118,16 @@ int emit_c_is_null(Expression *e) {
 
 const char *emit_c_lowering_list_storage_arguments(int list_type) {
     if (weak_list(list_type))
-        return "sizeof(VoWeakEntry *), vo_weak_entry_drop";
+        return "sizeof(MeoWeakEntry *), meo_weak_entry_drop";
     Type type = list_element_type(list_type);
-    const char *drop = type == TEXT ? "vo_list_drop_text" :
-                       type == NULL_TEXT ? "vo_list_drop_maybe_text" :
-                       emit_c_managed_struct(type) ? emit_c_struct_helper(type, "vo_struct_drop_") : "NULL";
+    const char *drop = type == TEXT ? "meo_list_drop_text" :
+                       type == NULL_TEXT ? "meo_list_drop_maybe_text" :
+                       emit_c_managed_struct(type) ? emit_c_struct_helper(type, "meo_struct_drop_") : "NULL";
     return emit_c_format("sizeof(%s), %s", emit_c_type(type), drop);
 }
 
 Value emit_c_lowering_temporary(EmitCContext *ctx, Value value) {
-    const char *name = emit_c_format("vo_tmp_%d", ++ctx->temporary_id);
+    const char *name = emit_c_format("meo_tmp_%d", ++ctx->temporary_id);
     fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(value.type), name, value.code);
     return (Value){name, value.type, value.present, 0, value.known_present};
 }
@@ -137,13 +137,13 @@ int emit_c_lowering_nullable(Value value) {
 }
 
 const char *emit_c_lowering_cleanup_mark(EmitCContext *ctx) {
-    const char *name = emit_c_format("vo_mark_%d", ++ctx->temporary_id);
-    fprintf(ctx->output, "    VoOwner *%s = vo_owners;\n", name);
+    const char *name = emit_c_format("meo_mark_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    MeoOwner *%s = meo_owners;\n", name);
     return name;
 }
 
 void emit_c_lowering_cleanup_to(EmitCContext *ctx, const char *name) {
-    fprintf(ctx->output, "    vo_cleanup_to(%s);\n", name);
+    fprintf(ctx->output, "    meo_cleanup_to(%s);\n", name);
 }
 
 Value emit_c_lowering_text_temporary(EmitCContext *ctx, const char *code, const char *present) {
@@ -154,14 +154,14 @@ Value emit_c_lowering_text_temporary(EmitCContext *ctx, const char *code, const 
 }
 
 const char *emit_c_lowering_take_text(Value value) {
-    return value.owned ? emit_c_format("vo_string_take(&%s)", value.code) : value.code;
+    return value.owned ? emit_c_format("meo_string_take(&%s)", value.code) : value.code;
 }
 
 const char *emit_c_lowering_storage_code(Value value, Type type, int transfer) {
     const char *data = transfer && value.type == TEXT ? emit_c_lowering_take_text(value) : value.code;
     if (transfer && emit_c_managed_struct(type))
-        data = value.owned ? emit_c_format("%s(&%s)", emit_c_struct_helper(base_value_type(type), "vo_struct_take_"), value.code) :
-                             emit_c_format("%s(%s)", emit_c_struct_helper(base_value_type(type), "vo_struct_copy_"), value.code);
+        data = value.owned ? emit_c_format("%s(&%s)", emit_c_struct_helper(base_value_type(type), "meo_struct_take_"), value.code) :
+                             emit_c_format("%s(%s)", emit_c_struct_helper(base_value_type(type), "meo_struct_copy_"), value.code);
     if (!has_nullable_storage(type))
         return data;
     return emit_c_format("(%s){%s, %s}", emit_c_type(type), value.present ? value.present : "1", data);
@@ -171,9 +171,9 @@ Value emit_c_lowering_read_storage(EmitCContext *ctx, Type type, const char *cod
     if (has_nullable_storage(type)) {
         Value data = emit_c_unpack_storage(emit_c_lowering_temporary(ctx, (Value){code, type}), NULL);
         if (data.type == TEXT)
-            return emit_c_lowering_text_temporary(ctx, emit_c_format("vo_string_copy(%s)", data.code), data.present);
+            return emit_c_lowering_text_temporary(ctx, emit_c_format("meo_string_copy(%s)", data.code), data.present);
         if (emit_c_managed_struct(data.type)) {
-            Value copy = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", emit_c_struct_helper(data.type, "vo_struct_copy_"), data.code), data.type, data.present});
+            Value copy = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", emit_c_struct_helper(data.type, "meo_struct_copy_"), data.code), data.type, data.present});
             emit_c_track_storage(ctx->output, &ctx->temporary_id, copy.code, copy.type);
             copy.owned = 1;
             return copy;
@@ -181,9 +181,9 @@ Value emit_c_lowering_read_storage(EmitCContext *ctx, Type type, const char *cod
         return data;
     }
     if (type == TEXT)
-        return emit_c_lowering_text_temporary(ctx, emit_c_format("vo_string_copy(%s)", code), NULL);
+        return emit_c_lowering_text_temporary(ctx, emit_c_format("meo_string_copy(%s)", code), NULL);
     if (emit_c_managed_struct(type)) {
-        Value copy = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", emit_c_struct_helper(type, "vo_struct_copy_"), code), type});
+        Value copy = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", emit_c_struct_helper(type, "meo_struct_copy_"), code), type});
         emit_c_track_storage(ctx->output, &ctx->temporary_id, copy.code, type);
         copy.owned = 1;
         return copy;
@@ -201,7 +201,7 @@ Value emit_c_lowering_owned_result(EmitCContext *ctx, Value storage, const char 
 }
 
 const char *emit_c_lowering_target_code(Value value) {
-    return value.type == EMBEDDED ? value.code : emit_c_format("vo_weak_target(%s)", value.code);
+    return value.type == EMBEDDED ? value.code : emit_c_format("meo_weak_target(%s)", value.code);
 }
 
 /* The returned expression produces one owned handle. Its caller must store or release it. */
@@ -216,28 +216,28 @@ const char *emit_c_lowering_acquire_weak(EmitCContext *ctx, Expression *e, Class
         }
         if (equal(source->name, "this"))
             fail("constructor 'this' cannot escape");
-        const char *owner = e->kind == VARIABLE ? emit_c_name("vo_v_", e->token.text) :
+        const char *owner = e->kind == VARIABLE ? emit_c_name("meo_v_", e->token.text) :
                             emit_c_lowering_lower(ctx, e, OBJECT).code;
-        return emit_c_format("vo_weak_from_owner((VoObject *)%s)", owner);
+        return emit_c_format("meo_weak_from_owner((MeoObject *)%s)", owner);
     }
     if (source->type == EMBEDDED)
-        return emit_c_format("vo_weak_from_owner(%s)", emit_c_lowering_lower(ctx, e, EMBEDDED).code);
-    return emit_c_format("vo_weak_copy(%s)", emit_c_lowering_lower(ctx, e, WEAK).code);
+        return emit_c_format("meo_weak_from_owner(%s)", emit_c_lowering_lower(ctx, e, EMBEDDED).code);
+    return emit_c_format("meo_weak_copy(%s)", emit_c_lowering_lower(ctx, e, WEAK).code);
 }
 
 /* The caller tracks the handle through argument evaluation and unwind.
    Reload from that handle at commit, never from the earlier raw target. */
 void emit_c_guard_weak(EmitCContext *ctx, const char *handle) {
-    fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", handle);
+    fprintf(ctx->output, "    if (meo_weak_target(%s)) {\n", handle);
 }
 
 void emit_c_revalidate_collection(EmitCContext *ctx, const char *slot, const char *type, const char *handle) {
-    fprintf(ctx->output, "    %s = (%s *)vo_weak_target(%s);\n    if (%s) {\n", slot, type, handle, slot);
+    fprintf(ctx->output, "    %s = (%s *)meo_weak_target(%s);\n    if (%s) {\n", slot, type, handle, slot);
 }
 
 void emit_c_lowering_track_weak(EmitCContext *ctx, const char *slot) {
-    const char *entry = emit_c_format("vo_cleanup_%d", ++ctx->temporary_id);
-    fprintf(ctx->output, "    VoOwner %s;\n    vo_track_weak(&%s, &%s);\n", entry, entry, slot);
+    const char *entry = emit_c_format("meo_cleanup_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    MeoOwner %s;\n    meo_track_weak(&%s, &%s);\n", entry, entry, slot);
 }
 
 Value emit_c_lowering_weak_result_temporary(EmitCContext *ctx) {

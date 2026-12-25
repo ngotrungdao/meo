@@ -5,18 +5,18 @@
 #include <stdlib.h>
 #include <string.h>
 
-int vo4_cli_valid_project_name(const char *name) {
-    return vo4_valid_module_name(name);
+int meo_cli_valid_project_name(const char *name) {
+    return meo_valid_module_name(name);
 }
 
-void vo4_cli_print_help(void) {
-    fputs("usage: vo4c <command> [options]\n"
-          "       vo4c create cli <name>\n"
-          "       vo4c run [--] [program arguments...]\n"
-          "       vo4c debug --dap [-- program arguments...]\n"
-          "       vo4c build [--debug] [package options]\n"
-          "       vo4c update [dependency.path]\n"
-          "       vo4c [compiler options] source.vo4 [more.vo4 ...]\n", stdout);
+void meo_cli_print_help(void) {
+    fputs("usage: meoc <command> [options]\n"
+          "       meoc create cli <name>\n"
+          "       meoc run [--] [program arguments...]\n"
+          "       meoc debug --dap [-- program arguments...]\n"
+          "       meoc build [--debug] [package options]\n"
+          "       meoc update [dependency.path]\n"
+          "       meoc [compiler options] source.meo [more.meo ...]\n", stdout);
 }
 
 static char *format_template(const char *format, const char *name) {
@@ -33,13 +33,13 @@ static char *format_template(const char *format, const char *name) {
     return text;
 }
 
-char *vo4_cli_template_file(int kind, const char *name) {
-    if (!vo4_cli_valid_project_name(name))
+char *meo_cli_template_file(int kind, const char *name) {
+    if (!meo_cli_valid_project_name(name))
         return NULL;
     switch (kind) {
-        case VO4_CLI_TEMPLATE_MANIFEST:
+        case MEO_CLI_TEMPLATE_MANIFEST:
             return format_template("[package]\nname = \"%s\"\nkind = \"application\"\n", name);
-        case VO4_CLI_TEMPLATE_MAIN:
+        case MEO_CLI_TEMPLATE_MAIN:
             return format_template(
                 "module %s;\n\n"
                 "import std.console { print };\n"
@@ -53,28 +53,28 @@ char *vo4_cli_template_file(int kind, const char *name) {
                 "        print(`argument error: ${v_error.v_operation}: ${v_error.v_code}`);\n"
                 "    }\n"
                 "}\n", name);
-        case VO4_CLI_TEMPLATE_README:
+        case MEO_CLI_TEMPLATE_README:
             return format_template(
                 "# %s\n\n"
-                "This application was created with `vo4c create cli`.\n\n"
+                "This application was created with `meoc create cli`.\n\n"
                 "Run it from this directory:\n\n"
                 "```text\n"
-                "vo4c run\n"
+                "meoc run\n"
                 "```\n", name);
-        case VO4_CLI_TEMPLATE_GITIGNORE:
+        case MEO_CLI_TEMPLATE_GITIGNORE:
             return format_template("build/\n", name);
         default:
             return NULL;
     }
 }
 
-const char *vo4_cli_template_relative_path(int kind, const char *name,
+const char *meo_cli_template_relative_path(int kind, const char *name,
                                            char *buffer, size_t capacity) {
-    static const char *const roots[] = {"vo4.toml", "src/", "README.md", ".gitignore"};
-    if (kind < 0 || kind >= VO4_CLI_TEMPLATE_COUNT || !buffer || !capacity)
+    static const char *const roots[] = {"meo.toml", "src/", "README.md", ".gitignore"};
+    if (kind < 0 || kind >= MEO_CLI_TEMPLATE_COUNT || !buffer || !capacity)
         return NULL;
     int length = snprintf(buffer, capacity, "%s%s%s", roots[kind],
-                          kind == VO4_CLI_TEMPLATE_MAIN ? name : "",
-                          kind == VO4_CLI_TEMPLATE_MAIN ? "/main.vo4" : "");
+                          kind == MEO_CLI_TEMPLATE_MAIN ? name : "",
+                          kind == MEO_CLI_TEMPLATE_MAIN ? "/main.meo" : "");
     return length >= 0 && (size_t)length < capacity ? buffer : NULL;
 }

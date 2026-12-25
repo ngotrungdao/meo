@@ -13,14 +13,14 @@ static Value lower_struct_method(EmitCContext *ctx, Expression *e, StructType *s
     Function *method = resolve_struct_method(e, structure);
     if (method->generic_template)
         method = resolved_specialization(e, method);
-    if (emit_c_lowering_is_struct_this(e->left) && ctx->current_function == vo4_context->current_struct->constructor)
+    if (emit_c_lowering_is_struct_this(e->left) && ctx->current_function == meo_context->current_struct->constructor)
         fail("constructor 'this' cannot call instance methods");
     Value weak_result = method->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
     const char *scope = emit_c_lowering_cleanup_mark(ctx);
     const char *receiver;
     if (method->mutates_receiver) {
         const char *place = emit_c_lowering_struct_place(ctx, e->left, 1);
-        receiver = emit_c_format("vo_struct_address_%d", ++ctx->temporary_id);
+        receiver = emit_c_format("meo_struct_address_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    %s *%s = &%s;\n", emit_c_type(structure->type), receiver, place);
     } else {
         Value snapshot = emit_c_lowering_is_struct_this(e->left) ? emit_c_lowering_read_storage(ctx, structure->type, emit_c_lowering_struct_this_code(ctx)) :
@@ -89,7 +89,7 @@ static Value lower_enum_static_method(EmitCContext *ctx, Expression *e, StructTy
         if (!error || !error->exception_type)
             fail("missing built-in EnumConversionError type");
         fprintf(ctx->output, "    if (!(%s)) %s((%s){0}, %s, %d);\n",
-                valid, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
+                valid, emit_c_symbol("meo_throw_", error->name), emit_c_type(error->type),
                 emit_c_quoted_source_path(e->token.path), e->token.line);
         Value result = emit_c_lowering_temporary(ctx, (Value){
             emit_c_format("(%s)(%s)", emit_c_type(enumeration->type), source.code), enumeration->type
@@ -99,7 +99,7 @@ static Value lower_enum_static_method(EmitCContext *ctx, Expression *e, StructTy
     }
 
     Type nullable_enum = nullable_type(enumeration->type);
-    const char *slot = emit_c_format("vo_enum_conversion_%u", (unsigned)++ctx->temporary_id);
+    const char *slot = emit_c_format("meo_enum_conversion_%u", (unsigned)++ctx->temporary_id);
     fprintf(ctx->output, "    %s %s = {%s, (%s)(%s)};\n",
             emit_c_type(nullable_enum), slot, valid, emit_c_type(enumeration->type), source.code);
     Value result = emit_c_unpack_storage((Value){slot, nullable_enum}, NULL);
@@ -141,12 +141,12 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
         method = resolved_specialization(e, method);
     const char *result = NULL, *present = NULL;
     if (method->type != VOID) {
-        result = emit_c_format("vo_method_result_%d", ++ctx->temporary_id);
+        result = emit_c_format("meo_method_result_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    %s %s = {0};\n", emit_c_type(method->type), result);
         if (method->type == WEAK)
             emit_c_lowering_track_weak(ctx, result);
         if (e->weak_access && method->type != WEAK) {
-            present = emit_c_format("vo_method_present_%d", ++ctx->temporary_id);
+            present = emit_c_format("meo_method_present_%d", ++ctx->temporary_id);
             fprintf(ctx->output, "    uint8_t %s = 0;\n", present);
         }
     }
@@ -205,11 +205,11 @@ Value emit_c_lower_index(EmitCContext *ctx, Expression *e) {
 
 static void channel_copy(FILE *out, Type type, const char *dst, const char *src, int id) {
     if (emit_c_managed_struct(type)) {
-        fprintf(out, "    if (!%s(&%s, &%s)) vo_string_failure();\n",
-                emit_c_struct_helper(type, "vo_struct_try_copy_"), dst, src);
+        fprintf(out, "    if (!%s(&%s, &%s)) meo_string_failure();\n",
+                emit_c_struct_helper(type, "meo_struct_try_copy_"), dst, src);
     } else if (base_value_type(type) == TEXT) {
-        fprintf(out, "    VoString vo_msg_text_%d = vo_string_copy(%s);\n"
-                     "    vo_string_replace(&%s, vo_msg_text_%d);\n",
+        fprintf(out, "    MeoString meo_msg_text_%d = meo_string_copy(%s);\n"
+                     "    meo_string_replace(&%s, meo_msg_text_%d);\n",
                 id, emit_c_text_slot(src, type), emit_c_text_slot(dst, type), id);
         if (type == NULL_TEXT)
             fprintf(out, "    %s.present = %s.present;\n", dst, src);
@@ -220,7 +220,7 @@ static void channel_copy(FILE *out, Type type, const char *dst, const char *src,
 
 static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, StructType *endpoint) {
     const char *method = e->token.text;
-    const char *slot = emit_c_name("vo_v_", local->name);
+    const char *slot = emit_c_name("meo_v_", local->name);
     Type status = find_struct((Token){NAME, "ChannelStatus"})->type;
     if (e->type_arguments || e->weak_access)
         fail("channel operations require an ordinary method call");
@@ -228,7 +228,7 @@ static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, Str
         if (local->type != OBJECT || e->arguments)
             fail("channel owner operations require a strong local and no arguments");
         if (equal(method, "close"))
-            return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_channel_close(%s)", slot), status});
+            return emit_c_lowering_temporary(ctx, (Value){emit_c_format("meo_channel_close(%s)", slot), status});
         if (!equal(method, "sender") && !equal(method, "receiver"))
             fail("Channel<T> supports sender(), receiver() and close()");
         Type type = hint(e);
@@ -247,12 +247,12 @@ static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, Str
     Type type = endpoint->endpoint_message->type;
     const char *ctype = emit_c_type(type);
     int id = ++ctx->temporary_id;
-    const char *op = emit_c_format("vo_channel_op_%d", id);
+    const char *op = emit_c_format("meo_channel_op_%d", id);
     const char *data = emit_c_format("(*(%s *)(void *)(%s.message + 1))", ctype, op);
     const char *value;
     if (send) {
         Value source = emit_c_lowering_expect(ctx, arg, type);
-        value = emit_c_format("vo_channel_input_%d", id);
+        value = emit_c_format("meo_channel_input_%d", id);
         fprintf(ctx->output, "    %s %s = %s;\n", ctype, value,
                 emit_c_lowering_storage_code(source, type, 0));
     } else {
@@ -260,27 +260,27 @@ static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, Str
         if (!destination || destination->type != type || destination->exception_value ||
             equal(destination->name, "this"))
             fail("receive requires a mutable local of the exact message type");
-        value = emit_c_name("vo_v_", destination->name);
+        value = emit_c_name("meo_v_", destination->name);
     }
-    fprintf(ctx->output, "    VoChannelOp %s = {0};\n    VoOwner %s_guard;\n"
-                         "    vo_track_value(&%s_guard, &%s, vo_channel_cleanup, NULL);\n", op, op, op, op);
+    fprintf(ctx->output, "    MeoChannelOp %s = {0};\n    MeoOwner %s_guard;\n"
+                         "    meo_track_value(&%s_guard, &%s, meo_channel_cleanup, NULL);\n", op, op, op, op);
     if (send) {
-        const char *drop = type == TEXT ? "vo_list_drop_text" : type == NULL_TEXT ? "vo_list_drop_maybe_text" :
-                           emit_c_managed_struct(type) ? emit_c_struct_helper(type, "vo_struct_drop_") : "NULL";
-        fprintf(ctx->output, "    vo_message_start(&%s, sizeof(%s), %s);\n", op, ctype, drop);
+        const char *drop = type == TEXT ? "meo_list_drop_text" : type == NULL_TEXT ? "meo_list_drop_maybe_text" :
+                           emit_c_managed_struct(type) ? emit_c_struct_helper(type, "meo_struct_drop_") : "NULL";
+        fprintf(ctx->output, "    meo_message_start(&%s, sizeof(%s), %s);\n", op, ctype, drop);
         channel_copy(ctx->output, type, data, value, id);
-        fprintf(ctx->output, "    vo_message_finish(&%s);\n", op);
+        fprintf(ctx->output, "    meo_message_finish(&%s);\n", op);
         if (base_value_type(type) == TEXT)
             fprintf(ctx->output, "    %s.message->bytes = %s.length;\n", op, emit_c_text_slot(data, type));
     }
     Value result = emit_c_lowering_temporary(ctx, (Value){
-        emit_c_format("vo_channel_run(&%s, %s.token, %d, %d)", op, slot, send, block), status});
+        emit_c_format("meo_channel_run(&%s, %s.token, %d, %d)", op, slot, send, block), status});
     if (!send) {
-        fprintf(ctx->output, "    if (%s == VO_RECEIVED) {\n", result.code);
+        fprintf(ctx->output, "    if (%s == MEO_RECEIVED) {\n", result.code);
         channel_copy(ctx->output, type, value, data, id);
         fputs("    }\n", ctx->output);
     }
-    fputs("    vo_release_owner();\n", ctx->output);
+    fputs("    meo_release_owner();\n", ctx->output);
     if (block)
         flow_invalidate_receiver();
     return result;
@@ -344,9 +344,9 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             Value native_offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, args[2], INTEGER));
             Value bound = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, args[3], INTEGER));
             Value count = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, args[4], INTEGER));
-            fprintf(ctx->output, "    vo_native_pointer_copy_%s(%s, %s, %s, %s, %s, %s);\n",
+            fprintf(ctx->output, "    meo_native_pointer_copy_%s(%s, %s, %s, %s, %s, %s);\n",
                     write ? "from_buffer" : "to_buffer", pointer.code,
-                    emit_c_name("vo_v_", buffer->name), offset.code, native_offset.code, bound.code, count.code);
+                    emit_c_name("meo_v_", buffer->name), offset.code, native_offset.code, bound.code, count.code);
             emit_c_lowering_cleanup_to(ctx, boundary);
             flow_invalidate_receiver();
             return (Value){"(void)0", VOID};
@@ -359,8 +359,8 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             fail("%s.copyUtf8Z expects one positional bound", type_name(receiver_type));
         Value pointer = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, receiver_type));
         Value bound = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, INTEGER));
-        const char *result = emit_c_format("vo_native_string_result_%d", ++ctx->temporary_id);
-        fprintf(ctx->output, "    VoNativeStringResult %s = vo_native_pointer_copy_utf8z(%s, %s);\n",
+        const char *result = emit_c_format("meo_native_string_result_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    MeoNativeStringResult %s = meo_native_pointer_copy_utf8z(%s, %s);\n",
                 result, pointer.code, bound.code);
         emit_utf8_error(ctx, e, result);
         flow_invalidate_receiver();
@@ -375,7 +375,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_lower(ctx, e->left, INVALID));
             if (emit_c_lowering_nullable(receiver) || !is_primitive_scalar(receiver.type))
                 fail("toString requires a non-null numeric, bool, or char4 value");
-            Value result = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
+            Value result = emit_c_lowering_text_temporary(ctx, "(MeoString){0}", NULL);
             emit_c_append_value(ctx, result, receiver, resolve_default_call(e, receiver.type)->declaration);
             return result;
         }
@@ -386,53 +386,53 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             source = has_fractional_literal(e->left) ? FLOAT : INTEGER;
         Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, source));
         if (!is_float_type(target)) {
-            const char *present = emit_c_format("vo_conversion_present_%d", ++ctx->temporary_id);
+            const char *present = emit_c_format("meo_conversion_present_%d", ++ctx->temporary_id);
             fprintf(ctx->output, "    uint8_t %s = 1;\n", present);
             if (target == CHAR4) {
                 const char *code = source == TYPE_UINT64 ?
-                    emit_c_format("vo_char4_try_from_uint64(%s, &%s)", receiver.code, present) :
+                    emit_c_format("meo_char4_try_from_uint64(%s, &%s)", receiver.code, present) :
                     is_integer_type(source) || source == CHAR4 ?
-                    emit_c_format("vo_char4_try_from_int64((int64_t)%s, &%s)", receiver.code, present) :
-                    emit_c_format("vo_char4_try_from_float64((double)%s, &%s)", receiver.code, present);
+                    emit_c_format("meo_char4_try_from_int64((int64_t)%s, &%s)", receiver.code, present) :
+                    emit_c_format("meo_char4_try_from_float64((double)%s, &%s)", receiver.code, present);
                 Value result = emit_c_lowering_temporary(ctx, (Value){code, CHAR4});
                 return emit_c_conversion_result(ctx, e, conversion, result, present);
             }
             if (target == TYPE_UINT64) {
                 const char *code = source == TYPE_UINT64 ? receiver.code :
-                    (is_integer_type(source) || source == CHAR4) ? emit_c_format("vo_u64_try_from_int64((int64_t)%s, &%s)", receiver.code, present) :
-                    emit_c_format("vo_float64_try_uint64(%s, &%s)", receiver.code, present);
+                    (is_integer_type(source) || source == CHAR4) ? emit_c_format("meo_u64_try_from_int64((int64_t)%s, &%s)", receiver.code, present) :
+                    emit_c_format("meo_float64_try_uint64(%s, &%s)", receiver.code, present);
                 Value result = emit_c_lowering_temporary(ctx, (Value){code, target});
                 return emit_c_conversion_result(ctx, e, conversion, result, present);
             }
             Value wide = receiver;
             if (source == TYPE_UINT64)
                 wide = emit_c_lowering_temporary(ctx, (Value){emit_c_format(
-                    "vo_u64_try_to_int64(%s, UINT64_C(%llu), &%s)", receiver.code,
+                    "meo_u64_try_to_int64(%s, UINT64_C(%llu), &%s)", receiver.code,
                     (unsigned long long)emit_c_integer_max(target), present), INTEGER});
             else if (!is_integer_type(source) && source != CHAR4)
-                wide = emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_float64_try_int64(%s, &%s)", receiver.code, present), INTEGER});
+                wide = emit_c_lowering_temporary(ctx, (Value){emit_c_format("meo_float64_try_int64(%s, &%s)", receiver.code, present), INTEGER});
             Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format(
-                "vo_integer_try_range(%s, %s, %s, &%s)", wide.code,
+                "meo_integer_try_range(%s, %s, %s, &%s)", wide.code,
                 target == INTEGER ? "INT64_MIN" : emit_c_format("INT64_C(%lld)", (long long)emit_c_integer_min(target)),
                 target == INTEGER ? "INT64_MAX" : emit_c_format("INT64_C(%lld)", (long long)emit_c_integer_max(target)),
                 present), target});
             return emit_c_conversion_result(ctx, e, conversion, result, present);
         }
         if (target == FLOAT) {
-            const char *code = source == TYPE_UINT64 ? "vo_uint64_to_float64(%s)" :
-                               is_float_type(source) ? "(double)%s" : "vo_int64_to_float64((int64_t)%s)";
+            const char *code = source == TYPE_UINT64 ? "meo_uint64_to_float64(%s)" :
+                               is_float_type(source) ? "(double)%s" : "meo_int64_to_float64((int64_t)%s)";
             return emit_c_lowering_temporary(ctx, (Value){emit_c_format(code, receiver.code), FLOAT});
         }
         if (!is_float_type(source)) {
-            const char *code = source == TYPE_UINT64 ? "vo_uint64_to_float32(%s)" : "vo_int64_to_float32((int64_t)%s)";
+            const char *code = source == TYPE_UINT64 ? "meo_uint64_to_float32(%s)" : "meo_int64_to_float32((int64_t)%s)";
             Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format(code, receiver.code), FLOAT32});
             if (optional) result.present = "1";
             return result;
         }
-        const char *present = emit_c_format("vo_conversion_present_%d", ++ctx->temporary_id);
+        const char *present = emit_c_format("meo_conversion_present_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    uint8_t %s = 0;\n", present);
         Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format(
-            "vo_float64_try_float32(%s, &%s)", receiver.code, present), FLOAT32});
+            "meo_float64_try_float32(%s, &%s)", receiver.code, present), FLOAT32});
         return emit_c_conversion_result(ctx, e, conversion, result, present);
     }
     StructType *structure = struct_for_type(receiver_type);
@@ -458,15 +458,15 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
         if (equal(e->token.text, "toInt64")) {
             if (emit_c_enum_backing_unsigned(structure->enum_backing))
                 fprintf(ctx->output, "    if ((uint64_t)%s > (uint64_t)INT64_MAX) {\n"
-                                "        fputs(\"VO4 enum value does not fit int64\\n\", stderr);\n"
-                                "        vo_cleanup_and_exit();\n"
+                                "        fputs(\"MEO enum value does not fit int64\\n\", stderr);\n"
+                                "        meo_cleanup_and_exit();\n"
                                 "    }\n", receiver.code);
             return (Value){emit_c_format("(int64_t)%s", receiver.code), INTEGER};
         }
         if (equal(e->token.text, "name")) {
             if (structure->flags_type)
                 fail("flags values do not support name()");
-            const char *name = emit_c_format("vo_enum_name_%s_%u",
+            const char *name = emit_c_format("meo_enum_name_%s_%u",
                                       emit_c_name("", structure->name.text), (unsigned)++ctx->temporary_id);
             fprintf(ctx->output, "    const char *%s = NULL;\n", name);
             for (EnumMember *member = structure->enum_members; member; member = member->next) {
@@ -476,10 +476,10 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
                                     member->name.text + strlen(member->name.text)));
             }
             fprintf(ctx->output, "    if (!%s) {\n"
-                            "        fputs(\"VO4 invalid enum value for %s\\n\", stderr);\n"
-                            "        vo_cleanup_and_exit();\n"
+                            "        fputs(\"MEO invalid enum value for %s\\n\", stderr);\n"
+                            "        meo_cleanup_and_exit();\n"
                             "    }\n", name, structure->name.text);
-            return emit_c_lowering_text_temporary(ctx, emit_c_format("vo_string_literal(%s)", name), NULL);
+            return emit_c_lowering_text_temporary(ctx, emit_c_format("meo_string_literal(%s)", name), NULL);
         }
         fail("enum '%s' has no instance method '%s'", structure->name.text, e->token.text);
     }

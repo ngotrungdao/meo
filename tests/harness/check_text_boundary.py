@@ -26,10 +26,10 @@ SHARED = {
     "lowering/emit_c_builtin_receiver.c": Counter(count=1),
 }
 FORBIDDEN = re.compile(
-    r"vo_text_\w*|VoTextSpan|compiler_text_source|text_uses|USE_TEXT\b|"
+    r"meo_text_\w*|MeoTextSpan|compiler_text_source|text_uses|USE_TEXT\b|"
     r"compiler_default_string_binding|resolve_string_call|"
     r"emit_c_text_helper|(?:string|text|method)_redirect\w*|std\.text\b|text_provider|text_adapter|pilot string binding|"
-    r"vo_string_(?:join|trim|repeat|parse|append_(?:bool|int|uint|float))\w*",
+    r"meo_string_(?:join|trim|repeat|parse|append_(?:bool|int|uint|float))\w*",
     re.IGNORECASE,
 )
 
@@ -59,8 +59,8 @@ def audit(root):
     assert not errors, errors
     injected = root / "compiler/src/injected.c"
     injected.parent.mkdir(parents=True)
-    names = ["vo_text_append_" + suffix for suffix in ("char4", "uint", "int", "float", "bool")]
-    names.extend(["vo_text_join", "string_redirect", "parseInt64"])
+    names = ["meo_text_append_" + suffix for suffix in ("char4", "uint", "int", "float", "bool")]
+    names.extend(["meo_text_join", "string_redirect", "parseInt64"])
     injected.write_text("\n".join(f'call("{name}");' for name in names))
     assert {name for _, name in violations(root, methods)} == set(names)
     print("PASS handwritten text boundary and injected violations")
@@ -70,16 +70,16 @@ def audit(root):
 
 def grouped_units(tool, root, library):
     folder = library / "text/src/text"
-    src, out = root / "group.vo4", root / "group.c"
+    src, out = root / "group.meo", root / "group.c"
     src.write_text('void main() { "a".count("a"); }')
-    unrelated = folder / "format_float.vo4"
+    unrelated = folder / "format_float.meo"
     saved = unrelated.read_bytes()
     try:
         unrelated.unlink()
         emit(tool, src, out)
         code = out.read_bytes()
-        assert b"vo_text_count(" in code
-        assert b"vo_text_compare(" not in code and b"vo_text_contains(" not in code
+        assert b"meo_text_count(" in code
+        assert b"meo_text_compare(" not in code and b"meo_text_contains(" not in code
         src.write_text('void main() { (1.25).toString(); }')
         emit(tool, src, out, False)
     finally:
@@ -87,7 +87,7 @@ def grouped_units(tool, root, library):
     # Equal signatures must follow the label even after package reordering.
     # Use the reordered files for both the installed and regenerated hosts.
     for name in ("template", "format_integer"):
-        path = folder / (name + ".vo4")
+        path = folder / (name + ".meo")
         module, *entries = path.read_text(encoding="utf-8").strip().split("\n\n")
         assert len(entries) > 1
         path.write_text("\n\n".join([module, *reversed(entries)]) + "\n", encoding="utf-8")
@@ -96,14 +96,14 @@ def grouped_units(tool, root, library):
 
 def rename(library):
     package = library / "text"
-    manifest = embed_basic.tomllib.loads((package / "vo4.toml").read_text(encoding="utf-8"))
+    manifest = embed_basic.tomllib.loads((package / "meo.toml").read_text(encoding="utf-8"))
     names = {symbol for group in manifest["native"]["select"].values() for symbol in group
-             if symbol.startswith(("vo_text_append_", "vo_text_template_")) or symbol == "vo_text_join"}
+             if symbol.startswith(("meo_text_append_", "meo_text_template_")) or symbol == "meo_text_join"}
     assert len(names) == 18, "review the private scalar, template and join helper set"
-    names.add("vo_text_append_float")
+    names.add("meo_text_append_float")
     mapping = {name: "trial_" + name[8:] for name in names}
     pattern = re.compile(r"\b(" + "|".join(sorted(names)) + r")\b")
-    for path in [package / "vo4.toml", *package.rglob("*.vo4"), *package.rglob("*.h")]:
+    for path in [package / "meo.toml", *package.rglob("*.meo"), *package.rglob("*.h")]:
         body = path.read_text(encoding="utf-8")
         if pattern.search(body):
             path.write_text(pattern.sub(lambda m: mapping[m.group()], body), encoding="utf-8")
@@ -130,7 +130,7 @@ int main(void) {
     size_t n = fread(source, 1, sizeof source, stdin);
     if (n == sizeof source || ferror(stdin)) return 2;
     source[n] = 0;
-    return !vo4_generate("probe.vo4", source, stdout, 1);
+    return !meo_generate("probe.meo", source, stdout, 1);
 }
 """)
     includes = [arg for name in ("compiler/include", "compiler/src", "compiler/src/core", "driver",
@@ -144,8 +144,8 @@ int main(void) {
 
 def exercise(tool, cc, root, library, names):
     driver = embedded_driver(root, cc)
-    src, out, exe = root / "probe.vo4", root / "program.c", root / "program.exe"
-    scalar = (FIXTURES / "phase96_scalar.vo4").read_text(encoding="utf-8")
+    src, out, exe = root / "probe.meo", root / "program.c", root / "program.exe"
+    scalar = (FIXTURES / "phase96_scalar.meo").read_text(encoding="utf-8")
     live = scalar.rsplit("}", 1)[0] + """
     List<string> s_parts = new List<string>();
     s_parts.add("a"); s_parts.add("b");
@@ -166,7 +166,7 @@ def exercise(tool, cc, root, library, names):
             for old, new in names.items():
                 assert old.encode() not in tokens, old
                 assert (new.encode() in tokens) == required, (embedded, required, new)
-            subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", library, out,
+            subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", library, out,
                             "-lm", "-o", exe], check=True)
             subprocess.run([exe], check=True, timeout=15)
     print("PASS 19 renamed helpers and dead groups in installed and resolver-free programs")

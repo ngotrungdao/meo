@@ -49,7 +49,7 @@ char *driver_linux_read_source(const char *path) {
     return text;
 }
 
-int driver_linux_prepare_sources(const char **inputs, size_t count, Vo4Source **sources, LinuxProjectSources *project) {
+int driver_linux_prepare_sources(const char **inputs, size_t count, MeoSource **sources, LinuxProjectSources *project) {
     *sources = calloc(count, sizeof(**sources));
     if (!*sources) {
         fputs("could not allocate input list\n", stderr);
@@ -87,7 +87,7 @@ void driver_linux_release_project_sources(LinuxProjectSources *project) {
     project->root = NULL;
 }
 
-void driver_linux_release_sources(Vo4Source *sources, size_t count) {
+void driver_linux_release_sources(MeoSource *sources, size_t count) {
     for (size_t i = 0; i < count; ++i) {
         free((void *)sources[i].path);
         free((void *)sources[i].text);
@@ -96,10 +96,10 @@ void driver_linux_release_sources(Vo4Source *sources, size_t count) {
 }
 
 static int compare_sources(const void *a, const void *b) {
-    return strcmp(((const Vo4Source *)a)->path, ((const Vo4Source *)b)->path);
+    return strcmp(((const MeoSource *)a)->path, ((const MeoSource *)b)->path);
 }
 
-int driver_linux_load_module(void *context, const char *name, const Vo4Source **result, size_t *count) {
+int driver_linux_load_module(void *context, const char *name, const MeoSource **result, size_t *count) {
     LinuxProjectSources *project = context;
     char *directory = join_path(project->root, name);
     DIR *dir = directory ? opendir(directory) : NULL;
@@ -121,7 +121,7 @@ int driver_linux_load_module(void *context, const char *name, const Vo4Source **
                 ok = 1;
             break;
         }
-        if (!driver_linux_has_extension(entry->d_name, ".vo4"))
+        if (!driver_linux_has_extension(entry->d_name, ".meo"))
             continue;
         char *path = join_path(directory, entry->d_name);
         struct stat info;
@@ -141,7 +141,7 @@ int driver_linux_load_module(void *context, const char *name, const Vo4Source **
                 break;
             }
             size_t next = capacity ? capacity * 2 : 8;
-            Vo4Source *grown = realloc(batch->sources, next * sizeof(*grown));
+            MeoSource *grown = realloc(batch->sources, next * sizeof(*grown));
             if (!grown) {
                 free(path);
                 break;
@@ -149,7 +149,7 @@ int driver_linux_load_module(void *context, const char *name, const Vo4Source **
             batch->sources = grown;
             capacity = next;
         }
-        Vo4Source *source = &batch->sources[batch->count++];
+        MeoSource *source = &batch->sources[batch->count++];
         source->path = path;
         source->text = driver_linux_read_source(path);
         if (!source->text)

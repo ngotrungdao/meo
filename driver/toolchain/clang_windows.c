@@ -8,7 +8,7 @@
 #include "clang_windows.h"
 #include "../host/windows/wide_format.h"
 
-int vo4_windows_compiler_directory(wchar_t *root, size_t capacity) {
+int meo_windows_compiler_directory(wchar_t *root, size_t capacity) {
     DWORD length = GetModuleFileNameW(NULL, root, (DWORD)capacity);
     if (!length || length >= capacity)
         return 0;
@@ -19,22 +19,22 @@ int vo4_windows_compiler_directory(wchar_t *root, size_t capacity) {
     return 1;
 }
 
-int vo4_windows_clang_toolchain(Vo4WindowsClang *toolchain, wchar_t *executable,
+int meo_windows_clang_toolchain(MeoWindowsClang *toolchain, wchar_t *executable,
                                 wchar_t *linker, wchar_t *sysroot, size_t capacity) {
     wchar_t root[32768];
     if (!toolchain || !executable || !linker || !sysroot || !capacity || capacity > 32768)
         return 0;
-    if (!vo4_windows_compiler_directory(root, capacity))
+    if (!meo_windows_compiler_directory(root, capacity))
         return 0;
-    if (vo4_wide_format(executable, capacity, L"%ls\\llvm\\bin\\clang.exe", root) < 0 ||
-        vo4_wide_format(linker, capacity, L"%ls\\llvm\\bin\\ld.lld.exe", root) < 0 ||
-        vo4_wide_format(sysroot, capacity, L"%ls\\mingw", root) < 0)
+    if (meo_wide_format(executable, capacity, L"%ls\\llvm\\bin\\clang.exe", root) < 0 ||
+        meo_wide_format(linker, capacity, L"%ls\\llvm\\bin\\ld.lld.exe", root) < 0 ||
+        meo_wide_format(sysroot, capacity, L"%ls\\mingw", root) < 0)
         return 0;
-    *toolchain = (Vo4WindowsClang){executable, linker, sysroot};
+    *toolchain = (MeoWindowsClang){executable, linker, sysroot};
     return 1;
 }
 
-wchar_t *vo4_windows_clang_environment(void) {
+wchar_t *meo_windows_clang_environment(void) {
     static const wchar_t *names[] = {L"SystemRoot", L"TEMP", L"TMP"};
     DWORD lengths[3];
     size_t size = 1;
@@ -79,8 +79,8 @@ fail:
     return NULL;
 }
 
-int vo4_windows_clang_witness_marker(unsigned char marker[32], char *prefix, size_t capacity) {
-    static const char stem[] = "__vo4_native_origin_";
+int meo_windows_clang_witness_marker(unsigned char marker[32], char *prefix, size_t capacity) {
+    static const char stem[] = "__meo_native_origin_";
     static const char digits[] = "0123456789abcdef";
     enum { USE_SYSTEM_PREFERRED_RNG = 2 };
     typedef LONG (WINAPI *RandomBytes)(void *, unsigned char *, ULONG, ULONG);
@@ -117,13 +117,13 @@ int vo4_windows_clang_witness_marker(unsigned char marker[32], char *prefix, siz
     return 1;
 }
 
-int vo4_windows_clang_run(const wchar_t *executable, wchar_t *command,
+int meo_windows_clang_run(const wchar_t *executable, wchar_t *command,
                           const wchar_t *directory, unsigned long *status) {
     if (!executable || !command || !status) {
         fputs("invalid Clang process arguments\n", stderr);
         return 0;
     }
-    wchar_t *environment = vo4_windows_clang_environment();
+    wchar_t *environment = meo_windows_clang_environment();
     if (!environment)
         return 0;
     STARTUPINFOW startup = {0};
@@ -152,101 +152,101 @@ int vo4_windows_clang_run(const wchar_t *executable, wchar_t *command,
     return 1;
 }
 
-static int clang_header_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+static int clang_header_command(const MeoWindowsClang *toolchain, wchar_t *command,
                                 size_t capacity, const wchar_t *source,
                                 const wchar_t *object, int strict, int verify_arity) {
     if (!toolchain || !toolchain->executable || !toolchain->sysroot ||
         !command || !capacity || !source || !object)
         return 0;
-    return vo4_wide_format(command, capacity,
+    return meo_wide_format(command, capacity,
         L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
         L"-std=c99 -Wno-deprecated-non-prototype -Wno-dll-attribute-on-redeclaration "
         L"%ls%ls-c -x c \"%ls\" -o \"%ls\"",
         toolchain->executable, toolchain->sysroot, strict ? L"-Werror " : L"",
-        verify_arity ? L"-Xclang -verify=vo4arity -Xclang -verify-ignore-unexpected=note " : L"",
+        verify_arity ? L"-Xclang -verify=meoarity -Xclang -verify-ignore-unexpected=note " : L"",
         source, object) >= 0;
 }
 
-int vo4_windows_clang_header_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+int meo_windows_clang_header_command(const MeoWindowsClang *toolchain, wchar_t *command,
                                       size_t capacity, const wchar_t *source,
                                       const wchar_t *object, int strict) {
     return clang_header_command(toolchain, command, capacity, source, object, strict, 0);
 }
 
-int vo4_windows_clang_header_arity_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+int meo_windows_clang_header_arity_command(const MeoWindowsClang *toolchain, wchar_t *command,
                                             size_t capacity, const wchar_t *source,
                                             const wchar_t *object) {
     return clang_header_command(toolchain, command, capacity, source, object, 1, 1);
 }
 
-int vo4_windows_clang_dependencies_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+int meo_windows_clang_dependencies_command(const MeoWindowsClang *toolchain, wchar_t *command,
                                            size_t capacity, const wchar_t *source,
                                            const wchar_t *dependencies) {
     if (!toolchain || !toolchain->executable || !toolchain->sysroot ||
         !command || !capacity || !source || !dependencies)
         return 0;
-    return vo4_wide_format(command, capacity,
+    return meo_wide_format(command, capacity,
         L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
-        L"-std=c99 -M -MT __vo4 -MF \"%ls\" \"%ls\"",
+        L"-std=c99 -M -MT __meo -MF \"%ls\" \"%ls\"",
         toolchain->executable, toolchain->sysroot, dependencies, source) >= 0;
 }
 
-int vo4_windows_clang_generated_command_profile(const Vo4WindowsClang *toolchain, wchar_t *command,
+int meo_windows_clang_generated_command_profile(const MeoWindowsClang *toolchain, wchar_t *command,
                                                 size_t capacity, const wchar_t *source,
                                                 const wchar_t *object, int library,
-                                                Vo4BuildProfile profile) {
+                                                MeoBuildProfile profile) {
     if (!toolchain || !toolchain->executable || !toolchain->sysroot ||
         !command || !capacity || !source || !object ||
-        (profile != VO4_BUILD_PROFILE_NORMAL && profile != VO4_BUILD_PROFILE_DEBUG))
+        (profile != MEO_BUILD_PROFILE_NORMAL && profile != MEO_BUILD_PROFILE_DEBUG))
         return 0;
-    return vo4_wide_format(command, capacity,
+    return meo_wide_format(command, capacity,
         L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
         L"%ls-std=c99 %ls-c -x c \"%ls\" -o \"%ls\"",
         toolchain->executable, toolchain->sysroot,
-        profile == VO4_BUILD_PROFILE_DEBUG ? L"-g -O0 -DVO4_RUNTIME_VALIDATE " : L"",
-        library ? L"-DVO4_LIBRARY_RUNTIME " : L"",
+        profile == MEO_BUILD_PROFILE_DEBUG ? L"-g -O0 -DMEO_RUNTIME_VALIDATE " : L"",
+        library ? L"-DMEO_LIBRARY_RUNTIME " : L"",
         source, object) >= 0;
 }
 
-int vo4_windows_clang_generated_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+int meo_windows_clang_generated_command(const MeoWindowsClang *toolchain, wchar_t *command,
                                          size_t capacity, const wchar_t *source,
                                          const wchar_t *object, int library) {
-    return vo4_windows_clang_generated_command_profile(toolchain, command, capacity, source,
+    return meo_windows_clang_generated_command_profile(toolchain, command, capacity, source,
                                                        object, library,
-                                                       VO4_BUILD_PROFILE_NORMAL);
+                                                       MEO_BUILD_PROFILE_NORMAL);
 }
 
-int vo4_windows_clang_executable_command_profile(const Vo4WindowsClang *toolchain, wchar_t *command,
+int meo_windows_clang_executable_command_profile(const MeoWindowsClang *toolchain, wchar_t *command,
                                                  size_t capacity, const wchar_t *source,
-                                                 const wchar_t *output, Vo4BuildProfile profile) {
+                                                 const wchar_t *output, MeoBuildProfile profile) {
     if (!toolchain || !toolchain->executable || !toolchain->linker || !toolchain->sysroot ||
         !command || !capacity || !source || !output ||
-        (profile != VO4_BUILD_PROFILE_NORMAL && profile != VO4_BUILD_PROFILE_DEBUG))
+        (profile != MEO_BUILD_PROFILE_NORMAL && profile != MEO_BUILD_PROFILE_DEBUG))
         return 0;
-    return vo4_wide_format(command, capacity,
+    return meo_wide_format(command, capacity,
         L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
         L"--ld-path=\"%ls\" -rtlib=libgcc -static %ls-std=c99 -Wl,--dynamicbase "
         L"-o \"%ls\" -x c \"%ls\"",
         toolchain->executable, toolchain->sysroot, toolchain->linker,
-        profile == VO4_BUILD_PROFILE_DEBUG ? L"-g -O0 -DVO4_RUNTIME_VALIDATE " : L"",
+        profile == MEO_BUILD_PROFILE_DEBUG ? L"-g -O0 -DMEO_RUNTIME_VALIDATE " : L"",
         output, source) >= 0;
 }
 
-int vo4_windows_clang_executable_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+int meo_windows_clang_executable_command(const MeoWindowsClang *toolchain, wchar_t *command,
                                           size_t capacity, const wchar_t *source,
                                           const wchar_t *output) {
-    return vo4_windows_clang_executable_command_profile(toolchain, command, capacity, source,
-                                                        output, VO4_BUILD_PROFILE_NORMAL);
+    return meo_windows_clang_executable_command_profile(toolchain, command, capacity, source,
+                                                        output, MEO_BUILD_PROFILE_NORMAL);
 }
 
-int vo4_windows_clang_native_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+int meo_windows_clang_native_command(const MeoWindowsClang *toolchain, wchar_t *command,
                                      size_t capacity, const wchar_t *object, const wchar_t *witness,
                                      const wchar_t *const *libraries, size_t count,
                                      const wchar_t *output, int library, int winsock) {
     if (!toolchain || !toolchain->executable || !toolchain->linker || !toolchain->sysroot ||
         !command || !capacity || !object || !output || (count && !libraries))
         return 0;
-    int written = vo4_wide_format(command, capacity,
+    int written = meo_wide_format(command, capacity,
         L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
         L"--ld-path=\"%ls\" -rtlib=libgcc -static -Wl,--dynamicbase -Wl,--icf=none "
         L"-Wl,--no-gc-sections %ls-o \"%ls\" -x none \"%ls\"",
@@ -255,7 +255,7 @@ int vo4_windows_clang_native_command(const Vo4WindowsClang *toolchain, wchar_t *
         return 0;
     size_t used = (size_t)written;
     if (witness) {
-        written = vo4_wide_format(command + used, capacity - used, L" -x assembler \"%ls\" -x none", witness);
+        written = meo_wide_format(command + used, capacity - used, L" -x assembler \"%ls\" -x none", witness);
         if (written < 0)
             return 0;
         used += (size_t)written;
@@ -263,10 +263,10 @@ int vo4_windows_clang_native_command(const Vo4WindowsClang *toolchain, wchar_t *
     for (size_t i = 0; i < count; ++i) {
         if (!libraries[i])
             return 0;
-        written = vo4_wide_format(command + used, capacity - used, L" \"%ls\"", libraries[i]);
+        written = meo_wide_format(command + used, capacity - used, L" \"%ls\"", libraries[i]);
         if (written < 0)
             return 0;
         used += (size_t)written;
     }
-    return !winsock || vo4_wide_format(command + used, capacity - used, L" -lws2_32") >= 0;
+    return !winsock || meo_wide_format(command + used, capacity - used, L" -lws2_32") >= 0;
 }

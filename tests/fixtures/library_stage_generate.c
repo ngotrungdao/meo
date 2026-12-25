@@ -3,8 +3,8 @@
 #include <string.h>
 
 static int package;
-static const Vo4Source source = {
-    "stage/main.vo4",
+static const MeoSource source = {
+    "stage/main.meo",
     "module stage; "
     "extern \"C\" NativePtr native_open(); "
     "extern \"C\" void native_release(NativePtr v_pointer); "
@@ -71,7 +71,7 @@ static const void *resolve(void *context, const void *requester, const char *nam
     return NULL;
 }
 static int load(void *context, const void *owner, const char *name,
-                const Vo4Source **sources, size_t *count) {
+                const MeoSource **sources, size_t *count) {
     (void)context;
     if (owner != &package || strcmp(name, "stage")) return 0;
     *sources = &source;
@@ -87,7 +87,7 @@ int main(void) {
     FILE *generated = fopen("stage.c", "wb"), *header = fopen("stage.h", "wb");
     FILE *declarations = tmpfile(), *symbols = tmpfile();
     if (!generated || !header || !declarations || !symbols) return 2;
-    int ok = vo4_generate_scoped_native_library_with_options(&source, 1, generated, &package,
+    int ok = meo_generate_scoped_native_library_with_options(&source, 1, generated, &package,
         resolve, load, NULL, declarations, symbols, header, validate, NULL, 0);
     if (fclose(generated) || fclose(header)) return 2;
     fclose(declarations);

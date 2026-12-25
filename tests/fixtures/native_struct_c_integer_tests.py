@@ -64,9 +64,9 @@ def main():
                           for vo, ctype, _, hi, _ in ALIASES) +
                 "    (void)alias;\n}\n")
 
-    with tempfile.TemporaryDirectory(prefix="vo4-native-struct-c-integers-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-native-struct-c-integers-") as directory:
         root = Path(directory)
-        source, api, generated = root / "program.vo4", root / "api.h", root / "program.c"
+        source, api, generated = root / "program.meo", root / "api.h", root / "program.c"
         api_source = root / "api.c"
         exe = root / ("program.exe" if os.name == "nt" else "program")
         query_source = root / "limits.c"
@@ -103,7 +103,7 @@ def main():
                 break
             limits[name] = (int(minimum), int(maximum))
         if wide_alias:
-            # Exotic native widths cannot be represented in Vo4 storage. The
+            # Exotic native widths cannot be represented in Meo storage. The
             # generated read path must fail rather than truncate.
             source.write_text(declarations + "void main() { CIntegers v_value; "
                               f"print(v_value.v_{wide_alias}); }}", encoding="utf-8")
@@ -197,7 +197,7 @@ def main():
                               encoding="utf-8")
             run(compiler, "--emit-c", "--c-header", api, source, generated)
             probe = root / ("probe.exe" if os.name == "nt" else "probe")
-            run(cc, *flags, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
+            run(cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root,
                 "-o", probe, Path(__file__).resolve().parent / "allocation_probe.c",
                 api_source, *([] if os.name == "nt" else ["-lm"]))
             result = subprocess.run([str(probe)], cwd=root, env=env,
@@ -210,7 +210,7 @@ def main():
                           f"v_bad.v_{vo} = {value}; }}")
             source.write_text(assignment, encoding="utf-8")
             run(compiler, "--emit-c", "--c-header", api, source, generated)
-            run(cc, *flags, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
+            run(cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root,
                 "-o", probe, Path(__file__).resolve().parent / "allocation_probe.c",
                 api_source, *([] if os.name == "nt" else ["-lm"]))
             result = subprocess.run([str(probe)], cwd=root, env=env,
@@ -224,7 +224,7 @@ def main():
         source.write_text(program, encoding="utf-8")
         run(compiler, "--emit-c", "--c-header", api, source, generated)
         probe = root / ("probe.exe" if os.name == "nt" else "probe")
-        run(cc, *flags, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
+        run(cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root,
             "-o", probe, Path(__file__).resolve().parent / "allocation_probe.c",
             api_source, *([] if os.name == "nt" else ["-lm"]))
         failed_after_call = False

@@ -64,17 +64,17 @@ def main():
                 ("lldb-dap.exe" if os.name == "nt" else "lldb-dap")).resolve()
     if not lldb_dap.is_file():
         raise RuntimeError("LLDB DAP not found: " + str(lldb_dap))
-    temp = tempfile.TemporaryDirectory(prefix="vo4-m3-locations-")
+    temp = tempfile.TemporaryDirectory(prefix="meo-m3-locations-")
     work = Path(temp.name) / "space dir" / "unicodé project"
     work.mkdir(parents=True)
     try:
         run([str(compiler), "create", "cli", "m3_probe"], work, "project creation")
         project = work / "m3_probe"
-        source = project / "src" / "m3_probe" / "main.vo4"
+        source = project / "src" / "m3_probe" / "main.meo"
         source.write_text(SOURCE, encoding="utf-8")
         run([str(compiler), "build", "--debug"], project, "debug build")
         executable = project / "build" / "debug" / ("m3_probe.exe" if os.name == "nt" else "m3_probe")
-        sidecar = project / "build" / "debug" / "m3_probe.vo4dbg.json"
+        sidecar = project / "build" / "debug" / "m3_probe.meodbg.json"
         if not executable.is_file() or not sidecar.is_file():
             raise RuntimeError("debug build did not publish the executable and sidecar")
         first_hash = hashlib.sha256(sidecar.read_bytes()).hexdigest()
@@ -87,7 +87,7 @@ def main():
             run([str(args.codesign), "--force", "--sign", "-", "--entitlements",
                  str(args.entitlements), str(executable)], project, "debug executable signing")
         data = json.loads(sidecar.read_text(encoding="utf-8"))
-        if data.get("format") != "vo4-debug-map" or data.get("version") != 1:
+        if data.get("format") != "meo-debug-map" or data.get("version") != 1:
             raise RuntimeError("unexpected sidecar identity")
         source_path = str(source.resolve())
         source_id = next((item["id"] for item in data["sources"]
@@ -96,7 +96,7 @@ def main():
             raise RuntimeError("sidecar has no project source record")
         function = next((item for item in data["functions"]
                          if item["qualified_name"] == "m3_probe.add"), None)
-        if not function or not function["c_symbol"].startswith("vo_f_"):
+        if not function or not function["c_symbol"].startswith("meo_f_"):
             raise RuntimeError("sidecar has no generated symbol for m3_probe.add")
         source_bytes = source.read_bytes()
         lines = set()
@@ -116,7 +116,7 @@ def main():
         locals_by_name = {item["name"]: item for item in data["locals"]
                           if item["source_id"] == source_id}
         v_sum = locals_by_name.get("v_sum")
-        if (not v_sum or v_sum["c_name"] != "vo_v_765f73756d" or
+        if (not v_sum or v_sum["c_name"] != "meo_v_765f73756d" or
                 v_sum["type"] != "int64" or v_sum["ownership"] != "value" or
                 v_sum["parameter"] or not v_sum["scope"] or
                 not locals_by_name.get("v_a", {}).get("parameter") or
@@ -127,10 +127,10 @@ def main():
             decoded = subprocess.run([str(tool), "--dwarf=decodedline", str(executable)],
                                      cwd=project, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT).stdout.decode("utf-8", "replace")
-            if "main.vo4" not in decoded or not re.search(r"main\.vo4\s+5\s+0x", decoded):
-                raise RuntimeError("native line table has no main.vo4:5 entry:\n" +
+            if "main.meo" not in decoded or not re.search(r"main\.meo\s+5\s+0x", decoded):
+                raise RuntimeError("native line table has no main.meo:5 entry:\n" +
                                    decoded[:2000])
-            project_lines = [int(line) for line in re.findall(r"^main\.vo4\s+(\d+)\s+0x",
+            project_lines = [int(line) for line in re.findall(r"^main\.meo\s+(\d+)\s+0x",
                                                                 decoded, re.M)]
             if not project_lines or max(project_lines) > len(SOURCE.splitlines()):
                 raise RuntimeError("generated code inherited an out-of-range user line")
@@ -138,7 +138,7 @@ def main():
         dap = Dap([str(lldb_dap), "--no-lldbinit"], project, log_path)
         try:
             reply = dap.response(dap.send("initialize", {
-                "clientID": "vo4-locations-probe", "adapterID": "lldb",
+                "clientID": "meo-locations-probe", "adapterID": "lldb",
                 "linesStartAt1": True, "columnsStartAt1": True, "pathFormat": "path",
                 "supportsVariableType": True, "supportsConfigurationDoneRequest": True,
             }))
@@ -169,7 +169,7 @@ def main():
             top = frames[0]
             frame_source = top.get("source", {}).get("path")
             if not frame_source or Path(frame_source).resolve() != source.resolve() or top.get("line") != 5:
-                raise RuntimeError("breakpoint did not stop at main.vo4:5: " + json.dumps(top))
+                raise RuntimeError("breakpoint did not stop at main.meo:5: " + json.dumps(top))
             continued = dap.send("continue", {"threadId": thread_id})
             exited = dap.event("exited", timeout=30)
             if not dap.response(continued).get("success") or exited.get("body", {}).get("exitCode") != 0:
@@ -177,7 +177,7 @@ def main():
             print("PASS debug source locations")
             print(f"functions={len(data['functions'])} statements={len(data['statements'])} "
                   f"generated={generated_lines} map_sha256={first_hash[:16]}")
-            print(f"breakpoint frame: {top.get('name')} at main.vo4:{top.get('line')}")
+            print(f"breakpoint frame: {top.get('name')} at main.meo:{top.get('line')}")
             if args.keep:
                 print("retained: " + str(project))
         finally:
@@ -187,17 +187,17 @@ def main():
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if failed.returncode == 0 or hashlib.sha256(sidecar.read_bytes()).hexdigest() != first_hash:
             raise RuntimeError("failed debug build did not preserve the previous debug map")
-        if list((project / "build" / "debug").glob(".vo4dbg-*")):
+        if list((project / "build" / "debug").glob(".meodbg-*")):
             raise RuntimeError("failed debug build left a temporary map file")
         matrix_project = work / "m3_matrix"
         run([str(compiler), "create", "cli", "m3_matrix"], work, "matrix project creation")
-        matrix_source = matrix_project / "src" / "m3_matrix" / "main.vo4"
-        matrix_text = (ROOT / "tests" / "fixtures" / "debugger" / "m3_matrix.vo4").read_text(
+        matrix_source = matrix_project / "src" / "m3_matrix" / "main.meo"
+        matrix_text = (ROOT / "tests" / "fixtures" / "debugger" / "m3_matrix.meo").read_text(
             encoding="utf-8")
         matrix_source.write_text(matrix_text, encoding="utf-8")
         run([str(compiler), "build", "--debug"], matrix_project, "matrix debug build")
         matrix = json.loads((matrix_project / "build" / "debug" /
-                             "m3_matrix.vo4dbg.json").read_text(encoding="utf-8"))
+                             "m3_matrix.meodbg.json").read_text(encoding="utf-8"))
         names = {item["qualified_name"] for item in matrix["functions"]}
         generic = next((item for item in matrix["functions"]
                         if item["qualified_name"] == "m3_matrix.identity"), None)
@@ -238,7 +238,7 @@ def main():
                                             cwd=matrix_project, stdout=subprocess.PIPE,
                                             stderr=subprocess.STDOUT).stdout.decode("utf-8", "replace")
             missing_table = [line for line in target_lines
-                             if not re.search(r"main\.vo4\s+%d\s+0x" % line, matrix_decoded)]
+                             if not re.search(r"main\.meo\s+%d\s+0x" % line, matrix_decoded)]
             if missing_table:
                 raise RuntimeError("native line table lacks matrix source lines: " +
                                    repr(missing_table))

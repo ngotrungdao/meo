@@ -19,7 +19,7 @@ typedef struct {
     int directory;
 } NativeHeaderLock;
 
-struct Vo4NativeHeaderGuard {
+struct MeoNativeHeaderGuard {
     NativeHeaderLock *locks;
     size_t count, capacity;
 };
@@ -150,12 +150,12 @@ cleanup:
     return ok;
 }
 
-static int run_dependencies(const Vo4WindowsClang *clang, const wchar_t *directory,
+static int run_dependencies(const MeoWindowsClang *clang, const wchar_t *directory,
                             const wchar_t *source, const wchar_t *depfile) {
     wchar_t command[32768];
     unsigned long status;
-    if (!vo4_windows_clang_dependencies_command(clang, command, 32768, source, depfile) ||
-        !vo4_windows_clang_run(clang->executable, command, directory, &status))
+    if (!meo_windows_clang_dependencies_command(clang, command, 32768, source, depfile) ||
+        !meo_windows_clang_run(clang->executable, command, directory, &status))
         return 0;
     return status == 0;
 }
@@ -166,7 +166,7 @@ static int path_within(const wchar_t *path, const wchar_t *directory) {
            (path[length] == 0 || path[length] == L'\\' || path[length] == L'/');
 }
 
-static int toolchain_path(const wchar_t *path, const Vo4WindowsClang *clang) {
+static int toolchain_path(const wchar_t *path, const MeoWindowsClang *clang) {
     wchar_t sysroot[32768], llvm_root[32768], executable[32768];
     if (!normalize_path(clang->sysroot, sysroot, 32768) ||
         !normalize_path(clang->executable, executable, 32768))
@@ -179,12 +179,12 @@ static int toolchain_path(const wchar_t *path, const Vo4WindowsClang *clang) {
     if (!leaf)
         return 0;
     *leaf = 0;
-    if (vo4_wide_format(llvm_root, 32768, L"%ls", executable) < 0)
+    if (meo_wide_format(llvm_root, 32768, L"%ls", executable) < 0)
         return 0;
     return path_within(path, sysroot) || path_within(path, llvm_root);
 }
 
-static int collect_header_dependencies(const Vo4WindowsClang *clang, const wchar_t *directory,
+static int collect_header_dependencies(const MeoWindowsClang *clang, const wchar_t *directory,
                                        const wchar_t *source, const wchar_t *generated,
                                        const wchar_t *depfile, const wchar_t **headers,
                                        size_t header_count, NativeHeaderDependencies *result) {
@@ -212,14 +212,14 @@ cleanup:
     return ok;
 }
 
-static int guard_has_path(const Vo4NativeHeaderGuard *guard, const wchar_t *path, int directory) {
+static int guard_has_path(const MeoNativeHeaderGuard *guard, const wchar_t *path, int directory) {
     for (size_t i = 0; i < guard->count; ++i)
         if (guard->locks[i].directory == directory && same_path(path, guard->locks[i].path))
             return 1;
     return 0;
 }
 
-static int guard_lock_path(Vo4NativeHeaderGuard *guard, const wchar_t *path, int directory) {
+static int guard_lock_path(MeoNativeHeaderGuard *guard, const wchar_t *path, int directory) {
     if (guard_has_path(guard, path, directory))
         return 1;
     if (guard->count == guard->capacity) {
@@ -284,7 +284,7 @@ static size_t native_header_path_root_length(const wchar_t *path) {
     return length >= 3 && iswalpha(path[0]) && path[1] == L':' && path[2] == L'\\' ? 3 : 0;
 }
 
-static int guard_lock_parent_directories(Vo4NativeHeaderGuard *guard, const wchar_t *path) {
+static int guard_lock_parent_directories(MeoNativeHeaderGuard *guard, const wchar_t *path) {
     wchar_t full[32768];
     if (!normalize_path(path, full, 32768))
         return 0;
@@ -308,13 +308,13 @@ static int guard_lock_parent_directories(Vo4NativeHeaderGuard *guard, const wcha
     return 1;
 }
 
-static int guard_header_dependencies(Vo4NativeHeaderGuard **result,
-                                    const Vo4WindowsClang *clang, const wchar_t *directory,
+static int guard_header_dependencies(MeoNativeHeaderGuard **result,
+                                    const MeoWindowsClang *clang, const wchar_t *directory,
                                     const wchar_t *source, const wchar_t *generated,
                                     const wchar_t *depfile, const wchar_t **headers,
                                     size_t header_count) {
     NativeHeaderDependencies dependencies = {0};
-    Vo4NativeHeaderGuard *guard = calloc(1, sizeof(*guard));
+    MeoNativeHeaderGuard *guard = calloc(1, sizeof(*guard));
     int ok = 0;
     if (!guard)
         return 0;
@@ -352,11 +352,11 @@ lock_error:
 cleanup:
     release_dependencies(&dependencies);
     if (guard)
-        vo4_release_native_header_guard(guard);
+        meo_release_native_header_guard(guard);
     return ok;
 }
 
-int vo4_release_native_header_guard(Vo4NativeHeaderGuard *guard) {
+int meo_release_native_header_guard(MeoNativeHeaderGuard *guard) {
     if (!guard)
         return 1;
     int ok = 1;
@@ -430,15 +430,15 @@ static int copy_stream(FILE *input, FILE *output) {
 
 static int run_compile(const wchar_t *directory, const wchar_t *source, const wchar_t *object,
                        int strict, DWORD *status,
-                       const Vo4WindowsClang *clang, int verify_arity) {
+                       const MeoWindowsClang *clang, int verify_arity) {
     wchar_t command[32768];
     int command_ok = verify_arity ?
-        vo4_windows_clang_header_arity_command(clang, command, 32768, source, object) :
-        vo4_windows_clang_header_command(clang, command, 32768, source, object, strict);
-    return command_ok && vo4_windows_clang_run(clang->executable, command, directory, status);
+        meo_windows_clang_header_arity_command(clang, command, 32768, source, object) :
+        meo_windows_clang_header_command(clang, command, 32768, source, object, strict);
+    return command_ok && meo_windows_clang_run(clang->executable, command, directory, status);
 }
 
-static int inspect_symbols(const wchar_t *path, NativeSymbol *symbols, const Vo4Target *target) {
+static int inspect_symbols(const wchar_t *path, NativeSymbol *symbols, const MeoTarget *target) {
     FILE *file = _wfopen(path, L"rb");
     unsigned char *data = NULL;
     int ok = 0;
@@ -450,7 +450,7 @@ static int inspect_symbols(const wchar_t *path, NativeSymbol *symbols, const Vo4
     data = malloc((size_t)length);
     if (!data || fread(data, 1, (size_t)length, file) != (size_t)length)
         goto cleanup;
-    ok = target->inspect_object(data, (size_t)length, symbols, VO4_OBJECT_HEADER);
+    ok = target->inspect_object(data, (size_t)length, symbols, MEO_OBJECT_HEADER);
 cleanup:
     free(data);
     if (fclose(file))
@@ -500,14 +500,14 @@ static int close_source(FILE *file) {
 
 static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *generated_file,
                                    const wchar_t *generated, const wchar_t **headers, size_t header_count,
-                                   int *has_native, const Vo4WindowsClang *clang,
-                                   Vo4NativeHeaderGuard **guard_result) {
+                                   int *has_native, const MeoWindowsClang *clang,
+                                   MeoNativeHeaderGuard **guard_result) {
     NativeSymbol *symbols = NULL;
     enum { PATH_CAPACITY = 32768, PATH_COUNT = 5 };
     wchar_t *paths = NULL, *directory = NULL, *source = NULL, *object = NULL;
     wchar_t *scratch = NULL, *depfile = NULL;
-    Vo4ClangStage *stage = NULL;
-    Vo4NativeHeaderGuard *header_guard = NULL;
+    MeoClangStage *stage = NULL;
+    MeoNativeHeaderGuard *header_guard = NULL;
     FILE *file = NULL;
     DWORD status = 1;
     int ok = 0, needs_struct_headers = 0;
@@ -541,12 +541,12 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
     object = paths + PATH_CAPACITY * 2;
     scratch = paths + PATH_CAPACITY * 3;
     depfile = paths + PATH_CAPACITY * 4;
-    if (!vo4_clang_stage_create(&stage) ||
-        vo4_wide_format(directory, PATH_CAPACITY, L"%ls", vo4_clang_stage_path(stage)) < 0 ||
-        vo4_wide_format(source, PATH_CAPACITY, L"%ls\\header.c", directory) < 0 ||
-        vo4_wide_format(object, PATH_CAPACITY, L"%ls\\header.o", directory) < 0 ||
-        vo4_wide_format(scratch, PATH_CAPACITY, L"%ls\\struct.c", directory) < 0 ||
-        vo4_wide_format(depfile, PATH_CAPACITY, L"%ls\\headers.d", directory) < 0) {
+    if (!meo_clang_stage_create(&stage) ||
+        meo_wide_format(directory, PATH_CAPACITY, L"%ls", meo_clang_stage_path(stage)) < 0 ||
+        meo_wide_format(source, PATH_CAPACITY, L"%ls\\header.c", directory) < 0 ||
+        meo_wide_format(object, PATH_CAPACITY, L"%ls\\header.o", directory) < 0 ||
+        meo_wide_format(scratch, PATH_CAPACITY, L"%ls\\struct.c", directory) < 0 ||
+        meo_wide_format(depfile, PATH_CAPACITY, L"%ls\\headers.d", directory) < 0) {
         fputs("could not prepare private C header validation files\n", stderr);
         goto cleanup;
     }
@@ -571,7 +571,7 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
         !(needs_struct_headers ? write_struct_headers(file, &struct_headers) :
                                  write_headers(file, headers, header_count)) ||
         (needs_struct_headers &&
-         (fputs("#define VO4_NATIVE_STRUCT_CHECKS 1\n", file) == EOF ||
+         (fputs("#define MEO_NATIVE_STRUCT_CHECKS 1\n", file) == EOF ||
           !copy_stream(declarations, file))))
         goto io_error;
     if (!close_source(file)) {
@@ -601,7 +601,7 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
     unsigned reference = 0;
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
         fprintf(file, "#ifdef %s\n#error external symbol must not be a macro\n#endif\n"
-                      "void *__vo4_native_ref_%u = (void *)&%s;\n",
+                      "void *__meo_native_ref_%u = (void *)&%s;\n",
                 symbol->name, reference++, symbol->name);
     if (!close_source(file)) {
         file = NULL;
@@ -612,7 +612,7 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
         fputs("C header declaration validation failed\n", stderr);
         goto cleanup;
     }
-    if (!inspect_symbols(object, symbols, vo4_windows_clang_target())) {
+    if (!inspect_symbols(object, symbols, meo_windows_clang_target())) {
         fputs("C header external linkage validation failed\n", stderr);
         goto cleanup;
     }
@@ -623,10 +623,10 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
             goto io_error;
         if (!write_headers(file, headers, header_count))
             goto io_error;
-        fprintf(file, "void __vo4_arity_probe(void) { (void)%s(", symbol->name);
+        fprintf(file, "void __meo_arity_probe(void) { (void)%s(", symbol->name);
         for (unsigned i = 0; i <= symbol->arity; i++)
             fprintf(file, "%s0", i ? ", " : "");
-        fputs("); } // vo4arity-error {{too many arguments to function}}\n", file);
+        fputs("); } // meoarity-error {{too many arguments to function}}\n", file);
         if (!close_source(file)) {
             file = NULL;
             goto io_error;
@@ -660,23 +660,23 @@ cleanup:
     for (size_t i = 0; i < sizeof(temporary) / sizeof(*temporary); ++i)
         if (!remove_validation_file(temporary[i]))
             ok = 0;
-    if (!vo4_clang_stage_release(stage))
+    if (!meo_clang_stage_release(stage))
         ok = 0;
     if (ok && guard_result) {
         *guard_result = header_guard;
         header_guard = NULL;
     }
-    if (header_guard && !vo4_release_native_header_guard(header_guard))
+    if (header_guard && !meo_release_native_header_guard(header_guard))
         ok = 0;
     free(paths);
     native_free_symbols(symbols);
     return ok;
 }
 
-int vo4_validate_clang_native_headers(FILE *declarations, FILE *symbols, FILE *generated_file,
+int meo_validate_clang_native_headers(FILE *declarations, FILE *symbols, FILE *generated_file,
                                       const wchar_t *generated, const wchar_t **headers, size_t header_count,
-                                      int *has_native, const Vo4WindowsClang *toolchain,
-                                      Vo4NativeHeaderGuard **guard) {
+                                      int *has_native, const MeoWindowsClang *toolchain,
+                                      MeoNativeHeaderGuard **guard) {
     if (!toolchain || !guard) {
         fputs("missing Clang toolchain for C header validation\n", stderr);
         return 0;

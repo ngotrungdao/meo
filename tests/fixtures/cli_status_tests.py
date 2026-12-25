@@ -25,17 +25,17 @@ def main():
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     data = json.loads((FIXTURES / "cli_status_cases.json").read_text(encoding="utf-8"))
     env = os.environ.copy()
-    env.pop("VO4_FS_FAULT", None)
-    with tempfile.TemporaryDirectory(prefix="vo4-cli-tests-") as directory:
+    env.pop("MEO_FS_FAULT", None)
+    with tempfile.TemporaryDirectory(prefix="meo-cli-tests-") as directory:
         root = Path(directory)
         app = root / "app"
         app.mkdir()
-        source, generated = app / "main.vo4", root / "program.c"
+        source, generated = app / "main.meo", root / "program.c"
 
         def run(program, arguments=(), fault=None):
             child_env = dict(env)
             if fault:
-                child_env["VO4_FS_FAULT"] = fault
+                child_env["MEO_FS_FAULT"] = fault
             result = subprocess.run([str(program), *map(str, arguments)], cwd=root, env=child_env,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             status = result.returncode
@@ -56,7 +56,7 @@ def main():
         source.write_text(data["fixture"], encoding="utf-8")
         require([compiler, "--emit-c", source, generated], "CLI fixture compilation failed")
         program = root / "program.exe"
-        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-o", program, generated], "CLI fixture build failed")
+        require([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-o", program, generated], "CLI fixture build failed")
         for arguments, status in (
             ([], 0), (["0", "7"], 7), (["0", "2147483647"], 2147483647),
             (["0", "2147483648"], -2147483648), (["0", "4294967295"], -1),
@@ -69,7 +69,7 @@ def main():
         if status != 1 or stdout or "uncaught exception 'Problem'" not in stderr:
             raise RuntimeError(f"Unhandled exception did not override the chosen status: {status} {stdout} {stderr}")
         probe = root / "allocation.exe"
-        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", root, "-o", probe,
+        require([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root, "-o", probe,
                  FIXTURES / "allocation_probe.c"], "CLI allocation probe build failed")
         # Replaying the uncaught exit with accounting must preserve its exact trace.
         expect(probe, ["0", "single", "fatal"], 1, "", stderr, "Unhandled exception cleanup failed")
@@ -80,12 +80,12 @@ def main():
             sweep_io_allocations(probe, b"", stdout, f"CLI status {mode}", status, stderr,
                                  arguments=[mode], env=env)
 
-        shutil.copyfile(EXAMPLES / "80_cli_status" / "app" / "main.vo4", source)
+        shutil.copyfile(EXAMPLES / "80_cli_status" / "app" / "main.meo", source)
         require([compiler, source], "CLI example build failed")
         example = app / "main.exe"
         expect(example, [], 2, "", "Usage: main <name>\r\n", "CLI usage example failed")
         expect(example, ["Ada"], 0, "Hello, Ada!\r\n", "", "CLI success example failed")
-        shutil.copyfile(EXAMPLES / "88_text_copy" / "app" / "main.vo4", source)
+        shutil.copyfile(EXAMPLES / "88_text_copy" / "app" / "main.meo", source)
         require([compiler, source], "Text copy example build failed")
         expect(example, [], 2, "", "Usage: main <source> <destination>\r\n", "Text copy usage failed")
         expect(example, ["one", "two", "three"], 2, "", "Usage: main <source> <destination>\r\n",
@@ -120,7 +120,7 @@ def main():
 
         require([compiler, "--emit-c", source, generated], "Text copy example emission failed")
         copy_probe = root / "copy-probe.exe"
-        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-DVO4_REPORT_SAVE_COMMIT", "-o", copy_probe,
+        require([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root, "-DMEO_REPORT_SAVE_COMMIT", "-o", copy_probe,
                  FIXTURES / "filesystem_probe.c"], "Text copy cleanup probe build failed")
         for failure in range(1, 129):
             probe_input = f"{failure}-source.txt"
@@ -133,12 +133,12 @@ def main():
                 stderr = stderr[len("save committed\r\n"):]
             if destination.read_bytes() != (contents if committed else b"old"):
                 raise RuntimeError(f"Incorrect destination at allocation {failure}, committed={committed}")
-            if list(root.glob(".vo4save-*.tmp")):
+            if list(root.glob(".meosave-*.tmp")):
                 raise RuntimeError(f"Text copy allocation failure {failure} left a temporary file")
             if committed and (status, stdout, stderr) == (0, "Text copied.\r\n", ""):
                 break
             if status != 1 or stdout or not re.fullmatch(
-                    r"VO4 (string allocation|object allocation|native buffer allocation|exception storage) failed\r?\n", stderr):
+                    r"MEO (string allocation|object allocation|native buffer allocation|exception storage) failed\r?\n", stderr):
                 raise RuntimeError(f"Text copy allocation failure {failure} was not cleaned up: {status} {stdout} {stderr}")
         else:
             raise RuntimeError("Text copy allocation failure sweep failed")
@@ -153,7 +153,7 @@ def main():
             status, stdout, stderr = run(copy_probe, ["0-source.txt", destination.name], fault)
             if (status != 1 or stdout or not re.fullmatch(expression, stderr)
                     or destination.read_text(encoding="utf-8") != "old"
-                    or (fault == "save-rename" and list(root.glob(".vo4save-*.tmp")))):
+                    or (fault == "save-rename" and list(root.glob(".meosave-*.tmp")))):
                 raise RuntimeError(f"Text copy {fault} failure was not cleaned up: {status} {stdout} {stderr}")
         print(f"PASS text copy CLI and cleanup ({failure - 1} allocation failures)")
         print("PASS CLI stderr, exit statuses, exceptions, finally, example, and allocation failures")

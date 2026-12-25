@@ -100,8 +100,8 @@ python3 -B tests/harness/phase11_capabilities.py --reference "$PREVIOUS" --candi
 ```
 
 For the three additional cases, emit each fixture into its own program.c,
-compile allocation_probe.c with that include directory and VO4_RUNTIME_VALIDATE,
-VO4_COUNT_ATTEMPTS and VO4_REPORT_LIVE_BYTES defined, then run with count.
+compile allocation_probe.c with that include directory and MEO_RUNTIME_VALIDATE,
+MEO_COUNT_ATTEMPTS and MEO_REPORT_LIVE_BYTES defined, then run with count.
 Compare stdout with runtime_cases.json. On WSL separately compile caps/program.c
 with -fsanitize=address,undefined -fno-sanitize-recover=all and run with
 ASAN_OPTIONS=detect_leaks=1. On macOS run leaks --atExit on the context probe
@@ -109,6 +109,6 @@ and a standalone build of caps/program.c.
 
 Windows uses tiny/phase11/context9/windows and context10/windows with final
 results in context10 under probe1, rules1, caps2, cli1, extra, parity and compare.
-POSIX uses ~/vo4-baselines/11.7-lex0001 and 11.8-type001. To roll back, verify
+POSIX uses ~/meo-baselines/11.7-lex0001 and 11.8-type001. To roll back, verify
 both reference hashes and restore the complete 11.7 installation. Preserve
 the failing input and logs.

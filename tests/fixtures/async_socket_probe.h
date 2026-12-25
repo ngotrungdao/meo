@@ -1,39 +1,39 @@
 #include "../../runtime/concurrency/socket_pilot.h"
 
 #ifdef _WIN32
-#define VO_BAD_SOCKET INVALID_SOCKET
+#define MEO_BAD_SOCKET INVALID_SOCKET
 static int winsock_ready;
 #else
 #include <poll.h>
-#define VO_BAD_SOCKET (-1)
+#define MEO_BAD_SOCKET (-1)
 #endif
-static VoSocket listener = VO_BAD_SOCKET, reader = VO_BAD_SOCKET, writer = VO_BAD_SOCKET;
+static MeoSocket listener = MEO_BAD_SOCKET, reader = MEO_BAD_SOCKET, writer = MEO_BAD_SOCKET;
 
-static void probe_close_socket(VoSocket *socket) {
-    if (*socket == VO_BAD_SOCKET) return;
+static void probe_close_socket(MeoSocket *socket) {
+    if (*socket == MEO_BAD_SOCKET) return;
 #ifdef _WIN32
     if (closesocket(*socket)) abort();
 #else
     if (close(*socket)) abort();
 #endif
-    *socket = VO_BAD_SOCKET;
+    *socket = MEO_BAD_SOCKET;
 }
 
 static void probe_close_pair(void) {
-    vo_socket_join();
+    meo_socket_join();
     probe_close_socket(&reader);
     probe_close_socket(&writer);
     probe_close_socket(&listener);
 }
 
-static void vo_probe_socket_shutdown(void) {
+static void meo_probe_socket_shutdown(void) {
     probe_close_pair();
 #ifdef _WIN32
     if (winsock_ready && WSACleanup()) abort();
 #endif
 }
 
-static const unsigned char payload[VO_SOCKET_CAPACITY];
+static const unsigned char payload[MEO_SOCKET_CAPACITY];
 
 static int probe_fill_writer(void) {
 #ifdef _WIN32
@@ -70,7 +70,7 @@ static void probe_open_pair(int pressure) {
     local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     writer = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (listener == VO_BAD_SOCKET || writer == VO_BAD_SOCKET) goto failed;
+    if (listener == MEO_BAD_SOCKET || writer == MEO_BAD_SOCKET) goto failed;
     int small = 4096;
     if (pressure &&
         (setsockopt(listener, SOL_SOCKET, SO_RCVBUF, (const char *)&small, sizeof(small)) ||
@@ -82,123 +82,123 @@ static void probe_open_pair(int pressure) {
         goto failed;
     reader = accept(listener, NULL, NULL);
     probe_close_socket(&listener);
-    if (reader != VO_BAD_SOCKET && (!pressure || probe_fill_writer()) && vo_socket_start(reader, writer)) return;
+    if (reader != MEO_BAD_SOCKET && (!pressure || probe_fill_writer()) && meo_socket_start(reader, writer)) return;
 failed:
-    fputs("VO4 loopback setup failed\n", stderr);
-    vo_cleanup_and_exit();
+    fputs("MEO loopback setup failed\n", stderr);
+    meo_cleanup_and_exit();
 }
 
-void vo_probe_socket_open(void) {
+void meo_probe_socket_open(void) {
 #ifdef _WIN32
     WSADATA info;
     if (WSAStartup(MAKEWORD(2, 2), &info)) {
-        fputs("VO4 Winsock setup failed\n", stderr);
-        vo_cleanup_and_exit();
+        fputs("MEO Winsock setup failed\n", stderr);
+        meo_cleanup_and_exit();
     }
     winsock_ready = 1;
 #endif
     probe_open_pair(0);
 }
 
-void vo_probe_socket_pending(void) {
+void meo_probe_socket_pending(void) {
     uint64_t id;
-    VoOwner guard;
-    if (vo_socket_submit(NULL, 8, 2, &id, &guard) != VO_SOCKET_SUBMITTED) abort();
-    vo_io_wait_ready(id, UINT64_MAX);
+    MeoOwner guard;
+    if (meo_socket_submit(NULL, 8, 2, &id, &guard) != MEO_SOCKET_SUBMITTED) abort();
+    meo_io_wait_ready(id, UINT64_MAX);
     abort();
 }
 
-void vo_probe_socket_busy(void) {
+void meo_probe_socket_busy(void) {
     uint64_t id;
-    VoOwner guard;
-    if (vo_socket_submit(NULL, VO_SOCKET_CAPACITY + 1, 1, &id, &guard) != VO_SOCKET_ERROR ||
-        vo_socket_submit(NULL, 1, 1, &id, &guard) != VO_SOCKET_BUSY)
+    MeoOwner guard;
+    if (meo_socket_submit(NULL, MEO_SOCKET_CAPACITY + 1, 1, &id, &guard) != MEO_SOCKET_ERROR ||
+        meo_socket_submit(NULL, 1, 1, &id, &guard) != MEO_SOCKET_BUSY)
         abort();
 }
 
 static void probe_write(void) {
     unsigned char source[] = "snapshot";
     uint64_t id;
-    VoOwner guard;
+    MeoOwner guard;
     size_t written = 0;
-    if (vo_socket_submit(source, 8, 3, &id, &guard) != VO_SOCKET_SUBMITTED) abort();
+    if (meo_socket_submit(source, 8, 3, &id, &guard) != MEO_SOCKET_SUBMITTED) abort();
     memset(source, 0, sizeof(source));
-    if (vo_io_await(id, UINT64_MAX, NULL, 0, &written) != VO_IO_COMMITTED) abort();
-    vo_release_owner();
+    if (meo_io_await(id, UINT64_MAX, NULL, 0, &written) != MEO_IO_COMMITTED) abort();
+    meo_release_owner();
 }
 
-void vo_probe_socket_exchange(int64_t mode) {
+void meo_probe_socket_exchange(int64_t mode) {
     /* A cancelled IOCP read still owns its slot until the kernel replies. */
     for (;;) {
-        vo_lock();
-        int pending = vo_socket_slots[0].id != 0;
-        vo_unlock();
+        meo_lock();
+        int pending = meo_socket_slots[0].id != 0;
+        meo_unlock();
         if (!pending) break;
-        vo_io_wait_ready(0, vo_millis() + 1);
+        meo_io_wait_ready(0, meo_millis() + 1);
     }
     uint64_t id;
-    VoOwner guard, weak, owner;
-    if (vo_socket_submit(NULL, 8, 2, &id, &guard) != VO_SOCKET_SUBMITTED) abort();
-    VoNativeBuffer *buffer = vo_native_buffer_new(&owner, 10);
-    VoIoDestination dst;
-    if (vo_io_capture(&dst, &weak, buffer, SIZE_MAX, 1) ||
-        vo_io_capture(&dst, &weak, buffer, 1, SIZE_MAX) ||
-        !vo_io_capture(&dst, &weak, buffer, 1, 8)) abort();
+    MeoOwner guard, weak, owner;
+    if (meo_socket_submit(NULL, 8, 2, &id, &guard) != MEO_SOCKET_SUBMITTED) abort();
+    MeoNativeBuffer *buffer = meo_native_buffer_new(&owner, 10);
+    MeoIoDestination dst;
+    if (meo_io_capture(&dst, &weak, buffer, SIZE_MAX, 1) ||
+        meo_io_capture(&dst, &weak, buffer, 1, SIZE_MAX) ||
+        !meo_io_capture(&dst, &weak, buffer, 1, 8)) abort();
     if (mode == 1) {
-        vo_native_buffer_resize(buffer, 4);
-        vo_native_buffer_resize(buffer, 10);
+        meo_native_buffer_resize(buffer, 4);
+        meo_native_buffer_resize(buffer, 10);
     }
     if (mode == 2 || mode == 4) {
-        vo_disarm_owner_any(&owner);
-        vo_destroy_subtree(&buffer->header);
-        buffer = mode == 4 ? vo_native_buffer_new(&owner, 10) : NULL;
+        meo_disarm_owner_any(&owner);
+        meo_destroy_subtree(&buffer->header);
+        buffer = mode == 4 ? meo_native_buffer_new(&owner, 10) : NULL;
     }
     probe_write();
     if (mode == 3) {
-        vo_io_wait_ready(id, UINT64_MAX);
-        vo_io_cancel(&id);
+        meo_io_wait_ready(id, UINT64_MAX);
+        meo_io_cancel(&id);
     }
     size_t written = 99;
-    VoIoResult result = vo_io_await_buffer(id, UINT64_MAX, &dst, &written);
+    MeoIoResult result = meo_io_await_buffer(id, UINT64_MAX, &dst, &written);
     if (!mode) {
-        if (result != VO_IO_COMMITTED || written != 8 || buffer->bytes[0] || buffer->bytes[9] ||
+        if (result != MEO_IO_COMMITTED || written != 8 || buffer->bytes[0] || buffer->bytes[9] ||
             memcmp(buffer->bytes + 1, "snapshot", 8)) abort();
-        vo_io_cancel(&id);
+        meo_io_cancel(&id);
         if (memcmp(buffer->bytes + 1, "snapshot", 8)) abort();
-    } else if (result != VO_IO_GONE || written != 99 || (mode != 2 && buffer->bytes[1])) {
+    } else if (result != MEO_IO_GONE || written != 99 || (mode != 2 && buffer->bytes[1])) {
         abort();
     }
-    if (mode != 2) vo_release_owner();
-    vo_release_owner();
-    vo_release_owner();
+    if (mode != 2) meo_release_owner();
+    meo_release_owner();
+    meo_release_owner();
 }
 
-void vo_probe_socket_eof(void) {
+void meo_probe_socket_eof(void) {
     uint64_t id;
-    VoOwner guard;
+    MeoOwner guard;
     size_t written = 99;
     unsigned char out[10] = {0};
-    if (vo_socket_submit(NULL, sizeof(out), 3, &id, &guard) != VO_SOCKET_SUBMITTED) abort();
+    if (meo_socket_submit(NULL, sizeof(out), 3, &id, &guard) != MEO_SOCKET_SUBMITTED) abort();
     probe_write();
 #ifdef _WIN32
     if (shutdown(writer, SD_SEND)) abort();
 #else
     if (shutdown(writer, SHUT_WR)) abort();
 #endif
-    if (vo_io_await(id, UINT64_MAX, out, sizeof(out), &written) != VO_IO_COMMITTED ||
+    if (meo_io_await(id, UINT64_MAX, out, sizeof(out), &written) != MEO_IO_COMMITTED ||
         written != 8 || memcmp(out, "snapshot", 8) || out[8]) abort();
-    vo_release_owner();
+    meo_release_owner();
     probe_close_pair();
 
     /* No peer drain: the native send must stop making progress. */
     probe_open_pair(1);
-    if (vo_socket_submit(payload, sizeof(payload), sizeof(payload), &id, &guard) != VO_SOCKET_SUBMITTED)
+    if (meo_socket_submit(payload, sizeof(payload), sizeof(payload), &id, &guard) != MEO_SOCKET_SUBMITTED)
         abort();
-    if (vo_io_await(id, vo_millis() + 20, NULL, 0, &written) != VO_IO_TIMEOUT) {
+    if (meo_io_await(id, meo_millis() + 20, NULL, 0, &written) != MEO_IO_TIMEOUT) {
         fputs("expected blocked loopback send\n", stderr);
         abort();
     }
-    vo_release_owner();
+    meo_release_owner();
     probe_close_pair();
     probe_open_pair(0);
 }

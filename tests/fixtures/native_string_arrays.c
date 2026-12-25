@@ -1,11 +1,11 @@
 #include "api.h"
 #include <string.h>
 
-_Bool inspect_strings(const char *const *words, const struct vo4_utf8_view_1 *views,
-                      const struct vo4_utf8_view_2 *rows, const struct vo4_utf8_view_3 *tree,
-                      const char *const *empty, const struct vo4_utf8_view_1 *present,
-                      const char *const *absent, const struct vo4_utf8_view_2 *missing,
-                      const char *const *again, const struct vo4_utf8_view_1 *same, int64_t n) {
+_Bool inspect_strings(const char *const *words, const struct meo_utf8_view_1 *views,
+                      const struct meo_utf8_view_2 *rows, const struct meo_utf8_view_3 *tree,
+                      const char *const *empty, const struct meo_utf8_view_1 *present,
+                      const char *const *absent, const struct meo_utf8_view_2 *missing,
+                      const char *const *again, const struct meo_utf8_view_1 *same, int64_t n) {
     return n == 2 && words == again && views == same &&
            !strcmp(words[0], "one") && !strcmp(words[1], "") && !words[2] &&
            views[0].length == 3 && !memcmp(views[0].data, "one", 3) &&

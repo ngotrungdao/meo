@@ -256,7 +256,7 @@ def check_runner():
     require(result.returncode == 7 and result.stderr == b"diagnostic",
             "failure/diagnostic was lost")
     try:
-        bounded_run(["/nonexistent/vo4-trace-audit-executable"])
+        bounded_run(["/nonexistent/meo-trace-audit-executable"])
     except FileNotFoundError:
         pass
     else:
@@ -283,7 +283,7 @@ def check_runner():
     require(len(started) == 1 and started[0].poll() is not None and
             started[0].stdout.closed and started[0].stderr.closed,
             "allocation failure leaked a child or capture pipe")
-    with tempfile.TemporaryDirectory(prefix="vo4-trace-limit-", dir="/tmp") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-trace-limit-", dir="/tmp") as directory:
         artifact = Path(directory) / "oversized"
         result = bounded_run([python, "-c",
                               "import os,sys; f=os.open(sys.argv[1], os.O_WRONLY|os.O_CREAT, 384); "
@@ -304,7 +304,7 @@ def stub(install_name, target="arm64-macos"):
             f"install-name: {install_name}\n"
             f"exports:\n"
             f"  - targets: [ {target} ]\n"
-            f"    symbols: [ _vo4_trace_audit_unused ]\n"
+            f"    symbols: [ _meo_trace_audit_unused ]\n"
             f"...\n").encode()
 
 
@@ -326,7 +326,7 @@ def audit(lld, cc, sdk):
     require(b"/usr/lib/system/libcache.dylib" in names,
             "SDK test fixture has no embedded libcache")
 
-    with tempfile.TemporaryDirectory(prefix="vo4-lld-trace-audit-", dir="/tmp") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-lld-trace-audit-", dir="/tmp") as directory:
         # Canonicalization matters: /tmp -> /private/tmp otherwise delays LLD's
         # realpath-cache insertion until after recursive reexport processing.
         root = Path(directory).resolve()
@@ -402,7 +402,7 @@ def audit(lld, cc, sdk):
             (external / "child").mkdir()
             (root / "pivot").symlink_to(external / "child", target_is_directory=True)
             hidden_path = root / "pivot" / ".." / "system.tbd"
-            hidden_data = stub("'/vo4-audit-external.dylib'")
+            hidden_data = stub("'/meo-audit-external.dylib'")
             (external / "system.tbd").write_bytes(hidden_data)
             modified = sdk_data.replace(
                 marker, marker + b"'" + os.fsencode(hidden_path) + b"', ", 1)
@@ -410,7 +410,7 @@ def audit(lld, cc, sdk):
             repro.unlink()
             result = bounded_run(command + ["--reproduce=" + str(repro)])
             success(result)
-            require(os.fsencode(hidden_path) + b"(/vo4-audit-external.dylib)\n" in
+            require(os.fsencode(hidden_path) + b"(/meo-audit-external.dylib)\n" in
                     result.stdout, "external normalized-path collision was not loaded")
             require(repro.stat().st_size <= FILE_LIMIT, "oversized reproducer")
             with tarfile.open(repro, "r:") as archive:
@@ -447,7 +447,7 @@ def audit(lld, cc, sdk):
             override.unlink()
             system.write_bytes(sdk_data.replace(
                 b"install-name:    '/usr/lib/system/libcache.dylib'",
-                b"install-name:    '/usr/lib/system/vo4-no-such-embedded-name.dylib'", 1))
+                b"install-name:    '/usr/lib/system/meo-no-such-embedded-name.dylib'", 1))
             missing = bounded_run(command)
             require(missing.returncode != 0 and b"unable to locate re-export" in missing.stderr,
                     "missing embedded document did not fail with diagnostic")

@@ -13,7 +13,7 @@ The [7.8.8 consolidation](#existing-backends-788) applies the registry to built-
 The [package interface](#package-operations-789) exposes scoped blocking work. See the
 [implementation checklist](../history/legacy-roadmap.md#phase-78--general-asynchronous-runtime-interface).
 
-The goal is for an ordinary Vo4 package to provide an asynchronous operation
+The goal is for an ordinary Meo package to provide an asynchronous operation
 through a native adapter without adding a compiler branch for that operation.
 Keep the existing [ownership rules](ownership.md#outstanding-asynchronous-operations),
 [scheduler guarantees](../architecture/runtime.md#scheduler-wakeups-and-deadlines)
@@ -24,9 +24,9 @@ sometimes completes immediately.
 
 | Path before 7.8.2 | Evidence | Consolidation decision |
 |---|---|---|
-| Operation registry | [Operation runtime](../../runtime/async/async_operation_runtime.h) assigns non-reused IDs. `vo_io_finish` publishes under the scheduler lock. `vo_io_receive` unlinks and copies on the owning isolate. | Keep one registry and one decision about who can consume a result. Separate notification from result storage. |
+| Operation registry | [Operation runtime](../../runtime/async/async_operation_runtime.h) assigns non-reused IDs. `meo_io_finish` publishes under the scheduler lock. `meo_io_receive` unlinks and copies on the owning isolate. | Keep one registry and one decision about who can consume a result. Separate notification from result storage. |
 | Scheduling | [Task cancellation](../../runtime/concurrency/task_runtime.h) unlinks parked waits. [Isolate turns](../../runtime/concurrency/isolate_runtime.h) collect completions and drain deferred releases. | Retain pinned workers and the existing deadline list. Centralize the guard and wait sequence. |
-| Native handles | [Resource cleanup](../../runtime/collections/embedded_runtime.h) invalidates views and defers release through `VoIoLifetime`. [The probe](../../tests/fixtures/async_operation_probe.h) exercises `vo_native_resource_begin_io`. | Keep the per-generation count and owner-side release. The private helper is not a public C borrowing API. |
+| Native handles | [Resource cleanup](../../runtime/collections/embedded_runtime.h) invalidates views and defers release through `MeoIoLifetime`. [The probe](../../tests/fixtures/async_operation_probe.h) exercises `meo_native_resource_begin_io`. | Keep the per-generation count and owner-side release. The private helper is not a public C borrowing API. |
 | Files | The [package](../architecture/filesystem-adapters.md) provides file operations and encoding policy. | The [stream runtime](../../runtime/async/async_stream_runtime.h) handles admission, staging, cancellation and retirement. |
 | TCP | [TCP watches](../../runtime/async/readiness_runtime.h) use an ID to signal readiness. The owner retries the socket call, checks buffer epochs and commits bytes. | A ready watch allows a retry. It does not establish a transfer count. Keep platform polling and retries in the adapter. |
 | Retained callbacks | [Registration runtime](../../runtime/concurrency/retained_callback_runtime.h) queues copied messages, wakes an individual wait and requires provider acknowledgement after stop. | Finishing one wait leaves the registration alive. Only the provider's final acknowledgement permits reclaiming its context. |
@@ -36,24 +36,24 @@ sometimes completes immediately.
 
 The [operation runtime](../../runtime/async/async_operation_runtime.h)
 contains no file-specific fields or conditional file logic. The private
-`VoIoBackend` descriptor selects the record size, queue, charging policy
+`MeoIoBackend` descriptor selects the record size, queue, charging policy
 and disposal hook. A custom result embeds the common operation header.
 
 | Decision | Shared implementation |
 |---|---|
-| Admit | `vo_io_admit` checks allocation size, allocates one record, assigns a fresh ID and registers outstanding resource use under the publication lock. No backend can observe a partial submission. |
-| Submit | The adapter installs its cleanup guard before exposing work. `vo_io_start` starts a flat transfer or readiness wait. A rejected submission with no remaining native access uses `vo_io_abandon`. |
-| Publish | `vo_io_publish` accepts the first terminal notice from the matching provider. A cancelled record is discarded. A ready or already retired ID is stale. |
-| Revoke | `vo_io_revoke_locked` handles cancellation and close. A queued job can retire immediately only if removal proves it cannot start. A running worker keeps its storage until acknowledgement. |
-| Claim | `vo_io_claim` checks the owner, storage kind, stop state and readiness under the lock. Unlinking transfers sole cleanup responsibility to the claimant, including for a failed result. |
-| Dispose | `vo_io_free` runs backend cleanup outside the lock, frees the record and retires outstanding resource use. Deferred release runs on the original isolate. |
+| Admit | `meo_io_admit` checks allocation size, allocates one record, assigns a fresh ID and registers outstanding resource use under the publication lock. No backend can observe a partial submission. |
+| Submit | The adapter installs its cleanup guard before exposing work. `meo_io_start` starts a flat transfer or readiness wait. A rejected submission with no remaining native access uses `meo_io_abandon`. |
+| Publish | `meo_io_publish` accepts the first terminal notice from the matching provider. A cancelled record is discarded. A ready or already retired ID is stale. |
+| Revoke | `meo_io_revoke_locked` handles cancellation and close. A queued job can retire immediately only if removal proves it cannot start. A running worker keeps its storage until acknowledgement. |
+| Claim | `meo_io_claim` checks the owner, storage kind, stop state and readiness under the lock. Unlinking transfers sole cleanup responsibility to the claimant, including for a failed result. |
+| Dispose | `meo_io_free` runs backend cleanup outside the lock, frees the record and retires outstanding resource use. Deferred release runs on the original isolate. |
 
 A TCP watch or callback wait can retire locally once detached because
 a racing event holds only the ID. This does not retire a callback
 registration or permit a worker to keep using freed storage.
 
 For a flat result, `capacity` bounds the contiguous bytes after the
-operation record. A `VoStreamJob` stores the request prefix inline and
+operation record. A `MeoStreamJob` stores the request prefix inline and
 charges its variable output separately. Completion signals readiness with
 zero inline result bytes. Only the submitting stream backend can claim the
 record. The owner replaces its ID guard with direct disposal before
@@ -69,7 +69,7 @@ operation bytes after the case.
 ## Private backend interface (7.8.3)
 
 The [runtime](../../runtime/async/async_operation_runtime.h) registers
-each `VoIoBackend` once per executable scheduler. Registration is by
+each `MeoIoBackend` once per executable scheduler. Registration is by
 descriptor identity. Use a zero-initialized native descriptor with stable
 storage through drain, including its context and any thread array. Configure
 it before registration. Only the runtime changes queue links, counters
@@ -79,24 +79,24 @@ managed owner or a reference to the registering task.
 
 | Mode | Required adapter behavior | Final native access |
 |---|---|---|
-| `VO_IO_READINESS` | Accept a zero-capacity watch through `submit`. A signal permits an owner-side retry. | Publish by provider and ID after detaching the watch. |
-| `VO_IO_COMPLETION` | Accept or reject a request through `submit`. Publish inline or later. | Call `vo_io_complete` once after the final access, including on error. |
-| `VO_IO_BLOCKING` | Supply `work`, a fixed native thread array and its size. The runtime starts workers lazily and owns the queue. | Return success or failure and the written count. The worker publishes after return. |
+| `MEO_IO_READINESS` | Accept a zero-capacity watch through `submit`. A signal permits an owner-side retry. | Publish by provider and ID after detaching the watch. |
+| `MEO_IO_COMPLETION` | Accept or reject a request through `submit`. Publish inline or later. | Call `meo_io_complete` once after the final access, including on error. |
+| `MEO_IO_BLOCKING` | Supply `work`, a fixed native thread array and its size. The runtime starts workers lazily and owns the queue. | Return success or failure and the written count. The worker publishes after return. |
 
 ### Submission and delivery
 
-`vo_io_submit` reserves a slot under the scheduler lock. The provider's
+`meo_io_submit` reserves a slot under the scheduler lock. The provider's
 nonzero request limit covers admission, queued, running, ready and revoked
 work until disposal. The worker count independently bounds parallel calls.
-`VO_IO_BUSY` reports saturation. Invalid requests return `VO_IO_INVALID`.
-A provider that refuses admission returns `VO_IO_REJECTED`. Stop and
+`MEO_IO_BUSY` reports saturation. Invalid requests return `MEO_IO_INVALID`.
+A provider that refuses admission returns `MEO_IO_REJECTED`. Stop and
 allocation failure have separate outcomes.
 Failed admission unwinds its reservation. A rejecting provider must return
 without retained access or a future notice.
 
 A successful submission leaves the ID and its scope guard with the caller.
 Keep both live through collection and release the guard on every exit.
-A `VoIoRequest` contains a fresh ID, operation-owned bytes, input length
+A `MeoIoRequest` contains a fresh ID, operation-owned bytes, input length
 and capacity. The runtime copies the input prefix before handing it to
 the adapter. Copying a request never extends native access. Only the
 owning isolate may consume the result. A completion from another backend,
@@ -126,7 +126,7 @@ cancellation, wrong-provider notices, queue saturation, queued removal,
 running cancellation and a timeout acknowledged during drain. The
 [stream pool](../../runtime/async/async_stream_runtime.h) shares the queue,
 worker startup and join implementation. Files retain their own result
-format and budgets. See [package operations](#package-operations-789) for the Vo4 interface.
+format and budgets. See [package operations](#package-operations-789) for the Meo interface.
 
 ## Responsibilities
 
@@ -135,7 +135,7 @@ format and budgets. See [package operations](#package-operations-789) for the Vo
 | Language and compiler | Enforce ownership, weak access, isolate restrictions and transitive suspension effects, including through generics and callables. Reject suspension in atomic blocks and non-suspending cleanup. |
 | Runtime | Own operation records and staging storage, account for memory, guard scope exits, arbitrate delivery, park and wake tasks, enforce deadlines and drain releases. |
 | Native adapter | Submit work, interact with the OS, request cancellation when supported, report errors and establish when native access has ended. |
-| Vo4 package | Define typed inputs, result interpretation, domain errors and retry policy. Keep protocol-specific behavior here. |
+| Meo package | Define typed inputs, result interpretation, domain errors and retry policy. Keep protocol-specific behavior here. |
 
 Reuse the current task scheduler. Keep the registry, worker queues and
 native handles private. Start with a single scoped wait per operation.
@@ -280,13 +280,13 @@ termination of arbitrary native work is outside this design.
 
 Close prevents delivery. Only the provider can acknowledge the end of
 native access. A retained callback may still own its prepaid queue after
-its waiter disappears. Once `VO4_SHUTDOWN_WARNING_MS` elapses, the drain
+its waiter disappears. Once `MEO_SHUTDOWN_WARNING_MS` elapses, the drain
 warning reports the pending registration count and retained queue bytes.
 The snapshot excludes registration metadata and provider allocations.
 The runtime keeps waiting and refunds each reservation exactly once.
 
 If a provider cannot guarantee acknowledgement, run it in a directly
-owned helper process from the start. A Vo4 isolate shares the runtime
+owned helper process from the start. A Meo isolate shares the runtime
 and its shutdown path. Moving a live pointer to another isolate cannot
 contain a provider that stops responding.
 
@@ -304,7 +304,7 @@ contain a provider that stops responding.
    budget is per child. OS completion can take longer. Forced exit
    cannot run arbitrary provider cleanup or undo external effects.
 
-The [executable regression](../../tests/fixtures/modules/async_provider/main.vo4)
+The [executable regression](../../tests/fixtures/modules/async_provider/main.meo)
 uses a one-byte reply and a bounded warning. It intentionally withholds
 acknowledgement inside the first helper, observes the missed exit deadline,
 then runs a cooperative helper. This is an opt-in package pattern. Existing
@@ -445,9 +445,9 @@ remains queued, the scheduler includes a relief deadline in its next sleep.
 New arrivals cannot postpone it. Dispatch by a returning worker resets
 the delay, and removing the last queued request disarms it.
 
-After `VO4_IO_RELIEF_MS` (default 50 ms), the scheduler can start one
-more worker in that pool. Zero disables relief. `VO4_IO_WORKERS` still
-caps each pool. Explicit `VO4_FILE_WORKERS` or `VO4_STREAM_WORKERS`
+After `MEO_IO_RELIEF_MS` (default 50 ms), the scheduler can start one
+more worker in that pool. Zero disables relief. `MEO_IO_WORKERS` still
+caps each pool. Explicit `MEO_FILE_WORKERS` or `MEO_STREAM_WORKERS`
 select fixed concurrency. Private providers must explicitly reserve the
 last slot in their own thread array to use this policy.
 
@@ -474,7 +474,7 @@ weak identity, isolate and resize epoch on every attempt. A send borrows
 immutable input. A receive borrows writable storage for at most 64 KiB.
 The adapter must respect the count, change only a successful prefix,
 leave bytes unchanged on error or EOF, and never retain a pointer or
-reenter Vo4. The cancellation checkpoint precedes the step. A successful
+reenter Meo. The cancellation checkpoint precedes the step. A successful
 receive commits immediately, so later cancellation cannot undo it.
 The lease ends before waiting, and the weak guard unwinds on every exit.
 Only watch IDs reach the reactor.
@@ -526,20 +526,20 @@ retires. Failed allocation or rejection unwinds any partial reservations.
 
 | Internal outcome | Meaning |
 | --- | --- |
-| `VO_IO_BUSY` | No capacity. The rejected request did not start. |
-| `VO_IO_INVALID` | Invalid input, range, provider or reported transfer count. |
-| `VO_IO_CLOSED` | A handle was already closed at admission. |
-| `VO_IO_REJECTED` | The adapter refused submission and retained no access. |
-| `VO_IO_FAILED` | Worker creation or native execution failed. |
-| `VO_IO_NOMEM` | Counter or operation allocation failed. Existing entry points preserve their OOM handling. |
-| `VO_IO_STOPPED`, `VO_IO_GONE` | Admission stopped or delivery is unavailable. Cancellation unwinds through the scheduler. |
-| `VO_IO_TIMEOUT` | The deadline won at collection. Native access can still be outstanding. |
+| `MEO_IO_BUSY` | No capacity. The rejected request did not start. |
+| `MEO_IO_INVALID` | Invalid input, range, provider or reported transfer count. |
+| `MEO_IO_CLOSED` | A handle was already closed at admission. |
+| `MEO_IO_REJECTED` | The adapter refused submission and retained no access. |
+| `MEO_IO_FAILED` | Worker creation or native execution failed. |
+| `MEO_IO_NOMEM` | Counter or operation allocation failed. Existing entry points preserve their OOM handling. |
+| `MEO_IO_STOPPED`, `MEO_IO_GONE` | Admission stopped or delivery is unavailable. Cancellation unwinds through the scheduler. |
+| `MEO_IO_TIMEOUT` | The deadline won at collection. Native access can still be outstanding. |
 
-`vo_io_submit_code` reports a refusal or worker creation code before
+`meo_io_submit_code` reports a refusal or worker creation code before
 cleanup. Blocking workers capture `errno` on POSIX or `GetLastError()` on
 Windows immediately after failure. An asynchronous provider can supply
-the original code to `vo_io_publish`. The owner retrieves it with
-`vo_io_receive_code`. Zero means no native code was supplied. No status
+the original code to `meo_io_publish`. The owner retrieves it with
+`meo_io_receive_code`. Zero means no native code was supplied. No status
 crosses the public C ABI. File and TCP adapters retain their own error
 records and the existing priority of primary failures over close errors.
 
@@ -562,7 +562,7 @@ callback waiter reuses its registration slot. Cancellation revokes delivery
 while outstanding access stays charged. A detached counter holds no
 managed references and the last refund releases it.
 
-The [capacity regression](../../tests/fixtures/async_capacity.vo4) holds
+The [capacity regression](../../tests/fixtures/async_capacity.meo) holds
 three cancelled requests and six bytes under four-slot and eight-byte
 process limits. It checks the byte ceiling before filling the remaining
 slots. A second isolate uses the last slot and two bytes. The first can
@@ -586,7 +586,7 @@ both after final access.
 | Retained callbacks | Readiness descriptor with a prepaid waiter | Detach the waiter under lock. The registration and queue stay charged until the provider acknowledges stop. |
 | Socket test adapter | Completion descriptor and cancellation hook | Keep native buffers until the reactor or completion port confirms final access. |
 
-The [mixed test](../../tests/fixtures/modules/async_mixed/main.vo4) fills its two
+The [mixed test](../../tests/fixtures/modules/async_mixed/main.meo) fills its two
 isolate slots with a callback and a TCP watch under a three-slot process limit. A file read reports `busy`. After
 the watch is cancelled a file read succeeds and the original callback
 still delivers exactly once. Shutdown drains each registered provider and
@@ -598,11 +598,11 @@ checks both outstanding records and retained bytes.
 
 An ordinary module defines the public types, encodes its input in a strong
 local `NativeBuffer` and decodes the completed prefix. See the
-[byteops package](../../tests/fixtures/modules/byteops/byteops.vo4) and its
+[byteops package](../../tests/fixtures/modules/byteops/byteops.meo) and its
 [native provider](../../tests/fixtures/async_library_provider.c). Neither
 needs scheduler headers, registration or an operation-specific compiler hook.
 
-```vo4
+```meo
 extern "C" int64 increment(c_inout uint8 v_data, int64 v_length);
 
 public int64 nextByte(int64 v_value) {
@@ -636,7 +636,7 @@ then take, in order,
    the context nor its callback may escape. The runtime supplies this
    parameter automatically.
 
-For example, the [pair fixture](../../tests/fixtures/modules/byteops/byteops.vo4)
+For example, the [pair fixture](../../tests/fixtures/modules/byteops/byteops.meo)
 uses `s_data.runAsync(pair_step, s_first, s_second, s_error, v_ms)`.
 The timeout is always last. Failed admission unwinds any handles already
 attached. A close revokes delivery and defers physical release of each
@@ -666,7 +666,7 @@ Task cancellation unwinds the caller and revokes delivery.
 
 Errors leave the primary buffer unchanged. Allocation failure uses the existing
 `OutOfMemoryException` path. The unsafe adapter must respect the byte
-bound, retain no pointers, never reenter Vo4 and return only after all
+bound, retain no pointers, never reenter Meo and return only after all
 native access ends. All handles must support off-thread reads.
 Timeout cannot undo native effects. A provider that never returns can
 delay shutdown indefinitely. Readiness and external completion registration
@@ -675,7 +675,7 @@ remain private. See the [7.8 checklist](../history/legacy-roadmap.md#phase-78--g
 ## Final consolidation and verification (7.8.10)
 
 File and package jobs shared admission and worker scheduling but duplicated
-the transition from cancellation to result ownership. `vo_io_run_scoped`
+the transition from cancellation to result ownership. `meo_io_run_scoped`
 now installs the ID guard before queueing, abandons rejected starts, parks
 with the supplied deadline and claims the record for the original backend.
 On successful claim the caller owns one disposal guard before any fallible

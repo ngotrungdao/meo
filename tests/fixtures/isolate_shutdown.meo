@@ -1,0 +1,21 @@
+import std.console { print }; extern "C" void meo_probe_block();
+extern "C" void meo_probe_started();
+
+void main() {
+    Isolate<void> s_parent = isolate {
+        Isolate<void> s_child = isolate {
+            try {
+                unsafe { meo_probe_block(); }
+                print("unexpected resume");
+            } finally {
+                print("child cleanup");
+            }
+        };
+        try {
+            await s_child;
+        } finally {
+            print("parent cleanup");
+        }
+    };
+    unsafe { meo_probe_started(); }
+}

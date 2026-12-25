@@ -1,7 +1,7 @@
 typedef struct {
-    VoThread thread;
-    VoCallbackPost post;
-    VoCallbackDone done;
+    MeoThread thread;
+    MeoCallbackPost post;
+    MeoCallbackDone done;
     void *context;
     unsigned char byte;
     int started, entered, stopping, drained;
@@ -12,32 +12,32 @@ static int send_enabled;
 /* The owner and its child run on the same isolate. A failed registration
    leaves no provider to signal readiness. Observe the task error instead. */
 static int registration_failed[3];
-void vo_probe_callback_failed(int64_t mode) {
+void meo_probe_callback_failed(int64_t mode) {
     registration_failed[mode] = 1;
 }
 
-void vo_probe_callback_send(void) {
+void meo_probe_callback_send(void) {
     if (registration_failed[0]) return;
-    vo_lock();
+    meo_lock();
     if (providers[0].stopping || !providers[0].started) abort();
-    VoCallbackRegistration *registration = providers[0].context;
-    VoIoOperation *op = *vo_io_find_locked(registration->waiter);
-    if (!op || op->notify != vo_isolate) abort();
+    MeoCallbackRegistration *registration = providers[0].context;
+    MeoIoOperation *op = *meo_io_find_locked(registration->waiter);
+    if (!op || op->notify != meo_isolate) abort();
     send_enabled = 1;
-    vo_signal();
-    vo_unlock();
+    meo_signal();
+    meo_unlock();
 }
 
 /* Hold a real adapter frame open across owner destruction. */
-static void vo_probe_callback_enter(const unsigned char *data) {
+static void meo_probe_callback_enter(const unsigned char *data) {
     for (int i = 1; i <= 2; ++i) {
         ProbeProvider *provider = &providers[i];
         if (data != &provider->byte) continue;
-        vo_lock();
+        meo_lock();
         provider->entered = 1;
-        vo_signal();
-        while (!provider->stopping || (i == 2 && !vo_closing)) vo_wait();
-        vo_unlock();
+        meo_signal();
+        while (!provider->stopping || (i == 2 && !meo_closing)) meo_wait();
+        meo_unlock();
     }
 }
 
@@ -48,32 +48,32 @@ static void *probe_callback_thread(void *argument) {
 #endif
     ProbeProvider *provider = argument;
     if (provider == providers) {
-        vo_lock();
-        while (!send_enabled && !provider->stopping) vo_wait();
+        meo_lock();
+        while (!send_enabled && !provider->stopping) meo_wait();
         int send = !provider->stopping;
-        vo_unlock();
+        meo_unlock();
         if (send) {
             unsigned char bytes[] = {5, 0, 6};
             int status = provider->post(provider->context, bytes, sizeof(bytes));
-            if (status != VO_CALLBACK_ACCEPTED && status != VO_CALLBACK_CLOSED) abort();
+            if (status != MEO_CALLBACK_ACCEPTED && status != MEO_CALLBACK_CLOSED) abort();
             memset(bytes, 0, sizeof(bytes));
         }
-        vo_lock();
-        while (!provider->stopping) vo_wait();
-        vo_unlock();
+        meo_lock();
+        while (!provider->stopping) meo_wait();
+        meo_unlock();
     } else {
-        if (provider->post(provider->context, &provider->byte, 1) != VO_CALLBACK_CLOSED) abort();
+        if (provider->post(provider->context, &provider->byte, 1) != MEO_CALLBACK_CLOSED) abort();
     }
-    if (provider == &providers[2] && getenv("VO4_PROBE_DELAY_CALLBACK")) {
-        vo_lock();
-        uint64_t end = vo_deadline_after(3 * VO4_SHUTDOWN_WARNING_MS);
-        while (vo_millis() < end) vo_io_sleep_locked(end);
-        VoCallbackRegistration *r = provider->context;
-        if (!r->closed || r->waiter || !vo_callback_live || !vo_io_requests ||
-            vo_io_buffer_bytes < VO_CALLBACK_CHARGE ||
+    if (provider == &providers[2] && getenv("MEO_PROBE_DELAY_CALLBACK")) {
+        meo_lock();
+        uint64_t end = meo_deadline_after(3 * MEO_SHUTDOWN_WARNING_MS);
+        while (meo_millis() < end) meo_io_sleep_locked(end);
+        MeoCallbackRegistration *r = provider->context;
+        if (!r->closed || r->waiter || !meo_callback_live || !meo_io_requests ||
+            meo_io_buffer_bytes < MEO_CALLBACK_CHARGE ||
             (r->budget && (!r->budget->detached || !r->budget->slots ||
-                           r->budget->bytes < VO_CALLBACK_CHARGE))) abort();
-        vo_unlock();
+                           r->budget->bytes < MEO_CALLBACK_CHARGE))) abort();
+        meo_unlock();
     }
     provider->done(provider->context);
     provider->drained = 1;
@@ -82,14 +82,14 @@ static void *probe_callback_thread(void *argument) {
 
 static void probe_stop(void *argument) {
     ProbeProvider *provider = argument;
-    vo_lock();
+    meo_lock();
     if (provider->stopping) abort();
     provider->stopping = 1;
-    vo_signal();
-    vo_unlock();
+    meo_signal();
+    meo_unlock();
 }
 
-static int probe_start(void *argument, VoCallbackPost post, void *context, VoCallbackDone done) {
+static int probe_start(void *argument, MeoCallbackPost post, void *context, MeoCallbackDone done) {
     ProbeProvider *provider = argument;
     provider->post = post;
     provider->context = context;
@@ -104,13 +104,13 @@ static int probe_start(void *argument, VoCallbackPost post, void *context, VoCal
     return 1;
 }
 
-static int probe_burst(void *argument, VoCallbackPost post, void *context, VoCallbackDone done) {
+static int probe_burst(void *argument, MeoCallbackPost post, void *context, MeoCallbackDone done) {
     unsigned char byte;
-    if (post(context, NULL, 1) != VO_CALLBACK_INVALID ||
-        post(context, &byte, VO_CALLBACK_BYTES + 1) != VO_CALLBACK_INVALID) abort();
+    if (post(context, NULL, 1) != MEO_CALLBACK_INVALID ||
+        post(context, &byte, MEO_CALLBACK_BYTES + 1) != MEO_CALLBACK_INVALID) abort();
     for (byte = 1; byte <= 4; ++byte)
-        if (post(context, &byte, 1) != VO_CALLBACK_ACCEPTED) abort();
-    if (post(context, &byte, 1) != VO_CALLBACK_FULL) abort();
+        if (post(context, &byte, 1) != MEO_CALLBACK_ACCEPTED) abort();
+    if (post(context, &byte, 1) != MEO_CALLBACK_FULL) abort();
     if (!argument) return 0;
     ProbeProvider *provider = argument;
     provider->context = context;
@@ -120,62 +120,62 @@ static int probe_burst(void *argument, VoCallbackPost post, void *context, VoCal
 
 static void probe_inline_stop(void *argument) {
     ProbeProvider *provider = argument;
-    VoCallbackRegistration *registration = provider->context;
+    MeoCallbackRegistration *registration = provider->context;
     if (registration->count || !registration->closed) abort();
     provider->done(registration);
 }
 
-static VoCallbackRegistration *probe_open(VoOwner *guard, int mode) {
-    VoCallbackRegistration *registration = vo_callback_open(guard, &providers[mode], probe_start, probe_stop);
+static MeoCallbackRegistration *probe_open(MeoOwner *guard, int mode) {
+    MeoCallbackRegistration *registration = meo_callback_open(guard, &providers[mode], probe_start, probe_stop);
     if (!registration) {
-        fputs("VO4 callback provider startup failed\n", stderr);
-        vo_cleanup_and_exit();
+        fputs("MEO callback provider startup failed\n", stderr);
+        meo_cleanup_and_exit();
     }
     return registration;
 }
 
-int64_t vo_probe_callback_receive(void) {
-    VoOwner guard;
-    VoCallbackMessage message;
+int64_t meo_probe_callback_receive(void) {
+    MeoOwner guard;
+    MeoCallbackMessage message;
     ProbeProvider local = {0};
-    if (vo_callback_open(&guard, NULL, probe_burst, probe_inline_stop)) abort();
-    VoCallbackRegistration *registration = vo_callback_open(&guard, &local, probe_burst, probe_inline_stop);
+    if (meo_callback_open(&guard, NULL, probe_burst, probe_inline_stop)) abort();
+    MeoCallbackRegistration *registration = meo_callback_open(&guard, &local, probe_burst, probe_inline_stop);
     if (!registration) abort();
     int64_t result = 0;
     for (int i = 1; i <= 3; ++i) {
-        vo_callback_next(registration, &message);
+        meo_callback_next(registration, &message);
         if (message.length != 1 || message.bytes[0] != i) abort();
         result = result * 10 + message.bytes[0];
     }
-    vo_release_owner();
-    VoIsolate *owner = vo_isolate;
+    meo_release_owner();
+    MeoIsolate *owner = meo_isolate;
     registration = probe_open(&guard, 0);
-    vo_callback_next(registration, &message);
-    if (vo_isolate != owner || message.length != 3 || memcmp(message.bytes, "\005\000\006", 3)) abort();
-    vo_release_owner();
+    meo_callback_next(registration, &message);
+    if (meo_isolate != owner || message.length != 3 || memcmp(message.bytes, "\005\000\006", 3)) abort();
+    meo_release_owner();
     return result * 100 + message.bytes[0] * 10 + message.bytes[2];
 }
 
-void vo_probe_callback_park(int64_t mode) {
-    VoOwner guard;
-    VoCallbackMessage message;
-    VoCallbackRegistration *registration = probe_open(&guard, (int)mode);
-    vo_callback_next(registration, &message);
+void meo_probe_callback_park(int64_t mode) {
+    MeoOwner guard;
+    MeoCallbackMessage message;
+    MeoCallbackRegistration *registration = probe_open(&guard, (int)mode);
+    meo_callback_next(registration, &message);
     abort();
 }
 
-int64_t vo_probe_callback_ready(int64_t mode) {
+int64_t meo_probe_callback_ready(int64_t mode) {
     for (;;) {
         if (registration_failed[mode]) return 0;
-        vo_lock();
+        meo_lock();
         int entered = providers[mode].entered;
-        vo_unlock();
+        meo_unlock();
         if (entered) return 1;
-        vo_io_wait_ready(0, vo_millis() + 1);
+        meo_io_wait_ready(0, meo_millis() + 1);
     }
 }
 
-static void vo_probe_callback_join(int status) {
+static void meo_probe_callback_join(int status) {
     for (int i = 0; i < 3; ++i) {
         ProbeProvider *provider = &providers[i];
         if (!provider->started) {
@@ -190,6 +190,6 @@ static void vo_probe_callback_join(int status) {
 #endif
         if (!provider->drained || !provider->stopping) abort();
     }
-    if (vo_callback_live || vo_io_pending || vo_io_heap.bytes) abort();
+    if (meo_callback_live || meo_io_pending || meo_io_heap.bytes) abort();
     if (!status) puts("native drained");
 }

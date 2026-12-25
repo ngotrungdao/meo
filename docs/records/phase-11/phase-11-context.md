@@ -18,7 +18,7 @@ own runtime ownership and cancellation rules.
 
 | Step | Owner and lifetime |
 | --- | --- |
-| 11.4.1 | [compiler_generate_source_build](../../../compiler/src/core/compiler.c) passes a request to compiler_with_context. Each call owns a zero-initialized [CompilerContext](../../../compiler/src/core/context/compiler_context.h). The thread-local vo4_context pointer provides scoped access for existing passes. Save and restore its previous binding, including when a loader invokes the compiler. |
+| 11.4.1 | [compiler_generate_source_build](../../../compiler/src/core/compiler.c) passes a request to compiler_with_context. Each call owns a zero-initialized [CompilerContext](../../../compiler/src/core/context/compiler_context.h). The thread-local meo_context pointer provides scoped access for existing passes. Save and restore its previous binding, including when a loader invokes the compiler. |
 | 11.4.2 | CompilerResources owns the arena chain, scratch FILE and Windows path. The caller retains destination streams. On every return, unpublish the context, close scratch, remove the named Windows file and free each arena block. Cleanup failure makes the call fail. |
 | 11.4.3 | Context stores path and line. The recovery buffer and mutable state live in the outer frame. Only run_protected executes setjmp. Thus longjmp never requires reading a changed nonvolatile local of the recovery frame. Diagnostics still use stderr and the original file/line format. |
 | 11.4.4 | [Module resolution](../../../compiler/src/core/compiler_modules.c) borrows package identities, loader callbacks, readiness text and inputs from the current graph. Module lists, units, default bindings, readiness declarations, provider caches and feature mask are invocation-local. The immutable embedded snapshot remains shared. |
@@ -27,7 +27,7 @@ own runtime ownership and cancellation rules.
 | 11.4.7 | EmitCContext remains local to emission. The [source driver](../../../driver/common/source_build.c) and [package driver](../../../driver/common/package_compile.c) save, clear and restore the thread-local native unit descriptor around each build. Its paths remain driver-owned through publication. The static suspension unknown marker carries no per-build data. |
 
 The [architecture guard](../../../scripts/check_architecture.py) now distinguishes
-direct field uses through vo4_context from shared names. Its reviewed
+direct field uses through meo_context from shared names. Its reviewed
 [policy](../../../scripts/architecture.edges) records 308 direct field uses and
 10 remaining binding or driver observations. The emitter call now belongs
 to generate_source. The graph is identical across hosts with 244 C/header
@@ -87,7 +87,7 @@ CRLF normalization. Preserve the raw digests separately. Revision remains 49.
 
 These are single paired observations. Embedded source locations affect C
 sizes in different directories. The separate same-path check used the original
-phase9_resolution_compiler.vo4 and compared first.c and second.c to the
+phase9_resolution_compiler.meo and compared first.c and second.c to the
 retained 11.1 first.c. Both example executables retained their host-specific
 sizes and runtime counters. No separate parsing, analysis or lowering timer
 exists in this compiler. No throughput or full distribution-size claim follows.
@@ -96,17 +96,17 @@ exists in this compiler. No throughput or full distribution-size claim follows.
 
 Use the [11.1 prerequisites and retained B](phase-11-baseline.md#reproduction).
 Use a fresh D for each run. The saved D was tiny/phase11/context1 on Windows
-and ~/vo4-baselines/11.4-context1 on POSIX. Run from a complete checkout.
+and ~/meo-baselines/11.4-context1 on POSIX. Run from a complete checkout.
 On POSIX create D/install first and use the host's 11.1 candidate R, either
-B/linux/vo4c or B/install/vo4c.
+B/linux/meoc or B/install/meoc.
 
 ```sh
 mkdir -p "$D/install"
-python3 -B scripts/build.py --clang /usr/bin/clang --output "$D/install/vo4c"
+python3 -B scripts/build.py --clang /usr/bin/clang --output "$D/install/meoc"
 python3 -B tests/harness/check_architecture.py
 python3 -B tests/harness/phase11_context.py --save "$D/probe"
-python3 -B tests/harness/phase11_rules.py --base "$B" --record docs/design/phase-11-baseline.json --candidate "$D/install/vo4c" --save "$D/rules"
-python3 -B tests/harness/phase11_baseline.py --source . --compiler "$D/install/vo4c" --reference "$R" --save "$D/compare"
+python3 -B tests/harness/phase11_rules.py --base "$B" --record docs/design/phase-11-baseline.json --candidate "$D/install/meoc" --save "$D/rules"
+python3 -B tests/harness/phase11_baseline.py --source . --compiler "$D/install/meoc" --reference "$R" --save "$D/compare"
 ```
 
 On WSL add a separate `python3 -B tests/harness/phase11_context.py --sanitize --save "$D/sanitized"`.
@@ -117,15 +117,15 @@ from the probe directory. On Windows use the retained LLVM bundle.
 python -B scripts/build.py --llvm-root tiny/phase10/10.9-final/windows --output-dir "$D/windows"
 python -B tests/harness/check_architecture.py
 python -B tests/harness/phase11_context.py --llvm-root "$D/windows" --save "$D/probe"
-python -B tests/harness/phase11_rules.py --base "$B" --record docs/design/phase-11-baseline.json --candidate "$D/windows/vo4c.exe" --save "$D/rules"
-python -B tests/harness/phase11_baseline.py --source . --compiler "$D/windows/vo4c.exe" --reference "$B/windows/vo4c.exe" --save "$D/compare"
+python -B tests/harness/phase11_rules.py --base "$B" --record docs/design/phase-11-baseline.json --candidate "$D/windows/meoc.exe" --save "$D/rules"
+python -B tests/harness/phase11_baseline.py --source . --compiler "$D/windows/meoc.exe" --reference "$B/windows/meoc.exe" --save "$D/compare"
 ```
 
 The final Windows outputs use probe3 and rules2. Earlier scratch runs preserve
 the initial library mismatch and the test correction for a non-null closure
 result. For same-path parity run D/compare/sequence.exe in a fresh directory
-with the absolute B/src/tests/fixtures/phase9_resolution_compiler.vo4 and
-B/{win1,linux1,mac1}/bad.vo4 paths. Compare both generated C files with the
+with the absolute B/src/tests/fixtures/phase9_resolution_compiler.meo and
+B/{win1,linux1,mac1}/bad.meo paths. Compare both generated C files with the
 reference in that host's 11.1 report directory.
 
 No existing installation was replaced. For rollback choose the complete

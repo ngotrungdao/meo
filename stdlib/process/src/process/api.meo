@@ -1,0 +1,195 @@
+module process;
+import std.native;
+import std.text;
+
+public flags StreamReady { Stdout = 1, Stderr = 2, Stdin = 4, Exit = 8 }
+
+public exception ProcessError {
+    string v_operation;
+    int64 v_code;
+}
+
+extern "C" atomic_safe int64 meoProcessArgument(int64 v_index, nativebuffer v_bytes, int64 v_capacity);
+extern "C" atomic_safe int64 meoProcessCount();
+extern "C" atomic_safe int64 meoProcessEncodingError();
+extern "C" atomic_safe void meoProcessExit(uint32 v_code);
+
+int64 _checked(int64 v_result) {
+    if (v_result == -4294967296) { throw ProcessError("unsupported", 0); }
+    if (v_result < 0) {
+        int64 v_code = 0 - v_result;
+        unsafe {
+            if (v_code == meoProcessEncodingError()) { throw ProcessError("encoding", v_code); }
+        }
+        throw ProcessError("arguments", v_code);
+    }
+    return v_result;
+}
+
+int64 _argumentCount() {
+    unsafe { return _checked(meoProcessCount()); }
+}
+
+int64 _read(int64 v_index, NativeBuffer s_bytes, int64 v_capacity) {
+    unsafe { return _checked(meoProcessArgument(v_index, s_bytes, v_capacity)); }
+}
+
+string? _argumentAt(int64 v_index) {
+    if (v_index < 0) { return null; }
+    NativeBuffer s_bytes = new NativeBuffer(0);
+    int64 v_size = _read(v_index, s_bytes, 0);
+    if (v_size == 0) { return null; }
+    s_bytes.resize(v_size);
+    if (_read(v_index, s_bytes, v_size) != v_size) { throw ProcessError("arguments", 0); }
+    try {
+        return text.decodeUtf8(s_bytes, 0, v_size - 1);
+    } catch (native.NativeStringError v_error) {
+        unsafe { throw ProcessError("encoding", meoProcessEncodingError()); }
+    }
+}
+
+void _setExitCode(uint32 v_code) {
+    unsafe { meoProcessExit(v_code); }
+}
+
+public int64 argumentCount() {
+    return _argumentCount();
+}
+
+public string? argumentAt(int64 v_index) {
+    return _argumentAt(v_index);
+}
+
+public void setExitCode(int64 v_code) {
+    uint32 v_status = v_code.tryToUInt32() ?? throw ProcessError("exitCode", 0);
+    _setExitCode(v_status);
+}
+
+extern "C" atomic_safe c_owned uint8 meoChildCreate();
+extern "C" atomic_safe void meoChildDrop(c_inout uint8 v_handle);
+extern "C" atomic_safe int64 meoChildStart(nativeresource v_child, const nativebuffer v_data, int64 v_size, int64 v_count);
+extern "C" atomic_safe int64 meoChildRead(nativeresource v_child, int64 v_stream, nativebuffer v_data, int64 v_size, int64 v_offset, int64 v_length);
+extern "C" atomic_safe int64 meoChildWrite(nativeresource v_child, const nativebuffer v_data, int64 v_size, int64 v_offset, int64 v_length);
+extern "C" atomic_safe int64 meoChildCloseInput(nativeresource v_child);
+extern "C" atomic_safe int64 meoChildExit(nativeresource v_child);
+extern "C" atomic_safe int64 meoChildClock();
+extern "C" atomic_safe c_owned uint8 meoWatchCreate();
+extern "C" atomic_safe void meoWatchDrop(c_inout uint8 v_watch);
+extern "C" atomic_safe int64 meoWatchPrepare(nativeresource v_watch, nativeresource v_child, int64 v_mask);
+extern "C" int64 meoWatchArm(c_inout uint8 v_watch, uint64 v_id);
+extern "C" int64 meoChildWait(nativeresource v_child, int64 v_mask, int64 v_timeout);
+
+string _operation(int64 v_id) {
+    if (v_id == 1) { return "arguments"; }
+    if (v_id == 2) { return "close"; }
+    if (v_id == 3) { return "encoding"; }
+    if (v_id == 4) { return "path"; }
+    if (v_id == 5) { return "pipe"; }
+    if (v_id == 6) { return "pipeSecurity"; }
+    if (v_id == 7) { return "platform"; }
+    if (v_id == 8) { return "random"; }
+    if (v_id == 9) { return "range"; }
+    if (v_id == 10) { return "read"; }
+    if (v_id == 11) { return "start"; }
+    if (v_id == 12) { return "stream"; }
+    if (v_id == 13) { return "wait"; }
+    if (v_id == 14) { return "write"; }
+    if (v_id == 15) { return "unsupported"; }
+    return "result";
+}
+
+int64 _result(int64 v_raw) {
+    if (v_raw >= -1) { return v_raw; }
+    int64 v_id = (0 - v_raw) / 4294967296;
+    throw ProcessError(_operation(v_id), (0 - v_raw) - v_id * 4294967296);
+}
+
+public class ChildProcess {
+    NativeResource<meoChildDrop> _e_child;
+
+    constructor(string v_executable, List<string> w_arguments) {
+        int64 v_count = w_arguments?.count() ?? -1;
+        if (v_count < 0) { throw ProcessError("arguments", 0); }
+        int64 v_size = v_executable.byteLength() + 1;
+        int64 v_i = 0;
+        while (v_i < v_count) {
+            string v_arg = w_arguments?.[v_i] ?? "";
+            v_size = v_size + v_arg.byteLength() + 1;
+            v_i = v_i + 1;
+        }
+        NativeBuffer s_data = new NativeBuffer(v_size);
+        int64 v_at = text.encodeUtf8(v_executable, s_data, 0);
+        s_data[v_at] = 0;
+        v_i = 0;
+        while (v_i < v_count) {
+            string v_value = w_arguments?.[v_i] ?? "";
+            v_at = v_at + 1;
+            v_at = v_at + text.encodeUtf8(v_value, s_data, v_at);
+            s_data[v_at] = 0;
+            v_i = v_i + 1;
+        }
+        unsafe {
+            NativeResource s_handle = new NativeResource(meoChildCreate(), meoChildDrop);
+            if (_result(meoChildStart(s_handle, s_data, v_size, v_count + 1)) != 0) {
+                throw ProcessError("start", 0);
+            }
+            this._e_child = transfer s_handle;
+        }
+    }
+
+    bool closeStdin() {
+        unsafe { return _result(meoChildCloseInput(this?._e_child)) != 0; }
+    }
+
+    int64? exitCode() {
+        int64 v_code = 0;
+        unsafe { v_code = _result(meoChildExit(this?._e_child)); }
+        if (v_code == -1) { return null; }
+        return v_code;
+    }
+
+    int64 readStdout(NativeBuffer s_data, int64 v_offset, int64 v_length) {
+        unsafe { return _result(meoChildRead(this?._e_child, 1, s_data, s_data.count(), v_offset, v_length)); }
+    }
+
+    int64 readStderr(NativeBuffer s_data, int64 v_offset, int64 v_length) {
+        unsafe { return _result(meoChildRead(this?._e_child, 2, s_data, s_data.count(), v_offset, v_length)); }
+    }
+
+    int64 writeStdin(const NativeBuffer s_data, int64 v_offset, int64 v_length) {
+        unsafe { return _result(meoChildWrite(this?._e_child, s_data, s_data.count(), v_offset, v_length)); }
+    }
+
+    // Only the local registration survives suspension. Recheck the weak receiver after wakeup.
+    StreamReady waitAsync(StreamReady v_interests, int64 v_timeout) {
+        int64 v_start = 0;
+        unsafe { v_start = meoChildClock(); }
+        if (v_start == -1 || v_timeout == 0 || v_timeout < -1 || v_timeout > 4294967294) {
+            return this?.wait(v_interests, v_timeout) ?? throw ProcessError("closed", 0);
+        }
+        if (v_start < 0) { throw ProcessError("wait", 0); }
+        unsafe {
+            NativeResource s_watch = new NativeResource(meoWatchCreate(), meoWatchDrop);
+            while (true) {
+                StreamReady v_ready = this?.wait(v_interests, 0) ?? throw ProcessError("closed", 0);
+                if (v_ready != StreamReady.none) { return v_ready; }
+                int64 v_remaining = v_timeout;
+                if (v_timeout > 0) {
+                    int64 v_now = meoChildClock();
+                    if (v_now < 0) { throw ProcessError("wait", 0); }
+                    v_remaining = v_timeout - (v_now - v_start);
+                    if (v_remaining <= 0) { return StreamReady.none; }
+                }
+                if (_result(meoWatchPrepare(s_watch, this?._e_child, v_interests.toInt64())) == 0) {
+                    int64 v_status = _result(s_watch.waitReady(meoWatchArm, v_remaining));
+                    if (v_status == 0) { return StreamReady.none; }
+                    if (v_status < 0) { throw ProcessError("wait", 0); }
+                }
+            }
+        }
+    }
+
+    StreamReady wait(StreamReady v_interests, int64 v_timeout) {
+        unsafe { return StreamReady.fromInt64(_result(meoChildWait(this?._e_child, v_interests.toInt64(), v_timeout))); }
+    }
+}

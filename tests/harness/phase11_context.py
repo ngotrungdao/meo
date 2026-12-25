@@ -36,7 +36,7 @@ def main():
     if args.sanitize:
         cc += ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-g"]
         env["ASAN_OPTIONS"] = "detect_leaks=1"
-    cc += ["-std=c99", "-DVO4_COUNT_ATTEMPTS", "-DVO4_REPORT_LIVE_BYTES"]
+    cc += ["-std=c99", "-DMEO_COUNT_ATTEMPTS", "-DMEO_REPORT_LIVE_BYTES"]
     for path in (ROOT / "compiler/include", SRC, ROOT / "driver", ROOT / "runtime",
                  ROOT / "third_party/tomlc17", FIX):
         cc.extend(["-I", path])
@@ -56,9 +56,9 @@ def main():
 
     units = [p for group in ("core", "frontend", "sema", "codegen") for p in sources(group)]
     log = probe("compiler_context_probe", [p for p in units if p.name != "emit_c_strings.c"])
-    for part in ("invalid.vo4:1: source must be valid UTF-8", "partial.vo4:2: unterminated block comment",
-                 "bad.vo4:1: string method 'count'", "helpers/main.vo4:1:", "nested.vo4:1:",
-                 "no input files", "control.vo4:1: out of memory", "final 0"):
+    for part in ("invalid.meo:1: source must be valid UTF-8", "partial.meo:2: unterminated block comment",
+                 "bad.meo:1: string method 'count'", "helpers/main.meo:1:", "nested.meo:1:",
+                 "no input files", "control.meo:1: out of memory", "final 0"):
         if part not in log:
             raise RuntimeError(log)
     if (out / "closure-first.c").read_bytes() != (out / "closure-second.c").read_bytes():

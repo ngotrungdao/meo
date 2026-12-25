@@ -4,8 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VO4_DEBUG_JSON_MAX_BYTES (64u * 1024u * 1024u)
-#define VO4_DEBUG_JSON_MAX_DEPTH 64u
+#define MEO_DEBUG_JSON_MAX_BYTES (64u * 1024u * 1024u)
+#define MEO_DEBUG_JSON_MAX_DEPTH 64u
 
 typedef enum { JSON_NULL, JSON_BOOL, JSON_NUMBER, JSON_STRING, JSON_ARRAY, JSON_OBJECT } JsonKind;
 typedef struct JsonValue JsonValue;
@@ -379,7 +379,7 @@ fail:
 }
 
 static JsonValue *parse_value(JsonParser *parser, unsigned depth) {
-    if (depth > VO4_DEBUG_JSON_MAX_DEPTH) {
+    if (depth > MEO_DEBUG_JSON_MAX_DEPTH) {
         parser_error(parser, "JSON nesting is too deep");
         return NULL;
     }
@@ -493,7 +493,7 @@ static int number_id(JsonParser *parser, const JsonValue *object, const char *ke
     return 1;
 }
 
-static int parse_sources(JsonParser *parser, const JsonValue *root, Vo4DebugMap *map) {
+static int parse_sources(JsonParser *parser, const JsonValue *root, MeoDebugMap *map) {
     JsonValue *items = member(root, "sources");
     if (!items || items->kind != JSON_ARRAY) {
         parser_error(parser, "debug map field 'sources' must be an array");
@@ -507,7 +507,7 @@ static int parse_sources(JsonParser *parser, const JsonValue *root, Vo4DebugMap 
         if (!field_string(parser, item, "path", &path) ||
             !field_string(parser, item, "encoding", &encoding))
             return 0;
-        if (vo4_debug_map_add_source(map, path, encoding) == VO4_DEBUG_MAP_NO_ID) {
+        if (meo_debug_map_add_source(map, path, encoding) == MEO_DEBUG_MAP_NO_ID) {
             parser_error(parser, "invalid source record %zu", i);
             return 0;
         }
@@ -515,7 +515,7 @@ static int parse_sources(JsonParser *parser, const JsonValue *root, Vo4DebugMap 
     return 1;
 }
 
-static int parse_functions(JsonParser *parser, const JsonValue *root, Vo4DebugMap *map) {
+static int parse_functions(JsonParser *parser, const JsonValue *root, MeoDebugMap *map) {
     JsonValue *items = member(root, "functions");
     if (!items || items->kind != JSON_ARRAY) {
         parser_error(parser, "debug map field 'functions' must be an array");
@@ -525,11 +525,11 @@ static int parse_functions(JsonParser *parser, const JsonValue *root, Vo4DebugMa
         JsonValue *item = items->value.array.items[i];
         if (item->kind != JSON_OBJECT || !field_id(parser, item, "id", i))
             return 0;
-        Vo4DebugFunction function = {0};
+        MeoDebugFunction function = {0};
         if (!field_string(parser, item, "name", &function.name) ||
             !field_string(parser, item, "qualified_name", &function.qualified_name) ||
             !field_string(parser, item, "c_symbol", &function.c_symbol) ||
-            !number_id(parser, item, "source_id", (uint32_t)vo4_debug_map_source_count(map),
+            !number_id(parser, item, "source_id", (uint32_t)meo_debug_map_source_count(map),
                        &function.source_id) ||
             !field_bool(parser, item, "synthetic", &function.synthetic))
             return 0;
@@ -579,16 +579,16 @@ static int parse_functions(JsonParser *parser, const JsonValue *root, Vo4DebugMa
                 }
                 function.generic_argument_count = arguments->value.array.count;
                 function.generic_arguments = names;
-                uint32_t id = vo4_debug_map_add_function(map, &function);
+                uint32_t id = meo_debug_map_add_function(map, &function);
                 free(names);
-                if (id == VO4_DEBUG_MAP_NO_ID) {
+                if (id == MEO_DEBUG_MAP_NO_ID) {
                     parser_error(parser, "invalid function record %zu", i);
                     return 0;
                 }
                 continue;
             }
         }
-        if (vo4_debug_map_add_function(map, &function) == VO4_DEBUG_MAP_NO_ID) {
+        if (meo_debug_map_add_function(map, &function) == MEO_DEBUG_MAP_NO_ID) {
             parser_error(parser, "invalid function record %zu", i);
             return 0;
         }
@@ -596,7 +596,7 @@ static int parse_functions(JsonParser *parser, const JsonValue *root, Vo4DebugMa
     return 1;
 }
 
-static int parse_statements(JsonParser *parser, const JsonValue *root, Vo4DebugMap *map) {
+static int parse_statements(JsonParser *parser, const JsonValue *root, MeoDebugMap *map) {
     JsonValue *items = member(root, "statements");
     if (!items || items->kind != JSON_ARRAY) {
         parser_error(parser, "debug map field 'statements' must be an array");
@@ -606,10 +606,10 @@ static int parse_statements(JsonParser *parser, const JsonValue *root, Vo4DebugM
         JsonValue *item = items->value.array.items[i];
         if (item->kind != JSON_OBJECT || !field_id(parser, item, "id", i))
             return 0;
-        Vo4DebugStatement statement = {0};
-        if (!number_id(parser, item, "function_id", (uint32_t)vo4_debug_map_function_count(map),
+        MeoDebugStatement statement = {0};
+        if (!number_id(parser, item, "function_id", (uint32_t)meo_debug_map_function_count(map),
                        &statement.function_id) ||
-            !number_id(parser, item, "source_id", (uint32_t)vo4_debug_map_source_count(map),
+            !number_id(parser, item, "source_id", (uint32_t)meo_debug_map_source_count(map),
                        &statement.source_id) ||
             !field_bool(parser, item, "synthetic", &statement.synthetic))
             return 0;
@@ -641,7 +641,7 @@ static int parse_statements(JsonParser *parser, const JsonValue *root, Vo4DebugM
             statement.generated_begin_line = (uint32_t)begin;
             statement.generated_end_line = (uint32_t)end;
         }
-        if (vo4_debug_map_add_statement(map, &statement) == VO4_DEBUG_MAP_NO_ID) {
+        if (meo_debug_map_add_statement(map, &statement) == MEO_DEBUG_MAP_NO_ID) {
             parser_error(parser, "invalid statement record %zu", i);
             return 0;
         }
@@ -649,15 +649,15 @@ static int parse_statements(JsonParser *parser, const JsonValue *root, Vo4DebugM
     return 1;
 }
 
-static int ownership_value(const char *name, Vo4DebugOwnership *result) {
+static int ownership_value(const char *name, MeoDebugOwnership *result) {
     static const struct {
         const char *name;
-        Vo4DebugOwnership value;
+        MeoDebugOwnership value;
     } values[] = {
-        {"value", VO4_DEBUG_OWNERSHIP_VALUE}, {"strong", VO4_DEBUG_OWNERSHIP_STRONG},
-        {"weak", VO4_DEBUG_OWNERSHIP_WEAK}, {"embedded", VO4_DEBUG_OWNERSHIP_EMBEDDED},
-        {"borrowed", VO4_DEBUG_OWNERSHIP_BORROWED}, {"native", VO4_DEBUG_OWNERSHIP_NATIVE},
-        {"unknown", VO4_DEBUG_OWNERSHIP_UNKNOWN}
+        {"value", MEO_DEBUG_OWNERSHIP_VALUE}, {"strong", MEO_DEBUG_OWNERSHIP_STRONG},
+        {"weak", MEO_DEBUG_OWNERSHIP_WEAK}, {"embedded", MEO_DEBUG_OWNERSHIP_EMBEDDED},
+        {"borrowed", MEO_DEBUG_OWNERSHIP_BORROWED}, {"native", MEO_DEBUG_OWNERSHIP_NATIVE},
+        {"unknown", MEO_DEBUG_OWNERSHIP_UNKNOWN}
     };
     for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
         if (!strcmp(values[i].name, name)) {
@@ -667,7 +667,7 @@ static int ownership_value(const char *name, Vo4DebugOwnership *result) {
     return 0;
 }
 
-static int parse_locals(JsonParser *parser, const JsonValue *root, Vo4DebugMap *map) {
+static int parse_locals(JsonParser *parser, const JsonValue *root, MeoDebugMap *map) {
     JsonValue *items = member(root, "locals");
     if (!items || items->kind != JSON_ARRAY) {
         parser_error(parser, "debug map field 'locals' must be an array");
@@ -677,10 +677,10 @@ static int parse_locals(JsonParser *parser, const JsonValue *root, Vo4DebugMap *
         JsonValue *item = items->value.array.items[i];
         if (item->kind != JSON_OBJECT || !field_id(parser, item, "id", i))
             return 0;
-        Vo4DebugLocal local = {0};
-        if (!number_id(parser, item, "function_id", (uint32_t)vo4_debug_map_function_count(map),
+        MeoDebugLocal local = {0};
+        if (!number_id(parser, item, "function_id", (uint32_t)meo_debug_map_function_count(map),
                        &local.function_id) ||
-            !number_id(parser, item, "source_id", (uint32_t)vo4_debug_map_source_count(map),
+            !number_id(parser, item, "source_id", (uint32_t)meo_debug_map_source_count(map),
                        &local.source_id) ||
             !field_string(parser, item, "name", &local.name) ||
             !field_string(parser, item, "c_name", &local.c_name) ||
@@ -710,7 +710,7 @@ static int parse_locals(JsonParser *parser, const JsonValue *root, Vo4DebugMap *
             }
             local.has_scope = 1;
         }
-        Vo4DebugField *fields = NULL;
+        MeoDebugField *fields = NULL;
         size_t field_count = 0;
         JsonValue *fields_value = member(item, "fields");
         if (fields_value && fields_value->kind != JSON_NULL) {
@@ -746,7 +746,7 @@ static int parse_locals(JsonParser *parser, const JsonValue *root, Vo4DebugMap *
         }
         local.fields = fields;
         local.field_count = field_count;
-        if (vo4_debug_map_add_local(map, &local) == VO4_DEBUG_MAP_NO_ID) {
+        if (meo_debug_map_add_local(map, &local) == MEO_DEBUG_MAP_NO_ID) {
             free(fields);
             parser_error(parser, "invalid local record %zu", i);
             return 0;
@@ -756,19 +756,19 @@ static int parse_locals(JsonParser *parser, const JsonValue *root, Vo4DebugMap *
     return 1;
 }
 
-static int handler_kind_value(const char *name, Vo4DebugHandlerKind *kind) {
+static int handler_kind_value(const char *name, MeoDebugHandlerKind *kind) {
     if (!strcmp(name, "catch")) {
-        *kind = VO4_DEBUG_HANDLER_CATCH;
+        *kind = MEO_DEBUG_HANDLER_CATCH;
         return 1;
     }
     if (!strcmp(name, "finally")) {
-        *kind = VO4_DEBUG_HANDLER_FINALLY;
+        *kind = MEO_DEBUG_HANDLER_FINALLY;
         return 1;
     }
     return 0;
 }
 
-static int parse_handlers(JsonParser *parser, const JsonValue *root, Vo4DebugMap *map) {
+static int parse_handlers(JsonParser *parser, const JsonValue *root, MeoDebugMap *map) {
     JsonValue *items = member(root, "handlers");
     if (!items)
         return 1; /* Version-1 maps written before handler metadata remain valid. */
@@ -781,12 +781,12 @@ static int parse_handlers(JsonParser *parser, const JsonValue *root, Vo4DebugMap
         if (!item || item->kind != JSON_OBJECT ||
             !field_id(parser, item, "id", i))
             return 0;
-        Vo4DebugHandler handler = {0};
+        MeoDebugHandler handler = {0};
         const char *kind_name;
         if (!number_id(parser, item, "function_id",
-                       (uint32_t)vo4_debug_map_function_count(map), &handler.function_id) ||
+                       (uint32_t)meo_debug_map_function_count(map), &handler.function_id) ||
             !number_id(parser, item, "source_id",
-                       (uint32_t)vo4_debug_map_source_count(map), &handler.source_id) ||
+                       (uint32_t)meo_debug_map_source_count(map), &handler.source_id) ||
             !field_string(parser, item, "kind", &kind_name) ||
             !handler_kind_value(kind_name, &handler.kind) ||
             !field_number(parser, item, "try_begin", &handler.try_begin) ||
@@ -796,7 +796,7 @@ static int parse_handlers(JsonParser *parser, const JsonValue *root, Vo4DebugMap
             parser_error(parser, "invalid debug map handler record %zu", i);
             return 0;
         }
-        if (vo4_debug_map_add_handler(map, &handler) == VO4_DEBUG_MAP_NO_ID) {
+        if (meo_debug_map_add_handler(map, &handler) == MEO_DEBUG_MAP_NO_ID) {
             parser_error(parser, "invalid handler record %zu", i);
             return 0;
         }
@@ -804,7 +804,7 @@ static int parse_handlers(JsonParser *parser, const JsonValue *root, Vo4DebugMap
     return 1;
 }
 
-static int parse_throws(JsonParser *parser, const JsonValue *root, Vo4DebugMap *map) {
+static int parse_throws(JsonParser *parser, const JsonValue *root, MeoDebugMap *map) {
     JsonValue *items = member(root, "throws");
     if (!items)
         return 1; /* Older version-1 maps omit throw-site metadata. */
@@ -816,12 +816,12 @@ static int parse_throws(JsonParser *parser, const JsonValue *root, Vo4DebugMap *
         JsonValue *item = items->value.array.items[i];
         if (!item || item->kind != JSON_OBJECT || !field_id(parser, item, "id", i))
             return 0;
-        Vo4DebugThrowSite site = {0};
+        MeoDebugThrowSite site = {0};
         const char *kind_name;
         if (!number_id(parser, item, "function_id",
-                       (uint32_t)vo4_debug_map_function_count(map), &site.function_id) ||
+                       (uint32_t)meo_debug_map_function_count(map), &site.function_id) ||
             !number_id(parser, item, "source_id",
-                       (uint32_t)vo4_debug_map_source_count(map), &site.source_id) ||
+                       (uint32_t)meo_debug_map_source_count(map), &site.source_id) ||
             !field_string(parser, item, "kind", &kind_name) ||
             !field_number(parser, item, "begin", &site.begin) ||
             !field_number(parser, item, "end", &site.end)) {
@@ -829,9 +829,9 @@ static int parse_throws(JsonParser *parser, const JsonValue *root, Vo4DebugMap *
             return 0;
         }
         if (!strcmp(kind_name, "throw"))
-            site.kind = VO4_DEBUG_THROW_SITE_THROW;
+            site.kind = MEO_DEBUG_THROW_SITE_THROW;
         else if (!strcmp(kind_name, "rethrow"))
-            site.kind = VO4_DEBUG_THROW_SITE_RETHROW;
+            site.kind = MEO_DEBUG_THROW_SITE_RETHROW;
         else {
             parser_error(parser, "invalid debug map throw site kind");
             return 0;
@@ -852,7 +852,7 @@ static int parse_throws(JsonParser *parser, const JsonValue *root, Vo4DebugMap *
             }
             site.literal_message = literal_message->value.string;
         }
-        Vo4DebugField *fields = NULL;
+        MeoDebugField *fields = NULL;
         size_t field_count = 0;
         JsonValue *fields_value = member(item, "fields");
         if (fields_value && fields_value->kind != JSON_NULL) {
@@ -888,7 +888,7 @@ static int parse_throws(JsonParser *parser, const JsonValue *root, Vo4DebugMap *
         }
         site.fields = fields;
         site.field_count = field_count;
-        if (vo4_debug_map_add_throw_site(map, &site) == VO4_DEBUG_MAP_NO_ID) {
+        if (meo_debug_map_add_throw_site(map, &site) == MEO_DEBUG_MAP_NO_ID) {
             free(fields);
             parser_error(parser, "invalid throw site record %zu", i);
             return 0;
@@ -898,7 +898,7 @@ static int parse_throws(JsonParser *parser, const JsonValue *root, Vo4DebugMap *
     return 1;
 }
 
-Vo4DebugMap *vo4_debug_map_read(const char *json, size_t length,
+MeoDebugMap *meo_debug_map_read(const char *json, size_t length,
                                 char *error, size_t error_capacity) {
     if (error && error_capacity)
         error[0] = '\0';
@@ -907,7 +907,7 @@ Vo4DebugMap *vo4_debug_map_read(const char *json, size_t length,
             snprintf(error, error_capacity, "empty debug map JSON");
         return NULL;
     }
-    if (length > VO4_DEBUG_JSON_MAX_BYTES) {
+    if (length > MEO_DEBUG_JSON_MAX_BYTES) {
         if (error && error_capacity)
             snprintf(error, error_capacity, "debug map JSON is larger than the accepted limit");
         return NULL;
@@ -921,7 +921,7 @@ Vo4DebugMap *vo4_debug_map_read(const char *json, size_t length,
         free_json(root);
         return NULL;
     }
-    Vo4DebugMap *map = vo4_debug_map_create();
+    MeoDebugMap *map = meo_debug_map_create();
     if (!map) {
         parser_error(&parser, "out of memory while creating debug map");
         goto fail;
@@ -932,11 +932,11 @@ Vo4DebugMap *vo4_debug_map_read(const char *json, size_t length,
     }
     const char *format;
     uint64_t version = 0;
-    if (!field_string(&parser, root, "format", &format) || strcmp(format, "vo4-debug-map")) {
+    if (!field_string(&parser, root, "format", &format) || strcmp(format, "meo-debug-map")) {
         parser_error(&parser, "unsupported debug map format");
         goto fail;
     }
-    if (!field_number(&parser, root, "version", &version) || version != VO4_DEBUG_MAP_VERSION) {
+    if (!field_number(&parser, root, "version", &version) || version != MEO_DEBUG_MAP_VERSION) {
         parser_error(&parser, "unsupported debug map version %llu", (unsigned long long)version);
         goto fail;
     }
@@ -954,8 +954,8 @@ Vo4DebugMap *vo4_debug_map_read(const char *json, size_t length,
         !field_number(&parser, compiler, "stdlib_revision", &revision) ||
         !field_string(&parser, source_root, "path", &root_path) ||
         !field_string(&parser, source_root, "convention", &convention) ||
-        !vo4_debug_map_set_compiler(map, compiler_name, compiler_version, revision) ||
-        !vo4_debug_map_set_source_root(map, root_path, convention)) {
+        !meo_debug_map_set_compiler(map, compiler_name, compiler_version, revision) ||
+        !meo_debug_map_set_source_root(map, root_path, convention)) {
         if (!parser.failed)
             parser_error(&parser, "invalid debug map metadata");
         goto fail;
@@ -968,6 +968,6 @@ Vo4DebugMap *vo4_debug_map_read(const char *json, size_t length,
     return map;
 fail:
     free_json(root);
-    vo4_debug_map_destroy(map);
+    meo_debug_map_destroy(map);
     return NULL;
 }

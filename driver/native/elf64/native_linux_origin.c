@@ -7,7 +7,7 @@
 int native_write_linux_provider_assembly_for_machine(FILE *output, NativeSymbol *symbols, const char *prefix,
                                                      const unsigned char marker[32], int witness,
                                                      unsigned machine) {
-    if (machine != VO4_ELF_AARCH64 && machine != VO4_ELF_X86_64)
+    if (machine != MEO_ELF_AARCH64 && machine != MEO_ELF_X86_64)
         return 0;
     int ok = fputs(".data\n.balign 8\n", output) != EOF;
     if (witness) {
@@ -28,7 +28,7 @@ int native_write_linux_provider_assembly_for_machine(FILE *output, NativeSymbol 
             fprintf(output, ".text\n.globl %swrap_%zu\n.hidden %swrap_%zu\n"
                             "%swrap_%zu:\n%s %s\n.data\n",
                     prefix, index, prefix, index, prefix, index,
-                    machine == VO4_ELF_AARCH64 ? "b" : "jmp", symbol->name) < 0)
+                    machine == MEO_ELF_AARCH64 ? "b" : "jmp", symbol->name) < 0)
             ok = 0;
     }
     if (witness) {
@@ -46,7 +46,7 @@ int native_write_linux_provider_assembly_for_machine(FILE *output, NativeSymbol 
 int native_write_linux_provider_assembly(FILE *output, NativeSymbol *symbols, const char *prefix,
                                          const unsigned char marker[32], int witness) {
     return native_write_linux_provider_assembly_for_machine(output, symbols, prefix, marker, witness,
-                                                             VO4_ELF_MACHINE);
+                                                             MEO_ELF_MACHINE);
 }
 
 static void put32(unsigned char *p, uint32_t value) {
@@ -196,7 +196,7 @@ int native_verify_linux_needed_for_machine(const unsigned char *data, size_t siz
 
 int native_verify_linux_needed(const unsigned char *data, size_t size,
                                const char *const *required, size_t count) {
-    return native_verify_linux_needed_for_machine(data, size, required, count, VO4_ELF_MACHINE);
+    return native_verify_linux_needed_for_machine(data, size, required, count, MEO_ELF_MACHINE);
 }
 
 int native_mark_linux_origins_for_machine(const unsigned char *data, size_t size,
@@ -336,7 +336,7 @@ cleanup:
 int native_mark_linux_origins(const unsigned char *data, size_t size, NativeSymbol *symbols,
                               const char *prefix, unsigned char **result, size_t *result_size) {
     return native_mark_linux_origins_for_machine(data, size, symbols, prefix, result, result_size,
-                                                 VO4_ELF_MACHINE);
+                                                 MEO_ELF_MACHINE);
 }
 
 /* Verify local definitions rather than assuming DT_SYMBOLIC removes relocations. */
@@ -394,7 +394,7 @@ int native_verify_linux_origins_for_machine(const unsigned char *data, size_t si
                                             const unsigned char marker[32], size_t count, unsigned machine) {
     if (size < 64 || memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 || data[6] != 1 ||
         (native_u16(data + 16) != 2 && native_u16(data + 16) != 3) ||
-        (machine != VO4_ELF_AARCH64 && machine != VO4_ELF_X86_64) ||
+        (machine != MEO_ELF_AARCH64 && machine != MEO_ELF_X86_64) ||
         native_u16(data + 18) != machine || native_u32(data + 20) != 1 ||
         native_u16(data + 52) < 64 || count > (SIZE_MAX - 64) / 16)
         return 0;
@@ -533,7 +533,7 @@ int native_verify_linux_origins_for_machine(const unsigned char *data, size_t si
             uint64_t address = native_u64(entry), info = native_u64(entry + 8);
             uint32_t relocation = (uint32_t)info;
             uint64_t width;
-            int arm64 = machine == VO4_ELF_AARCH64;
+            int arm64 = machine == MEO_ELF_AARCH64;
             if (relocation == (arm64 ? 1024u : 5u)) {
                 uint64_t index = info >> 32;
                 size_t symbol_offset;
@@ -613,5 +613,5 @@ int native_verify_linux_origins_for_machine(const unsigned char *data, size_t si
 
 int native_verify_linux_origins(const unsigned char *data, size_t size,
                                 const unsigned char marker[32], size_t count) {
-    return native_verify_linux_origins_for_machine(data, size, marker, count, VO4_ELF_MACHINE);
+    return native_verify_linux_origins_for_machine(data, size, marker, count, MEO_ELF_MACHINE);
 }

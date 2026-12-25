@@ -27,20 +27,20 @@ static int json_string(FILE *output, const char *text) {
     return fputc('"', output) != EOF;
 }
 
-static const char *ownership_name(Vo4DebugOwnership ownership) {
+static const char *ownership_name(MeoDebugOwnership ownership) {
     switch (ownership) {
-        case VO4_DEBUG_OWNERSHIP_VALUE: return "value";
-        case VO4_DEBUG_OWNERSHIP_STRONG: return "strong";
-        case VO4_DEBUG_OWNERSHIP_WEAK: return "weak";
-        case VO4_DEBUG_OWNERSHIP_EMBEDDED: return "embedded";
-        case VO4_DEBUG_OWNERSHIP_BORROWED: return "borrowed";
-        case VO4_DEBUG_OWNERSHIP_NATIVE: return "native";
-        case VO4_DEBUG_OWNERSHIP_UNKNOWN: return "unknown";
+        case MEO_DEBUG_OWNERSHIP_VALUE: return "value";
+        case MEO_DEBUG_OWNERSHIP_STRONG: return "strong";
+        case MEO_DEBUG_OWNERSHIP_WEAK: return "weak";
+        case MEO_DEBUG_OWNERSHIP_EMBEDDED: return "embedded";
+        case MEO_DEBUG_OWNERSHIP_BORROWED: return "borrowed";
+        case MEO_DEBUG_OWNERSHIP_NATIVE: return "native";
+        case MEO_DEBUG_OWNERSHIP_UNKNOWN: return "unknown";
     }
     return NULL;
 }
 
-static int valid_map(const Vo4DebugMap *map) {
+static int valid_map(const MeoDebugMap *map) {
     if (!map || !map->compiler_name || !map->compiler_version ||
         !map->source_root || !map->source_root_convention)
         return 0;
@@ -48,7 +48,7 @@ static int valid_map(const Vo4DebugMap *map) {
         if (!map->sources[i].path || !map->sources[i].encoding)
             return 0;
     for (size_t i = 0; i < map->function_count; ++i) {
-        const Vo4DebugFunction *function = &map->functions[i];
+        const MeoDebugFunction *function = &map->functions[i];
         if (!function->name || !function->qualified_name || !function->c_symbol ||
             function->source_id >= map->source_count || function->begin > function->end ||
             ((function->generic_origin || function->specialization_id ||
@@ -58,7 +58,7 @@ static int valid_map(const Vo4DebugMap *map) {
             return 0;
     }
     for (size_t i = 0; i < map->statement_count; ++i) {
-        const Vo4DebugStatement *statement = &map->statements[i];
+        const MeoDebugStatement *statement = &map->statements[i];
         if (statement->function_id >= map->function_count ||
             statement->source_id >= map->source_count || statement->begin > statement->end ||
             (statement->has_generated &&
@@ -67,7 +67,7 @@ static int valid_map(const Vo4DebugMap *map) {
             return 0;
     }
     for (size_t i = 0; i < map->local_count; ++i) {
-        const Vo4DebugLocal *local = &map->locals[i];
+        const MeoDebugLocal *local = &map->locals[i];
         if (local->function_id >= map->function_count ||
             local->source_id >= map->source_count || !local->name || !local->c_name ||
             !local->type || !ownership_name(local->ownership) ||
@@ -80,18 +80,18 @@ static int valid_map(const Vo4DebugMap *map) {
                 return 0;
     }
     for (size_t i = 0; i < map->handler_count; ++i) {
-        const Vo4DebugHandler *handler = &map->handlers[i];
+        const MeoDebugHandler *handler = &map->handlers[i];
         if (handler->function_id >= map->function_count ||
             handler->source_id >= map->source_count ||
-            handler->kind > VO4_DEBUG_HANDLER_FINALLY ||
+            handler->kind > MEO_DEBUG_HANDLER_FINALLY ||
             handler->try_begin > handler->try_end || handler->begin > handler->end)
             return 0;
     }
     for (size_t i = 0; i < map->throw_site_count; ++i) {
-        const Vo4DebugThrowSite *site = &map->throw_sites[i];
+        const MeoDebugThrowSite *site = &map->throw_sites[i];
         if (site->function_id >= map->function_count ||
             site->source_id >= map->source_count ||
-            site->kind > VO4_DEBUG_THROW_SITE_RETHROW || site->begin > site->end)
+            site->kind > MEO_DEBUG_THROW_SITE_RETHROW || site->begin > site->end)
             return 0;
         for (size_t j = 0; j < site->field_count; ++j)
             if (!site->fields || !site->fields[j].name || !site->fields[j].c_name ||
@@ -102,13 +102,13 @@ static int valid_map(const Vo4DebugMap *map) {
     return 1;
 }
 
-int vo4_debug_map_write(const Vo4DebugMap *map, FILE *output) {
+int meo_debug_map_write(const MeoDebugMap *map, FILE *output) {
     if (!output || !valid_map(map)) {
         fputs("cannot write an incomplete or invalid debug map\n", stderr);
         return 0;
     }
-    fputs("{\n  \"format\": \"vo4-debug-map\",\n  \"version\": ", output);
-    fprintf(output, "%u", VO4_DEBUG_MAP_VERSION);
+    fputs("{\n  \"format\": \"meo-debug-map\",\n  \"version\": ", output);
+    fprintf(output, "%u", MEO_DEBUG_MAP_VERSION);
     fputs(",\n  \"compiler\": {\"name\": ", output);
     if (!json_string(output, map->compiler_name))
         return 0;
@@ -125,7 +125,7 @@ int vo4_debug_map_write(const Vo4DebugMap *map, FILE *output) {
         return 0;
     fputs("},\n  \"sources\": [", output);
     for (size_t i = 0; i < map->source_count; ++i) {
-        const Vo4DebugSource *source = &map->sources[i];
+        const MeoDebugSource *source = &map->sources[i];
         fputs(i ? ",\n    {\"id\": " : "\n    {\"id\": ", output);
         fprintf(output, "%zu, \"path\": ", i);
         if (!json_string(output, source->path))
@@ -139,7 +139,7 @@ int vo4_debug_map_write(const Vo4DebugMap *map, FILE *output) {
         fputs("\n  ", output);
     fputs("],\n  \"functions\": [", output);
     for (size_t i = 0; i < map->function_count; ++i) {
-        const Vo4DebugFunction *function = &map->functions[i];
+        const MeoDebugFunction *function = &map->functions[i];
         fputs(i ? ",\n    {\"id\": " : "\n    {\"id\": ", output);
         fprintf(output, "%zu, \"name\": ", i);
         if (!json_string(output, function->name))
@@ -175,7 +175,7 @@ int vo4_debug_map_write(const Vo4DebugMap *map, FILE *output) {
         fputs("\n  ", output);
     fputs("],\n  \"statements\": [", output);
     for (size_t i = 0; i < map->statement_count; ++i) {
-        const Vo4DebugStatement *statement = &map->statements[i];
+        const MeoDebugStatement *statement = &map->statements[i];
         fputs(i ? ",\n    {\"id\": " : "\n    {\"id\": ", output);
         fprintf(output,
                 "%zu, \"function_id\": %u, \"source_id\": %u, \"begin\": %llu, \"end\": %llu, "
@@ -194,7 +194,7 @@ int vo4_debug_map_write(const Vo4DebugMap *map, FILE *output) {
         fputs("\n  ", output);
     fputs("],\n  \"locals\": [", output);
     for (size_t i = 0; i < map->local_count; ++i) {
-        const Vo4DebugLocal *local = &map->locals[i];
+        const MeoDebugLocal *local = &map->locals[i];
         fputs(i ? ",\n    {\"id\": " : "\n    {\"id\": ", output);
         fprintf(output, "%zu, \"function_id\": %u, \"source_id\": %u, \"name\": ",
                 i, local->function_id, local->source_id);
@@ -221,7 +221,7 @@ int vo4_debug_map_write(const Vo4DebugMap *map, FILE *output) {
         if (local->field_count) {
             fputc('[', output);
             for (size_t j = 0; j < local->field_count; ++j) {
-                const Vo4DebugField *field = &local->fields[j];
+                const MeoDebugField *field = &local->fields[j];
                 if (j)
                     fputc(',', output);
                 fputs("{\"name\": ", output);
@@ -248,13 +248,13 @@ int vo4_debug_map_write(const Vo4DebugMap *map, FILE *output) {
         fputs("\n  ", output);
     fputs("],\n  \"handlers\": [", output);
     for (size_t i = 0; i < map->handler_count; ++i) {
-        const Vo4DebugHandler *handler = &map->handlers[i];
+        const MeoDebugHandler *handler = &map->handlers[i];
         fprintf(output,
                 "%s\n    {\"id\": %zu, \"function_id\": %u, \"source_id\": %u, "
                 "\"kind\": \"%s\", \"try_begin\": %llu, \"try_end\": %llu, "
                 "\"begin\": %llu, \"end\": %llu}",
                 i ? "," : "", i, handler->function_id, handler->source_id,
-                handler->kind == VO4_DEBUG_HANDLER_FINALLY ? "finally" : "catch",
+                handler->kind == MEO_DEBUG_HANDLER_FINALLY ? "finally" : "catch",
                 (unsigned long long)handler->try_begin,
                 (unsigned long long)handler->try_end,
                 (unsigned long long)handler->begin,
@@ -264,12 +264,12 @@ int vo4_debug_map_write(const Vo4DebugMap *map, FILE *output) {
         fputs("\n  ", output);
     fputs("],\n  \"throws\": [", output);
     for (size_t i = 0; i < map->throw_site_count; ++i) {
-        const Vo4DebugThrowSite *site = &map->throw_sites[i];
+        const MeoDebugThrowSite *site = &map->throw_sites[i];
         fprintf(output,
                 "%s\n    {\"id\": %zu, \"function_id\": %u, \"source_id\": %u, "
                 "\"kind\": \"%s\", \"begin\": %llu, \"end\": %llu",
                 i ? "," : "", i, site->function_id, site->source_id,
-                site->kind == VO4_DEBUG_THROW_SITE_RETHROW ? "rethrow" : "throw",
+                site->kind == MEO_DEBUG_THROW_SITE_RETHROW ? "rethrow" : "throw",
                 (unsigned long long)site->begin,
                 (unsigned long long)site->end);
         fputs(", \"exception_type\": ", output);
@@ -290,7 +290,7 @@ int vo4_debug_map_write(const Vo4DebugMap *map, FILE *output) {
         if (site->field_count) {
             fputc('[', output);
             for (size_t j = 0; j < site->field_count; ++j) {
-                const Vo4DebugField *field = &site->fields[j];
+                const MeoDebugField *field = &site->fields[j];
                 if (j)
                     fputc(',', output);
                 fputs("{\"name\": ", output);

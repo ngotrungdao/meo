@@ -33,7 +33,7 @@ formal memory-safety proof or a general platform claim.
   `--allow-unsafe-macos-native-snapshots` option warns and uses the same path;
   the vulnerable snapshot linker has been removed. `--require-pinned-native-libraries`
   is a source/package filter, not runtime pinning.
-- Android development requires the Android NDK for Vo4's C compiler/sysroot.
+- Android development requires the Android NDK for Meo's C compiler/sysroot.
   Android Studio is an IDE, not a compiler/toolchain.
 - Native calls cross an unsafe boundary: header checks and declared contracts
   do not prove actual memory lifetime, pointer provenance or concurrency

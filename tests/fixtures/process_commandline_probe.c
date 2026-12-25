@@ -40,7 +40,7 @@ static void check_cleanup(void) {
 #define main generated_main
 #include "program.c"
 
-static VoChildArg probe_arg(const char *s) { return (VoChildArg){s, strlen(s)}; }
+static MeoChildArg probe_arg(const char *s) { return (MeoChildArg){s, strlen(s)}; }
 #undef main
 #undef MultiByteToWideChar
 #undef free
@@ -52,7 +52,7 @@ static void require(int condition, const char *message) {
 
 int main(int argc, char **argv) {
     if (atexit(check_cleanup)) return 99;
-    VoChildArg arguments[] = {
+    MeoChildArg arguments[] = {
         probe_arg("C:\\Program Files\\app.exe"),
         probe_arg(""),
         probe_arg("two words"),
@@ -61,17 +61,17 @@ int main(int argc, char **argv) {
         probe_arg("tail\\\\"),
         probe_arg("\xc3\xa9\xf0\x9f\x99\x82")
     };
-    VoProcessResult result = {0};
+    MeoProcessResult result = {0};
     if (argc > 1 && !strcmp(argv[1], "allocation")) {
         fail_allocation = 1;
-        vo_process_command_line(arguments, 7, &result);
+        meo_process_command_line(arguments, 7, &result);
         return 1;
     }
-    WCHAR *command = vo_process_command_line(arguments, 7, &result);
+    WCHAR *command = meo_process_command_line(arguments, 7, &result);
     require(command && !result.operation, "command line construction failed");
     HMODULE shell = LoadLibraryExW(L"shell32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     require(shell != NULL, "shell32 loading failed");
-    VoCommandLineToArgv parse = (VoCommandLineToArgv)GetProcAddress(shell, "CommandLineToArgvW");
+    MeoCommandLineToArgv parse = (MeoCommandLineToArgv)GetProcAddress(shell, "CommandLineToArgvW");
     require(parse != NULL, "argument parser unavailable");
     int count = 0;
     WCHAR **parsed = parse(command, &count);
@@ -88,33 +88,33 @@ int main(int argc, char **argv) {
 
     char boundary[32762];
     memset(boundary, 'x', sizeof(boundary));
-    VoChildArg maximum[] = { probe_arg("a"), { boundary, 32760 } };
-    result = (VoProcessResult){0};
-    command = vo_process_command_line(maximum, 2, &result);
+    MeoChildArg maximum[] = { probe_arg("a"), { boundary, 32760 } };
+    result = (MeoProcessResult){0};
+    command = meo_process_command_line(maximum, 2, &result);
     require(command && wcslen(command) == 32766, "maximum command line rejected");
     tracked_free(command);
     maximum[1].length = 32761;
-    result = (VoProcessResult){0};
-    command = vo_process_command_line(maximum, 2, &result);
+    result = (MeoProcessResult){0};
+    command = meo_process_command_line(maximum, 2, &result);
     require(!command && result.operation && result.code == ERROR_FILENAME_EXCED_RANGE && !live,
             "oversized command line accepted or leaked");
 
-    VoChildArg invalid[] = { probe_arg("app.exe"), { "a\0b", 3 } };
-    result = (VoProcessResult){0};
-    require(!vo_process_command_line(invalid, 2, &result) && result.operation &&
+    MeoChildArg invalid[] = { probe_arg("app.exe"), { "a\0b", 3 } };
+    result = (MeoProcessResult){0};
+    require(!meo_process_command_line(invalid, 2, &result) && result.operation &&
             result.code == ERROR_INVALID_PARAMETER && !live, "embedded NUL accepted");
-    invalid[1] = (VoChildArg){ "\xff", 1 };
-    result = (VoProcessResult){0};
-    require(!vo_process_command_line(invalid, 2, &result) && result.operation &&
+    invalid[1] = (MeoChildArg){ "\xff", 1 };
+    result = (MeoProcessResult){0};
+    require(!meo_process_command_line(invalid, 2, &result) && result.operation &&
             result.code == ERROR_NO_UNICODE_TRANSLATION && !live, "invalid UTF-8 accepted");
     invalid[0] = probe_arg("bad\"name");
-    result = (VoProcessResult){0};
-    require(!vo_process_command_line(invalid, 2, &result) && result.operation &&
+    result = (MeoProcessResult){0};
+    require(!meo_process_command_line(invalid, 2, &result) && result.operation &&
             result.code == ERROR_INVALID_PARAMETER && !live, "invalid executable accepted");
 
     fail_conversion = conversion_calls + 8;
-    result = (VoProcessResult){0};
-    require(!vo_process_command_line(arguments, 7, &result) && result.operation &&
+    result = (MeoProcessResult){0};
+    require(!meo_process_command_line(arguments, 7, &result) && result.operation &&
             result.code == ERROR_NO_UNICODE_TRANSLATION && !live, "conversion failure leaked");
     puts("PASS Windows child argument quoting and cleanup");
     return 0;

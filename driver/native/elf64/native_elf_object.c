@@ -43,7 +43,7 @@ int native_inspect_elf_object_for_machine(const unsigned char *data, size_t size
             if (runtime_check) {
                 fprintf(stderr, runtime_check == 2
                         ? "native symbol '%s' conflicts with generated code\n"
-                        : "native symbol '%s' conflicts with the Vo4 runtime\n", name);
+                        : "native symbol '%s' conflicts with the Meo runtime\n", name);
                 return 0;
             }
             if (section_index >= count)
@@ -71,7 +71,7 @@ int native_inspect_elf_object(const unsigned char *data, size_t size, size_t mem
                               const NativeArchiveIndex *index, size_t index_count, NativeSymbol *symbols,
                               int runtime_check) {
     return native_inspect_elf_object_for_machine(data, size, member_offset, index, index_count,
-                                                  symbols, runtime_check, VO4_ELF_MACHINE);
+                                                  symbols, runtime_check, MEO_ELF_MACHINE);
 }
 
 int native_inspect_runtime_object(const unsigned char *data, size_t size, NativeSymbol *symbols) {

@@ -40,7 +40,7 @@ methods or implicit iteration. Rejected cases must leave no generated file.
 The Windows baseline comparison used the same source inputs for both builds.
 
 - Of 502 runtime fixtures, 498 produced identical C. The remaining four
-  differ only in the private `vo_copy_list_` and `vo_equal_list_` suffixes.
+  differ only in the private `meo_copy_list_` and `meo_equal_list_` suffixes.
   Removing eight reserved tags shifted these internal IDs by eight.
 - Both public `exports.h` files matched for the frozen ABI v2 source and
   the current C export fixture.

@@ -11,15 +11,15 @@
 
 int driver_windows_open_clang_source_files(WindowsClangSourceFiles *files) {
     static const wchar_t *names[] = {L"generated.c", L"declarations.c", L"symbols.txt"};
-    if (!files || !vo4_clang_stage_create(&files->stage))
+    if (!files || !meo_clang_stage_create(&files->stage))
         return 0;
-    const wchar_t *root = vo4_clang_stage_path(files->stage);
+    const wchar_t *root = meo_clang_stage_path(files->stage);
     size_t root_length = wcslen(root);
     for (size_t i = 0; i < 3; ++i) {
         size_t length = root_length + wcslen(names[i]) + 2;
         if (length < root_length || length > SIZE_MAX / sizeof(wchar_t) ||
             !(files->paths[i] = malloc(length * sizeof(wchar_t))) ||
-            vo4_wide_format(files->paths[i], length, L"%ls\\%ls", root, names[i]) < 0)
+            meo_wide_format(files->paths[i], length, L"%ls\\%ls", root, names[i]) < 0)
             goto fail;
         HANDLE file = CreateFileW(files->paths[i], GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ,
                                   NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -63,7 +63,7 @@ int driver_windows_close_clang_source_files(WindowsClangSourceFiles *files) {
         free(files->paths[i]);
         files->paths[i] = NULL;
     }
-    if (!vo4_clang_stage_release(files->stage))
+    if (!meo_clang_stage_release(files->stage))
         ok = 0;
     files->stage = NULL;
     return ok;

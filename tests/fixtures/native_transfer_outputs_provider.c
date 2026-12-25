@@ -6,7 +6,7 @@
 #include <stdlib.h>
 struct Combo { uint32_t ch; int mode; };
 static struct Combo combo_pool[16], *combo_live[16];
-static int combo_opens, combo_vo_frees, combo_c_frees, combo_calls, combo_reuses;
+static int combo_opens, combo_meo_frees, combo_c_frees, combo_calls, combo_reuses;
 static void combo_event(int c) {
     FILE *f = fopen("combo-calls", "ab");
     if (!f || fputc(c, f) == EOF || fclose(f)) abort();
@@ -28,7 +28,7 @@ static void combo_free(struct Combo *p, int consumed) {
     if (!p) abort();
     for (int i = 0; i < 16; ++i) if (combo_live[i] == p) {
         combo_live[i] = NULL; p->ch = 0xd800;
-        if (consumed) ++combo_c_frees; else ++combo_vo_frees;
+        if (consumed) ++combo_c_frees; else ++combo_meo_frees;
         combo_event(consumed ? 'C' : 'V');
 #ifdef COMBO_REAL_ALLOC
         free(p);

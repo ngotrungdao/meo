@@ -18,12 +18,12 @@ void main() {
 
 
 def build(compiler, cc, folder):
-    source, generated, executable = (folder / name for name in ("main.vo4", "program.c", "probe"))
+    source, generated, executable = (folder / name for name in ("main.meo", "program.c", "probe"))
     source.write_text(PROGRAM, encoding="utf-8")
     result = subprocess.run([compiler, "--emit-c", source, generated], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     shutil.copyfile(ROOT / "tests/fixtures/allocation_probe.c", folder / "probe.c")
-    subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+    subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
                     folder / "probe.c", "-lm", "-o", executable], cwd=folder,
                    capture_output=True, text=True, check=True)
     report = subprocess.run([executable, "count"], cwd=folder, capture_output=True, text=True)

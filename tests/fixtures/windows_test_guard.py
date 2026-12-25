@@ -137,7 +137,7 @@ def run(command, *, timeout=300, memory_mb=512, handle_limit=2048, cwd=None, tra
         observe=None, measure=None):
     headroom()
     c.set_last_error(0)
-    job = check(create(None, r"Local\Vo4TestGuard"))
+    job = check(create(None, r"Local\MeoTestGuard"))
     if c.get_last_error() == 183:
         close(job)
         raise RuntimeError("Another guarded test is running")
@@ -217,7 +217,7 @@ def run(command, *, timeout=300, memory_mb=512, handle_limit=2048, cwd=None, tra
 
 
 def run_suite(command):
-    path = os.environ.get("VO4_WINDOWS_GUARD_LOG")
+    path = os.environ.get("MEO_WINDOWS_GUARD_LOG")
     if not path:
         return run(command)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))

@@ -1,5 +1,5 @@
-#ifndef VO4_PACKAGE_BUILD_INTERNAL_H
-#define VO4_PACKAGE_BUILD_INTERNAL_H
+#ifndef MEO_PACKAGE_BUILD_INTERNAL_H
+#define MEO_PACKAGE_BUILD_INTERNAL_H
 
 #include "compiler.h"
 #include "../../compiler/src/standard_packages.h"
@@ -18,14 +18,14 @@ struct DefaultSource {
 struct ModuleDir {
     char *name;
     PackagePath **paths;
-    Vo4Source *files;
+    MeoSource *files;
     size_t count, capacity;
     ModuleDir *next;
 };
 struct Package {
     PackagePath *root, *src;
     char *manifest_path;
-    Vo4Manifest manifest;
+    MeoManifest manifest;
     ModuleDir *modules;
     char *native_source;
     DefaultSource *bindings;
@@ -37,7 +37,7 @@ struct Package {
     size_t lock_id;
     size_t native_index;
     int loading, standard, standard_entry, omit_native, use_units;
-    Vo4UsesSymbol uses_symbol;
+    MeoUsesSymbol uses_symbol;
     Package *next;
 };
 typedef struct {
@@ -63,7 +63,7 @@ static inline Package *package_native_dependency(Package *p, size_t index) {
     return index < p->import_count ? p->imports[index] : NULL;
 }
 
-static inline void package_select_native_paths(Graph *graph, const Vo4SourceBuild *build) {
+static inline void package_select_native_paths(Graph *graph, const MeoSourceBuild *build) {
     if (build->needs_native)
         for (Package *p = graph->packages; p; p = p->next) {
             p->uses_symbol = build->uses_symbol;
@@ -81,7 +81,7 @@ struct PackageBuild {
     FILE *generated, *declarations, *symbols, *library_header;
     FILE *debug_map;
     const char *generated_source_path;
-    Vo4ValidateNative validate_native;
+    MeoValidateNative validate_native;
     void *native_context;
     unsigned disabled_features;
     void *host;
@@ -118,17 +118,17 @@ const void *package_resolve_module(void *context, const void *requester, const c
 const char *package_readiness(void *, const void *, const char *);
 const void *package_inline_provider(const void *owner, const char *symbol, const char **name);
 int package_load_source(void *context, const void *owner, const char *module, const char **source,
-                        Vo4MarkLinked mark_linked, void *binding, Vo4UsesSymbol uses);
+                        MeoMarkLinked mark_linked, void *binding, MeoUsesSymbol uses);
 int package_load_default_binding(void *context, const char *receiver, const char *method,
-                                 Vo4Source *source, const void **owner);
+                                 MeoSource *source, const void **owner);
 int package_load_module(void *context, const void *owner, const char *name,
-                        const Vo4Source **files, size_t *count);
+                        const MeoSource **files, size_t *count);
 int package_entry_sources(Graph *graph, Package *package,
-                          const Vo4Source **files, size_t *count);
+                          const MeoSource **files, size_t *count);
 int package_write_local_lock(FILE *file, Graph *graph, Package *root);
 int package_lock_equal(toml_datum_t a, toml_datum_t b);
 int package_local_lock(Graph *graph, Package *root, int update, int locked);
-char *package_read_native_sources(Package *p, const char *target, Vo4UsesSymbol uses, void *binding);
+char *package_read_native_sources(Package *p, const char *target, MeoUsesSymbol uses, void *binding);
 int package_collect_native_paths(Graph *graph, Package *root, NativePaths *paths);
 void package_free_native_paths(NativePaths *paths);
 #endif

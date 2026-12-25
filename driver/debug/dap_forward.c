@@ -263,7 +263,7 @@ static int append_override_field(DapBuffer *buffer, int *first,
     return 1;
 }
 
-int vo4_dap_forward_rewrite_launch(const Vo4DebugPlan *plan,
+int meo_dap_forward_rewrite_launch(const MeoDebugPlan *plan,
                                    const char *body, size_t body_length,
                                    char **rewritten, size_t *rewritten_length,
                                    char *error, size_t error_capacity) {

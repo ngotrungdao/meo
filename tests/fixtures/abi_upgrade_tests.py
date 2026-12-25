@@ -24,7 +24,7 @@ def main():
     platform = "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
     if platform == "windows" and not args.sysroot:
         parser.error("--sysroot is required on Windows")
-    with tempfile.TemporaryDirectory(prefix="vo4-abi-upgrade-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-abi-upgrade-") as directory:
         root = Path(directory)
         env = dict(os.environ)
         temporary = root / "temp"
@@ -44,12 +44,12 @@ def main():
                 '-rtlib=libgcc\n-static\n-Wl,--dynamicbase\n', encoding="utf-8")
             cc = private_cc
         else:
-            env["VO4_CLANG"] = str(cc)
+            env["MEO_CLANG"] = str(cc)
         objects = compile_clients(root, cc, cc, env)
         package = root / "baseline"
-        source = package / "src" / "exports" / "lib.vo4"
+        source = package / "src" / "exports" / "lib.meo"
         source.parent.mkdir(parents=True)
-        (package / "vo4.toml").write_text(
+        (package / "meo.toml").write_text(
             "[package]\nname = 'exports'\nkind = 'library'\n", encoding="utf-8")
         library_name = {"windows": "exports.dll", "linux": "libexports.so",
                         "macos": "libexports.dylib"}[platform]
@@ -68,7 +68,7 @@ def main():
                         for name in result.stdout.splitlines()}
             return (pe_exports if platform == "windows" else elf_exports)(path)
 
-        baseline = (BASELINE / "exports.vo4").read_text(encoding="utf-8")
+        baseline = (BASELINE / "exports.meo").read_text(encoding="utf-8")
         original = build(baseline)
         original_bytes = original.read_bytes()
         run_clients(root, objects, original, env, platform)
@@ -81,7 +81,7 @@ def main():
             root, objects, original,
             lambda: build(baseline + '\nexport "C" int64 additive(int64 v_value) '
                           '{ return v_value + 77; }\n'),
-            env, platform, exports(original), "vo4_p7_exports_additive", exports)
+            env, platform, exports(original), "meo_p7_exports_additive", exports)
         if original.read_bytes() != original_bytes:
             raise RuntimeError("Original build changed during validation")
         print(f"PASS {platform}: frozen C/C++, version, behavior, upgrade and wrong-search controls")

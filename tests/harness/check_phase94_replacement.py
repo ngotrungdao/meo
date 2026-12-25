@@ -8,7 +8,7 @@ import tempfile
 
 
 def emit(compiler, cc, root, expected):
-    source, generated, executable = (root / name for name in ("main.vo4", "main.c", "main-check"))
+    source, generated, executable = (root / name for name in ("main.meo", "main.c", "main-check"))
     source.write_text('exception Wrong {} void main() { string v_a = " x ".trim(); '
                       'string v_b = " y ".trimSpace(); '
                       f'if (v_a != "{expected}x{expected}" || '
@@ -16,8 +16,8 @@ def emit(compiler, cc, root, expected):
     result = subprocess.run([compiler, "--emit-c", source, generated], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     code = generated.read_text(encoding="utf-8")
-    assert code.count("static void vo_text_trim_into(") == 1
-    assert "static void vo_text_trim(" not in code
+    assert code.count("static void meo_text_trim_into(") == 1
+    assert "static void meo_text_trim(" not in code
     subprocess.run([cc, "-std=c99", generated, "-lm", "-o", executable],
                    capture_output=True, text=True, check=True)
     subprocess.run([executable], capture_output=True, text=True, check=True)
@@ -37,8 +37,8 @@ def main():
         shutil.copytree(installed.parent / "stdlib", root / "stdlib")
         native = root / "stdlib/text/native/operations.h"
         original = native.read_text(encoding="utf-8")
-        old = "vo_text_trim_edges(result, text, NULL, 1, 1);"
-        new = "vo_text_append_range(result, text, 0, text.length);"
+        old = "meo_text_trim_edges(result, text, NULL, 1, 1);"
+        new = "meo_text_append_range(result, text, 0, text.length);"
         assert original.count(old) == 1
         first = emit(compiler, args.cc.resolve(), root, "")
         native.write_text(original.replace(old, new), encoding="utf-8")

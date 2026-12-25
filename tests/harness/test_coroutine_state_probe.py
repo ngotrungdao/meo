@@ -14,7 +14,7 @@ import run_coroutine_state_probe as probe
 class FatalEvidence(unittest.TestCase):
     def test_requires_fatal_suspended_state_and_peer_origin(self):
         stderr = ("fatal injection armed with task 0 suspended\n"
-                  "VO4 exception storage failed\n"
+                  "MEO exception storage failed\n"
                   "suspended allocations at exit: 5\n"
                   "task 0 coroutine at exit: yields=1 completed=0 suspended=1\n"
                   "suspended task 0 origin allocations at exit: 3\n")
@@ -26,7 +26,7 @@ class FatalEvidence(unittest.TestCase):
                 stderr.replace("suspended=1", "suspended=10"),
                 stderr.replace("completed=0", "completed=1"),
                 stderr.replace("suspended allocations at exit: 5", "suspended allocations at exit: 0"),
-                stderr.replace("VO4 exception storage failed", "other failure")):
+                stderr.replace("MEO exception storage failed", "other failure")):
             with self.subTest(stderr=altered):
                 self.assertFalse(probe.fatal_evidence(
                     subprocess.CompletedProcess([], 1, "", altered)))
@@ -60,7 +60,7 @@ class FixtureStaging(unittest.TestCase):
                      [], 0, "", "")) as run:
                 self.assertEqual(probe.prepare_program(args, directory, env),
                                  directory / "program.c")
-            fixture = probe.FIXTURES / "coroutine_state.vo4"
+            fixture = probe.FIXTURES / "coroutine_state.meo"
             run.assert_called_once_with(
                 [Path("compiler").resolve(), "--emit-c", "--c-header",
                  fixture.with_suffix(".h"), fixture, directory / "program.c"], env)

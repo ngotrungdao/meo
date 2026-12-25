@@ -17,7 +17,7 @@ def compare(root, args):
 
     app = root / "app"
     app.mkdir()
-    source = Path(shutil.copy2(args.tcp, app / "main.vo4"))
+    source = Path(shutil.copy2(args.tcp, app / "main.meo"))
     output = root / "main.c"
     active = root / "stdlib"
     samples = [[], [], []]
@@ -59,5 +59,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.cycles < 1:
         parser.error("Use at least one measured cycle")
-    with tempfile.TemporaryDirectory(prefix="vo4-tcp-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="meo-tcp-") as tmp:
         compare(Path(tmp), args)

@@ -1,7 +1,0 @@
-module text;
-
-// vo4:binding bool
-extern "C" atomic_safe c_out string vo_text_append_bool(bool v_value);
-
-// vo4:binding char4
-extern "C" atomic_safe c_out string vo_text_append_char4(char4 v_value);

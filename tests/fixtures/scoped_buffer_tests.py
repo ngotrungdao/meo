@@ -1,4 +1,4 @@
-"""Scoped Vo4 buffer forwarding, cleanup and negative capability checks."""
+"""Scoped Meo buffer forwarding, cleanup and negative capability checks."""
 import argparse
 from pathlib import Path
 import re
@@ -77,7 +77,7 @@ def check_package(root, compiler):
             if (length) ((uint8_t *)data)[length - 1] = 42;
         }
     """)
-    with (lib / "vo4.toml").open("a") as manifest:
+    with (lib / "meo.toml").open("a") as manifest:
         manifest.write('\n[native]\nsource = "native/bytes.h"\n')
     app = package(root, "client", """
         import bytebridge as b;
@@ -96,7 +96,7 @@ def check_package(root, compiler):
     """, ["bytebridge"], "application")
     run(app, compiler, "update")
     run(app, run(app, compiler, "build", "--locked"), expected="0\n42\n3")
-    api = lib / "src/bytebridge/main.vo4"
+    api = lib / "src/bytebridge/main.meo"
     original = api.read_text()
     for body, error in [
         (original.replace("fill(NativeBuffer", "fill(const NativeBuffer"), "read-only NativeBuffer"),
@@ -113,19 +113,19 @@ def check_package(root, compiler):
 def check(root, compiler, cc):
     app = root / "app"
     app.mkdir()
-    source, output = app / "main.vo4", root / "program.c"
+    source, output = app / "main.meo", root / "program.c"
     emit = (compiler, "--emit-c", source, output)
     source.write_text(PROGRAM)
     run(root, *emit)
     probe = root / "probe.exe"
-    run(root, cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", root,
+    run(root, cc, "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root,
         HERE / "allocation_probe.c", "-o", probe)
     run(root, probe, expected="0\n7\n21\n42\nB\n3")
     sites = allocation_sites(probe, root)
     for site in sites:
         for mode in ("once", "repeat"):
             status, text = run_command([probe, site, mode], root)
-            if status != 1 or not re.search(r"VO4 ([a-z ]+ allocation|exception storage|weak handle acquisition) failed", text):
+            if status != 1 or not re.search(r"MEO ([a-z ]+ allocation|exception storage|weak handle acquisition) failed", text):
                 raise AssertionError((site, mode, status, text))
     print(f"PASS scoped calls, views, exception cleanup and {len(sites)} allocation sites twice")
 
@@ -171,6 +171,6 @@ if __name__ == "__main__":
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="vo4 scoped buffers ") as tmp:
+    with tempfile.TemporaryDirectory(prefix="meo scoped buffers ") as tmp:
         check(Path(tmp), args.compiler.resolve(), args.cc.resolve())
         check_package(Path(tmp), args.compiler.resolve())

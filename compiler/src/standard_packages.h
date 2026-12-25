@@ -1,10 +1,10 @@
-#ifndef VO4_STANDARD_PACKAGES_H
-#define VO4_STANDARD_PACKAGES_H
+#ifndef MEO_STANDARD_PACKAGES_H
+#define MEO_STANDARD_PACKAGES_H
 
 #include <string.h>
 
 /* Bump together with every installed manifest on an incompatible change. */
-#define VO4_STDLIB_REVISION 49
+#define MEO_STDLIB_REVISION 49
 
 /* Internal resolver result for an ordinary import that resolves to a
    catalog entry through a declared standard-library dependency. Route it

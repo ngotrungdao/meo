@@ -11,10 +11,10 @@ No new syntax, compiler dispatch or public ABI change was needed.
 
 | Package | Public / extern | Package responsibility | Retained language or runtime guarantee |
 | --- | ---: | --- | --- |
-| [console](../../../stdlib/console/src/console/api.vo4) | 9 / 12 | Encoding, progress and error translation | Scoped buffers, wait cancellation and final access |
-| [process](../../../stdlib/process/src/process/api.vo4) | 14 / 17 | Arguments, exit codes, child and watch adapters | Startup arguments, program status, single ownership and suspension checks |
-| [filesystem](../../../stdlib/filesystem/src/filesystem/api.vo4) | 19 / 21 | Paths, native operations and FileError | Checked storage, guarded release and worker accounting |
-| [native](../../../stdlib/native/src/native/native.vo4) | 4 / 2 | Streaming decode and conversion policy | Typed access to private storage and callback lifetimes |
+| [console](../../../stdlib/console/src/console/api.meo) | 9 / 12 | Encoding, progress and error translation | Scoped buffers, wait cancellation and final access |
+| [process](../../../stdlib/process/src/process/api.meo) | 14 / 17 | Arguments, exit codes, child and watch adapters | Startup arguments, program status, single ownership and suspension checks |
+| [filesystem](../../../stdlib/filesystem/src/filesystem/api.meo) | 19 / 21 | Paths, native operations and FileError | Checked storage, guarded release and worker accounting |
+| [native](../../../stdlib/native/src/native/native.meo) | 4 / 2 | Streaming decode and conversion policy | Typed access to private storage and callback lifetimes |
 
 The [catalog](../../../stdlib/providers.toml) supplies provider identity and
 feature gates. Process and filesystem availability are host capabilities.
@@ -45,7 +45,7 @@ denial. An unrecognized executable stops the search with ENOEXEC.
 An explicit interpreter and valid shebang still work.
 
 The constructor transfers the handle only after successful launch.
-Failed setup unwinds through vo4ChildDrop. Keep close-on-exec actions,
+Failed setup unwinds through meoChildDrop. Keep close-on-exec actions,
 private process groups or jobs, pipe ownership, disarm before watch
 release, and the pre-reserved deferred reaper slot. See the
 [cleanup limits](../audits/console-process-audit.md#process-cleanup).
@@ -79,7 +79,7 @@ callbacks require final-access acknowledgement before releasing storage.
 
 Build matched revision 49 installations with scripts/build.py. The
 verification directories are tiny/phase10/10.8-r49/windows and linux,
-and ~/vo4-baselines/10.8-r49/install on macOS. Preserve the 10.7
+and ~/meo-baselines/10.8-r49/install on macOS. Preserve the 10.7
 revision 48 pair for comparison. Rolling back both components restores
 the macOS shell fallback, so avoid that pair for direct child launches.
 

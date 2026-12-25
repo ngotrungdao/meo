@@ -41,14 +41,14 @@ def patch_file(path, text):
 
 def package(root, name, body, dependencies=(), kind="library"):
     folder = root / name
-    entry = folder / "src" / name / "main.vo4"
+    entry = folder / "src" / name / "main.meo"
     entry.parent.mkdir(parents=True)
     entry.write_text(f"module {name}; {body}\n", encoding="utf-8")
     manifest = f'[package]\nname="{name}"\nkind="{kind}"\n'
     if dependencies:
         manifest += "[dependencies]\n" + "".join(
             f'{dep}={{path="../{dep}"}}\n' for dep in dependencies)
-    (folder / "vo4.toml").write_text(manifest, encoding="utf-8")
+    (folder / "meo.toml").write_text(manifest, encoding="utf-8")
     return folder
 
 
@@ -57,11 +57,11 @@ def copy_provider(provider, destination, manifest_tail):
     shutil.copytree(provider, destination)
     module = destination / "src" / destination.name
     (destination / "src" / provider.name).rename(module)
-    for path in module.glob("*.vo4"):
+    for path in module.glob("*.meo"):
         text = path.read_text(encoding="utf-8")
         path.write_text(text.replace(f"module {provider.name};", f"module {destination.name};", 1),
                         encoding="utf-8")
-    (destination / "vo4.toml").write_text(
+    (destination / "meo.toml").write_text(
         f'[package]\nname="{destination.name}"\nkind="library"\n' + manifest_tail, encoding="utf-8")
 
 
@@ -85,7 +85,7 @@ def check_split_provider(root, compiler, cc):
     target.mkdir()
     leaf = target / "answer.h"
     leaf.write_text("static int64_t split_answer(void) { return BASE + OFFSET; }")
-    manifest = provider / "vo4.toml"
+    manifest = provider / "meo.toml"
     base = manifest.read_text() + "[native]\n"
     valid = 'sources=["shared.h","{os}/host.h","{target}/answer.h"]\n'
     manifest.write_text(base + valid)
@@ -127,7 +127,7 @@ def check_split_provider(root, compiler, cc):
         ('sources=["shared.h","shared.h"]', "duplicate native.sources"),
         ('sources=["shared.h","empty.h"]', "invalid native source"),
         ('sources=["shared.h","missing.h"]', "inside the package"),
-        ('sources=["../usesplit/vo4.toml"]', "inside the package"),
+        ('sources=["../usesplit/meo.toml"]', "inside the package"),
         ('source="{target}/{os}/answer.h"', "inside the package"),
     ):
         manifest.write_text(base + fields)
@@ -159,13 +159,13 @@ def build_answer(compiler, cc, provider):
 def native_leaf(compiler, cc, provider):
     header, lib = build_answer(compiler, cc, provider)
     # Keep the installed process adapter and call both providers in one module.
-    manifest = provider / "vo4.toml"
+    manifest = provider / "meo.toml"
     with manifest.open("a") as out:
         out.write('\nlinked_symbols=["package_answer"]\nheaders=["native/{target}/answer.h"]\n'
                   'libraries=["native/{target}/' + lib.name + '"]\n')
-    (provider / "src/process/process.vo4").write_text(
+    (provider / "src/process/process.meo").write_text(
         'module process; extern "C" int64 package_answer(); '
-        'public int64 answer() { unsafe { if (vo4ProcessEncodingError() == 0) { return -1; } return package_answer(); } }')
+        'public int64 answer() { unsafe { if (meoProcessEncodingError() == 0) { return -1; } return package_answer(); } }')
     return header, lib
 
 
@@ -180,12 +180,12 @@ def check_selective_inputs(root, compiler, cc):
     """)
     _, lib = build_answer(compiler, cc, provider)
     header = provider / "inline.h"
-    source = ("// vo4:begin unused\n#error unreachable block\n// vo4:end\n"
-              "// vo4:begin unused part\nint64_t helper(void);\n// vo4:end\n"
-              "// vo4:begin part\nstatic int64_t part(void) { return helper(); }\n// vo4:end")
+    source = ("// meo:begin unused\n#error unreachable block\n// meo:end\n"
+              "// meo:begin unused part\nint64_t helper(void);\n// meo:end\n"
+              "// meo:begin part\nstatic int64_t part(void) { return helper(); }\n// meo:end")
     header.write_bytes(source.replace("\n", "\r\n").encode())
     (provider / "part.c").write_text("#include <stdint.h>\nint64_t helper(void) { return 2; }\n")
-    manifest = provider / "vo4.toml"
+    manifest = provider / "meo.toml"
     config = manifest.read_text() + (
         '[native]\nsource="inline.h"\nunits=["part.c","unused.c"]\n'
         'headers=["native/{target}/answer.h","unused.h"]\n'
@@ -210,7 +210,7 @@ def check_selective_inputs(root, compiler, cc):
         rule = '"'+path+'"='
         with patch_file(manifest, re.sub(re.escape(rule) + r'\[.*?\]', rule + '["'+trigger+'"]', config)):
             run(app, compiler, "build", "--locked", error=path)
-    for malformed in ("// vo4:end", "// vo4:begin part", "// vo4:begin part\n// vo4:begin unused\n// vo4:end"):
+    for malformed in ("// meo:end", "// meo:begin part", "// meo:begin part\n// meo:begin unused\n// meo:end"):
         with patch_file(header, malformed):
             run(app, compiler, "build", "--locked", error="malformed native selection block")
     with patch_file(header, source.replace("begin unused\n", "begin part\n")):
@@ -224,11 +224,11 @@ def consume(root, compiler, cc, bundle, expected=84):
     source = root / "consumer.c"
     source.write_text("""#include "bridge.h"
 int main(void) {
-    vo4_context *context = 0;
+    meo_context *context = 0;
     int64_t value = 0;
-    if (vo4_p6_bridge_context_create(&context)) return 1;
-    int failed = vo4_p6_bridge_total(context, &value) || value != EXPECTED;
-    return vo4_p6_bridge_context_destroy(context) || failed;
+    if (meo_p6_bridge_context_create(&context)) return 1;
+    int failed = meo_p6_bridge_total(context, &value) || value != EXPECTED;
+    return meo_p6_bridge_context_destroy(context) || failed;
 }
 """.replace("EXPECTED", str(expected)))
     client = bundle / ("consumer.exe" if WINDOWS else "consumer")
@@ -246,10 +246,10 @@ def check_decoder(root, compiler, cc, provider, local):
     # Both packages can share one generated C file. Namespace the ordinary
     # copy once, before taking the baseline, including its include guard.
     adapter = local / "native/stream.h"
-    for path in (adapter, local / "src/mynative/native.vo4"):
+    for path in (adapter, local / "src/mynative/native.meo"):
         text = path.read_text(encoding="utf-8")
-        path.write_text(text.replace("vo4Stream", "myStream").replace(
-            "VO4_NATIVE_STREAM_H", "MY_STREAM_H"), encoding="utf-8")
+        path.write_text(text.replace("meoStream", "myStream").replace(
+            "MEO_NATIVE_STREAM_H", "MY_STREAM_H"), encoding="utf-8")
 
     def replacement(path):
         body = path.read_text(encoding="utf-8")
@@ -282,7 +282,7 @@ def check_decoder(root, compiler, cc, provider, local):
             return -4;
         }
     """
-    standalone = root / "single/main.vo4"
+    standalone = root / "single/main.meo"
     standalone.parent.mkdir()
     standalone.write_text("module single; import std.native as codec; import builtin.native as old; "
                           "import std.console { print }; " + decode.replace("new codec.", "new old.") +
@@ -295,9 +295,9 @@ def check_decoder(root, compiler, cc, provider, local):
     for folder in (app, bridge):
         run(folder, compiler, "update")
     installed = provider / "native/stream.h"
-    fixed = [compiler, standalone, app / "vo4.lock", bridge / "vo4.lock"]
+    fixed = [compiler, standalone, app / "meo.lock", bridge / "meo.lock"]
     for folder in (app, bridge, local, provider):
-        fixed.extend([folder / "vo4.toml", *folder.glob("src/*/*.vo4")])
+        fixed.extend([folder / "meo.toml", *folder.glob("src/*/*.meo")])
     baseline = {path: hashlib.sha256(path.read_bytes()).digest() for path in fixed}
     originals = {path: path.read_bytes() for path in (installed, adapter)}
 
@@ -305,11 +305,11 @@ def check_decoder(root, compiler, cc, provider, local):
         output = root / "program.c"
         run(root, compiler, "--emit-c", standalone, output)
         code = output.read_bytes()
-        if code.count(b"static int64_t vo4StreamPrefix(") != 1 or b"myStreamPrefix" in code:
+        if code.count(b"static int64_t meoStreamPrefix(") != 1 or b"myStreamPrefix" in code:
             raise AssertionError("Standalone decoder identity or isolation failed")
         if standard_result == 85:
             probe = root / "replacement-probe.exe"
-            run(root, cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+            run(root, cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
                 "-I", root, Path(__file__).resolve().with_name("allocation_probe.c"), "-o", probe)
             run(root, probe, expected=str(standard_result))
             sweep_utf8_allocations(probe, root, "replacement decoder")
@@ -336,7 +336,7 @@ def check_decoder(root, compiler, cc, provider, local):
 
 
 def check_utilities(root, compiler, provider):
-    source = root / "utilities.vo4"
+    source = root / "utilities.meo"
     source.write_text("""import std.console { print };
         void main() {
             List<string> s_words = new List<string>();
@@ -399,8 +399,8 @@ def check_text(root, compiler, cc, provider):
         consume(root, compiler, cc, Path(run(bridge, compiler, "build", "--locked")), expected)
 
     verify(84)
-    api = local / "src/mytext/api.vo4"
-    # This package is pure Vo4, so swap its source without changing the native adapter.
+    api = local / "src/mytext/api.meo"
+    # This package is pure Meo, so swap its source without changing the native adapter.
     with patch_file(api, api.read_text().replace("return s_bytes.readUtf8(v_offset, v_length);", 'return "U";')):
         verify(85)
     verify(84)
@@ -411,7 +411,7 @@ def check_native(root, compiler, cc, provider):
     # Exercise implicit discovery before a later, transitive explicit import.
     app = root / "conversion"
     app.mkdir()
-    source = app / "main.vo4"
+    source = app / "main.meo"
     output = root / "conversion.c"
     emit = (compiler, "--emit-c", source, output)
     generic = """int64 encode<T : value>(T v_item) {
@@ -431,7 +431,7 @@ def check_native(root, compiler, cc, provider):
                       " void main() { io.print(encode(1)); }")
     run(root, *emit)
     saved = output.read_bytes()
-    api = provider / "src/native/api.vo4"
+    api = provider / "src/native/api.meo"
     with patch_file(api, api.read_text().replace("raiseRuntimeError", "missingAdapter")):
         run(root, *emit, error="expected private void std.native.raiseRuntimeError")
         assert output.read_bytes() == saved
@@ -487,7 +487,7 @@ def check_native(root, compiler, cc, provider):
 def check_net(root, compiler, provider):
     app = root / "netproof"
     app.mkdir()
-    source = app / "main.vo4"
+    source = app / "main.meo"
     source.write_text("""module netproof;
 import std.net { TcpListener, listen };
 import std.console { print };
@@ -497,7 +497,7 @@ void main() {
 }
 """)
     header = provider / "native/listener.h"
-    api = provider / "src/net/api.vo4"
+    api = provider / "src/net/api.meo"
     before = hashlib.sha256(compiler.read_bytes()).digest()
 
     def verify(expected):
@@ -527,14 +527,14 @@ void main() {
     # The same compiler must accept an ordinary dependency with new
     # owner, factory and method spellings. Use both providers at once.
     local = root / "transport"
-    metadata = (provider / "vo4.toml").read_text().split("[native]", 1)[1]
+    metadata = (provider / "meo.toml").read_text().split("[native]", 1)[1]
     assert "readiness" not in metadata
     metadata += Path(__file__).with_name("net_legacy.toml").read_text()
     metadata = metadata.replace("TcpListener", "Server").replace("TcpStream", "Client")
     metadata = metadata.replace(" listen ", " bindLocal ").replace(" localPort ", " port ")
     metadata = metadata.replace(" connectAsync ", " dial ").replace(" acceptAsync ", " nextClient ")
     copy_provider(provider, local, "[native]" + metadata)
-    (local / "src/transport/ready.vo4").unlink()
+    (local / "src/transport/ready.meo").unlink()
     client = package(root, "transportapp", """
         import std.net as n;
         import transport { Server, Client, bindLocal, dial };
@@ -566,29 +566,29 @@ void main() {
             run(client, exe, expected=expected)
 
     run_transport(build_transport(), "73\ntrue")
-    lock = client / "vo4.lock"
+    lock = client / "meo.lock"
     original_lock = lock.read_bytes()
     local_header = local / "native/listener.h"
     with patch_file(local_header, local_header.read_text().replace(".value = ntohs(port)", ".value = 0")):
         build_transport("conflicting native.readiness provider")
-    manifest = local / "vo4.toml"
+    manifest = local / "meo.toml"
     with patch_file(manifest, manifest.read_text().replace("owner Server;", "owner _Private;")):
         build_transport("cannot be public")
     with patch_file(manifest, manifest.read_text().replace("owner Server;", "owner Server; owner Server;")):
         build_transport("duplicate native.readiness owner")
     with patch_file(manifest, manifest.read_text().replace("derive Server", "derive Missing")):
         build_transport("unknown native.readiness owner")
-    main = client / "src/transportapp/main.vo4"
+    main = client / "src/transportapp/main.meo"
     # Give the second implementation its own C namespace and one extra
     # operation. Both reactors and both cleanup paths now run independently.
     def rename_tcp(text):
-        for old, new in (("voNet", "altNet"), ("vo_tcp", "alt_tcp"), ("VoTcp", "AltTcp"), ("VO_TCP", "ALT_TCP")):
+        for old, new in (("meoNet", "altNet"), ("meo_tcp", "alt_tcp"), ("MeoTcp", "AltTcp"), ("MEO_TCP", "ALT_TCP")):
             text = text.replace(old, new)
         return text
 
     separate = rename_tcp(local_header.read_text())
-    separate += "\nstatic Vo4ReadyResult altTag(Vo4ReadyCall *c) { return (Vo4ReadyResult){.value = 42}; }\n"
-    contract = manifest.read_text().replace("voNet", "altNet").replace(
+    separate += "\nstatic MeoReadyResult altTag(MeoReadyCall *c) { return (MeoReadyResult){.value = 42}; }\n"
+    contract = manifest.read_text().replace("meoNet", "altNet").replace(
         "query Server port", "query Server tag altTag;\nquery Server port")
     with ExitStack() as inputs, patch_file(manifest, contract), patch_file(local_header, separate), patch_file(
             main, main.read_text().replace("print(s_data[0]);", "print(s_data[0]); print(s_server.tag());")):
@@ -604,7 +604,7 @@ void main() {
 
         verify_tag(42)
         # Bind the same seven shapes from an ordinary package source unit.
-        api = local / "src/transport/api.vo4"
+        api = local / "src/transport/api.meo"
         base, metadata = re.split(r"readiness\s*=", contract, maxsplit=1)
         block = 'extern "C" readiness {\n' + metadata.split('"""')[1] + '}\n'
         with patch_file(manifest, base), patch_file(api, api.read_text() + "\n" + block):
@@ -613,7 +613,7 @@ void main() {
                 verify_tag(87)
             published = verify_tag(42)
             saved_source_exe = published.read_bytes()
-            with patch_file(local_header, separate.replace("altTag(Vo4ReadyCall *c)", "altTag(int64_t c)")):
+            with patch_file(local_header, separate.replace("altTag(MeoReadyCall *c)", "altTag(int64_t c)")):
                 build_transport("altTag")
             assert published.read_bytes() == saved_source_exe and lock.read_bytes() == original_lock
         with patch_file(local_header, separate.replace(".value = 42}; }", ".value = 87}; }")):
@@ -656,31 +656,31 @@ def check_process(root, compiler, provider):
 
     verify(1)
     header = local / "native/process.h"
-    with patch_file(header, header.read_text().replace("vo_process_set_exit_code(code);",
-                                                       "vo_process_set_exit_code(code + 6);")):
+    with patch_file(header, header.read_text().replace("meo_process_set_exit_code(code);",
+                                                       "meo_process_set_exit_code(code + 6);")):
         verify(7)
     verify(1)
     print("PASS ordinary process package, startup, exit replacement and restoration", flush=True)
     # The same self-spawning program must work with a renamed provider.
-    source = app / "src/argapp/main.vo4"
+    source = app / "src/argapp/main.meo"
     for fixture, expected in (
-        ("process_async.vo4", "scheduled\ntrue\n2\ntrue\n1\n65\n1\n69\n7\ntrue\ntrue\n23\ntrue\ntrue\n23\ncancelled"),
-        ("process_wait_expiry.vo4", "closed\nclosed"),
+        ("process_async.meo", "scheduled\ntrue\n2\ntrue\n1\n65\n1\n69\n7\ntrue\ntrue\n23\ntrue\ntrue\n23\ncancelled"),
+        ("process_wait_expiry.meo", "closed\nclosed"),
     ):
         scenario = Path(__file__).with_name(fixture).read_text()
         source.write_text(scenario.replace("module app;", "module argapp;")
                           .replace("import std.process as p;", "import myargs as p;"))
         child = Path(run(app, compiler, "build", "--locked"))
-        if fixture == "process_async.vo4":
-            api = local / "src/myargs/api.vo4"
-            lock = app / "vo4.lock"
+        if fixture == "process_async.meo":
+            api = local / "src/myargs/api.meo"
+            lock = app / "meo.lock"
             saved = child.read_bytes(), lock.read_bytes()
 
             def reject(error):
                 run(app, compiler, "build", "--locked", error=error)
                 assert (child.read_bytes(), lock.read_bytes()) == saved
 
-            with patch_file(api, api.read_text().replace("int64 vo4ChildStart(", "bool vo4ChildStart(")):
+            with patch_file(api, api.read_text().replace("int64 meoChildStart(", "bool meoChildStart(")):
                 reject("expected int64, got bool")
             removed = header.with_suffix(".absent")
             header.rename(removed)
@@ -739,7 +739,7 @@ def check_filesystem(root, compiler, provider):
     header = local / "native/filesystem.h"
     replacement = header.read_text().replace("return result.operation ?", "if (result.kind == 1) return 42; return result.operation ?")
     # Change only the native staged writer. The direct write must still round-trip.
-    before, marker, save = replacement.partition("static int64_t vo4FsSaveText(")
+    before, marker, save = replacement.partition("static int64_t meoFsSaveText(")
     assert marker
     replacement = before + marker + save.replace("fs_write_all(file, bytes, size,", 'fs_write_all(file, "other", 5,')
     with patch_file(header, replacement):
@@ -754,7 +754,7 @@ def check_console_dependencies(root, compiler, packages):
         void main() { io.write(io.readLine() ?? "EOF"); }
     """, kind="application")
     run(project, compiler, "update")
-    lock = project / "vo4.lock"
+    lock = project / "meo.lock"
     original = lock.read_bytes()
 
     def verify(expected):
@@ -767,7 +767,7 @@ def check_console_dependencies(root, compiler, packages):
         return exe
 
     verify(b"A")
-    api = packages / "text/src/text/api.vo4"
+    api = packages / "text/src/text/api.meo"
     # Seeing C requires both the decoder and the encoder to be called.
     changed = api.read_text().replace("return s_bytes.readUtf8(v_offset, v_length);", 'return "B";')
     changed = changed.replace("return s_bytes.writeUtf8(v_text, 0, v_offset);",
@@ -776,7 +776,7 @@ def check_console_dependencies(root, compiler, packages):
         verify(b"C")
     exe = verify(b"A")
     previous = exe.read_bytes()
-    manifest = packages / "text/vo4.toml"
+    manifest = packages / "text/meo.toml"
     with patch_file(manifest, re.sub(r"stdlib_revision\s*=\s*\d+", "stdlib_revision = 999", manifest.read_text())):
         run(project, compiler, "build", "--locked", error="incompatible standard library revision")
     if exe.read_bytes() != previous or lock.read_bytes() != original:
@@ -787,11 +787,11 @@ def check_console_dependencies(root, compiler, packages):
 def check_standalone_units(root, compiler, console):
     project = root / "singleunit"
     project.mkdir()
-    source = project / "main.vo4"
+    source = project / "main.meo"
     source.write_text("module singleunit; import std.console as io; void main() { io.print(io.unitValue()); }")
-    entry = console / "src/console/console.vo4"
+    entry = console / "src/console/console.meo"
     header = console / "native/console.h"
-    manifest = console / "vo4.toml"
+    manifest = console / "meo.toml"
     unit = console / "native/extra.c"
     unit.write_text("#include <stdint.h>\nint64_t extra_value(void) { return 73; }")
     body = entry.read_text() + '\nextern "C" int64 extra_value();\npublic int64 unitValue() { unsafe { return extra_value(); } }\n'
@@ -808,8 +808,8 @@ def check_standalone_units(root, compiler, console):
 def check_unused_imports(root, compiler):
     """An unused binding still participates in the import graph."""
     app = package(root, "importcheck", "import helper as h; void main() {}", kind="application")
-    main = app / "src/importcheck/main.vo4"
-    helper = app / "src/helper/api.vo4"
+    main = app / "src/importcheck/main.meo"
+    helper = app / "src/helper/api.meo"
     helper.parent.mkdir()
     helper.write_text("""module helper;
         import std.console { print };
@@ -847,9 +847,9 @@ def check_unused_imports(root, compiler):
         run(app, build(), expected="initialized")
 
     # Declared providers must resolve even when the native adapter is never selected.
-    source = root / "unused.vo4"
+    source = root / "unused.meo"
     output = root / "unused.c"
-    manifest = compiler.parent / "stdlib/console/vo4.toml"
+    manifest = compiler.parent / "stdlib/console/meo.toml"
     emit = (compiler, "--emit-c", source, output)
     original = manifest.read_text()
     source.write_text("import std.console as io; void main() {}")
@@ -869,15 +869,15 @@ def check_source_discovery(root, compiler):
     module = src / "discovery"
     (src / "empty").mkdir()
     (src / "unused").mkdir()
-    (src / "unused/bad.vo4").write_bytes(b"\0")
+    (src / "unused/bad.meo").write_bytes(b"\0")
     for i in reversed(range(8)):
-        (module / f"part{i}.vo4").write_text(f"module discovery; int64 part{i}() {{ return {i}; }}")
-    extra = module / "sum.vo4"
+        (module / f"part{i}.meo").write_text(f"module discovery; int64 part{i}() {{ return {i}; }}")
+    extra = module / "sum.meo"
     extra.write_text("module discovery; int64 total() { return part0() + part7(); }")
     run(app, compiler, "update")
     run(app, run(app, compiler, "build", "--locked"), expected="7")
     extra.rename(module / "sum.txt")
-    (module / "new.vo4").write_text("module discovery; int64 total() { return part6(); }")
+    (module / "new.meo").write_text("module discovery; int64 total() { return part6(); }")
     run(app, run(app, compiler, "build", "--locked"), expected="6")
     print("PASS lazy module reads and fresh source lists across locked builds", flush=True)
 
@@ -901,17 +901,17 @@ def check(root, compiler, cc):
     check_text(root / "text-proof", compiler, cc, packages / "text")
     check_native(root, compiler, cc, packages / "native")
     header, lib = native_leaf(compiler, cc, process)
-    entry = console / "src/console/console.vo4"
+    entry = console / "src/console/console.meo"
     entry.write_text("module console; import std.process as dep; "
                      "int64 hidden() { return dep.answer(); } "
                      "public int64 indirect() { return hidden(); } "
                      'public void signalError() { throw ConsoleError("probe", 42, -1); }')
-    manifest = console / "vo4.toml"
+    manifest = console / "meo.toml"
     original = manifest.read_text()
     explicit = original + '\n[dependencies]\nprocess={path="../process"}\n'
     project = root / "standalone"
     project.mkdir()
-    source = project / "main.vo4"
+    source = project / "main.meo"
     generated = root / "out.c"
     source.write_text("module standalone; import std.console as io; import builtin.console as old; "
                       "void main() { try { old.signalError(); } "
@@ -919,10 +919,10 @@ def check(root, compiler, cc):
     emit = (compiler, "--emit-c", source, generated)
     run(root, *emit)
     program = generated.read_bytes()
-    adapters = (b"static int64_t vo4ConsoleWrite(",)
-    if b"vo4ConsoleRead(" in program or b"vo4ChildDrop(" in program:
+    adapters = (b"static int64_t meoConsoleWrite(",)
+    if b"meoConsoleRead(" in program or b"meoChildDrop(" in program:
         raise AssertionError("unused input or child implementation")
-    if b"vo4StreamPrefix(" in program:
+    if b"meoStreamPrefix(" in program:
         raise AssertionError("Console output pulled in the streaming decoder")
     if any(program.count(symbol) != 1 for symbol in adapters) or b"package_answer(" not in program:
         raise AssertionError("Missing transitive call or duplicate provider")
@@ -934,8 +934,8 @@ def check(root, compiler, cc):
     with patch_file(source, dead):
         run(root, *emit)
         unused = generated.read_bytes()
-        if any(symbol in unused for symbol in (*adapters, b"package_answer(", b"vo4ChildDrop(",
-                                               b"vo4StreamPrefix(", b"unused_0(")):
+        if any(symbol in unused for symbol in (*adapters, b"package_answer(", b"meoChildDrop(",
+                                               b"meoStreamPrefix(", b"unused_0(")):
             raise AssertionError("Unused provider emitted")
     print("PASS standalone implicit provider, alias deduplication and unused code", flush=True)
 
@@ -973,7 +973,7 @@ def check(root, compiler, cc):
     locks = {}
     for folder in (app, bridge):
         run(folder, compiler, "update")
-        lock = folder / "vo4.lock"
+        lock = folder / "meo.lock"
         locks[lock] = lock.read_bytes()
         if any(name in locks[lock] for name in (b"console", b"process", b"stdlib")):
             raise AssertionError(f"Standard provider leaked into {lock}")
@@ -999,9 +999,9 @@ def check(root, compiler, cc):
         ("import std.console { answer }; void main() {}", "has no declaration"),
         ("import left; import process; void main() {}", "could not resolve module"),
     ]:
-        with patch_file(app / "src/demo/main.vo4", "module demo; " + body):
+        with patch_file(app / "src/demo/main.meo", "module demo; " + body):
             build(app, error)
-    process_manifest = process / "vo4.toml"
+    process_manifest = process / "meo.toml"
     mixed = process_manifest.read_text()
     for replacement, diagnostic in [
         ("", "requires native.linked_symbols"),
@@ -1010,7 +1010,7 @@ def check(root, compiler, cc):
         ('linked_symbols=[42]', "native.linked_symbols expects"),
         ('linked_symbols=["package_answer", "package_answer"]', "duplicate native.linked_symbols"),
         ('linked_symbols=["answer"]', "is not an external function"),
-        ('linked_symbols=["vo4ConsoleWrite"]', "is not an external function"),
+        ('linked_symbols=["meoConsoleWrite"]', "is not an external function"),
     ]:
         with patch_file(process_manifest, mixed.replace('linked_symbols=["package_answer"]', replacement)):
             run(root, *emit, error=diagnostic)
@@ -1028,7 +1028,7 @@ def check(root, compiler, cc):
     with patch_file(process_manifest, process_manifest.read_text() +
                     '\n[dependencies]\nconsole={path="../console"}\n'):
         build(app, "dependency cycle")
-    with patch_file(process / "src/process/process.vo4", "module process; import builtin.console;"):
+    with patch_file(process / "src/process/process.meo", "module process; import builtin.console;"):
         build(app, "circular import")
     with patch_file(manifest, original + '\n[dependencies]\ndemo={path="../../../demo"}\n'):
         build(app, "standard package escapes the installed standard library")
@@ -1052,7 +1052,7 @@ def main():
                         help="Exercise independent readiness providers and locked replacement")
     args = parser.parse_args()
     installed = args.compiler.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4 independence ") as directory, ExitStack() as stack:
+    with tempfile.TemporaryDirectory(prefix="meo independence ") as directory, ExitStack() as stack:
         root = Path(directory)
         tools = root / "tools"
         tools.mkdir()

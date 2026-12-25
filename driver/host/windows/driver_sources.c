@@ -45,7 +45,7 @@ char *driver_utf8_path(const wchar_t *path) {
     return result;
 }
 
-int driver_prepare_sources(const wchar_t **inputs, size_t count, Vo4Source **sources, ProjectSources *project) {
+int driver_prepare_sources(const wchar_t **inputs, size_t count, MeoSource **sources, ProjectSources *project) {
     wchar_t full_path[32768];
     *sources = calloc(count, sizeof(**sources));
     if (!*sources) {
@@ -53,7 +53,7 @@ int driver_prepare_sources(const wchar_t **inputs, size_t count, Vo4Source **sou
         return 0;
     }
     for (size_t i = 0; i < count; ++i) {
-        Vo4Source *source = &(*sources)[i];
+        MeoSource *source = &(*sources)[i];
         DWORD size = GetFullPathNameW(inputs[i], 32768, full_path, NULL);
         if (size && size < 32768) {
             source->path = driver_utf8_path(full_path);
@@ -87,10 +87,10 @@ void driver_release_project_sources(ProjectSources *project) {
 }
 
 static int compare_source_paths(const void *left, const void *right) {
-    return strcmp(((const Vo4Source *)left)->path, ((const Vo4Source *)right)->path);
+    return strcmp(((const MeoSource *)left)->path, ((const MeoSource *)right)->path);
 }
 
-int driver_load_project_module(void *context, const char *name, const Vo4Source **result, size_t *count) {
+int driver_load_project_module(void *context, const char *name, const MeoSource **result, size_t *count) {
     ProjectSources *project = context;
     wchar_t directory[32768], path[32768];
     int root_size = (int)wcslen(project->root);
@@ -105,7 +105,7 @@ int driver_load_project_module(void *context, const char *name, const Vo4Source 
     if (directory_size + 7 >= 32768)
         return 0;
     wcscpy(path, directory);
-    wcscat(path, L"\\*.vo4");
+    wcscat(path, L"\\*.meo");
     WIN32_FIND_DATAW entry;
     HANDLE search = FindFirstFileW(path, &entry);
     if (search == INVALID_HANDLE_VALUE)
@@ -120,7 +120,7 @@ int driver_load_project_module(void *context, const char *name, const Vo4Source 
     size_t capacity = 0;
     int ok = 1;
     do {
-        if ((entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !driver_has_extension(entry.cFileName, L".vo4"))
+        if ((entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !driver_has_extension(entry.cFileName, L".meo"))
             continue;
         if (batch->count == capacity) {
             if (capacity > SIZE_MAX / sizeof(*batch->files) / 2) {
@@ -128,7 +128,7 @@ int driver_load_project_module(void *context, const char *name, const Vo4Source 
                 break;
             }
             capacity = capacity ? capacity * 2 : 8;
-            Vo4Source *grown = realloc(batch->files, capacity * sizeof(*grown));
+            MeoSource *grown = realloc(batch->files, capacity * sizeof(*grown));
             if (!grown) {
                 ok = 0;
                 break;
@@ -142,7 +142,7 @@ int driver_load_project_module(void *context, const char *name, const Vo4Source 
         wcscpy(path, directory);
         wcscat(path, L"\\");
         wcscat(path, entry.cFileName);
-        Vo4Source *source = &batch->files[batch->count++];
+        MeoSource *source = &batch->files[batch->count++];
         source->path = driver_utf8_path(path);
         source->text = driver_read_source(path);
         if (!source->path || !source->text) {
@@ -161,7 +161,7 @@ int driver_load_project_module(void *context, const char *name, const Vo4Source 
     return 1;
 }
 
-void driver_release_sources(Vo4Source *sources, size_t count) {
+void driver_release_sources(MeoSource *sources, size_t count) {
     for (size_t i = 0; i < count; ++i) {
         free((void *)sources[i].text);
         free((void *)sources[i].path);

@@ -11,7 +11,7 @@ static void emit_provider_error(EmitCContext *ctx, Token token, Module *module,
     Function *raise = module->raise_error;
     if (!raise) fail("missing error adapter for std.%s", module->name);
     emit_c_note_call(ctx, raise, NULL, NULL);
-    fprintf(ctx->output, "    if (%s.%s) { vo_source_line = %d; %s(vo_string_literal(%s.%s), %s.%s); }\n",
+    fprintf(ctx->output, "    if (%s.%s) { meo_source_line = %d; %s(meo_string_literal(%s.%s), %s.%s); }\n",
             result, label, token.line, emit_c_function_name(raise), result, label, result, detail);
 }
 
@@ -63,7 +63,7 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
             if (equal(arg->token.text, timeout->token.text))
                 fail("runAsync requires distinct resource owners");
         timeout->resource_parameter = p;
-        handles = emit_c_format("%s%s%s", handles, count ? ", " : "", emit_c_name("vo_v_", timeout->token.text));
+        handles = emit_c_format("%s%s%s", handles, count ? ", " : "", emit_c_name("meo_v_", timeout->token.text));
         ++count;
         timeout = timeout->next;
     }
@@ -83,7 +83,7 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
         if (!out || out == binding || out->type != OBJECT || out->runtime_type != RT_NATIVE_BUFFER ||
             out->buffer_mode || !timeout->next)
             fail("runAsync requires a distinct strong local NativeBuffer for errors");
-        errors = emit_c_name("vo_v_", timeout->token.text);
+        errors = emit_c_name("meo_v_", timeout->token.text);
         timeout = timeout->next;
     }
     if (timeout->next)
@@ -96,13 +96,13 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
         ctx->current_function->stream_wait = 1;
         ctx->features |= USE_STREAM;
         return emit_c_lowering_temporary(ctx, (Value){
-            emit_c_format("vo_stream_wait(%s, %s, %s, %s)", buffer, emit_c_function_name(fn), errors, ms.code), INTEGER});
+            emit_c_format("meo_stream_wait(%s, %s, %s, %s)", buffer, emit_c_function_name(fn), errors, ms.code), INTEGER});
     }
     ctx->features |= USE_LIBRARY;
     if (!fn->native_async_thunk) fn->native_async_thunk = ++ctx->temporary_id;
     return emit_c_lowering_temporary(ctx, (Value){
-        emit_c_format("vo_library_wait(%s, vo_async_thunk_%d, %s, %u, %s, %s)", buffer,
-                      fn->native_async_thunk, count ? emit_c_format("(VoNativeResource *[]){%s}", handles) : "NULL",
+        emit_c_format("meo_library_wait(%s, meo_async_thunk_%d, %s, %u, %s, %s)", buffer,
+                      fn->native_async_thunk, count ? emit_c_format("(MeoNativeResource *[]){%s}", handles) : "NULL",
                       count, errors, ms.code), INTEGER});
 }
 
@@ -114,8 +114,8 @@ static const char *ready_timeout(EmitCContext *ctx, Expression *call, Expression
 }
 
 static const char *ready_result(EmitCContext *ctx, Token token, Module *module, const char *call) {
-    const char *result = emit_c_format("vo_ready_result_%d", ++ctx->temporary_id);
-    fprintf(ctx->output, "    Vo4ReadyResult %s = %s;\n", result, call);
+    const char *result = emit_c_format("meo_ready_result_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    MeoReadyResult %s = %s;\n", result, call);
     emit_provider_error(ctx, token, module, result, "operation", "code");
     flow_invalidate_receiver();
     return result;
@@ -132,20 +132,20 @@ BuiltinMethod emit_c_resolve_builtin_method(EmitCContext *ctx, Expression *e, Bi
 /* Materialize operands in source order before the first step. The owner's
    cleanup boundary keeps counted string temporaries alive across retries. */
 static const char *ready_factory_arguments(EmitCContext *ctx, ReadyOp *op, Expression **rest) {
-    const char *args = op->arity ? emit_c_format("vo_ready_args_%d", ++ctx->temporary_id) : "NULL";
+    const char *args = op->arity ? emit_c_format("meo_ready_args_%d", ++ctx->temporary_id) : "NULL";
     if (op->arity)
-        fprintf(ctx->output, "    Vo4ReadyArgument %s[%u];\n", args, op->arity);
+        fprintf(ctx->output, "    MeoReadyArgument %s[%u];\n", args, op->arity);
     unsigned index = 0;
     for (ReadyParameter *param = op->parameters; param; param = param->next, ++index) {
         Expression *arg = *rest;
         if (!arg) fail("%s requires %u factory arguments", op->name, op->arity);
         Value value = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, arg, param->type));
         if (param->type == TEXT)
-            fprintf(ctx->output, "    %s[%u] = (Vo4ReadyArgument){VO4_READY_STRING, "
+            fprintf(ctx->output, "    %s[%u] = (MeoReadyArgument){MEO_READY_STRING, "
                     "{.text = {(const char *)%s.bytes, %s.length}}};\n", args, index, value.code, value.code);
         else
-            fprintf(ctx->output, "    %s[%u] = (Vo4ReadyArgument){%s, {.%s = %s}};\n", args, index,
-                    param->type == BOOL ? "VO4_READY_BOOL" : "VO4_READY_INT64",
+            fprintf(ctx->output, "    %s[%u] = (MeoReadyArgument){%s, {.%s = %s}};\n", args, index,
+                    param->type == BOOL ? "MEO_READY_BOOL" : "MEO_READY_INT64",
                     param->type == BOOL ? "boolean" : "number", value.code);
         *rest = arg->next;
     }
@@ -155,8 +155,8 @@ static const char *ready_factory_arguments(EmitCContext *ctx, ReadyOp *op, Expre
 void emit_c_ready_local(EmitCContext *ctx, Statement *s) {
     Expression *e = s->value;
     Module *module = token_module(s->class_name);
-    const char *owner = emit_c_name("vo_owner_", s->token.text);
-    const char *out = emit_c_name("vo_v_", s->token.text);
+    const char *owner = emit_c_name("meo_owner_", s->token.text);
+    const char *out = emit_c_name("meo_v_", s->token.text);
     require_positional_arguments(e);
     if (e->weak_access || e->type_arguments ||
         (e->kind == CALL && e->left && (e->left->kind != VARIABLE || e->left->type_arguments ||
@@ -170,14 +170,14 @@ void emit_c_ready_local(EmitCContext *ctx, Statement *s) {
         fail("%s requires a direct factory initializer", s->class_name.text);
     emit_c_use_helper(ctx, &module->ready_uses, op->symbol);
     ctx->features |= USE_READINESS;
-    fprintf(ctx->output, "    VoOwner %s;\n    VoReady *%s = vo_ready_new(&%s, &%s);\n",
+    fprintf(ctx->output, "    MeoOwner %s;\n    MeoReady *%s = meo_ready_new(&%s, &%s);\n",
             owner, out, owner, module->ready_provider);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-    const char *parent = "NULL", *text = "(VoString){0}", *number = "0", *args = "NULL";
+    const char *parent = "NULL", *text = "(MeoString){0}", *number = "0", *args = "NULL";
     Expression *rest = e->arguments;
     int wait = ready_waits(op);
     if (source) {
-        parent = emit_c_name("vo_v_", source->name);
+        parent = emit_c_name("meo_v_", source->name);
     } else if (op->typed) {
         args = ready_factory_arguments(ctx, op, &rest);
         if (!wait && rest) fail("%s expects %u factory arguments", op->name, op->arity);
@@ -191,7 +191,7 @@ void emit_c_ready_local(EmitCContext *ctx, Statement *s) {
     }
     if (wait) emit_c_note_suspension(ctx, op->name);
     const char *timeout = ready_timeout(ctx, e, rest);
-    const char *call = emit_c_format("vo_ready_create(%s, %s, %s, %s, %s, %d, %s, %s, %u)",
+    const char *call = emit_c_format("meo_ready_create(%s, %s, %s, %s, %s, %d, %s, %s, %u)",
                                      out, parent, op->symbol, text, number, wait, timeout, args, op->arity);
     ready_result(ctx, e->token, module, call);
     emit_c_lowering_cleanup_to(ctx, boundary);
@@ -210,13 +210,13 @@ static BufferRange buffer_range(EmitCContext *ctx, Expression *first, const char
     if (writes) require_buffer_write(buffer);
     Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next, INTEGER));
     Value length = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next->next, INTEGER));
-    return (BufferRange){emit_c_name("vo_v_", buffer->name), offset.code, length.code};
+    return (BufferRange){emit_c_name("meo_v_", buffer->name), offset.code, length.code};
 }
 
 static Value ready_method(EmitCContext *ctx, Expression *e, Binding *binding, BuiltinMethod resolved) {
     if (e->kind != METHOD || e->weak_access || e->left->kind != VARIABLE || binding->type != OBJECT)
         fail("%s requires a direct call on a strong local", e->token.text);
-    const char *receiver = emit_c_name("vo_v_", binding->name);
+    const char *receiver = emit_c_name("meo_v_", binding->name);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *method = e->token.text;
     ReadyOp *op = resolved.ready;
@@ -227,15 +227,15 @@ static Value ready_method(EmitCContext *ctx, Expression *e, Binding *binding, Bu
         fail("%s requires a strong local initializer", method);
     if (resolved.operation == RUNTIME_METHOD) {
         if (e->arguments) fail("%s expects no arguments", method);
-        call = close ? emit_c_format("vo_ready_close(%s)", receiver) :
-                       emit_c_format("vo_ready_query(%s, %s)", receiver, op->symbol);
+        call = close ? emit_c_format("meo_ready_close(%s)", receiver) :
+                       emit_c_format("meo_ready_query(%s, %s)", receiver, op->symbol);
     } else {
         Expression *first = e->arguments;
         if (!first || !first->next || !first->next->next)
             fail("%s expects a buffer, offset, length and optional timeout", method);
         BufferRange range = buffer_range(ctx, first, method, resolved.writes_buffer);
         const char *timeout = ready_timeout(ctx, e, first->next->next->next);
-        call = emit_c_format("vo_ready_transfer(%s, %s, %s, %s, %s, %s, %d)", receiver,
+        call = emit_c_format("meo_ready_transfer(%s, %s, %s, %s, %s, %s, %d)", receiver,
                              op->symbol, range.buffer, range.offset, range.length, timeout, resolved.writes_buffer);
     }
     const char *result = ready_result(ctx, e->token, token_module(binding->class_name), call);
@@ -248,18 +248,18 @@ static Value ready_method(EmitCContext *ctx, Expression *e, Binding *binding, Bu
    setter rechecks the backing storage after the RHS has run. */
 Value emit_c_runtime_index(EmitCContext *ctx, Expression *e, Binding *binding, Expression *assignment) {
     int view = binding->runtime_type == RT_NATIVE_VIEW;
-    const char *object = emit_c_name("vo_v_", binding->name);
+    const char *object = emit_c_name("meo_v_", binding->name);
     const char *kind = view ? "view" : "buffer";
     Value index = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->right, INTEGER));
     if (!assignment)
         return emit_c_lowering_temporary(ctx, (Value){
-            emit_c_format("vo_native_%s_get(%s, %s)", kind, object, index.code), INTEGER});
+            emit_c_format("meo_native_%s_get(%s, %s)", kind, object, index.code), INTEGER});
     if (view)
-        fprintf(ctx->output, "    (void)vo_native_view_check(%s, %s, 1);\n", object, index.code);
+        fprintf(ctx->output, "    (void)meo_native_view_check(%s, %s, 1);\n", object, index.code);
     else
-        fprintf(ctx->output, "    vo_native_buffer_check(%s, %s);\n", object, index.code);
+        fprintf(ctx->output, "    meo_native_buffer_check(%s, %s);\n", object, index.code);
     Value value = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, assignment, INTEGER));
-    fprintf(ctx->output, "    vo_native_%s_set(%s, %s, %s);\n", kind, object, index.code, value.code);
+    fprintf(ctx->output, "    meo_native_%s_set(%s, %s, %s);\n", kind, object, index.code, value.code);
     return (Value){NULL, VOID};
 }
 
@@ -271,23 +271,23 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             fail("%s requires a direct call on a strong NativeCallback local", method);
         if (e->arguments)
             fail("%s expects no arguments", method);
-        const char *owner = emit_c_name("vo_v_", binding->name);
+        const char *owner = emit_c_name("meo_v_", binding->name);
         if (equal(method, "close")) {
             emit_c_note_native(ctx, binding->native_resource_release);
             flow_invalidate_receiver();
-            fprintf(ctx->output, "    vo_callback_stop(%s);\n", owner);
+            fprintf(ctx->output, "    meo_callback_stop(%s);\n", owner);
             return (Value){"(void)0", VOID};
         }
         if (equal(method, "isOpen"))
-            return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_callback_is_open(%s)", owner), BOOL});
+            return emit_c_lowering_temporary(ctx, (Value){emit_c_format("meo_callback_is_open(%s)", owner), BOOL});
         flow_invalidate_receiver();
-        return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_callback_dispatch(%s)", owner), BOOL});
+        return emit_c_lowering_temporary(ctx, (Value){emit_c_format("meo_callback_dispatch(%s)", owner), BOOL});
     }
     if (ready_owner(binding->runtime_type))
         return ready_method(ctx, e, binding, resolved);
     if (binding->runtime_type == RT_NATIVE_VIEW) {
         if (e->arguments) fail("NativeView supports only count() and indexed byte access");
-        const char *view = emit_c_name("vo_v_", binding->name);
+        const char *view = emit_c_name("meo_v_", binding->name);
         return (Value){emit_c_format("(int64_t)%s->length", view), INTEGER};
     }
     if (binding->runtime_type == RT_NATIVE_RESOURCE) {
@@ -298,10 +298,10 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
         } else if (binding->native_resource_contract.text) {
             const char *parent;
             binding = emit_c_resource_field(ctx, e->left, &parent, &slot);
-            resource = emit_c_format("((VoNativeResource *)%s)", slot);
+            resource = emit_c_format("((MeoNativeResource *)%s)", slot);
             if (e->left->weak_access) slot = emit_c_format("(%s && %s)", parent, slot);
         } else {
-            resource = emit_c_name("vo_v_", e->left->token.text);
+            resource = emit_c_name("meo_v_", e->left->token.text);
         }
         if (resolved.operation == RUNTIME_WAIT) {
             if (!e->unsafe_context || e->weak_access || e->type_arguments || slot ||
@@ -326,31 +326,31 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             flow_invalidate_receiver();
             ctx->features |= USE_READINESS;
             return emit_c_lowering_temporary(ctx, (Value){
-                emit_c_format("vo_ready_local(%s, %s, %s)", resource, emit_c_function_name(fn), ms.code), INTEGER});
+                emit_c_format("meo_ready_local(%s, %s, %s)", resource, emit_c_function_name(fn), ms.code), INTEGER});
         }
         if (e->conversion == NATIVE_BOUNDED_COPY) {
             if (!e->unsafe_context)
                 fail("NativeResource.copyUtf8Z requires an unsafe block");
             if (!e->arguments || e->arguments->next)
                 fail("NativeResource.copyUtf8Z expects one positional bound");
-            const char *result = emit_c_format("vo_native_string_result_%d", ++ctx->temporary_id);
+            const char *result = emit_c_format("meo_native_string_result_%d", ++ctx->temporary_id);
             const char *present = NULL, *boundary = NULL;
             if (resource_borrowed(binding)) {
-                present = emit_c_format("vo_present_%d", ++ctx->temporary_id);
-                fprintf(ctx->output, "    VoNativeStringResult %s = {0};\n"
+                present = emit_c_format("meo_present_%d", ++ctx->temporary_id);
+                fprintf(ctx->output, "    MeoNativeStringResult %s = {0};\n"
                         "    int %s = 0;\n    if (%s) {\n", result, present, resource);
                 boundary = emit_c_lowering_cleanup_mark(ctx);
             }
             Value bound = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, INTEGER));
             if (slot)
-                fprintf(ctx->output, "    if (!%s) { fputs(\"VO4 native resource is closed\\n\", stderr); vo_cleanup_and_exit(); }\n", slot);
+                fprintf(ctx->output, "    if (!%s) { fputs(\"MEO native resource is closed\\n\", stderr); meo_cleanup_and_exit(); }\n", slot);
             if (present) {
-                fprintf(ctx->output, "    if (%s) { %s = 1; %s = vo_native_copy_utf8z(%s, %s); }\n",
+                fprintf(ctx->output, "    if (%s) { %s = 1; %s = meo_native_copy_utf8z(%s, %s); }\n",
                         resource, present, result, resource, bound.code);
                 emit_c_lowering_cleanup_to(ctx, boundary);
                 fputs("    }\n", ctx->output);
             } else {
-                fprintf(ctx->output, "    VoNativeStringResult %s = vo_native_copy_utf8z(%s, %s);\n",
+                fprintf(ctx->output, "    MeoNativeStringResult %s = meo_native_copy_utf8z(%s, %s);\n",
                         result, resource, bound.code);
             }
             emit_utf8_error(ctx, e, result);
@@ -361,7 +361,7 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             fail("NativeResource supports only isOpen(), close(), copyUtf8Z() and waitReady()");
         if (equal(e->token.text, "isOpen") && resource_borrowed(binding))
             return emit_c_unpack_storage(emit_c_lowering_temporary(ctx, (Value){
-                emit_c_format("(VoMaybeBool){%s != NULL, %s && %s->handle != NULL}",
+                emit_c_format("(MeoMaybeBool){%s != NULL, %s && %s->handle != NULL}",
                               resource, resource, resource), NULL_BOOL}), NULL);
         if (equal(e->token.text, "isOpen"))
             return (Value){slot ? emit_c_format("(%s && %s->handle != NULL)", slot, resource) :
@@ -370,16 +370,16 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
         if (resource_borrowed(binding)) fail("cannot close a weak resource parameter");
         if (binding->native_resource_release->parameters->native_release_nonzero)
             return emit_c_unpack_storage(emit_c_lowering_temporary(ctx, (Value){
-                slot ? emit_c_format("(%s ? vo_native_resource_close_status(%s) : (VoMaybeInt64){0})", slot, resource) :
-                       emit_c_format("vo_native_resource_close_status(%s)", resource), NULL_INTEGER}), NULL);
+                slot ? emit_c_format("(%s ? meo_native_resource_close_status(%s) : (MeoMaybeInt64){0})", slot, resource) :
+                       emit_c_format("meo_native_resource_close_status(%s)", resource), NULL_INTEGER}), NULL);
         if (slot)
-            fprintf(ctx->output, "    if (%s) vo_native_resource_close(%s);\n", slot, resource);
+            fprintf(ctx->output, "    if (%s) meo_native_resource_close(%s);\n", slot, resource);
         else
-            fprintf(ctx->output, "    vo_native_resource_close(%s);\n", resource);
+            fprintf(ctx->output, "    meo_native_resource_close(%s);\n", resource);
         return (Value){"(void)0", VOID};
     }
     if (binding->runtime_type == RT_NATIVE_BUFFER) {
-        const char *buffer = emit_c_name("vo_v_", e->left->token.text);
+        const char *buffer = emit_c_name("meo_v_", e->left->token.text);
         if (resolved.operation == RUNTIME_WAIT)
             return emit_buffer_async(ctx, e, binding, buffer);
         int read = e->conversion == NATIVE_BUFFER_READ;
@@ -398,9 +398,9 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             }
             Value a = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, start, INTEGER));
             Value b = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, start->next, INTEGER));
-            const char *result = emit_c_format("vo_utf8_result_%d", ++ctx->temporary_id);
-            fprintf(ctx->output, "    VoUtf8Result %s = %s(%s, %s, %s);\n",
-                    result, read ? "vo_utf8_read" : "vo_utf8_encode", args, a.code, b.code);
+            const char *result = emit_c_format("meo_utf8_result_%d", ++ctx->temporary_id);
+            fprintf(ctx->output, "    MeoUtf8Result %s = %s(%s, %s, %s);\n",
+                    result, read ? "meo_utf8_read" : "meo_utf8_encode", args, a.code, b.code);
             emit_utf8_error(ctx, e, result);
             emit_c_lowering_cleanup_to(ctx, boundary);
             flow_invalidate_receiver();
@@ -412,7 +412,7 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             if (!e->arguments || e->arguments->next)
                 fail("NativeBuffer.resize expects one positional size");
             Value size = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, INTEGER));
-            fprintf(ctx->output, "    vo_native_buffer_resize(%s, %s);\n", buffer, size.code);
+            fprintf(ctx->output, "    meo_native_buffer_resize(%s, %s);\n", buffer, size.code);
             return (Value){"(void)0", VOID};
         }
         if (!equal(e->token.text, "count") || e->arguments)

@@ -70,7 +70,7 @@ def check(root, compiler, cc):
     lib = package(root, "frames", API)
     (lib / "native").mkdir()
     (lib / "native/frame.h").write_text(ADAPTER)
-    with (lib / "vo4.toml").open("a") as manifest:
+    with (lib / "meo.toml").open("a") as manifest:
         manifest.write('\n[native]\nsource="native/frame.h"\n')
     imports = "import std.console { print };\n"
     app = package(root, "client", imports + "import frames as frames;\n" + CLIENT,
@@ -81,19 +81,19 @@ def check(root, compiler, cc):
     # Reuse the wrapper in the instrumented standalone translation unit.
     (root / "api.h").write_text(HEADER)
     (root / "api.c").write_text(ADAPTER)
-    source = root / "main.vo4"
+    source = root / "main.meo"
     source.write_text(imports + API.replace("public ", "") + CLIENT.replace("frames.", ""))
     run(root, compiler, "--emit-c", "--c-header", root / "api.h", source, root / "program.c")
     probe = root / "probe.exe"
-    run(root, cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
-        "-DVO4_EXAMPLE_NATIVE_PROBE", "-I", root,
+    run(root, cc, "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
+        "-DMEO_EXAMPLE_NATIVE_PROBE", "-I", root,
         Path(__file__).with_name("allocation_probe.c").resolve(), "-o", probe)
     run(root, probe, expected=EXPECTED)
     sites = allocation_sites(probe, root)
     for site in sites:
         for mode in ("once", "repeat"):
             status, text = run_command([probe, site, mode], root)
-            if status != 1 or not re.search(r"VO4 ([a-z ]+ allocation|exception storage|weak handle acquisition) failed", text):
+            if status != 1 or not re.search(r"MEO ([a-z ]+ allocation|exception storage|weak handle acquisition) failed", text):
                 raise AssertionError((site, mode, status, text))
     print(f"PASS native results and failed replacements, {len(sites)} allocation sites twice")
 

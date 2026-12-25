@@ -28,11 +28,11 @@ def main():
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     programs = json.loads((FIXTURES / "console_input_cases.json").read_text(encoding="utf-8"))
     newline = os.linesep.encode()
-    with tempfile.TemporaryDirectory(prefix="vo4-console-tests-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-console-tests-") as directory:
         root = Path(directory)
         app = root / "app"
         app.mkdir()
-        source, generated = app / "main.vo4", root / "program.c"
+        source, generated = app / "main.meo", root / "program.c"
         build_number = 0
 
         def require(command, message):
@@ -47,13 +47,13 @@ def main():
             exe = root / f"program-{build_number}.exe"
             source.write_text(text, encoding="utf-8")
             require([compiler, "--emit-c", source, generated], "Console input compilation failed")
-            require([cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", "-o", exe, generated],
+            require([cc, "-std=c99", *flags, "-DMEO_RUNTIME_VALIDATE", "-o", exe, generated],
                     "Console input program build failed")
             return exe
 
         def build_probe(source_name="allocation_probe.c"):
             exe = root / f"{Path(source_name).stem}-{build_number}.exe"
-            require([cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-DPROCESS_ARGUMENT_PROBE",
+            require([cc, "-std=c99", *flags, "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-DPROCESS_ARGUMENT_PROBE",
                      "-I", root, "-o", exe, FIXTURES / source_name],
                     "Console allocation probe build failed")
             return exe
@@ -128,11 +128,11 @@ def main():
         header = local / "native/console.h"
         scripted = header.read_text().replace("int64_t used = start;", """
             static int step;
-            state[0] = VO4_LINE_COMPLETE;
+            state[0] = MEO_LINE_COMPLETE;
             switch (step++) {
                 case 0: return size + 1;
                 case 1: state[0] = 99; return 0;
-                case 2: state[0] = VO4_LINE_MORE; return 0;
+                case 2: state[0] = MEO_LINE_MORE; return 0;
                 case 3: state[1] = 2; return 0;
                 case 4: return INT64_MIN;
                 case 5: return -17;
@@ -159,7 +159,7 @@ def main():
         result = run(native, b"a\0b\n")
         if (result.returncode, result.stdout, result.stderr) != (0, b"a\0b", b"err"):
             raise RuntimeError(f"Native console round trip failed: {result!r}")
-        print("PASS standalone native console without the Vo4 runtime", flush=True)
+        print("PASS standalone native console without the Meo runtime", flush=True)
 
         build("""
             module app; import std.console as io;
@@ -179,7 +179,7 @@ def main():
             raise RuntimeError(f"Console worker reuse failed: {result!r}")
         print("PASS console startup failure, one worker for 192 calls and shutdown", flush=True)
 
-        exe = build((FIXTURES / "console_async.vo4").read_text())
+        exe = build((FIXTURES / "console_async.meo").read_text())
         interactive(exe, b"ready>", "stdout", "Hé 😀".encode() + newline, b"done")
         # Redirected input can complete before the prompt task runs.
         for data, expected in ((b"", b"EOF"), (b"\r\n", b""), (b"a\0b\n", b"a\0b"),
@@ -203,7 +203,7 @@ def main():
         """)
         interactive(exe, b"busy", "stdout", "Hé 😀".encode(), b"")
         # Keep stdin open and never drain stdout until the program exits.
-        cancel = (FIXTURES / "console_cancel.vo4").read_text()
+        cancel = (FIXTURES / "console_cancel.meo").read_text()
         def blocked(exe, data, expected, expected_error=b""):
             with subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE) as child:
@@ -225,7 +225,7 @@ def main():
         exe = build(cancel)
         blocked(exe, b"", b"cancelled")
         blocked(exe, b"unfinished", b"cancelled")
-        blocked(build((FIXTURES / "console_cancel_write.vo4").read_text()), b"", None, b"busy")
+        blocked(build((FIXTURES / "console_cancel_write.meo").read_text()), b"", None, b"busy")
         for method in ("readLine", "readLineAsync"):
             exe = build(cancel.replace("    yield();", f'    yield(); io.write(io.{method}() ?? "EOF");'))
             interactive(exe, b"cancelled", "stdout", "Hé 😀".encode(), b"", b"")
@@ -248,7 +248,7 @@ def main():
             raise RuntimeError(f"Console progress or replay failed: {result!r}")
         print("PASS preflight, direct sync and partial worker progress", flush=True)
         for method in ("write", "writeAsync"):
-            exe = build((FIXTURES / "console_pipe_error.vo4").read_text().replace("io.writeAsync(", f"io.{method}("))
+            exe = build((FIXTURES / "console_pipe_error.meo").read_text().replace("io.writeAsync(", f"io.{method}("))
             read_fd, write_fd = os.pipe()
             os.close(read_fd)
             with os.fdopen(write_fd, "wb") as closed_pipe:
@@ -274,7 +274,7 @@ def main():
 
         exe = build(programs["basicCallables"])
         runtime = generated.read_bytes()
-        if b"vo_child_new(" in runtime or b"vo4ChildCreate(" in runtime or b"vo4ProcessCount(" not in runtime:
+        if b"meo_child_new(" in runtime or b"meoChildCreate(" in runtime or b"meoProcessCount(" not in runtime:
             raise RuntimeError("Expected process arguments without child management")
         for data, prefix in ((b"", b"EOF"), (b"\r\n", b""), (b"a\xff\n", b"encoding1" + newline),
                              ("Hé 😀\n".encode(), "Hé 😀".encode())):
@@ -288,7 +288,7 @@ def main():
         sweep(probe, b"a\xff\n", b"encoding1" + newline + suffix,
               "Callable encoding error and status", 7, b"{index}exitCode")
 
-        exe = build((FIXTURES / "standard_callables.vo4").read_text(encoding="utf-8"))
+        exe = build((FIXTURES / "standard_callables.meo").read_text(encoding="utf-8"))
         for data, output in ((b"\n", b"|EOF"), (b"\xff\nnext\n", b"encoding|next"),
                              ("Hé\n😀".encode(), "Hé|😀".encode())):
             result = run(exe, data, ["argument", "second"])
@@ -299,7 +299,7 @@ def main():
         sweep(probe, b"\xff\nnext\n", b"encoding|next", "Forwarded recovery", 2, b"{index}exitCode")
 
         # Generic printing owns formatting temporaries even when the input is absent.
-        build((FIXTURES / "console_print.vo4").read_text(encoding="utf-8"))
+        build((FIXTURES / "console_print.meo").read_text(encoding="utf-8"))
         cases = json.loads((ROOT / "tests/harness/runtime_cases.json").read_text(encoding="utf-8"))
         output = next(case["Output"] for case in cases if case["Name"] == "console_print")
         sweep(build_probe(), b"", output.encode().replace(b"\n", newline) + newline, "Generic print")
@@ -336,8 +336,8 @@ def main():
             frames = result.stderr.decode(errors="replace").splitlines()
             if (result.returncode != 1 or result.stdout or len(frames) != 3 or
                     f"uncaught exception '{exception}'" not in frames[0] or
-                    f"at {function} (" not in frames[1] or "api.vo4:" not in frames[1] or
-                    "at main (" not in frames[2] or not frames[2].endswith(f"main.vo4:{line})")):
+                    f"at {function} (" not in frames[1] or "api.meo:" not in frames[1] or
+                    "at main (" not in frames[2] or not frames[2].endswith(f"main.meo:{line})")):
                 raise RuntimeError(f"Callable exception trace or cleanup changed: {result!r}")
         print("PASS callable exception types, provider frames and caller locations", flush=True)
 
@@ -392,7 +392,7 @@ def main():
                                (b"9223372036854775808\n", b"-1")):
             check(exe, data, expected + newline, "Console integer parsing failed")
 
-        exe = build((ROOT / "examples" / "78_console_input" / "app" / "main.vo4").read_text(encoding="utf-8"))
+        exe = build((ROOT / "examples" / "78_console_input" / "app" / "main.meo").read_text(encoding="utf-8"))
         examples = (
             (b"  +42  \n", b"Enter an integer: You entered: 42" + newline),
             (b"invalid\n9223372036854775808\n-8\n",
@@ -435,7 +435,7 @@ def main():
                 for method in ("write", "writeError", "readLine"):
                     program = program.replace(f"console.{method}(", f"console.{method}Async(")
             build(program)
-            require([cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", terminal_app,
+            require([cc, "-std=c99", *flags, "-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", terminal_app,
                      FIXTURES / "console_terminal_app.c"], "Windows pseudo-console program build failed")
             for arguments in ([terminal_app], [terminal_app, "partial"]):
                 result = run(terminal_probe, arguments=arguments)
@@ -445,7 +445,7 @@ def main():
                 if result.returncode:
                     raise RuntimeError(f"Windows {mode} pseudo-console failed: {result.stderr!r}")
         build(cancel)
-        require([cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", terminal_app,
+        require([cc, "-std=c99", *flags, "-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", terminal_app,
                  FIXTURES / "console_terminal_app.c"], "Terminal cancellation build failed")
         result = run(terminal_probe, arguments=[terminal_app, "cancel"])
         if result.returncode:

@@ -73,10 +73,10 @@ static void probe_free(void *pointer) {
 #undef free
 
 static int run(FILE *declarations, FILE *symbols, FILE *generated, const wchar_t *generated_path,
-               const wchar_t *header, const Vo4WindowsClang *toolchain, unsigned failure, unsigned *count,
+               const wchar_t *header, const MeoWindowsClang *toolchain, unsigned failure, unsigned *count,
                int warmup) {
-    static const char source[] = "/* VO4_NATIVE_HEADER_INCLUDES */\n"
-                                 "#ifndef VO4_NATIVE_HEADERS_INCLUDED\n#error missing native headers\n#endif\n"
+    static const char source[] = "/* MEO_NATIVE_HEADER_INCLUDES */\n"
+                                 "#ifndef MEO_NATIVE_HEADERS_INCLUDED\n#error missing native headers\n#endif\n"
                                  "int main(void) { return 0; }\n";
     if (fflush(generated) || _chsize_s(_fileno(generated), 0) || fseek(generated, 0, SEEK_SET) ||
         fwrite(source, 1, sizeof(source) - 1, generated) != sizeof(source) - 1 || fflush(generated))
@@ -87,10 +87,10 @@ static int run(FILE *declarations, FILE *symbols, FILE *generated, const wchar_t
     if (!GetProcessHandleCount(GetCurrentProcess(), &before))
         return 0;
     int has_native = 0;
-    Vo4NativeHeaderGuard *guard = NULL;
-    int ok = vo4_validate_clang_native_headers(declarations, symbols, generated, generated_path,
+    MeoNativeHeaderGuard *guard = NULL;
+    int ok = meo_validate_clang_native_headers(declarations, symbols, generated, generated_path,
                                                 &header, 1, &has_native, toolchain, &guard);
-    if (!vo4_release_native_header_guard(guard))
+    if (!meo_release_native_header_guard(guard))
         ok = 0;
     if (!GetProcessHandleCount(GetCurrentProcess(), &after))
         return 0;
@@ -105,20 +105,20 @@ static int run(FILE *declarations, FILE *symbols, FILE *generated, const wchar_t
 }
 
 int main(void) {
-    const wchar_t *clang = _wgetenv(L"VO4_TEST_CLANG");
-    const wchar_t *linker = _wgetenv(L"VO4_TEST_LINKER");
-    const wchar_t *sysroot = _wgetenv(L"VO4_TEST_SYSROOT");
-    const wchar_t *declarations_path = _wgetenv(L"VO4_TEST_DECLARATIONS");
-    const wchar_t *symbols_path = _wgetenv(L"VO4_TEST_SYMBOLS");
-    const wchar_t *generated_path = _wgetenv(L"VO4_TEST_GENERATED");
-    const wchar_t *header = _wgetenv(L"VO4_TEST_HEADER");
+    const wchar_t *clang = _wgetenv(L"MEO_TEST_CLANG");
+    const wchar_t *linker = _wgetenv(L"MEO_TEST_LINKER");
+    const wchar_t *sysroot = _wgetenv(L"MEO_TEST_SYSROOT");
+    const wchar_t *declarations_path = _wgetenv(L"MEO_TEST_DECLARATIONS");
+    const wchar_t *symbols_path = _wgetenv(L"MEO_TEST_SYMBOLS");
+    const wchar_t *generated_path = _wgetenv(L"MEO_TEST_GENERATED");
+    const wchar_t *header = _wgetenv(L"MEO_TEST_HEADER");
     if (!clang || !linker || !sysroot || !declarations_path || !symbols_path || !generated_path || !header)
         return 2;
     FILE *declarations = _wfopen(declarations_path, L"rb");
     FILE *symbols = _wfopen(symbols_path, L"rb");
     FILE *generated = _wfopen(generated_path, L"r+b");
     int ok = declarations && symbols && generated;
-    Vo4WindowsClang toolchain = {clang, linker, sysroot};
+    MeoWindowsClang toolchain = {clang, linker, sysroot};
     unsigned count = 0;
     for (unsigned i = 0; ok && i < 6; ++i)
         ok = run(declarations, symbols, generated, generated_path, header, &toolchain, 0, NULL, 1);

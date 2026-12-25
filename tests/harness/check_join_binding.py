@@ -9,19 +9,19 @@ from check_scalar_bindings import FIXTURES, emit, measure
 
 
 def check(tool, cc, root):
-    src, out, exe = root / "main.vo4", root / "program.c", root / "probe.exe"
+    src, out, exe = root / "main.meo", root / "program.c", root / "probe.exe"
     src.write_text('void dead() { List<string> s_l = new List<string>(); s_l.join("-"); } '
                    'void main() { "true".parseBool(); }')
     emit(tool, src, out)
     code = out.read_bytes()
-    for name in (b"vo_text_join(", b"vo_string_list_begin(", b"vo_string_list_at("):
+    for name in (b"meo_text_join(", b"meo_string_list_begin(", b"meo_string_list_at("):
         assert name not in code, name
     src.write_text('exception Wrong {} void main() { List<string> s_l = new List<string>(); '
                    's_l.add("A"); s_l.add("B"); if (s_l.join("-") != "A-B") { throw Wrong(); } }')
     emit(tool, src, out)
     original = out.read_bytes()
-    assert b"vo_string_list_begin(" in original and b"vo_text_item(" not in original
-    subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
+    assert b"meo_string_list_begin(" in original and b"meo_text_item(" not in original
+    subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root,
                     FIXTURES / "string_list_view_probe.c", "-lm", "-o", exe], check=True)
     subprocess.run([exe, "ok"], check=True)
     for mode in ("index", "extent", "overflow", "generation", "write", "nested", "expired", "stale"):
@@ -30,7 +30,7 @@ def check(tool, cc, root):
                     "cannot structurally modify" if mode in ("nested", "write") else "index out of bounds")
         assert result.returncode == 1 and expected in result.stderr, (mode, result)
     lib = root / "stdlib"
-    unit = lib / "text/src/text/join.vo4"
+    unit = lib / "text/src/text/join.meo"
     index = lib / "default-bindings.toml"
     for path, old, new in [
         (index, "std.text.join", "std.text.missing"),
@@ -48,11 +48,11 @@ def check(tool, cc, root):
         path.write_text(saved, encoding="utf-8")
     emit(tool, src, out)
     assert out.read_bytes() == original
-    for path in (unit, lib / "text/vo4.toml", lib / "text/native/join.h"):
-        path.write_text(path.read_text(encoding="utf-8").replace("vo_text_join", "alternateJoin"),
+    for path in (unit, lib / "text/meo.toml", lib / "text/native/join.h"):
+        path.write_text(path.read_text(encoding="utf-8").replace("meo_text_join", "alternateJoin"),
                         encoding="utf-8")
     emit(tool, src, out)
-    assert b"alternateJoin(" in out.read_bytes() and b"vo_text_join(" not in out.read_bytes()
+    assert b"alternateJoin(" in out.read_bytes() and b"meo_text_join(" not in out.read_bytes()
     subprocess.run([cc, "-std=c99", out, "-lm", "-o", exe], check=True)
     subprocess.run([exe], check=True)
     print("PASS join omission, view bounds, mutations, expiry, overflow, restoration and private rename")

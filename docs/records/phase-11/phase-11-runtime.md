@@ -72,7 +72,7 @@ generated. `process_runtime.h` is the single-array pilot; every other family
 was expanded only after all 22 decoded arrays matched the previous bytes.
 `socket_pilot.h` was already readable C and is not embedded.
 `string_sink_runtime.h` remains the declaration bridge generated from the
-public `vo4_string_sink.h`, its one editable declaration source.
+public `meo_string_sink.h`, its one editable declaration source.
 
 ## Checks and rollback
 

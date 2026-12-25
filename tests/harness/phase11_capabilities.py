@@ -43,7 +43,7 @@ def main():
     args = parser.parse_args()
     out = args.save.resolve()
     out.mkdir(parents=True)
-    src, generated = out / "main.vo4", out / "program.c"
+    src, generated = out / "main.meo", out / "program.c"
     cc = ["/usr/bin/clang"]
     if os.name == "nt":
         tool = args.candidate.resolve().parent
@@ -67,8 +67,8 @@ def main():
             expected = previous.replace(library_trace(args.reference), library_trace(args.candidate))
             check(before == expected, "C output changed beyond the installation path")
         exe = out / (label + ".exe")
-        run([*cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
-             "-DVO4_REPORT_LIVE_BYTES", "-I", out, ROOT / "tests/fixtures/allocation_probe.c",
+        run([*cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
+             "-DMEO_REPORT_LIVE_BYTES", "-I", out, ROOT / "tests/fixtures/allocation_probe.c",
              "-lm", "-o", exe], out)
         result = ledger(exe, out, "\n".join(["saved"] * len(PATHS)), ["count"])
         result["errors"] = {}

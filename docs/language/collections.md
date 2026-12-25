@@ -21,9 +21,9 @@ iteration, and failure cleanup.
 
 - Runtime: [strings](../../runtime/memory/string_runtime.h) and
   [maps and sets](../../runtime/collections/map_runtime.h).
-- [Weak sets fixture](../../tests/fixtures/weak_sets.vo4),
-  [weak-key maps fixture](../../tests/fixtures/weak_key_maps.vo4),
-  [embedded set algebra fixture](../../tests/fixtures/embedded_set_algebra.vo4),
+- [Weak sets fixture](../../tests/fixtures/weak_sets.meo),
+  [weak-key maps fixture](../../tests/fixtures/weak_key_maps.meo),
+  [embedded set algebra fixture](../../tests/fixtures/embedded_set_algebra.meo),
   and [cleanup probes](../../tests/harness/run_probes.py).
 
 ### Nested collection ownership

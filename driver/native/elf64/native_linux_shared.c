@@ -396,7 +396,7 @@ int native_isolate_linux_shared_symbols(unsigned char *data, size_t size, Native
 
 int native_inspect_linux_shared_soname(const unsigned char *data, size_t size,
                                        NativeSymbol *symbols, const char **soname) {
-    return native_inspect_linux_shared_soname_for_machine(data, size, symbols, soname, VO4_ELF_MACHINE);
+    return native_inspect_linux_shared_soname_for_machine(data, size, symbols, soname, MEO_ELF_MACHINE);
 }
 
 int native_inspect_linux_shared(const unsigned char *data, size_t size, NativeSymbol *symbols) {

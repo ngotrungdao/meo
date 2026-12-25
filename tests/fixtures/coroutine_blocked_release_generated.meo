@@ -1,0 +1,49 @@
+import std.console { print }; extern "C" NativePtr meo_block_open(c_int v_index);
+extern "C" c_int meo_block_release(c_release_if_nonzero NativePtr v_handle);
+extern "C" void meo_block_before_failure();
+extern "C" void meo_block_before_allocation();
+extern "C" int64 meo_block_mode();
+
+class BlockedProbeObject {}
+
+int64 meo_block_failure() {
+    unsafe {
+        NativeResource s_pending = new NativeResource(meo_block_open(1), meo_block_release);
+        NativeResource s_blocked = new NativeResource(meo_block_open(0), meo_block_release);
+        NativeView s_view = new NativeView(s_pending, 0, 1);
+        meo_block_before_failure();
+        return s_view[1];
+    }
+}
+
+int64 meo_block_allocation_failure() {
+    unsafe {
+        NativeResource s_pending = new NativeResource(meo_block_open(1), meo_block_release);
+        NativeResource s_blocked = new NativeResource(meo_block_open(0), meo_block_release);
+        meo_block_before_allocation();
+        BlockedProbeObject s_object = new BlockedProbeObject();
+        return 0;
+    }
+}
+
+export "C" int64 meo_block_fatal() {
+    return meo_block_failure();
+}
+
+export "C" int64 meo_block_allocation() {
+    return meo_block_allocation_failure();
+}
+
+export "C" int64 meo_block_ping() {
+    return 73;
+}
+
+void main() {
+    unsafe {
+        if (meo_block_mode() != 0) {
+            print(meo_block_allocation_failure());
+        } else {
+            print(meo_block_failure());
+        }
+    }
+}

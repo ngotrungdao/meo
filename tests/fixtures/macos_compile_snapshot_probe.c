@@ -129,7 +129,7 @@ int main(int argc, char **argv) {
     else if (!strncmp(mode, "read", 4))
         fail_read = (unsigned)strtoul(mode + 4, NULL, 10);
     else if (!strcmp(mode, "missing"))
-        backend = "/this-vo4-test-compiler-does-not-exist";
+        backend = "/this-meo-test-compiler-does-not-exist";
     else if (!strcmp(mode, "empty") || !strcmp(mode, "partial")) {
         backend = argv[0];
         fake[1] = !strcmp(mode, "empty") ? "--empty" : "--partial";
@@ -144,7 +144,7 @@ int main(int argc, char **argv) {
         fake[2] = argv[2];
     } else if (strcmp(mode, "measure") && strcmp(mode, "link"))
         return 2;
-    if (getenv("VO4_TEST_FAKE_COMPILER") && strcmp(mode, "empty") && strcmp(mode, "partial") &&
+    if (getenv("MEO_TEST_FAKE_COMPILER") && strcmp(mode, "empty") && strcmp(mode, "partial") &&
         strcmp(mode, "missing") && !interrupt) {
         backend = argv[0];
         fake[1] = "--emit-file";
@@ -156,20 +156,20 @@ int main(int argc, char **argv) {
             ++descriptors;
     unsigned char *data = NULL;
     size_t size = 0;
-    int ok = vo4_macos_compile_memory(backend, fake[1] ? fake : compiler, &data, &size);
+    int ok = meo_macos_compile_memory(backend, fake[1] ? fake : compiler, &data, &size);
     if (ok && !strcmp(mode, "link")) {
 #if defined(__aarch64__) || defined(__arm64__)
         unsigned cpu = 0x0100000cu;
 #else
         unsigned cpu = 0x01000007u;
 #endif
-        const char *available[] = {"vo4_unoccupied_witness"};
+        const char *available[] = {"meo_unoccupied_witness"};
         const char *occupied[] = {"native_value"};
         char *link[] = {argv[1], "-dynamiclib", argv[4], argv[3], "object", "-o", argv[5], NULL};
         MacNativeStream stream = {data, size, 4};
         ok = native_macho_witness_names_available(data, size, cpu, available, 1) &&
              !native_macho_witness_names_available(data, size, cpu, occupied, 1) &&
-             vo4_macos_stream_link(argv[1], link, &stream, 1);
+             meo_macos_stream_link(argv[1], link, &stream, 1);
     }
     probe_free(data);
     for (int i = 3; i < 1024; ++i)

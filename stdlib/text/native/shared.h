@@ -1,24 +1,24 @@
-#ifndef VO4_TEXT_SHARED_H
-#define VO4_TEXT_SHARED_H
+#ifndef MEO_TEXT_SHARED_H
+#define MEO_TEXT_SHARED_H
 
 #include <stdint.h>
 #include <string.h>
 
 /* Counted UTF-8 spans are borrowed only for the current synchronous call. */
-typedef struct vo4_utf8_view VoTextSpan;
-static int vo_text_valid(VoTextSpan text) {
+typedef struct meo_utf8_view MeoTextSpan;
+static int meo_text_valid(MeoTextSpan text) {
     size_t bad;
-    return vo_string_valid_utf8(vo_string_view(text.bytes, text.length), &bad);
+    return meo_string_valid_utf8(meo_string_view(text.bytes, text.length), &bad);
 }
 
-static size_t vo_text_decode(const char *bytes, uint32_t *scalar) {
-    return vo_string_decode(bytes, scalar);
+static size_t meo_text_decode(const char *bytes, uint32_t *scalar) {
+    return meo_string_decode(bytes, scalar);
 }
 
-static void vo_text_fail(const char *message) {
-    if (!message) vo_string_failure();
+static void meo_text_fail(const char *message) {
+    if (!message) meo_string_failure();
     fputs(message, stderr);
-    vo_cleanup_and_exit();
+    meo_cleanup_and_exit();
 }
 
 #endif

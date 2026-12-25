@@ -76,7 +76,7 @@ BODY = '''
 def simulate_wide_copyback(path):
     """Trigger the genuine unsupported-width fatal branch on ordinary hosts."""
     code = path.read_text(encoding="utf-8")
-    signature = ("static uint64_t vo_native_uintmax_result(uintmax_t value) {\n"
+    signature = ("static uint64_t meo_native_uintmax_result(uintmax_t value) {\n"
                  "    if (UINTMAX_MAX > UINT64_MAX)")
     if code.count(signature) != 1:
         raise RuntimeError("could not locate staged uintmax_t result guard")
@@ -105,7 +105,7 @@ def check(compiler, cc, asan=False):
                          *(x for p in includes for x in ("-I", p)),
                          "-o", exe, *inputs, "-lm", "-pthread"])
 
-        source, output, header = root / "combo.vo4", root / "program.c", root / "api.h"
+        source, output, header = root / "combo.meo", root / "program.c", root / "api.h"
         header.write_text(HEADER, encoding="utf-8")
 
         def emit(program, error=None):
@@ -232,11 +232,11 @@ export "C" int64 value() { return 7; }''')
 #include "compiler.h"
 #include <string.h>
 static int package;
-static const Vo4Source source = {"pilot/main.vo4", PROGRAM};
+static const MeoSource source = {"pilot/main.meo", PROGRAM};
 static const void *resolve(void *c, const void *r, const char *n) {
     (void)c; (void)r; (void)n; return NULL;
 }
-static int load(void *c, const void *o, const char *n, const Vo4Source **s, size_t *count) {
+static int load(void *c, const void *o, const char *n, const MeoSource **s, size_t *count) {
     (void)c; if (o != &package || strcmp(n, "pilot")) return 0;
     *s = &source; *count = 1; return 1;
 }
@@ -247,7 +247,7 @@ int main(void) {
     FILE *g = fopen("combo.c", "wb"), *h = fopen("combo.h", "wb");
     FILE *d = tmpfile(), *s = tmpfile();
     if (!g || !h || !d || !s) return 2;
-    int ok = vo4_generate_scoped_native_library_with_options(&source, 1, g,
+    int ok = meo_generate_scoped_native_library_with_options(&source, 1, g,
         &package, resolve, load, NULL, d, s, h, validate, NULL, 0);
     if (fclose(g) || fclose(h)) return 2;
     fclose(d); fclose(s); return !ok;
@@ -286,9 +286,9 @@ int main(void) {
         consumer.write_text("int main(void) { return 0; }\n", encoding="utf-8")
         try:
             cbuild(root / "invalid.exe", [root / "combo.c", consumer],
-                   flags=["-DVO4_LIBRARY_RUNTIME", "-DVO4_NATIVE_TRANSFER_LITERAL_CHECKS=1"])
+                   flags=["-DMEO_LIBRARY_RUNTIME", "-DMEO_NATIVE_TRANSFER_LITERAL_CHECKS=1"])
         except RuntimeError as error:
-            if "vo_native_transfer_literal_out_of_range" not in str(error):
+            if "meo_native_transfer_literal_out_of_range" not in str(error):
                 raise
         else:
             raise RuntimeError("generated C accepted an out-of-range owned-output predicate")

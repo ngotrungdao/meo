@@ -11,11 +11,11 @@ no-import string calls retain the [V1 rules](../../language/syntax.md).
 
 The [revision 45 table](phase-10-native-audit.md#1014-unicode-trace)
 lists the roots in input order. The checked declarations in
-[case.vo4](../../../stdlib/text/src/text/case.vo4) and
-[normalization.vo4](../../../stdlib/text/src/text/normalization.vo4)
+[case.meo](../../../stdlib/text/src/text/case.meo) and
+[normalization.meo](../../../stdlib/text/src/text/normalization.meo)
 remain the sole public route to these twelve operations. Before migration
 the default provider selected seven local headers then recursively visited
-the private dependency. The [revision 46 manifest](../../../stdlib/text/vo4.toml)
+the private dependency. The [revision 46 manifest](../../../stdlib/text/meo.toml)
 keeps those seven inputs first, followed by the same nine headers in
 the same order. Comparing the parsed source lists and every selection
 entry against 940f92b passed after prefix substitution.
@@ -92,7 +92,7 @@ independently checks ordering and deduplication. Both passed on all hosts.
 Use the [10.1 build commands](phase-10-native-audit.md#1011-frozen-pairs)
 with this checkout and fresh output roots. Local test roots were
 `tiny/phase10/10.3-r46/{windows,linux}` and
-`$HOME/vo4-baselines/10.3-r46/install` on macOS. To roll back, select
+`$HOME/meo-baselines/10.3-r46/install` on macOS. To roll back, select
 the untouched 10.1 compiler beside its revision 45 stdlib. Never overlay
 either tree or mix revisions.
 
@@ -119,7 +119,7 @@ Use `tests/harness` unless the path says fixtures. Supply the matching
   at 20 failure positions.
 - `phase10_baseline.py --save DIR` passed all six accepted and rejected
   cases and preserved output. The generated Unicode case passed Clang
-  `-std=c99 -DVO4_RUNTIME_VALIDATE -fsanitize=address,undefined -fno-omit-frame-pointer`
+  `-std=c99 -DMEO_RUNTIME_VALIDATE -fsanitize=address,undefined -fno-omit-frame-pointer`
   with `-lm` on WSL and macOS. WSL enabled leak detection. A separate
   macOS `leaks --atExit` run reported zero leaked bytes with restricted
   process inspection. Windows used allocation accounting and the

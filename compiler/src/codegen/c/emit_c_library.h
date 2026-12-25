@@ -1,5 +1,5 @@
-#ifndef VO4_EMIT_C_LIBRARY_H
-#define VO4_EMIT_C_LIBRARY_H
+#ifndef MEO_EMIT_C_LIBRARY_H
+#define MEO_EMIT_C_LIBRARY_H
 #include <stdio.h>
 void emit_c_library_exports(FILE *output, FILE *header);
 int library_export(Function *function);

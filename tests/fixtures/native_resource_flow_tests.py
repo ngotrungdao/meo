@@ -229,9 +229,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--compiler", type=Path, required=True)
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="vo4-resource-flow-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-resource-flow-") as directory:
         root = Path(directory)
-        source, header = root / "case.vo4", root / "api.h"
+        source, header = root / "case.meo", root / "api.h"
         header.write_text(HEADER + """
 void take(uint8_t *);
 int status(uint8_t *);
@@ -254,16 +254,16 @@ void swap_mix(uint8_t **, const uint8_t *);
                     raise RuntimeError(f"{body}\nExpected {diagnostic}, got {status}: {text}")
             elif status or not output.is_file():
                 raise RuntimeError(f"{body}\nUnexpected rejection: {text}")
-            elif "read_byte(" in body and " = vo_native_resource_borrow(" not in output.read_text():
+            elif "read_byte(" in body and " = meo_native_resource_borrow(" not in output.read_text():
                 raise RuntimeError(f"missing runtime check: {body}")
         # A private release declared again in an importing module still
         # addresses the same C entry point. Never call it as a borrow.
         for module in ("app", "provider"):
             (root / module).mkdir()
-        (root / "provider/api.vo4").write_text(
+        (root / "provider/api.meo").write_text(
             'module provider; extern "C" void release(c_inout uint8 v_p); '
             'public class Box { NativeResource<release> e_r; }')
-        app = root / "app/main.vo4"
+        app = root / "app/main.meo"
         app.write_text('module app; import provider; extern "C" void release(c_inout uint8 v_p); '
                        'extern "C" void refill(c_owned_out uint8 v_p); void main() { unsafe { '
                        'provider.Box s_box = new provider.Box(); refill(s_box.e_r); release(s_box.e_r); } }')

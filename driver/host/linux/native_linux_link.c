@@ -100,7 +100,7 @@ static int run_backend(char *const *arguments, const int *fds, size_t fd_count,
             if (status < 0)
                 _exit(127);
         }
-        if (!vo4_inherit_linux_snapshots(snapshots))
+        if (!meo_inherit_linux_snapshots(snapshots))
             _exit(127);
         execvp(arguments[0], arguments);
         {
@@ -172,7 +172,7 @@ static int remove_file(const char *path) {
     return 1;
 }
 
-static int make_assembly(const Vo4Target *target, NativeSymbol *symbols, const char *prefix,
+static int make_assembly(const MeoTarget *target, NativeSymbol *symbols, const char *prefix,
                          const unsigned char marker[32], int witness, int strict) {
     char *text = NULL;
     size_t length = 0;
@@ -186,7 +186,7 @@ static int make_assembly(const Vo4Target *target, NativeSymbol *symbols, const c
         ok = 0;
     if (output && fclose(output))
         ok = 0;
-    int fd = ok ? vo4_seal_linux_buffer((const unsigned char *)text, length) : -1;
+    int fd = ok ? meo_seal_linux_buffer((const unsigned char *)text, length) : -1;
     free(text);
     if (fd < 0)
         fputs("could not prepare native provider witnesses\n", stderr);
@@ -208,12 +208,12 @@ static int random_marker(unsigned char marker[32]) {
     return 1;
 }
 
-static int shared_link_needs_strict_probe(const Vo4LinuxClangToolchain *toolchain,
+static int shared_link_needs_strict_probe(const MeoLinuxClangToolchain *toolchain,
                                           const char *output, const char *diagnostics) {
     static const char source[] =
-        "extern void vo4_strict_link_probe_missing(void);\n"
-        "void vo4_strict_link_probe(void) { vo4_strict_link_probe_missing(); }\n";
-    int fd = vo4_seal_linux_buffer((const unsigned char *)source, sizeof(source) - 1);
+        "extern void meo_strict_link_probe_missing(void);\n"
+        "void meo_strict_link_probe(void) { meo_strict_link_probe_missing(); }\n";
+    int fd = meo_seal_linux_buffer((const unsigned char *)source, sizeof(source) - 1);
     if (fd < 0)
         return -1;
     char path[48];
@@ -229,7 +229,7 @@ static int shared_link_needs_strict_probe(const Vo4LinuxClangToolchain *toolchai
         size_t size = 0;
         if (!read_file(diagnostics, &data, &size))
             return -1;
-        static const char missing[] = "vo4_strict_link_probe_missing";
+        static const char missing[] = "meo_strict_link_probe_missing";
         int found = 0;
         for (size_t i = 0; i + sizeof(missing) - 1 <= size; ++i)
             if (!memcmp(data + i, missing, sizeof(missing) - 1)) {
@@ -242,7 +242,7 @@ static int shared_link_needs_strict_probe(const Vo4LinuxClangToolchain *toolchai
                                 "-shared", "-fPIC", "-x", "c", path,
                                 "-o", (char *)output, NULL};
             /* The descriptor is needed again when the backend rejects -z defs. */
-            fd = vo4_seal_linux_buffer((const unsigned char *)source, sizeof(source) - 1);
+            fd = meo_seal_linux_buffer((const unsigned char *)source, sizeof(source) - 1);
             if (fd < 0)
                 return -1;
             snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
@@ -263,9 +263,9 @@ static int shared_link_needs_strict_probe(const Vo4LinuxClangToolchain *toolchai
 
 static int link_linux_native(const char *source, const char *output, FILE *symbol_file,
                              const LinuxNativeSnapshots *snapshots, const char *soname,
-                             Vo4BuildProfile profile) {
-    Vo4LinuxClangToolchain toolchain = vo4_linux_clang_toolchain();
-    const Vo4Target *target = vo4_current_target();
+                             MeoBuildProfile profile) {
+    MeoLinuxClangToolchain toolchain = meo_linux_clang_toolchain();
+    const MeoTarget *target = meo_current_target();
     if (!target->mark_static_providers || !target->verify_static_providers ||
         !target->verify_dynamic_dependencies || !target->write_provider_assembly) {
         fputs("target does not support native provider verification\n", stderr);
@@ -274,14 +274,14 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
     const char *temp = getenv("TMPDIR");
     if (!temp || !*temp)
         temp = "/tmp";
-    char *directory = join_path(temp, "vo4-native-link-XXXXXX");
+    char *directory = join_path(temp, "meo-native-link-XXXXXX");
     char *object = NULL, *partial = NULL, *probe = NULL, *diagnostics = NULL;
     unsigned char *data = NULL, *marked = NULL;
     size_t size = 0, marked_size = 0, symbol_count = 0, required_count = 0, library_count = 0;
     NativeSymbol *symbols = NULL, *shared_symbols = NULL;
     int generated_fd = -1, anchor_fd = -1, marked_fd = -1, witness_fd = -1;
     int strict_fd = -1, strict_library_fd = -1;
-    Vo4LinuxNativeInput *native_inputs = NULL;
+    MeoLinuxNativeInput *native_inputs = NULL;
     char **arguments = NULL, **defines = NULL, **compile = NULL;
     char **shared_links = NULL, **shared_options = NULL, *shared_dir = NULL;
     const char **required = NULL;
@@ -309,32 +309,32 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
             cursor = &symbol->next;
         }
     }
-    if (symbol_count && !vo4_linux_snapshot_count(snapshots)) {
+    if (symbol_count && !meo_linux_snapshot_count(snapshots)) {
         fputs("external functions require explicitly supplied native libraries\n", stderr);
         goto cleanup;
     }
-    library_count = vo4_linux_snapshot_count(snapshots);
-    const LinuxNativeSnapshotKind *kinds = vo4_linux_snapshot_kinds(snapshots);
-    const unsigned char *unnamed = vo4_linux_snapshot_unnamed(snapshots);
+    library_count = meo_linux_snapshot_count(snapshots);
+    const LinuxNativeSnapshotKind *kinds = meo_linux_snapshot_kinds(snapshots);
+    const unsigned char *unnamed = meo_linux_snapshot_unnamed(snapshots);
     if (library_count > SIZE_MAX / sizeof(*required) ||
         !(required = calloc(library_count ? library_count : 1, sizeof(*required))) ||
         !(used = calloc(library_count ? library_count : 1, sizeof(*used))))
         goto cleanup;
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
         size_t provider;
-        if (!vo4_linux_snapshot_provider(snapshots, symbol->name, &provider)) {
+        if (!meo_linux_snapshot_provider(snapshots, symbol->name, &provider)) {
             fprintf(stderr, "could not identify native provider for '%s'\n", symbol->name);
             goto cleanup;
         }
-        if (kinds[provider] == VO4_LINUX_NATIVE_SHARED) {
+        if (kinds[provider] == MEO_LINUX_NATIVE_SHARED) {
             symbol->linux_shared = 1;
             used[provider] = 1;
         }
     }
     for (size_t i = 0; i < library_count; ++i) {
-        if (kinds[i] != VO4_LINUX_NATIVE_SHARED)
+        if (kinds[i] != MEO_LINUX_NATIVE_SHARED)
             continue;
-        const char *name = vo4_linux_snapshot_link_name(snapshots, i);
+        const char *name = meo_linux_snapshot_link_name(snapshots, i);
         if (!name) {
             fputs("could not identify shared library dependency name\n", stderr);
             goto cleanup;
@@ -344,8 +344,8 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
             goto cleanup;
         }
         for (size_t j = 0; j < i; ++j)
-            if (kinds[j] == VO4_LINUX_NATIVE_SHARED &&
-                !strcmp(name, vo4_linux_snapshot_link_name(snapshots, j))) {
+            if (kinds[j] == MEO_LINUX_NATIVE_SHARED &&
+                !strcmp(name, meo_linux_snapshot_link_name(snapshots, j))) {
                 fprintf(stderr, "multiple native shared libraries have dependency name '%s'\n", name);
                 goto cleanup;
             }
@@ -355,7 +355,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
     unsigned char marker[32];
     if (!random_marker(marker))
         goto cleanup;
-    char prefix[96] = "__vo4_native_origin_";
+    char prefix[96] = "__meo_native_origin_";
     static const char digits[] = "0123456789abcdef";
     size_t at = strlen(prefix);
     for (unsigned i = 0; i < sizeof(marker); ++i) {
@@ -381,7 +381,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         defines[define_count] = malloc(length + strlen(prefix) + 48);
         if (!defines[define_count])
             goto cleanup;
-        if (!vo4_linux_clang_native_builtin_define(defines[define_count], length + strlen(prefix) + 48,
+        if (!meo_linux_clang_native_builtin_define(defines[define_count], length + strlen(prefix) + 48,
                                                     symbol->name, prefix, index)) {
             fputs("could not construct native builtin option\n", stderr);
             free(defines[define_count]);
@@ -390,7 +390,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         }
         ++define_count;
     }
-    if (!vo4_linux_clang_native_compile_command_profile(&toolchain, compile, symbol_count + 10,
+    if (!meo_linux_clang_native_compile_command_profile(&toolchain, compile, symbol_count + 10,
                                                          source, object, defines, define_count,
                                                          profile)) {
         fputs("could not construct native compilation command\n", stderr);
@@ -401,20 +401,20 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         while (compile[count])
             ++count;
         compile[count++] = "-fPIC";
-        compile[count++] = "-DVO4_LIBRARY_RUNTIME";
+        compile[count++] = "-DMEO_LIBRARY_RUNTIME";
         compile[count] = NULL;
     }
     if (run_backend(compile, NULL, 0, NULL, NULL) != 1 || !read_file(object, &data, &size) ||
-        !target->inspect_object(data, size, symbols, VO4_OBJECT_GENERATED))
+        !target->inspect_object(data, size, symbols, MEO_OBJECT_GENERATED))
         goto cleanup;
-    generated_fd = vo4_seal_linux_buffer(data, size);
+    generated_fd = meo_seal_linux_buffer(data, size);
     free(data);
     data = NULL;
     if (generated_fd < 0)
         goto cleanup;
     char generated_path[48];
     snprintf(generated_path, sizeof(generated_path), "/proc/self/fd/%d", generated_fd);
-    Vo4LinuxClangCommand check = vo4_linux_clang_native_probe_command(&toolchain, probe, generated_path);
+    MeoLinuxClangCommand check = meo_linux_clang_native_probe_command(&toolchain, probe, generated_path);
     if (run_backend(check.arguments, &generated_fd, 1, NULL, diagnostics) != 1) {
         report_file(diagnostics);
         fputs("Clang cannot link sealed object files\n", stderr);
@@ -447,15 +447,15 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
     arguments = calloc(library_count * 3 + 26, sizeof(*arguments));
     if (!native_inputs || !arguments)
         goto cleanup;
-    const int *library_fds = vo4_linux_snapshot_fds(snapshots);
+    const int *library_fds = meo_linux_snapshot_fds(snapshots);
     char anchor_path[48];
     snprintf(anchor_path, sizeof(anchor_path), "/proc/self/fd/%d", anchor_fd);
     for (size_t i = 0; i < library_count; ++i) {
         snprintf(native_inputs[i].path, sizeof(native_inputs[i].path), "/proc/self/fd/%d", library_fds[i]);
-        native_inputs[i].shared = kinds[i] == VO4_LINUX_NATIVE_SHARED;
+        native_inputs[i].shared = kinds[i] == MEO_LINUX_NATIVE_SHARED;
     }
     size_t argument_capacity = library_count * 3 + 26;
-    if (!vo4_linux_clang_native_partial_command(&toolchain, arguments, argument_capacity, partial,
+    if (!meo_linux_clang_native_partial_command(&toolchain, arguments, argument_capacity, partial,
                                                 generated_path, anchor_path, native_inputs, library_count)) {
         fputs("could not construct native partial-link command\n", stderr);
         goto cleanup;
@@ -467,7 +467,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         goto cleanup;
     free(data);
     data = NULL;
-    marked_fd = vo4_seal_linux_buffer(marked, marked_size);
+    marked_fd = meo_seal_linux_buffer(marked, marked_size);
     free(marked);
     marked = NULL;
     if (marked_fd < 0)
@@ -476,9 +476,9 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
     if (witness_fd < 0)
         goto cleanup;
     for (size_t i = 0; i < library_count; ++i) {
-        if (kinds[i] != VO4_LINUX_NATIVE_SHARED || !unnamed[i])
+        if (kinds[i] != MEO_LINUX_NATIVE_SHARED || !unnamed[i])
             continue;
-        const char *name = vo4_linux_snapshot_link_name(snapshots, i);
+        const char *name = meo_linux_snapshot_link_name(snapshots, i);
         if (!shared_dir) {
             shared_dir = join_path(directory, "shared");
             shared_links = calloc(library_count, sizeof(*shared_links));
@@ -497,7 +497,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
             goto cleanup;
         }
         /* -l: records the basename while the private symlink targets the sealed fd. */
-        if (!vo4_linux_clang_native_shared_option(shared_options[i], length + 4, name)) {
+        if (!meo_linux_clang_native_shared_option(shared_options[i], length + 4, name)) {
             fputs("could not construct native shared-library option\n", stderr);
             goto cleanup;
         }
@@ -517,7 +517,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         if (needs_strict_probe < 0)
             goto cleanup;
     }
-    if (!vo4_linux_clang_native_final_command(&toolchain, arguments, argument_capacity, output,
+    if (!meo_linux_clang_native_final_command(&toolchain, arguments, argument_capacity, output,
                                               marked_path, witness_path, shared_dir,
                                               native_inputs, library_count)) {
         fputs("could not construct native final-link command\n", stderr);
@@ -537,12 +537,12 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         if (!needs_strict_probe)
             arguments[count++] = "-Wl,-z,defs";
         arguments[count++] = (char *)soname;
-        if (target->os != VO4_TARGET_ANDROID)
+        if (target->os != MEO_TARGET_ANDROID)
             arguments[count++] = "-lpthread";
         arguments[count] = NULL;
     }
     /* NDK LLD defaults to Android RELR, which the origin verifier cannot inspect. */
-    if (target->os == VO4_TARGET_ANDROID) {
+    if (target->os == MEO_TARGET_ANDROID) {
         size_t count = 0;
         while (count < argument_capacity && arguments[count])
             ++count;
@@ -565,13 +565,13 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
     if (needs_strict_probe) {
         /* The sealed provisional library supplies the backend's own runtime symbols. */
         strict_fd = make_assembly(target, symbols, prefix, marker, 1, 1);
-        strict_library_fd = vo4_seal_linux_buffer(data, size);
+        strict_library_fd = meo_seal_linux_buffer(data, size);
         if (strict_fd < 0 || strict_library_fd < 0)
             goto cleanup;
         char strict_path[48], strict_library_path[48];
         snprintf(strict_path, sizeof(strict_path), "/proc/self/fd/%d", strict_fd);
         snprintf(strict_library_path, sizeof(strict_library_path), "/proc/self/fd/%d", strict_library_fd);
-        if (!vo4_linux_clang_native_final_command(&toolchain, arguments, argument_capacity, probe,
+        if (!meo_linux_clang_native_final_command(&toolchain, arguments, argument_capacity, probe,
                                                   marked_path, strict_path, shared_dir,
                                                   native_inputs, library_count)) {
             fputs("could not construct strict native dependency check\n", stderr);
@@ -667,19 +667,19 @@ cleanup:
     return ok;
 }
 
-int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_file,
+int meo_link_linux_native(const char *source, const char *output, FILE *symbol_file,
                           const LinuxNativeSnapshots *snapshots) {
     return link_linux_native(source, output, symbol_file, snapshots, NULL,
-                             VO4_BUILD_PROFILE_NORMAL);
+                             MEO_BUILD_PROFILE_NORMAL);
 }
 
-int vo4_link_linux_native_profile(const char *source, const char *output, FILE *symbol_file,
-                                  const LinuxNativeSnapshots *snapshots, Vo4BuildProfile profile) {
+int meo_link_linux_native_profile(const char *source, const char *output, FILE *symbol_file,
+                                  const LinuxNativeSnapshots *snapshots, MeoBuildProfile profile) {
     return link_linux_native(source, output, symbol_file, snapshots, NULL, profile);
 }
 
-int vo4_link_linux_native_library(const char *source, const char *output, FILE *symbol_file,
+int meo_link_linux_native_library(const char *source, const char *output, FILE *symbol_file,
                                   const LinuxNativeSnapshots *snapshots, const char *soname) {
     return link_linux_native(source, output, symbol_file, snapshots, soname,
-                             VO4_BUILD_PROFILE_NORMAL);
+                             MEO_BUILD_PROFILE_NORMAL);
 }

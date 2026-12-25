@@ -33,7 +33,7 @@ marks source review only. One pair exercises a boundary within a family.
 | [Reserved operators](../../language/syntax.md#operators) and [contextual readiness](../../language/syntax.md#native-readiness-declarations) | parser_names reserved_name, parser_symbol | context / reserved |
 | [Literals](../../language/syntax.md#literals), [comments](../../language/syntax.md#comments), OP. One scalar after escape processing, comment termination, arithmetic `*`, `/` and `%` | lexer advance, parser_expressions, emit_c_operators | operators / reject_char4_escape, reject_char4_multiple, comment |
 | [Interpolation](../../language/syntax.md#string-interpolation), SR. Evaluate once in order and clean up on a throwing substitution | parser_expressions, emit_c_expressions, string_sink_runtime and std.text | phase96_templates includes success and throwing Stop |
-| Source paths are separate from token bytes | Host CLI source loader then lexer | path uses an ASCII program at đường.vo4. ascii_digit uses an ASCII path and an invalid name |
+| Source paths are separate from token bytes | Host CLI source loader then lexer | path uses an ASCII program at đường.meo. ascii_digit uses an ASCII path and an invalid name |
 
 The path test reaches successful C emission. It makes no claim about module resolution,
 path normalization or executable naming. The comment test checks the unterminated
@@ -52,7 +52,7 @@ block diagnostic. Documentation-comment semantics remain unspecified.
 
 The int8 literal 128 fails during compilation. An int8 and int16 mixed sum
 fails with expected int8, got int16. The three arithmetic faults compile,
-exit 1 with `VO4 integer arithmetic error` and return to zero tracked bytes.
+exit 1 with `MEO integer arithmetic error` and return to zero tracked bytes.
 No widening, wrapping or saturation rule was added.
 
 ### 11.2.4 — Declarations and initialization
@@ -92,9 +92,9 @@ alone could not infer the weak list element type.
 | [CL, captures preserve ownership](../../language/functions-and-closures.md) | sema_callable, emit_c_closure, emit_c_statement_bindings | closure_owner_scope, generic_ownership_effects / reject_closure_rebind_inner |
 
 An owner enters the cleanup stack before failure can leave an attached child
-untracked. [vo_link_child](../../../runtime/memory/object_runtime.h#L494)
-prepends each child. [vo_destroy_subtree](../../../runtime/memory/object_runtime.h#L609)
-invalidates weak observations before reclamation. [vo_reclaim_subtree](../../../runtime/memory/object_runtime.h#L548)
+untracked. [meo_link_child](../../../runtime/memory/object_runtime.h#L494)
+prepends each child. [meo_destroy_subtree](../../../runtime/memory/object_runtime.h#L609)
+invalidates weak observations before reclamation. [meo_reclaim_subtree](../../../runtime/memory/object_runtime.h#L548)
 descends through first_child and unlinks a leaf before releasing derived
 then base fields. This yields newest-child-first postorder even when construction
 stops early. The order is established by source inspection. The probes check
@@ -108,8 +108,8 @@ The suspended fallback in nullable_revalidate preserved the intervening write
 | --- | --- | --- |
 | [OP, FN, expression order](../../language/syntax.md#evaluation-order) and interrupted evaluation | emit_c_expressions, emit_c_operators | evaluation_order / throwing substitution in phase96_templates |
 | [CF, PM, branch proofs](../../language/control-flow.md) and lexical cleanup | sema_flow, emit_c_statement_control | flow_consolidation / reject_promote_branch |
-| [EX, cleanup across return, break and continue](../../language/functions-and-closures.md) | emit_c_statement_jumps, emit_c_exceptions, object_runtime vo_cleanup_to | finally_jumps / reject_finally_return, reject_finally_break, reject_finally_continue |
-| [EX, throw, catch and rethrow](../../language/syntax.md#exceptions) | emit_c_exceptions, object_runtime vo_co_unwind | exception_rethrow / reject_exception_rethrow |
+| [EX, cleanup across return, break and continue](../../language/functions-and-closures.md) | emit_c_statement_jumps, emit_c_exceptions, object_runtime meo_cleanup_to | finally_jumps / reject_finally_return, reject_finally_break, reject_finally_continue |
+| [EX, throw, catch and rethrow](../../language/syntax.md#exceptions) | emit_c_exceptions, object_runtime meo_co_unwind | exception_rethrow / reject_exception_rethrow |
 
 The saved return survived nested cleanup. A jump within a loop local to a
 finally block is distinct from escaping the block. The rethrow preserved
@@ -162,7 +162,7 @@ inputs are in LEXICAL in the harness. No language change was approved or made.
 | --- | --- | --- | --- |
 | F1 — Implementation defect, [no initial digit](../../language/syntax.md#identifier-rules) | `void ٢a() {}` with U+0662 vs `void 2a() {}` | Both are digit-led. The compiler accepted the former and rejected the latter. | [lexer](../../../compiler/src/frontend/lexer.c#L10) accepts each high byte. [Module validation](../../../compiler/src/frontend/parser_names.c#L51) has a similar predicate. Reconcile both in a separate compatibility change. Only the function case ran. |
 | F2 — Open design question, [identifier alphabet](../../language/syntax.md#identifier-rules) | `void ☃() {}` and `void á() {}` with U+0061 U+0301 | Unicode letters are expressly legal. Symbol starts and combining continuations have no explicit decision. Both emitted C. | Frontend and module validation. Decide character categories and normalization separately before tightening. Preserve Unicode paths independently. |
-| F3 — Documentation drift, [V1 status](../../language/specification.md#status-and-conflict-register) | Compare the pending Phase 8 boundary note with [completed package extraction](../phase-10/phase-10-verification.md) and the installed stdlib/net/vo4.toml | Current guidance should reflect package-owned APIs. The historical note still describes extraction as pending. | Specification guide. Marked the note as historical and linked the current package contract. |
+| F3 — Documentation drift, [V1 status](../../language/specification.md#status-and-conflict-register) | Compare the pending Phase 8 boundary note with [completed package extraction](../phase-10/phase-10-verification.md) and the installed stdlib/net/meo.toml | Current guidance should reflect package-owned APIs. The historical note still describes extraction as pending. | Specification guide. Marked the note as historical and linked the current package contract. |
 | F4 — Intentional limitation, [numeric rules](../../language/types.md) | `int8 v_small = 1; int16 v_large = v_small;` inside main | Lossless-only wording can suggest widening. The explicit compatible-width rule rejects this assignment, as observed. | Type checking. Preserve explicit conversion and reject_integer_width_mismatch. No automatic widening proposal adopted. |
 
 Carry forward the [11.1 repeated closure discrepancy](phase-11-baseline.md#closure-reproducer)
@@ -189,7 +189,7 @@ On macOS copy both phase11 Python files and the JSON record or use a checkout.
 ```sh
 python3 -B tests/harness/phase11_rules.py --base "$B" --record docs/design/phase-11-baseline.json --save "$OUT"
 cd "$OUT"
-"$B/linux1/sequence.exe" letter/main.vo4 narrow/main.vo4
+"$B/linux1/sequence.exe" letter/main.meo narrow/main.meo
 cmp first.c second.c
 ```
 

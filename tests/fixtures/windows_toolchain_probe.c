@@ -41,7 +41,7 @@ static int isolated_environment(const wchar_t *environment) {
 
 static int run_clang(const wchar_t *executable, wchar_t *command) {
     unsigned long status;
-    return vo4_windows_clang_run(executable, command, NULL, &status) && !status;
+    return meo_windows_clang_run(executable, command, NULL, &status) && !status;
 }
 
 int main(int argc, char **argv) {
@@ -53,46 +53,46 @@ int main(int argc, char **argv) {
     wchar_t command[512];
     wchar_t small[4];
     size_t length;
-    if (vo4_wide_format(small, 4, L"%ls", L"abc") != 3 || wcscmp(small, L"abc") ||
-        vo4_wide_format(small, 3, L"%ls", L"abc") >= 0 || small[0] != 0 ||
-        vo4_wide_format(small, 0, L"%ls", L"abc") >= 0) {
+    if (meo_wide_format(small, 4, L"%ls", L"abc") != 3 || wcscmp(small, L"abc") ||
+        meo_wide_format(small, 3, L"%ls", L"abc") >= 0 || small[0] != 0 ||
+        meo_wide_format(small, 0, L"%ls", L"abc") >= 0) {
         fputs("bounded wide formatting failed\n", stderr);
         return 1;
     }
-    Vo4WindowsClang clang = {L"C:\\tool chain\\clang.exe", L"C:\\tool chain\\ld.lld.exe",
+    MeoWindowsClang clang = {L"C:\\tool chain\\clang.exe", L"C:\\tool chain\\ld.lld.exe",
                              L"C:\\tool chain\\mingw"};
     expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "
                L"--sysroot=\"C:\\tool chain\\mingw\" -std=c99 -Wno-deprecated-non-prototype "
                L"-Wno-dll-attribute-on-redeclaration -Werror -c -x c \"input.c\" -o \"output.o\"";
     length = wcslen(expected);
-    if (!vo4_windows_clang_header_command(&clang, command, length + 1, L"input.c", L"output.o", 1) ||
+    if (!meo_windows_clang_header_command(&clang, command, length + 1, L"input.c", L"output.o", 1) ||
         wcscmp(command, expected) ||
-        vo4_windows_clang_header_command(&clang, command, length, L"input.c", L"output.o", 1) ||
-        vo4_windows_clang_header_command(&clang, command, 0, L"input.c", L"output.o", 1)) {
+        meo_windows_clang_header_command(&clang, command, length, L"input.c", L"output.o", 1) ||
+        meo_windows_clang_header_command(&clang, command, 0, L"input.c", L"output.o", 1)) {
         fputs("Clang header command or length check failed\n", stderr);
         return 1;
     }
     expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "
-               L"--sysroot=\"C:\\tool chain\\mingw\" -std=c99 -DVO4_LIBRARY_RUNTIME "
+               L"--sysroot=\"C:\\tool chain\\mingw\" -std=c99 -DMEO_LIBRARY_RUNTIME "
                L"-c -x c \"input.c\" -o \"output.o\"";
     length = wcslen(expected);
-    if (!vo4_windows_clang_generated_command(&clang, command, length + 1, L"input.c", L"output.o", 1) ||
+    if (!meo_windows_clang_generated_command(&clang, command, length + 1, L"input.c", L"output.o", 1) ||
         wcscmp(command, expected) ||
-        vo4_windows_clang_generated_command(&clang, command, length, L"input.c", L"output.o", 1)) {
+        meo_windows_clang_generated_command(&clang, command, length, L"input.c", L"output.o", 1)) {
         fputs("Clang generated-object command or length check failed\n", stderr);
         return 1;
     }
     expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "
-               L"--sysroot=\"C:\\tool chain\\mingw\" -g -O0 -std=c99 -DVO4_LIBRARY_RUNTIME "
+               L"--sysroot=\"C:\\tool chain\\mingw\" -g -O0 -std=c99 -DMEO_LIBRARY_RUNTIME "
                L"-c -x c \"input.c\" -o \"output.o\"";
     length = wcslen(expected);
-    if (!vo4_windows_clang_generated_command_profile(&clang, command, length + 1, L"input.c",
-                                                     L"output.o", 1, VO4_BUILD_PROFILE_DEBUG) ||
+    if (!meo_windows_clang_generated_command_profile(&clang, command, length + 1, L"input.c",
+                                                     L"output.o", 1, MEO_BUILD_PROFILE_DEBUG) ||
         wcscmp(command, expected) ||
-        vo4_windows_clang_generated_command_profile(&clang, command, length, L"input.c",
-                                                    L"output.o", 1, VO4_BUILD_PROFILE_DEBUG) ||
-        vo4_windows_clang_generated_command_profile(&clang, command, length + 1, L"input.c",
-                                                    L"output.o", 1, (Vo4BuildProfile)2)) {
+        meo_windows_clang_generated_command_profile(&clang, command, length, L"input.c",
+                                                    L"output.o", 1, MEO_BUILD_PROFILE_DEBUG) ||
+        meo_windows_clang_generated_command_profile(&clang, command, length + 1, L"input.c",
+                                                    L"output.o", 1, (MeoBuildProfile)2)) {
         fputs("Clang debug generated-object command failed\n", stderr);
         return 1;
     }
@@ -100,10 +100,10 @@ int main(int argc, char **argv) {
                L"--sysroot=\"C:\\tool chain\\mingw\" --ld-path=\"C:\\tool chain\\ld.lld.exe\" "
                L"-rtlib=libgcc -static -std=c99 -Wl,--dynamicbase -o \"out.exe\" -x c \"in.c\"";
     length = wcslen(expected);
-    if (!vo4_windows_clang_executable_command(&clang, command, length + 1, L"in.c", L"out.exe") ||
+    if (!meo_windows_clang_executable_command(&clang, command, length + 1, L"in.c", L"out.exe") ||
         wcscmp(command, expected) ||
-        vo4_windows_clang_executable_command(&clang, command, length, L"in.c", L"out.exe") ||
-        vo4_windows_clang_executable_command(&clang, command, 0, L"in.c", L"out.exe")) {
+        meo_windows_clang_executable_command(&clang, command, length, L"in.c", L"out.exe") ||
+        meo_windows_clang_executable_command(&clang, command, 0, L"in.c", L"out.exe")) {
         fputs("Clang executable command or length check failed\n", stderr);
         return 1;
     }
@@ -112,11 +112,11 @@ int main(int argc, char **argv) {
                L"-rtlib=libgcc -static -g -O0 -std=c99 -Wl,--dynamicbase "
                L"-o \"out.exe\" -x c \"in.c\"";
     length = wcslen(expected);
-    if (!vo4_windows_clang_executable_command_profile(&clang, command, length + 1, L"in.c",
-                                                      L"out.exe", VO4_BUILD_PROFILE_DEBUG) ||
+    if (!meo_windows_clang_executable_command_profile(&clang, command, length + 1, L"in.c",
+                                                      L"out.exe", MEO_BUILD_PROFILE_DEBUG) ||
         wcscmp(command, expected) ||
-        vo4_windows_clang_executable_command_profile(&clang, command, length, L"in.c",
-                                                     L"out.exe", VO4_BUILD_PROFILE_DEBUG)) {
+        meo_windows_clang_executable_command_profile(&clang, command, length, L"in.c",
+                                                     L"out.exe", MEO_BUILD_PROFILE_DEBUG)) {
         fputs("Clang debug executable command failed\n", stderr);
         return 1;
     }
@@ -126,41 +126,41 @@ int main(int argc, char **argv) {
                L"-o \"out.exe\" -x none \"input.o\" -x assembler \"witness.s\" -x none "
                L"\"a lib.a\" \"b.a\" -lws2_32";
     length = wcslen(expected);
-    if (!vo4_windows_clang_native_command(&clang, command, length + 1, L"input.o", L"witness.s",
+    if (!meo_windows_clang_native_command(&clang, command, length + 1, L"input.o", L"witness.s",
                                            libraries, 2, L"out.exe", 0, 1) ||
         wcscmp(command, expected) ||
-        vo4_windows_clang_native_command(&clang, command, length, L"input.o", L"witness.s",
+        meo_windows_clang_native_command(&clang, command, length, L"input.o", L"witness.s",
                                           libraries, 2, L"out.exe", 0, 1) ||
-        vo4_windows_clang_native_command(&clang, command, 512, L"input.o", NULL,
+        meo_windows_clang_native_command(&clang, command, 512, L"input.o", NULL,
                                           NULL, 1, L"out.exe", 0, 1)) {
         fputs("Clang native linker command or length check failed\n", stderr);
         return 1;
     }
     for (int dll = 0; dll <= 1; ++dll) {
         for (int sockets = 0; sockets <= 1; ++sockets) {
-            if (!vo4_windows_clang_native_command(&clang, command, 512, L"input.o", NULL,
+            if (!meo_windows_clang_native_command(&clang, command, 512, L"input.o", NULL,
                                                   NULL, 0, L"out", dll, sockets) ||
                 !!wcsstr(command, L"-lws2_32") != sockets || !!wcsstr(command, L"-shared") != dll)
                 return 1;
         }
     }
     static wchar_t clang_path[32768], linker_path[32768], sysroot_path[32768];
-    if (!vo4_windows_clang_toolchain(&clang, clang_path, linker_path, sysroot_path, 32768) ||
+    if (!meo_windows_clang_toolchain(&clang, clang_path, linker_path, sysroot_path, 32768) ||
         !wcsstr(clang_path, L"\\llvm\\bin\\clang.exe") ||
         !wcsstr(linker_path, L"\\llvm\\bin\\ld.lld.exe") ||
         !wcsstr(sysroot_path, L"\\mingw") ||
-        vo4_windows_clang_toolchain(&clang, clang_path, linker_path, sysroot_path, 1)) {
+        meo_windows_clang_toolchain(&clang, clang_path, linker_path, sysroot_path, 1)) {
         fputs("Clang bundle path selection failed\n", stderr);
         return 1;
     }
     unsigned char marker1[32], marker2[32];
     char prefix1[128], prefix2[128];
-    if (!vo4_windows_clang_witness_marker(marker1, prefix1, sizeof(prefix1)) ||
-        !vo4_windows_clang_witness_marker(marker2, prefix2, sizeof(prefix2)) ||
+    if (!meo_windows_clang_witness_marker(marker1, prefix1, sizeof(prefix1)) ||
+        !meo_windows_clang_witness_marker(marker2, prefix2, sizeof(prefix2)) ||
         !memcmp(marker1, marker2, sizeof(marker1)) ||
-        strncmp(prefix1, "__vo4_native_origin_", 20) || strlen(prefix1) != 85 ||
+        strncmp(prefix1, "__meo_native_origin_", 20) || strlen(prefix1) != 85 ||
         strcmp(prefix1 + 84, "_") ||
-        vo4_windows_clang_witness_marker(marker1, prefix1, 85)) {
+        meo_windows_clang_witness_marker(marker1, prefix1, 85)) {
         fputs("Clang witness marker generation failed\n", stderr);
         return 1;
     }
@@ -172,42 +172,42 @@ int main(int argc, char **argv) {
             return 1;
         }
     if (argc == 2) {
-        const wchar_t *real_clang = _wgetenv(L"VO4_TEST_CLANG");
-        const wchar_t *real_linker = _wgetenv(L"VO4_TEST_LINKER");
-        const wchar_t *real_sysroot = _wgetenv(L"VO4_TEST_SYSROOT");
-        const wchar_t *source = _wgetenv(L"VO4_TEST_SOURCE");
-        const wchar_t *object = _wgetenv(L"VO4_TEST_OBJECT");
-        const wchar_t *executable = _wgetenv(L"VO4_TEST_EXECUTABLE");
+        const wchar_t *real_clang = _wgetenv(L"MEO_TEST_CLANG");
+        const wchar_t *real_linker = _wgetenv(L"MEO_TEST_LINKER");
+        const wchar_t *real_sysroot = _wgetenv(L"MEO_TEST_SYSROOT");
+        const wchar_t *source = _wgetenv(L"MEO_TEST_SOURCE");
+        const wchar_t *object = _wgetenv(L"MEO_TEST_OBJECT");
+        const wchar_t *executable = _wgetenv(L"MEO_TEST_EXECUTABLE");
         static wchar_t real_command[32768];
-        Vo4WindowsClang real = {real_clang, real_linker, real_sysroot};
-        wchar_t *environment = vo4_windows_clang_environment();
+        MeoWindowsClang real = {real_clang, real_linker, real_sysroot};
+        wchar_t *environment = meo_windows_clang_environment();
         int ok = environment && isolated_environment(environment) &&
                  real_clang && real_linker && real_sysroot && object && executable;
         if (ok && !strcmp(argv[1], "--verify-arity")) {
-            ok = source && vo4_windows_clang_header_arity_command(&real, real_command, 32768,
+            ok = source && meo_windows_clang_header_arity_command(&real, real_command, 32768,
                                                                    source, object) &&
                  run_clang(real_clang, real_command);
         } else if (ok && !strcmp(argv[1], "--compile-generated")) {
-            int library = _wgetenv(L"VO4_TEST_LIBRARY") != NULL;
-            ok = source && vo4_windows_clang_generated_command(&real, real_command, 32768,
+            int library = _wgetenv(L"MEO_TEST_LIBRARY") != NULL;
+            ok = source && meo_windows_clang_generated_command(&real, real_command, 32768,
                                                                  source, object, library) &&
                  run_clang(real_clang, real_command);
         } else if (ok && !strcmp(argv[1], "--native-link")) {
-            const wchar_t *witness = _wgetenv(L"VO4_TEST_WITNESS");
-            const wchar_t *archive = _wgetenv(L"VO4_TEST_ARCHIVE");
-            int library = _wgetenv(L"VO4_TEST_LIBRARY") != NULL;
+            const wchar_t *witness = _wgetenv(L"MEO_TEST_WITNESS");
+            const wchar_t *archive = _wgetenv(L"MEO_TEST_ARCHIVE");
+            int library = _wgetenv(L"MEO_TEST_LIBRARY") != NULL;
             const wchar_t *native_libraries[] = {archive};
-            ok = vo4_windows_clang_native_command(&real, real_command, 32768, object, witness,
+            ok = meo_windows_clang_native_command(&real, real_command, 32768, object, witness,
                                                    archive ? native_libraries : NULL, archive ? 1 : 0,
                                                    executable, library, archive != NULL) &&
             run_clang(real_clang, real_command);
         } else if (ok) {
             ok = source &&
-                 vo4_windows_clang_header_command(&real, real_command, 32768, source, object, 1) &&
+                 meo_windows_clang_header_command(&real, real_command, 32768, source, object, 1) &&
                  run_clang(real_clang, real_command) &&
-                 vo4_windows_clang_executable_command(&real, real_command, 32768, source, executable) &&
+                 meo_windows_clang_executable_command(&real, real_command, 32768, source, executable) &&
                  run_clang(real_clang, real_command) &&
-                 vo4_wide_format(real_command, 32768, L"\"%ls\"", executable) >= 0 &&
+                 meo_wide_format(real_command, 32768, L"\"%ls\"", executable) >= 0 &&
                  run_command(executable, real_command, NULL);
         }
         free(environment);

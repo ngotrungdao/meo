@@ -17,6 +17,6 @@ static void test_free(void *p) {
 #define malloc test_malloc
 #define calloc test_calloc
 #define free test_free
-#define VO4_LIBRARY_RUNTIME
-#define VO4_RUNTIME_VALIDATE
+#define MEO_LIBRARY_RUNTIME
+#define MEO_RUNTIME_VALIDATE
 #include "generated.c"

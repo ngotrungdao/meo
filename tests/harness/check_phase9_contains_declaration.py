@@ -27,9 +27,9 @@ def main():
         compiler = root / installed.name
         shutil.copy2(installed, compiler)
         shutil.copytree(installed.parent / "stdlib", root / "stdlib")
-        declaration = root / "stdlib/text/src/text/search.vo4"
+        declaration = root / "stdlib/text/src/text/search.meo"
         index = root / "stdlib/default-bindings.toml"
-        source, output = root / "main.vo4", root / "main.c"
+        source, output = root / "main.meo", root / "main.c"
         source.write_text(PROGRAM, encoding="utf-8")
         assert declaration.read_text(encoding="utf-8").strip()
         result = emit(compiler, source, output)
@@ -39,7 +39,7 @@ def main():
         cases = [
             (index, index.read_text(encoding="utf-8") + '\n[native.string]\n',
              "invalid standard default binding index"),
-            (index, index.read_text(encoding="utf-8") + '\n[native.string]\ncontains = "vo_text_contains"\n',
+            (index, index.read_text(encoding="utf-8") + '\n[native.string]\ncontains = "meo_text_contains"\n',
              "invalid standard default binding index"),
             (declaration, DECLARATION.replace("public bool", "public int64").replace(
                 "return v_receiver.contains(v_pattern)", "return 1"), "requires its public typed function"),
@@ -52,7 +52,7 @@ def main():
             (index, index.read_text(encoding="utf-8").replace("std.text", "std.textcase"),
              "invalid standard default binding index"),
             (declaration, declaration.read_text(encoding="utf-8").replace(
-                "return vo_text_contains(", "return missingContains("), "unknown callable function"),
+                "return meo_text_contains(", "return missingContains("), "unknown callable function"),
         ]
         for path, replacement, expected in cases:
             saved = path.read_text(encoding="utf-8")

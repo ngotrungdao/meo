@@ -1,3 +1,3 @@
 #include <stdint.h>
 
-int64_t vo_probe_stack_charge(void);
+int64_t meo_probe_stack_charge(void);

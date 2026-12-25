@@ -36,7 +36,7 @@ def run_clients(root, objects, library, env, platform, negative=False):
         result = subprocess.run([str(executable)], cwd=root, env=child_env,
                                 capture_output=True, text=True, timeout=60)
         if negative:
-            if result.returncode != 1 or "vo4_p7_exports_add(ctx, 19, 23" not in result.stderr:
+            if result.returncode != 1 or "meo_p7_exports_add(ctx, 19, 23" not in result.stderr:
                 raise RuntimeError(f"Behavioral negative control was not detected: {result.returncode}\n{result.stderr}")
         elif result.returncode:
             raise RuntimeError(f"Frozen ABI client failed: {result.returncode}\n{result.stdout}{result.stderr}")
@@ -48,32 +48,32 @@ def check_windows_forwarded_export(root, cc, probe, env):
     directory.mkdir()
     target_source = directory / "target.c"
     target_source.write_text(
-        "__declspec(dllexport) int vo4_forward_anchor(void) { return 1; }\n"
-        "__declspec(dllexport) int vo4_forward_additive(void) { return 2; }\n",
+        "__declspec(dllexport) int meo_forward_anchor(void) { return 1; }\n"
+        "__declspec(dllexport) int meo_forward_additive(void) { return 2; }\n",
         encoding="utf-8")
-    target = directory / "vo4_forward_target.dll"
+    target = directory / "meo_forward_target.dll"
     origin_source = directory / "origin.c"
     origin_source.write_text(
         "#include <stdint.h>\n"
-        "__declspec(dllimport) int vo4_forward_anchor(void);\n"
-        "__declspec(dllexport) uint32_t vo4_p7_exports_abi_version(void) "
-        "{ return (uint32_t)vo4_forward_anchor(); }\n", encoding="utf-8")
+        "__declspec(dllimport) int meo_forward_anchor(void);\n"
+        "__declspec(dllexport) uint32_t meo_p7_exports_abi_version(void) "
+        "{ return (uint32_t)meo_forward_anchor(); }\n", encoding="utf-8")
     definition = directory / "origin.def"
     definition.write_text(
-        "LIBRARY vo4_forward_origin\nEXPORTS\n"
-        "vo4_p7_exports_additive=vo4_forward_target.vo4_forward_additive\n",
+        "LIBRARY meo_forward_origin\nEXPORTS\n"
+        "meo_p7_exports_additive=meo_forward_target.meo_forward_additive\n",
         encoding="utf-8")
-    origin = directory / "vo4_forward_origin.dll"
+    origin = directory / "meo_forward_origin.dll"
     main = directory / "main.c"
     main.write_text(
         "#include <windows.h>\n#include <stdint.h>\n"
-        "__declspec(dllimport) uint32_t vo4_p7_exports_abi_version(void);\n"
+        "__declspec(dllimport) uint32_t meo_p7_exports_abi_version(void);\n"
         "int main(void) {\n"
-        "    HMODULE origin = GetModuleHandleW(L\"vo4_forward_origin.dll\");\n"
-        "    HMODULE target = GetModuleHandleW(L\"vo4_forward_target.dll\");\n"
+        "    HMODULE origin = GetModuleHandleW(L\"meo_forward_origin.dll\");\n"
+        "    HMODULE target = GetModuleHandleW(L\"meo_forward_target.dll\");\n"
         "    HMODULE owner = NULL;\n"
-        "    FARPROC symbol = origin ? GetProcAddress(origin, \"vo4_p7_exports_additive\") : NULL;\n"
-        "    if (!vo4_p7_exports_abi_version() || !target || !symbol ||\n"
+        "    FARPROC symbol = origin ? GetProcAddress(origin, \"meo_p7_exports_additive\") : NULL;\n"
+        "    if (!meo_p7_exports_abi_version() || !target || !symbol ||\n"
         "        !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |\n"
         "                            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,\n"
         "                            (LPCWSTR)(uintptr_t)symbol, &owner) ||\n"
@@ -254,7 +254,7 @@ def check_versions(root, cc, library, env, platform):
         source.write_text(
             "#include <stdint.h>\n#ifdef _WIN32\n#define EXPORT __declspec(dllexport)\n"
             "#else\n#define EXPORT __attribute__((visibility(\"default\")))\n#endif\n" +
-            ("EXPORT uint32_t vo4_p7_exports_abi_version(void) { return %du; }\n" % version
+            ("EXPORT uint32_t meo_p7_exports_abi_version(void) { return %du; }\n" % version
              if version is not None else "EXPORT int unrelated(void) { return 0; }\n"),
             encoding="utf-8")
         stub = root / ("baseline-version-stub.dll" if platform == "windows" else
@@ -281,10 +281,10 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="abi-v2-") as tmp:
         root = Path(tmp)
         objects = compile_clients(root, cc, cc, os.environ)
-        source = root / "src/exports/main.vo4"
+        source = root / "src/exports/main.meo"
         source.parent.mkdir(parents=True)
-        shutil.copyfile(BASELINE / "exports.vo4", source)
-        (root / "vo4.toml").write_text('[package]\nname="exports"\nkind="library"\n')
+        shutil.copyfile(BASELINE / "exports.meo", source)
+        (root / "meo.toml").write_text('[package]\nname="exports"\nkind="library"\n')
         bundle = Path(run(root, args.compiler.resolve(), "build"))
         library = "exports.dll" if WINDOWS else "libexports.dylib" if MAC else "libexports.so"
         run_clients(root, objects, bundle / library, os.environ, platform)

@@ -44,5 +44,5 @@ static ssize_t probe_write(int fd, const void *data, size_t n) {
 
 int main(void) {
     int status = sample_main();
-    return status || calls != 4 || bad || vo_console_count;
+    return status || calls != 4 || bad || meo_console_count;
 }

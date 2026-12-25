@@ -1,6 +1,6 @@
 #include "led/led_device.h"
 
-extern int vo4_generated_main(void);
+extern int meo_generated_main(void);
 
 static void pulse(unsigned on_ms, unsigned off_ms) {
     led_put(1);
@@ -17,21 +17,21 @@ int main(void) {
     for (int i = 0; i < 3; ++i) pulse(600, 600);
     sleep_ms(1500);
 
-    if (vo4_generated_main() != 0) {
+    if (meo_generated_main() != 0) {
         /* Faults may never return here. Nonzero, fault and stall are all
            INCONCLUSIVE/FAIL-NOT-PASS, not distinct observable outcomes. */
         for (;;) sleep_ms(1000);
     }
-    /* Only normal return after all Vo4 checks reaches this repeating pattern. */
+    /* Only normal return after all Meo checks reaches this repeating pattern. */
     for (;;) {
-#ifdef VO4_LED_PULSES
-        for (int i = 1; i < VO4_LED_PULSES; ++i) pulse(120, 180);
+#ifdef MEO_LED_PULSES
+        for (int i = 1; i < MEO_LED_PULSES; ++i) pulse(120, 180);
 #else
         pulse(120, 180);
-#ifdef VO4_LED_INTEROP
+#ifdef MEO_LED_INTEROP
         pulse(120, 180);
 #endif
-#ifdef VO4_LED_BUFFER
+#ifdef MEO_LED_BUFFER
         pulse(120, 180);
         pulse(120, 180);
 #endif

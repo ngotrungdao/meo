@@ -24,12 +24,12 @@ def recheck(tools, cc, root):
 # Use the same checked size prepass for the builder and the direct sink.
 PREFLIGHT = """    size_t total = 0;
     for (size_t i = 0; i < count; ++i) {
-        size_t n = vo_string_list_at(view, i).length;
+        size_t n = meo_string_list_at(view, i).length;
         if (i) {
-            if (separator.length >= SIZE_MAX - total) { vo_text_fail(NULL); return; }
+            if (separator.length >= SIZE_MAX - total) { meo_text_fail(NULL); return; }
             total += separator.length;
         }
-        if (n >= SIZE_MAX - total) { vo_text_fail(NULL); return; }
+        if (n >= SIZE_MAX - total) { meo_text_fail(NULL); return; }
         total += n;
     }
 """
@@ -38,7 +38,7 @@ PREFLIGHT = """    size_t total = 0;
 def variant(source, name):
     if name == "42":
         return source
-    marker = "    size_t count = vo_string_list_count(view);\n"
+    marker = "    size_t count = meo_string_list_count(view);\n"
     assert source.count(marker) == 1
     if name == "reserve":
         return source.replace(marker, marker + PREFLIGHT +
@@ -52,22 +52,22 @@ def variant(source, name):
         setup += "    if (!trial_reserve(&builder, total)) goto failed;\n"
     return builder + source[:begin] + setup + """    for (size_t i = 0; i < count; ++i) {
         if (i && !trial_append(&builder, separator.bytes, separator.length)) goto failed;
-        VoTextSpan item = vo_string_list_at(view, i);
+        MeoTextSpan item = meo_string_list_at(view, i);
         if (!trial_append(&builder, item.bytes, item.length)) goto failed;
     }
     trial_finish(&builder, out);
     return;
 failed:
     trial_discard(&builder);
-    vo_text_fail(NULL);""" + source[end:]
+    meo_text_fail(NULL);""" + source[end:]
 
 
 def sweep(tool, cc, label):
     root = tool.parent
     for case in ("phase96_build", "phase96_join"):
-        emit(tool, FIXTURES / (case + ".vo4"), root / "program.c")
+        emit(tool, FIXTURES / (case + ".meo"), root / "program.c")
         exe = root / "fault.exe"
-        subprocess.run([cc, "-std=c99", "-DVO4_COUNT_ATTEMPTS", "-DVO4_RUNTIME_VALIDATE",
+        subprocess.run([cc, "-std=c99", "-DMEO_COUNT_ATTEMPTS", "-DMEO_RUNTIME_VALIDATE",
                         "-I", root, FIXTURES / "allocation_probe.c", "-lm", "-o", exe], check=True)
 
         def run(*args):
@@ -86,16 +86,16 @@ def profile(tools, cc, out, sanitize):
         root = tool.parent
         if name != "39":
             header.write_text(variant(original, name), encoding="utf-8")
-        emit(tool, FIXTURES / "phase96_build.vo4", root / "program.c")
+        emit(tool, FIXTURES / "phase96_build.meo", root / "program.c")
         flags = ["-DTRIAL"] if name in ("grow", "exact") else []
         if name not in ("39", "42"):
             flags.append("-DJOIN_ONLY")
         exe = root / "bench.exe"
         samples = {}
         for mode in (["sanitize"] if sanitize else ["ledger", "timing"]):
-            options = {"ledger": ["-DLEDGER", "-DVO4_RUNTIME_VALIDATE"],
+            options = {"ledger": ["-DLEDGER", "-DMEO_RUNTIME_VALIDATE"],
                        "timing": ["-O2"],
-                       "sanitize": ["-O1", "-g", "-fno-omit-frame-pointer", "-DVO4_RUNTIME_VALIDATE",
+                       "sanitize": ["-O1", "-g", "-fno-omit-frame-pointer", "-DMEO_RUNTIME_VALIDATE",
                                     "-fsanitize=address,undefined"]}[mode]
             subprocess.run([cc, "-std=c99", "-I", root, *flags, *options,
                             FIXTURES / "phase96_profile.c", "-lm", "-o", exe], check=True)

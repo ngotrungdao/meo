@@ -7,7 +7,7 @@ The [10.5 implementation](phase-10-readiness-implementation.md) accepts the foll
 introduce no global reserved names. Keep manifest-only packages and existing
 callers compatible. The earlier 10.3 compiler used for the experiment below accepts metadata only.
 
-```vo4
+```meo
 extern "C" readiness {
     provider signal_provider;
     owner Signal;
@@ -19,7 +19,7 @@ extern "C" readiness {
 ```
 
 The block declares the public owner and operations. The provider and step
-symbols are private C bindings. The package still supplies the Vo4 exception
+symbols are private C bindings. The package still supplies the Meo exception
 and checked [error adapter](../../language/native-packages.md#package-error-adapters-r4).
 The manifest selects C inputs, dependencies and targets. Ordinary packages
 have the same capabilities as installed ones.
@@ -58,16 +58,16 @@ reject extra, missing or incorrectly typed arguments.
 The [TCP mapping](phase-10-native-audit.md#1013-tcp-trace) keeps both owners,
 all eight operations and their C symbols unchanged. The seven shapes above
 cover two separate close declarations. Keep the current nonblocking
-`Vo4ReadyResult step(Vo4ReadyCall *)` and `Vo4ReadyProvider` contracts.
+`MeoReadyResult step(MeoReadyCall *)` and `MeoReadyProvider` contracts.
 No new C ABI, public raw pointer or privilege for a package name is needed.
 
 ## 10.4.2 Executable V1 experiment
 
 Compare [the original provider](../../../tests/fixtures/ready_signal.h) and
-[caller](../../../tests/fixtures/ready_signal.vo4) with the
-[V1 wrapper](../../../tests/fixtures/ready_v1.vo4),
+[caller](../../../tests/fixtures/ready_signal.meo) with the
+[V1 wrapper](../../../tests/fixtures/ready_v1.meo),
 [private C adapter](../../../tests/fixtures/ready_v1.h) and
-[scalar caller](../../../tests/fixtures/ready_v1_app.vo4).
+[scalar caller](../../../tests/fixtures/ready_v1_app.meo).
 The harness removes the readiness key for the second compilation. Both use
 one staged compiler, a single-isolate test provider and one live handle at
 a time. The prototype uses static native state solely to check lifetimes.
@@ -173,7 +173,7 @@ modules under the [provider rules](../../language/native-packages.md#package-rea
 
 Existing accepted caller, valid under both declaration paths since 10.5.
 
-```vo4
+```meo
 module app;
 import std.signal as sig;
 void main() {
@@ -186,7 +186,7 @@ void main() {
 Replace the body with one row below. The [design probe](../../../tests/harness/check_ready_design.py)
 checks the line, diagnostic substring and preservation of the prior emitted C.
 
-| Rejected line 4 of main.vo4 | Revision 46 diagnostic |
+| Rejected line 4 of main.meo | Revision 46 diagnostic |
 | --- | --- |
 | `sig.Signal s_a = sig.waitFor(42, 42, "abc", 5000);` | expected bool, got int64 |
 | `sig.Signal s_a = sig.waitFor(42, true, "abc", false);` | expected int64, got bool |
@@ -200,7 +200,7 @@ missing fourth argument at line 4. The latter reports too few arguments.
 For the proposed block above, an unknown owner in query should point to the
 owner on line 6, an unsupported parameter to its token on line 5 and a
 duplicate owner to its second declaration. These are acceptance criteria
-for 10.5. The [source fixture](../../../tests/fixtures/ready_source.vo4) adds a module header before the block, shifting its line numbers by one.
+for 10.5. The [source fixture](../../../tests/fixtures/ready_source.meo) adds a module header before the block, shifting its line numbers by one.
 
 ### Three-host evidence
 

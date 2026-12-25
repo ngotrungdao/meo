@@ -4,102 +4,102 @@
 
 #include <setjmp.h>
 
-typedef struct VoObject VoObject;
-typedef struct VoString VoString;
-typedef struct VoTypeInfo {
+typedef struct MeoObject MeoObject;
+typedef struct MeoString MeoString;
+typedef struct MeoTypeInfo {
     size_t size;
-    void (*release_fields)(VoObject *);
-    const struct VoTypeInfo *base_type;
-} VoTypeInfo;
-typedef struct VoWeakEntry VoWeakEntry;
-typedef struct VoWeakControl {
-    VoObject *object;
+    void (*release_fields)(MeoObject *);
+    const struct MeoTypeInfo *base_type;
+} MeoTypeInfo;
+typedef struct MeoWeakEntry MeoWeakEntry;
+typedef struct MeoWeakControl {
+    MeoObject *object;
     uint32_t weak_count;
-    VoWeakEntry *collection_entries;
-} VoWeakControl;
-struct VoObject {
-    const VoTypeInfo *type;
-    VoWeakControl *weak_block;
+    MeoWeakEntry *collection_entries;
+} MeoWeakControl;
+struct MeoObject {
+    const MeoTypeInfo *type;
+    MeoWeakControl *weak_block;
 };
 
 /* Ownership links live in the allocation prefix, outside the object header. */
-typedef union VoAllocation VoAllocation;
-union VoAllocation {
+typedef union MeoAllocation MeoAllocation;
+union MeoAllocation {
     struct {
-        VoAllocation *parent, *first_child, *next, *previous;
+        MeoAllocation *parent, *first_child, *next, *previous;
     } links;
     long double alignment;
     void *pointer_alignment;
 };
 
-typedef struct VoOwner {
-    struct VoOwner *previous;
-    VoObject *object;
-    VoWeakControl **weak_slot;
-    void (*end_observation)(VoObject *);
-    VoString *text_slot;
+typedef struct MeoOwner {
+    struct MeoOwner *previous;
+    MeoObject *object;
+    MeoWeakControl **weak_slot;
+    void (*end_observation)(MeoObject *);
+    MeoString *text_slot;
     void *value_slot;
     void (*drop_value)(void *);
-} VoOwner;
+} MeoOwner;
 
-typedef struct VoExceptionRecord {
+typedef struct MeoExceptionRecord {
     unsigned type;
     const char *name;
     const char *path;
     int line;
     void *payload;
     void (*drop_payload)(void *);
-} VoExceptionRecord;
-typedef struct VoCatchContext {
-    VoExceptionRecord *record;
-    struct VoCatchContext *previous;
-} VoCatchContext;
-typedef struct VoExceptionFrame {
+} MeoExceptionRecord;
+typedef struct MeoCatchContext {
+    MeoExceptionRecord *record;
+    struct MeoCatchContext *previous;
+} MeoCatchContext;
+typedef struct MeoExceptionFrame {
     jmp_buf target;
-    struct VoExceptionFrame *previous;
-    VoOwner *cleanup_boundary;
-    VoCatchContext *catch_context;
-} VoExceptionFrame;
+    struct MeoExceptionFrame *previous;
+    MeoOwner *cleanup_boundary;
+    MeoCatchContext *catch_context;
+} MeoExceptionFrame;
 
 /* The initial executable has a single execution context. */
-static VoOwner *vo_owners;
+static MeoOwner *meo_owners;
 
-static VoExceptionFrame *vo_exception_frames;
-static VoExceptionRecord *vo_pending_exception;
-static VoCatchContext *vo_catch_context;
+static MeoExceptionFrame *meo_exception_frames;
+static MeoExceptionRecord *meo_pending_exception;
+static MeoCatchContext *meo_catch_context;
 
-static void vo_weak_release(VoWeakControl *block);
+static void meo_weak_release(MeoWeakControl *block);
 
-static void vo_weak_entries_invalidate(VoWeakControl *block);
+static void meo_weak_entries_invalidate(MeoWeakControl *block);
 
-static void vo_string_release(VoString *text);
+static void meo_string_release(MeoString *text);
 
-static void vo_cleanup_and_exit(void);
+static void meo_cleanup_and_exit(void);
 
-static VoAllocation *vo_allocation(VoObject *object) {
-    return (VoAllocation *)object - 1;
+static MeoAllocation *meo_allocation(MeoObject *object) {
+    return (MeoAllocation *)object - 1;
 }
 
-static VoObject *vo_payload(VoAllocation *allocation) {
-    return (VoObject *)(allocation + 1);
+static MeoObject *meo_payload(MeoAllocation *allocation) {
+    return (MeoObject *)(allocation + 1);
 }
 
-static VoObject *vo_allocate_object(const VoTypeInfo *type) {
-    VoAllocation *allocation;
-    VoObject *object;
+static MeoObject *meo_allocate_object(const MeoTypeInfo *type) {
+    MeoAllocation *allocation;
+    MeoObject *object;
     if (type->size > SIZE_MAX - sizeof(*allocation))
         return NULL;
     allocation = calloc(1, sizeof(*allocation) + type->size);
     if (!allocation)
         return NULL;
-    object = vo_payload(allocation);
+    object = meo_payload(allocation);
     object->type = type;
     return object;
 }
 
-static void vo_link_child(VoObject *parent, VoObject *child) {
-    VoAllocation *owner = vo_allocation(parent);
-    VoAllocation *node = vo_allocation(child);
+static void meo_link_child(MeoObject *parent, MeoObject *child) {
+    MeoAllocation *owner = meo_allocation(parent);
+    MeoAllocation *node = meo_allocation(child);
     node->links.parent = owner;
     node->links.next = owner->links.first_child;
     if (node->links.next)
@@ -107,7 +107,7 @@ static void vo_link_child(VoObject *parent, VoObject *child) {
     owner->links.first_child = node;
 }
 
-static void vo_unlink(VoAllocation *node) {
+static void meo_unlink(MeoAllocation *node) {
     if (node->links.previous)
         node->links.previous->links.next = node->links.next;
     else if (node->links.parent)
@@ -116,15 +116,15 @@ static void vo_unlink(VoAllocation *node) {
         node->links.next->links.previous = node->links.previous;
 }
 
-static void vo_invalidate_subtree(VoAllocation *root) {
-    VoAllocation *node = root;
+static void meo_invalidate_subtree(MeoAllocation *root) {
+    MeoAllocation *node = root;
     for (;;) {
-        VoObject *object = vo_payload(node);
+        MeoObject *object = meo_payload(node);
         if (object->weak_block) {
-            VoWeakControl *block = object->weak_block;
+            MeoWeakControl *block = object->weak_block;
             object->weak_block = NULL;
             block->object = NULL;
-            vo_weak_entries_invalidate(block);
+            meo_weak_entries_invalidate(block);
         }
         if (node->links.first_child) {
             node = node->links.first_child;
@@ -138,11 +138,11 @@ static void vo_invalidate_subtree(VoAllocation *root) {
     }
 }
 
-static void vo_reclaim_subtree(VoAllocation *root) {
-    VoAllocation *node = root;
+static void meo_reclaim_subtree(MeoAllocation *root) {
+    MeoAllocation *node = root;
     for (;;) {
-        VoAllocation *parent;
-        VoObject *object;
+        MeoAllocation *parent;
+        MeoObject *object;
         int last;
         if (node->links.first_child) {
             node = node->links.first_child;
@@ -150,9 +150,9 @@ static void vo_reclaim_subtree(VoAllocation *root) {
         }
         parent = node->links.parent;
         last = node == root;
-        object = vo_payload(node);
-        vo_unlink(node);
-        for (const VoTypeInfo *type = object->type; type; type = type->base_type)
+        object = meo_payload(node);
+        meo_unlink(node);
+        for (const MeoTypeInfo *type = object->type; type; type = type->base_type)
             if (type->release_fields)
                 type->release_fields(object);
         free(node);
@@ -162,41 +162,41 @@ static void vo_reclaim_subtree(VoAllocation *root) {
     }
 }
 
-static void vo_destroy_subtree(VoObject *object) {
-    VoAllocation *root = vo_allocation(object);
-    vo_invalidate_subtree(root);
-    vo_reclaim_subtree(root);
+static void meo_destroy_subtree(MeoObject *object) {
+    MeoAllocation *root = meo_allocation(object);
+    meo_invalidate_subtree(root);
+    meo_reclaim_subtree(root);
 }
 
-static void vo_release_owner(void) {
-    VoOwner *owner = vo_owners;
-    VoObject *object = owner->object;
-    vo_owners = owner->previous;
+static void meo_release_owner(void) {
+    MeoOwner *owner = meo_owners;
+    MeoObject *object = owner->object;
+    meo_owners = owner->previous;
     if (owner->drop_value) {
         owner->drop_value(owner->value_slot);
         return;
     }
     if (owner->text_slot) {
-        vo_string_release(owner->text_slot);
+        meo_string_release(owner->text_slot);
         return;
     }
     if (owner->weak_slot) {
-        VoWeakControl *weak = *owner->weak_slot;
+        MeoWeakControl *weak = *owner->weak_slot;
         if (owner->end_observation && weak && weak->object)
             owner->end_observation(weak->object);
-        vo_weak_release(weak);
+        meo_weak_release(weak);
         return;
     }
-    vo_destroy_subtree(object);
+    meo_destroy_subtree(object);
 }
 
-static void vo_cleanup_to(VoOwner *boundary) {
-    while (vo_owners != boundary)
-        vo_release_owner();
+static void meo_cleanup_to(MeoOwner *boundary) {
+    while (meo_owners != boundary)
+        meo_release_owner();
 }
 
-static void vo_exception_record_drop(void *slot) {
-    VoExceptionRecord **record = slot;
+static void meo_exception_record_drop(void *slot) {
+    MeoExceptionRecord **record = slot;
     if (!*record)
         return;
     if ((*record)->drop_payload)
@@ -206,135 +206,135 @@ static void vo_exception_record_drop(void *slot) {
     *record = NULL;
 }
 
-static void vo_exception_frame_push(VoExceptionFrame *frame, VoOwner *boundary) {
-    frame->previous = vo_exception_frames;
+static void meo_exception_frame_push(MeoExceptionFrame *frame, MeoOwner *boundary) {
+    frame->previous = meo_exception_frames;
     frame->cleanup_boundary = boundary;
-    frame->catch_context = vo_catch_context;
-    vo_exception_frames = frame;
+    frame->catch_context = meo_catch_context;
+    meo_exception_frames = frame;
 }
 
-static void vo_exception_frame_pop(VoExceptionFrame *frame) {
-    if (vo_exception_frames != frame)
+static void meo_exception_frame_pop(MeoExceptionFrame *frame) {
+    if (meo_exception_frames != frame)
         abort();
-    vo_exception_frames = frame->previous;
-    vo_catch_context = frame->catch_context;
+    meo_exception_frames = frame->previous;
+    meo_catch_context = frame->catch_context;
 }
 
-static void vo_exception_track(VoOwner *owner, VoExceptionRecord **record) {
-    *owner = (VoOwner){.previous = vo_owners, .value_slot = record,
-                       .drop_value = vo_exception_record_drop};
-    vo_owners = owner;
+static void meo_exception_track(MeoOwner *owner, MeoExceptionRecord **record) {
+    *owner = (MeoOwner){.previous = meo_owners, .value_slot = record,
+                       .drop_value = meo_exception_record_drop};
+    meo_owners = owner;
 }
 
-static void vo_exception_untrack(VoOwner *owner) {
-    if (vo_owners != owner)
+static void meo_exception_untrack(MeoOwner *owner) {
+    if (meo_owners != owner)
         abort();
-    vo_owners = owner->previous;
+    meo_owners = owner->previous;
 }
 
-static VoExceptionRecord *vo_exception_take_pending(void) {
-    VoExceptionRecord *record = vo_pending_exception;
-    vo_pending_exception = NULL;
+static MeoExceptionRecord *meo_exception_take_pending(void) {
+    MeoExceptionRecord *record = meo_pending_exception;
+    meo_pending_exception = NULL;
     return record;
 }
 
-static int vo_exception_matches(const VoExceptionRecord *record, unsigned type) {
+static int meo_exception_matches(const MeoExceptionRecord *record, unsigned type) {
     return record && record->type == type;
 }
 
-static void vo_exception_jump(void) {
-    VoExceptionFrame *frame = vo_exception_frames;
+static void meo_exception_jump(void) {
+    MeoExceptionFrame *frame = meo_exception_frames;
     if (!frame) {
-        fputs("VO4 exception raised without a handler\n", stderr);
-        vo_exception_record_drop(&vo_pending_exception);
-        vo_cleanup_and_exit();
+        fputs("MEO exception raised without a handler\n", stderr);
+        meo_exception_record_drop(&meo_pending_exception);
+        meo_cleanup_and_exit();
     }
-    vo_cleanup_to(frame->cleanup_boundary);
-    vo_catch_context = frame->catch_context;
+    meo_cleanup_to(frame->cleanup_boundary);
+    meo_catch_context = frame->catch_context;
     longjmp(frame->target, 1);
 }
 
-static void vo_exception_raise_record(VoExceptionRecord *record) {
-    vo_pending_exception = record;
-    vo_exception_jump();
+static void meo_exception_raise_record(MeoExceptionRecord *record) {
+    meo_pending_exception = record;
+    meo_exception_jump();
 }
 
-static void vo_exception_rethrow(void) {
-    VoExceptionRecord *record;
-    if (!vo_catch_context || !vo_catch_context->record) {
-        fputs("VO4 rethrow outside catch\n", stderr);
-        vo_cleanup_and_exit();
+static void meo_exception_rethrow(void) {
+    MeoExceptionRecord *record;
+    if (!meo_catch_context || !meo_catch_context->record) {
+        fputs("MEO rethrow outside catch\n", stderr);
+        meo_cleanup_and_exit();
     }
-    record = vo_catch_context->record;
-    for (VoOwner *owner = vo_owners; owner; owner = owner->previous)
-        if (owner->drop_value == vo_exception_record_drop &&
-            *(VoExceptionRecord **)owner->value_slot == record) {
-            *(VoExceptionRecord **)owner->value_slot = NULL;
+    record = meo_catch_context->record;
+    for (MeoOwner *owner = meo_owners; owner; owner = owner->previous)
+        if (owner->drop_value == meo_exception_record_drop &&
+            *(MeoExceptionRecord **)owner->value_slot == record) {
+            *(MeoExceptionRecord **)owner->value_slot = NULL;
             break;
         }
-    vo_exception_raise_record(record);
+    meo_exception_raise_record(record);
 }
 
-static void vo_exception_forward(void) {
-    VoExceptionFrame *frame = vo_exception_frames;
-    if (!vo_pending_exception) {
-        fputs("VO4 missing pending exception\n", stderr);
-        vo_cleanup_and_exit();
+static void meo_exception_forward(void) {
+    MeoExceptionFrame *frame = meo_exception_frames;
+    if (!meo_pending_exception) {
+        fputs("MEO missing pending exception\n", stderr);
+        meo_cleanup_and_exit();
     }
     if (!frame) {
-        fprintf(stderr, "VO4 uncaught exception '%s' at %s:%d\n",
-                vo_pending_exception->name, vo_pending_exception->path, vo_pending_exception->line);
-        vo_exception_record_drop(&vo_pending_exception);
-        vo_cleanup_and_exit();
+        fprintf(stderr, "MEO uncaught exception '%s' at %s:%d\n",
+                meo_pending_exception->name, meo_pending_exception->path, meo_pending_exception->line);
+        meo_exception_record_drop(&meo_pending_exception);
+        meo_cleanup_and_exit();
     }
-    vo_cleanup_to(frame->cleanup_boundary);
-    vo_catch_context = frame->catch_context;
+    meo_cleanup_to(frame->cleanup_boundary);
+    meo_catch_context = frame->catch_context;
     longjmp(frame->target, 1);
 }
 
-static void vo_cleanup_and_exit(void) {
-    while (vo_owners)
-        vo_release_owner();
+static void meo_cleanup_and_exit(void) {
+    while (meo_owners)
+        meo_release_owner();
     exit(EXIT_FAILURE);
 }
 
-static void vo_track_value(VoOwner *owner, void *slot, void (*drop)(void *)) {
-    *owner = (VoOwner){.previous = vo_owners, .value_slot = slot, .drop_value = drop};
-    vo_owners = owner;
+static void meo_track_value(MeoOwner *owner, void *slot, void (*drop)(void *)) {
+    *owner = (MeoOwner){.previous = meo_owners, .value_slot = slot, .drop_value = drop};
+    meo_owners = owner;
 }
 
-static void vo_track_owner(VoOwner *owner, VoObject *object) {
-    *owner = (VoOwner){.previous = vo_owners, .object = object};
-    vo_owners = owner;
+static void meo_track_owner(MeoOwner *owner, MeoObject *object) {
+    *owner = (MeoOwner){.previous = meo_owners, .object = object};
+    meo_owners = owner;
 }
 
-static void vo_disarm_owner(VoOwner *owner) {
-    if (vo_owners != owner)
+static void meo_disarm_owner(MeoOwner *owner) {
+    if (meo_owners != owner)
         abort();
-    vo_owners = owner->previous;
+    meo_owners = owner->previous;
 }
 
-static void *vo_new_owner(VoOwner *owner, const VoTypeInfo *type) {
-    VoObject *object = vo_allocate_object(type);
+static void *meo_new_owner(MeoOwner *owner, const MeoTypeInfo *type) {
+    MeoObject *object = meo_allocate_object(type);
     if (!object) {
-        fputs("VO4 object allocation failed\n", stderr);
-        vo_cleanup_and_exit();
+        fputs("MEO object allocation failed\n", stderr);
+        meo_cleanup_and_exit();
     }
-    vo_track_owner(owner, object);
+    meo_track_owner(owner, object);
     return object;
 }
 
-static int vo_weak_retain(VoWeakControl *block) {
+static int meo_weak_retain(MeoWeakControl *block) {
     if (block->weak_count == UINT32_MAX)
         return 0;
     ++block->weak_count;
     return 1;
 }
 
-static VoWeakControl *vo_weak_acquire(VoObject *object) {
-    VoWeakControl *block = object->weak_block;
+static MeoWeakControl *meo_weak_acquire(MeoObject *object) {
+    MeoWeakControl *block = object->weak_block;
     if (block)
-        return vo_weak_retain(block) ? block : NULL;
+        return meo_weak_retain(block) ? block : NULL;
     block = malloc(sizeof(*block));
     if (!block)
         return NULL;
@@ -345,7 +345,7 @@ static VoWeakControl *vo_weak_acquire(VoObject *object) {
     return block;
 }
 
-static void vo_weak_release(VoWeakControl *block) {
+static void meo_weak_release(MeoWeakControl *block) {
     if (!block)
         return;
     if (!block->weak_count)
@@ -357,76 +357,76 @@ static void vo_weak_release(VoWeakControl *block) {
     free(block);
 }
 
-static void vo_weak_failure(void) {
-    fputs("VO4 weak handle acquisition failed\n", stderr);
-    vo_cleanup_and_exit();
+static void meo_weak_failure(void) {
+    fputs("MEO weak handle acquisition failed\n", stderr);
+    meo_cleanup_and_exit();
 }
 
-static VoWeakControl *vo_weak_from_owner(VoObject *object) {
+static MeoWeakControl *meo_weak_from_owner(MeoObject *object) {
     if (!object)
         return NULL;
-    VoWeakControl *block = vo_weak_acquire(object);
+    MeoWeakControl *block = meo_weak_acquire(object);
     if (!block)
-        vo_weak_failure();
+        meo_weak_failure();
     return block;
 }
 
-static VoWeakControl *vo_weak_copy(VoWeakControl *block) {
-    if (block && !vo_weak_retain(block))
-        vo_weak_failure();
+static MeoWeakControl *meo_weak_copy(MeoWeakControl *block) {
+    if (block && !meo_weak_retain(block))
+        meo_weak_failure();
     return block;
 }
 
-static void vo_track_weak(VoOwner *entry, VoWeakControl **slot) {
-    *entry = (VoOwner){.previous = vo_owners, .weak_slot = slot};
-    vo_owners = entry;
+static void meo_track_weak(MeoOwner *entry, MeoWeakControl **slot) {
+    *entry = (MeoOwner){.previous = meo_owners, .weak_slot = slot};
+    meo_owners = entry;
 }
 
-static void vo_weak_replace(VoWeakControl **slot, VoWeakControl *owned) {
-    VoWeakControl *previous = *slot;
+static void meo_weak_replace(MeoWeakControl **slot, MeoWeakControl *owned) {
+    MeoWeakControl *previous = *slot;
     *slot = owned;
-    vo_weak_release(previous);
+    meo_weak_release(previous);
 }
 
-static VoObject *vo_weak_target(VoWeakControl *block) {
+static MeoObject *meo_weak_target(MeoWeakControl *block) {
     return block ? block->object : NULL;
 }
 
 #include <string.h>
 
-struct VoString {
+struct MeoString {
     const char *bytes;
     size_t length;
     size_t capacity; /* Zero denotes immutable static storage. */
 };
 
-static void vo_string_release(VoString *text) {
+static void meo_string_release(MeoString *text) {
     if (text->capacity)
         free((void *)text->bytes);
-    *text = (VoString){0};
+    *text = (MeoString){0};
 }
 
-static void vo_track_text(VoOwner *entry, VoString *slot) {
-    *entry = (VoOwner){.previous = vo_owners, .text_slot = slot};
-    vo_owners = entry;
+static void meo_track_text(MeoOwner *entry, MeoString *slot) {
+    *entry = (MeoOwner){.previous = meo_owners, .text_slot = slot};
+    meo_owners = entry;
 }
 
-static VoString vo_string_literal(const char *bytes) {
-    return (VoString){bytes, strlen(bytes), 0};
+static MeoString meo_string_literal(const char *bytes) {
+    return (MeoString){bytes, strlen(bytes), 0};
 }
 
-static void vo_string_failure(void) {
-    fputs("VO4 string allocation failed\n", stderr);
-    vo_cleanup_and_exit();
+static void meo_string_failure(void) {
+    fputs("MEO string allocation failed\n", stderr);
+    meo_cleanup_and_exit();
 }
 
-static void vo_string_append(VoString *builder, VoString suffix) {
+static void meo_string_append(MeoString *builder, MeoString suffix) {
     size_t required;
     char *buffer;
     if (!suffix.length)
         return;
     if (suffix.length > SIZE_MAX - builder->length - 1)
-        vo_string_failure();
+        meo_string_failure();
     required = builder->length + suffix.length + 1;
     if (required > builder->capacity) {
         size_t capacity = builder->capacity ? builder->capacity : 32;
@@ -434,7 +434,7 @@ static void vo_string_append(VoString *builder, VoString suffix) {
             capacity = capacity > SIZE_MAX / 2 ? required : capacity * 2;
         buffer = malloc(capacity);
         if (!buffer)
-            vo_string_failure();
+            meo_string_failure();
         if (builder->length)
             memcpy(buffer, builder->bytes, builder->length);
         if (builder->capacity)
@@ -449,7 +449,7 @@ static void vo_string_append(VoString *builder, VoString suffix) {
 }
 
 /* Clone into an empty slot. On failure the slot and source are unchanged. */
-static int vo_string_try_clone(VoString *slot, VoString text) {
+static int meo_string_try_clone(MeoString *slot, MeoString text) {
     if (!text.capacity) {
         *slot = text;
         return 1;
@@ -461,35 +461,35 @@ static int vo_string_try_clone(VoString *slot, VoString text) {
         return 0;
     memcpy(bytes, text.bytes, text.length);
     bytes[text.length] = '\0';
-    *slot = (VoString){bytes, text.length, text.length + 1};
+    *slot = (MeoString){bytes, text.length, text.length + 1};
     return 1;
 }
 
-static VoString vo_string_copy(VoString text) {
-    VoString copy = {0};
+static MeoString meo_string_copy(MeoString text) {
+    MeoString copy = {0};
     if (!text.capacity)
         return text;
-    vo_string_append(&copy, text);
+    meo_string_append(&copy, text);
     return copy;
 }
 
-static VoString vo_string_take(VoString *slot) {
-    VoString value = *slot;
-    *slot = (VoString){0};
+static MeoString meo_string_take(MeoString *slot) {
+    MeoString value = *slot;
+    *slot = (MeoString){0};
     return value;
 }
 
-static void vo_string_replace(VoString *slot, VoString owned) {
-    vo_string_release(slot);
+static void meo_string_replace(MeoString *slot, MeoString owned) {
+    meo_string_release(slot);
     *slot = owned;
 }
 
-static int vo_string_equal(VoString left, VoString right) {
+static int meo_string_equal(MeoString left, MeoString right) {
     return left.length == right.length &&
            (!left.length || memcmp(left.bytes, right.bytes, left.length) == 0);
 }
 
-static size_t vo_string_find(VoString text, VoString pattern, size_t start) {
+static size_t meo_string_find(MeoString text, MeoString pattern, size_t start) {
     if (pattern.length > text.length - start)
         return SIZE_MAX;
     if (!pattern.length)
@@ -502,28 +502,28 @@ static size_t vo_string_find(VoString text, VoString pattern, size_t start) {
     return SIZE_MAX;
 }
 
-static int vo_string_contains(VoString text, VoString pattern) {
-    return vo_string_find(text, pattern, 0) != SIZE_MAX;
+static int meo_string_contains(MeoString text, MeoString pattern) {
+    return meo_string_find(text, pattern, 0) != SIZE_MAX;
 }
 
-static int vo_string_starts_with(VoString text, VoString prefix) {
+static int meo_string_starts_with(MeoString text, MeoString prefix) {
     return prefix.length <= text.length &&
            (!prefix.length || memcmp(text.bytes, prefix.bytes, prefix.length) == 0);
 }
 
-static int vo_string_ends_with(VoString text, VoString suffix) {
+static int meo_string_ends_with(MeoString text, MeoString suffix) {
     return suffix.length <= text.length &&
            (!suffix.length || memcmp(text.bytes + text.length - suffix.length, suffix.bytes, suffix.length) == 0);
 }
 
-static int64_t vo_string_byte_length(VoString text) {
+static int64_t meo_string_byte_length(MeoString text) {
     if (text.length > INT64_MAX)
-        vo_string_failure();
+        meo_string_failure();
     return (int64_t)text.length;
 }
 
 /* Source literals are validated UTF-8, and string operations preserve their encoding. */
-static size_t vo_string_decode(const char *bytes, uint32_t *code_point) {
+static size_t meo_string_decode(const char *bytes, uint32_t *code_point) {
     uint32_t lead = (unsigned char)bytes[0];
     size_t width = lead < 0x80 ? 1 : lead < 0xe0 ? 2 : lead < 0xf0 ? 3 : 4;
     uint32_t value = width == 1 ? lead : lead & (0x7fu >> width);
@@ -533,19 +533,19 @@ static size_t vo_string_decode(const char *bytes, uint32_t *code_point) {
     return width;
 }
 
-static int64_t vo_string_code_point_count(VoString text) {
+static int64_t meo_string_code_point_count(MeoString text) {
     size_t offset = 0, count = 0;
     while (offset < text.length) {
         uint32_t code_point;
-        offset += vo_string_decode(text.bytes + offset, &code_point);
+        offset += meo_string_decode(text.bytes + offset, &code_point);
         ++count;
     }
     if (count > INT64_MAX)
-        vo_string_failure();
+        meo_string_failure();
     return (int64_t)count;
 }
 
-static int vo_string_is_space(uint32_t code_point) {
+static int meo_string_is_space(uint32_t code_point) {
     return (code_point >= 0x0009 && code_point <= 0x000d) ||
            code_point == 0x0020 || code_point == 0x0085 || code_point == 0x00a0 ||
            code_point == 0x1680 || (code_point >= 0x2000 && code_point <= 0x200a) ||
@@ -553,68 +553,68 @@ static int vo_string_is_space(uint32_t code_point) {
            code_point == 0x205f || code_point == 0x3000;
 }
 
-static int vo_string_contains_rune(VoString text, int64_t rune) {
+static int meo_string_contains_rune(MeoString text, int64_t rune) {
     if (rune < 0 || rune > 0x10ffff || (rune >= 0xd800 && rune <= 0xdfff))
         return 0;
     for (size_t offset = 0; offset < text.length;) {
         uint32_t code_point;
-        offset += vo_string_decode(text.bytes + offset, &code_point);
+        offset += meo_string_decode(text.bytes + offset, &code_point);
         if (code_point == (uint32_t)rune)
             return 1;
     }
     return 0;
 }
 
-static int vo_string_contains_any(VoString text, VoString chars) {
+static int meo_string_contains_any(MeoString text, MeoString chars) {
     for (size_t offset = 0; offset < chars.length;) {
         uint32_t code_point;
-        offset += vo_string_decode(chars.bytes + offset, &code_point);
-        if (vo_string_contains_rune(text, code_point))
+        offset += meo_string_decode(chars.bytes + offset, &code_point);
+        if (meo_string_contains_rune(text, code_point))
             return 1;
     }
     return 0;
 }
 
-static int64_t vo_string_index_of(VoString text, VoString part) {
-    size_t match = vo_string_find(text, part, 0);
+static int64_t meo_string_index_of(MeoString text, MeoString part) {
+    size_t match = meo_string_find(text, part, 0);
     return match == SIZE_MAX ? -1 :
-           vo_string_code_point_count((VoString){text.bytes, match, 0});
+           meo_string_code_point_count((MeoString){text.bytes, match, 0});
 }
 
-static int64_t vo_string_last_index_of(VoString text, VoString part) {
+static int64_t meo_string_last_index_of(MeoString text, MeoString part) {
     if (!part.length)
-        return vo_string_code_point_count(text);
+        return meo_string_code_point_count(text);
     if (part.length > text.length)
         return -1;
     for (size_t end = text.length - part.length + 1; end > 0; --end) {
         size_t offset = end - 1;
         if (memcmp(text.bytes + offset, part.bytes, part.length) == 0)
-            return vo_string_code_point_count((VoString){text.bytes, offset, 0});
+            return meo_string_code_point_count((MeoString){text.bytes, offset, 0});
     }
     return -1;
 }
 
-static int64_t vo_string_count(VoString text, VoString part) {
+static int64_t meo_string_count(MeoString text, MeoString part) {
     if (!part.length) {
-        int64_t count = vo_string_code_point_count(text);
+        int64_t count = meo_string_code_point_count(text);
         if (count == INT64_MAX)
-            vo_string_failure();
+            meo_string_failure();
         return count + 1;
     }
     size_t offset = 0;
     int64_t count = 0;
     for (;;) {
-        size_t match = vo_string_find(text, part, offset);
+        size_t match = meo_string_find(text, part, offset);
         if (match == SIZE_MAX)
             return count;
         if (count == INT64_MAX)
-            vo_string_failure();
+            meo_string_failure();
         ++count;
         offset = match + part.length;
     }
 }
 
-static int64_t vo_string_compare(VoString text, VoString other) {
+static int64_t meo_string_compare(MeoString text, MeoString other) {
     size_t common = text.length < other.length ? text.length : other.length;
     int order = common ? memcmp(text.bytes, other.bytes, common) : 0;
     if (order)
@@ -622,51 +622,51 @@ static int64_t vo_string_compare(VoString text, VoString other) {
     return (text.length > other.length) - (text.length < other.length);
 }
 
-static void vo_string_append_range(VoString *result, VoString text, size_t start, size_t end) {
+static void meo_string_append_range(MeoString *result, MeoString text, size_t start, size_t end) {
     if (start < end)
-        vo_string_append(result, (VoString){text.bytes + start, end - start, 0});
+        meo_string_append(result, (MeoString){text.bytes + start, end - start, 0});
 }
 
-static void vo_string_slice_bounds(void) {
-    fputs("VO4 string slice bounds out of range\n", stderr);
-    vo_cleanup_and_exit();
+static void meo_string_slice_bounds(void) {
+    fputs("MEO string slice bounds out of range\n", stderr);
+    meo_cleanup_and_exit();
 }
 
-static size_t vo_string_advance_scalars(VoString text, size_t offset, int64_t count) {
+static size_t meo_string_advance_scalars(MeoString text, size_t offset, int64_t count) {
     for (; count > 0; --count) {
         uint32_t code_point;
         if (offset == text.length)
-            vo_string_slice_bounds();
-        offset += vo_string_decode(text.bytes + offset, &code_point);
+            meo_string_slice_bounds();
+        offset += meo_string_decode(text.bytes + offset, &code_point);
     }
     return offset;
 }
 
-static void vo_string_slice(VoString *result, VoString text, int64_t start, int64_t end) {
+static void meo_string_slice(MeoString *result, MeoString text, int64_t start, int64_t end) {
     if (start < 0 || end < start)
-        vo_string_slice_bounds();
-    size_t first = vo_string_advance_scalars(text, 0, start);
-    size_t last = vo_string_advance_scalars(text, first, end - start);
-    vo_string_append_range(result, text, first, last);
+        meo_string_slice_bounds();
+    size_t first = meo_string_advance_scalars(text, 0, start);
+    size_t last = meo_string_advance_scalars(text, first, end - start);
+    meo_string_append_range(result, text, first, last);
 }
 
-static void vo_string_trim_prefix(VoString *result, VoString text, VoString prefix) {
-    size_t start = vo_string_starts_with(text, prefix) ? prefix.length : 0;
-    vo_string_append_range(result, text, start, text.length);
+static void meo_string_trim_prefix(MeoString *result, MeoString text, MeoString prefix) {
+    size_t start = meo_string_starts_with(text, prefix) ? prefix.length : 0;
+    meo_string_append_range(result, text, start, text.length);
 }
 
-static void vo_string_trim_suffix(VoString *result, VoString text, VoString suffix) {
-    size_t end = text.length - (vo_string_ends_with(text, suffix) ? suffix.length : 0);
-    vo_string_append_range(result, text, 0, end);
+static void meo_string_trim_suffix(MeoString *result, MeoString text, MeoString suffix) {
+    size_t end = text.length - (meo_string_ends_with(text, suffix) ? suffix.length : 0);
+    meo_string_append_range(result, text, 0, end);
 }
 
-static void vo_string_trim_edges(VoString *result, VoString text, const VoString *chars,
+static void meo_string_trim_edges(MeoString *result, MeoString text, const MeoString *chars,
                                  int trim_left, int trim_right) {
     size_t first = 0, last = 0;
     for (size_t offset = 0; offset < text.length;) {
         uint32_t code_point;
-        size_t width = vo_string_decode(text.bytes + offset, &code_point);
-        int trim = chars ? vo_string_contains_rune(*chars, code_point) : vo_string_is_space(code_point);
+        size_t width = meo_string_decode(text.bytes + offset, &code_point);
+        int trim = chars ? meo_string_contains_rune(*chars, code_point) : meo_string_is_space(code_point);
         if (!trim) {
             if (!last)
                 first = offset;
@@ -676,34 +676,34 @@ static void vo_string_trim_edges(VoString *result, VoString text, const VoString
     }
     if (!last && trim_left)
         first = text.length;
-    vo_string_append_range(result, text, trim_left ? first : 0, trim_right ? last : text.length);
+    meo_string_append_range(result, text, trim_left ? first : 0, trim_right ? last : text.length);
 }
 
-static void vo_string_trim(VoString *result, VoString text) {
-    vo_string_trim_edges(result, text, NULL, 1, 1);
+static void meo_string_trim(MeoString *result, MeoString text) {
+    meo_string_trim_edges(result, text, NULL, 1, 1);
 }
 
-static void vo_string_trim_chars(VoString *result, VoString text, VoString chars) {
-    vo_string_trim_edges(result, text, &chars, 1, 1);
+static void meo_string_trim_chars(MeoString *result, MeoString text, MeoString chars) {
+    meo_string_trim_edges(result, text, &chars, 1, 1);
 }
 
-static void vo_string_trim_left(VoString *result, VoString text, VoString chars) {
-    vo_string_trim_edges(result, text, &chars, 1, 0);
+static void meo_string_trim_left(MeoString *result, MeoString text, MeoString chars) {
+    meo_string_trim_edges(result, text, &chars, 1, 0);
 }
 
-static void vo_string_trim_right(VoString *result, VoString text, VoString chars) {
-    vo_string_trim_edges(result, text, &chars, 0, 1);
+static void meo_string_trim_right(MeoString *result, MeoString text, MeoString chars) {
+    meo_string_trim_edges(result, text, &chars, 0, 1);
 }
 
-static void vo_string_replace_matches(VoString *result, VoString text, VoString old,
-                              VoString replacement, int64_t limit) {
+static void meo_string_replace_matches(MeoString *result, MeoString text, MeoString old,
+                              MeoString replacement, int64_t limit) {
     size_t offset = 0;
     while (limit != 0) {
-        size_t match = vo_string_find(text, old, offset);
+        size_t match = meo_string_find(text, old, offset);
         if (match == SIZE_MAX)
             break;
-        vo_string_append_range(result, text, offset, match);
-        vo_string_append(result, replacement);
+        meo_string_append_range(result, text, offset, match);
+        meo_string_append(result, replacement);
         if (limit > 0)
             --limit;
         offset = match + old.length;
@@ -711,31 +711,31 @@ static void vo_string_replace_matches(VoString *result, VoString text, VoString 
             if (offset == text.length)
                 break;
             uint32_t code_point;
-            size_t width = vo_string_decode(text.bytes + offset, &code_point);
-            vo_string_append_range(result, text, offset, offset + width);
+            size_t width = meo_string_decode(text.bytes + offset, &code_point);
+            meo_string_append_range(result, text, offset, offset + width);
             offset += width;
         }
     }
-    vo_string_append_range(result, text, offset, text.length);
+    meo_string_append_range(result, text, offset, text.length);
 }
 
-static void vo_string_replace_all(VoString *result, VoString text, VoString old, VoString replacement) {
-    vo_string_replace_matches(result, text, old, replacement, -1);
+static void meo_string_replace_all(MeoString *result, MeoString text, MeoString old, MeoString replacement) {
+    meo_string_replace_matches(result, text, old, replacement, -1);
 }
 
-static void vo_string_repeat(VoString *result, VoString text, int64_t count) {
+static void meo_string_repeat(MeoString *result, MeoString text, int64_t count) {
     if (count < 0) {
-        fputs("VO4 string repeat count must be nonnegative\n", stderr);
-        vo_cleanup_and_exit();
+        fputs("MEO string repeat count must be nonnegative\n", stderr);
+        meo_cleanup_and_exit();
     }
     if (!count || !text.length)
         return;
     if ((uint64_t)count > (SIZE_MAX - 1) / text.length)
-        vo_string_failure();
+        meo_string_failure();
     size_t length = text.length * (size_t)count;
     char *bytes = malloc(length + 1);
     if (!bytes)
-        vo_string_failure();
+        meo_string_failure();
     memcpy(bytes, text.bytes, text.length);
     size_t written = text.length;
     while (written < length) {
@@ -744,19 +744,19 @@ static void vo_string_repeat(VoString *result, VoString text, int64_t count) {
         written += chunk;
     }
     bytes[length] = 0;
-    *result = (VoString){bytes, length, length + 1};
+    *result = (MeoString){bytes, length, length + 1};
 }
 
-static void vo_string_append_int(VoString *builder, int64_t value) {
+static void meo_string_append_int(MeoString *builder, int64_t value) {
     char text[32];
     snprintf(text, sizeof(text), "%lld", (long long)value);
-    vo_string_append(builder, vo_string_literal(text));
+    meo_string_append(builder, meo_string_literal(text));
 }
 
-static void vo_string_append_float(VoString *builder, double value, int digits) {
+static void meo_string_append_float(MeoString *builder, double value, int digits) {
     char text[64];
     snprintf(text, sizeof(text), "%.*g", digits, value);
-    vo_string_append(builder, vo_string_literal(text));
+    meo_string_append(builder, meo_string_literal(text));
 }
 
 /* Generated from Unicode 16.0.0 Character Database. See the license below.
@@ -800,9 +800,9 @@ not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 */
-typedef struct { uint32_t first, last, mapped[3]; unsigned length; } VoCaseMapping;
-typedef struct { uint32_t first, last; } VoCaseRange;
-static const VoCaseMapping vo_case_lower[] = {
+typedef struct { uint32_t first, last, mapped[3]; unsigned length; } MeoCaseMapping;
+typedef struct { uint32_t first, last; } MeoCaseRange;
+static const MeoCaseMapping meo_case_lower[] = {
     {0x41, 0x5A, {0x61}, 1},
     {0xC0, 0xD6, {0xE0}, 1},
     {0xD8, 0xDE, {0xF8}, 1},
@@ -1478,7 +1478,7 @@ static const VoCaseMapping vo_case_lower[] = {
     {0x16E40, 0x16E5F, {0x16E60}, 1},
     {0x1E900, 0x1E921, {0x1E922}, 1},
 };
-static const VoCaseMapping vo_case_upper[] = {
+static const MeoCaseMapping meo_case_upper[] = {
     {0x61, 0x7A, {0x41}, 1},
     {0xB5, 0xB5, {0x39C}, 1},
     {0xDF, 0xDF, {0x53, 0x53}, 2},
@@ -2266,7 +2266,7 @@ static const VoCaseMapping vo_case_upper[] = {
     {0x16E60, 0x16E7F, {0x16E40}, 1},
     {0x1E922, 0x1E943, {0x1E900}, 1},
 };
-static const VoCaseMapping vo_case_title[] = {
+static const MeoCaseMapping meo_case_title[] = {
     {0x61, 0x7A, {0x41}, 1},
     {0xB5, 0xB5, {0x39C}, 1},
     {0xDF, 0xDF, {0x53, 0x73}, 2},
@@ -3004,7 +3004,7 @@ static const VoCaseMapping vo_case_title[] = {
     {0x16E60, 0x16E7F, {0x16E40}, 1},
     {0x1E922, 0x1E943, {0x1E900}, 1},
 };
-static const VoCaseMapping vo_case_fold[] = {
+static const MeoCaseMapping meo_case_fold[] = {
     {0x41, 0x5A, {0x61}, 1},
     {0xB5, 0xB5, {0x3BC}, 1},
     {0xC0, 0xD6, {0xE0}, 1},
@@ -3797,7 +3797,7 @@ static const VoCaseMapping vo_case_fold[] = {
     {0x16E40, 0x16E5F, {0x16E60}, 1},
     {0x1E900, 0x1E921, {0x1E922}, 1},
 };
-static const VoCaseRange vo_case_cased[] = {
+static const MeoCaseRange meo_case_cased[] = {
     {0x0041, 0x005A},
     {0x0061, 0x007A},
     {0x00AA, 0x00AA},
@@ -3975,7 +3975,7 @@ static const VoCaseRange vo_case_cased[] = {
     {0x1F150, 0x1F169},
     {0x1F170, 0x1F189},
 };
-static const VoCaseRange vo_case_case_ignorable[] = {
+static const MeoCaseRange meo_case_case_ignorable[] = {
     {0x0027, 0x0027},
     {0x002E, 0x002E},
     {0x003A, 0x003A},
@@ -4483,13 +4483,13 @@ static const VoCaseRange vo_case_case_ignorable[] = {
     {0xE0020, 0xE007F},
     {0xE0100, 0xE01EF},
 };
-#define VO_CASE_COUNT(values) (sizeof(values) / sizeof(*(values)))
+#define MEO_CASE_COUNT(values) (sizeof(values) / sizeof(*(values)))
 
-static unsigned vo_case_map(const VoCaseMapping *table, size_t count, uint32_t cp, uint32_t *mapped) {
+static unsigned meo_case_map(const MeoCaseMapping *table, size_t count, uint32_t cp, uint32_t *mapped) {
     size_t first = 0;
     while (first < count) {
         size_t middle = first + (count - first) / 2;
-        const VoCaseMapping *entry = &table[middle];
+        const MeoCaseMapping *entry = &table[middle];
         if (cp < entry->first)
             count = middle;
         else if (cp > entry->last)
@@ -4505,7 +4505,7 @@ static unsigned vo_case_map(const VoCaseMapping *table, size_t count, uint32_t c
     return 1;
 }
 
-static int vo_case_has_property(const VoCaseRange *ranges, size_t count, uint32_t cp) {
+static int meo_case_has_property(const MeoCaseRange *ranges, size_t count, uint32_t cp) {
     size_t first = 0;
     while (first < count) {
         size_t middle = first + (count - first) / 2;
@@ -4519,25 +4519,25 @@ static int vo_case_has_property(const VoCaseRange *ranges, size_t count, uint32_
     return 0;
 }
 
-static int vo_case_is_cased(uint32_t cp) {
-    return vo_case_has_property(vo_case_cased, VO_CASE_COUNT(vo_case_cased), cp);
+static int meo_case_is_cased(uint32_t cp) {
+    return meo_case_has_property(meo_case_cased, MEO_CASE_COUNT(meo_case_cased), cp);
 }
 
-static int vo_case_is_ignorable(uint32_t cp) {
-    return vo_case_has_property(vo_case_case_ignorable, VO_CASE_COUNT(vo_case_case_ignorable), cp);
+static int meo_case_is_ignorable(uint32_t cp) {
+    return meo_case_has_property(meo_case_case_ignorable, MEO_CASE_COUNT(meo_case_case_ignorable), cp);
 }
 
-static int vo_case_followed_by_cased(VoString text, size_t offset) {
+static int meo_case_followed_by_cased(MeoString text, size_t offset) {
     while (offset < text.length) {
         uint32_t cp;
-        offset += vo_string_decode(text.bytes + offset, &cp);
-        if (!vo_case_is_ignorable(cp))
-            return vo_case_is_cased(cp);
+        offset += meo_string_decode(text.bytes + offset, &cp);
+        if (!meo_case_is_ignorable(cp))
+            return meo_case_is_cased(cp);
     }
     return 0;
 }
 
-static void vo_case_append_scalar(VoString *result, uint32_t cp) {
+static void meo_case_append_scalar(MeoString *result, uint32_t cp) {
     char bytes[4];
     size_t width = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
     static const unsigned char leading[] = {0, 0, 0xc0, 0xe0, 0xf0};
@@ -4546,211 +4546,211 @@ static void vo_case_append_scalar(VoString *result, uint32_t cp) {
         cp >>= 6;
     }
     bytes[0] = (char)(leading[width] | cp);
-    vo_string_append(result, (VoString){bytes, width, 0});
+    meo_string_append(result, (MeoString){bytes, width, 0});
 }
 
-static void vo_string_convert_case(VoString *result, VoString text, const VoCaseMapping *table, size_t count) {
+static void meo_string_convert_case(MeoString *result, MeoString text, const MeoCaseMapping *table, size_t count) {
     int preceding_cased = 0;
     for (size_t offset = 0; offset < text.length;) {
         uint32_t cp, mapped[3];
-        offset += vo_string_decode(text.bytes + offset, &cp);
-        unsigned length = vo_case_map(table, count, cp, mapped);
-        if (table == vo_case_lower) {
-            if (cp == 0x03a3 && preceding_cased && !vo_case_followed_by_cased(text, offset))
+        offset += meo_string_decode(text.bytes + offset, &cp);
+        unsigned length = meo_case_map(table, count, cp, mapped);
+        if (table == meo_case_lower) {
+            if (cp == 0x03a3 && preceding_cased && !meo_case_followed_by_cased(text, offset))
                 mapped[0] = 0x03c2;
-            if (!vo_case_is_ignorable(cp))
-                preceding_cased = vo_case_is_cased(cp);
+            if (!meo_case_is_ignorable(cp))
+                preceding_cased = meo_case_is_cased(cp);
         }
         for (unsigned i = 0; i < length; ++i)
-            vo_case_append_scalar(result, mapped[i]);
+            meo_case_append_scalar(result, mapped[i]);
     }
 }
 
-static void vo_string_to_lower(VoString *result, VoString text) {
-    vo_string_convert_case(result, text, vo_case_lower, VO_CASE_COUNT(vo_case_lower));
+static void meo_string_to_lower(MeoString *result, MeoString text) {
+    meo_string_convert_case(result, text, meo_case_lower, MEO_CASE_COUNT(meo_case_lower));
 }
 
-static void vo_string_to_upper(VoString *result, VoString text) {
-    vo_string_convert_case(result, text, vo_case_upper, VO_CASE_COUNT(vo_case_upper));
+static void meo_string_to_upper(MeoString *result, MeoString text) {
+    meo_string_convert_case(result, text, meo_case_upper, MEO_CASE_COUNT(meo_case_upper));
 }
 
-static void vo_string_to_title(VoString *result, VoString text) {
-    vo_string_convert_case(result, text, vo_case_title, VO_CASE_COUNT(vo_case_title));
+static void meo_string_to_title(MeoString *result, MeoString text) {
+    meo_string_convert_case(result, text, meo_case_title, MEO_CASE_COUNT(meo_case_title));
 }
 
 typedef struct {
-    VoString text;
+    MeoString text;
     size_t offset;
     uint32_t mapped[3];
     unsigned index, length;
-} VoFoldCursor;
+} MeoFoldCursor;
 
-static uint32_t vo_case_next_folded_scalar(VoFoldCursor *cursor) {
+static uint32_t meo_case_next_folded_scalar(MeoFoldCursor *cursor) {
     if (cursor->index == cursor->length) {
         if (cursor->offset == cursor->text.length)
             return 0x110000;
         uint32_t cp;
-        cursor->offset += vo_string_decode(cursor->text.bytes + cursor->offset, &cp);
+        cursor->offset += meo_string_decode(cursor->text.bytes + cursor->offset, &cp);
         cursor->index = 0;
-        cursor->length = vo_case_map(vo_case_fold, VO_CASE_COUNT(vo_case_fold), cp, cursor->mapped);
+        cursor->length = meo_case_map(meo_case_fold, MEO_CASE_COUNT(meo_case_fold), cp, cursor->mapped);
     }
     return cursor->mapped[cursor->index++];
 }
 
-static int vo_string_equal_fold(VoString left, VoString right) {
-    VoFoldCursor a = {.text = left}, b = {.text = right};
+static int meo_string_equal_fold(MeoString left, MeoString right) {
+    MeoFoldCursor a = {.text = left}, b = {.text = right};
     for (;;) {
-        uint32_t cp = vo_case_next_folded_scalar(&a);
-        if (cp != vo_case_next_folded_scalar(&b))
+        uint32_t cp = meo_case_next_folded_scalar(&a);
+        if (cp != meo_case_next_folded_scalar(&b))
             return 0;
         if (cp == 0x110000)
             return 1;
     }
 }
 
-#undef VO_CASE_COUNT
-typedef uint8_t vo_enum_537461747573;
-typedef struct { uint8_t present; vo_enum_537461747573 value; } vo_nullable_enum_537461747573;
-static const struct { const char *name; vo_enum_537461747573 value; } vo_enum_members_537461747573[] = {
-    {"\122\145\141\144\171", ((vo_enum_537461747573)UINT64_C(0x0000000000000005))},
-    {"\102\165\163\171", ((vo_enum_537461747573)UINT64_C(0x0000000000000007))},
-    {"\104\157\156\145", ((vo_enum_537461747573)UINT64_C(0x0000000000000008))}
+#undef MEO_CASE_COUNT
+typedef uint8_t meo_enum_537461747573;
+typedef struct { uint8_t present; meo_enum_537461747573 value; } meo_nullable_enum_537461747573;
+static const struct { const char *name; meo_enum_537461747573 value; } meo_enum_members_537461747573[] = {
+    {"\122\145\141\144\171", ((meo_enum_537461747573)UINT64_C(0x0000000000000005))},
+    {"\102\165\163\171", ((meo_enum_537461747573)UINT64_C(0x0000000000000007))},
+    {"\104\157\156\145", ((meo_enum_537461747573)UINT64_C(0x0000000000000008))}
 };
-static const size_t vo_enum_members_537461747573_count = sizeof(vo_enum_members_537461747573) / sizeof(vo_enum_members_537461747573[0]);
+static const size_t meo_enum_members_537461747573_count = sizeof(meo_enum_members_537461747573) / sizeof(meo_enum_members_537461747573[0]);
 
-typedef struct { uint8_t present; int64_t value; } VoMaybeInt64;
-typedef struct { uint8_t present; double value; } VoMaybeFloat64;
-typedef struct { uint8_t present; float value; } VoMaybeFloat32;
-typedef struct { uint8_t present; uint8_t value; } VoMaybeBool;
-typedef struct { uint8_t present; VoString value; } VoMaybeString;
+typedef struct { uint8_t present; int64_t value; } MeoMaybeInt64;
+typedef struct { uint8_t present; double value; } MeoMaybeFloat64;
+typedef struct { uint8_t present; float value; } MeoMaybeFloat32;
+typedef struct { uint8_t present; uint8_t value; } MeoMaybeBool;
+typedef struct { uint8_t present; MeoString value; } MeoMaybeString;
 
 #include <string.h>
 
 typedef enum {
-    VO_EMBED_OK, VO_EMBED_BOUNDS, VO_EMBED_LIMIT, VO_EMBED_NO_MEMORY,
-    VO_EMBED_ITERATING, VO_EMBED_MISSING, VO_EMBED_CONSTRUCTING
-} VoEmbedStatus;
+    MEO_EMBED_OK, MEO_EMBED_BOUNDS, MEO_EMBED_LIMIT, MEO_EMBED_NO_MEMORY,
+    MEO_EMBED_ITERATING, MEO_EMBED_MISSING, MEO_EMBED_CONSTRUCTING
+} MeoEmbedStatus;
 
-static void vo_require_embedded(VoEmbedStatus status) {
-    if (status != VO_EMBED_OK) {
-        fputs("VO4 embedded object allocation failed\n", stderr);
-        vo_cleanup_and_exit();
+static void meo_require_embedded(MeoEmbedStatus status) {
+    if (status != MEO_EMBED_OK) {
+        fputs("MEO embedded object allocation failed\n", stderr);
+        meo_cleanup_and_exit();
     }
 }
 
 /* Stage a fresh object and its optional weak result before publishing either. */
-static VoObject *vo_stage_child(const VoTypeInfo *type, VoWeakControl **weak) {
-    VoObject *child = vo_allocate_object(type);
+static MeoObject *meo_stage_child(const MeoTypeInfo *type, MeoWeakControl **weak) {
+    MeoObject *child = meo_allocate_object(type);
     if (child && weak) {
-        *weak = vo_weak_acquire(child);
+        *weak = meo_weak_acquire(child);
         if (!*weak) {
-            vo_destroy_subtree(child);
+            meo_destroy_subtree(child);
             return NULL;
         }
     }
     return child;
 }
 
-static void vo_commit_child(VoObject *parent, VoObject **slot, VoObject *child) {
-    VoObject *old = *slot;
-    vo_link_child(parent, child);
+static void meo_commit_child(MeoObject *parent, MeoObject **slot, MeoObject *child) {
+    MeoObject *old = *slot;
+    meo_link_child(parent, child);
     *slot = child;
     if (old)
-        vo_destroy_subtree(old);
+        meo_destroy_subtree(old);
 }
 
-static VoEmbedStatus vo_embedded_create(VoObject *parent, VoObject **slot,
-                                       const VoTypeInfo *type) {
-    VoObject *child = vo_stage_child(type, NULL);
+static MeoEmbedStatus meo_embedded_create(MeoObject *parent, MeoObject **slot,
+                                       const MeoTypeInfo *type) {
+    MeoObject *child = meo_stage_child(type, NULL);
     if (!child)
-        return VO_EMBED_NO_MEMORY;
-    vo_commit_child(parent, slot, child);
-    return VO_EMBED_OK;
+        return MEO_EMBED_NO_MEMORY;
+    meo_commit_child(parent, slot, child);
+    return MEO_EMBED_OK;
 }
 
-static void vo_embedded_clear(VoObject **slot) {
-    VoObject *child = *slot;
+static void meo_embedded_clear(MeoObject **slot) {
+    MeoObject *child = *slot;
     *slot = NULL;
     if (child)
-        vo_destroy_subtree(child);
+        meo_destroy_subtree(child);
 }
 
-typedef struct VoEmbeddedList {
-    VoObject header;
-    const VoTypeInfo *element_type;
-    VoObject **items;
+typedef struct MeoEmbeddedList {
+    MeoObject header;
+    const MeoTypeInfo *element_type;
+    MeoObject **items;
     unsigned char *storage;
     size_t element_size;
     void (*drop_element)(void *);
     size_t count, capacity;
     size_t active_iterators;
     uint64_t version;
-} VoEmbeddedList;
+} MeoEmbeddedList;
 
-static void vo_require_list(VoEmbedStatus status) {
-    if (status == VO_EMBED_OK)
+static void meo_require_list(MeoEmbedStatus status) {
+    if (status == MEO_EMBED_OK)
         return;
-    fputs(status == VO_EMBED_BOUNDS ? "VO4 list index out of bounds\n" :
-          status == VO_EMBED_ITERATING ? "VO4 cannot structurally modify a list during iteration\n" :
-          status == VO_EMBED_LIMIT ? "VO4 list limit exceeded\n" :
-          "VO4 embedded list allocation failed\n", stderr);
-    vo_cleanup_and_exit();
+    fputs(status == MEO_EMBED_BOUNDS ? "MEO list index out of bounds\n" :
+          status == MEO_EMBED_ITERATING ? "MEO cannot structurally modify a list during iteration\n" :
+          status == MEO_EMBED_LIMIT ? "MEO list limit exceeded\n" :
+          "MEO embedded list allocation failed\n", stderr);
+    meo_cleanup_and_exit();
 }
 
-static void vo_list_end_iteration(VoObject *object) {
-    --((VoEmbeddedList *)object)->active_iterators;
+static void meo_list_end_iteration(MeoObject *object) {
+    --((MeoEmbeddedList *)object)->active_iterators;
 }
 
-static void vo_list_begin_iteration(VoOwner *entry, VoWeakControl **slot) {
-    VoEmbeddedList *list = (VoEmbeddedList *)vo_weak_target(*slot);
-    vo_track_weak(entry, slot);
+static void meo_list_begin_iteration(MeoOwner *entry, MeoWeakControl **slot) {
+    MeoEmbeddedList *list = (MeoEmbeddedList *)meo_weak_target(*slot);
+    meo_track_weak(entry, slot);
     if (list) {
         if (list->active_iterators == SIZE_MAX)
-            vo_require_list(VO_EMBED_LIMIT);
+            meo_require_list(MEO_EMBED_LIMIT);
         ++list->active_iterators;
-        entry->end_observation = vo_list_end_iteration;
+        entry->end_observation = meo_list_end_iteration;
     }
 }
 
-static size_t vo_list_index(int64_t index) {
+static size_t meo_list_index(int64_t index) {
     if (index < 0 || (uint64_t)index > SIZE_MAX)
-        vo_require_list(VO_EMBED_BOUNDS);
+        meo_require_list(MEO_EMBED_BOUNDS);
     return (size_t)index;
 }
 
 /* Borrowed solely for immediate lowering to weak access or a counted handle. */
-static VoObject *vo_list_at(VoEmbeddedList *list, int64_t index) {
-    size_t position = vo_list_index(index);
+static MeoObject *meo_list_at(MeoEmbeddedList *list, int64_t index) {
+    size_t position = meo_list_index(index);
     if (position >= list->count)
-        vo_require_list(VO_EMBED_BOUNDS);
+        meo_require_list(MEO_EMBED_BOUNDS);
     return list->items[position];
 }
 
-static int64_t vo_list_count(const VoEmbeddedList *list) {
+static int64_t meo_list_count(const MeoEmbeddedList *list) {
     if (list->count > INT64_MAX)
-        vo_require_list(VO_EMBED_LIMIT);
+        meo_require_list(MEO_EMBED_LIMIT);
     return (int64_t)list->count;
 }
 
-static size_t vo_list_element_size(const VoEmbeddedList *list) {
+static size_t meo_list_element_size(const MeoEmbeddedList *list) {
     return list->element_size ? list->element_size : sizeof(*list->items);
 }
 
-static size_t vo_list_max_capacity(const VoEmbeddedList *list) {
-    size_t maximum = SIZE_MAX / vo_list_element_size(list);
+static size_t meo_list_max_capacity(const MeoEmbeddedList *list) {
+    size_t maximum = SIZE_MAX / meo_list_element_size(list);
     return maximum > INT64_MAX ? (size_t)INT64_MAX : maximum;
 }
 
-static size_t vo_list_growth_capacity(const VoEmbeddedList *list) {
-    size_t maximum = vo_list_max_capacity(list);
+static size_t meo_list_growth_capacity(const MeoEmbeddedList *list) {
+    size_t maximum = meo_list_max_capacity(list);
     if (!list->capacity)
         return maximum < 4 ? maximum : 4;
     return list->capacity > maximum / 2 ? maximum : list->capacity * 2;
 }
 
 /* Copy only live slots. Ownership changes only when the new buffer is installed. */
-static void *vo_list_copy_buffer(const VoEmbeddedList *list, size_t capacity) {
-    size_t size = vo_list_element_size(list);
+static void *meo_list_copy_buffer(const MeoEmbeddedList *list, size_t capacity) {
+    size_t size = meo_list_element_size(list);
     void *grown = malloc(capacity * size);
     if (grown && list->count) {
         const void *old = list->element_size ? (const void *)list->storage : (const void *)list->items;
@@ -4759,7 +4759,7 @@ static void *vo_list_copy_buffer(const VoEmbeddedList *list, size_t capacity) {
     return grown;
 }
 
-static void vo_list_install_buffer(VoEmbeddedList *list, void *grown, size_t capacity) {
+static void meo_list_install_buffer(MeoEmbeddedList *list, void *grown, size_t capacity) {
     if (list->element_size) {
         free(list->storage);
         list->storage = grown;
@@ -4770,20 +4770,20 @@ static void vo_list_install_buffer(VoEmbeddedList *list, void *grown, size_t cap
     list->capacity = capacity;
 }
 
-static VoEmbedStatus vo_list_reserve(VoEmbeddedList *list, int64_t minimum) {
-    if (minimum < 0 || (uint64_t)minimum > vo_list_max_capacity(list))
-        return VO_EMBED_LIMIT;
+static MeoEmbedStatus meo_list_reserve(MeoEmbeddedList *list, int64_t minimum) {
+    if (minimum < 0 || (uint64_t)minimum > meo_list_max_capacity(list))
+        return MEO_EMBED_LIMIT;
     size_t capacity = (size_t)minimum;
     if (capacity <= list->capacity)
-        return VO_EMBED_OK;
-    void *grown = vo_list_copy_buffer(list, capacity);
+        return MEO_EMBED_OK;
+    void *grown = meo_list_copy_buffer(list, capacity);
     if (!grown)
-        return VO_EMBED_NO_MEMORY;
-    vo_list_install_buffer(list, grown, capacity);
-    return VO_EMBED_OK;
+        return MEO_EMBED_NO_MEMORY;
+    meo_list_install_buffer(list, grown, capacity);
+    return MEO_EMBED_OK;
 }
 
-static void vo_list_release_storage(VoEmbeddedList *list) {
+static void meo_list_release_storage(MeoEmbeddedList *list) {
     if (list->drop_element)
         for (size_t i = 0; i < list->count; ++i)
             list->drop_element(list->storage + i * list->element_size);
@@ -4794,140 +4794,140 @@ static void vo_list_release_storage(VoEmbeddedList *list) {
     list->count = list->capacity = 0;
 }
 
-static void vo_list_release_fields(VoObject *header) {
-    vo_list_release_storage((VoEmbeddedList *)header);
+static void meo_list_release_fields(MeoObject *header) {
+    meo_list_release_storage((MeoEmbeddedList *)header);
 }
 
-static const VoTypeInfo vo_embedded_list_type = {
-    sizeof(VoEmbeddedList), vo_list_release_fields
+static const MeoTypeInfo meo_embedded_list_type = {
+    sizeof(MeoEmbeddedList), meo_list_release_fields
 };
 
-static VoEmbeddedList *vo_list_new_owner(VoOwner *owner, const VoTypeInfo *element_type) {
-    VoEmbeddedList *list = vo_new_owner(owner, &vo_embedded_list_type);
+static MeoEmbeddedList *meo_list_new_owner(MeoOwner *owner, const MeoTypeInfo *element_type) {
+    MeoEmbeddedList *list = meo_new_owner(owner, &meo_embedded_list_type);
     list->element_type = element_type;
     return list;
 }
 
-static VoEmbedStatus vo_list_create_field(VoObject *parent, VoObject **slot,
-                                         const VoTypeInfo *element_type) {
-    VoEmbeddedList *list = (VoEmbeddedList *)vo_allocate_object(&vo_embedded_list_type);
+static MeoEmbedStatus meo_list_create_field(MeoObject *parent, MeoObject **slot,
+                                         const MeoTypeInfo *element_type) {
+    MeoEmbeddedList *list = (MeoEmbeddedList *)meo_allocate_object(&meo_embedded_list_type);
     if (!list)
-        return VO_EMBED_NO_MEMORY;
+        return MEO_EMBED_NO_MEMORY;
     list->element_type = element_type;
-    vo_commit_child(parent, slot, &list->header);
-    return VO_EMBED_OK;
+    meo_commit_child(parent, slot, &list->header);
+    return MEO_EMBED_OK;
 }
 
 /* A list slot moves with its buffer. Map entries are independently allocated. */
-struct VoWeakEntry {
-    VoWeakControl *block;
-    VoEmbeddedList *list;
+struct MeoWeakEntry {
+    MeoWeakControl *block;
+    MeoEmbeddedList *list;
     size_t index;
-    VoWeakEntry **map_slot;
-    VoWeakEntry *next, **previous_link;
+    MeoWeakEntry **map_slot;
+    MeoWeakEntry *next, **previous_link;
 };
 
-static void vo_weak_entries_invalidate(VoWeakControl *block) {
-    VoWeakEntry *entry = block->collection_entries;
+static void meo_weak_entries_invalidate(MeoWeakControl *block) {
+    MeoWeakEntry *entry = block->collection_entries;
     block->collection_entries = NULL;
     while (entry) {
-        VoWeakEntry *next = entry->next;
+        MeoWeakEntry *next = entry->next;
         if (entry->map_slot)
             *entry->map_slot = NULL;
         else
-            ((VoWeakEntry **)entry->list->storage)[entry->index] = NULL;
+            ((MeoWeakEntry **)entry->list->storage)[entry->index] = NULL;
         free(entry);
-        vo_weak_release(block);
+        meo_weak_release(block);
         entry = next;
     }
 }
 
-static void vo_weak_entry_drop(void *slot) {
-    VoWeakEntry *entry = *(VoWeakEntry **)slot;
+static void meo_weak_entry_drop(void *slot) {
+    MeoWeakEntry *entry = *(MeoWeakEntry **)slot;
     if (!entry)
         return;
     *entry->previous_link = entry->next;
     if (entry->next)
         entry->next->previous_link = entry->previous_link;
-    vo_weak_release(entry->block);
+    meo_weak_release(entry->block);
     free(entry);
 }
 
-static void vo_weak_entry_link(VoWeakEntry *entry, VoWeakControl **owned,
-                               VoEmbeddedList *list, size_t index, VoWeakEntry **map_slot) {
+static void meo_weak_entry_link(MeoWeakEntry *entry, MeoWeakControl **owned,
+                               MeoEmbeddedList *list, size_t index, MeoWeakEntry **map_slot) {
     if (entry) {
-        VoWeakControl *block = *owned;
-        *entry = (VoWeakEntry){block, list, index, map_slot, block->collection_entries, &block->collection_entries};
+        MeoWeakControl *block = *owned;
+        *entry = (MeoWeakEntry){block, list, index, map_slot, block->collection_entries, &block->collection_entries};
         if (entry->next)
             entry->next->previous_link = &entry->next;
         block->collection_entries = entry;
     } else {
-        vo_weak_release(*owned);
+        meo_weak_release(*owned);
     }
     *owned = NULL;
 }
 
-static void vo_list_drop_text(void *slot) {
-    vo_string_release(slot);
+static void meo_list_drop_text(void *slot) {
+    meo_string_release(slot);
 }
 
-static void vo_list_drop_maybe_text(void *slot) {
-    vo_string_release(&((VoMaybeString *)slot)->value);
+static void meo_list_drop_maybe_text(void *slot) {
+    meo_string_release(&((MeoMaybeString *)slot)->value);
 }
 
-static void vo_list_configure_storage(VoEmbeddedList *list, size_t size, void (*drop)(void *)) {
+static void meo_list_configure_storage(MeoEmbeddedList *list, size_t size, void (*drop)(void *)) {
     list->element_size = size;
     list->drop_element = drop;
 }
 
-static VoEmbeddedList *vo_list_new_stored(VoOwner *owner, size_t size, void (*drop)(void *)) {
-    VoEmbeddedList *list = vo_list_new_owner(owner, NULL);
-    vo_list_configure_storage(list, size, drop);
+static MeoEmbeddedList *meo_list_new_stored(MeoOwner *owner, size_t size, void (*drop)(void *)) {
+    MeoEmbeddedList *list = meo_list_new_owner(owner, NULL);
+    meo_list_configure_storage(list, size, drop);
     return list;
 }
 
-static VoEmbedStatus vo_list_create_stored(VoObject *parent, VoObject **slot,
+static MeoEmbedStatus meo_list_create_stored(MeoObject *parent, MeoObject **slot,
                                           size_t size, void (*drop)(void *)) {
-    VoEmbedStatus status = vo_list_create_field(parent, slot, NULL);
-    if (status == VO_EMBED_OK)
-        vo_list_configure_storage((VoEmbeddedList *)*slot, size, drop);
+    MeoEmbedStatus status = meo_list_create_field(parent, slot, NULL);
+    if (status == MEO_EMBED_OK)
+        meo_list_configure_storage((MeoEmbeddedList *)*slot, size, drop);
     return status;
 }
 
-static void *vo_list_stored_at(VoEmbeddedList *list, size_t index) {
+static void *meo_list_stored_at(MeoEmbeddedList *list, size_t index) {
     if (index >= list->count)
-        vo_require_list(VO_EMBED_BOUNDS);
+        meo_require_list(MEO_EMBED_BOUNDS);
     return list->storage + index * list->element_size;
 }
 
-static void vo_list_join(VoString *result, const VoEmbeddedList *list, VoString separator) {
-    const VoString *items = (const VoString *)list->storage;
+static void meo_list_join(MeoString *result, const MeoEmbeddedList *list, MeoString separator) {
+    const MeoString *items = (const MeoString *)list->storage;
     for (size_t i = 0; i < list->count; ++i) {
         if (i)
-            vo_string_append(result, separator);
-        vo_string_append(result, items[i]);
+            meo_string_append(result, separator);
+        meo_string_append(result, items[i]);
     }
 }
 
-static void vo_list_reindex_weak(VoEmbeddedList *list, size_t start) {
-    if (list->drop_element != vo_weak_entry_drop)
+static void meo_list_reindex_weak(MeoEmbeddedList *list, size_t start) {
+    if (list->drop_element != meo_weak_entry_drop)
         return;
-    VoWeakEntry **entries = (VoWeakEntry **)list->storage;
+    MeoWeakEntry **entries = (MeoWeakEntry **)list->storage;
     for (size_t i = start; i < list->count; ++i)
         if (entries[i])
             entries[i]->index = i;
 }
 
-static VoEmbedStatus vo_list_insert_stored(VoEmbeddedList *list, size_t index, const void *value) {
+static MeoEmbedStatus meo_list_insert_stored(MeoEmbeddedList *list, size_t index, const void *value) {
     if (list->active_iterators)
-        return VO_EMBED_ITERATING;
+        return MEO_EMBED_ITERATING;
     if (index > list->count)
-        return VO_EMBED_BOUNDS;
-    if (list->count == vo_list_max_capacity(list) || list->version == UINT64_MAX)
-        return VO_EMBED_LIMIT;
+        return MEO_EMBED_BOUNDS;
+    if (list->count == meo_list_max_capacity(list) || list->version == UINT64_MAX)
+        return MEO_EMBED_LIMIT;
     if (list->count == list->capacity) {
-        VoEmbedStatus status = vo_list_reserve(list, (int64_t)vo_list_growth_capacity(list));
-        if (status != VO_EMBED_OK)
+        MeoEmbedStatus status = meo_list_reserve(list, (int64_t)meo_list_growth_capacity(list));
+        if (status != MEO_EMBED_OK)
             return status;
     }
     unsigned char *slot = list->storage + index * list->element_size;
@@ -4935,33 +4935,33 @@ static VoEmbedStatus vo_list_insert_stored(VoEmbeddedList *list, size_t index, c
         memmove(slot + list->element_size, slot, (list->count - index) * list->element_size);
     memcpy(slot, value, list->element_size);
     ++list->count;
-    vo_list_reindex_weak(list, index + 1);
+    meo_list_reindex_weak(list, index + 1);
     ++list->version;
-    return VO_EMBED_OK;
+    return MEO_EMBED_OK;
 }
 
-static VoEmbedStatus vo_list_add_stored(VoEmbeddedList *list, const void *value) {
-    return vo_list_insert_stored(list, list->count, value);
+static MeoEmbedStatus meo_list_add_stored(MeoEmbeddedList *list, const void *value) {
+    return meo_list_insert_stored(list, list->count, value);
 }
 
-static void vo_list_set_stored(VoEmbeddedList *list, size_t index, const void *value) {
-    void *slot = vo_list_stored_at(list, index);
+static void meo_list_set_stored(MeoEmbeddedList *list, size_t index, const void *value) {
+    void *slot = meo_list_stored_at(list, index);
     if (list->drop_element)
         list->drop_element(slot);
     memcpy(slot, value, list->element_size);
 }
 
-static VoWeakControl *vo_list_read_weak(VoEmbeddedList *list, size_t index) {
-    VoWeakEntry *entry = *(VoWeakEntry **)vo_list_stored_at(list, index);
+static MeoWeakControl *meo_list_read_weak(MeoEmbeddedList *list, size_t index) {
+    MeoWeakEntry *entry = *(MeoWeakEntry **)meo_list_stored_at(list, index);
     return entry ? entry->block : NULL;
 }
 
-static int64_t vo_list_identity_index(VoEmbeddedList *list, const VoObject *needle, int reverse) {
+static int64_t meo_list_identity_index(MeoEmbeddedList *list, const MeoObject *needle, int reverse) {
     if (!list->element_size && !needle)
         return -1;
     for (size_t offset = 0; offset < list->count; ++offset) {
         size_t index = reverse ? list->count - 1 - offset : offset;
-        VoObject *candidate = list->element_size ? vo_weak_target(vo_list_read_weak(list, index)) :
+        MeoObject *candidate = list->element_size ? meo_weak_target(meo_list_read_weak(list, index)) :
                               list->items[index];
         if (candidate == needle)
             return (int64_t)index;
@@ -4970,50 +4970,50 @@ static int64_t vo_list_identity_index(VoEmbeddedList *list, const VoObject *need
 }
 
 /* On failure the caller still owns the staged weak handle. */
-static VoEmbedStatus vo_list_insert_weak(VoEmbeddedList *list, size_t index, VoWeakControl **owned) {
+static MeoEmbedStatus meo_list_insert_weak(MeoEmbeddedList *list, size_t index, MeoWeakControl **owned) {
     if (list->active_iterators)
-        return VO_EMBED_ITERATING;
+        return MEO_EMBED_ITERATING;
     if (index > list->count)
-        return VO_EMBED_BOUNDS;
-    int live = vo_weak_target(*owned) != NULL;
-    VoWeakEntry *entry = live ? malloc(sizeof(*entry)) : NULL;
+        return MEO_EMBED_BOUNDS;
+    int live = meo_weak_target(*owned) != NULL;
+    MeoWeakEntry *entry = live ? malloc(sizeof(*entry)) : NULL;
     if (live && !entry)
-        return VO_EMBED_NO_MEMORY;
-    VoEmbedStatus status = vo_list_insert_stored(list, index, &entry);
-    if (status != VO_EMBED_OK) {
+        return MEO_EMBED_NO_MEMORY;
+    MeoEmbedStatus status = meo_list_insert_stored(list, index, &entry);
+    if (status != MEO_EMBED_OK) {
         free(entry);
         return status;
     }
-    vo_weak_entry_link(entry, owned, list, index, NULL);
-    return VO_EMBED_OK;
+    meo_weak_entry_link(entry, owned, list, index, NULL);
+    return MEO_EMBED_OK;
 }
 
-static VoEmbedStatus vo_list_add_weak(VoEmbeddedList *list, VoWeakControl **owned) {
-    return vo_list_insert_weak(list, list->count, owned);
+static MeoEmbedStatus meo_list_add_weak(MeoEmbeddedList *list, MeoWeakControl **owned) {
+    return meo_list_insert_weak(list, list->count, owned);
 }
 
-static VoEmbedStatus vo_list_set_weak(VoEmbeddedList *list, size_t index, VoWeakControl **owned) {
-    VoWeakEntry **slot = vo_list_stored_at(list, index);
-    int live = vo_weak_target(*owned) != NULL;
-    VoWeakEntry *entry = live ? malloc(sizeof(*entry)) : NULL;
+static MeoEmbedStatus meo_list_set_weak(MeoEmbeddedList *list, size_t index, MeoWeakControl **owned) {
+    MeoWeakEntry **slot = meo_list_stored_at(list, index);
+    int live = meo_weak_target(*owned) != NULL;
+    MeoWeakEntry *entry = live ? malloc(sizeof(*entry)) : NULL;
     if (live && !entry)
-        return VO_EMBED_NO_MEMORY;
-    vo_weak_entry_drop(slot);
+        return MEO_EMBED_NO_MEMORY;
+    meo_weak_entry_drop(slot);
     *slot = entry;
-    vo_weak_entry_link(entry, owned, list, index, NULL);
-    return VO_EMBED_OK;
+    meo_weak_entry_link(entry, owned, list, index, NULL);
+    return MEO_EMBED_OK;
 }
 
 /* After the first match passes the mutation guard, compaction cannot fail. */
-static size_t vo_list_compact_slot(VoEmbeddedList *list, size_t index, size_t kept, int match) {
+static size_t meo_list_compact_slot(MeoEmbeddedList *list, size_t index, size_t kept, int match) {
     size_t size = list->element_size;
     unsigned char *slot = list->storage + index * size;
     if (match) {
         if (index == kept) {
             if (list->active_iterators)
-                vo_require_list(VO_EMBED_ITERATING);
+                meo_require_list(MEO_EMBED_ITERATING);
             if (list->version == UINT64_MAX)
-                vo_require_list(VO_EMBED_LIMIT);
+                meo_require_list(MEO_EMBED_LIMIT);
         }
         if (list->drop_element)
             list->drop_element(slot);
@@ -5024,77 +5024,77 @@ static size_t vo_list_compact_slot(VoEmbeddedList *list, size_t index, size_t ke
     return kept + 1;
 }
 
-static int64_t vo_list_finish_compaction(VoEmbeddedList *list, size_t kept) {
+static int64_t meo_list_finish_compaction(MeoEmbeddedList *list, size_t kept) {
     size_t removed = list->count - kept;
     if (removed) {
         memset(list->storage + kept * list->element_size, 0, removed * list->element_size);
         list->count = kept;
-        vo_list_reindex_weak(list, 0);
+        meo_list_reindex_weak(list, 0);
         ++list->version;
     }
     return (int64_t)removed;
 }
 
-static int64_t vo_list_remove_weak_matches(VoEmbeddedList *list, const VoObject *needle) {
+static int64_t meo_list_remove_weak_matches(MeoEmbeddedList *list, const MeoObject *needle) {
     size_t kept = 0;
     for (size_t index = 0; index < list->count; ++index) {
-        int match = vo_weak_target(vo_list_read_weak(list, index)) == needle;
-        kept = vo_list_compact_slot(list, index, kept, match);
+        int match = meo_weak_target(meo_list_read_weak(list, index)) == needle;
+        kept = meo_list_compact_slot(list, index, kept, match);
     }
-    return vo_list_finish_compaction(list, kept);
+    return meo_list_finish_compaction(list, kept);
 }
 
-static int64_t vo_list_remove_expired(VoEmbeddedList *list) {
-    return vo_list_remove_weak_matches(list, NULL);
+static int64_t meo_list_remove_expired(MeoEmbeddedList *list) {
+    return meo_list_remove_weak_matches(list, NULL);
 }
 
 /* Weak result parameters receive one handle on success and stay unchanged on failure. */
-static VoEmbedStatus vo_list_observe(VoEmbeddedList *list, size_t index, VoWeakControl **result) {
-    VoWeakControl *weak;
+static MeoEmbedStatus meo_list_observe(MeoEmbeddedList *list, size_t index, MeoWeakControl **result) {
+    MeoWeakControl *weak;
     if (index >= list->count)
-        return VO_EMBED_BOUNDS;
-    weak = vo_weak_acquire(list->items[index]);
+        return MEO_EMBED_BOUNDS;
+    weak = meo_weak_acquire(list->items[index]);
     if (!weak)
-        return VO_EMBED_NO_MEMORY;
+        return MEO_EMBED_NO_MEMORY;
     *result = weak;
-    return VO_EMBED_OK;
+    return MEO_EMBED_OK;
 }
 
-static VoEmbedStatus vo_list_check_embedded_change(const VoEmbeddedList *list, size_t index, int replacing) {
+static MeoEmbedStatus meo_list_check_embedded_change(const MeoEmbeddedList *list, size_t index, int replacing) {
     if (list->active_iterators)
-        return VO_EMBED_ITERATING;
+        return MEO_EMBED_ITERATING;
     if (index > list->count || (replacing && index == list->count))
-        return VO_EMBED_BOUNDS;
-    if (list->version == UINT64_MAX || (!replacing && list->count == vo_list_max_capacity(list)))
-        return VO_EMBED_LIMIT;
-    return VO_EMBED_OK;
+        return MEO_EMBED_BOUNDS;
+    if (list->version == UINT64_MAX || (!replacing && list->count == meo_list_max_capacity(list)))
+        return MEO_EMBED_LIMIT;
+    return MEO_EMBED_OK;
 }
 
-static VoEmbedStatus vo_list_insert_embedded_prepared(VoEmbeddedList *list, size_t index,
-                                                     VoWeakControl **result, VoObject *prepared) {
+static MeoEmbedStatus meo_list_insert_embedded_prepared(MeoEmbeddedList *list, size_t index,
+                                                     MeoWeakControl **result, MeoObject *prepared) {
     size_t capacity = list->capacity;
-    VoObject **grown = NULL;
-    VoWeakControl *weak;
-    VoObject *child;
+    MeoObject **grown = NULL;
+    MeoWeakControl *weak;
+    MeoObject *child;
     if (prepared && result)
         abort();
-    VoEmbedStatus status = vo_list_check_embedded_change(list, index, 0);
-    if (status != VO_EMBED_OK)
+    MeoEmbedStatus status = meo_list_check_embedded_change(list, index, 0);
+    if (status != MEO_EMBED_OK)
         return status;
     if (list->count == capacity) {
-        capacity = vo_list_growth_capacity(list);
-        grown = vo_list_copy_buffer(list, capacity);
+        capacity = meo_list_growth_capacity(list);
+        grown = meo_list_copy_buffer(list, capacity);
         if (!grown)
-            return VO_EMBED_NO_MEMORY;
+            return MEO_EMBED_NO_MEMORY;
     }
-    child = prepared ? prepared : vo_stage_child(list->element_type, result ? &weak : NULL);
+    child = prepared ? prepared : meo_stage_child(list->element_type, result ? &weak : NULL);
     if (!child) {
         free(grown);
-        return VO_EMBED_NO_MEMORY;
+        return MEO_EMBED_NO_MEMORY;
     }
     if (grown)
-        vo_list_install_buffer(list, grown, capacity);
-    vo_link_child(&list->header, child);
+        meo_list_install_buffer(list, grown, capacity);
+    meo_link_child(&list->header, child);
     if (index < list->count)
         memmove(list->items + index + 1, list->items + index,
                 (list->count - index) * sizeof(*list->items));
@@ -5103,61 +5103,61 @@ static VoEmbedStatus vo_list_insert_embedded_prepared(VoEmbeddedList *list, size
     ++list->version;
     if (result)
         *result = weak;
-    return VO_EMBED_OK;
+    return MEO_EMBED_OK;
 }
 
-static VoEmbedStatus vo_list_append_prepared(VoEmbeddedList *list, VoWeakControl **result, VoObject *prepared) {
-    return vo_list_insert_embedded_prepared(list, list->count, result, prepared);
+static MeoEmbedStatus meo_list_append_prepared(MeoEmbeddedList *list, MeoWeakControl **result, MeoObject *prepared) {
+    return meo_list_insert_embedded_prepared(list, list->count, result, prepared);
 }
 
-static VoEmbedStatus vo_list_append(VoEmbeddedList *list, VoWeakControl **result) {
-    return vo_list_append_prepared(list, result, NULL);
+static MeoEmbedStatus meo_list_append(MeoEmbeddedList *list, MeoWeakControl **result) {
+    return meo_list_append_prepared(list, result, NULL);
 }
 
-static VoEmbedStatus vo_list_replace_embedded_prepared(VoEmbeddedList *list, size_t index,
-                                                      VoWeakControl **result, VoObject *prepared) {
-    VoWeakControl *weak;
-    VoObject *child;
+static MeoEmbedStatus meo_list_replace_embedded_prepared(MeoEmbeddedList *list, size_t index,
+                                                      MeoWeakControl **result, MeoObject *prepared) {
+    MeoWeakControl *weak;
+    MeoObject *child;
     if (prepared && result)
         abort();
-    VoEmbedStatus status = vo_list_check_embedded_change(list, index, 1);
-    if (status != VO_EMBED_OK)
+    MeoEmbedStatus status = meo_list_check_embedded_change(list, index, 1);
+    if (status != MEO_EMBED_OK)
         return status;
-    child = prepared ? prepared : vo_stage_child(list->element_type, result ? &weak : NULL);
+    child = prepared ? prepared : meo_stage_child(list->element_type, result ? &weak : NULL);
     if (!child)
-        return VO_EMBED_NO_MEMORY;
-    vo_commit_child(&list->header, &list->items[index], child);
+        return MEO_EMBED_NO_MEMORY;
+    meo_commit_child(&list->header, &list->items[index], child);
     ++list->version;
     if (result)
         *result = weak;
-    return VO_EMBED_OK;
+    return MEO_EMBED_OK;
 }
 
-static VoEmbedStatus vo_list_replace(VoEmbeddedList *list, size_t index, VoWeakControl **result) {
-    return vo_list_replace_embedded_prepared(list, index, result, NULL);
+static MeoEmbedStatus meo_list_replace(MeoEmbeddedList *list, size_t index, MeoWeakControl **result) {
+    return meo_list_replace_embedded_prepared(list, index, result, NULL);
 }
 
-static VoEmbedStatus vo_list_remove(VoEmbeddedList *list, size_t index) {
-    VoObject *child;
+static MeoEmbedStatus meo_list_remove(MeoEmbeddedList *list, size_t index) {
+    MeoObject *child;
     if (list->active_iterators)
-        return VO_EMBED_ITERATING;
+        return MEO_EMBED_ITERATING;
     if (index >= list->count)
-        return VO_EMBED_BOUNDS;
+        return MEO_EMBED_BOUNDS;
     if (list->version == UINT64_MAX)
-        return VO_EMBED_LIMIT;
+        return MEO_EMBED_LIMIT;
     if (list->element_size) {
         unsigned char *slot = list->storage + index * list->element_size;
         if (list->drop_element)
             list->drop_element(slot);
         --list->count;
         memmove(slot, slot + list->element_size, (list->count - index) * list->element_size);
-        if (list->drop_element == vo_weak_entry_drop) {
-            VoWeakEntry **entries = (VoWeakEntry **)list->storage;
-            vo_list_reindex_weak(list, index);
+        if (list->drop_element == meo_weak_entry_drop) {
+            MeoWeakEntry **entries = (MeoWeakEntry **)list->storage;
+            meo_list_reindex_weak(list, index);
             entries[list->count] = NULL;
         }
         ++list->version;
-        return VO_EMBED_OK;
+        return MEO_EMBED_OK;
     }
     child = list->items[index];
     --list->count;
@@ -5165,36 +5165,36 @@ static VoEmbedStatus vo_list_remove(VoEmbeddedList *list, size_t index) {
             (list->count - index) * sizeof(*list->items));
     list->items[list->count] = NULL;
     ++list->version;
-    vo_destroy_subtree(child);
-    return VO_EMBED_OK;
+    meo_destroy_subtree(child);
+    return MEO_EMBED_OK;
 }
 
-static int64_t vo_list_remove_all_identity(VoEmbeddedList *list, const VoObject *needle) {
+static int64_t meo_list_remove_all_identity(MeoEmbeddedList *list, const MeoObject *needle) {
     if (list->element_size)
-        return vo_list_remove_weak_matches(list, needle);
-    int64_t index = vo_list_identity_index(list, needle, 0);
+        return meo_list_remove_weak_matches(list, needle);
+    int64_t index = meo_list_identity_index(list, needle, 0);
     if (index < 0)
         return 0;
-    vo_require_list(vo_list_remove(list, (size_t)index));
+    meo_require_list(meo_list_remove(list, (size_t)index));
     return 1;
 }
 
-static VoEmbedStatus vo_list_clear(VoEmbeddedList *list) {
+static MeoEmbedStatus meo_list_clear(MeoEmbeddedList *list) {
     if (list->active_iterators)
-        return VO_EMBED_ITERATING;
+        return MEO_EMBED_ITERATING;
     if (list->count) {
         if (list->version == UINT64_MAX)
-            return VO_EMBED_LIMIT;
+            return MEO_EMBED_LIMIT;
         if (!list->element_size) {
             for (size_t i = 0; i < list->count; ++i)
-                vo_invalidate_subtree(vo_allocation(list->items[i]));
+                meo_invalidate_subtree(meo_allocation(list->items[i]));
             for (size_t i = 0; i < list->count; ++i)
-                vo_reclaim_subtree(vo_allocation(list->items[i]));
+                meo_reclaim_subtree(meo_allocation(list->items[i]));
         }
         ++list->version;
     }
-    vo_list_release_storage(list);
-    return VO_EMBED_OK;
+    meo_list_release_storage(list);
+    return MEO_EMBED_OK;
 }
 
 #include <stdint.h>
@@ -5205,7 +5205,7 @@ static VoEmbedStatus vo_list_clear(VoEmbeddedList *list) {
 #include <windows.h>
 #endif
 
-static void vo_write(const char *text) {
+static void meo_write(const char *text) {
 #ifdef _WIN32
     HANDLE console = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD mode, written;
@@ -5216,15 +5216,15 @@ static void vo_write(const char *text) {
             return;
         wide = malloc((size_t)length * sizeof(*wide));
         if (!wide) {
-            fputs("VO4 console output: out of memory\n", stderr);
-            vo_cleanup_and_exit();
+            fputs("MEO console output: out of memory\n", stderr);
+            meo_cleanup_and_exit();
         }
         MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, wide, length);
         for (int offset = 0; offset < length - 1; ) {
             if (!WriteConsoleW(console, wide + offset, length - 1 - offset, &written, NULL) || !written) {
                 free(wide);
-                fputs("VO4 console output failed\n", stderr);
-                vo_cleanup_and_exit();
+                fputs("MEO console output failed\n", stderr);
+                meo_cleanup_and_exit();
             }
             offset += (int)written;
         }
@@ -5235,103 +5235,103 @@ static void vo_write(const char *text) {
     fputs(text, stdout);
 }
 
-static void vo_print_int(int64_t value) {
+static void meo_print_int(int64_t value) {
     char text[32];
     snprintf(text, sizeof(text), "%lld", (long long)value);
-    vo_write(text);
+    meo_write(text);
 }
 
-static void vo_print_float(double value) {
+static void meo_print_float(double value) {
     char text[64];
     snprintf(text, sizeof(text), "%.17g", value);
-    vo_write(text);
+    meo_write(text);
 }
 
-static void vo_print_float32(float value) {
+static void meo_print_float32(float value) {
     char text[32];
     snprintf(text, sizeof(text), "%.9g", (double)value);
-    vo_write(text);
+    meo_write(text);
 }
 
-static void vo_arithmetic_error(void) {
-    fputs("VO4 integer arithmetic error\n", stderr);
-    vo_cleanup_and_exit();
+static void meo_arithmetic_error(void) {
+    fputs("MEO integer arithmetic error\n", stderr);
+    meo_cleanup_and_exit();
 }
 
-static int64_t vo_add(int64_t a, int64_t b) {
+static int64_t meo_add(int64_t a, int64_t b) {
     if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b))
-        vo_arithmetic_error();
+        meo_arithmetic_error();
     return a + b;
 }
 
-static int64_t vo_sub(int64_t a, int64_t b) {
+static int64_t meo_sub(int64_t a, int64_t b) {
     if ((b > 0 && a < INT64_MIN + b) || (b < 0 && a > INT64_MAX + b))
-        vo_arithmetic_error();
+        meo_arithmetic_error();
     return a - b;
 }
 
-static int64_t vo_mul(int64_t a, int64_t b) {
+static int64_t meo_mul(int64_t a, int64_t b) {
     if (a > 0 && ((b > 0 && a > INT64_MAX / b) || b < INT64_MIN / a))
-        vo_arithmetic_error();
+        meo_arithmetic_error();
     if (a < 0 && ((b > 0 && a < INT64_MIN / b) || (b < 0 && a < INT64_MAX / b)))
-        vo_arithmetic_error();
+        meo_arithmetic_error();
     return a * b;
 }
 
-static int64_t vo_div(int64_t a, int64_t b) {
+static int64_t meo_div(int64_t a, int64_t b) {
     if (b == 0 || (a == INT64_MIN && b == -1))
-        vo_arithmetic_error();
+        meo_arithmetic_error();
     return a / b;
 }
 
-static int64_t vo_mod(int64_t a, int64_t b) {
+static int64_t meo_mod(int64_t a, int64_t b) {
     if (b == 0)
-        vo_arithmetic_error();
+        meo_arithmetic_error();
     return b == -1 ? 0 : a % b;
 }
 
 int main(void);
 
 int main(void) {
-    VoOwner *vo_function_scope = vo_owners;
-    VoExceptionFrame vo_function_exception;
-    vo_exception_frame_push(&vo_function_exception, vo_function_scope);
-    if (setjmp(vo_function_exception.target) != 0) {
-        vo_exception_frame_pop(&vo_function_exception);
-        vo_exception_forward();
+    MeoOwner *meo_function_scope = meo_owners;
+    MeoExceptionFrame meo_function_exception;
+    meo_exception_frame_push(&meo_function_exception, meo_function_scope);
+    if (setjmp(meo_function_exception.target) != 0) {
+        meo_exception_frame_pop(&meo_function_exception);
+        meo_exception_forward();
         abort();
     }
-    VoOwner *vo_mark_1 = vo_owners;
-    VoOwner *vo_mark_2 = vo_owners;
-    vo_enum_537461747573 vo_v_765f64656661756c74 = ((vo_enum_537461747573)UINT64_C(0x0000000000000005));
-    vo_cleanup_to(vo_mark_2);
-    VoOwner *vo_mark_3 = vo_owners;
-    vo_enum_537461747573 vo_v_765f62757379 = ((vo_enum_537461747573)UINT64_C(0x0000000000000007));
-    vo_cleanup_to(vo_mark_3);
-    VoOwner *vo_mark_4 = vo_owners;
-    vo_enum_537461747573 vo_tmp_5 = vo_v_765f64656661756c74;
-    vo_enum_537461747573 vo_tmp_6 = ((vo_enum_537461747573)UINT64_C(0x0000000000000005));
-    uint8_t vo_tmp_7 = (vo_tmp_5 == vo_tmp_6);
-    vo_write((vo_tmp_7) ? "true" : "false");
-    vo_write("\n");
-    vo_cleanup_to(vo_mark_4);
-    VoOwner *vo_mark_8 = vo_owners;
-    vo_enum_537461747573 vo_tmp_9 = vo_v_765f62757379;
-    vo_enum_537461747573 vo_tmp_10 = ((vo_enum_537461747573)UINT64_C(0x0000000000000007));
-    uint8_t vo_tmp_11 = (vo_tmp_9 == vo_tmp_10);
-    vo_write((vo_tmp_11) ? "true" : "false");
-    vo_write("\n");
-    vo_cleanup_to(vo_mark_8);
-    VoOwner *vo_mark_12 = vo_owners;
-    vo_enum_537461747573 vo_tmp_13 = vo_v_765f62757379;
-    vo_enum_537461747573 vo_tmp_14 = ((vo_enum_537461747573)UINT64_C(0x0000000000000008));
-    uint8_t vo_tmp_15 = !(vo_tmp_13 == vo_tmp_14);
-    vo_write((vo_tmp_15) ? "true" : "false");
-    vo_write("\n");
-    vo_cleanup_to(vo_mark_12);
-    vo_cleanup_to(vo_mark_1);
-    vo_cleanup_to(vo_function_scope);
-    vo_exception_frame_pop(&vo_function_exception);
+    MeoOwner *meo_mark_1 = meo_owners;
+    MeoOwner *meo_mark_2 = meo_owners;
+    meo_enum_537461747573 meo_v_765f64656661756c74 = ((meo_enum_537461747573)UINT64_C(0x0000000000000005));
+    meo_cleanup_to(meo_mark_2);
+    MeoOwner *meo_mark_3 = meo_owners;
+    meo_enum_537461747573 meo_v_765f62757379 = ((meo_enum_537461747573)UINT64_C(0x0000000000000007));
+    meo_cleanup_to(meo_mark_3);
+    MeoOwner *meo_mark_4 = meo_owners;
+    meo_enum_537461747573 meo_tmp_5 = meo_v_765f64656661756c74;
+    meo_enum_537461747573 meo_tmp_6 = ((meo_enum_537461747573)UINT64_C(0x0000000000000005));
+    uint8_t meo_tmp_7 = (meo_tmp_5 == meo_tmp_6);
+    meo_write((meo_tmp_7) ? "true" : "false");
+    meo_write("\n");
+    meo_cleanup_to(meo_mark_4);
+    MeoOwner *meo_mark_8 = meo_owners;
+    meo_enum_537461747573 meo_tmp_9 = meo_v_765f62757379;
+    meo_enum_537461747573 meo_tmp_10 = ((meo_enum_537461747573)UINT64_C(0x0000000000000007));
+    uint8_t meo_tmp_11 = (meo_tmp_9 == meo_tmp_10);
+    meo_write((meo_tmp_11) ? "true" : "false");
+    meo_write("\n");
+    meo_cleanup_to(meo_mark_8);
+    MeoOwner *meo_mark_12 = meo_owners;
+    meo_enum_537461747573 meo_tmp_13 = meo_v_765f62757379;
+    meo_enum_537461747573 meo_tmp_14 = ((meo_enum_537461747573)UINT64_C(0x0000000000000008));
+    uint8_t meo_tmp_15 = !(meo_tmp_13 == meo_tmp_14);
+    meo_write((meo_tmp_15) ? "true" : "false");
+    meo_write("\n");
+    meo_cleanup_to(meo_mark_12);
+    meo_cleanup_to(meo_mark_1);
+    meo_cleanup_to(meo_function_scope);
+    meo_exception_frame_pop(&meo_function_exception);
     return 0;
 }
 

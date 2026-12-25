@@ -27,27 +27,27 @@ struct LinuxNativeSnapshots {
     size_t count;
 };
 
-size_t vo4_linux_snapshot_count(const LinuxNativeSnapshots *snapshots) {
+size_t meo_linux_snapshot_count(const LinuxNativeSnapshots *snapshots) {
     return snapshots ? snapshots->count : 0;
 }
 
-const int *vo4_linux_snapshot_fds(const LinuxNativeSnapshots *snapshots) {
+const int *meo_linux_snapshot_fds(const LinuxNativeSnapshots *snapshots) {
     return snapshots ? snapshots->fds : NULL;
 }
 
-const LinuxNativeSnapshotKind *vo4_linux_snapshot_kinds(const LinuxNativeSnapshots *snapshots) {
+const LinuxNativeSnapshotKind *meo_linux_snapshot_kinds(const LinuxNativeSnapshots *snapshots) {
     return snapshots ? snapshots->kinds : NULL;
 }
 
-const char *vo4_linux_snapshot_link_name(const LinuxNativeSnapshots *snapshots, size_t index) {
+const char *meo_linux_snapshot_link_name(const LinuxNativeSnapshots *snapshots, size_t index) {
     return snapshots && index < snapshots->count ? snapshots->sonames[index] : NULL;
 }
 
-const unsigned char *vo4_linux_snapshot_unnamed(const LinuxNativeSnapshots *snapshots) {
+const unsigned char *meo_linux_snapshot_unnamed(const LinuxNativeSnapshots *snapshots) {
     return snapshots ? snapshots->unnamed : NULL;
 }
 
-int vo4_linux_snapshot_provider(const LinuxNativeSnapshots *snapshots, const char *name,
+int meo_linux_snapshot_provider(const LinuxNativeSnapshots *snapshots, const char *name,
                                 size_t *index) {
     if (!snapshots || !name || !index)
         return 0;
@@ -59,7 +59,7 @@ int vo4_linux_snapshot_provider(const LinuxNativeSnapshots *snapshots, const cha
     return 0;
 }
 
-int vo4_inherit_linux_snapshots(const LinuxNativeSnapshots *snapshots) {
+int meo_inherit_linux_snapshots(const LinuxNativeSnapshots *snapshots) {
     if (!snapshots)
         return 1;
     for (size_t i = 0; i < snapshots->count; ++i) {
@@ -84,7 +84,7 @@ failure:
     return 0;
 }
 
-int vo4_release_linux_snapshots(LinuxNativeSnapshots *snapshots) {
+int meo_release_linux_snapshots(LinuxNativeSnapshots *snapshots) {
     int ok = 1;
     if (!snapshots)
         return 1;
@@ -104,8 +104,8 @@ int vo4_release_linux_snapshots(LinuxNativeSnapshots *snapshots) {
     return ok;
 }
 
-int vo4_seal_linux_buffer(const unsigned char *data, size_t size) {
-    int fd = (int)syscall(SYS_memfd_create, "vo4-native-library", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+int meo_seal_linux_buffer(const unsigned char *data, size_t size) {
+    int fd = (int)syscall(SYS_memfd_create, "meo-native-library", MFD_CLOEXEC | MFD_ALLOW_SEALING);
     if (fd < 0) {
         fprintf(stderr, "could not create native library snapshot: %s\n", strerror(errno));
         return -1;
@@ -254,8 +254,8 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
         fd = -1;
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             symbol->local_definitions = 0;
-        const Vo4Target *target = vo4_current_target();
-        Vo4NativeLibraryInfo library;
+        const MeoTarget *target = meo_current_target();
+        MeoNativeLibraryInfo library;
         int valid = target->inspect_library(data, size, symbols, &library);
         if (!valid) {
             fprintf(stderr, "native library %zu is malformed, unsupported, or incompatible with %s\n",
@@ -284,13 +284,13 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
                 }
                 memcpy(soname_copy, soname, length);
             }
-            int snapshot = vo4_seal_linux_buffer(data, size);
+            int snapshot = meo_seal_linux_buffer(data, size);
             if (snapshot < 0) {
                 free(soname_copy);
                 goto cleanup;
             }
             snapshots->fds[snapshots->count] = snapshot;
-            snapshots->kinds[snapshots->count] = shared ? VO4_LINUX_NATIVE_SHARED : VO4_LINUX_NATIVE_ARCHIVE;
+            snapshots->kinds[snapshots->count] = shared ? MEO_LINUX_NATIVE_SHARED : MEO_LINUX_NATIVE_ARCHIVE;
             snapshots->sonames[snapshots->count] = soname_copy;
             snapshots->unnamed[snapshots->count++] = (unsigned char)unnamed;
         }
@@ -325,18 +325,18 @@ cleanup:
         snapshots->symbols = symbols;
         symbols = NULL;
         *result = snapshots;
-    } else if (!vo4_release_linux_snapshots(snapshots)) {
+    } else if (!meo_release_linux_snapshots(snapshots)) {
         ok = 0;
     }
     native_free_symbols(symbols);
     return ok;
 }
 
-int vo4_validate_linux_libraries(FILE *symbols, const char **libraries, size_t count) {
+int meo_validate_linux_libraries(FILE *symbols, const char **libraries, size_t count) {
     return inspect_libraries(symbols, libraries, count, NULL);
 }
 
-int vo4_stage_linux_libraries(FILE *symbols, const char **libraries, size_t count,
+int meo_stage_linux_libraries(FILE *symbols, const char **libraries, size_t count,
                               LinuxNativeSnapshots **result) {
     if (!result) {
         fputs("invalid native snapshot output\n", stderr);

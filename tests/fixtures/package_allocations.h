@@ -1,5 +1,5 @@
-#ifndef VO4_TEST_PACKAGE_ALLOCATIONS_H
-#define VO4_TEST_PACKAGE_ALLOCATIONS_H
+#ifndef MEO_TEST_PACKAGE_ALLOCATIONS_H
+#define MEO_TEST_PACKAGE_ALLOCATIONS_H
 #include <stdio.h>
 #include <stdlib.h>
 

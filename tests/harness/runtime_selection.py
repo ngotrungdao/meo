@@ -10,36 +10,36 @@ import time
 
 def selective_package(compiler, root):
     package = root / "sample"
-    src = package / "src/sample/main.vo4"
+    src = package / "src/sample/main.meo"
     src.parent.mkdir(parents=True)
-    manifest = package / "vo4.toml"
+    manifest = package / "meo.toml"
     config = ('[package]\nname="sample"\nkind="application"\n[native]\n'
               'sources=["base.h","one.h","two.h"]\n[native.select]\n'
               '"one.h"=["first"]\n"two.h"=["second"]\n')
     manifest.write_text(config)
     # Backward, cross-file and address-taken references need a fixed point.
     (package / "base.h").write_text(
-        "// vo4:auto\nstatic int64_t leaf(void) { return 7; }\n// vo4:end\n"
-        "// vo4:auto\nstatic int64_t middle(void) { return leaf(); }\n// vo4:end\n"
-        "// vo4:auto\nstatic int64_t mid(void) { return 0; }\n#error dead prefix\n// vo4:end")
+        "// meo:auto\nstatic int64_t leaf(void) { return 7; }\n// meo:end\n"
+        "// meo:auto\nstatic int64_t middle(void) { return leaf(); }\n// meo:end\n"
+        "// meo:auto\nstatic int64_t mid(void) { return 0; }\n#error dead prefix\n// meo:end")
     # Grow both arrays, follow a reverse chain and keep an unreachable
     # cycle out. ab and bA collide in the selector's hash table.
     with (package / "base.h").open("a") as stream:
-        stream.write("\n// vo4:auto\nstatic int64_t ab(void) { return middle(); }\n"
-                     "static int64_t alias(void) { return ab(); }\n// vo4:end\n"
-                     "// vo4:auto\nstatic int64_t bA(void) { return 0; }\n#error collision\n// vo4:end\n"
-                     "// vo4:auto\nstatic int dead_a(void) { return dead_b(); }\n// vo4:end\n"
-                     "// vo4:auto\nstatic int dead_b(void) { return dead_a(); }\n// vo4:end\n")
+        stream.write("\n// meo:auto\nstatic int64_t ab(void) { return middle(); }\n"
+                     "static int64_t alias(void) { return ab(); }\n// meo:end\n"
+                     "// meo:auto\nstatic int64_t bA(void) { return 0; }\n#error collision\n// meo:end\n"
+                     "// meo:auto\nstatic int dead_a(void) { return dead_b(); }\n// meo:end\n"
+                     "// meo:auto\nstatic int dead_b(void) { return dead_a(); }\n// meo:end\n")
         previous = "alias"
         for i in range(96):
-            stream.write(f"// vo4:auto\nstatic int64_t step{i}(void) "
-                         f"{{ return {previous}(); }}\n// vo4:end\n")
+            stream.write(f"// meo:auto\nstatic int64_t step{i}(void) "
+                         f"{{ return {previous}(); }}\n// meo:end\n")
             previous = f"step{i}"
-        stream.write("// vo4:auto\nstatic int64_t last(void) { return 0; }\n"
-                     "#define KEEP_LAST 1\n// vo4:end\n"
+        stream.write("// meo:auto\nstatic int64_t last(void) { return 0; }\n"
+                     "#define KEEP_LAST 1\n// meo:end\n"
                      "/* last */\n#ifndef KEEP_LAST\n#error missing unmarked reference\n#endif\n")
-    first = ("// vo4:auto\nstatic int64_t first(void) {\n"
-             "    int64_t (*callback)(void) = step95;\n    return callback();\n}\n// vo4:end")
+    first = ("// meo:auto\nstatic int64_t first(void) {\n"
+             "    int64_t (*callback)(void) = step95;\n    return callback();\n}\n// meo:end")
     (package / "one.h").write_text(first)
     declarations = ('module sample; extern "C" int64 first(); extern "C" int64 second(); '
                     'void dead() { unsafe { second(); } } ')
@@ -47,8 +47,8 @@ def selective_package(compiler, root):
     command = [compiler.resolve(), "build"]
     subprocess.run(command, cwd=package, check=True)
     for broken, diagnostic in [
-        (first.replace("vo4:auto", "vo4:begin frist"), b"unknown native block symbol"),
-        ("// vo4:auto\n#define magic 1\n// vo4:end", b"requires a static function"),
+        (first.replace("meo:auto", "meo:begin frist"), b"unknown native block symbol"),
+        ("// meo:auto\n#define magic 1\n// meo:end", b"requires a static function"),
     ]:
         (package / "one.h").write_text(broken)
         failed = subprocess.run(command, cwd=package, capture_output=True)
@@ -89,7 +89,7 @@ def main():
         args.save_c.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        src, out, exe = (root / name for name in ("main.vo4", "main.c", "main.exe"))
+        src, out, exe = (root / name for name in ("main.meo", "main.c", "main.exe"))
         print("compiler bytes", args.compiler.stat().st_size)
         if not args.baseline and not args.legacy:
             src.write_text('import std.console { print }; import std.process as p; '
@@ -97,19 +97,19 @@ def main():
                            'void main() {}')
             subprocess.run([args.compiler, "--emit-c", src, out], check=True)
             code = out.read_bytes()
-            for symbol in (b"dormant", b"vo_text_trim(", b"vo4ConsoleWrite(", b"vo4StreamPrefix(",
-                           b"vo4ChildDrop(", b"vo4ProcessCount(", b"vo_text_to_upper("):
+            for symbol in (b"dormant", b"meo_text_trim(", b"meoConsoleWrite(", b"meoStreamPrefix(",
+                           b"meoChildDrop(", b"meoProcessCount(", b"meo_text_to_upper("):
                 if symbol in code:
                     raise RuntimeError(f"dead dependency emitted: {symbol}")
             src.write_text('void main() { " abc ".trim().slice(0, 2).repeat(2).contains("ab"); }')
             subprocess.run([args.compiler, "--emit-c", src, out], check=True)
             code = out.read_bytes()
-            if code.count(b"static inline _Bool vo_text_contains(") != 1 or b"vo4ConsoleWrite(" in code:
+            if code.count(b"static inline _Bool meo_text_contains(") != 1 or b"meoConsoleWrite(" in code:
                 raise RuntimeError("expected one independent text implementation")
-            helpers = (b"static void vo_text_trim_into(", b"static uint64_t vo_text_magnitude(",
-                       b"static uint64_t vo_text_parse_decimal(", b"static void vo_text_to_upper(",
-                       b"static uint8_t vo_text_try_parse_bool(", b"static uint32_t vo_text_try_parse_char4(",
-                       b"static void vo_text_append_int(", b"static void vo_text_append_float(", b"static void vo_text_join(")
+            helpers = (b"static void meo_text_trim_into(", b"static uint64_t meo_text_magnitude(",
+                       b"static uint64_t meo_text_parse_decimal(", b"static void meo_text_to_upper(",
+                       b"static uint8_t meo_text_try_parse_bool(", b"static uint32_t meo_text_try_parse_char4(",
+                       b"static void meo_text_append_int(", b"static void meo_text_append_float(", b"static void meo_text_join(")
             for body, expected in [
                 ('"abc".byteLength()', ()), ('" abc ".trim()', (0,)),
                 ('"42".parseInt32()', (1,)), ('(42).toString()', (6,)),
@@ -130,13 +130,13 @@ def main():
             subprocess.run([args.compiler, "--emit-c", src, out], check=True)
             assert out.read_bytes().count(helpers[0]) == 1, "missing static initializer dependency"
             for package, body, live, dead in [
-                ("console", 'p.write("ok");', "vo4ConsoleWrite", "vo4ConsoleRead vo4ConsoleArm"),
-                ("console", "p.readLine();", "vo4ConsoleRead", "vo4ConsoleWrite vo4ConsoleArm"),
-                ("process", "p.argumentCount();", "vo4ProcessCount", "vo4ProcessExit vo4ChildDrop"),
-                ("filesystem", 'p.info("x");', "vo4FsInfo", "vo4FsWorker vo4FsSaveText vo4FsNext"),
-                ("filesystem", 'p.readTextAsync("x");', "vo4FsWorker", "vo4FsDirOpen vo4FsSaveText"),
+                ("console", 'p.write("ok");', "meoConsoleWrite", "meoConsoleRead meoConsoleArm"),
+                ("console", "p.readLine();", "meoConsoleRead", "meoConsoleWrite meoConsoleArm"),
+                ("process", "p.argumentCount();", "meoProcessCount", "meoProcessExit meoChildDrop"),
+                ("filesystem", 'p.info("x");', "meoFsInfo", "meoFsWorker meoFsSaveText meoFsNext"),
+                ("filesystem", 'p.readTextAsync("x");', "meoFsWorker", "meoFsDirOpen meoFsSaveText"),
                 ("net", 'p.TcpListener s_l = p.listen("127.0.0.1", 0); s_l.localPort();',
-                 "voNetListen voNetPort", "voNetConnect voNetAccept voNetRead voNetWrite"),
+                 "meoNetListen meoNetPort", "meoNetConnect meoNetAccept meoNetRead meoNetWrite"),
             ]:
                 src.write_text(f"import std.{package} as p; void main() {{ {body} }}")
                 subprocess.run([args.compiler, "--emit-c", src, out], check=True)
@@ -147,7 +147,7 @@ def main():
                 subprocess.run([args.cc, "-std=c99", "-fsyntax-only", out], check=True)
             selective_package(args.compiler, root)
             fixtures = Path(__file__).resolve().parents[1] / "fixtures"
-            subprocess.run([args.compiler, "--emit-c", fixtures / "unicode_case_queries.vo4",
+            subprocess.run([args.compiler, "--emit-c", fixtures / "unicode_case_queries.meo",
                             root / "program.c"], check=True)
             subprocess.run([args.cc, "-std=c99", "-O2", "-I", root, fixtures / "unicode_case_probe.c",
                             "-lm", "-o", exe], check=True)
@@ -161,9 +161,9 @@ def main():
                 samples.append(time.perf_counter() - start)
             code = out.read_bytes()
             if not args.baseline and not args.legacy:
-                if any((symbol in code) != (name == "case") for symbol in (b"vo_text_to_upper(", b"vo_case_upper[]")):
+                if any((symbol in code) != (name == "case") for symbol in (b"meo_text_to_upper(", b"meo_case_upper[]")):
                     raise RuntimeError(f"wrong case dependency for {name}")
-                if b"vo_stream_wait(" in code:
+                if b"meo_stream_wait(" in code:
                     raise RuntimeError(f"unused asynchronous support for {name}")
             start = time.perf_counter()
             subprocess.run([args.cc, "-std=c99", "-O2", out, "-lm", "-o", exe], check=True)
@@ -175,8 +175,8 @@ def main():
             probe_source = root / "program.c"
             probe_source.write_bytes(code)
             probe = root / "allocation_probe.exe"
-            subprocess.run([args.cc, "-std=c99", "-O2", "-DVO4_RUNTIME_VALIDATE",
-                            "-DVO4_COUNT_ATTEMPTS", "-I", root,
+            subprocess.run([args.cc, "-std=c99", "-O2", "-DMEO_RUNTIME_VALIDATE",
+                            "-DMEO_COUNT_ATTEMPTS", "-I", root,
                             Path(__file__).resolve().parents[1] / "fixtures/allocation_probe.c",
                             "-lm", "-o", probe], check=True)
             report = subprocess.check_output([probe, "count"], text=True,

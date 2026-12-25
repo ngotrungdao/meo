@@ -1,0 +1,15 @@
+module net;
+
+extern "C" readiness {
+    provider meoNet;
+    owner TcpListener;
+    owner TcpStream;
+    open TcpListener listen meoNetListen;
+    openWait TcpStream connectAsync meoNetConnect;
+    derive TcpListener acceptAsync TcpStream meoNetAccept;
+    query TcpListener localPort meoNetPort;
+    close TcpListener close;
+    close TcpStream close;
+    read TcpStream readAsync meoNetRead;
+    write TcpStream writeAsync meoNetWrite;
+}

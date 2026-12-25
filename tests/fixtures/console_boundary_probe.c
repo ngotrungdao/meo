@@ -64,7 +64,7 @@ static BOOL WINAPI test_file(HANDLE handle, const void *buffer, DWORD size, DWOR
 #define ReadConsoleW test_read
 #define WriteConsoleW test_write
 #define fflush test_flush
-#define VO4_ALLOCATION_PROBE_ENTRY allocation_main
+#define MEO_ALLOCATION_PROBE_ENTRY allocation_main
 #include "allocation_probe.c"
 #undef fflush
 
@@ -73,48 +73,48 @@ static BOOL WINAPI test_file(HANDLE handle, const void *buffer, DWORD size, DWOR
 int main(int argc, char **argv) {
     configure_allocation_probe(argc, argv);
     CHECK(!atexit(check_cleanup));
-    VoOwner *boundary = vo_owners;
+    MeoOwner *boundary = meo_owners;
     unsigned char state[3] = {0}, data[16];
-    CHECK(vo4ConsoleRead(data, 0, sizeof data, state) == 2 && state[0] == VO4_LINE_INVALID);
+    CHECK(meoConsoleRead(data, 0, sizeof data, state) == 2 && state[0] == MEO_LINE_INVALID);
     CHECK(cursor == 3 && state[1]); /* No read beyond the invalid line's CR. */
-    CHECK(vo4ConsoleRead(data, 0, sizeof data, state) == 1 && !state[0] && data[0] == 'X');
+    CHECK(meoConsoleRead(data, 0, sizeof data, state) == 1 && !state[0] && data[0] == 'X');
     CHECK(cursor == 6 && state[1]); /* A lone CR must not wait for the next line. */
-    CHECK(vo4ConsoleRead(data, 0, sizeof data, state) == 4 && !memcmp(data, "\xf0\x9f\x98\x80", 4));
+    CHECK(meoConsoleRead(data, 0, sizeof data, state) == 4 && !memcmp(data, "\xf0\x9f\x98\x80", 4));
     fail_read = 1;
     for (int i = 0; i < 2; ++i)
-        CHECK(!vo4ConsoleRead(data, 0, sizeof data, state) && state[0] == VO4_LINE_END);
+        CHECK(!meoConsoleRead(data, 0, sizeof data, state) && state[0] == MEO_LINE_END);
     state[2] = 0;
-    CHECK(vo4ConsoleRead(data, 0, sizeof data, state) == -(int64_t)ERROR_READ_FAULT);
-    CHECK(vo_owners == boundary);
+    CHECK(meoConsoleRead(data, 0, sizeof data, state) == -(int64_t)ERROR_READ_FAULT);
+    CHECK(meo_owners == boundary);
 
     char bytes[515];
     memset(bytes, 'a', 511);
     memcpy(bytes + 511, "\xf0\x9f\x98\x80", 4);
     int64_t progress;
-    int64_t result = vo_console_write(bytes, sizeof bytes, 0, NULL, &progress);
+    int64_t result = meo_console_write(bytes, sizeof bytes, 0, NULL, &progress);
     CHECK(!result && progress == 515 && used == 513 && output[510] == 'a' && output[511] == 0xd83d && output[512] == 0xde00);
     zero_write = 1;
-    CHECK(vo_console_write("x", 1, 1, NULL, &progress) == ERROR_WRITE_FAULT && !progress);
+    CHECK(meo_console_write("x", 1, 1, NULL, &progress) == ERROR_WRITE_FAULT && !progress);
     zero_write = 0;
     const int offsets[] = {0, 1, -1, 5, 7};
     for (stop_at = 0; stop_at < 5; ++stop_at) {
         used = 0;
-        CHECK(vo_console_write("A\xf0\x9f\x98\x80\xc3\xa9!", 8, 0, NULL, &progress) == ERROR_WRITE_FAULT);
+        CHECK(meo_console_write("A\xf0\x9f\x98\x80\xc3\xa9!", 8, 0, NULL, &progress) == ERROR_WRITE_FAULT);
         CHECK(progress == offsets[stop_at]);
     }
     terminal = 0;
     const int translated[] = {0, 1, -1, 2, 3, -1, 4};
     for (stop_at = 0; stop_at < 7; ++stop_at) {
         used = 0;
-        CHECK(vo_console_write("a\nb\nc", 5, 0, NULL, &progress) == ERROR_WRITE_FAULT);
+        CHECK(meo_console_write("a\nb\nc", 5, 0, NULL, &progress) == ERROR_WRITE_FAULT);
         CHECK(progress == translated[stop_at] && !memcmp(redirected, "a\r\nb\r\nc", used));
     }
     stop_at = -1;
     flushes = 0;
     fail_flush = 1;
-    CHECK(vo_console_write("hidden", 6, 0, NULL, &progress) == EIO && !progress);
+    CHECK(meo_console_write("hidden", 6, 0, NULL, &progress) == EIO && !progress);
     flushes = 0;
     fail_flush = 2;
-    CHECK(!vo_console_write("visible", 7, 1, NULL, &progress) && progress == 7 && flushes == 1);
+    CHECK(!meo_console_write("visible", 7, 1, NULL, &progress) && progress == 7 && flushes == 1);
     return 0;
 }

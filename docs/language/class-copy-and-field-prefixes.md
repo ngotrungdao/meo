@@ -1,4 +1,4 @@
-# Class copying and field prefixes in Vo4
+# Class copying and field prefixes in Meo
 
 > **Status:** current · **Authority:** normative language design · **Owner:** class copying
 
@@ -17,14 +17,14 @@ field-by-field reconstruction for simple data classes.
 
 The spelling is:
 
-```vo4
+```meo
 Car s_b = new Car.copy(s_a);
 ```
 
 When the source is a weak observation, the copy must provide an explicit
 fresh fallback:
 
-```vo4
+```meo
 Car s_b = new Car.copy(w_observed) ?? new Car();
 ```
 
@@ -116,7 +116,7 @@ fields used by copies. A derived copier copies its immediate base portion
 first (which recursively copies the complete base chain) and then its own
 fields; it never copies object headers or class descriptors with `memcpy`.
 A weak-source declaration tests
-`vo_weak_target` once, then either copies that live target or constructs the
+`meo_weak_target` once, then either copies that live target or constructs the
 default fallback owner.
 
 The new strong root is registered before field work. Embedded children and
@@ -140,7 +140,7 @@ The main implementation points are:
 ## Verification
 
 The regression harness is [class_copy.py](../../tests/harness/class_copy.py).
-It covers the runnable [example](../../examples/100_class_copy/main.vo4),
+It covers the runnable [example](../../examples/100_class_copy/main.meo),
 nested owned collections, static state, nullable strings, weak observations,
 live weak sources, live weak parameters, null and expired fallback sources,
 unwinding, rejection of ineligible layouts, output preservation, qualified

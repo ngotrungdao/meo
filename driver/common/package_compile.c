@@ -17,13 +17,13 @@ static int validate_library_native(void *context, FILE *generated, FILE *declara
     return build->validate_native(build->native_context, generated, declarations, symbols);
 }
 
-static int prepare_output(Vo4SourceBuild *out, void *context) {
+static int prepare_output(MeoSourceBuild *out, void *context) {
     PackageBuild *build = context;
     package_select_native_paths(build->graph, out);
     if (!package_collect_native_paths(build->graph, build->package, build->paths) ||
         !build->prepare(build))
         return 0;
-    vo4_link_units = build->paths->units;
+    meo_link_units = build->paths->units;
     if (!build->generated || !build->declarations || !build->symbols ||
         (out->emit_only && !build->library_header)) {
         fputs("cannot prepare package output\n", stderr);
@@ -49,7 +49,7 @@ static int finish_stream(FILE **stream, const char *name) {
 }
 
 int package_run_build(PackageBuild *build) {
-    Vo4SourceBuild source = {0};
+    MeoSourceBuild source = {0};
     source.entry_package = build->package;
     source.emit_only = !strcmp(build->package->manifest.kind, "library");
     source.disabled_features = build->disabled_features;
@@ -60,8 +60,8 @@ int package_run_build(PackageBuild *build) {
     source.prepare = prepare_output;
     source.prepare_context = build;
     source.debug_map = build->debug_map;
-    NativeUnits saved = vo4_link_units;
-    vo4_link_units = (NativeUnits){0};
+    NativeUnits saved = meo_link_units;
+    meo_link_units = (NativeUnits){0};
     int ok = package_entry_sources(build->graph, build->package, &source.sources, &source.count) &&
              compiler_generate_source_build(&source, package_resolve_module, package_load_module,
                                             build->graph);
@@ -79,6 +79,6 @@ int package_run_build(PackageBuild *build) {
     }
     if (ok)
         ok = build->finish(build);
-    vo4_link_units = saved;
+    meo_link_units = saved;
     return ok;
 }

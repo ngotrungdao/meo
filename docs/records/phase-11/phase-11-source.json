@@ -24,7 +24,7 @@
         "exe_bytes": 56320,
         "sha256": "6789c1c510d05001c63b4cb206d0c5b9f92609a2471c7bfd4a856401b76fca64",
         "output": "42\n",
-        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "diagnostic": "main.meo:2: too many arguments to 'print'",
         "peak_bytes": 184,
         "attempts": 9,
         "final_bytes": 0
@@ -38,7 +38,7 @@
         "exe_bytes": 62464,
         "sha256": "995720eab9cc879be5cc0b61e69bd525a8b68e684e2707876ab6d0322caf938e",
         "output": "42\n",
-        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "diagnostic": "main.meo:2: string method 'count' expects 1 argument(s)",
         "peak_bytes": 216,
         "attempts": 10,
         "final_bytes": 0
@@ -60,7 +60,7 @@
         "exe_bytes": 56320,
         "sha256": "be1ee80b486f46af566a63588dca3dfc42b8099157a7750ce44d1c6e2872ce09",
         "output": "42\n",
-        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "diagnostic": "main.meo:2: too many arguments to 'print'",
         "peak_bytes": 184,
         "attempts": 9,
         "final_bytes": 0
@@ -74,7 +74,7 @@
         "exe_bytes": 62464,
         "sha256": "785f847d99311c337d7ef75441f47ca3738fcb1008c1d96e7735fcb1fbc0491f",
         "output": "42\n",
-        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "diagnostic": "main.meo:2: string method 'count' expects 1 argument(s)",
         "peak_bytes": 216,
         "attempts": 10,
         "final_bytes": 0
@@ -82,7 +82,7 @@
       "compiler_bytes": 1283072,
       "stdlib_bytes": 658142
     },
-    "arena": "bad.vo4:1: string method 'count' expects 1 argument(s)\npeak 360448 final 0\nallocation attempts 22",
+    "arena": "bad.meo:1: string method 'count' expects 1 argument(s)\npeak 360448 final 0\nallocation attempts 22",
     "context_peak_bytes": 147456,
     "context_final_bytes": 0,
     "identical_same_path_c": true,
@@ -110,7 +110,7 @@
         "exe_bytes": 47200,
         "sha256": "6ee146351b46babf829e072056626622997f25fae13c0fe278e9688077b3956a",
         "output": "42\n",
-        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "diagnostic": "main.meo:2: too many arguments to 'print'",
         "peak_bytes": 184,
         "attempts": 9,
         "final_bytes": 0
@@ -124,7 +124,7 @@
         "exe_bytes": 52328,
         "sha256": "50de2fdc6b13aa31401d76fcd26e71de6d1ee5bd892391316f25d0deec187e39",
         "output": "42\n",
-        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "diagnostic": "main.meo:2: string method 'count' expects 1 argument(s)",
         "peak_bytes": 216,
         "attempts": 10,
         "final_bytes": 0
@@ -146,7 +146,7 @@
         "exe_bytes": 47200,
         "sha256": "14b7cf8decbd9698effb03a48d14eb192306b2c96aec094bf6a56fa4612374db",
         "output": "42\n",
-        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "diagnostic": "main.meo:2: too many arguments to 'print'",
         "peak_bytes": 184,
         "attempts": 9,
         "final_bytes": 0
@@ -160,7 +160,7 @@
         "exe_bytes": 52328,
         "sha256": "08b7f763b142bc45b1774a1de37fdaf3f930c718d0073044b65eaceb93d62f51",
         "output": "42\n",
-        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "diagnostic": "main.meo:2: string method 'count' expects 1 argument(s)",
         "peak_bytes": 216,
         "attempts": 10,
         "final_bytes": 0
@@ -168,7 +168,7 @@
       "compiler_bytes": 1282296,
       "stdlib_bytes": 658141
     },
-    "arena": "bad.vo4:1: string method 'count' expects 1 argument(s)\npeak 360448 final 0\nallocation attempts 22",
+    "arena": "bad.meo:1: string method 'count' expects 1 argument(s)\npeak 360448 final 0\nallocation attempts 22",
     "context_peak_bytes": 147456,
     "context_final_bytes": 0,
     "identical_same_path_c": true,
@@ -196,7 +196,7 @@
         "exe_bytes": 72472,
         "sha256": "697f7d035b13c06228d5b0dd9e0ca94d4783d18272ad2fdbe13fd7d00e3c0115",
         "output": "42\n",
-        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "diagnostic": "main.meo:2: too many arguments to 'print'",
         "peak_bytes": 176,
         "attempts": 9,
         "final_bytes": 0
@@ -210,7 +210,7 @@
         "exe_bytes": 73496,
         "sha256": "270770168de6e45f7182bef4d156b65d133aa98b609558ffbb8d58927bedde33",
         "output": "42\n",
-        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "diagnostic": "main.meo:2: string method 'count' expects 1 argument(s)",
         "peak_bytes": 208,
         "attempts": 10,
         "final_bytes": 0
@@ -232,7 +232,7 @@
         "exe_bytes": 72472,
         "sha256": "019c5c5b692b4a70add15508679f0e01522191be3779d2d2a139654194cc0359",
         "output": "42\n",
-        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "diagnostic": "main.meo:2: too many arguments to 'print'",
         "peak_bytes": 176,
         "attempts": 9,
         "final_bytes": 0
@@ -246,7 +246,7 @@
         "exe_bytes": 73496,
         "sha256": "1fe597a697c521589507504adb33cbab6ce11e8192b6f96a6f0bb7e45e01b4ac",
         "output": "42\n",
-        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "diagnostic": "main.meo:2: string method 'count' expects 1 argument(s)",
         "peak_bytes": 208,
         "attempts": 10,
         "final_bytes": 0
@@ -254,7 +254,7 @@
       "compiler_bytes": 1168808,
       "stdlib_bytes": 658141
     },
-    "arena": "bad.vo4:1: string method 'count' expects 1 argument(s)\npeak 360448 final 0\nallocation attempts 22",
+    "arena": "bad.meo:1: string method 'count' expects 1 argument(s)\npeak 360448 final 0\nallocation attempts 22",
     "context_peak_bytes": 147456,
     "context_final_bytes": 0,
     "identical_same_path_c": true,

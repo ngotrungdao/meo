@@ -1,10 +1,10 @@
-#ifndef VO4_PACKAGE_MANIFEST_H
-#define VO4_PACKAGE_MANIFEST_H
+#ifndef MEO_PACKAGE_MANIFEST_H
+#define MEO_PACKAGE_MANIFEST_H
 
 #include "tomlc17.h"
 #include <stdint.h>
 
-typedef struct Vo4Manifest {
+typedef struct MeoManifest {
     toml_result_t document;
     const char *name;
     const char *kind;
@@ -17,19 +17,19 @@ typedef struct Vo4Manifest {
     toml_datum_t native_linked_symbols;
     toml_datum_t native_headers;
     toml_datum_t native_libraries;
-} Vo4Manifest;
+} MeoManifest;
 
-typedef struct Vo4Dependency {
+typedef struct MeoDependency {
     const char *path;
     const char *git;
     const char *tag;
     const char *rev;
     const char *subdir;
-} Vo4Dependency;
+} MeoDependency;
 
-int vo4_parse_dependency(Vo4Dependency *result, toml_datum_t table,
+int meo_parse_dependency(MeoDependency *result, toml_datum_t table,
                          const char *manifest_path, const char *name);
-int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text, int length);
-void vo4_free_manifest(Vo4Manifest *manifest);
+int meo_parse_manifest(MeoManifest *manifest, const char *path, const char *text, int length);
+void meo_free_manifest(MeoManifest *manifest);
 
 #endif

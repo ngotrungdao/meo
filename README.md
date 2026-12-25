@@ -1,9 +1,9 @@
-# VO4
+# MEO
 
 > **Status:** current entry point · **Owner:** project
 
-VO4 is an experimental programming language. Its compiler is written in C and
-translates VO4 source to C99; a host Clang compiles and links the generated C.
+MEO is an experimental programming language. Its compiler is written in C and
+translates MEO source to C99; a host Clang compiles and links the generated C.
 Windows x64 is the primary verified host. Linux and macOS driver paths are
 experimental; Android and embedded targets have feasibility evidence only.
 

@@ -280,12 +280,12 @@ static void check_cleanup(void) {
 #define main generated_main
 #include "program.c"
 
-static VoChildArg probe_arg(const char *s) { return (VoChildArg){s, strlen(s)}; }
+static MeoChildArg probe_arg(const char *s) { return (MeoChildArg){s, strlen(s)}; }
 
-static void drop_probe_child(void *handle) { vo4ChildDrop(handle); }
-static VoChildProcess *vo_child_new(VoOwner *owner) {
-    VoChildProcess *child = (VoChildProcess *)vo4ChildCreate();
-    vo_track_value(owner, child, drop_probe_child, NULL);
+static void drop_probe_child(void *handle) { meoChildDrop(handle); }
+static MeoChildProcess *meo_child_new(MeoOwner *owner) {
+    MeoChildProcess *child = (MeoChildProcess *)meoChildCreate();
+    meo_track_value(owner, child, drop_probe_child, NULL);
     return child;
 }
 #undef main
@@ -310,7 +310,7 @@ static VoChildProcess *vo_child_new(VoOwner *owner) {
 #undef malloc
 
 static void require(int condition, const char *message) {
-    if (!condition) { fprintf(stderr, "%s\n", message); vo_cleanup_to(NULL); exit(1); }
+    if (!condition) { fprintf(stderr, "%s\n", message); meo_cleanup_to(NULL); exit(1); }
 }
 
 static void executable_path(char *executable, int capacity) {
@@ -368,35 +368,35 @@ static int stream_child(void) {
     }
 }
 
-static VoChildProcess *start_stream_child(VoOwner *owner, const char *mode) {
+static MeoChildProcess *start_stream_child(MeoOwner *owner, const char *mode) {
     char executable[MAX_PATH * 4];
     executable_path(executable, sizeof(executable));
-    VoChildArg arguments[] = {probe_arg(executable), probe_arg(mode)};
-    VoChildProcess *child = vo_child_new(owner);
+    MeoChildArg arguments[] = {probe_arg(executable), probe_arg(mode)};
+    MeoChildProcess *child = meo_child_new(owner);
     for (int i = 0; i < 3; ++i) {
-        VoProcessResult result = vo_child_pipe_create(&child->pipes[i], i == 0);
+        MeoProcessResult result = meo_child_pipe_create(&child->pipes[i], i == 0);
         require(!result.operation, "stream pipe setup failed");
     }
-    VoProcessResult result = vo_child_start(child, arguments, 2);
+    MeoProcessResult result = meo_child_start(child, arguments, 2);
     require(!result.operation, "stream child start failed");
     return child;
 }
 
 static void test_stream_pressure(void) {
     enum { total = 262144 };
-    VoOwner owner;
-    VoChildProcess *child = start_stream_child(&owner, "stream-child");
+    MeoOwner owner;
+    MeoChildProcess *child = start_stream_child(&owner, "stream-child");
     unsigned char input[7000], output[1103];
-    VoChildBytes source = {0}, destination = {0};
+    MeoChildBytes source = {0}, destination = {0};
     source.bytes = input; source.length = sizeof(input);
     destination.bytes = output; destination.length = sizeof(output);
-    VoProcessResult invalid = vo_child_stream_write(child, &source, -1, 1);
+    MeoProcessResult invalid = meo_child_stream_write(child, &source, -1, 1);
     require(invalid.operation && invalid.code == ERROR_INVALID_PARAMETER, "invalid write range was accepted");
-    invalid = vo_child_stream_read(child, 1, &destination, sizeof(output), 1);
+    invalid = meo_child_stream_read(child, 1, &destination, sizeof(output), 1);
     require(invalid.operation && invalid.code == ERROR_INVALID_PARAMETER, "invalid read range was accepted");
-    invalid = vo_child_stream_wait(child, 0, 0);
+    invalid = meo_child_stream_wait(child, 0, 0);
     require(invalid.operation && invalid.code == ERROR_INVALID_PARAMETER, "empty wait interest was accepted");
-    invalid = vo_child_stream_wait(child, VO_CHILD_STDOUT, -2);
+    invalid = meo_child_stream_wait(child, MEO_CHILD_STDOUT, -2);
     require(invalid.operation && invalid.code == ERROR_INVALID_PARAMETER, "invalid wait timeout was accepted");
     size_t sent = 0, received[2] = {0, 0};
     int ended[2] = {0, 0}, closed = 0;
@@ -407,19 +407,19 @@ static void test_stream_pressure(void) {
             size_t remaining = total - sent;
             size_t length = remaining < sizeof(input) ? remaining : sizeof(input);
             for (size_t i = 0; i < length; ++i) input[i] = (unsigned char)((sent + i) * 31u);
-            VoProcessResult result = vo_child_stream_write(child, &source, 0, (int64_t)length);
+            MeoProcessResult result = meo_child_stream_write(child, &source, 0, (int64_t)length);
             require(!result.operation && result.count >= 0 && result.count <= 4096,
                     "stream write failed");
             sent += (size_t)result.count;
             memset(input, 0xcc, sizeof(input));
         } else if (!closed) {
-            VoProcessResult result = vo_child_stream_close_input(child);
+            MeoProcessResult result = meo_child_stream_close_input(child);
             if (!result.operation) closed = 1;
             else require(result.code == ERROR_BUSY, "stream input close failed");
         }
         for (int stream = 1; stream <= 2; ++stream) {
             if (ended[stream - 1]) continue;
-            VoProcessResult result = vo_child_stream_read(child, stream, &destination, 0, sizeof(output));
+            MeoProcessResult result = meo_child_stream_read(child, stream, &destination, 0, sizeof(output));
             require(!result.operation && result.count >= 0 && result.count <= sizeof(output),
                     "stream read failed");
             for (int64_t i = 0; i < result.count; ++i) {
@@ -431,50 +431,50 @@ static void test_stream_pressure(void) {
             ended[stream - 1] = result.present;
         }
         int interests = 0;
-        if (!ended[0]) interests |= VO_CHILD_STDOUT;
-        if (!ended[1]) interests |= VO_CHILD_STDERR;
-        if (!closed) interests |= VO_CHILD_STDIN;
+        if (!ended[0]) interests |= MEO_CHILD_STDOUT;
+        if (!ended[1]) interests |= MEO_CHILD_STDERR;
+        if (!closed) interests |= MEO_CHILD_STDIN;
         if (interests) {
-            VoProcessResult result = vo_child_stream_wait(child, interests, 1000);
+            MeoProcessResult result = meo_child_stream_wait(child, interests, 1000);
             require(!result.operation, "stream readiness failed");
         }
     }
     require(closed && sent == total && received[0] == total && received[1] == total,
             "stream transfer was incomplete");
-    VoProcessResult result = vo_child_stream_wait(child, VO_CHILD_EXIT, 5000);
-    require(!result.operation && (result.count & VO_CHILD_EXIT), "child exit was not ready");
+    MeoProcessResult result = meo_child_stream_wait(child, MEO_CHILD_EXIT, 5000);
+    require(!result.operation && (result.count & MEO_CHILD_EXIT), "child exit was not ready");
     DWORD exit_code = 0;
     require(GetExitCodeProcess(child->process, &exit_code) && !exit_code, "stream child failed");
-    result = vo_child_stream_wait(child, VO_CHILD_STDIN, 0);
+    result = meo_child_stream_wait(child, MEO_CHILD_STDIN, 0);
     require(result.operation && result.code == ERROR_BROKEN_PIPE, "closed stdin was reported writable");
-    vo_release_owner();
+    meo_release_owner();
 }
 
 static void test_stream_pending_cleanup(int exception, int race) {
-    VoOwner owner;
-    VoExceptionFrame frame = {0};
-    frame.previous = vo_exception_frames;
-    frame.cleanup_boundary = vo_owners;
-    frame.catch_context = vo_catch_context;
-    vo_exception_frames = &frame;
+    MeoOwner owner;
+    MeoExceptionFrame frame = {0};
+    frame.previous = meo_exception_frames;
+    frame.cleanup_boundary = meo_owners;
+    frame.catch_context = meo_catch_context;
+    meo_exception_frames = &frame;
     if (!setjmp(frame.target)) {
-        VoChildProcess *child = start_stream_child(&owner, "stream-hold");
+        MeoChildProcess *child = start_stream_child(&owner, "stream-hold");
         unsigned char bytes[4096] = {0};
-        VoChildBytes buffer = {0};
+        MeoChildBytes buffer = {0};
         buffer.bytes = bytes; buffer.length = sizeof(bytes);
         DWORD start = GetTickCount();
-        VoProcessResult result = vo_child_stream_wait(child, VO_CHILD_STDOUT, 40);
+        MeoProcessResult result = meo_child_stream_wait(child, MEO_CHILD_STDOUT, 40);
         DWORD elapsed = GetTickCount() - start;
         require(!result.operation && !result.count && elapsed >= 20 && elapsed < 5000,
                 "output-only wait did not honor its timeout");
-        require(child->pipes[1].state == VO_CHILD_PENDING && child->pipes[2].state == VO_CHILD_PENDING,
+        require(child->pipes[1].state == MEO_CHILD_PENDING && child->pipes[2].state == MEO_CHILD_PENDING,
                 "output reads were not pending");
-        for (int i = 0; i < 128 && child->pipes[0].state != VO_CHILD_PENDING; ++i) {
-            result = vo_child_stream_write(child, &buffer, 0, sizeof(bytes));
+        for (int i = 0; i < 128 && child->pipes[0].state != MEO_CHILD_PENDING; ++i) {
+            result = meo_child_stream_write(child, &buffer, 0, sizeof(bytes));
             require(!result.operation, "pending write setup failed");
         }
-        require(child->pipes[0].state == VO_CHILD_PENDING, "input write was not pending");
-        result = vo_child_stream_close_input(child);
+        require(child->pipes[0].state == MEO_CHILD_PENDING, "input write was not pending");
+        result = meo_child_stream_close_input(child);
         require(result.operation && result.code == ERROR_BUSY, "busy stdin close was accepted");
         HANDLE observer = NULL;
         if (race) {
@@ -490,8 +490,8 @@ static void test_stream_pending_cleanup(int exception, int race) {
             deferred_child = child;
             delayed_event = child->pipes[0].io_event;
         }
-        if (exception) vo_exception_jump();
-        vo_release_owner();
+        if (exception) meo_exception_jump();
+        meo_release_owner();
         if (deferred_child) {
             require(!delayed_event && waits_live == 1 && WaitForSingleObject(drain_done, 0) == WAIT_TIMEOUT,
                     "pending storage released before kernel completion");
@@ -511,38 +511,38 @@ static void test_stream_pending_cleanup(int exception, int race) {
             exit_race_process = NULL;
         }
     }
-    vo_exception_frames = frame.previous;
+    meo_exception_frames = frame.previous;
 }
 
 static void test_stream_failure_isolation(void) {
-    VoOwner owner;
-    VoChildProcess *child = start_stream_child(&owner, "stream-no-input");
+    MeoOwner owner;
+    MeoChildProcess *child = start_stream_child(&owner, "stream-no-input");
     require(WaitForSingleObject(child->process, 5000) == WAIT_OBJECT_0, "input-closing child did not exit");
     unsigned char bytes[16] = {0};
-    VoChildBytes buffer = {0};
+    MeoChildBytes buffer = {0};
     buffer.bytes = bytes; buffer.length = sizeof(bytes);
-    VoProcessResult result = vo_child_stream_write(child, &buffer, 0, 1);
+    MeoProcessResult result = meo_child_stream_write(child, &buffer, 0, 1);
     require(result.operation && !strcmp(result.operation, "write"), "broken stdin was not reported");
-    result = vo_child_stream_wait(child, VO_CHILD_STDOUT, 5000);
-    require(!result.operation && (result.count & VO_CHILD_STDOUT), "broken stdin blocked stdout readiness");
-    result = vo_child_stream_read(child, 1, &buffer, 0, sizeof(bytes));
+    result = meo_child_stream_wait(child, MEO_CHILD_STDOUT, 5000);
+    require(!result.operation && (result.count & MEO_CHILD_STDOUT), "broken stdin blocked stdout readiness");
+    result = meo_child_stream_read(child, 1, &buffer, 0, sizeof(bytes));
     require(!result.operation && result.count == 2 && !memcmp(bytes, "ok", 2),
             "broken stdin blocked stdout data");
-    vo_release_owner();
+    meo_release_owner();
 }
 
 static void test_stream_initialization_failure(int failure) {
-    VoOwner owner;
-    VoChildProcess *child = start_stream_child(&owner, "stream-hold");
+    MeoOwner owner;
+    MeoChildProcess *child = start_stream_child(&owner, "stream-hold");
     if (failure == 2) fail_stream_event = 2;
     else fault = failure;
-    VoProcessResult result = vo_child_stream_wait(child, VO_CHILD_STDOUT, 0);
+    MeoProcessResult result = meo_child_stream_wait(child, MEO_CHILD_STDOUT, 0);
     require(result.operation && result.code == ERROR_ACCESS_DENIED, "stream setup failure was not reported");
     fault = 0;
     fail_stream_event = 0;
-    result = vo_child_stream_wait(child, VO_CHILD_STDOUT, 0);
+    result = meo_child_stream_wait(child, MEO_CHILD_STDOUT, 0);
     require(!result.operation && !result.count, "stream setup could not be retried");
-    vo_release_owner();
+    meo_release_owner();
 }
 
 int main(int argc, char **argv) {
@@ -568,7 +568,7 @@ int main(int argc, char **argv) {
         if (!WriteFile(GetStdHandle(STD_ERROR_HANDLE), err_head, sizeof(err_head), &count, NULL) || count != sizeof(err_head)) return 44;
         while (total < sizeof(input) && ReadFile(GetStdHandle(STD_INPUT_HANDLE), input + total, sizeof(input) - total, &count, NULL) && count)
             total += count;
-        if (total != 16 || memcmp(input, "Hello from Vo4!\n", 16)) return 45;
+        if (total != 16 || memcmp(input, "Hello from Meo!\n", 16)) return 45;
         if (!WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), out_tail, sizeof(out_tail), &count, NULL) || count != sizeof(out_tail)) return 46;
         if (!WriteFile(GetStdHandle(STD_ERROR_HANDLE), err_tail, sizeof(err_tail), &count, NULL) || count != sizeof(err_tail)) return 47;
         return 0;
@@ -609,14 +609,14 @@ int main(int argc, char **argv) {
         return status;
     }
     if (argc > 1 && !strcmp(argv[1], "stream")) {
-        VoOwner input_owner;
-        VoChildProcess *input = start_stream_child(&input_owner, "stream-hold");
+        MeoOwner input_owner;
+        MeoChildProcess *input = start_stream_child(&input_owner, "stream-hold");
         fail_pipe_close = 1;
-        VoProcessResult closed = vo_child_stream_close_input(input);
+        MeoProcessResult closed = meo_child_stream_close_input(input);
         require(closed.operation && closed.code == ERROR_INVALID_HANDLE && !input->pipes[0].parent,
                 "failed close retained the child input handle");
-        require(!vo_child_stream_close_input(input).operation, "child input close was retried");
-        vo_release_owner();
+        require(!meo_child_stream_close_input(input).operation, "child input close was retried");
+        meo_release_owner();
         test_stream_pressure();
         test_stream_pending_cleanup(0, 0);
         test_stream_pending_cleanup(1, 0);
@@ -631,17 +631,17 @@ int main(int argc, char **argv) {
     if (argc > 1 && !strncmp(argv[1], "alloc-", 6))
         fail_allocation = (unsigned)strtoul(argv[1] + 6, NULL, 10);
     else if (argc > 1) fault = atoi(argv[1]);
-    VoOwner owner;
-    VoChildProcess *child = vo_child_new(&owner);
+    MeoOwner owner;
+    MeoChildProcess *child = meo_child_new(&owner);
     if (fault >= 13) {
         for (int i = 0; i < (fault == 22 ? 2 : 3); ++i) {
-            VoProcessResult pipe_result = vo_child_pipe_create(&child->pipes[i], i == 0 && fault != 21);
+            MeoProcessResult pipe_result = meo_child_pipe_create(&child->pipes[i], i == 0 && fault != 21);
             require(!pipe_result.operation, "launch-failure pipe setup failed");
         }
         char path[MAX_PATH * 4];
         executable_path(path, sizeof(path));
-        VoChildArg args[] = {probe_arg(path), probe_arg("pipe-child")};
-        VoProcessResult launch = vo_child_start(child, args, 2);
+        MeoChildArg args[] = {probe_arg(path), probe_arg("pipe-child")};
+        MeoProcessResult launch = meo_child_start(child, args, 2);
         require(launch.operation && launch.code &&
                 ((fault <= 15 && !strcmp(launch.operation, "platform")) ||
                  (((fault >= 16 && fault <= 18) || fault == 20) && !strcmp(launch.operation, "start")) ||
@@ -649,27 +649,27 @@ int main(int argc, char **argv) {
                  (fault == 26 && !child_started && !strcmp(launch.operation, "start")) ||
                  (fault >= 21 && fault <= 22 && !strcmp(launch.operation, "pipe"))),
                 "redirected launch failure was not reported");
-        vo_release_owner();
+        meo_release_owner();
         puts("PASS redirected child failure cleanup");
         return 0;
     }
-    VoProcessResult result = vo_child_pipe_create(&child->pipes[0], 0);
+    MeoProcessResult result = meo_child_pipe_create(&child->pipes[0], 0);
     if (fault) {
         DWORD expected = fault == 10 ? 0xc0000001u : fault == 12 ? ERROR_INVALID_HANDLE : ERROR_ACCESS_DENIED;
         require(result.operation && result.code == expected, "pipe failure was not reported");
-        vo_release_owner();
+        meo_release_owner();
         puts("PASS pipe failure cleanup");
         return 0;
     }
     require(!result.operation && child->pipes[0].parent && child->pipes[0].child &&
             !child->pipes[0].connect_event, "output pipe creation failed");
-    result = vo_child_pipe_create(&child->pipes[1], 1);
+    result = meo_child_pipe_create(&child->pipes[1], 1);
     require(!result.operation && child->pipes[1].parent && child->pipes[1].child,
             "input pipe creation failed");
-    result = vo_child_pipe_create(&child->pipes[2], 0);
+    result = meo_child_pipe_create(&child->pipes[2], 0);
     require(!result.operation && child->pipes[2].parent && child->pipes[2].child,
             "error pipe creation failed");
-    result = vo_child_pipe_create(&child->pipes[2], 0);
+    result = meo_child_pipe_create(&child->pipes[2], 0);
     require(result.operation && result.code == ERROR_INVALID_PARAMETER, "duplicate pipe creation was accepted");
     DWORD flags = 0;
     require(GetHandleInformation(child->pipes[0].parent, &flags) && !(flags & HANDLE_FLAG_INHERIT),
@@ -712,7 +712,7 @@ int main(int argc, char **argv) {
             "input pipe bytes changed");
     require(CloseHandle(operation.hEvent), "write event close failed");
     fail_pipe_close = argc > 1 && !strcmp(argv[1], "pipe-close-failure");
-    vo_release_owner();
+    meo_release_owner();
 
     char executable[MAX_PATH * 4];
     executable_path(executable, sizeof(executable));
@@ -721,14 +721,14 @@ int main(int argc, char **argv) {
     require(sentinel != NULL, "sentinel event creation failed");
     char sentinel_value[32];
     sprintf(sentinel_value, "%llu", (unsigned long long)(uintptr_t)sentinel);
-    VoChildArg arguments[] = {probe_arg(executable), probe_arg("pipe-child"),
+    MeoChildArg arguments[] = {probe_arg(executable), probe_arg("pipe-child"),
                             probe_arg(sentinel_value)};
-    child = vo_child_new(&owner);
+    child = meo_child_new(&owner);
     for (int i = 0; i < 3; ++i) {
-        result = vo_child_pipe_create(&child->pipes[i], i == 0);
+        result = meo_child_pipe_create(&child->pipes[i], i == 0);
         require(!result.operation, "child pipe setup failed");
     }
-    result = vo_child_start(child, arguments, 3);
+    result = meo_child_start(child, arguments, 3);
     require(!result.operation && child->process, "redirected child start failed");
     for (int i = 0; i < 3; ++i)
         require(!child->pipes[i].child, "parent retained an inherited pipe handle");
@@ -780,32 +780,32 @@ int main(int argc, char **argv) {
         }
         require(CloseHandle(operation.hEvent), "EOF event close failed");
     }
-    vo_release_owner();
+    meo_release_owner();
 
-    VoExceptionFrame frame = {0};
-    frame.previous = vo_exception_frames;
-    frame.cleanup_boundary = vo_owners;
-    frame.catch_context = vo_catch_context;
-    vo_exception_frames = &frame;
+    MeoExceptionFrame frame = {0};
+    frame.previous = meo_exception_frames;
+    frame.cleanup_boundary = meo_owners;
+    frame.catch_context = meo_catch_context;
+    meo_exception_frames = &frame;
     volatile HANDLE exception_observer = NULL;
     if (!setjmp(frame.target)) {
-        child = vo_child_new(&owner);
+        child = meo_child_new(&owner);
         for (int i = 0; i < 3; ++i) {
-            result = vo_child_pipe_create(&child->pipes[i], i == 0);
+            result = meo_child_pipe_create(&child->pipes[i], i == 0);
             require(!result.operation, "exception-test pipe setup failed");
         }
-        result = vo_child_start(child, arguments, 2);
+        result = meo_child_start(child, arguments, 2);
         require(!result.operation && child->process, "exception-test child start failed");
         HANDLE duplicate = NULL;
         require(DuplicateHandle(GetCurrentProcess(), child->process, GetCurrentProcess(), &duplicate,
                                 SYNCHRONIZE, FALSE, 0), "exception-test observer creation failed");
         exception_observer = duplicate;
-        vo_exception_jump();
+        meo_exception_jump();
     }
-    vo_exception_frames = frame.previous;
+    meo_exception_frames = frame.previous;
     /* Allocation injection can interrupt setup before the synthetic jump.
        Propagate the real failure after unwinding, before inspecting the child. */
-    if (vo_pending_exception || vo_control_unwinding()) vo_exception_forward();
+    if (meo_pending_exception || meo_control_unwinding()) meo_exception_forward();
     require(exception_observer &&
             WaitForSingleObject((HANDLE)exception_observer, 5000) == WAIT_OBJECT_0,
             "exception cleanup did not stop child");

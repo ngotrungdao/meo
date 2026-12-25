@@ -92,22 +92,22 @@ static int write_new_utf8(const wchar_t *path, const char *text) {
 int driver_windows_create_command(int argc, wchar_t **argv) {
     if ((argc == 3 && !wcscmp(argv[2], L"--help")) ||
         (argc == 4 && !wcscmp(argv[2], L"cli") && !wcscmp(argv[3], L"--help"))) {
-        fputs("usage: vo4c create cli <name>\n", stdout);
+        fputs("usage: meoc create cli <name>\n", stdout);
         return 0;
     }
     char *name = argc == 4 && !wcscmp(argv[2], L"cli") ? utf8_from_wide(argv[3]) : NULL;
     if (argc != 4 || wcscmp(argv[2], L"cli") || !name ||
-        !vo4_cli_valid_project_name(name)) {
+        !meo_cli_valid_project_name(name)) {
         free(name);
-        fputs("usage: vo4c create cli <name>\n"
-              "  <name> must be a valid Vo4 module name\n", stderr);
+        fputs("usage: meoc create cli <name>\n"
+              "  <name> must be a valid Meo module name\n", stderr);
         return 2;
     }
     const wchar_t *directory = argv[3];
     wchar_t *source = NULL, *module = NULL;
-    wchar_t *paths[VO4_CLI_TEMPLATE_COUNT] = {0};
-    char *contents[VO4_CLI_TEMPLATE_COUNT] = {0};
-    int written[VO4_CLI_TEMPLATE_COUNT] = {0};
+    wchar_t *paths[MEO_CLI_TEMPLATE_COUNT] = {0};
+    char *contents[MEO_CLI_TEMPLATE_COUNT] = {0};
+    int written[MEO_CLI_TEMPLATE_COUNT] = {0};
     int created_directory = 0, created_source = 0, created_module = 0;
     int status = 1;
     source = join_wide(directory, L"src");
@@ -136,15 +136,15 @@ int driver_windows_create_command(int argc, wchar_t **argv) {
         goto cleanup;
     }
     created_module = 1;
-    for (int kind = 0; kind < VO4_CLI_TEMPLATE_COUNT; ++kind) {
-        contents[kind] = vo4_cli_template_file(kind, name);
+    for (int kind = 0; kind < MEO_CLI_TEMPLATE_COUNT; ++kind) {
+        contents[kind] = meo_cli_template_file(kind, name);
         char relative[512];
-        if (!contents[kind] || !vo4_cli_template_relative_path(kind, name, relative, sizeof(relative))) {
+        if (!contents[kind] || !meo_cli_template_relative_path(kind, name, relative, sizeof(relative))) {
             fputs("cannot prepare project template\n", stderr);
             goto cleanup;
         }
-        if (kind == VO4_CLI_TEMPLATE_MAIN) {
-            paths[kind] = join_wide(module, L"main.vo4");
+        if (kind == MEO_CLI_TEMPLATE_MAIN) {
+            paths[kind] = join_wide(module, L"main.meo");
         } else {
             wchar_t *leaf = wide_from_utf8(relative);
             paths[kind] = leaf ? join_wide(directory, leaf) : NULL;
@@ -160,10 +160,10 @@ int driver_windows_create_command(int argc, wchar_t **argv) {
         }
         written[kind] = 1;
     }
-    printf("Created %s\nNext: cd %s && vo4c run\n", name, name);
+    printf("Created %s\nNext: cd %s && meoc run\n", name, name);
     status = 0;
 cleanup:
-    for (int kind = VO4_CLI_TEMPLATE_COUNT - 1; kind >= 0; --kind) {
+    for (int kind = MEO_CLI_TEMPLATE_COUNT - 1; kind >= 0; --kind) {
         if (status && written[kind])
             DeleteFileW(paths[kind]);
         free(paths[kind]);
@@ -186,7 +186,7 @@ static wchar_t *discover_project_root(const wchar_t *start) {
     if (!root)
         return NULL;
     for (;;) {
-        wchar_t *manifest = join_wide(root, L"vo4.toml");
+        wchar_t *manifest = join_wide(root, L"meo.toml");
         if (!manifest) {
             free(root);
             return NULL;
@@ -250,7 +250,7 @@ static int read_manifest(const wchar_t *path, char **text, int *length, char **d
 }
 
 static int run_usage(void) {
-    fputs("usage: vo4c run [--] [program arguments...]\n", stderr);
+    fputs("usage: meoc run [--] [program arguments...]\n", stderr);
     return 2;
 }
 
@@ -323,7 +323,7 @@ static int command_line_argument(CommandLine *line, const wchar_t *argument) {
 
 int driver_windows_run_command(int argc, wchar_t **argv) {
     if (argc == 3 && !wcscmp(argv[2], L"--help")) {
-        fputs("usage: vo4c run [--] [program arguments...]\n", stdout);
+        fputs("usage: meoc run [--] [program arguments...]\n", stdout);
         return 0;
     }
     int first_argument = argc;
@@ -337,21 +337,21 @@ int driver_windows_run_command(int argc, wchar_t **argv) {
     wchar_t *cwd = current_directory();
     wchar_t *root = cwd ? discover_project_root(cwd) : NULL;
     if (!root) {
-        fputs("cannot find vo4.toml in this directory or its parents\n", stderr);
+        fputs("cannot find meo.toml in this directory or its parents\n", stderr);
         free(cwd);
         return 1;
     }
-    wchar_t *manifest_path = join_wide(root, L"vo4.toml");
+    wchar_t *manifest_path = join_wide(root, L"meo.toml");
     char *manifest_text = NULL, *manifest_display = NULL;
     int manifest_length = 0;
-    Vo4Manifest manifest = {0};
+    MeoManifest manifest = {0};
     wchar_t *name = NULL, *build = NULL, *leaf = NULL, *executable = NULL, *command_line = NULL;
     int status = 1, restored = 0;
     if (!manifest_path || !read_manifest(manifest_path, &manifest_text, &manifest_length, &manifest_display)) {
         fputs("cannot read project manifest\n", stderr);
         goto cleanup;
     }
-    if (!vo4_parse_manifest(&manifest, manifest_display, manifest_text, manifest_length))
+    if (!meo_parse_manifest(&manifest, manifest_display, manifest_text, manifest_length))
         goto cleanup;
     if (!manifest.kind || strcmp(manifest.kind, "application")) {
         fprintf(stderr, "%s: run requires an application package\n", manifest_display);
@@ -363,7 +363,7 @@ int driver_windows_run_command(int argc, wchar_t **argv) {
     }
     name = wide_from_utf8(manifest.name);
     build = join_wide(root, L"build");
-    const char *suffix = vo4_current_target()->executable_suffix;
+    const char *suffix = meo_current_target()->executable_suffix;
     leaf = name && suffix ? malloc((wcslen(name) + strlen(suffix) + 1) * sizeof(*leaf)) : NULL;
     if (!build || !leaf) {
         fputs("cannot prepare application path\n", stderr);
@@ -383,8 +383,8 @@ int driver_windows_run_command(int argc, wchar_t **argv) {
         fprintf(stderr, "cannot enter project directory (Windows error %lu)\n", GetLastError());
         goto cleanup;
     }
-    status = vo4_build_package(driver_build_native_package, 0, 0, 0, NULL, 0, 0,
-                               VO4_BUILD_PROFILE_NORMAL);
+    status = meo_build_package(driver_build_native_package, 0, 0, 0, NULL, 0, 0,
+                               MEO_BUILD_PROFILE_NORMAL);
     restored = SetCurrentDirectoryW(cwd);
     if (!restored) {
         fprintf(stderr, "cannot restore working directory (Windows error %lu)\n", GetLastError());
@@ -432,7 +432,7 @@ int driver_windows_run_command(int argc, wchar_t **argv) {
     CloseHandle(child.hProcess);
     status = (int)exit_code;
 cleanup:
-    vo4_free_manifest(&manifest);
+    meo_free_manifest(&manifest);
     free(command_line);
     free(executable);
     free(leaf);

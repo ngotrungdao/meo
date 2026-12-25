@@ -95,7 +95,7 @@ int main(int argc, char **argv) {
         if (!output)
             valid = 0;
         else {
-            valid = native_write_coff_witness_assembly(output, &symbol, "__vo4_probe_", marker);
+            valid = native_write_coff_witness_assembly(output, &symbol, "__meo_probe_", marker);
             if (fclose(output))
                 valid = 0;
         }
@@ -111,7 +111,7 @@ int main(int argc, char **argv) {
         }
         if (!strncmp(argv[3], "mark-archive", 12))
             valid = native_mark_coff_witness_archive(data, (size_t)length,
-                    !strcmp(argv[3], "mark-archive-empty") ? NULL : &symbol, "__vo4_probe_",
+                    !strcmp(argv[3], "mark-archive-empty") ? NULL : &symbol, "__meo_probe_",
                     !strcmp(argv[3], "mark-archive-offset") ? &offset_index : NULL,
                     symbol.next || !strcmp(argv[3], "mark-archive-offset") ||
                     !strcmp(argv[3], "mark-archive-empty") ? 2 : 1,
@@ -119,7 +119,7 @@ int main(int argc, char **argv) {
                     native_coff_witness_names_available, &marked, &marked_size);
         else
             valid = native_mark_coff_witness_object(data, (size_t)length, &symbol,
-                                                    "__vo4_probe_", symbol.next ? indices : NULL,
+                                                    "__meo_probe_", symbol.next ? indices : NULL,
                                                     &marked, &marked_size);
         if (valid) {
             FILE *output = fopen(argv[4], "wb");

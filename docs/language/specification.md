@@ -85,7 +85,7 @@ The following distinctions settle recurring documentation conflicts.
 ## V1 feature compliance matrix
 
 Paths below are relative to [compiler](../../compiler) and
-[tests/fixtures](../../tests/fixtures). Fixture names omit `.vo4`.
+[tests/fixtures](../../tests/fixtures). Fixture names omit `.meo`.
 Each row records a concrete check or boundary. The last column assigns
 the responsible review. An example is evidence only for the path it exercises.
 
@@ -94,17 +94,17 @@ the responsible review. An example is evidence only for the path it exercises.
 | Generate C for the Clang toolchain | `src/compiler.c` discovers and seals specializations before `emit_program`. `src/driver/host/linux/driver_linux_backend.c` builds the Clang command. | Revised master and ownership examples | 7.9.10 |
 | Local root is permanent and scope-bound | `parser_binding` in `src/frontend/parser_statements.c` restricts object fields and parameters. `require_reassignable` in `src/sema/sema_capabilities.c` checks object and closure owners. | `strong_scope_cleanup`, `reject_owner_reassignment`, `reject_strong_field`, `reject_strong_parameter` | 7.9.2 |
 | Static root is fresh and isolate-local | `src/sema/sema_classes.c` checks constructor compatibility. `src/codegen/c/emit_c_statics.c` registers successful roots and emits separate cycle and failed-state throws. | `static_owner_write`, `reject_static_strong_reassignment`, `static_initializer_cycle`, `static_initializer_failure` | 7.9.2, 7.9.5 |
-| Children belong to their parent | `runtime/embedded_runtime.h` links children. `vo_destroy_subtree` in `runtime/object_runtime.h` invalidates before reclamation. | `reject_embedded_transfer`, `reject_embedded_add_existing`, `iterator_lifetime` | 7.9.2 |
-| Weak observations cannot prolong life | `vo_weak_acquire` retains metadata. `emit_c_assignment.c` resolves a held target again after potentially invalidating evaluation. | `nullable_revalidate`, `reject_cast_owner_escape` | 7.9.2, 7.9.4 |
+| Children belong to their parent | `runtime/embedded_runtime.h` links children. `meo_destroy_subtree` in `runtime/object_runtime.h` invalidates before reclamation. | `reject_embedded_transfer`, `reject_embedded_add_existing`, `iterator_lifetime` | 7.9.2 |
+| Weak observations cannot prolong life | `meo_weak_acquire` retains metadata. `emit_c_assignment.c` resolves a held target again after potentially invalidating evaluation. | `nullable_revalidate`, `reject_cast_owner_escape` | 7.9.2, 7.9.4 |
 | Captures cannot acquire an owner | `src/sema/sema_capabilities.c` rejects strong and embedded captures, weak resource parameters and native pointers. `emit_c_statement_bindings.c` marks owned environments. | `closure_owner_scope`, `reject_closure_rebind_inner`, `reject_generic_capture_owner` | 7.9.2, 7.9.5 |
 | Substitution preserves ownership | `src/sema/sema_specialization.c` visits concrete bodies. `parser_binding` checks specialized object parameters and fields. | `generic_ownership_effects`, `generic_ownership_cancel`, `reject_generic_weak_owner` | 7.9.3 |
 | Flow and iteration grant no new owner | `src/sema/sema_flow.c` separates alternative paths. `src/sema/sema_iteration.c` requires a weak source parameter and value or weak cursor result. | `flow_consolidation`, `iterator_lifetime` | 7.9.3, 7.9.4 |
 | Private fields stay inside their declaring type | `check_member_access` in `src/sema/sema_lookup.c` compares the declaring class. Struct lookup checks the current struct. | `reject_inherited_private`, `reject_static_private_write` | 7.9.5 |
-| Cleanup follows ownership on failure | `vo_cleanup_to`, `vo_release_owner` and `vo_co_unwind` in `runtime/object_runtime.h` manage scope exit and unwinding. | `fatal_unwind`, `oom_recovery`, `static_initializer_failure` | 7.9.6 |
+| Cleanup follows ownership on failure | `meo_cleanup_to`, `meo_release_owner` and `meo_co_unwind` in `runtime/object_runtime.h` manage scope exit and unwinding. | `fatal_unwind`, `oom_recovery`, `static_initializer_failure` | 7.9.6 |
 | Atomic and cleanup paths cannot suspend | `src/lowering/emit_c_suspension.c` checks direct operations and reaching call targets. `atomic_safe` is a native promise. | `atomic_blocks`, `suspension_cleanup`, `modules/reject_async_library_finally/main` | 7.9.7 |
 | No shared mutable managed heap | `sema_capabilities.c` restricts isolate capture. `src/frontend/parser_types.c` excludes native pointers from message types. `runtime/task_runtime.h` unlinks waits on cancellation. | `reject_message_weak`, `channel_generic_collections`, `generic_ownership_cancel` | 7.9.7 |
-| Exactly one release obligation | `src/sema/sema_resource_flow.c` checks known closed or moved state. `vo_native_resource_consumed` detaches the handle and can defer release. | `native_resource_wrapper`, `modules/reject_async_library_moved/main` | 7.9.2, 7.9.8 |
-| Asynchronous cancellation cannot free active storage | `vo_io_run_scoped` in `runtime/async_operation_runtime.h` guards the ID until claim. `runtime/async_library_runtime.h` snapshots data and resolves the destination before copyback. | `modules/async_library/main`, `async_operation_probe.h` | 7.9.7, 7.9.8 |
+| Exactly one release obligation | `src/sema/sema_resource_flow.c` checks known closed or moved state. `meo_native_resource_consumed` detaches the handle and can defer release. | `native_resource_wrapper`, `modules/reject_async_library_moved/main` | 7.9.2, 7.9.8 |
+| Asynchronous cancellation cannot free active storage | `meo_io_run_scoped` in `runtime/async_operation_runtime.h` guards the ID until claim. `runtime/async_library_runtime.h` snapshots data and resolves the destination before copyback. | `modules/async_library/main`, `async_operation_probe.h` | 7.9.7, 7.9.8 |
 | Export adapters do not transfer managed roots | `src/frontend/parser_declarations.c` has an export-only buffer branch. `src/codegen/c/emit_c.c` creates the call-state buffer owner. | `c_exports`, `reject_strong_parameter` | 7.9.8 |
 | Runtime support does not imply iterability | `src/compiler_internal.h` groups I/O and collection tags. `sema_iteration.c` explicitly excludes native buffers, resources and TCP. `src/compiler_builtins.c` installs filesystem operations. | `iterator_lifetime`, `modules/async_mixed/main` | 7.9.9, 8.1 |
 

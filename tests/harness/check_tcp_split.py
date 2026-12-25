@@ -13,9 +13,9 @@ BACKENDS = {"windows": "WSAWaitForMultipleEvents", "linux": "epoll_wait", "macos
 
 LEDGER = """
 static unsigned acquired, attempted, released, errors, recycled;
-static VoTcpFd closed_fds[256], generations[256];
+static MeoTcpFd closed_fds[256], generations[256];
 static unsigned char live_generation[256];
-static int probe_acquire(VoTcpFd fd) {
+static int probe_acquire(MeoTcpFd fd) {
     if (acquired >= 256) return 0;
     for (unsigned i = 0; i < acquired; ++i)
         if (live_generation[i] && generations[i] == fd) return 0;
@@ -23,7 +23,7 @@ static int probe_acquire(VoTcpFd fd) {
     live_generation[acquired++] = 1;
     return 1;
 }
-static int probe_retire(VoTcpFd fd) {
+static int probe_retire(MeoTcpFd fd) {
     unsigned i = 0;
     while (i < acquired && (!live_generation[i] || generations[i] != fd)) ++i;
     if (i == acquired) return 0;
@@ -37,42 +37,42 @@ static int probe_retire(VoTcpFd fd) {
 def instrument(code):
     # Single isolate. Save scalar identity only. No watch pointer survives withdrawal.
     hooks = {
-        "static VoTcpResult vo_tcp_close_fd(VoTcpFd fd) {": LEDGER + """
-static VoTcpResult probe_close_fd(VoTcpFd fd);
-static VoTcpResult vo_tcp_close_fd(VoTcpFd fd) {
-    if (fd == VO_TCP_INVALID) return probe_close_fd(fd);
+        "static MeoTcpResult meo_tcp_close_fd(MeoTcpFd fd) {": LEDGER + """
+static MeoTcpResult probe_close_fd(MeoTcpFd fd);
+static MeoTcpResult meo_tcp_close_fd(MeoTcpFd fd) {
+    if (fd == MEO_TCP_INVALID) return probe_close_fd(fd);
     if (!probe_retire(fd)) abort();
-    VoTcpResult result = probe_close_fd(fd);
+    MeoTcpResult result = probe_close_fd(fd);
     if (result.operation) ++errors;
     else closed_fds[released++] = fd;
     return result;
 }
-static VoTcpResult probe_close_fd(VoTcpFd fd) {""",
-        "static VoTcpResult vo_tcp_setup(VoTcpFd *tcp) {": """
-static VoTcpResult vo_tcp_setup(VoTcpFd *tcp) {
+static MeoTcpResult probe_close_fd(MeoTcpFd fd) {""",
+        "static MeoTcpResult meo_tcp_setup(MeoTcpFd *tcp) {": """
+static MeoTcpResult meo_tcp_setup(MeoTcpFd *tcp) {
     if (!probe_acquire(*tcp)) abort();
     for (unsigned i = 0; i < released; ++i) {
         if (*tcp == closed_fds[i]) { ++recycled; break; }
     }""",
-        "static void vo_tcp_drain(void) {": """
+        "static void meo_tcp_drain(void) {": """
 static uint64_t previous_id;
 static uintptr_t previous_fd;
 static unsigned arms, withdrawals, reused;
-static void vo_tcp_drain(void) {
+static void meo_tcp_drain(void) {
     if (arms < 192 || arms != withdrawals || reused < 64) abort();
     if (acquired != 256 || attempted != acquired || released + errors != attempted ||
-        errors || !vo_tcp_started) abort();
+        errors || !meo_tcp_started) abort();
     for (unsigned i = 0; i < acquired; ++i) if (live_generation[i]) abort();""",
-        "    vo_tcp_join();": r"""
-    vo_tcp_join();
-    if (vo_tcp_started) abort();
+        "    meo_tcp_join();": r"""
+    meo_tcp_join();
+    if (meo_tcp_started) abort();
     fprintf(stderr, "joined sockets=%u recycled=%u watches=%u\n", released, recycled, withdrawals);
 """,
-        "vo_io_abandon(watch->interest.id);": """
+        "meo_io_abandon(watch->interest.id);": """
     previous_id = watch->interest.id;
     previous_fd = watch->interest.fd;
     ++withdrawals;
-    vo_io_abandon(watch->interest.id);""",
+    meo_io_abandon(watch->interest.id);""",
         "int code = p->arm(&watch->interest);": """
     int code = p->arm(&watch->interest);
     if (!code) {
@@ -80,7 +80,7 @@ static void vo_tcp_drain(void) {
         if (previous_id) {
             if (previous_fd == watch->interest.fd) ++reused;
             if (previous_id == id ||
-                vo_io_complete(&vo_ready_backend, previous_id, 0, 0) != VO_IO_STALE) abort();
+                meo_io_complete(&meo_ready_backend, previous_id, 0, 0) != MEO_IO_STALE) abort();
         }
     }""",
     }
@@ -92,17 +92,17 @@ static void vo_tcp_drain(void) {
 
 def check(root, args, compiler, label):
     code = root / "program.c"
-    flags = [args.cc.resolve(), "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_TCP_PROBE",
+    flags = [args.cc.resolve(), "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_TCP_PROBE",
              "-I", root, FIXTURES / "allocation_probe.c", "-lm"]
     if sys.platform == "win32":
         flags.append("-lws2_32")
     results = []
     for case in ("net_identity", "tcp_async", "tcp_reuse"):
-        source = FIXTURES / "modules" / case / "main.vo4"
+        source = FIXTURES / "modules" / case / "main.meo"
         subprocess.run([compiler, "--emit-c", source, code], check=True)
         text = code.read_text()
         if label == "split":
-            assert text.count("static const Vo4ReadyProvider voNet =") == 1
+            assert text.count("static const MeoReadyProvider meoNet =") == 1
             for target, marker in BACKENDS.items():
                 assert (marker in text) == (target == TARGET), marker
         if case == "tcp_reuse":
@@ -121,7 +121,7 @@ def check(root, args, compiler, label):
                 assert "0 leaks for 0 total leaked bytes" in report.stdout + report.stderr, report
             if args.sanitize:
                 clean = root / (label + "-sanitized")
-                subprocess.run([args.cc.resolve(), "-std=c99", "-DVO4_RUNTIME_VALIDATE",
+                subprocess.run([args.cc.resolve(), "-std=c99", "-DMEO_RUNTIME_VALIDATE",
                                 "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
                                 code, "-lm", "-o", clean], check=True)
                 assert subprocess.check_output([clean], text=True, timeout=60).strip() == output
@@ -135,7 +135,7 @@ def missing_input(root, compiler):
     library = shutil.copytree(compiler.parent / "stdlib", root / "stdlib")
     native = library / "net/native"
     output = root / "saved.c"
-    command = [tool, "--emit-c", FIXTURES / "modules/net_identity/main.vo4", output]
+    command = [tool, "--emit-c", FIXTURES / "modules/net_identity/main.meo", output]
     for target in BACKENDS:
         if target != TARGET:
             shutil.rmtree(native / target)

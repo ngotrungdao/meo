@@ -30,16 +30,16 @@ struct Other { uint32_t ch; };
 #define malloc checked_malloc
 #define calloc checked_calloc
 #define free checked_free
-#define VO4_LIBRARY_RUNTIME
-#define VO4_RUNTIME_VALIDATE
-#define VO4_NATIVE_HEADERS_INCLUDED
+#define MEO_LIBRARY_RUNTIME
+#define MEO_RUNTIME_VALIDATE
+#define MEO_NATIVE_HEADERS_INCLUDED
 #include "pilot.c"
 #undef malloc
 #undef calloc
 #undef free
 
 static struct Item *native_live, *pending;
-static int opens, vo_releases, c_releases, calls, taken;
+static int opens, meo_releases, c_releases, calls, taken;
 static struct Other *other_live;
 static int other_opens, other_releases;
 struct Item *acquire(int mode) {
@@ -54,7 +54,7 @@ static void freed(struct Item *p) {
     if (!p || p != native_live) abort();
     native_live = NULL; free(p);
 }
-void release(struct Item *p) { ++vo_releases; freed(p); }
+void release(struct Item *p) { ++meo_releases; freed(p); }
 _Bool queue_take(struct Item *p) {
     ++calls;
     if (p != native_live) abort();
@@ -132,14 +132,14 @@ int status_mixed(struct Item *p, const struct Other *other, uint32_t *ch) {
 }
 /* The first allocation is export call storage, before the fatal boundary
    and before any native entry. Its failure must leave the context usable. */
-static int expected_failure(VoLibraryContext *context, int failure, int status, int64_t result) {
+static int expected_failure(MeoLibraryContext *context, int failure, int status, int64_t result) {
     int64_t value = 99;
     if (result != 12345678) return 0;
     if (failure == 1)
-        return attempts == 1 && !opens && !calls && status == VO4_LIBRARY_FAILED &&
-               vo4_p5_pilot_value(context, &value) == VO4_LIBRARY_OK && value == 7;
-    return status == VO4_LIBRARY_FATAL &&
-           vo4_p5_pilot_value(context, &value) == VO4_LIBRARY_FAILED && value == 99;
+        return attempts == 1 && !opens && !calls && status == MEO_LIBRARY_FAILED &&
+               meo_p5_pilot_value(context, &value) == MEO_LIBRARY_OK && value == 7;
+    return status == MEO_LIBRARY_FATAL &&
+           meo_p5_pilot_value(context, &value) == MEO_LIBRARY_FAILED && value == 99;
 }
 
 int main(void) {
@@ -147,17 +147,17 @@ int main(void) {
     for (int policy = 0; policy < 2; ++policy) {
         int completed = 0;
         for (int failure = 0; failure < 100; ++failure) {
-            VoLibraryContext *context = NULL;
+            MeoLibraryContext *context = NULL;
             int64_t result = 12345678;
             fail_at = 0;
-            if (vo4_p5_pilot_context_create(&context) != VO4_LIBRARY_OK) return 60;
-            attempts = opens = vo_releases = c_releases = calls = taken = 0;
+            if (meo_p5_pilot_context_create(&context) != MEO_LIBRARY_OK) return 60;
+            attempts = opens = meo_releases = c_releases = calls = taken = 0;
             fail_at = failure;
-            int status = vo4_p5_pilot_exercise_status(context, 1, policy, &result);
+            int status = meo_p5_pilot_exercise_status(context, 1, policy, &result);
             fail_at = 0;
             int reached = failure == 0 || attempts < failure;
-            if (native_live || opens != vo_releases + c_releases ||
-                vo_releases != opens - taken || c_releases != taken ||
+            if (native_live || opens != meo_releases + c_releases ||
+                meo_releases != opens - taken || c_releases != taken ||
                 !expected_failure(context, failure, status, result))
                 return 61;
             if (reached && (opens != 1 || calls != 1 || taken != policy)) {
@@ -165,7 +165,7 @@ int main(void) {
                         policy, failure, attempts, opens, calls, taken);
                 return 62;
             }
-            if (vo4_p5_pilot_context_destroy(context) != VO4_LIBRARY_OK || runtime_live) return 63;
+            if (meo_p5_pilot_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 63;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 64;
@@ -176,26 +176,26 @@ int main(void) {
         for (int mode = 0; mode < 4; ++mode) {
             int completed = 0;
             for (int failure = 0; failure < 100; ++failure) {
-                VoLibraryContext *context = NULL;
+                MeoLibraryContext *context = NULL;
                 int64_t result = 12345678, value = 99;
                 fail_at = 0;
-                if (vo4_p5_pilot_context_create(&context) != VO4_LIBRARY_OK) return 50;
-                attempts = opens = vo_releases = c_releases = calls = taken = 0;
+                if (meo_p5_pilot_context_create(&context) != MEO_LIBRARY_OK) return 50;
+                attempts = opens = meo_releases = c_releases = calls = taken = 0;
                 fail_at = failure;
-                int status = vo4_p5_pilot_exercise_status(context, mode, policy, &result);
+                int status = meo_p5_pilot_exercise_status(context, mode, policy, &result);
                 fail_at = 0;
                 int reached = failure == 0 || attempts < failure;
-                if (native_live || opens != vo_releases + c_releases ||
-                    vo_releases != opens - taken || c_releases != taken) return 51;
-                if (status == VO4_LIBRARY_OK) {
+                if (native_live || opens != meo_releases + c_releases ||
+                    meo_releases != opens - taken || c_releases != taken) return 51;
+                if (status == MEO_LIBRARY_OK) {
                     if (mode >= 2 || result != 42 ||
-                        vo4_p5_pilot_value(context, &value) != VO4_LIBRARY_OK || value != 7) return 52;
+                        meo_p5_pilot_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 52;
                 } else if (!expected_failure(context, failure, status, result))
                     return 53;
                 if (reached && (opens != 1 || calls != 1 ||
                     taken != ((mode % 2 != 0) == policy) ||
-                    status != (mode >= 2 ? VO4_LIBRARY_FATAL : VO4_LIBRARY_OK))) return 54;
-                if (vo4_p5_pilot_context_destroy(context) != VO4_LIBRARY_OK || runtime_live) return 55;
+                    status != (mode >= 2 ? MEO_LIBRARY_FATAL : MEO_LIBRARY_OK))) return 54;
+                if (meo_p5_pilot_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 55;
                 if (failure && reached) { completed = 1; break; }
             }
             if (!completed) return 56;
@@ -204,24 +204,24 @@ int main(void) {
     for (int mode = 0; mode < 10; ++mode) {
         int completed = 0;
         for (int failure = 0; failure < 100; ++failure) {
-            VoLibraryContext *context = NULL;
+            MeoLibraryContext *context = NULL;
             int64_t result = 12345678, value = 99;
             fail_at = 0;
-            if (vo4_p5_pilot_context_create(&context) != VO4_LIBRARY_OK) return 1;
-            attempts = opens = vo_releases = c_releases = calls = taken = 0;
+            if (meo_p5_pilot_context_create(&context) != MEO_LIBRARY_OK) return 1;
+            attempts = opens = meo_releases = c_releases = calls = taken = 0;
             fail_at = failure;
-            int status = vo4_p5_pilot_exercise(context, mode, &result);
+            int status = meo_p5_pilot_exercise(context, mode, &result);
             fail_at = 0;
-            /* The provider, not Vo4, releases retained successful transfers. */
+            /* The provider, not Meo, releases retained successful transfers. */
             if (pending) {
                 ++c_releases; freed(pending); pending = NULL;
             }
-            if (native_live || opens != vo_releases + c_releases ||
-                vo_releases != opens - taken || c_releases != taken) return 2;
+            if (native_live || opens != meo_releases + c_releases ||
+                meo_releases != opens - taken || c_releases != taken) return 2;
             int reached = failure == 0 || attempts < failure;
-            if (status == VO4_LIBRARY_OK) {
+            if (status == MEO_LIBRARY_OK) {
                 if ((mode >= 3 && mode != 8) || result != 42 ||
-                    vo4_p5_pilot_value(context, &value) != VO4_LIBRARY_OK || value != 7) return 3;
+                    meo_p5_pilot_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 3;
             } else if (!expected_failure(context, failure, status, result))
                 return 4;
             if (reached && (opens != 1 || calls != (mode != 4))) return 5;
@@ -232,10 +232,10 @@ int main(void) {
                    false nested mutation must be fatal, not silently succeed;
                    true nested free must succeed unless a later fault occurs. */
                 if (taken != expected_taken || c_releases != expected_taken ||
-                    vo_releases != 1 - expected_taken ||
-                    status != (expected_fatal ? VO4_LIBRARY_FATAL : VO4_LIBRARY_OK)) return 8;
+                    meo_releases != 1 - expected_taken ||
+                    status != (expected_fatal ? MEO_LIBRARY_FATAL : MEO_LIBRARY_OK)) return 8;
             }
-            if (vo4_p5_pilot_context_destroy(context) != VO4_LIBRARY_OK || runtime_live) return 6;
+            if (meo_p5_pilot_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 6;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 7;
@@ -246,33 +246,33 @@ int main(void) {
         for (int mode = 0; mode < 5; ++mode) {
             int completed = 0;
             for (int failure = 0; failure < 100; ++failure) {
-                VoLibraryContext *context = NULL;
+                MeoLibraryContext *context = NULL;
                 int64_t result = 12345678, value = 99;
                 fail_at = 0;
-                if (vo4_p5_pilot_context_create(&context) != VO4_LIBRARY_OK) return 20;
-                attempts = opens = vo_releases = c_releases = calls = taken = 0;
+                if (meo_p5_pilot_context_create(&context) != MEO_LIBRARY_OK) return 20;
+                attempts = opens = meo_releases = c_releases = calls = taken = 0;
                 fail_at = failure;
-                int status = always ? vo4_p5_pilot_exercise_always(context, mode, &result) :
-                                      vo4_p5_pilot_exercise_false(context, mode, &result);
+                int status = always ? meo_p5_pilot_exercise_always(context, mode, &result) :
+                                      meo_p5_pilot_exercise_false(context, mode, &result);
                 fail_at = 0;
-                if (native_live || opens != vo_releases + c_releases ||
-                    vo_releases != opens - taken || c_releases != taken) return 21;
+                if (native_live || opens != meo_releases + c_releases ||
+                    meo_releases != opens - taken || c_releases != taken) return 21;
                 int reached = failure == 0 || attempts < failure;
                 int expected_fatal = always ? mode == 4 :
                                      (mode == 2 || mode == 4);
-                if (status == VO4_LIBRARY_OK) {
+                if (status == MEO_LIBRARY_OK) {
                     if (expected_fatal || result != 42 ||
-                        vo4_p5_pilot_value(context, &value) != VO4_LIBRARY_OK || value != 7) return 22;
+                        meo_p5_pilot_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 22;
                 } else if (!expected_failure(context, failure, status, result))
                     return 23;
                 if (reached && (opens != 1 || calls != 1)) return 24;
                 if (reached) {
                     int expected_taken = always || mode == 0 || mode == 3 || mode == 4;
                     if (taken != expected_taken || c_releases != expected_taken ||
-                        vo_releases != 1 - expected_taken ||
-                        status != (expected_fatal ? VO4_LIBRARY_FATAL : VO4_LIBRARY_OK)) return 25;
+                        meo_releases != 1 - expected_taken ||
+                        status != (expected_fatal ? MEO_LIBRARY_FATAL : MEO_LIBRARY_OK)) return 25;
                 }
-                if (vo4_p5_pilot_context_destroy(context) != VO4_LIBRARY_OK || runtime_live) return 26;
+                if (meo_p5_pilot_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 26;
                 if (failure && reached) { completed = 1; break; }
             }
             if (!completed) return 27;
@@ -281,24 +281,24 @@ int main(void) {
     for (int integer = 0; integer < 2; ++integer) for (int mode = 0; mode < 2; ++mode) {
         int completed = 0;
         for (int failure = 0; failure < 100; ++failure) {
-            VoLibraryContext *context = NULL;
+            MeoLibraryContext *context = NULL;
             int64_t result = 12345678;
             fail_at = 0;
-            if (vo4_p5_pilot_context_create(&context) != VO4_LIBRARY_OK) return 30;
-            attempts = opens = vo_releases = c_releases = calls = taken = 0;
+            if (meo_p5_pilot_context_create(&context) != MEO_LIBRARY_OK) return 30;
+            attempts = opens = meo_releases = c_releases = calls = taken = 0;
             other_opens = other_releases = 0;
             fail_at = failure;
-            int status = integer ? vo4_p5_pilot_exercise_status_mixed(context, mode, &result) :
-                                   vo4_p5_pilot_exercise_mixed(context, mode, &result);
+            int status = integer ? meo_p5_pilot_exercise_status_mixed(context, mode, &result) :
+                                   meo_p5_pilot_exercise_mixed(context, mode, &result);
             fail_at = 0;
-            if (native_live || other_live || opens != vo_releases + c_releases ||
-                vo_releases != opens - taken || c_releases != taken ||
+            if (native_live || other_live || opens != meo_releases + c_releases ||
+                meo_releases != opens - taken || c_releases != taken ||
                 other_opens != other_releases || !expected_failure(context, failure, status, result))
                 return 31;
             int reached = failure == 0 || attempts < failure;
             if (reached && (opens != 1 || other_opens != 1 || calls != 1 || taken != mode))
                 return 32;
-            if (vo4_p5_pilot_context_destroy(context) != VO4_LIBRARY_OK || runtime_live) return 33;
+            if (meo_p5_pilot_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 33;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 34;
@@ -306,21 +306,21 @@ int main(void) {
     {
         int completed = 0;
         for (int failure = 0; failure < 100; ++failure) {
-            VoLibraryContext *context = NULL;
+            MeoLibraryContext *context = NULL;
             int64_t result = 12345678;
             fail_at = 0;
-            if (vo4_p5_pilot_context_create(&context) != VO4_LIBRARY_OK) return 40;
-            attempts = opens = vo_releases = c_releases = calls = taken = 0;
+            if (meo_p5_pilot_context_create(&context) != MEO_LIBRARY_OK) return 40;
+            attempts = opens = meo_releases = c_releases = calls = taken = 0;
             fail_at = failure;
-            int status = vo4_p5_pilot_exercise_pointer_bad(context, &result);
+            int status = meo_p5_pilot_exercise_pointer_bad(context, &result);
             fail_at = 0;
             int reached = failure == 0 || attempts < failure;
-            if (native_live || opens != vo_releases + c_releases ||
+            if (native_live || opens != meo_releases + c_releases ||
                 !expected_failure(context, failure, status, result))
                 return 41;
             if (reached && (opens != 1 || calls != 1 || c_releases != 1 ||
-                            vo_releases != 0 || taken != 1)) return 42;
-            if (vo4_p5_pilot_context_destroy(context) != VO4_LIBRARY_OK || runtime_live) return 43;
+                            meo_releases != 0 || taken != 1)) return 42;
+            if (meo_p5_pilot_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 43;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 44;

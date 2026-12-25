@@ -54,7 +54,7 @@ static void counted_free(void *pointer) {
 
 static unsigned released_values;
 
-static void release_value(VoObject *object) {
+static void release_value(MeoObject *object) {
     (void)object;
     ++released_values;
 }
@@ -67,40 +67,40 @@ int main(void) {
 #elif defined(LANGUAGE_CASCADE_PROBE)
 int main(void) {
     int status = sample_main();
-    return status || live_blocks || live_bytes || vo_owners != NULL;
+    return status || live_blocks || live_bytes || meo_owners != NULL;
 }
 #else
 int main(void) {
     enum { DEPTH = 12000 };
-    static const VoTypeInfo target_type = {sizeof(VoObject)};
-    static const VoTypeInfo value_type = {sizeof(VoObject), release_value};
-    VoOwner map_owner, root_owner;
-    VoValueMap *map = vo_map_new_owner(&map_owner, &vo_map_type_1);
+    static const MeoTypeInfo target_type = {sizeof(MeoObject)};
+    static const MeoTypeInfo value_type = {sizeof(MeoObject), release_value};
+    MeoOwner map_owner, root_owner;
+    MeoValueMap *map = meo_map_new_owner(&map_owner, &meo_map_type_1);
     size_t empty_bytes = 0;
     for (unsigned round = 0; round < 2; ++round) {
-        VoObject *key = vo_new_owner(&root_owner, &target_type);
+        MeoObject *key = meo_new_owner(&root_owner, &target_type);
         for (unsigned i = 0; i < DEPTH; ++i) {
-            VoObject *value = vo_allocate_object(&value_type);
+            MeoObject *value = meo_allocate_object(&value_type);
             if (!value) return 1;
-            vo_map_entry_1 staged = {0};
-            staged.key = vo_weak_from_owner(key);
+            meo_map_entry_1 staged = {0};
+            staged.key = meo_weak_from_owner(key);
             staged.header.owned = value;
-            VoWeakControl *weak = staged.key;
-            if (vo_map_put_weak_key(map, &staged.header, 1, offsetof(vo_map_entry_1, weak_entry), &weak))
+            MeoWeakControl *weak = staged.key;
+            if (meo_map_put_weak_key(map, &staged.header, 1, offsetof(meo_map_entry_1, weak_entry), &weak))
                 return 2;
-            vo_link_child(&map->header, value);
+            meo_link_child(&map->header, value);
             key = value;
         }
         size_t attempts = allocation_attempts;
-        vo_release_owner();
+        meo_release_owner();
         if (allocation_attempts != attempts || map->count || released_values != (round + 1) * DEPTH ||
-            live_blocks != 2 || vo_pending_expirations)
+            live_blocks != 2 || meo_pending_expirations)
             return 3;
         if (!round) empty_bytes = live_bytes;
         if (live_bytes != empty_bytes)
             return 4;
     }
-    vo_release_owner();
-    return live_blocks || live_bytes || vo_owners != NULL;
+    meo_release_owner();
+    return live_blocks || live_bytes || meo_owners != NULL;
 }
 #endif

@@ -23,8 +23,8 @@ typedef struct {
 
 typedef struct {
     FILE *adapter_input;
-    const Vo4DebugPlan *plan;
-    Vo4DebugView *view;
+    const MeoDebugPlan *plan;
+    MeoDebugView *view;
     WindowsAdapterWriter *writer;
     volatile LONG input_closed;
 } WindowsDapPump;
@@ -32,7 +32,7 @@ typedef struct {
 static int adapter_write(void *data, const char *body, size_t length) {
     WindowsAdapterWriter *writer = data;
     EnterCriticalSection(writer->lock);
-    int ok = vo4_dap_write_message(writer->file, body, length);
+    int ok = meo_dap_write_message(writer->file, body, length);
     LeaveCriticalSection(writer->lock);
     return ok;
 }
@@ -40,10 +40,10 @@ static int adapter_write(void *data, const char *body, size_t length) {
 static DWORD WINAPI pump_thread(LPVOID parameter) {
     WindowsDapPump *pump = parameter;
     char error[512];
-    int ok = vo4_dap_server_pump(stdin, adapter_write, pump->writer, pump->plan, pump->view,
+    int ok = meo_dap_server_pump(stdin, adapter_write, pump->writer, pump->plan, pump->view,
                                  error, sizeof(error));
     if (!ok)
-        fprintf(stderr, "vo4c debug: %s\n", error[0] ? error : "DAP forwarding failed\n");
+        fprintf(stderr, "meoc debug: %s\n", error[0] ? error : "DAP forwarding failed\n");
     fclose(pump->adapter_input);
     InterlockedExchange(&pump->input_closed, 1);
     return 0;
@@ -124,7 +124,7 @@ static wchar_t *discover_root(const wchar_t *start) {
     if (!root)
         return NULL;
     for (;;) {
-        wchar_t *manifest = join_wide(root, L"vo4.toml");
+        wchar_t *manifest = join_wide(root, L"meo.toml");
         DWORD attributes = manifest ? GetFileAttributesW(manifest) : INVALID_FILE_ATTRIBUTES;
         free(manifest);
         if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY))
@@ -145,59 +145,59 @@ static wchar_t *discover_root(const wchar_t *start) {
 }
 
 static void debug_usage(FILE *stream) {
-    fputs("usage: vo4c debug --dap [-- program arguments...]\n", stream);
+    fputs("usage: meoc debug --dap [-- program arguments...]\n", stream);
 }
 
-int vo4_windows_debug_command(int argc, wchar_t **argv, Vo4WindowsDebugBuild build) {
-    _putenv_s("VO4_DEBUG_EXCEPTION_MARKER", "1");
+int meo_windows_debug_command(int argc, wchar_t **argv, MeoWindowsDebugBuild build) {
+    _putenv_s("MEO_DEBUG_EXCEPTION_MARKER", "1");
     if (argc == 3 && !wcscmp(argv[2], L"--help")) {
         debug_usage(stdout);
         return 0;
     }
     size_t first_argument = 0;
-    if (!vo4_debug_parse_wide(argc, argv, &first_argument)) {
+    if (!meo_debug_parse_wide(argc, argv, &first_argument)) {
         debug_usage(stderr);
         return 2;
     }
     wchar_t *cwd = current_directory();
     wchar_t *root = cwd ? discover_root(cwd) : NULL;
     if (!root) {
-        fputs("vo4c debug: cannot find vo4.toml in this directory or its parents\n", stderr);
+        fputs("meoc debug: cannot find meo.toml in this directory or its parents\n", stderr);
         free(cwd);
         return 1;
     }
-    wchar_t *manifest_path = join_wide(root, L"vo4.toml");
+    wchar_t *manifest_path = join_wide(root, L"meo.toml");
     char *manifest_display = manifest_path ? driver_utf8_path(manifest_path) : NULL;
     int manifest_length = 0;
     char *manifest_text = manifest_path ?
         read_manifest_wide(manifest_path, &manifest_length) : NULL;
-    Vo4Manifest manifest = {0};
+    MeoManifest manifest = {0};
     wchar_t *name = NULL, *build_dir = NULL, *debug_dir = NULL, *leaf = NULL;
     wchar_t *executable = NULL, *map_path = NULL, *adapter = NULL;
     char *program = NULL, *cwd_utf8 = NULL, *adapter_utf8 = NULL;
     char **program_arguments = NULL;
-    Vo4DebugPlan plan = {0};
-    Vo4DebugView *view = NULL;
+    MeoDebugPlan plan = {0};
+    MeoDebugView *view = NULL;
     int status = 1;
-    if (!manifest_text || !vo4_parse_manifest(&manifest, manifest_display, manifest_text,
+    if (!manifest_text || !meo_parse_manifest(&manifest, manifest_display, manifest_text,
                                                manifest_length)) {
-        fputs("vo4c debug: cannot read project manifest\n", stderr);
+        fputs("meoc debug: cannot read project manifest\n", stderr);
         goto cleanup;
     }
     if (!manifest.kind || strcmp(manifest.kind, "application")) {
-        fprintf(stderr, "vo4c debug: %s: debug requires an application package\n",
+        fprintf(stderr, "meoc debug: %s: debug requires an application package\n",
                 manifest_display ? manifest_display : "<manifest>");
         goto cleanup;
     }
     if (!manifest.name || !*manifest.name) {
-        fprintf(stderr, "vo4c debug: %s: application package has no name\n",
+        fprintf(stderr, "meoc debug: %s: application package has no name\n",
                 manifest_display ? manifest_display : "<manifest>");
         goto cleanup;
     }
     name = wide_from_utf8(manifest.name);
     build_dir = join_wide(root, L"build");
     debug_dir = build_dir ? join_wide(build_dir, L"debug") : NULL;
-    const char *suffix = vo4_current_target()->executable_suffix;
+    const char *suffix = meo_current_target()->executable_suffix;
     size_t name_length = name ? wcslen(name) : 0, suffix_length = suffix ? strlen(suffix) : 0;
     leaf = name && suffix_length < SIZE_MAX / sizeof(wchar_t) - name_length - 1 ?
         malloc((name_length + suffix_length + 1) * sizeof(*leaf)) : NULL;
@@ -212,24 +212,24 @@ int vo4_windows_debug_command(int argc, wchar_t **argv, Vo4WindowsDebugBuild bui
                                          sizeof(*map_path)) : NULL;
     if (map_path)
         swprintf(map_path, wcslen(debug_dir) + wcslen(name) + 16,
-                 L"%ls\\%ls.vo4dbg.json", debug_dir, name);
+                 L"%ls\\%ls.meodbg.json", debug_dir, name);
     if (!name || !debug_dir || !leaf || !executable || !map_path) {
-        fputs("vo4c debug: cannot prepare debug artifact paths\n", stderr);
+        fputs("meoc debug: cannot prepare debug artifact paths\n", stderr);
         goto cleanup;
     }
-    if (!vo4_windows_lldb_dap_find(&adapter)) {
-        fputs("vo4c debug: LLDB DAP not found; install it with the compiler or set VO4_LLDB_DAP\n",
+    if (!meo_windows_lldb_dap_find(&adapter)) {
+        fputs("meoc debug: LLDB DAP not found; install it with the compiler or set MEO_LLDB_DAP\n",
               stderr);
         goto cleanup;
     }
     if (!SetCurrentDirectoryW(root)) {
-        fprintf(stderr, "vo4c debug: cannot enter project directory (Windows error %lu)\n",
+        fprintf(stderr, "meoc debug: cannot enter project directory (Windows error %lu)\n",
                 GetLastError());
         goto cleanup;
     }
     int build_status = build();
     if (!SetCurrentDirectoryW(cwd)) {
-        fprintf(stderr, "vo4c debug: cannot restore working directory (Windows error %lu)\n",
+        fprintf(stderr, "meoc debug: cannot restore working directory (Windows error %lu)\n",
                 GetLastError());
         build_status = 1;
     }
@@ -239,21 +239,21 @@ int vo4_windows_debug_command(int argc, wchar_t **argv, Vo4WindowsDebugBuild bui
     DWORD map_attributes = GetFileAttributesW(map_path);
     if (executable_attributes == INVALID_FILE_ATTRIBUTES ||
         (executable_attributes & FILE_ATTRIBUTE_DIRECTORY)) {
-        fputs("vo4c debug: debug build did not publish an executable\n", stderr);
+        fputs("meoc debug: debug build did not publish an executable\n", stderr);
         goto cleanup;
     }
     if (map_attributes == INVALID_FILE_ATTRIBUTES || (map_attributes & FILE_ATTRIBUTE_DIRECTORY)) {
         char *map_display = driver_utf8_path(map_path);
-        fprintf(stderr, "vo4c debug: debug build did not publish a map: %s\n",
+        fprintf(stderr, "meoc debug: debug build did not publish a map: %s\n",
                 map_display ? map_display : "<map>");
         free(map_display);
         goto cleanup;
     }
     char *map_utf8 = driver_utf8_path(map_path);
     char view_error[512];
-    if (!map_utf8 || !(view = vo4_debug_view_create(map_utf8, view_error, sizeof(view_error)))) {
+    if (!map_utf8 || !(view = meo_debug_view_create(map_utf8, view_error, sizeof(view_error)))) {
         free(map_utf8);
-        fprintf(stderr, "vo4c debug: cannot prepare Vo4 debug presentation: %s\n",
+        fprintf(stderr, "meoc debug: cannot prepare Meo debug presentation: %s\n",
                 view_error[0] ? view_error : "unknown error");
         goto cleanup;
     }
@@ -264,13 +264,13 @@ int vo4_windows_debug_command(int argc, wchar_t **argv, Vo4WindowsDebugBuild bui
     size_t argument_count = (size_t)argc - first_argument;
     program_arguments = calloc(argument_count + 1, sizeof(*program_arguments));
     if (!program || !cwd_utf8 || !adapter_utf8 || !program_arguments) {
-        fputs("vo4c debug: cannot allocate debug launch paths\n", stderr);
+        fputs("meoc debug: cannot allocate debug launch paths\n", stderr);
         goto cleanup;
     }
     for (size_t i = 0; i < argument_count; ++i) {
         program_arguments[i] = driver_utf8_path(argv[first_argument + i]);
         if (!program_arguments[i]) {
-            fputs("vo4c debug: cannot encode a program argument\n", stderr);
+            fputs("meoc debug: cannot encode a program argument\n", stderr);
             goto cleanup;
         }
     }
@@ -286,7 +286,7 @@ int vo4_windows_debug_command(int argc, wchar_t **argv, Vo4WindowsDebugBuild bui
         !SetHandleInformation(input_write, HANDLE_FLAG_INHERIT, 0) ||
         !CreatePipe(&output_read, &output_write, &attributes, 0) ||
         !SetHandleInformation(output_read, HANDLE_FLAG_INHERIT, 0)) {
-        fputs("vo4c debug: cannot create adapter pipes\n", stderr);
+        fputs("meoc debug: cannot create adapter pipes\n", stderr);
         if (input_read != INVALID_HANDLE_VALUE)
             CloseHandle(input_read);
         if (input_write != INVALID_HANDLE_VALUE)
@@ -303,7 +303,7 @@ int vo4_windows_debug_command(int argc, wchar_t **argv, Vo4WindowsDebugBuild bui
         CloseHandle(input_write);
         CloseHandle(output_read);
         CloseHandle(output_write);
-        fputs("vo4c debug: cannot allocate adapter command line\n", stderr);
+        fputs("meoc debug: cannot allocate adapter command line\n", stderr);
         goto cleanup;
     }
     swprintf(command_line, wcslen(adapter) * 2 + 64, L"\"%ls\" --no-lldbinit", adapter);
@@ -318,7 +318,7 @@ int vo4_windows_debug_command(int argc, wchar_t **argv, Vo4WindowsDebugBuild bui
     fflush(stdout);
     if (!CreateProcessW(adapter, command_line, NULL, NULL, TRUE, CREATE_NO_WINDOW,
                         NULL, NULL, &launch, &child)) {
-        fprintf(stderr, "vo4c debug: cannot start LLDB DAP (Windows error %lu)\n", GetLastError());
+        fprintf(stderr, "meoc debug: cannot start LLDB DAP (Windows error %lu)\n", GetLastError());
         free(command_line);
         CloseHandle(input_read);
         CloseHandle(input_write);
@@ -343,7 +343,7 @@ int vo4_windows_debug_command(int argc, wchar_t **argv, Vo4WindowsDebugBuild bui
         CloseHandle(child.hThread);
         CloseHandle(child.hProcess);
         CloseHandle(output_read);
-        fputs("vo4c debug: cannot prepare adapter input stream\n", stderr);
+        fputs("meoc debug: cannot prepare adapter input stream\n", stderr);
         goto cleanup;
     }
     int output_fd = _open_osfhandle((intptr_t)output_read, _O_RDONLY | _O_BINARY);
@@ -358,13 +358,13 @@ int vo4_windows_debug_command(int argc, wchar_t **argv, Vo4WindowsDebugBuild bui
         fclose(adapter_input);
         CloseHandle(child.hThread);
         CloseHandle(child.hProcess);
-        fputs("vo4c debug: cannot prepare adapter output stream\n", stderr);
+        fputs("meoc debug: cannot prepare adapter output stream\n", stderr);
         goto cleanup;
     }
     CRITICAL_SECTION adapter_write_lock;
     InitializeCriticalSection(&adapter_write_lock);
     WindowsAdapterWriter adapter_writer = {adapter_input, &adapter_write_lock};
-    vo4_debug_view_set_writer(view, adapter_write, &adapter_writer);
+    meo_debug_view_set_writer(view, adapter_write, &adapter_writer);
     WindowsDapPump pump = {adapter_input, &plan, view, &adapter_writer, 0};
     HANDLE thread = CreateThread(NULL, 0, pump_thread, &pump, 0, NULL);
     if (!thread) {
@@ -374,45 +374,45 @@ int vo4_windows_debug_command(int argc, wchar_t **argv, Vo4WindowsDebugBuild bui
         fclose(adapter_output);
         CloseHandle(child.hThread);
         CloseHandle(child.hProcess);
-        fputs("vo4c debug: cannot start DAP request forwarding\n", stderr);
+        fputs("meoc debug: cannot start DAP request forwarding\n", stderr);
         goto cleanup;
     }
     int adapter_pipe_ok = 1;
     for (;;) {
-        Vo4DapMessage message = {0};
+        MeoDapMessage message = {0};
         char error[512];
-        int read = vo4_dap_read_message(adapter_output, &message, error, sizeof(error));
+        int read = meo_dap_read_message(adapter_output, &message, error, sizeof(error));
         if (!read) {
             adapter_pipe_ok = !ferror(adapter_output) && !error[0];
             break;
         }
         if (read < 0) {
-            fprintf(stderr, "vo4c debug: invalid DAP response from adapter: %s\n", error);
+            fprintf(stderr, "meoc debug: invalid DAP response from adapter: %s\n", error);
             adapter_pipe_ok = 0;
             break;
         }
         char *translated = NULL;
         size_t translated_length = 0;
-        int changed = vo4_debug_view_translate(view, message.body, message.length,
+        int changed = meo_debug_view_translate(view, message.body, message.length,
                                                &translated, &translated_length,
                                                error, sizeof(error));
         if (changed == 2) {
-            vo4_dap_message_dispose(&message);
+            meo_dap_message_dispose(&message);
             continue;
         }
         if (changed < 0) {
-            fprintf(stderr, "vo4c debug: cannot present debugger response: %s\n", error);
-            vo4_dap_message_dispose(&message);
+            fprintf(stderr, "meoc debug: cannot present debugger response: %s\n", error);
+            meo_dap_message_dispose(&message);
             adapter_pipe_ok = 0;
             break;
         }
         const char *outgoing = changed ? translated : message.body;
         size_t outgoing_length = changed ? translated_length : message.length;
-        int written = vo4_dap_write_message(stdout, outgoing, outgoing_length);
+        int written = meo_dap_write_message(stdout, outgoing, outgoing_length);
         free(translated);
-        vo4_dap_message_dispose(&message);
+        meo_dap_message_dispose(&message);
         if (!written) {
-            fputs("vo4c debug: cannot write DAP response\n", stderr);
+            fputs("meoc debug: cannot write DAP response\n", stderr);
             adapter_pipe_ok = 0;
             break;
         }
@@ -423,11 +423,11 @@ int vo4_windows_debug_command(int argc, wchar_t **argv, Vo4WindowsDebugBuild bui
     WaitForSingleObject(child.hProcess, INFINITE);
     DWORD exit_code = 1;
     if (!GetExitCodeProcess(child.hProcess, &exit_code)) {
-        fputs("vo4c debug: cannot read LLDB DAP exit status\n", stderr);
+        fputs("meoc debug: cannot read LLDB DAP exit status\n", stderr);
         exit_code = 1;
     }
     if (exit_code)
-        fprintf(stderr, "vo4c debug: LLDB DAP exited with status %lu\n", (unsigned long)exit_code);
+        fprintf(stderr, "meoc debug: LLDB DAP exited with status %lu\n", (unsigned long)exit_code);
     DWORD thread_result = WaitForSingleObject(thread, 300);
     if (thread_result == WAIT_TIMEOUT) {
         TerminateThread(thread, 1);
@@ -462,7 +462,7 @@ cleanup:
     free(manifest_path);
     free(root);
     free(cwd);
-    vo4_debug_view_destroy(view);
-    vo4_free_manifest(&manifest);
+    meo_debug_view_destroy(view);
+    meo_free_manifest(&manifest);
     return status;
 }

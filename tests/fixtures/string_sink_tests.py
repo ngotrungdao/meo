@@ -18,12 +18,12 @@ public string empty() { unsafe { return sampleEmpty(); } }
 """
 HEADER = """
 #include <stdint.h>
-void sampleBuild(const struct vo4_string_sink *, struct vo4_utf8_view, int64_t);
-void sampleEmpty(const struct vo4_string_sink *);
+void sampleBuild(const struct meo_string_sink *, struct meo_utf8_view, int64_t);
+void sampleEmpty(const struct meo_string_sink *);
 """
 NATIVE = r"""
-void sampleEmpty(const struct vo4_string_sink *s) { (void)s; }
-void sampleBuild(const struct vo4_string_sink *s, struct vo4_utf8_view input, int64_t mode) {
+void sampleEmpty(const struct meo_string_sink *s) { (void)s; }
+void sampleBuild(const struct meo_string_sink *s, struct meo_utf8_view input, int64_t mode) {
     void *ctx = s->context;
     if (!s->reserve(ctx, 0) || !s->append(ctx, NULL, 0)) return;
     if (!s->reserve(ctx, 1) || !s->append(ctx, input.bytes, input.length)) return;
@@ -59,7 +59,7 @@ extern "C" int64 sampleVersion();
 public int64 version() { unsafe { return sampleVersion(); } }
 """)
     (lib / "writer.h").write_text(NATIVE + "int64_t sampleVersion(void) { return 7; }\n")
-    with (lib / "vo4.toml").open("a") as f:
+    with (lib / "meo.toml").open("a") as f:
         f.write('[native]\nsource="writer.h"\n')
     app = package(root, "client", "import writer as p;\n" + CLIENT, ["writer"], "application")
     run(app, compiler, "update")
@@ -73,20 +73,20 @@ void main() { if (p.version() != 7) { throw Wrong(); } }""", ["writer"], "applic
     run(other, compiler, "update")
     run(other, run(other, compiler, "build", "--locked"))
 
-    header = Path(__file__).resolve().parents[2] / "compiler/include/vo4_string_sink.h"
+    header = Path(__file__).resolve().parents[2] / "compiler/include/meo_string_sink.h"
     (root / "api.h").write_text(header.read_text() + "\n" + HEADER)
     (root / "api.c").write_text(NATIVE)
     (root / "linked.c").write_text('#include "api.h"\n' + NATIVE)
     shutil.copy2(Path(__file__).with_name("allocation_probe.c"), root)
-    source, output, exe = root / "main.vo4", root / "program.c", root / "probe.exe"
+    source, output, exe = root / "main.meo", root / "program.c", root / "probe.exe"
     emit = [compiler, "--emit-c", "--c-header", root / "api.h", source, output]
 
     def compile_case(body):
         source.write_text(API.replace("public ", "") + body, encoding="utf-8")
         run(root, *emit)
         flags = ["-fsanitize=address", "-g"] if sanitize else []
-        run(root, cc, "-std=c99", "-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
-            "-DVO4_EXAMPLE_NATIVE_PROBE", *flags, "allocation_probe.c", "-lm", "-o", exe)
+        run(root, cc, "-std=c99", "-O2", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
+            "-DMEO_EXAMPLE_NATIVE_PROBE", *flags, "allocation_probe.c", "-lm", "-o", exe)
 
     compile_case(CLIENT.replace("p.", ""))
     run(root, exe, expected="")
@@ -121,10 +121,10 @@ void main() {
     for mode in (3, 4, 7, 8):
         compile_case('void main() { build("prefix", %d); }' % mode)
         status, message = run_command([exe], root)
-        assert status == 1 and message == "VO4 invalid native UTF-8 string result", (status, message)
+        assert status == 1 and message == "MEO invalid native UTF-8 string result", (status, message)
     source.write_text(API.replace('public ', '') + 'void main() {}')
     run(root, *emit)
-    assert "vo_sink_open" not in output.read_text()
+    assert "meo_sink_open" not in output.read_text()
     source.write_text('extern "C" c_out string bad(c_inout int64 v_x); void main() {}')
     run(root, *emit, error="c_out string requires scalar")
     source.write_text(API.replace("public ", "") + "void main() { sampleEmpty(); }")

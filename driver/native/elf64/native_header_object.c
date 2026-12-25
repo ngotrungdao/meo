@@ -71,5 +71,5 @@ int native_inspect_header_object_with_underscore(const unsigned char *data, size
 
 int native_inspect_header_object(const unsigned char *data, size_t size,
                                  NativeSymbol *symbols, int allow_notype) {
-    return native_inspect_header_object_for_machine(data, size, symbols, allow_notype, VO4_ELF_MACHINE);
+    return native_inspect_header_object_for_machine(data, size, symbols, allow_notype, MEO_ELF_MACHINE);
 }

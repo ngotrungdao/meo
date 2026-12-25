@@ -14,13 +14,13 @@ def main():
     parser.add_argument("--compiler", type=Path, required=True)
     args = parser.parse_args()
     compiler = args.compiler.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-clang-backend-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-clang-backend-") as directory:
         root = Path(directory)
         work = root / "source \u5934"
         temporary = root / "temp \u5934"
         work.mkdir()
         temporary.mkdir()
-        source = work / "program.vo4"
+        source = work / "program.meo"
         executable = work / "program.exe"
         source.write_text("import std.console { print }; void main() { print(42); }\n", encoding="utf-8")
         hostile = root / "hostile"
@@ -41,15 +41,15 @@ def main():
             raise RuntimeError(f"Clang failure was not reported: {text}")
         if executable.read_bytes() != previous:
             raise RuntimeError("Clang failure changed the previous executable")
-        if list(temporary.glob("vo4-*")) or list(work.glob("vo4-*")):
+        if list(temporary.glob("meo-*")) or list(work.glob("meo-*")):
             raise RuntimeError("Clang source build left private staging directories")
 
         package = root / "package \u5934"
         package_source = package / "src" / "app"
         package_source.mkdir(parents=True)
-        (package / "vo4.toml").write_text(
+        (package / "meo.toml").write_text(
             "[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
-        (package_source / "main.vo4").write_text(
+        (package_source / "main.meo").write_text(
             "module app; import std.console { print }; void main() { print(42); }\n", encoding="utf-8")
         package_executable = package / "build" / "app.exe"
         status, text = run_command([compiler, "build"], package, env)
@@ -64,7 +64,7 @@ def main():
             raise RuntimeError(f"Clang package failure was not reported: {text}")
         if package_executable.read_bytes() != previous:
             raise RuntimeError("Clang package failure changed the previous executable")
-        if list(temporary.glob("vo4-*")) or list((package / "build").glob("vo4-*")):
+        if list(temporary.glob("meo-*")) or list((package / "build").glob("meo-*")):
             raise RuntimeError("Clang package build left private staging directories")
         print("PASS Windows Clang executable backend")
 

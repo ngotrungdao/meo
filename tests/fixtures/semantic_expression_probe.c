@@ -187,7 +187,7 @@ static void check_binding_ids(Function *first, Function *second, Function *refs,
     reset_bindings();
 }
 
-void emit_program(struct Vo4SourceBuild *build) {
+void emit_program(struct MeoSourceBuild *build) {
     (void)build;
     reset_bindings();
     Function *entry = functions;
@@ -316,5 +316,5 @@ int main(void) {
         "    keep(switch (Entry(\"hi\")) { case Entry(v_name) => v_name, default => \"\" });\n"
         "    keep<string>(switch (Entry(\"hi\")) { case Entry(v_name) => v_name, default => \"\" });\n"
         "}\n";
-    return vo4_generate("semantic_expression_probe.vo4", source, NULL, 1) && checked ? 0 : 1;
+    return meo_generate("semantic_expression_probe.meo", source, NULL, 1) && checked ? 0 : 1;
 }

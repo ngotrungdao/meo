@@ -207,7 +207,7 @@ def main():
     data = json.loads((FIXTURES / "native_resource_cases.json").read_text())
     with tempfile.TemporaryDirectory(prefix="native-owned-out-") as directory:
         root = Path(directory)
-        source, output = root / "program.vo4", root / "program.c"
+        source, output = root / "program.meo", root / "program.c"
         header, provider, archive = root / "api.h", root / "api.c", root / "api.a"
         header.write_text(data["header"] + HEADER, encoding="utf-8")
         provider.write_text(data["provider"] + STRUCT_HEADER + PROVIDER, encoding="utf-8")
@@ -233,9 +233,9 @@ def main():
             exe = root / "probe.exe"
             if os.name == "nt":
                 build_windows_executable(compiler, exe, [FIXTURES / "allocation_probe.c", archive],
-                                         root, include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS"])
+                                         root, include_dirs=[root], extra_flags=["-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS"])
             else:
-                checked([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", root, "-o", exe,
+                checked([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root, "-o", exe,
                          FIXTURES / "allocation_probe.c", archive, "-lm", "-pthread"])
             return exe
 
@@ -504,7 +504,7 @@ void main() { unsafe {
         header.write_text(original + "\nsigned char bad(struct Record **);\n")
         status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
         header.write_text(original)
-        if status == 0 or "vo_native_transfer_literal_out_of_range" not in text:
+        if status == 0 or "meo_native_transfer_literal_out_of_range" not in text:
             raise RuntimeError(f"header validation accepted out-of-range owned-output literal: {text}")
 
         source.write_text(DECL + '''void main() { unsafe {

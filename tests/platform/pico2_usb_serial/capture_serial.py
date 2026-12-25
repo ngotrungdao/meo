@@ -10,21 +10,21 @@ import sys
 
 
 EXPECTED = (
-    b"VO4_USB_TEST_BEGIN: weak_cleanup regression fixture\n"
-    b"Expected Vo4 output:\ntrue\ntrue\n2\ntrue\n3\n0\n"
-    b"VO4_USB_ENTRY_RETURNED_ZERO\n"
+    b"MEO_USB_TEST_BEGIN: weak_cleanup regression fixture\n"
+    b"Expected Meo output:\ntrue\ntrue\n2\ntrue\n3\n0\n"
+    b"MEO_USB_ENTRY_RETURNED_ZERO\n"
 )
 
 
 def classify(data):
     """Compare saved bytes, never infer stream completeness from file EOF."""
     normalized = data.replace(b"\r\n", b"\n")
-    if b"VO4_USB_ENTRY_RETURNED_NONZERO" in normalized:
+    if b"MEO_USB_ENTRY_RETURNED_NONZERO" in normalized:
         return "FAIL: nonzero entrypoint in saved bytes"
     if normalized == EXPECTED:
         return ("INCONCLUSIVE: saved bytes equal fixture; stream completion and "
                 "trailing bytes are not established")
-    if b"VO4_USB_ENTRY_RETURNED_ZERO" in normalized:
+    if b"MEO_USB_ENTRY_RETURNED_ZERO" in normalized:
         return "FAIL: saved output differs from fixture"
     return "INCONCLUSIVE: missing output or completion marker in saved bytes"
 

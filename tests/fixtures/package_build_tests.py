@@ -60,7 +60,7 @@ def main():
     cc = args.cc.resolve()
     ar = find_archiver(cc) if os.name != "nt" else None
     data = json.loads((FIXTURES / "package_build_cases.json").read_text(encoding="utf-8"))
-    with tempfile.TemporaryDirectory(prefix="vo4-packages-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-packages-") as directory:
         root = Path(directory)
         temporary = root / "temp"
         temporary.mkdir()
@@ -134,11 +134,11 @@ def main():
         lib_manifest = manifest("lib")
         app_source = "module app; import std.console { print }; import lib; void main() { print(lib.value()); }"
         graph_source = "module app; import std.console { print }; import a; import b; void main() { print(a.value() + b.value()); }"
-        app_file = "app/src/app/main.vo4"
-        write("app/vo4.toml", manifest("app", "application", [("lib", "../lib")]))
+        app_file = "app/src/app/main.meo"
+        write("app/meo.toml", manifest("app", "application", [("lib", "../lib")]))
         write(app_file, app_source)
-        write("lib/vo4.toml", lib_manifest)
-        write("lib/src/lib/main.vo4", "module lib; public int64 value() { return 42; }")
+        write("lib/meo.toml", lib_manifest)
+        write("lib/src/lib/main.meo", "module lib; public int64 value() { return 42; }")
         exe = root / "app" / "build" / "app.exe"
         text = success(command("app", "build"), "Application build failed")
         if not exe.exists() or not any(Path(line).is_file() and os.path.samefile(line, exe)
@@ -157,116 +157,116 @@ def main():
             failure(command("app", "build"), "cannot replace package executable")
         if exe.read_bytes() != old:
             raise RuntimeError("Failed package publication modified the previous executable")
-        if list((root / "app" / "build").glob("vo4-*")):
+        if list((root / "app" / "build").glob("meo-*")):
             raise RuntimeError("Failed package publication left private staging directories")
-        write("lib/src/app/other.vo4", "module app;")
+        write("lib/src/app/other.meo", "module app;")
         failure(command("app", "build"), "module 'app' is visible")
-        (root / "lib" / "src" / "app" / "other.vo4").unlink()
-        write("lib/vo4.toml", manifest("lib", deps=[("app", "../app")]))
+        (root / "lib" / "src" / "app" / "other.meo").unlink()
+        write("lib/meo.toml", manifest("lib", deps=[("app", "../app")]))
         failure(command("app", "build"), "dependency cycle")
-        write("lib/vo4.toml", lib_manifest)
+        write("lib/meo.toml", lib_manifest)
         success(command("lib", "build"), "Library build failed")
-        write("app/vo4.toml", app_manifest + "entry = '../lib/src/lib/main.vo4'\n")
+        write("app/meo.toml", app_manifest + "entry = '../lib/src/lib/main.meo'\n")
         failure(command("app", "build"), "entry must be")
-        write("app/vo4.toml", app_manifest)
-        lock_path = root / "app" / "build" / ".vo4-build.lock"
+        write("app/meo.toml", app_manifest)
+        lock_path = root / "app" / "build" / ".meo-build.lock"
         with exclusive_file(lock_path):
             failure(command("app", "build"), "cannot lock package build")
         if lock_path.exists():
             lock_path.unlink()
-        write("app/vo4.toml", app_manifest + "entry = 'src/alternate/start.vo4'\n")
-        write("app/src/alternate/start.vo4", "module alternate; import std.console { print }; void main() { print(7); }")
+        write("app/meo.toml", app_manifest + "entry = 'src/alternate/start.meo'\n")
+        write("app/src/alternate/start.meo", "module alternate; import std.console { print }; void main() { print(7); }")
         build_output("app", exe, "7")
-        write("app/src/alternate/aa.vo4", "module alternate; #")
-        write("app/src/alternate/start.vo4", "module alternate; @")
-        failure(command("app", "build"), "aa.vo4")
-        (root / "app" / "src" / "alternate" / "aa.vo4").unlink()
-        write("app/src/alternate/start.vo4", "import std.console { print }; void main() { print(7); }")
+        write("app/src/alternate/aa.meo", "module alternate; #")
+        write("app/src/alternate/start.meo", "module alternate; @")
+        failure(command("app", "build"), "aa.meo")
+        (root / "app" / "src" / "alternate" / "aa.meo").unlink()
+        write("app/src/alternate/start.meo", "import std.console { print }; void main() { print(7); }")
         failure(command("app", "build"), "package source requires a module declaration")
-        write("app/vo4.toml", manifest("app", "application", [("lib", r"C:\absolute")]))
+        write("app/meo.toml", manifest("app", "application", [("lib", r"C:\absolute")]))
         failure(command("app", "build"), "must have a relative path")
-        write("app/vo4.toml", manifest("app", "application", [("wrong", "../lib")]))
+        write("app/meo.toml", manifest("app", "application", [("wrong", "../lib")]))
         failure(command("app", "build"), "must match a library package name")
         previous = exe.read_bytes()
-        write("app/vo4.toml", app_manifest + "[dependencies]\nlib = { git = 'https://example.test/lib.git', tag = 'v1' }\n")
+        write("app/meo.toml", app_manifest + "[dependencies]\nlib = { git = 'https://example.test/lib.git', tag = 'v1' }\n")
         failure(command("app", "build"), "Git dependencies are not yet supported")
         if exe.read_bytes() != previous:
             raise RuntimeError("Unsupported Git dependency modified the previous executable")
-        write("app/vo4.toml", "[package]\nname = 'app'\nname = 'again'\nkind = 'application'\n")
+        write("app/meo.toml", "[package]\nname = 'app'\nname = 'again'\nkind = 'application'\n")
         failure(command("app", "build"), "invalid TOML")
-        write("app/vo4.toml", manifest("app", "application", [("a", "../a"), ("b", "../b")]))
+        write("app/meo.toml", manifest("app", "application", [("a", "../a"), ("b", "../b")]))
         write(app_file, graph_source)
         a_manifest = manifest("a", deps=[("first", "../first")])
         b_manifest = manifest("b", deps=[("second", "../second")])
-        write("a/vo4.toml", a_manifest)
-        write("b/vo4.toml", b_manifest)
-        write("first/vo4.toml", manifest("first"))
-        write("second/vo4.toml", manifest("second"))
+        write("a/meo.toml", a_manifest)
+        write("b/meo.toml", b_manifest)
+        write("first/meo.toml", manifest("first"))
+        write("second/meo.toml", manifest("second"))
         helper_source = "import helpers; public int64 value() { return helpers.number(); }"
-        write("a/src/a/a.vo4", "module a; " + helper_source)
-        write("b/src/b/b.vo4", "module b; " + helper_source)
-        write("first/src/helpers/main.vo4", "module helpers; public int64 number() { return 40; }")
-        write("second/src/helpers/main.vo4", "module helpers; public int64 number() { return 2; }")
+        write("a/src/a/a.meo", "module a; " + helper_source)
+        write("b/src/b/b.meo", "module b; " + helper_source)
+        write("first/src/helpers/main.meo", "module helpers; public int64 number() { return 40; }")
+        write("second/src/helpers/main.meo", "module helpers; public int64 number() { return 2; }")
         build_output("app", exe, "42")
         write(app_file, "module app; import std.console { print }; import helpers; void main() { print(helpers.number()); }")
         failure(command("app", "build"), "could not resolve module 'helpers'")
-        write("common/vo4.toml", manifest("common"))
-        write("common/src/helpers/main.vo4", "module helpers; public int64 number() { return 21; }")
+        write("common/meo.toml", manifest("common"))
+        write("common/src/helpers/main.meo", "module helpers; public int64 number() { return 21; }")
         with junction(root / "common_alias", root / "common"):
-            write("a/vo4.toml", manifest("a", deps=[("common", "../common")]))
-            write("b/vo4.toml", manifest("b", deps=[("common", "../common_alias")]))
+            write("a/meo.toml", manifest("a", deps=[("common", "../common")]))
+            write("b/meo.toml", manifest("b", deps=[("common", "../common_alias")]))
             write(app_file, graph_source)
             build_output("app", exe, "42")
-            write("one/vo4.toml", manifest("one"))
-            write("two/vo4.toml", manifest("two"))
+            write("one/meo.toml", manifest("one"))
+            write("two/meo.toml", manifest("two"))
             with junction(root / "one" / "src", root / "common" / "src"), \
                     junction(root / "two" / "src", root / "common" / "src"):
-                write("a/vo4.toml", manifest("a", deps=[("one", "../one")]))
-                write("b/vo4.toml", manifest("b", deps=[("two", "../two")]))
+                write("a/meo.toml", manifest("a", deps=[("one", "../one")]))
+                write("b/meo.toml", manifest("b", deps=[("two", "../two")]))
                 build_output("app", exe, "42")
-        write("a/vo4.toml", a_manifest)
-        write("b/vo4.toml", b_manifest)
+        write("a/meo.toml", a_manifest)
+        write("b/meo.toml", b_manifest)
         write(app_file, graph_source)
-        write("outside/hidden.vo4", "module escape; public int64 value() { return 1; }")
+        write("outside/hidden.meo", "module escape; public int64 value() { return 1; }")
         with junction(root / "app" / "src" / "escape", root / "outside"):
             write(app_file, "module app; import std.console { print }; import escape; void main() { print(escape.value()); }")
             failure(command("app", "build"), "escapes src")
         unicode = "m\u00e8o"
-        write("unicode/vo4.toml", manifest(unicode, "application"))
-        write(f"unicode/src/{unicode}/main.vo4", f"module {unicode}; import std.console {{ print }}; void main() {{ print(9); }}")
+        write("unicode/meo.toml", manifest(unicode, "application"))
+        write(f"unicode/src/{unicode}/main.meo", f"module {unicode}; import std.console {{ print }}; void main() {{ print(9); }}")
         build_output("unicode", root / "unicode" / "build" / (unicode + ".exe"), "9")
         unicode_parent = "paths-\U0001f30d"
         unicode_app = f"{unicode_parent}/app"
         unicode_lib = f"{unicode_parent}/library-\U0001f30d"
-        write(f"{unicode_app}/vo4.toml", manifest("app", "application", [("lib", "../library-\U0001f30d")]))
-        write(f"{unicode_app}/src/app/main.vo4", app_source)
-        write(f"{unicode_lib}/vo4.toml", lib_manifest)
-        write(f"{unicode_lib}/src/lib/main.vo4", "module lib; public int64 value() { return 42; }")
+        write(f"{unicode_app}/meo.toml", manifest("app", "application", [("lib", "../library-\U0001f30d")]))
+        write(f"{unicode_app}/src/app/main.meo", app_source)
+        write(f"{unicode_lib}/meo.toml", lib_manifest)
+        write(f"{unicode_lib}/src/lib/main.meo", "module lib; public int64 value() { return 42; }")
         unicode_exe = root / unicode_app / "build" / "app.exe"
         build_output(unicode_app, unicode_exe, "42")
         success(command(unicode_app, "update"), "Unicode package lockfile update failed")
         build_output(unicode_app, unicode_exe, "42", "--locked")
         write(app_file, graph_source)
-        failure(command("app", "build", "--locked"), "vo4.lock is missing")
+        failure(command("app", "build", "--locked"), "meo.lock is missing")
         success(command("app", "update"), "Local graph update failed")
-        lockfile = root / "app" / "vo4.lock"
+        lockfile = root / "app" / "meo.lock"
         locked = lockfile.read_text(encoding="utf-8")
         build_output("app", exe, "42", "--locked", "--offline")
         reordered = locked.replace('name = "app"\nkind = "application"', 'kind = "application"\nname = "app"')
         if reordered == locked:
             raise RuntimeError("Could not reorder lockfile test fields")
-        write("app/vo4.lock", reordered)
+        write("app/meo.lock", reordered)
         success(command("app", "build", "--locked"), "Equivalent TOML lockfile was rejected")
-        write("app/vo4.lock", locked)
-        write("a/src/a/a.vo4", "module a; " + helper_source + " ")
+        write("app/meo.lock", locked)
+        write("a/src/a/a.meo", "module a; " + helper_source + " ")
         success(command("app", "build", "--locked"), "Local source edit failed")
         if lockfile.read_text(encoding="utf-8") != locked:
             raise RuntimeError("Local source edit changed the lockfile")
         a_updated = manifest("a", deps=[("first", "../first"), ("empty", "../empty")])
-        write("a/vo4.toml", a_updated)
-        write("empty/vo4.toml", manifest("empty"))
+        write("a/meo.toml", a_updated)
+        write("empty/meo.toml", manifest("empty"))
         (root / "empty" / "src").mkdir()
-        failure(command("app", "build", "--locked"), "vo4.lock is stale")
+        failure(command("app", "build", "--locked"), "meo.lock is stale")
         if lockfile.read_text(encoding="utf-8") != locked:
             raise RuntimeError("Stale build changed the lockfile")
         success(command("app", "update"), "Updating changed graph failed")
@@ -277,13 +277,13 @@ def main():
         success(command("app", "update"), "Repeated local update failed")
         if lockfile.read_text(encoding="utf-8") != updated:
             raise RuntimeError("Repeated local update was not deterministic")
-        write("a/vo4.toml", manifest("a", deps=[("missing", "../missing")]))
+        write("a/meo.toml", manifest("a", deps=[("missing", "../missing")]))
         failure(command("app", "update"), "cannot access package directory")
         if lockfile.read_text(encoding="utf-8") != updated:
             raise RuntimeError("Failed update changed the lockfile")
-        write("a/vo4.toml", a_updated)
-        write("app/vo4.lock", "format = 1\nformat = 2\n")
-        failure(command("app", "build", "--locked"), "invalid vo4.lock")
+        write("a/meo.toml", a_updated)
+        write("app/meo.lock", "format = 1\nformat = 2\n")
+        failure(command("app", "build", "--locked"), "invalid meo.lock")
 
         native_app = manifest("nativeapp", "application", [("a", "../nativea"), ("b", "../nativeb")])
         native_extra = "[native]\nheaders = ['native/api.h']\nlibraries = ['native/code.a']\n"
@@ -292,10 +292,10 @@ def main():
         native_common = manifest("common", extra="[native]\nlibraries = ['native/code.a']\n")
         for package, text in (("nativeapp", native_app), ("nativea", native_a),
                               ("nativeb", native_b), ("nativecommon", native_common)):
-            write(package + "/vo4.toml", text)
-        write("nativeapp/src/nativeapp/main.vo4", "module nativeapp; import std.console { print }; import a; import b; void main() { print(a.value() + b.value()); }")
+            write(package + "/meo.toml", text)
+        write("nativeapp/src/nativeapp/main.meo", "module nativeapp; import std.console { print }; import a; import b; void main() { print(a.value() + b.value()); }")
         for name in ("a", "b"):
-            write(f"native{name}/src/{name}/main.vo4",
+            write(f"native{name}/src/{name}/main.meo",
                   f'module {name}; extern "C" int64 native_{name}(); public int64 value() {{ unsafe {{ return native_{name}(); }} }}')
             write(f"native{name}/native/api.h", f"#include <stdint.h>\nint64_t native_{name}(void);\n")
         (root / "nativecommon" / "src").mkdir()
@@ -313,13 +313,13 @@ def main():
         native_exe = root / "nativeapp" / "build" / "nativeapp.exe"
         build_output("nativeapp", native_exe, "42")
         success(command("nativeapp", "update"), "Native package lockfile update failed")
-        write("nativea/vo4.toml", native_a.replace("libraries = ['native/code.a']", "libraries = ['native/code.a', 'native/code.a']"))
+        write("nativea/meo.toml", native_a.replace("libraries = ['native/code.a']", "libraries = ['native/code.a', 'native/code.a']"))
         build_output("nativeapp", native_exe, "42", "--locked")
-        write("nativea/vo4.toml", native_a)
+        write("nativea/meo.toml", native_a)
         native_old = native_exe.read_bytes()
-        write("nativeb/src/b/main.vo4", 'module b; extern "C" float64 native_a(); public int64 value() { return 1; }')
+        write("nativeb/src/b/main.meo", 'module b; extern "C" float64 native_a(); public int64 value() { return 1; }')
         failure(command("nativeapp", "build"), "conflicting external declarations for 'native_a'")
-        write("nativeb/src/b/main.vo4", 'module b; extern "C" int64 native_b(); public int64 value() { unsafe { return native_b(); } }')
+        write("nativeb/src/b/main.meo", 'module b; extern "C" int64 native_b(); public int64 value() { unsafe { return native_b(); } }')
         write("nativeb/native/api.h", "#include <stdint.h>\ndouble native_b(void);\n")
         failure(command("nativeapp", "build"), "C header signature validation failed")
         if native_exe.read_bytes() != native_old:
@@ -330,22 +330,22 @@ def main():
             ("native/code.a", str(root / "nativea" / "native" / "code.a")),
             ("native/api.h", "native/missing.h"),
         ):
-            write("nativea/vo4.toml", native_a.replace(old_path, new_path))
+            write("nativea/meo.toml", native_a.replace(old_path, new_path))
             failure(command("nativeapp", "build"), "must name a file inside the package")
         with junction(root / "nativea" / "external", root / "nativecommon" / "native"):
-            write("nativea/vo4.toml", native_a.replace("native/code.a", "external/code.a"))
+            write("nativea/meo.toml", native_a.replace("native/code.a", "external/code.a"))
             failure(command("nativeapp", "build"), "must name a file inside the package")
-        write("nativea/vo4.toml", native_a)
-        write("nativeb/vo4.toml", native_b.replace("libraries = ['native/code.a']", "libraries = []"))
+        write("nativea/meo.toml", native_a)
+        write("nativeb/meo.toml", native_b.replace("libraries = ['native/code.a']", "libraries = []"))
         failure(command("nativeapp", "build"), "no explicitly supplied native library provides")
-        write("nativeb/vo4.toml", native_b)
+        write("nativeb/meo.toml", native_b)
         shutil.copyfile(root / "nativea" / "native" / "code.a", root / "nativea" / "native" / "duplicate.a")
-        write("nativea/vo4.toml", native_a.replace("libraries = ['native/code.a']", "libraries = ['native/code.a', 'native/duplicate.a']"))
+        write("nativea/meo.toml", native_a.replace("libraries = ['native/code.a']", "libraries = ['native/code.a', 'native/duplicate.a']"))
         failure(command("nativeapp", "build"), "multiple explicitly supplied native libraries")
-        write("nativea/vo4.toml", native_a)
+        write("nativea/meo.toml", native_a)
 
-        write("nativedll/vo4.toml", manifest("nativedll", "application", extra="[native]\nheaders = ['native/api.h']\nlibraries = ['native/api.dll']\n"))
-        write("nativedll/src/nativedll/main.vo4", data["dllSource"].replace(
+        write("nativedll/meo.toml", manifest("nativedll", "application", extra="[native]\nheaders = ['native/api.h']\nlibraries = ['native/api.dll']\n"))
+        write("nativedll/src/nativedll/main.meo", data["dllSource"].replace(
             "void main() {", 'extern "C" c_size_t native_size_max(); '
             'extern "C" c_size_t native_size_echo(c_size_t v_value); void main() {').replace(
             "print(native_count(42));", 'print(native_count(42)); '

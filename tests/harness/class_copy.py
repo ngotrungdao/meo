@@ -326,7 +326,7 @@ void main() {
 def audit_failures(exe, folder, expected, attempts):
     """Inject every allocation failure, once and persistently."""
     allowed = re.compile(
-        r"(?m)^VO4 (?:.*allocation failed|weak handle acquisition failed|"
+        r"(?m)^MEO (?:.*allocation failed|weak handle acquisition failed|"
         r"exception storage failed)$|OutOfMemoryException"
     )
     for failure in range(1, attempts + 1):
@@ -372,10 +372,10 @@ def main():
     if args.sanitize:
         cc += ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-g"]
         os.environ["ASAN_OPTIONS"] = "detect_leaks=1:halt_on_error=1"
-    src, dst = folder / "main.vo4", folder / "program.c"
+    src, dst = folder / "main.meo", folder / "program.c"
     cli = [tool, "--emit-c", src, dst]
     for label, body, expected in [
-        ("example", (ROOT / "examples/100_class_copy/main.vo4").read_text(),
+        ("example", (ROOT / "examples/100_class_copy/main.meo").read_text(),
          "Original\n100\n1\n2\n100\ntrue\nV8\n250"),
         ("nested", NESTED, "hello\ntrue\nfalse\ntrue\n1\n0\none"),
         ("unwind", UNWIND, "true\nsource"),
@@ -393,8 +393,8 @@ def main():
         src.write_text(body)
         run(cli, folder)
         exe = folder / (label + ".exe")
-        run([*cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
-             "-DVO4_REPORT_LIVE_BYTES", "-I", folder, ROOT / "tests/fixtures/allocation_probe.c",
+        run([*cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
+             "-DMEO_REPORT_LIVE_BYTES", "-I", folder, ROOT / "tests/fixtures/allocation_probe.c",
              "-lm", "-o", exe], folder)
         report = ledger(exe, folder, expected, ["count"])
         audit_failures(exe, folder, expected, report["attempts"])
@@ -423,8 +423,8 @@ def main():
     models.Car s_b = new models.Car.copy(s_a);
 }""")]:
         (folder / module).mkdir()
-        (folder / module / "main.vo4").write_text(body)
-    run([tool, "--emit-c", folder / "app/main.vo4", dst], folder)
+        (folder / module / "main.meo").write_text(body)
+    run([tool, "--emit-c", folder / "app/main.meo", dst], folder)
     print("PASS qualified constructors")
 
 

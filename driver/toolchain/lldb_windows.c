@@ -11,11 +11,11 @@ static int existing_file(const wchar_t *path) {
     return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 
-int vo4_windows_lldb_dap_find(wchar_t **result) {
+int meo_windows_lldb_dap_find(wchar_t **result) {
     if (!result)
         return 0;
     *result = NULL;
-    const wchar_t *override = _wgetenv(L"VO4_LLDB_DAP");
+    const wchar_t *override = _wgetenv(L"MEO_LLDB_DAP");
     if (override && *override) {
         if (!existing_file(override))
             return 0;

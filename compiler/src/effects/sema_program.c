@@ -16,10 +16,10 @@ typedef struct ProgramVariable {
     struct ProgramVariable *next;
 } ProgramVariable;
 
-#define program_step (vo4_context->program_step)
-#define program_output (vo4_context->program_output)
-#define program_entry_path (vo4_context->program_entry_path)
-#define program_variables (*(ProgramVariable **)&vo4_context->program_variables)
+#define program_step (meo_context->program_step)
+#define program_output (meo_context->program_output)
+#define program_entry_path (meo_context->program_entry_path)
+#define program_variables (*(ProgramVariable **)&meo_context->program_variables)
 
 static ProgramVariable *program_bind(ProgramVariable *head, const char *name, Type type, Class *class_type) {
     if (!name) return head;
@@ -429,17 +429,17 @@ int sema_program_dump(FILE *output, const char *entry_path) {
     program_output = output;
     program_entry_path = entry_path;
     ProgramFunctions functions = {0}, lambdas = {0};
-    for (StructType *structure = vo4_context->structs; structure; structure = structure->next) {
+    for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
         program_add_function(&functions, structure->constructor);
         for (Function *method = structure->methods; method; method = method->next)
             program_add_function(&functions, method);
     }
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next) {
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
         program_add_function(&functions, class_type->constructor);
         for (Function *method = class_type->methods; method; method = method->next)
             program_add_function(&functions, method);
     }
-    for (Function *function = vo4_context->functions; function; function = function->next)
+    for (Function *function = meo_context->functions; function; function = function->next)
         program_add_function(&functions, function);
     program_sort_functions(&functions);
     for (size_t i = 0; i < functions.count; ++i) {
@@ -456,7 +456,7 @@ int sema_program_dump(FILE *output, const char *entry_path) {
     program_step = 0;
     fputs("typed-program v1\n", output);
     fprintf(output, "roots functions=%zu\n", functions.count);
-    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next) {
+    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
         if (!class_type->name.path || strcmp(class_type->name.path, entry_path)) continue;
         for (Binding *field = class_type->static_fields; field; field = field->next) {
             fprintf(output, "static-field owner=%s name=%s type=%s lifetime=static-initializer\n",

@@ -12,11 +12,11 @@ failures exercised by each run.
 
 | Fixture | Windows x64 | WSL x64 | macOS arm64 |
 | --- | ---: | ---: | ---: |
-| [`struct_collection_weak_expiry`](../../../tests/fixtures/struct_collection_weak_expiry.vo4) | 33 | 33 | 33 |
-| [`struct_collection_nested`](../../../tests/fixtures/struct_collection_nested.vo4) | 59 | 59 | 59 |
-| [`nested_collection_expiry`](../../../tests/fixtures/nested_collection_expiry.vo4) | 25 | 25 | 25 |
-| [`nested_collection_fault`](../../../tests/fixtures/nested_collection_fault.vo4) | 11 | 11 | 11 |
-| [`weak_key_maps`](../../../tests/fixtures/weak_key_maps.vo4) | 58 | 59 | 59 |
+| [`struct_collection_weak_expiry`](../../../tests/fixtures/struct_collection_weak_expiry.meo) | 33 | 33 | 33 |
+| [`struct_collection_nested`](../../../tests/fixtures/struct_collection_nested.meo) | 59 | 59 | 59 |
+| [`nested_collection_expiry`](../../../tests/fixtures/nested_collection_expiry.meo) | 25 | 25 | 25 |
+| [`nested_collection_fault`](../../../tests/fixtures/nested_collection_fault.meo) | 11 | 11 | 11 |
+| [`weak_key_maps`](../../../tests/fixtures/weak_key_maps.meo) | 58 | 59 | 59 |
 
 All five fixtures also produced their expected results through the native
 macOS CLI, including the expected fatal result for `nested_collection_fault`.
@@ -41,7 +41,7 @@ reruns on Windows, WSL and macOS also rejected disabled-injection child controls
 for every sweep in both shared-image and standalone modes. The allocation sweep
 starts after context creation; it is not exhaustive.
 Each disabled-injection control must return its sweep's exit code and exact
-`VO4 allocation ledger: missing injection in <sweep> sweep` diagnostic line,
+`MEO allocation ledger: missing injection in <sweep> sweep` diagnostic line,
 emitted only at the actual ledger rejection after cleanup. All six controls
 must also be free of ASan/UBSan/LSan diagnostics despite their nonzero exits.
 Deliberate sanitizer-fault controls remain separate and require a nonzero exit
@@ -123,7 +123,7 @@ The final focused run swept 24 injected allocation failures, checked 19
 language-level fatal cases and 14 compile-time rejections, and exercised seven
 internal fatal identity/constness/overflow cases.
 The current fixture also probes debug validation of duplicate strong-owner
-registrations for one Vo4 object (local/local, local/static and static/static).
+registrations for one Meo object (local/local, local/static and static/static).
 This is not a check for distinct resource objects holding the same native
 handle. The historical Windows run covered those duplicate-registration probes;
 the earlier Linux and macOS results above predate them. The fixture now also
@@ -175,7 +175,7 @@ dylib; its allocation probe used an archive. Each fixture was invoked with
 `python3 tests/fixtures/<fixture> --compiler <fresh-compiler> --cc <host-cc>`
 (`python` and the bundled Clang on Windows; GCC on Linux; Apple Clang on
 macOS). Builds used `scripts/build.py --llvm-root <bundle> --output-dir <scratch>`
-on Windows and `scripts/build.py --clang /usr/bin/clang --output <scratch>/vo4c`
+on Windows and `scripts/build.py --clang /usr/bin/clang --output <scratch>/meoc`
 on Linux and macOS. These are focused checks, not full-suite runs, ABI
 certification, or proof of leak freedom.
 
@@ -217,7 +217,7 @@ multi-transfer cases listed above.
 
 A later review found the combined fixture expected a fatal result for the
 library wrapper's pre-body allocation failure. It now checks that this
-specific failure returns `VO4_FAILED`, leaves the result unchanged and the
+specific failure returns `MEO_FAILED`, leaves the result unchanged and the
 context usable, while later fatal failures still poison the context. Two
 providers now populate their ineligible output slots before freeing the
 referenced object, avoiding a read of an indeterminate pointer after free.
@@ -230,8 +230,8 @@ The user reported a fresh Apple Silicon macOS compiler build and a passing
 fixture, using:
 
 ```sh
-python3 scripts/build.py --clang /usr/bin/clang --output /tmp/vo4-multitransfer
-python3 tests/fixtures/native_transfer_tests.py --compiler /tmp/vo4-multitransfer --cc /usr/bin/clang
+python3 scripts/build.py --clang /usr/bin/clang --output /tmp/meo-multitransfer
+python3 tests/fixtures/native_transfer_tests.py --compiler /tmp/meo-multitransfer --cc /usr/bin/clang
 ```
 
 The compiler build emitted warnings. This reported macOS result was not
@@ -307,7 +307,7 @@ Apple Silicon macOS. The macOS native-header harness also passed, including
 the integer fixture. The probe used actual C enum headers and providers,
 checked integer and function-type compatibility with C `_Generic`, compiled
 the generated integer declarations with the header, and round-tripped both
-values through manually linked and Vo4-linked executables. Wrong signedness
+values through manually linked and Meo-linked executables. Wrong signedness
 in either result or parameter was rejected without replacing the output.
 Both `int` and `unsigned int` cases ran on all three hosts. The unsigned
 `UINT_MAX` enumerator requires C23 or a compiler extension in older C modes;
@@ -322,12 +322,12 @@ allocation-failure sweep. See [C enum syntax](../../language/syntax.md#c-enum-ca
 ### Exported bool ABI v2
 
 The exported standalone-library `bool` ABI changed from `uint8_t` to C
-`_Bool`, with generated-header type `vo4_bool` (`bool` in C++) and ABI version
+`_Bool`, with generated-header type `meo_bool` (`bool` in C++) and ABI version
 `0x00020000` (major 2). Fresh Windows x64 and WSL Linux x86-64 compiler builds
 passed `tests/fixtures/library_package_tests.py`: its dynamic C consumer
 round-tripped true and false, C11 `_Generic` checks asserted the exact `_Bool`
 parameter and result-pointer function type, and C++ header checks verified
-`vo4_bool` and the C++ `bool` signature. It also checked ABI-version
+`meo_bool` and the C++ `bool` signature. It also checked ABI-version
 compatibility and rejection, major-1/major-2 header conflict rejection,
 context and existing export behavior, symbol isolation, failure preservation,
 and provider cleanup paths. Windows required the harness's temporary
@@ -480,8 +480,8 @@ tar -xf <scratch>/old.tar -C <scratch>/oldsrc
 On Linux or macOS build each compiler separately with that host's Clang:
 
 ```text
-python3 <scratch>/oldsrc/scripts/build.py --clang <clang> --output <scratch>/oldbin/vo4c
-python3 scripts/build.py --clang <clang> --output <scratch>/currentbin/vo4c
+python3 <scratch>/oldsrc/scripts/build.py --clang <clang> --output <scratch>/oldbin/meoc
+python3 scripts/build.py --clang <clang> --output <scratch>/currentbin/meoc
 ```
 
 On Windows, point each build at the same installed LLVM/MinGW bundle and use
@@ -498,8 +498,8 @@ Then run:
 python3 tests/fixtures/abi_cross_generation_tests.py \
   --repo <local-repository> \
   --old-revision 4218f7d4e18f711a4690970a803991694fd26f67 \
-  --old-compiler <historical-vo4c> \
-  --current-compiler <current-worktree-vo4c> --cc <target-clang> \
+  --old-compiler <historical-meoc> \
+  --current-compiler <current-worktree-meoc> --cc <target-clang> \
   --acknowledge-unverified-provenance
 ```
 
@@ -517,13 +517,13 @@ below identify those artifacts, not their source provenance:
 | Apple Silicon macOS | `9bcafb2ca06dc600e1d9d0696e4a41f1852193267491376247b4caac3a5ed3e5` | `54223c3ed4daf1f2747e45b47ef7849a2f0dcf9b46356153a7246f78bcbb4609` |
 
 The opt-in regression `tests/fixtures/abi_cross_generation_provenance_tests.py`
-takes `--compiler <current-vo4c> --cc <target-clang>` (and Windows `--sysroot`),
+takes `--compiler <current-meoc> --cc <target-clang>` (and Windows `--sysroot`),
 copies the compiler to private scratch and appends a byte, then verifies that
 the lane requires acknowledgement, rejects identical compiler artifacts, and
 that a successful comparison reports
 unverified origins rather than certifying the impostor's revision.
 Windows copies the compiler's adjacent LLVM/MinGW bundle into that scratch
-directory. This regression passed on Windows using the existing `dist/vo4c.exe`,
+directory. This regression passed on Windows using the existing `dist/meoc.exe`,
 on WSL with a fresh compiler, and in the final documentation review on the
 authorized Apple Silicon Mac with a fresh compiler built in an isolated local
 Git checkout. On each target, the lane rejected missing acknowledgement and
@@ -544,9 +544,9 @@ The loaded-image assurance fix was also checked with the focused
 the authorized SSH Apple Silicon Mac using an isolated source snapshot and
 own-scratch cleanup. All three passed both clients' original, replacement,
 wrong-search rejection, and restored-deployment runs, plus the version and
-behavior-incompatible controls. Windows used the existing `dist/vo4c.exe`;
+behavior-incompatible controls. Windows used the existing `dist/meoc.exe`;
 Linux and macOS built fresh compilers. The focused command is
-`python3 -B tests/fixtures/abi_upgrade_tests.py --compiler <vo4c> --cc <clang>`;
+`python3 -B tests/fixtures/abi_upgrade_tests.py --compiler <meoc> --cc <clang>`;
 on Windows use `python` and add `--sysroot <mingw>`. Its private Windows Clang
 copy/config does not modify the shared toolchain. This rerun was not a rerun of
 the full package harnesses or an independent testing-stage review.
@@ -584,7 +584,7 @@ limits, unsigned maxima, native calls, rejection before the call for invalid
 arguments, and fatal cleanup on unsupported or unrepresentable results. On
 the tested Windows target, C `long` is 32 bits; on tested Linux x86-64 and
 Apple Silicon macOS it is 64 bits. Plain C `char` is signed on these tested
-targets, but its signedness remains target-dependent and it is not Vo4
+targets, but its signedness remains target-dependent and it is not Meo
 `char4`. `c_size_t` round-trips the full `uint64` range including `SIZE_MAX`
 on the tested 64-bit targets. The wider-result case simulates a value above
 `UINT64_MAX` with `unsigned __int128`, exercising conversion and fatal cleanup;
@@ -617,7 +617,7 @@ The nested struct fixture passed on Windows x86-64, and the native-header
 harnesses including it passed on WSL2 Linux x86-64 and Apple Silicon macOS.
 It exercises nested by-value arguments and results, aliased borrows, exact
 nested type checks, and invalid nested `char4` in mutable borrows and returned
-values. Its library cases check `VO4_FATAL`, unchanged output, and release of
+values. Its library cases check `MEO_FATAL`, unchanged output, and release of
 the native owner; a simulated wider-than-64-bit result guard also checks
 release after the call. The guard is forced in generated C, not tested on
 real wider hardware. The fixture has no allocation-failure sweep.
@@ -645,10 +645,10 @@ cases, and macOS reported 18 allocation-failure cases. These focused runs do
 not certify the C ABI, and wider targets remain unsupported; the syntax
 contract documents the remaining wider-field-write limitations.
 
-### Exported Vo4 struct values
+### Exported Meo struct values
 
 The Windows x64 and WSL Linux x86-64 standalone-library package suites passed
-generated C and C++ consumers for exported unmanaged Vo4 structs by value,
+generated C and C++ consumers for exported unmanaged Meo structs by value,
 including nested structs and mixed `float`/integer/`double`/`bool` layouts.
 Both checked header size, alignment and offsets, argument/result round trips,
 nested `char4` validation, and unchanged output on invalid input. The
@@ -663,7 +663,7 @@ rejection, aliased read-only/mutable inputs, and overlapping mutable-output
 rejection. The [staging regression](../../../tests/fixtures/library_stage_tests.py)
 additionally passed an optimized Windows Clang `-O2` shared-image run of its
 caught, nested-catch, and uncaught `c_inout` cases. On WSL, the actual
-`c_exports_structs.vo4` generated shared image and its separate C and C++
+`c_exports_structs.meo` generated shared image and its separate C and C++
 consumers passed with `-O2 -fsanitize=address,undefined`; Linux leak detection
 was enabled. This sanitizer run covered the image and consumers, not the
 compiler.
@@ -691,7 +691,7 @@ An additional Windows x64 check with a fresh compiler build exercised the new
 compiled against its typed header; separate dynamically loaded C and C++
 clients ran array creation, nested struct data, empty and exceptional results,
 overlap rejection, wrong-context/double/stale release, a fatal call followed
-by release while the context was poisoned, `VO4_BUSY` destruction with live
+by release while the context was poisoned, `MEO_BUSY` destruction with live
 arrays, and final context destruction/unload. An optimized generated-image
 allocation-injection probe swept failures through multi-array staging and
 verified unchanged outputs and zero outstanding allocations after cleanup.
@@ -718,7 +718,7 @@ arm64 package checks and nested C/C++ consumers and allocation probe with
 ASan/UBSan (LSan disabled). These are focused results, not full platform
 suites or proof of leak freedom. See the
 [nested export contract](../../language/syntax.md#c-library-exports) and its
-[fixtures](../../../tests/fixtures/c_export_nested.vo4).
+[fixtures](../../../tests/fixtures/c_export_nested.meo).
 
 The earlier optimized regression for ordinary locals across caught exceptions
 has been addressed for eligible unmanaged bindings by using durable generated
@@ -788,11 +788,11 @@ and the [C library export contract](../../language/syntax.md#c-library-exports).
 Focused `char4` checks cover non-null external parameters/results as C
 `uint32_t`, valid scalar round trips, mismatched header types, and nullable
 declaration rejection. An invalid external result in an application triggers
-fatal cleanup and the diagnostic `VO4 invalid Unicode scalar from native
+fatal cleanup and the diagnostic `MEO invalid Unicode scalar from native
 function`; when reached inside an exported-library call it returns
-`VO4_FATAL`, performs cleanup, and poisons that context. Persistent exported
+`MEO_FATAL`, performs cleanup, and poisons that context. Persistent exported
 library tests also verify that invalid C arguments return
-`VO4_INVALID_ARGUMENT` before Vo4 is entered, preserving result and error
+`MEO_INVALID_ARGUMENT` before Meo is entered, preserving result and error
 outputs and allowing subsequent context use. These focused checks are not ABI
 certification. Nullable `char4` boundaries remain unsupported.
 
@@ -807,7 +807,7 @@ on Linux, and a provider dylib and `liblib.dylib` on macOS. The macOS header
 harness was run without its optional `--lld` checks. These focused results
 are not full-suite passes or ABI certification.
 
-Scoped `extern "C" struct` fields now also accept Vo4 fixed-width signed and
+Scoped `extern "C" struct` fields now also accept Meo fixed-width signed and
 unsigned integers mapped to the matching C `intN_t`/`uintN_t`, and `bool`
 mapped to `_Bool`, alongside the existing `c_int`, `float32`, and `float64`
 fields. The baseline fixed-width/bool field fixture passed on Windows, WSL
@@ -875,7 +875,7 @@ and ownership is registered on success and error status, and that all distinct
 owned outputs are registered before later native conversion/copyback failure.
 It also exercises exception/fatal cleanup and context poisoning. The binding
 contract requires every C return path to leave each output NULL or a unique
-handle matching the registered release; Vo4 does not assume C releases an
+handle matching the registered release; Meo does not assume C releases an
 output on error. These checks preserve the explicit restriction against
 general ownership transfer and `detach`; API-specific `NativeResource`
 transfer policies are documented and tested separately above.
@@ -906,9 +906,9 @@ passed both fixtures using Apple Clang. That validation ran from an isolated
 temporary copy with:
 
 ```sh
-python3 scripts/build.py --clang /usr/bin/clang --output /tmp/vo4-cond-owned-ZCJ1cU/vo4c
-python3 tests/fixtures/native_owned_out_tests.py --compiler /tmp/vo4-cond-owned-ZCJ1cU/vo4c --cc /usr/bin/clang
-python3 tests/fixtures/native_transfer_outputs_tests.py --compiler /tmp/vo4-cond-owned-ZCJ1cU/vo4c --cc /usr/bin/clang
+python3 scripts/build.py --clang /usr/bin/clang --output /tmp/meo-cond-owned-ZCJ1cU/meoc
+python3 tests/fixtures/native_owned_out_tests.py --compiler /tmp/meo-cond-owned-ZCJ1cU/meoc --cc /usr/bin/clang
+python3 tests/fixtures/native_transfer_outputs_tests.py --compiler /tmp/meo-cond-owned-ZCJ1cU/meoc --cc /usr/bin/clang
 ```
 
 The temporary copy and build output were removed after the checks. The macOS
@@ -948,12 +948,12 @@ Silicon Mac used Apple Clang 21.0.0 on macOS 27.2.1. No source or test files
 were edited for these runs.
 
 Build commands were `python scripts/build.py` on Windows and
-`python3 scripts/build.py --clang /usr/bin/clang --output <unique-scratch>/vo4c`
+`python3 scripts/build.py --clang /usr/bin/clang --output <unique-scratch>/meoc`
 on Linux and macOS. For each of the four C fixtures, run
 `python tests/fixtures/<name>_tests.py --compiler <fresh-compiler> --cc <cc>`
 (use `python3` on Linux/macOS); the declaration fixture takes only
 `--compiler <fresh-compiler>`, not `--cc`. Linux/macOS used
-`VO4_CLANG=/usr/bin/clang`. Windows used the bundled Clang; its header/probe
+`MEO_CLANG=/usr/bin/clang`. Windows used the bundled Clang; its header/probe
 run installed and restored the harness helper's temporary GNU-target,
 MinGW-sysroot and LLD configuration.
 

@@ -20,7 +20,7 @@ def snapshot(directory):
 
 
 def check_publish(root):
-    output = root / "vo4c.exe"
+    output = root / "meoc.exe"
     installed = root / "stdlib"
     installed.mkdir()
     marker = installed / "user.txt"
@@ -59,7 +59,7 @@ def check_publish(root):
     broken = root / "broken" / "console"
     broken.mkdir(parents=True)
     (broken.parent / "providers.toml").write_bytes((ROOT / "stdlib/providers.toml").read_bytes())
-    (broken / "vo4.toml").write_text('[package]\nname = "console"\nkind = "library"\n')
+    (broken / "meo.toml").write_text('[package]\nname = "console"\nkind = "library"\n')
     (broken.parent / "default-bindings.toml").write_bytes((ROOT / "stdlib/default-bindings.toml").read_bytes())
     try:
         stage_stdlib(broken.parent, root / "incomplete")
@@ -70,7 +70,7 @@ def check_publish(root):
 
 
     (broken / "src/console").mkdir(parents=True)
-    (broken / "src/console/main.vo4").write_text("module console;")
+    (broken / "src/console/main.meo").write_text("module console;")
     folder = broken / "native/windows-x86_64"
     folder.mkdir(parents=True)
     for name in ("api.h", "code.a", "code.obj", "code.c"):
@@ -92,8 +92,8 @@ def check_packages(root, compiler):
     for name in names:
         manifest += f'{name} = {{ path = "../stdlib/{name}" }}\n'
         program += f"import {name};\n"
-    (root / "app" / "vo4.toml").write_text(manifest)
-    (source / "main.vo4").write_text(program + 'import std.console { print }; void main() { print(42); }\n')
+    (root / "app" / "meo.toml").write_text(manifest)
+    (source / "main.meo").write_text(program + 'import std.console { print }; void main() { print(42); }\n')
     before = snapshot(packages)
     # Local modules can reuse package names without acquiring compiler bindings.
     for name, body in (("console", "public int64 readLine() { return 40; }"),
@@ -101,23 +101,23 @@ def check_packages(root, compiler):
                        ("process", "public int64 argumentCount() { return 2; }")):
         local = root / name
         (local / "src" / name).mkdir(parents=True)
-        (local / "vo4.toml").write_bytes((packages / name / "vo4.toml").read_bytes().split(b"[native]")[0])
-        (local / "src" / name / "main.vo4").write_text(f"module {name}; {body}")
+        (local / "meo.toml").write_bytes((packages / name / "meo.toml").read_bytes().split(b"[native]")[0])
+        (local / "src" / name / "main.meo").write_text(f"module {name}; {body}")
         manifest = manifest.replace(f"../stdlib/{name}", f"../{name}")
-    (root / "app/vo4.toml").write_text(manifest.replace("../process", "../stdlib/process"))
+    (root / "app/meo.toml").write_text(manifest.replace("../process", "../stdlib/process"))
     result = subprocess.run([compiler, "build"], cwd=root / "app", capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert subprocess.check_output([Path(result.stdout.strip())], text=True).strip() == "42"
     # Even the former private primitive spelling needs a real body.
-    local_api = root / "process/src/process/main.vo4"
+    local_api = root / "process/src/process/main.meo"
     saved = local_api.read_bytes()
     local_api.write_bytes(saved + b" int64 _argumentCount();")
-    (root / "app/vo4.toml").write_text(manifest)
+    (root / "app/meo.toml").write_text(manifest)
     result = subprocess.run([compiler, "build"], cwd=root / "app", capture_output=True, text=True)
     assert result.returncode == 1 and "expected '{'" in result.stderr, result.stderr
     local_api.write_bytes(saved)
-    (root / "app/vo4.toml").write_text(manifest)
-    (source / "main.vo4").write_text(program + "import std.console { print }; void main() { print(console.readLine() + process.argumentCount()); }")
+    (root / "app/meo.toml").write_text(manifest)
+    (source / "main.meo").write_text(program + "import std.console { print }; void main() { print(console.readLine() + process.argumentCount()); }")
     result = subprocess.run([compiler, "build"], cwd=root / "app", capture_output=True, text=True)
     if result.returncode:
         raise RuntimeError(result.stderr)
@@ -129,7 +129,7 @@ def check_packages(root, compiler):
 def check_standalone(root, compiler):
     app = root / "standalone" / "app"
     app.mkdir(parents=True)
-    source = app / "main.vo4"
+    source = app / "main.meo"
     output = app.parent / "program.c"
     # Unused imports contribute no native source. Both spellings of a live
     # provider must still emit a single adapter, including async reads.
@@ -140,11 +140,11 @@ def check_standalone(root, compiler):
         ("import builtin.console as old; import std.console as io;",
          'io.writeAsync(old.readLineAsync() ?? "EOF");'),
     ):
-        expected = b"vo4ConsoleArm(" if "Async" in body else b"vo4ConsoleWrite("
+        expected = b"meoConsoleArm(" if "Async" in body else b"meoConsoleWrite("
         source.write_text(f"module app; {imports} void main() {{ {body} }}")
         subprocess.run([compiler, "--emit-c", source, output], cwd=root, check=True)
         code = output.read_bytes()
-        for symbol in (b"vo4ConsoleRead(", b"vo4ConsoleWrite(", b"vo4ConsoleArm("):
+        for symbol in (b"meoConsoleRead(", b"meoConsoleWrite(", b"meoConsoleArm("):
             definition = b"static int64_t " + symbol
             assert code.count(definition) == int(bool(body) and symbol == expected), (imports, definition)
 
@@ -157,14 +157,14 @@ def check_legacy_host(root, cc):
 #include "compiler.h"
 #include <string.h>
 static int app, provider, rejected, loaded;
-static const Vo4Source entry = {"app/main.vo4",
+static const MeoSource entry = {"app/main.meo",
     "module app; import std.console as io; void main() { io.custom(); }"};
-static const Vo4Source api = {"console/api.vo4", "module console; public void custom() {}"};
+static const MeoSource api = {"console/api.meo", "module console; public void custom() {}"};
 static const void *resolve(void *context, const void *from, const char *name) {
     return !rejected && from == &app && !strcmp(name, "std.console") ? &provider : NULL;
 }
 static int load(void *context, const void *owner, const char *name,
-                const Vo4Source **sources, size_t *count) {
+                const MeoSource **sources, size_t *count) {
     if (owner == &app && !strcmp(name, "app")) *sources = &entry;
     else if (owner == &provider && !strcmp(name, "console")) {
         ++loaded;
@@ -177,11 +177,11 @@ static int validate(void *context, FILE *out, FILE *declarations, FILE *symbols)
     return !ferror(out) && !ferror(declarations) && !ferror(symbols);
 }
 static int flags(const char *body, unsigned mask, int expect) {
-    Vo4Source source = {"app/main.vo4", body};
+    MeoSource source = {"app/main.meo", body};
     FILE *out = tmpfile(), *decl = tmpfile(), *symbols = tmpfile();
     int ok = out && decl && symbols;
     if (ok) {
-        int compiled = vo4_generate_native_project_with_options(&source, 1, out, 1, NULL, NULL,
+        int compiled = meo_generate_native_project_with_options(&source, 1, out, 1, NULL, NULL,
                                                                 decl, symbols, validate, NULL, mask);
         ok = compiled == expect;
         if (ok && compiled) {
@@ -189,8 +189,8 @@ static int flags(const char *body, unsigned mask, int expect) {
             char line[256];
             int disabled = 0;
             while (fgets(line, sizeof line, out))
-                if (strstr(line, "#define VO4_NO_CHILDREN 1")) disabled = 1;
-            ok = disabled == !!(mask & VO4_DISABLE_PROCESS_CHILDREN);
+                if (strstr(line, "#define MEO_NO_CHILDREN 1")) disabled = 1;
+            ok = disabled == !!(mask & MEO_DISABLE_PROCESS_CHILDREN);
         }
     }
     if (out) fclose(out);
@@ -199,8 +199,8 @@ static int flags(const char *body, unsigned mask, int expect) {
     return ok;
 }
 int main(void) {
-    if (VO4_DISABLE_FILESYSTEM != 4 || VO4_DISABLE_PROCESS != 8 ||
-        VO4_DISABLE_FILESYSTEM_CALLABLES != 16 || VO4_DISABLE_PROCESS_CHILDREN != 32) return 6;
+    if (MEO_DISABLE_FILESYSTEM != 4 || MEO_DISABLE_PROCESS != 8 ||
+        MEO_DISABLE_FILESYSTEM_CALLABLES != 16 || MEO_DISABLE_PROCESS_CHILDREN != 32) return 6;
     const char *fs = "module app; import std.filesystem { createFile }; "
                      "alias Action = void Function(string); void main() { Action v_action = createFile; }";
     const char *process = "module app; import builtin.process; void main() { process.argumentCount(); }";
@@ -208,15 +208,15 @@ int main(void) {
         !flags(process, 32, 1) || !flags(process, 0, 1)) return 7;
     FILE *scratch = tmpfile();
     if (!scratch) return 2;
-    int ok = vo4_generate_scoped_project(&entry, 1, scratch, 1, &app, resolve, load, NULL);
+    int ok = meo_generate_scoped_project(&entry, 1, scratch, 1, &app, resolve, load, NULL);
     rejected = 1;
     if (!ok || loaded != 1 ||
-        vo4_generate_scoped_project(&entry, 1, scratch, 1, &app, resolve, load, NULL)) return 3;
-    if (!vo4_generate("sample.vo4", "module sample; import std.text as a; "
+        meo_generate_scoped_project(&entry, 1, scratch, 1, &app, resolve, load, NULL)) return 3;
+    if (!meo_generate("sample.meo", "module sample; import std.text as a; "
                       "import builtin.text as b; void main() { a.count(\"a\", \"a\"); "
                       "b.count(\"b\", \"b\"); \"abc\".count(\"a\"); }", scratch, 1)) return 4;
     if (fclose(scratch)) return 5;
-    return !vo4_generate("legacy.vo4",
+    return !meo_generate("legacy.meo",
         "module legacy; import builtin.console as io; import builtin.native as n; "
         "void main() { n.Utf8Decoder s_d = new n.Utf8Decoder(); "
         "NativeBuffer s_b = new NativeBuffer(1); s_b[0] = 65; "
@@ -247,11 +247,11 @@ def main():
     parser.add_argument("--cc", type=Path, help="Also check resolver-free C hosts")
     args = parser.parse_args()
     compiler = args.compiler.resolve()
-    for source in (ROOT / "stdlib").rglob("*.vo4"):
+    for source in (ROOT / "stdlib").rglob("*.meo"):
         if re.search(r"\bimport\s+builtin\s*\.", source.read_text(encoding="utf-8")):
             raise AssertionError(f"Use std.* imports in {source}")
     assert HEADER.read_text(encoding="utf-8") == render(), "Run python scripts/embed_basic.py"
-    with tempfile.TemporaryDirectory(prefix="vo4 distribution ") as tmp:
+    with tempfile.TemporaryDirectory(prefix="meo distribution ") as tmp:
         root = Path(tmp).resolve()
         check_publish(root)
         installed_snapshot = snapshot(root / "stdlib")

@@ -83,8 +83,8 @@ Run each fixture from the repository root with the local compiler and Clang.
 Use the same arguments for each script in the table.
 
 ```sh
-python tests/fixtures/native_contract_tests.py --compiler <vo4c> --cc <clang>
-python tests/harness/run_runtime_cases.py --compiler <vo4c> --cc <clang> --scratch <work> --async-audit --test-case async_library async_operation async_backend retained_callback
+python tests/fixtures/native_contract_tests.py --compiler <meoc> --cc <clang>
+python tests/harness/run_runtime_cases.py --compiler <meoc> --cc <clang> --scratch <work> --async-audit --test-case async_library async_operation async_backend retained_callback
 ```
 
 | Fixture under `tests/fixtures/` | Evidence |

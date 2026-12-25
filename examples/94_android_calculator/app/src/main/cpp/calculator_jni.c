@@ -4,25 +4,25 @@
 #include "calculator.h"
 
 JNIEXPORT jstring JNICALL
-Java_org_vo4_calculator_MainActivity_runCalculator(JNIEnv *env, jclass type) {
+Java_org_meo_calculator_MainActivity_runCalculator(JNIEnv *env, jclass type) {
     (void)type;
-    char message[1024] = "Vo4 library operation failed";
-    vo4_context *context = NULL;
+    char message[1024] = "Meo library operation failed";
+    meo_context *context = NULL;
     int64_t value = 0;
-    if (!vo4_abi_compatible(vo4_p10_calculator_abi_version(), vo4_p10_calculator_ABI_VERSION))
-        return (*env)->NewStringUTF(env, "Incompatible Vo4 ABI");
-    vo4_status status = vo4_p10_calculator_context_create(&context);
-    if (status == VO4_OK) {
-        status = vo4_p10_calculator_add(context, 19, 23, &value);
-        if (status == VO4_OK) {
-            snprintf(message, sizeof(message), "Vo4 says %" PRId64, value);
-        } else if (status == VO4_EXCEPTION) {
+    if (!meo_abi_compatible(meo_p10_calculator_abi_version(), meo_p10_calculator_ABI_VERSION))
+        return (*env)->NewStringUTF(env, "Incompatible Meo ABI");
+    meo_status status = meo_p10_calculator_context_create(&context);
+    if (status == MEO_OK) {
+        status = meo_p10_calculator_add(context, 19, 23, &value);
+        if (status == MEO_OK) {
+            snprintf(message, sizeof(message), "Meo says %" PRId64, value);
+        } else if (status == MEO_EXCEPTION) {
             size_t required;
-            if (vo4_p10_calculator_last_error_message(context, message, sizeof(message), &required) != VO4_OK)
-                snprintf(message, sizeof(message), "Vo4 exception (message unavailable)");
+            if (meo_p10_calculator_last_error_message(context, message, sizeof(message), &required) != MEO_OK)
+                snprintf(message, sizeof(message), "Meo exception (message unavailable)");
         }
-        if (vo4_p10_calculator_context_destroy(context) != VO4_OK)
-            snprintf(message, sizeof(message), "Vo4 context cleanup failed");
+        if (meo_p10_calculator_context_destroy(context) != MEO_OK)
+            snprintf(message, sizeof(message), "Meo context cleanup failed");
     }
     return (*env)->NewStringUTF(env, message);
 }

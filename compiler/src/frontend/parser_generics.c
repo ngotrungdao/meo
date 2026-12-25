@@ -3,7 +3,7 @@
 #include <string.h>
 
 int generic_method_named(const char *name) {
-    for (GenericFunction *generic = vo4_context->generics; generic; generic = generic->next)
+    for (GenericFunction *generic = meo_context->generics; generic; generic = generic->next)
         if (generic->signature.function.generic_template && equal(generic->name.text, name))
             return 1;
     return 0;
@@ -67,8 +67,8 @@ void parser_callable_alias(Parser *p, int exported) {
         generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT, 0);
         require(p, "=");
         generic->body = *p;
-        generic->next = vo4_context->generic_structs;
-        vo4_context->generic_structs = generic;
+        generic->next = meo_context->generic_structs;
+        meo_context->generic_structs = generic;
         take(p, "weak");
         if (!parser_skip_type(p))
             fail("expected callable result type");
@@ -93,7 +93,7 @@ void parser_callable_alias(Parser *p, int exported) {
 }
 
 GenericFunction *parser_find_generic_function(Token name) {
-    for (GenericFunction *generic = vo4_context->generics; generic; generic = generic->next)
+    for (GenericFunction *generic = meo_context->generics; generic; generic = generic->next)
         if (!generic->signature.function.generic_template &&
             same_declaration_name(generic->name, name))
             return generic;
@@ -209,7 +209,7 @@ static TypeParameter *parse_type_parameters(Parser *p, Constraint required, int 
 }
 
 GenericClass *parser_find_generic_class(Token name) {
-    for (GenericClass *generic = vo4_context->generic_classes; generic; generic = generic->next)
+    for (GenericClass *generic = meo_context->generic_classes; generic; generic = generic->next)
         if (same_declaration_name(generic->name, name))
             return generic;
     return NULL;
@@ -236,8 +236,8 @@ void parser_generic_class(Parser *p, Token name, int exported, int interface_typ
     generic->abstract_class = abstract_class;
     generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT, 0);
     generic->body = *p;
-    generic->next = vo4_context->generic_classes;
-    vo4_context->generic_classes = generic;
+    generic->next = meo_context->generic_classes;
+    meo_context->generic_classes = generic;
     if (!interface_type && take(p, "extends") && !parser_skip_type(p))
         fail("expected a base class type");
     if (!interface_type && take(p, "implements")) {
@@ -253,7 +253,7 @@ void parser_generic_class(Parser *p, Token name, int exported, int interface_typ
 }
 
 GenericStruct *parser_find_generic_struct(Token name) {
-    for (GenericStruct *generic = vo4_context->generic_structs; generic; generic = generic->next)
+    for (GenericStruct *generic = meo_context->generic_structs; generic; generic = generic->next)
         if (same_declaration_name(generic->name, name))
             return generic;
     return NULL;
@@ -390,8 +390,8 @@ void parser_struct(Parser *p, int exported) {
         generic->exported = exported;
         generic->parameters = parse_type_parameters(p, VALUE_CONSTRAINT, 0);
         generic->body = *p;
-        generic->next = vo4_context->generic_structs;
-        vo4_context->generic_structs = generic;
+        generic->next = meo_context->generic_structs;
+        meo_context->generic_structs = generic;
         scan_generic_struct_body(p, generic);
         return;
     }
@@ -402,7 +402,7 @@ void parser_struct(Parser *p, int exported) {
 }
 
 void validate_generic_struct_names(void) {
-    for (GenericStruct *generic = vo4_context->generic_structs; generic; generic = generic->next) {
+    for (GenericStruct *generic = meo_context->generic_structs; generic; generic = generic->next) {
         Token name = generic->name;
         if (find_class(name) || parser_find_generic_class(name) || find_function(name) ||
             parser_find_generic_function(name)) {
@@ -458,8 +458,8 @@ Function *parser_generic(Parser *p, int exported, Class *owner, StructType *stru
     if (!owner && !structure && parser_find_generic_function(generic->name))
         fail("duplicate generic function '%s'", generic->name.text);
     generic->exported = exported;
-    generic->next = vo4_context->generics;
-    vo4_context->generics = generic;
+    generic->next = meo_context->generics;
+    meo_context->generics = generic;
     generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT, 1);
     for (TypeParameter *parameter = generic->parameters; parameter; parameter = parameter->next) {
         for (TypeParameter *outer = generic->outer_parameters; outer; outer = outer->next)

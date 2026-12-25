@@ -1,5 +1,5 @@
-#ifndef VO4_NATIVE_LINUX_LINK_H
-#define VO4_NATIVE_LINUX_LINK_H
+#ifndef MEO_NATIVE_LINUX_LINK_H
+#define MEO_NATIVE_LINUX_LINK_H
 
 #include "../../common/package_plan.h"
 #include "native_linux_headers.h"
@@ -12,11 +12,11 @@ typedef struct {
     LinuxNativeSnapshots *snapshots;
 } LinuxNativeValidation;
 
-int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_file,
+int meo_link_linux_native(const char *source, const char *output, FILE *symbol_file,
                           const LinuxNativeSnapshots *snapshots);
-int vo4_link_linux_native_profile(const char *source, const char *output, FILE *symbol_file,
-                                  const LinuxNativeSnapshots *snapshots, Vo4BuildProfile profile);
-int vo4_link_linux_native_library(const char *source, const char *output, FILE *symbol_file,
+int meo_link_linux_native_profile(const char *source, const char *output, FILE *symbol_file,
+                                  const LinuxNativeSnapshots *snapshots, MeoBuildProfile profile);
+int meo_link_linux_native_library(const char *source, const char *output, FILE *symbol_file,
                                   const LinuxNativeSnapshots *snapshots, const char *soname);
 
 #endif

@@ -11,15 +11,15 @@ from check_scalar_bindings import FIXTURES, emit
 
 def controls(code):
     # These substitutions are only for the fixed, valid phase96_build fixture.
-    marker = "start < s->out->length && !vo_string_valid_utf8("
+    marker = "start < s->out->length && !meo_string_valid_utf8("
     assert code.count(marker) == 1
     yield "no-scan", code.replace(marker, "0 && " + marker)
-    pattern = r"VO4_SINK_CALL\(&([\w]+), vo_text_template_(start|text|finish)\(&vo_sink(?:, vo_text_span\((\w+)\))?\)\);"
+    pattern = r"MEO_SINK_CALL\(&([\w]+), meo_text_template_(start|text|finish)\(&meo_sink(?:, meo_text_span\((\w+)\))?\)\);"
 
     def direct(match):
         out, role, value = match.groups()
         if role == "text":
-            return f"vo_string_append(&{out}, {value});"
+            return f"meo_string_append(&{out}, {value});"
         return ""
 
     inline, count = re.subn(pattern, direct, code)
@@ -39,7 +39,7 @@ def main():
         src = root / "program.c"
         exe = root / "test.exe"
         for name, tool in [("39", args.baseline), ("42", args.previous), ("current", args.compiler)]:
-            emit(tool.resolve(), FIXTURES / "phase96_build.vo4", src)
+            emit(tool.resolve(), FIXTURES / "phase96_build.meo", src)
             code = src.read_text(encoding="utf-8")
             cases = [(name, code)]
             if name == "42":

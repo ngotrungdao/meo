@@ -5,12 +5,12 @@
 static int starts;
 #ifdef _WIN32
 #include <windows.h>
-#define CreateThread(a,b,fn,d,e,f) (!strcmp(#fn, "vo_console_run") && ++starts == 1 ? \
+#define CreateThread(a,b,fn,d,e,f) (!strcmp(#fn, "meo_console_run") && ++starts == 1 ? \
     (SetLastError(ERROR_NOT_ENOUGH_MEMORY), (HANDLE)NULL) : CreateThread(a,b,fn,d,e,f))
 #else
 #include <pthread.h>
 #include <errno.h>
-#define pthread_create(a,b,fn,d) (!strcmp(#fn, "vo_console_run") && ++starts == 1 ? \
+#define pthread_create(a,b,fn,d) (!strcmp(#fn, "meo_console_run") && ++starts == 1 ? \
     EAGAIN : pthread_create(a,b,fn,d))
 #endif
 #define main sample_main
@@ -19,5 +19,5 @@ static int starts;
 
 int main(void) {
     int status = sample_main();
-    return status || starts != 2 || vo_console_count || vo_console_closing || vo_line.bytes;
+    return status || starts != 2 || meo_console_count || meo_console_closing || meo_line.bytes;
 }

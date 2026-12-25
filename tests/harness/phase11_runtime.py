@@ -36,7 +36,7 @@ def main():
         for name in ("phase96_scalar", "static_atomic", "suspend_proofs", "suspension_cleanup"):
             work = args.save / name
             work.mkdir()
-            source = ROOT / "tests" / "fixtures" / (name + ".vo4")
+            source = ROOT / "tests" / "fixtures" / (name + ".meo")
             output = work / "program.c"
             run = subprocess.run([str(args.compiler.resolve()), "--emit-c", str(source), str(output)],
                                  cwd=ROOT, capture_output=True, text=True)

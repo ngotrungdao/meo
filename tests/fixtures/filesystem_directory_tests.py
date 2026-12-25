@@ -21,10 +21,10 @@ def main():
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     data = json.loads((FIXTURES / "filesystem_directory_cases.json").read_text(encoding="utf-8"))
     env = os.environ.copy()
-    env.pop("VO4_FS_FAULT", None)
+    env.pop("MEO_FS_FAULT", None)
     with tempfile.TemporaryDirectory(prefix="filesystem-directory-tests-") as directory:
         root = Path(directory)
-        source, output = root / "app" / "main.vo4", root / "program.c"
+        source, output = root / "app" / "main.meo", root / "program.c"
         source.parent.mkdir()
         contents = root / "contents"
         contents.mkdir()
@@ -43,7 +43,7 @@ def main():
             if status:
                 raise RuntimeError(f"Filesystem directory emission failed: {text}")
             status, text = run_command(
-                [cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", root, "-o", probe,
+                [cc, "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root, "-o", probe,
                  FIXTURES / "filesystem_probe.c"], root, env
             )
             if status:
@@ -53,12 +53,12 @@ def main():
         def expect(probe, expected, fault=""):
             child_env = dict(env)
             if fault:
-                child_env["VO4_FS_FAULT"] = fault
+                child_env["MEO_FS_FAULT"] = fault
             status, text = run_command([probe], root, child_env)
             if status or text != expected:
                 raise RuntimeError(f"Filesystem directory probe failed (expected {expected}): {text}")
 
-        probe = build((FIXTURES / "filesystem_metadata.vo4").read_text(encoding="utf-8"))
+        probe = build((FIXTURES / "filesystem_metadata.meo").read_text(encoding="utf-8"))
         expect(probe, "true\ntrue\ntrue\n3\ntrue\ntrue\n-1\ntrue\ntrue\n-1")
         sweep_file_allocations(probe, root, env)
         probe = build(data["program"])
@@ -75,13 +75,13 @@ def main():
         for fault in ("", "list-next-close"):
             child_env = dict(env)
             if fault:
-                child_env["VO4_FS_FAULT"] = fault
+                child_env["MEO_FS_FAULT"] = fault
             sweep_file_allocations(probe, root, child_env)
         probe = build(data["limits"])
         expect(probe, "limit\n1\ntrue\nlimit\ntrue\nlength\n0\nmkdir\nmkdir\nmkdir\ntrue")
         probe = build(data["iteration"])
         status, text = run_command([probe], root, env)
-        if status != 1 or text != "VO4 cannot structurally modify a list during iteration":
+        if status != 1 or text != "MEO cannot structurally modify a list during iteration":
             raise RuntimeError(f"Directory iteration mutation was not rejected: {text}")
         probe = build(data["argumentOrder"])
         expect(probe, "1\n2\n3\n4\ntrue")
@@ -114,8 +114,8 @@ def main():
         package = root / "package"
         package_app = package / "src" / "app"
         package_app.mkdir(parents=True)
-        (package / "vo4.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
-        (package_app / "main.vo4").write_text("""\
+        (package / "meo.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
+        (package_app / "main.meo").write_text("""\
 module app; import std.console { print }; import std.filesystem { info, listDirectory, PathKind };
 void main() {
     List<string> s_names = new List<string>();

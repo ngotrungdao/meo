@@ -9,8 +9,8 @@ introduced declaration-only string method bindings.
 Native helper records described in the pilot below are obsolete and rejected.
 
 This is the implementation contract for the `string.contains` pilot. It does
-not introduce extension-method syntax into Vo4 source. The package supplies
-an ordinary, typed Vo4 function declaration; distribution metadata associates
+not introduce extension-method syntax into Meo source. The package supplies
+an ordinary, typed Meo function declaration; distribution metadata associates
 that declaration with a receiver spelling. The declaration is the only source
 of parameter and result types. Metadata supplies names and scope, never an
 unchecked effect or a duplicate signature.
@@ -39,7 +39,7 @@ canonical package, not an import alias or a same-named user module.
 
 A binding record needs a version, canonical package identity, receiver type,
 method name, module and function name, declaration location, and default or
-explicit scope. Its target is a public Vo4 function with the receiver as the
+explicit scope. Its target is a public Meo function with the receiver as the
 first parameter. The compiler obtains its full signature from that function
 through the normal type parser and argument binder. It checks that the
 receiver and all argument types are concrete and that a default V1 spelling
@@ -56,7 +56,7 @@ The manifest names the target, but does not repeat its signature. A generated
 V1 compatibility set comes from the same checked declaration and is embedded
 for resolver-free hosts. An invalid installed provider must produce an error,
 never silently fall back to the embedded copy. This is a packaging mechanism;
-it does not change Vo4 grammar. Any later source-level extension declaration
+it does not change Meo grammar. Any later source-level extension declaration
 or public counted-borrow type requires the separate design decision in
 [roadmap section 17](../../history/legacy-roadmap.md#17-open-issues-and-approval-gates).
 
@@ -66,7 +66,7 @@ or public counted-borrow type requires the separate design decision in
 bool`. Its existing native algorithm receives two counted UTF-8 spans whose
 storage remains live for the synchronous call. Both expressions are evaluated
 once, left to right. A span cannot escape, be retained by a worker, or cross
-suspension. The package's ordinary Vo4 function control uses normal call
+suspension. The package's ordinary Meo function control uses normal call
 lowering. A selected native binding uses the existing provider helper
 selection by package identity and reachable target. It must not select the
 helper for dead calls. Embedded zero bytes, multibyte text, owned locals,
@@ -100,9 +100,9 @@ library available on all three hosts.
 
 The installed `string.contains` binding now reads the versioned index through
 the package graph. The graph resolves canonical `std.text`, checks its
-revision and reads [the contains declaration](../../../stdlib/text/src/text/search.vo4)
+revision and reads [the contains declaration](../../../stdlib/text/src/text/search.meo)
 from the contained module source directory. The compiler parses that file
-with the ordinary Vo4 parser. It validates a public, non-generic,
+with the ordinary Meo parser. It validates a public, non-generic,
 non-external `bool contains(string, string)` target and rejects extra
 overloads or unsupported effect claims. The resolved call takes its result
 and argument types from this checked function. Its existing C helper and
@@ -142,20 +142,20 @@ Windows, Linux WSL and macOS each passed:
   Unicode, and benchmark allocation counts of 0, 11, 12 and 14.
 - `tests/harness/run_phase9_compiler_probe.py`: repeated in-process builds
   and 354 injected allocation failures with no live compiler arena blocks.
-- `tests/fixtures/phase9_contains_package.vo4`: the default method and
+- `tests/fixtures/phase9_contains_package.meo`: the default method and
   qualified `std.text.contains` call compiled to C and ran successfully.
 
 The Linux installed-provider success and rejection sweep also passed with a
 compiler built by `tests/harness/build_phase9_asan_compiler.py` and
 `ASAN_OPTIONS=detect_leaks=1:halt_on_error=1`. This covers the new graph
 buffers under LeakSanitizer. The macOS 9.3.4 compiler is retained under
-`~/vo4-baselines/9.3.4/macos/`; its comparison used the 9.1.1 reference
+`~/meo-baselines/9.3.4/macos/`; its comparison used the 9.1.1 reference
 because staging this step replaced the earlier 9.2 candidate binary. The
 9.1.1 matched pair remains available for rollback.
 
 ## 9.3.5 through 9.3.8 verification
 
-The snapshot generator now copies the `contains` Vo4 declaration and native
+The snapshot generator now copies the `contains` Meo declaration and native
 helper identity from the same package distribution used by installed builds.
 The compiler parses this declaration for resolver-free hosts and for a dead
 V1 call when no installed stdlib exists. A live call without its provider
@@ -165,15 +165,15 @@ name lives in [default-bindings.toml](../../../stdlib/default-bindings.toml) and
 the generated snapshot, rather than a compiler source table. The package
 loader rejects a helper absent from the provider's `native.select` catalog.
 
-The native adapter still receives two `vo_text_span` values, each made from
+The native adapter still receives two `meo_text_span` values, each made from
 the evaluated receiver or pattern. Both are synchronous borrows: no pointer
-is retained after the helper returns. The [runtime fixture](../../../tests/fixtures/phase9_contains_counted.vo4)
+is retained after the helper returns. The [runtime fixture](../../../tests/fixtures/phase9_contains_counted.meo)
 checks embedded zero bytes, multibyte text, owned locals, temporaries,
 left-to-right evaluation and a throwing pattern after receiver evaluation.
 The same C helper remains selected only for reachable calls.
 
 For the ordinary-function control, a disposable copy of the distribution
-adds `containsPilot = "std.text"` and a typed Vo4 function. The
+adds `containsPilot = "std.text"` and a typed Meo function. The
 [replacement harness](../../../tests/harness/check_phase9_package_replacement.py)
 executes both `receiver.containsPilot(pattern)` and the qualified
 `t.containsPilot(receiver, pattern)`, with and without an explicit import.
@@ -183,13 +183,13 @@ byte-identical after restoration. To avoid asserting unproved exception and
 suspension effects, this pilot accepts an extra ordinary binding only when
 its body is a single literal Boolean return. General ordinary method bodies
 need the shared effect analysis in a later milestone; this restriction adds
-no Vo4 syntax.
+no Meo syntax.
 
 On each of Windows, Linux WSL and macOS, the final candidate passed:
 
 - `check_phase9_fallback.py`: dead `contains` without stdlib, live missing
   provider failure, omitted helper and preservation of the previous output.
-- `run_phase9_compiler_probe.py --positive tests/fixtures/phase9_contains_embedded.vo4`:
+- `run_phase9_compiler_probe.py --positive tests/fixtures/phase9_contains_embedded.meo`:
   resolver-free generation and 218 injected allocation failures with zero
   live compiler arena blocks. The general probe also passed 354 sites.
 - `check_phase9_contains_runtime.py`: counted data, throwing argument,
@@ -213,7 +213,7 @@ runtime fixture also passed AddressSanitizer and LeakSanitizer. The graph owns
 and frees each copied declaration path, source and helper name, including on
 failed builds. The compiler arena probe checks successful, rejected and
 allocation-failed resolver-free builds on all three hosts. Mac candidates are
-under `~/vo4-baselines/9.3/macos/`; the retained 9.1.1 pair remains the Mac
+under `~/meo-baselines/9.3/macos/`; the retained 9.1.1 pair remains the Mac
 rollback reference after the earlier 9.2 candidate was overwritten.
 
 ## Exit criteria

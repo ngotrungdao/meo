@@ -23,20 +23,20 @@ def main():
     args = parser.parse_args()
     compiler, clang, cc = args.compiler.resolve(), args.clang.resolve(), args.cc.resolve()
     # Printing either result can allocate a console NativeBuffer.
-    allocation_error = r"VO4 (string allocation|object allocation|native buffer allocation|exception storage) failed"
+    allocation_error = r"MEO (string allocation|object allocation|native buffer allocation|exception storage) failed"
     data = json.loads((FIXTURES / "filesystem_read_cases.json").read_text(encoding="utf-8"))
-    with tempfile.TemporaryDirectory(prefix="vo4-posix-filesystem-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-posix-filesystem-") as directory:
         root = Path(directory)
         app = root / "app"
         app.mkdir()
-        source, output, probe = app / "main.vo4", root / "program.c", root / "probe"
+        source, output, probe = app / "main.meo", root / "program.c", root / "probe"
 
         def run(command, expected=None, status=0, fault=None):
             env = os.environ.copy()
-            env.pop("VO4_FS_FAULT", None)
+            env.pop("MEO_FS_FAULT", None)
             if fault:
-                env["VO4_FS_FAULT"] = fault
-            env["VO4_CLANG"] = str(clang)
+                env["MEO_FS_FAULT"] = fault
+            env["MEO_CLANG"] = str(clang)
             result = subprocess.run([str(value) for value in command], cwd=root, env=env,
                                     capture_output=True, text=True, timeout=30)
             if result.returncode != status or (expected is not None and
@@ -47,10 +47,10 @@ def main():
         def build(program):
             source.write_text(program, encoding="utf-8")
             run([compiler, "--emit-c", source, output])
-            run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", root, "-o", probe,
+            run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root, "-o", probe,
                  FIXTURES / "linux_filesystem_probe.c", "-lm"])
 
-        build((FIXTURES / "filesystem_binary.vo4").read_text(encoding="utf-8"))
+        build((FIXTURES / "filesystem_binary.meo").read_text(encoding="utf-8"))
         run([probe], "255\nlength\npath\n2\n255")
         for name, contents in (
             ("data.txt", b"abcde"), ("café.txt", b"z"), ("empty.txt", b""),
@@ -64,9 +64,9 @@ def main():
             ("builtin", "module builtin; public int64 value() { return 1; }"),
         ):
             (root / name).mkdir()
-            (root / name / "main.vo4").write_text(contents, encoding="utf-8")
+            (root / name / "main.meo").write_text(contents, encoding="utf-8")
 
-        build((FIXTURES / "filesystem_callables.vo4").read_text(encoding="utf-8"))
+        build((FIXTURES / "filesystem_callables.meo").read_text(encoding="utf-8"))
         run([probe], "hello\nhello\n2\nsaved\nopen")
         run([compiler, source])
         run([source.with_suffix("")], "hello\nhello\n2\nsaved\nopen")
@@ -85,7 +85,7 @@ void main() {
         run([probe], "9000")
         run([probe], "read\n5\ntrue\n5", fault="read-close")
         sweep_env = os.environ.copy()
-        sweep_env.pop("VO4_FS_FAULT", None)
+        sweep_env.pop("MEO_FS_FAULT", None)
         for failure in range(1, 128):
             result = subprocess.run([str(probe), str(failure)], cwd=root, env=sweep_env,
                                     capture_output=True, text=True, timeout=30)
@@ -106,7 +106,7 @@ void main() {
         run([probe], data["expectedText"], fault="short-read")
         run([probe], data["expectedText"], fault="interrupted")
         direct = root / "direct"
-        run([cc, "-std=c99", "-DVO4_FS_DIRECT_PROBE", "-I", root, "-o", direct,
+        run([cc, "-std=c99", "-DMEO_FS_DIRECT_PROBE", "-I", root, "-o", direct,
              FIXTURES / "linux_filesystem_probe.c", "-lm"])
         run([direct], "")
 
@@ -228,21 +228,21 @@ void main() {
                 if failure == 1:
                     raise RuntimeError("Directory allocation sweep exercised no failures")
                 break
-            if result.returncode != 1 or not re.search(r"VO4 .*(allocation|storage).*failed", result.stderr):
+            if result.returncode != 1 or not re.search(r"MEO .*(allocation|storage).*failed", result.stderr):
                 raise RuntimeError(f"Directory allocation failure {failure} leaked:\n{result.stdout}{result.stderr}")
         else:
             raise RuntimeError("Directory allocation sweep exceeded its limit")
         directory_failures = failure - 1
-        fault_env = dict(sweep_env, VO4_FS_FAULT="list-next-close")
+        fault_env = dict(sweep_env, MEO_FS_FAULT="list-next-close")
         saw_close_error = False
         for failure in range(1, 128):
             result = subprocess.run([str(probe), str(failure)], cwd=root, env=fault_env,
                                     capture_output=True, text=True, timeout=30)
             if result.returncode == 0 and result.stdout.rstrip("\r\n") == "list\n5\ntrue\n5\n1\ntrue\nfalse\nfalse":
                 break
-            if result.returncode != 1 or not re.search(r"VO4 .*(allocation|storage).*failed", result.stderr):
+            if result.returncode != 1 or not re.search(r"MEO .*(allocation|storage).*failed", result.stderr):
                 raise RuntimeError(f"Directory failure cleanup {failure} failed:\n{result.stdout}{result.stderr}")
-            saw_close_error |= "VO4 native resource release failed" in result.stderr
+            saw_close_error |= "MEO native resource release failed" in result.stderr
         else:
             raise RuntimeError("Directory error allocation sweep exceeded its limit")
         if not saw_close_error:
@@ -253,7 +253,7 @@ void main() {
         run([probe], "1\n2\n3\n4\ntrue")
         build(directories["iteration"])
         result = run([probe], status=1)
-        if "VO4 cannot structurally modify a list during iteration" not in result.stderr:
+        if "MEO cannot structurally modify a list during iteration" not in result.stderr:
             raise RuntimeError("Directory enumeration did not reject mutation during iteration")
 
         invalid_dir = root / "invalid-names"
@@ -306,7 +306,7 @@ void main() {
         contenders = []
         for label in ("a", "b"):
             (root / f"race-{label}").write_text(label, encoding="utf-8")
-            race_source = root / f"race-project-{label}" / "app" / "main.vo4"
+            race_source = root / f"race-project-{label}" / "app" / "main.meo"
             race_source.parent.mkdir(parents=True)
             race_source.write_text(
                 'module app; import std.console { print }; import std.filesystem as fs; void main() { '
@@ -319,7 +319,7 @@ void main() {
         try:
             for label, binary in contenders:
                 processes.append((label, subprocess.Popen(
-                    ["/bin/sh", "-c", 'IFS= read -r line; exec "$1"', "vo4-race", str(binary)],
+                    ["/bin/sh", "-c", 'IFS= read -r line; exec "$1"', "meo-race", str(binary)],
                     cwd=root, stdin=gate_read, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)))
             os.close(gate_read)
             gate_read = None
@@ -366,7 +366,7 @@ void main() {
         (root / "large-source.txt").write_bytes(b"x" * 9000)
 
         def no_save_temps():
-            temporary = [path for folder in (root, root / "nested") for path in folder.glob(".vo4save-*")]
+            temporary = [path for folder in (root, root / "nested") for path in folder.glob(".meosave-*")]
             if temporary:
                 raise RuntimeError(f"Staged save left temporary files: {temporary}")
 
@@ -420,14 +420,14 @@ void main() {
             no_save_temps()
         target.write_text("old", encoding="utf-8")
         result = run([probe], "rename\n5\nfalse\n0", fault="save-rename-cleanup")
-        leftovers = list(root.glob(".vo4save-*"))
+        leftovers = list(root.glob(".meosave-*"))
         if (target.read_text(encoding="utf-8") != "old" or len(leftovers) != 1 or
-                "VO4 save cleanup failed: 13; temporary file " not in result.stderr or
+                "MEO save cleanup failed: 13; temporary file " not in result.stderr or
                 str(leftovers[0].name) not in result.stderr):
             raise RuntimeError("Staged save cleanup failure was not reported correctly")
         leftovers[0].unlink()
         no_save_temps()
-        fault_env = dict(sweep_env, VO4_FS_FAULT="save-rename")
+        fault_env = dict(sweep_env, MEO_FS_FAULT="save-rename")
         for failure in range(1, 128):
             target.write_text("old", encoding="utf-8")
             result = subprocess.run([str(probe), str(failure)], cwd=root, env=fault_env,

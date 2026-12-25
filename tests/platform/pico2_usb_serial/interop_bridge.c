@@ -1,7 +1,7 @@
 #include "interop_bridge.h"
 #include "pico/stdlib.h"
 
-int64_t vo4_pico_elapsed_us(int64_t delay_ms) {
+int64_t meo_pico_elapsed_us(int64_t delay_ms) {
     uint64_t start;
     uint64_t elapsed;
 

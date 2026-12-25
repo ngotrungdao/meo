@@ -20,11 +20,11 @@ typedef struct {
     const char *directory, *output;
     char *temporary;
     int fd, created;
-    int (*backend)(const char *, const char *, Vo4BuildProfile);
+    int (*backend)(const char *, const char *, MeoBuildProfile);
     int (*native_backend)(const char *, const char *, FILE **, LinuxNativeSnapshots **,
-                          Vo4BuildProfile);
-    Vo4BuildProfile profile;
-    Vo4ValidateNative validate_native;
+                          MeoBuildProfile);
+    MeoBuildProfile profile;
+    MeoValidateNative validate_native;
     char *stage, *header, *library, *published;
     char *debug_map_path, *debug_map_temporary;
     int library_build, committed, stage_created;
@@ -38,7 +38,7 @@ static int prepare_package_output(PackageBuild *build) {
     host->native.headers.headers = paths->headers;
     host->native.libraries = paths->libraries;
     if (host->library_build) {
-        if (asprintf(&host->stage, "%s/.vo4-library-XXXXXX", host->directory) < 0) {
+        if (asprintf(&host->stage, "%s/.meo-library-XXXXXX", host->directory) < 0) {
             host->stage = NULL;
             fputs("cannot allocate staged library path\n", stderr);
             return 0;
@@ -58,7 +58,7 @@ static int prepare_package_output(PackageBuild *build) {
             fputs("cannot allocate staged library path\n", stderr);
             return 0;
         }
-        if (asprintf(&host->published, "%s/%s-%s.vo4lib", host->directory,
+        if (asprintf(&host->published, "%s/%s-%s.meolib", host->directory,
                      build->package->manifest.name, host->stage + strlen(host->stage) - 6) < 0) {
             host->published = NULL;
             fputs("cannot allocate published library path\n", stderr);
@@ -70,12 +70,12 @@ static int prepare_package_output(PackageBuild *build) {
         }
     }
     size_t length = strlen(host->directory);
-    if (length > SIZE_MAX - sizeof("/.vo4-c-XXXXXX.c") ||
-        !(host->temporary = malloc(length + sizeof("/.vo4-c-XXXXXX.c")))) {
+    if (length > SIZE_MAX - sizeof("/.meo-c-XXXXXX.c") ||
+        !(host->temporary = malloc(length + sizeof("/.meo-c-XXXXXX.c")))) {
         fputs("cannot allocate temporary build path\n", stderr);
         return 0;
     }
-    sprintf(host->temporary, "%s/.vo4-c-XXXXXX.c", host->directory);
+    sprintf(host->temporary, "%s/.meo-c-XXXXXX.c", host->directory);
     host->fd = mkstemps(host->temporary, 2);
     if (host->fd >= 0)
         host->created = 1;
@@ -85,9 +85,9 @@ static int prepare_package_output(PackageBuild *build) {
         return 0;
     }
     host->fd = -1;
-    if (host->profile == VO4_BUILD_PROFILE_DEBUG)
+    if (host->profile == MEO_BUILD_PROFILE_DEBUG)
         build->generated_source_path = host->temporary;
-    if (!vo4_write_linux_target_preamble(build->generated)) {
+    if (!meo_write_linux_target_preamble(build->generated)) {
         fputs("cannot write target preamble\n", stderr);
         return 0;
     }
@@ -116,7 +116,7 @@ static int finish_package_output(PackageBuild *build) {
             fputs("cannot finish temporary symbol file\n", stderr);
             return 0;
         }
-        int released = vo4_release_linux_snapshots(host->native.snapshots);
+        int released = meo_release_linux_snapshots(host->native.snapshots);
         host->native.snapshots = NULL;
         if (!released)
             return 0;
@@ -175,18 +175,18 @@ static int finish_package_output(PackageBuild *build) {
     return 1;
 }
 
-int vo4_build_linux_package(int locked, int update, const char *target, unsigned disabled_features,
-                            int (*backend)(const char *, const char *, Vo4BuildProfile),
+int meo_build_linux_package(int locked, int update, const char *target, unsigned disabled_features,
+                            int (*backend)(const char *, const char *, MeoBuildProfile),
                             int (*native_backend)(const char *, const char *, FILE **,
-                                                  LinuxNativeSnapshots **, Vo4BuildProfile),
+                                                  LinuxNativeSnapshots **, MeoBuildProfile),
                             int (*validate_native)(void *, FILE *, FILE *, FILE *),
-                            int report, Vo4BuildProfile profile) {
+                            int report, MeoBuildProfile profile) {
     Graph graph = {0};
     NativePaths paths = {0};
     LinuxPackageBuild host = {0};
     PackageBuild compilation = {0};
-    Vo4PackageRequest request = {locked, 0, update, disabled_features, profile};
-    Vo4PackagePlan plan = {0};
+    MeoPackageRequest request = {locked, 0, update, disabled_features, profile};
+    MeoPackagePlan plan = {0};
     PackagePath *root = NULL;
     char *cwd = NULL, *build = NULL, *output = NULL, *lock_path = NULL, *output_dir = NULL;
     int lock = -1, status = 1, committed = 0;
@@ -204,12 +204,12 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
         goto cleanup;
     }
     size_t length = strlen(build);
-    if (length > SIZE_MAX - sizeof("/.vo4-build.lock") ||
-        !(lock_path = malloc(length + sizeof("/.vo4-build.lock")))) {
+    if (length > SIZE_MAX - sizeof("/.meo-build.lock") ||
+        !(lock_path = malloc(length + sizeof("/.meo-build.lock")))) {
         fputs("cannot allocate package lock path\n", stderr);
         goto cleanup;
     }
-    sprintf(lock_path, "%s/.vo4-build.lock", build);
+    sprintf(lock_path, "%s/.meo-build.lock", build);
     lock = open(lock_path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0666);
     if (lock < 0 || fstat(lock, &info) || !S_ISREG(info.st_mode) || flock(lock, LOCK_EX | LOCK_NB)) {
         fprintf(stderr, "cannot lock package build: %s\n", strerror(errno));
@@ -218,7 +218,7 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
     Package *package = package_prepare_build(&graph, root, update, target != NULL, locked);
     if (!package)
         goto cleanup;
-    if (!vo4_package_plan_init(&plan, &request, package->manifest.kind, package->manifest.name)) {
+    if (!meo_package_plan_init(&plan, &request, package->manifest.kind, package->manifest.name)) {
         fputs("cannot prepare package build plan\n", stderr);
         goto cleanup;
     }
@@ -226,16 +226,16 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
         status = 0;
         goto cleanup;
     }
-    if (plan.profile == VO4_BUILD_PROFILE_DEBUG && plan.library_build) {
+    if (plan.profile == MEO_BUILD_PROFILE_DEBUG && plan.library_build) {
         fputs("debug profile requires an application package\n", stderr);
         goto cleanup;
     }
-    output_dir = plan.profile == VO4_BUILD_PROFILE_DEBUG ? package_join_utf8(build, "debug") : build;
+    output_dir = plan.profile == MEO_BUILD_PROFILE_DEBUG ? package_join_utf8(build, "debug") : build;
     if (!output_dir) {
         fputs("cannot prepare debug build directory\n", stderr);
         goto cleanup;
     }
-    if (plan.profile == VO4_BUILD_PROFILE_DEBUG && mkdir(output_dir, 0777) && errno != EEXIST) {
+    if (plan.profile == MEO_BUILD_PROFILE_DEBUG && mkdir(output_dir, 0777) && errno != EEXIST) {
         fprintf(stderr, "cannot prepare debug build directory: %s\n", strerror(errno));
         goto cleanup;
     }
@@ -250,9 +250,9 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
         fputs("cannot prepare executable path\n", stderr);
         goto cleanup;
     }
-    if (plan.profile == VO4_BUILD_PROFILE_DEBUG) {
-        if (asprintf(&host.debug_map_path, "%s.vo4dbg.json", output) < 0 ||
-            asprintf(&host.debug_map_temporary, "%s/.vo4dbg-XXXXXX.json", output_dir) < 0) {
+    if (plan.profile == MEO_BUILD_PROFILE_DEBUG) {
+        if (asprintf(&host.debug_map_path, "%s.meodbg.json", output) < 0 ||
+            asprintf(&host.debug_map_temporary, "%s/.meodbg-XXXXXX.json", output_dir) < 0) {
             fputs("cannot prepare compiler debug map path\n", stderr);
             goto cleanup;
         }
@@ -277,7 +277,7 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
     host.profile = plan.profile;
     host.validate_native = validate_native;
     host.library_build = plan.library_build;
-    graph.target = vo4_adapter_target();
+    graph.target = meo_adapter_target();
     compilation.graph = &graph;
     compilation.package = package;
     compilation.paths = &paths;
@@ -294,7 +294,7 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
     }
     status = 0;
 cleanup:
-    if (!vo4_release_linux_snapshots(host.native.snapshots))
+    if (!meo_release_linux_snapshots(host.native.snapshots))
         status = 1;
     if (compilation.generated && fclose(compilation.generated)) {
         fputs("cannot close generated C file\n", stderr);

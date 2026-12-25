@@ -7,7 +7,7 @@
 #endif
 #include "debug_view.h"
 #include "dap_json.h"
-#include "../../compiler/include/vo4_debug_map.h"
+#include "../../compiler/include/meo_debug_map.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,50 +19,50 @@ typedef struct {
     int kind;
     unsigned long long length;
     char *fallback;
-    const Vo4DebugLocal *local;
-} Vo4PendingQuery;
+    const MeoDebugLocal *local;
+} MeoPendingQuery;
 
 typedef struct {
-    Vo4Json *root;
-    Vo4PendingQuery *queries;
+    MeoJson *root;
+    MeoPendingQuery *queries;
     size_t count;
-} Vo4PendingPrefetch;
+} MeoPendingPrefetch;
 
 typedef struct {
     uint64_t reference;
-    const Vo4DebugLocal *local;
-} Vo4StructRef;
+    const MeoDebugLocal *local;
+} MeoStructRef;
 
 typedef struct {
     char *path;
     char *arguments;
-} Vo4BreakpointSet;
+} MeoBreakpointSet;
 
 typedef struct {
     char *path;
     unsigned long long line;
-} Vo4FrameLocation;
+} MeoFrameLocation;
 
 enum {
-    VO4_STEP_NONE = 0,
-    VO4_STEP_NEXT = 1,
-    VO4_STEP_IN = 2,
-    VO4_STEP_OUT = 3
+    MEO_STEP_NONE = 0,
+    MEO_STEP_NEXT = 1,
+    MEO_STEP_IN = 2,
+    MEO_STEP_OUT = 3
 };
 
-struct Vo4DebugView {
-    Vo4DebugMap *map;
+struct MeoDebugView {
+    MeoDebugMap *map;
     int raw_c;
     volatile uint32_t current_function_id;
     volatile int have_current_function;
     uint64_t *frame_ids;
     uint32_t *frame_functions;
     size_t frame_count, frame_capacity;
-    Vo4DebugViewWriter writer;
+    MeoDebugViewWriter writer;
     void *writer_context;
-    Vo4PendingPrefetch *pending;
+    MeoPendingPrefetch *pending;
     unsigned long long next_sequence;
-    Vo4StructRef *struct_refs;
+    MeoStructRef *struct_refs;
     size_t struct_ref_count, struct_ref_capacity;
     volatile unsigned long long active_variables_reference;
     volatile int have_active_reference;
@@ -77,7 +77,7 @@ struct Vo4DebugView {
     char *last_visible_source;
     unsigned long long last_caller_line;
     char *last_caller_source;
-    Vo4BreakpointSet *breakpoint_sets;
+    MeoBreakpointSet *breakpoint_sets;
     size_t breakpoint_count, breakpoint_capacity;
     int throw_state; /* 1=set temp, 2=wait handler, 3=restore temp */
     unsigned long long throw_wait_sequence;
@@ -85,7 +85,7 @@ struct Vo4DebugView {
     size_t throw_event_length;
     char *throw_source_path;
     char *throw_restore_args;
-    Vo4FrameLocation *last_frames;
+    MeoFrameLocation *last_frames;
     size_t last_frame_count, last_frame_capacity;
     int stop_on_throw;
     int stop_on_uncaught;
@@ -122,7 +122,7 @@ static void view_error(char *error, size_t capacity, const char *format, ...) {
     va_end(arguments);
 }
 
-static int json_unsigned(const Vo4Json *value, unsigned long long *number);
+static int json_unsigned(const MeoJson *value, unsigned long long *number);
 static char *read_source_file(const char *path, size_t *length);
 static unsigned long long line_at_offset(const char *text, size_t length,
                                          unsigned long long offset);
@@ -156,13 +156,13 @@ static char *read_map_file(const char *path, size_t *length) {
     return text;
 }
 
-Vo4DebugView *vo4_debug_view_create(const char *map_path, char *error, size_t error_capacity) {
+MeoDebugView *meo_debug_view_create(const char *map_path, char *error, size_t error_capacity) {
     if (error && error_capacity)
         error[0] = '\0';
-    Vo4DebugView *view = calloc(1, sizeof(*view));
+    MeoDebugView *view = calloc(1, sizeof(*view));
     if (!view)
         return NULL;
-    const char *raw = getenv("VO4_DEBUG_RAW_C");
+    const char *raw = getenv("MEO_DEBUG_RAW_C");
     view->raw_c = raw && *raw && strcmp(raw, "0");
     if (view->raw_c)
         return view;
@@ -173,7 +173,7 @@ Vo4DebugView *vo4_debug_view_create(const char *map_path, char *error, size_t er
         free(view);
         return NULL;
     }
-    view->map = vo4_debug_map_read(text, length, error, error_capacity);
+    view->map = meo_debug_map_read(text, length, error, error_capacity);
     free(text);
     if (!view->map) {
         free(view);
@@ -182,10 +182,10 @@ Vo4DebugView *vo4_debug_view_create(const char *map_path, char *error, size_t er
     return view;
 }
 
-void vo4_debug_view_destroy(Vo4DebugView *view) {
+void meo_debug_view_destroy(MeoDebugView *view) {
     if (!view)
         return;
-    vo4_debug_map_destroy(view->map);
+    meo_debug_map_destroy(view->map);
     free(view->frame_ids);
     free(view->frame_functions);
     free(view->struct_refs);
@@ -217,7 +217,7 @@ void vo4_debug_view_destroy(Vo4DebugView *view) {
     free(view->pending_exception_runtime_trace);
     free(view->debug_output_buffer);
     if (view->pending) {
-        vo4_json_free(view->pending->root);
+        meo_json_free(view->pending->root);
         for (size_t i = 0; i < view->pending->count; ++i)
             free(view->pending->queries[i].fallback);
         free(view->pending->queries);
@@ -226,7 +226,7 @@ void vo4_debug_view_destroy(Vo4DebugView *view) {
     free(view);
 }
 
-void vo4_debug_view_set_writer(Vo4DebugView *view, Vo4DebugViewWriter writer,
+void meo_debug_view_set_writer(MeoDebugView *view, MeoDebugViewWriter writer,
                                void *context) {
     if (!view)
         return;
@@ -235,22 +235,22 @@ void vo4_debug_view_set_writer(Vo4DebugView *view, Vo4DebugViewWriter writer,
     view->next_sequence = 0x40000000ULL;
 }
 
-static const Vo4DebugFunction *find_frame_function(const Vo4DebugMap *map, const char *name) {
+static const MeoDebugFunction *find_frame_function(const MeoDebugMap *map, const char *name) {
     if (!map || !name)
         return NULL;
-    for (size_t i = 0; i < vo4_debug_map_function_count(map); ++i) {
-        const Vo4DebugFunction *function = &vo4_debug_map_functions(map)[i];
+    for (size_t i = 0; i < meo_debug_map_function_count(map); ++i) {
+        const MeoDebugFunction *function = &meo_debug_map_functions(map)[i];
         if (function->c_symbol && !strcmp(function->c_symbol, name))
             return function;
     }
-    for (size_t i = 0; i < vo4_debug_map_function_count(map); ++i) {
-        const Vo4DebugFunction *function = &vo4_debug_map_functions(map)[i];
+    for (size_t i = 0; i < meo_debug_map_function_count(map); ++i) {
+        const MeoDebugFunction *function = &meo_debug_map_functions(map)[i];
         if ((function->name && !strcmp(function->name, name)) ||
             (function->qualified_name && !strcmp(function->qualified_name, name)))
             return function;
     }
-    for (size_t i = 0; i < vo4_debug_map_function_count(map); ++i) {
-        const Vo4DebugFunction *function = &vo4_debug_map_functions(map)[i];
+    for (size_t i = 0; i < meo_debug_map_function_count(map); ++i) {
+        const MeoDebugFunction *function = &meo_debug_map_functions(map)[i];
         if (function->name && !strncmp(function->name, name, strlen(function->name)) &&
             name[strlen(function->name)] == '<')
             return function;
@@ -258,7 +258,7 @@ static const Vo4DebugFunction *find_frame_function(const Vo4DebugMap *map, const
     return NULL;
 }
 
-static char *function_display_name(const Vo4DebugFunction *function) {
+static char *function_display_name(const MeoDebugFunction *function) {
     const char *base = function->qualified_name ? function->qualified_name :
                        function->name ? function->name : function->c_symbol;
     if (!function->generic_origin || !function->generic_argument_count)
@@ -280,19 +280,19 @@ static char *function_display_name(const Vo4DebugFunction *function) {
     return result;
 }
 
-static const Vo4DebugFunction *find_frame_function_at_location(
-    Vo4DebugView *view, Vo4Json *frame) {
-    Vo4Json *source = vo4_json_member(frame, "source");
-    Vo4Json *path = vo4_json_member(source, "path");
-    Vo4Json *line_value = vo4_json_member(frame, "line");
+static const MeoDebugFunction *find_frame_function_at_location(
+    MeoDebugView *view, MeoJson *frame) {
+    MeoJson *source = meo_json_member(frame, "source");
+    MeoJson *path = meo_json_member(source, "path");
+    MeoJson *line_value = meo_json_member(frame, "line");
     unsigned long long line;
-    if (!path || path->kind != VO4_JSON_STRING || !line_value ||
+    if (!path || path->kind != MEO_JSON_STRING || !line_value ||
         !json_unsigned(line_value, &line))
         return NULL;
     size_t source_id = (size_t)-1;
-    for (size_t i = 0; i < vo4_debug_map_source_count(view->map); ++i)
-        if (vo4_debug_map_sources(view->map)[i].path &&
-            source_paths_equal(vo4_debug_map_sources(view->map)[i].path,
+    for (size_t i = 0; i < meo_debug_map_source_count(view->map); ++i)
+        if (meo_debug_map_sources(view->map)[i].path &&
+            source_paths_equal(meo_debug_map_sources(view->map)[i].path,
                                path->u.text)) {
             source_id = i;
             break;
@@ -303,9 +303,9 @@ static const Vo4DebugFunction *find_frame_function_at_location(
     char *text = read_source_file(path->u.text, &length);
     if (!text)
         return NULL;
-    const Vo4DebugFunction *found = NULL;
-    for (size_t i = 0; i < vo4_debug_map_function_count(view->map); ++i) {
-        const Vo4DebugFunction *function = &vo4_debug_map_functions(view->map)[i];
+    const MeoDebugFunction *found = NULL;
+    for (size_t i = 0; i < meo_debug_map_function_count(view->map); ++i) {
+        const MeoDebugFunction *function = &meo_debug_map_functions(view->map)[i];
         if (function->source_id != source_id)
             continue;
         unsigned long long begin = line_at_offset(text, length, function->begin);
@@ -319,52 +319,52 @@ static const Vo4DebugFunction *find_frame_function_at_location(
     return found;
 }
 
-static int function_has_user_statement(const Vo4DebugView *view, uint32_t function_id) {
-    for (size_t i = 0; i < vo4_debug_map_statement_count(view->map); ++i) {
-        const Vo4DebugStatement *statement = &vo4_debug_map_statements(view->map)[i];
+static int function_has_user_statement(const MeoDebugView *view, uint32_t function_id) {
+    for (size_t i = 0; i < meo_debug_map_statement_count(view->map); ++i) {
+        const MeoDebugStatement *statement = &meo_debug_map_statements(view->map)[i];
         if (statement->function_id == function_id && !statement->synthetic)
             return 1;
     }
     return 0;
 }
 
-static int translate_stack_trace(Vo4DebugView *view, Vo4Json *root) {
-    Vo4Json *body = vo4_json_member(root, "body");
-    Vo4Json *frames = vo4_json_member(body, "stackFrames");
-    if (!frames || frames->kind != VO4_JSON_ARRAY)
+static int translate_stack_trace(MeoDebugView *view, MeoJson *root) {
+    MeoJson *body = meo_json_member(root, "body");
+    MeoJson *frames = meo_json_member(body, "stackFrames");
+    if (!frames || frames->kind != MEO_JSON_ARRAY)
         return 0;
     view->have_current_function = 0;
     size_t kept = 0;
     for (size_t i = 0; i < frames->u.array.count;) {
-        Vo4Json *frame = frames->u.array.items[i];
-        Vo4Json *name = vo4_json_member(frame, "name");
-        const Vo4DebugFunction *function = name && name->kind == VO4_JSON_STRING
+        MeoJson *frame = frames->u.array.items[i];
+        MeoJson *name = meo_json_member(frame, "name");
+        const MeoDebugFunction *function = name && name->kind == MEO_JSON_STRING
             ? find_frame_function(view->map, name->u.text) : NULL;
         if (!function)
             function = find_frame_function_at_location(view, frame);
         if (!function || (function->synthetic &&
                           !function_has_user_statement(
-                              view, (uint32_t)(function - vo4_debug_map_functions(view->map))))) {
-            vo4_json_array_remove(frames, i);
+                              view, (uint32_t)(function - meo_debug_map_functions(view->map))))) {
+            meo_json_array_remove(frames, i);
             continue;
         }
         char *display = function_display_name(function);
         if (!display)
             return 1;
-        Vo4Json *replacement = vo4_json_new_string(display);
+        MeoJson *replacement = meo_json_new_string(display);
         free(display);
         if (!replacement)
             return 1;
-        vo4_json_free(name);
+        meo_json_free(name);
         for (size_t j = 0; j < frame->u.object.count; ++j)
             if (!strcmp(frame->u.object.keys[j], "name")) {
                 frame->u.object.values[j] = replacement;
                 break;
             }
-        uint32_t function_id = (uint32_t)(function - vo4_debug_map_functions(view->map));
+        uint32_t function_id = (uint32_t)(function - meo_debug_map_functions(view->map));
         uint64_t frame_id = 0;
-        Vo4Json *id = vo4_json_member(frame, "id");
-        if (id && id->kind == VO4_JSON_NUMBER)
+        MeoJson *id = meo_json_member(frame, "id");
+        if (id && id->kind == MEO_JSON_NUMBER)
             frame_id = strtoull(id->u.text, NULL, 10);
         if (kept == view->frame_capacity) {
             size_t next = view->frame_capacity ? view->frame_capacity * 2 : 16;
@@ -388,14 +388,14 @@ static int translate_stack_trace(Vo4DebugView *view, Vo4Json *root) {
         ++i;
     }
     view->frame_count = kept < view->frame_capacity ? kept : view->frame_capacity;
-    vo4_json_set(body, "totalFrames", vo4_json_new_number_unsigned(kept));
-    if (kept && frames->kind == VO4_JSON_ARRAY && frames->u.array.count) {
-        Vo4Json *top = frames->u.array.items[0];
-        Vo4Json *line = vo4_json_member(top, "line");
-        Vo4Json *source = vo4_json_member(top, "source");
-        Vo4Json *path = vo4_json_member(source, "path");
+    meo_json_set(body, "totalFrames", meo_json_new_number_unsigned(kept));
+    if (kept && frames->kind == MEO_JSON_ARRAY && frames->u.array.count) {
+        MeoJson *top = frames->u.array.items[0];
+        MeoJson *line = meo_json_member(top, "line");
+        MeoJson *source = meo_json_member(top, "source");
+        MeoJson *path = meo_json_member(source, "path");
         unsigned long long number;
-        if (line && json_unsigned(line, &number) && path && path->kind == VO4_JSON_STRING) {
+        if (line && json_unsigned(line, &number) && path && path->kind == MEO_JSON_STRING) {
             char *copy = strdup(path->u.text);
             if (copy) {
                 free(view->last_visible_source);
@@ -404,12 +404,12 @@ static int translate_stack_trace(Vo4DebugView *view, Vo4Json *root) {
             }
         }
         if (frames->u.array.count > 1) {
-            Vo4Json *caller = frames->u.array.items[1];
-            Vo4Json *caller_line = vo4_json_member(caller, "line");
-            Vo4Json *caller_source = vo4_json_member(caller, "source");
-            Vo4Json *caller_path = vo4_json_member(caller_source, "path");
+            MeoJson *caller = frames->u.array.items[1];
+            MeoJson *caller_line = meo_json_member(caller, "line");
+            MeoJson *caller_source = meo_json_member(caller, "source");
+            MeoJson *caller_path = meo_json_member(caller_source, "path");
             if (caller_line && json_unsigned(caller_line, &number) &&
-                caller_path && caller_path->kind == VO4_JSON_STRING) {
+                caller_path && caller_path->kind == MEO_JSON_STRING) {
                 char *copy = strdup(caller_path->u.text);
                 if (copy) {
                     free(view->last_caller_source);
@@ -423,18 +423,18 @@ static int translate_stack_trace(Vo4DebugView *view, Vo4Json *root) {
         free(view->last_frames[i].path);
     view->last_frame_count = 0;
     for (size_t i = 0; i < frames->u.array.count; ++i) {
-        Vo4Json *frame = frames->u.array.items[i];
-        Vo4Json *source = vo4_json_member(frame, "source");
-        Vo4Json *path = vo4_json_member(source, "path");
-        Vo4Json *line = vo4_json_member(frame, "line");
+        MeoJson *frame = frames->u.array.items[i];
+        MeoJson *source = meo_json_member(frame, "source");
+        MeoJson *path = meo_json_member(source, "path");
+        MeoJson *line = meo_json_member(frame, "line");
         unsigned long long number;
-        if (!path || path->kind != VO4_JSON_STRING || !line ||
+        if (!path || path->kind != MEO_JSON_STRING || !line ||
             !json_unsigned(line, &number))
             continue;
         if (view->last_frame_count == view->last_frame_capacity) {
             size_t capacity = view->last_frame_capacity
                 ? view->last_frame_capacity * 2 : 8;
-            Vo4FrameLocation *locations = realloc(
+            MeoFrameLocation *locations = realloc(
                 view->last_frames, capacity * sizeof(*locations));
             if (!locations)
                 break;
@@ -445,26 +445,26 @@ static int translate_stack_trace(Vo4DebugView *view, Vo4Json *root) {
         if (!copy)
             break;
         view->last_frames[view->last_frame_count++] =
-            (Vo4FrameLocation){copy, number};
+            (MeoFrameLocation){copy, number};
     }
     return 1;
 }
 
-void vo4_debug_view_observe_request(Vo4DebugView *view, const char *body, size_t length) {
+void meo_debug_view_observe_request(MeoDebugView *view, const char *body, size_t length) {
     if (!view || view->raw_c || !body)
         return;
     char error[256];
-    Vo4Json *root = vo4_json_parse(body, length, error, sizeof(error));
+    MeoJson *root = meo_json_parse(body, length, error, sizeof(error));
     if (!root)
         return;
-    Vo4Json *type = vo4_json_member(root, "type");
-    Vo4Json *command = vo4_json_member(root, "command");
-    Vo4Json *arguments = vo4_json_member(root, "arguments");
-    if (type && type->kind == VO4_JSON_STRING && !strcmp(type->u.text, "request") &&
-        command && command->kind == VO4_JSON_STRING && !strcmp(command->u.text, "scopes") &&
-        arguments && arguments->kind == VO4_JSON_OBJECT) {
-        Vo4Json *id = vo4_json_member(arguments, "frameId");
-        if (id && id->kind == VO4_JSON_NUMBER) {
+    MeoJson *type = meo_json_member(root, "type");
+    MeoJson *command = meo_json_member(root, "command");
+    MeoJson *arguments = meo_json_member(root, "arguments");
+    if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "request") &&
+        command && command->kind == MEO_JSON_STRING && !strcmp(command->u.text, "scopes") &&
+        arguments && arguments->kind == MEO_JSON_OBJECT) {
+        MeoJson *id = meo_json_member(arguments, "frameId");
+        if (id && id->kind == MEO_JSON_NUMBER) {
             uint64_t frame_id = strtoull(id->u.text, NULL, 10);
             for (size_t i = 0; i < view->frame_count; ++i)
                 if (view->frame_ids[i] == frame_id) {
@@ -474,12 +474,12 @@ void vo4_debug_view_observe_request(Vo4DebugView *view, const char *body, size_t
                 }
         }
     }
-    if (type && type->kind == VO4_JSON_STRING && !strcmp(type->u.text, "request") &&
-        command && command->kind == VO4_JSON_STRING && !strcmp(command->u.text, "variables") &&
-        arguments && arguments->kind == VO4_JSON_OBJECT) {
-        Vo4Json *reference = vo4_json_member(arguments, "variablesReference");
-        if (reference && (reference->kind == VO4_JSON_NUMBER ||
-                          reference->kind == VO4_JSON_STRING)) {
+    if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "request") &&
+        command && command->kind == MEO_JSON_STRING && !strcmp(command->u.text, "variables") &&
+        arguments && arguments->kind == MEO_JSON_OBJECT) {
+        MeoJson *reference = meo_json_member(arguments, "variablesReference");
+        if (reference && (reference->kind == MEO_JSON_NUMBER ||
+                          reference->kind == MEO_JSON_STRING)) {
             char *end = NULL;
             unsigned long long number = strtoull(reference->u.text, &end, 10);
             if (end != reference->u.text && !*end) {
@@ -488,39 +488,39 @@ void vo4_debug_view_observe_request(Vo4DebugView *view, const char *body, size_t
             }
         }
     }
-    if (type && type->kind == VO4_JSON_STRING && !strcmp(type->u.text, "request") &&
-        command && command->kind == VO4_JSON_STRING) {
+    if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "request") &&
+        command && command->kind == MEO_JSON_STRING) {
         int step_kind = 0;
         if (!strcmp(command->u.text, "next"))
-            step_kind = VO4_STEP_NEXT;
+            step_kind = MEO_STEP_NEXT;
         else if (!strcmp(command->u.text, "stepIn"))
-            step_kind = VO4_STEP_IN;
+            step_kind = MEO_STEP_IN;
         else if (!strcmp(command->u.text, "stepOut"))
-            step_kind = VO4_STEP_OUT;
+            step_kind = MEO_STEP_OUT;
         if (step_kind) {
             view->step_request_kind = step_kind;
             view->has_last_exception = 0;
-            Vo4Json *thread = arguments && arguments->kind == VO4_JSON_OBJECT
-                ? vo4_json_member(arguments, "threadId") : NULL;
-            if (thread && thread->kind == VO4_JSON_NUMBER)
+            MeoJson *thread = arguments && arguments->kind == MEO_JSON_OBJECT
+                ? meo_json_member(arguments, "threadId") : NULL;
+            if (thread && thread->kind == MEO_JSON_NUMBER)
                 view->step_thread_id = strtoull(thread->u.text, NULL, 10);
         } else if (!strcmp(command->u.text, "continue") ||
                    !strcmp(command->u.text, "disconnect")) {
-            view->step_request_kind = VO4_STEP_NONE;
+            view->step_request_kind = MEO_STEP_NONE;
             view->step_filtering = 0;
             view->has_last_exception = 0;
         }
     }
-    if (type && type->kind == VO4_JSON_STRING && !strcmp(type->u.text, "request") &&
-        command && command->kind == VO4_JSON_STRING &&
+    if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "request") &&
+        command && command->kind == MEO_JSON_STRING &&
         !strcmp(command->u.text, "setBreakpoints") && arguments &&
-        arguments->kind == VO4_JSON_OBJECT) {
-        Vo4Json *source = vo4_json_member(arguments, "source");
-        Vo4Json *path = vo4_json_member(source, "path");
-        if (path && path->kind == VO4_JSON_STRING) {
+        arguments->kind == MEO_JSON_OBJECT) {
+        MeoJson *source = meo_json_member(arguments, "source");
+        MeoJson *path = meo_json_member(source, "path");
+        if (path && path->kind == MEO_JSON_STRING) {
             char *arguments_text = NULL;
             size_t arguments_length = 0;
-            if (vo4_json_serialize(arguments, &arguments_text, &arguments_length)) {
+            if (meo_json_serialize(arguments, &arguments_text, &arguments_length)) {
                 size_t index = view->breakpoint_count;
                 for (size_t i = 0; i < view->breakpoint_count; ++i)
                     if (!strcmp(view->breakpoint_sets[i].path, path->u.text)) {
@@ -531,11 +531,11 @@ void vo4_debug_view_observe_request(Vo4DebugView *view, const char *body, size_t
                     if (view->breakpoint_count == view->breakpoint_capacity) {
                         size_t capacity = view->breakpoint_capacity
                             ? view->breakpoint_capacity * 2 : 4;
-                        Vo4BreakpointSet *sets = realloc(
+                        MeoBreakpointSet *sets = realloc(
                             view->breakpoint_sets, capacity * sizeof(*sets));
                         if (!sets) {
                             free(arguments_text);
-                            vo4_json_free(root);
+                            meo_json_free(root);
                             return;
                         }
                         view->breakpoint_sets = sets;
@@ -545,7 +545,7 @@ void vo4_debug_view_observe_request(Vo4DebugView *view, const char *body, size_t
                     view->breakpoint_sets[index].arguments = NULL;
                     if (!view->breakpoint_sets[index].path) {
                         free(arguments_text);
-                        vo4_json_free(root);
+                        meo_json_free(root);
                         return;
                     }
                     ++view->breakpoint_count;
@@ -555,21 +555,21 @@ void vo4_debug_view_observe_request(Vo4DebugView *view, const char *body, size_t
             }
         }
     }
-    if (type && type->kind == VO4_JSON_STRING && !strcmp(type->u.text, "request") &&
-        command && command->kind == VO4_JSON_STRING &&
+    if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "request") &&
+        command && command->kind == MEO_JSON_STRING &&
         !strcmp(command->u.text, "setExceptionBreakpoints") && arguments &&
-        arguments->kind == VO4_JSON_OBJECT) {
+        arguments->kind == MEO_JSON_OBJECT) {
         int enabled = 0;
         int enabled_uncaught = 0;
-        Vo4Json *filters = vo4_json_member(arguments, "filters");
-        if (filters && filters->kind == VO4_JSON_ARRAY) {
+        MeoJson *filters = meo_json_member(arguments, "filters");
+        if (filters && filters->kind == MEO_JSON_ARRAY) {
             for (size_t i = 0; i < filters->u.array.count; ++i) {
-                Vo4Json *filter = filters->u.array.items[i];
-                if (filter && filter->kind == VO4_JSON_STRING &&
-                    !strcmp(filter->u.text, "vo4-throw"))
+                MeoJson *filter = filters->u.array.items[i];
+                if (filter && filter->kind == MEO_JSON_STRING &&
+                    !strcmp(filter->u.text, "meo-throw"))
                     enabled = 1;
-                else if (filter && filter->kind == VO4_JSON_STRING &&
-                         !strcmp(filter->u.text, "vo4-uncaught"))
+                else if (filter && filter->kind == MEO_JSON_STRING &&
+                         !strcmp(filter->u.text, "meo-uncaught"))
                     enabled_uncaught = 1;
             }
         }
@@ -577,10 +577,10 @@ void vo4_debug_view_observe_request(Vo4DebugView *view, const char *body, size_t
         view->stop_on_uncaught = enabled_uncaught;
         view->exception_hook_dirty = 1;
     }
-    vo4_json_free(root);
+    meo_json_free(root);
 }
 
-int vo4_debug_view_sync_exception_hook(Vo4DebugView *view, char *error,
+int meo_debug_view_sync_exception_hook(MeoDebugView *view, char *error,
                                        size_t error_capacity) {
     if (!view || !view->exception_hook_dirty)
         return 0;
@@ -594,20 +594,20 @@ int vo4_debug_view_sync_exception_hook(Vo4DebugView *view, char *error,
         "{\"seq\":%llu,\"type\":\"request\",\"command\":\"setFunctionBreakpoints\","
         "\"arguments\":{\"breakpoints\":[%s]}}",
         sequence,
-        enabled ? "{\"name\":\"vo_debug_exception_breakpoint\"}" : "");
+        enabled ? "{\"name\":\"meo_debug_exception_breakpoint\"}" : "");
     if (length < 0 || (size_t)length >= sizeof(request) ||
         !view->writer(view->writer_context, request, (size_t)length)) {
-        view_error(error, error_capacity, "cannot set Vo4 exception hook breakpoint");
+        view_error(error, error_capacity, "cannot set Meo exception hook breakpoint");
         return -1;
     }
     return 1;
 }
 
-static const Vo4DebugLocal *find_local(const Vo4DebugView *view, const char *c_name) {
+static const MeoDebugLocal *find_local(const MeoDebugView *view, const char *c_name) {
     if (!view->map || !view->have_current_function || !c_name)
         return NULL;
-    for (size_t i = 0; i < vo4_debug_map_local_count(view->map); ++i) {
-        const Vo4DebugLocal *local = &vo4_debug_map_locals(view->map)[i];
+    for (size_t i = 0; i < meo_debug_map_local_count(view->map); ++i) {
+        const MeoDebugLocal *local = &meo_debug_map_locals(view->map)[i];
         if (local->function_id == view->current_function_id && local->c_name &&
             !strcmp(local->c_name, c_name))
             return local;
@@ -615,8 +615,8 @@ static const Vo4DebugLocal *find_local(const Vo4DebugView *view, const char *c_n
     return NULL;
 }
 
-static void remember_struct_ref(Vo4DebugView *view, uint64_t reference,
-                                const Vo4DebugLocal *local) {
+static void remember_struct_ref(MeoDebugView *view, uint64_t reference,
+                                const MeoDebugLocal *local) {
     if (!reference || !local || !local->field_count)
         return;
     for (size_t i = 0; i < view->struct_ref_count; ++i)
@@ -624,17 +624,17 @@ static void remember_struct_ref(Vo4DebugView *view, uint64_t reference,
             return;
     if (view->struct_ref_count == view->struct_ref_capacity) {
         size_t capacity = view->struct_ref_capacity ? view->struct_ref_capacity * 2 : 8;
-        Vo4StructRef *refs = realloc(view->struct_refs, capacity * sizeof(*refs));
+        MeoStructRef *refs = realloc(view->struct_refs, capacity * sizeof(*refs));
         if (!refs)
             return;
         view->struct_refs = refs;
         view->struct_ref_capacity = capacity;
     }
     view->struct_refs[view->struct_ref_count++] =
-        (Vo4StructRef){reference, local};
+        (MeoStructRef){reference, local};
 }
 
-static int local_is_boolean(const Vo4DebugLocal *local) {
+static int local_is_boolean(const MeoDebugLocal *local) {
     return local->type && !strcmp(local->type, "bool");
 }
 
@@ -678,10 +678,10 @@ static int enum_literal_number(const char *text, long long *number) {
     return end != text && (*end == '\0' || *end == ' ');
 }
 
-static int json_unsigned(const Vo4Json *value, unsigned long long *number) {
+static int json_unsigned(const MeoJson *value, unsigned long long *number) {
     if (!value)
         return 0;
-    const char *text = value->kind == VO4_JSON_NUMBER || value->kind == VO4_JSON_STRING
+    const char *text = value->kind == MEO_JSON_NUMBER || value->kind == MEO_JSON_STRING
         ? value->u.text : NULL;
     if (!text || !*text)
         return 0;
@@ -710,17 +710,17 @@ static int variable_needs_prefetch(const char *type) {
     return 0;
 }
 
-static int translate_variables(Vo4DebugView *view, Vo4Json *root, int *is_locals_out) {
+static int translate_variables(MeoDebugView *view, MeoJson *root, int *is_locals_out) {
     if (!view->map || !view->have_current_function)
         return 0;
-    Vo4Json *body = vo4_json_member(root, "body");
-    Vo4Json *variables = vo4_json_member(body, "variables");
-    if (!variables || variables->kind != VO4_JSON_ARRAY)
+    MeoJson *body = meo_json_member(root, "body");
+    MeoJson *variables = meo_json_member(body, "variables");
+    if (!variables || variables->kind != MEO_JSON_ARRAY)
         return 0;
     int is_locals = 0;
     for (size_t i = 0; i < variables->u.array.count; ++i) {
-        Vo4Json *name = vo4_json_member(variables->u.array.items[i], "name");
-        if (name && name->kind == VO4_JSON_STRING && find_local(view, name->u.text)) {
+        MeoJson *name = meo_json_member(variables->u.array.items[i], "name");
+        if (name && name->kind == MEO_JSON_STRING && find_local(view, name->u.text)) {
             is_locals = 1;
             break;
         }
@@ -731,60 +731,60 @@ static int translate_variables(Vo4DebugView *view, Vo4Json *root, int *is_locals
         *is_locals_out = 1;
     view->struct_ref_count = 0;
     for (size_t i = 0; i < variables->u.array.count;) {
-        Vo4Json *variable = variables->u.array.items[i];
-        Vo4Json *name = vo4_json_member(variable, "name");
-        const Vo4DebugLocal *local = name && name->kind == VO4_JSON_STRING
+        MeoJson *variable = variables->u.array.items[i];
+        MeoJson *name = meo_json_member(variable, "name");
+        const MeoDebugLocal *local = name && name->kind == MEO_JSON_STRING
             ? find_local(view, name->u.text) : NULL;
         if (!local) {
-            vo4_json_array_remove(variables, i);
+            meo_json_array_remove(variables, i);
             continue;
         }
-        Vo4Json *reference_value = vo4_json_member(variable, "variablesReference");
+        MeoJson *reference_value = meo_json_member(variable, "variablesReference");
         unsigned long long reference = 0;
         if (local->field_count && reference_value &&
             json_unsigned(reference_value, &reference) && reference)
             remember_struct_ref(view, reference, local);
-        Vo4Json *raw_type = vo4_json_member(variable, "type");
-        int enum_value = raw_type && raw_type->kind == VO4_JSON_STRING &&
-                         !strncmp(raw_type->u.text, "vo_enum_", 8);
-        vo4_json_set(variable, "name", vo4_json_new_string(local->name));
+        MeoJson *raw_type = meo_json_member(variable, "type");
+        int enum_value = raw_type && raw_type->kind == MEO_JSON_STRING &&
+                         !strncmp(raw_type->u.text, "meo_enum_", 8);
+        meo_json_set(variable, "name", meo_json_new_string(local->name));
         if (local->type)
-            vo4_json_set(variable, "type", vo4_json_new_string(local->type));
+            meo_json_set(variable, "type", meo_json_new_string(local->type));
         if (local_is_boolean(local)) {
-            Vo4Json *value = vo4_json_member(variable, "value");
-            const char *text = value && value->kind == VO4_JSON_STRING ? value->u.text : "";
+            MeoJson *value = meo_json_member(variable, "value");
+            const char *text = value && value->kind == MEO_JSON_STRING ? value->u.text : "";
             int truth = !strcmp(text, "true") || !strcmp(text, "1") ||
                         !strcmp(text, "'\\x01'") || !strcmp(text, "yes");
-            vo4_json_set(variable, "value", vo4_json_new_string(truth ? "true" : "false"));
-            vo4_json_set(variable, "variablesReference", vo4_json_new_number_unsigned(0));
+            meo_json_set(variable, "value", meo_json_new_string(truth ? "true" : "false"));
+            meo_json_set(variable, "variablesReference", meo_json_new_number_unsigned(0));
         } else if (enum_value && local->type) {
-            Vo4Json *value = vo4_json_member(variable, "value");
+            MeoJson *value = meo_json_member(variable, "value");
             long long number = 0;
-            if (value && value->kind == VO4_JSON_STRING &&
+            if (value && value->kind == MEO_JSON_STRING &&
                 enum_literal_number(value->u.text, &number)) {
                 char text[128];
                 snprintf(text, sizeof(text), "%s(%lld)", local->type, number);
-                vo4_json_set(variable, "value", vo4_json_new_string(text));
+                meo_json_set(variable, "value", meo_json_new_string(text));
             }
-            vo4_json_set(variable, "variablesReference", vo4_json_new_number_unsigned(0));
+            meo_json_set(variable, "variablesReference", meo_json_new_number_unsigned(0));
         } else if (local->type && primitive_local_type(local->type)) {
-            vo4_json_set(variable, "variablesReference", vo4_json_new_number_unsigned(0));
+            meo_json_set(variable, "variablesReference", meo_json_new_number_unsigned(0));
         } else if (local->field_count && local->type) {
-            vo4_json_set(variable, "value", vo4_json_new_string(local->type));
+            meo_json_set(variable, "value", meo_json_new_string(local->type));
         }
         ++i;
     }
     return 1;
 }
 
-static Vo4Json *find_variable_by_reference(Vo4Json *root, unsigned long long reference) {
-    Vo4Json *body = vo4_json_member(root, "body");
-    Vo4Json *variables = vo4_json_member(body, "variables");
-    if (!variables || variables->kind != VO4_JSON_ARRAY)
+static MeoJson *find_variable_by_reference(MeoJson *root, unsigned long long reference) {
+    MeoJson *body = meo_json_member(root, "body");
+    MeoJson *variables = meo_json_member(body, "variables");
+    if (!variables || variables->kind != MEO_JSON_ARRAY)
         return NULL;
     for (size_t i = 0; i < variables->u.array.count; ++i) {
-        Vo4Json *variable = variables->u.array.items[i];
-        Vo4Json *reference_value = vo4_json_member(variable, "variablesReference");
+        MeoJson *variable = variables->u.array.items[i];
+        MeoJson *reference_value = meo_json_member(variable, "variablesReference");
         unsigned long long value;
         if (reference_value && json_unsigned(reference_value, &value) && value == reference)
             return variable;
@@ -797,23 +797,23 @@ static int child_is_true(const char *text) {
            !strcmp(text, "'\\x01'") || !strcmp(text, "'\\1'");
 }
 
-static int enrich_prefetched_variable(Vo4Json *target, Vo4Json *child_root) {
-    Vo4Json *type = vo4_json_member(target, "type");
-    Vo4Json *target_value = vo4_json_member(target, "value");
-    Vo4Json *body = vo4_json_member(child_root, "body");
-    Vo4Json *children = vo4_json_member(body, "variables");
-    if (!type || type->kind != VO4_JSON_STRING || !children ||
-        children->kind != VO4_JSON_ARRAY)
+static int enrich_prefetched_variable(MeoJson *target, MeoJson *child_root) {
+    MeoJson *type = meo_json_member(target, "type");
+    MeoJson *target_value = meo_json_member(target, "value");
+    MeoJson *body = meo_json_member(child_root, "body");
+    MeoJson *children = meo_json_member(body, "variables");
+    if (!type || type->kind != MEO_JSON_STRING || !children ||
+        children->kind != MEO_JSON_ARRAY)
         return 0;
     const char *type_name = type->u.text;
     if (!strcmp(type_name, "string")) {
         const char *preview = NULL, *length = NULL;
         for (size_t i = 0; i < children->u.array.count; ++i) {
-            Vo4Json *child = children->u.array.items[i];
-            Vo4Json *name = vo4_json_member(child, "name");
-            Vo4Json *value = vo4_json_member(child, "value");
-            if (!name || name->kind != VO4_JSON_STRING || !value ||
-                value->kind != VO4_JSON_STRING)
+            MeoJson *child = children->u.array.items[i];
+            MeoJson *name = meo_json_member(child, "name");
+            MeoJson *value = meo_json_member(child, "value");
+            if (!name || name->kind != MEO_JSON_STRING || !value ||
+                value->kind != MEO_JSON_STRING)
                 continue;
             if (!strcmp(name->u.text, "bytes"))
                 preview = value->u.text;
@@ -849,9 +849,9 @@ static int enrich_prefetched_variable(Vo4Json *target, Vo4Json *child_root) {
         free(quoted);
         if (!display)
             return 0;
-        vo4_json_set(target, "value", vo4_json_new_string(display));
+        meo_json_set(target, "value", meo_json_new_string(display));
         free(display);
-        vo4_json_set(target, "variablesReference", vo4_json_new_number_unsigned(0));
+        meo_json_set(target, "variablesReference", meo_json_new_number_unsigned(0));
         return 1;
     }
     if (strchr(type_name, '?')) {
@@ -859,11 +859,11 @@ static int enrich_prefetched_variable(Vo4Json *target, Vo4Json *child_root) {
         const char *present_value = NULL;
         const char *inner_value = NULL;
         for (size_t i = 0; i < children->u.array.count; ++i) {
-            Vo4Json *child = children->u.array.items[i];
-            Vo4Json *name = vo4_json_member(child, "name");
-            Vo4Json *value = vo4_json_member(child, "value");
-            if (!name || name->kind != VO4_JSON_STRING || !value ||
-                value->kind != VO4_JSON_STRING)
+            MeoJson *child = children->u.array.items[i];
+            MeoJson *name = meo_json_member(child, "name");
+            MeoJson *value = meo_json_member(child, "value");
+            if (!name || name->kind != MEO_JSON_STRING || !value ||
+                value->kind != MEO_JSON_STRING)
                 continue;
             if (!strcmp(name->u.text, "present")) {
                 present_value = value->u.text;
@@ -875,9 +875,9 @@ static int enrich_prefetched_variable(Vo4Json *target, Vo4Json *child_root) {
         }
         if (!have_present)
             return 0;
-        vo4_json_set(target, "value",
-                     vo4_json_new_string(present ? (inner_value ? inner_value : "") : "null"));
-        vo4_json_set(target, "variablesReference", vo4_json_new_number_unsigned(0));
+        meo_json_set(target, "value",
+                     meo_json_new_string(present ? (inner_value ? inner_value : "") : "null"));
+        meo_json_set(target, "variablesReference", meo_json_new_number_unsigned(0));
         (void)target_value;
         return 1;
     }
@@ -913,15 +913,15 @@ static char *quoted_preview_display(const char *preview, const char *length) {
     return display;
 }
 
-static int parse_string_children(Vo4Json *children, unsigned long long *length,
+static int parse_string_children(MeoJson *children, unsigned long long *length,
                                  unsigned long long *pointer, char **fallback) {
     const char *preview = NULL, *length_text = NULL;
     for (size_t i = 0; i < children->u.array.count; ++i) {
-        Vo4Json *child = children->u.array.items[i];
-        Vo4Json *name = vo4_json_member(child, "name");
-        Vo4Json *value = vo4_json_member(child, "value");
-        if (!name || name->kind != VO4_JSON_STRING || !value ||
-            value->kind != VO4_JSON_STRING)
+        MeoJson *child = children->u.array.items[i];
+        MeoJson *name = meo_json_member(child, "name");
+        MeoJson *value = meo_json_member(child, "value");
+        if (!name || name->kind != MEO_JSON_STRING || !value ||
+            value->kind != MEO_JSON_STRING)
             continue;
         if (!strcmp(name->u.text, "bytes"))
             preview = value->u.text;
@@ -1060,16 +1060,16 @@ fail:
     return NULL;
 }
 
-static int enrich_struct_variable(Vo4Json *child_root, const Vo4DebugLocal *local) {
-    Vo4Json *body = vo4_json_member(child_root, "body");
-    Vo4Json *children = vo4_json_member(body, "variables");
-    if (!children || children->kind != VO4_JSON_ARRAY)
+static int enrich_struct_variable(MeoJson *child_root, const MeoDebugLocal *local) {
+    MeoJson *body = meo_json_member(child_root, "body");
+    MeoJson *children = meo_json_member(body, "variables");
+    if (!children || children->kind != MEO_JSON_ARRAY)
         return 0;
     for (size_t i = 0; i < children->u.array.count;) {
-        Vo4Json *child = children->u.array.items[i];
-        Vo4Json *name = vo4_json_member(child, "name");
-        const Vo4DebugField *field = NULL;
-        if (name && name->kind == VO4_JSON_STRING) {
+        MeoJson *child = children->u.array.items[i];
+        MeoJson *name = meo_json_member(child, "name");
+        const MeoDebugField *field = NULL;
+        if (name && name->kind == MEO_JSON_STRING) {
             for (size_t j = 0; j < local->field_count; ++j)
                 if (local->fields[j].c_name &&
                     !strcmp(local->fields[j].c_name, name->u.text)) {
@@ -1078,40 +1078,40 @@ static int enrich_struct_variable(Vo4Json *child_root, const Vo4DebugLocal *loca
                 }
         }
         if (!field) {
-            vo4_json_array_remove(children, i);
+            meo_json_array_remove(children, i);
             continue;
         }
-        vo4_json_set(child, "name", vo4_json_new_string(field->name));
-        vo4_json_set(child, "type", vo4_json_new_string(field->type));
+        meo_json_set(child, "name", meo_json_new_string(field->name));
+        meo_json_set(child, "type", meo_json_new_string(field->type));
         if (primitive_local_type(field->type))
-            vo4_json_set(child, "variablesReference", vo4_json_new_number_unsigned(0));
+            meo_json_set(child, "variablesReference", meo_json_new_number_unsigned(0));
         ++i;
     }
     return 1;
 }
 
-static int start_prefetch(Vo4DebugView *view, Vo4Json *root, char *error,
+static int start_prefetch(MeoDebugView *view, MeoJson *root, char *error,
                           size_t error_capacity) {
     if (!view->writer || view->pending)
         return 0;
-    Vo4Json *body = vo4_json_member(root, "body");
-    Vo4Json *variables = vo4_json_member(body, "variables");
-    if (!variables || variables->kind != VO4_JSON_ARRAY)
+    MeoJson *body = meo_json_member(root, "body");
+    MeoJson *variables = meo_json_member(body, "variables");
+    if (!variables || variables->kind != MEO_JSON_ARRAY)
         return 0;
     size_t needed = 0;
     for (size_t i = 0; i < variables->u.array.count; ++i) {
-        Vo4Json *variable = variables->u.array.items[i];
-        Vo4Json *type = vo4_json_member(variable, "type");
-        Vo4Json *reference = vo4_json_member(variable, "variablesReference");
+        MeoJson *variable = variables->u.array.items[i];
+        MeoJson *type = meo_json_member(variable, "type");
+        MeoJson *reference = meo_json_member(variable, "variablesReference");
         unsigned long long number;
-        if (type && type->kind == VO4_JSON_STRING &&
+        if (type && type->kind == MEO_JSON_STRING &&
             variable_needs_prefetch(type->u.text) && reference &&
             json_unsigned(reference, &number) && number)
             ++needed;
     }
     if (!needed)
         return 0;
-    Vo4PendingPrefetch *pending = calloc(1, sizeof(*pending));
+    MeoPendingPrefetch *pending = calloc(1, sizeof(*pending));
     if (!pending)
         return -1;
     pending->queries = calloc(needed, sizeof(*pending->queries));
@@ -1122,16 +1122,16 @@ static int start_prefetch(Vo4DebugView *view, Vo4Json *root, char *error,
     pending->root = root;
     view->pending = pending;
     for (size_t i = 0; i < variables->u.array.count; ++i) {
-        Vo4Json *variable = variables->u.array.items[i];
-        Vo4Json *type = vo4_json_member(variable, "type");
-        Vo4Json *reference = vo4_json_member(variable, "variablesReference");
+        MeoJson *variable = variables->u.array.items[i];
+        MeoJson *type = meo_json_member(variable, "type");
+        MeoJson *reference = meo_json_member(variable, "variablesReference");
         unsigned long long number;
-        if (!type || type->kind != VO4_JSON_STRING ||
+        if (!type || type->kind != MEO_JSON_STRING ||
             !variable_needs_prefetch(type->u.text) || !reference ||
             !json_unsigned(reference, &number) || !number)
             continue;
         unsigned long long sequence = view->next_sequence++;
-        pending->queries[pending->count++] = (Vo4PendingQuery){sequence, number};
+        pending->queries[pending->count++] = (MeoPendingQuery){sequence, number};
         char request[256];
         int length = snprintf(request, sizeof(request),
                               "{\"seq\":%llu,\"type\":\"request\",\"command\":\"variables\","
@@ -1150,11 +1150,11 @@ static int start_prefetch(Vo4DebugView *view, Vo4Json *root, char *error,
     return 1;
 }
 
-static int consume_prefetch(Vo4DebugView *view, Vo4Json *root, Vo4Json **completed,
+static int consume_prefetch(MeoDebugView *view, MeoJson *root, MeoJson **completed,
                             char *error, size_t error_capacity) {
     if (!view->pending)
         return 0;
-    Vo4Json *request_seq = vo4_json_member(root, "request_seq");
+    MeoJson *request_seq = meo_json_member(root, "request_seq");
     unsigned long long sequence;
     if (!json_unsigned(request_seq, &sequence))
         return 0;
@@ -1164,8 +1164,8 @@ static int consume_prefetch(Vo4DebugView *view, Vo4Json *root, Vo4Json **complet
         ++index;
     if (index == view->pending->count)
         return 0;
-    Vo4PendingQuery *query = &view->pending->queries[index];
-    Vo4Json *target = find_variable_by_reference(view->pending->root, query->reference);
+    MeoPendingQuery *query = &view->pending->queries[index];
+    MeoJson *target = find_variable_by_reference(view->pending->root, query->reference);
     if (!target) {
         view_error(error, error_capacity, "missing debugger variable for child query");
         return -1;
@@ -1178,18 +1178,18 @@ static int consume_prefetch(Vo4DebugView *view, Vo4Json *root, Vo4Json **complet
         }
         resolved = 1;
     } else if (query->kind == 0) {
-        Vo4Json *type = vo4_json_member(target, "type");
-        Vo4Json *body = vo4_json_member(root, "body");
-        Vo4Json *children = vo4_json_member(body, "variables");
-        if (type && type->kind == VO4_JSON_STRING && !strcmp(type->u.text, "string") &&
-            children && children->kind == VO4_JSON_ARRAY) {
+        MeoJson *type = meo_json_member(target, "type");
+        MeoJson *body = meo_json_member(root, "body");
+        MeoJson *children = meo_json_member(body, "variables");
+        if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "string") &&
+            children && children->kind == MEO_JSON_ARRAY) {
             unsigned long long length = 0, pointer = 0;
             char *fallback = NULL;
             if (parse_string_children(children, &length, &pointer, &fallback)) {
                 unsigned long long read_count = length > 65536 ? 65536 : length;
                 if (length == 0) {
-                    vo4_json_set(target, "value", vo4_json_new_string("\"\" [0 bytes]"));
-                    vo4_json_set(target, "variablesReference", vo4_json_new_number_unsigned(0));
+                    meo_json_set(target, "value", meo_json_new_string("\"\" [0 bytes]"));
+                    meo_json_set(target, "variablesReference", meo_json_new_number_unsigned(0));
                     free(fallback);
                     resolved = 1;
                 } else if (pointer && read_count) {
@@ -1210,8 +1210,8 @@ static int consume_prefetch(Vo4DebugView *view, Vo4Json *root, Vo4Json **complet
                     }
                     return 1;
                 } else {
-                    vo4_json_set(target, "value", vo4_json_new_string(fallback));
-                    vo4_json_set(target, "variablesReference", vo4_json_new_number_unsigned(0));
+                    meo_json_set(target, "value", meo_json_new_string(fallback));
+                    meo_json_set(target, "variablesReference", meo_json_new_number_unsigned(0));
                     free(fallback);
                     resolved = 1;
                 }
@@ -1226,14 +1226,14 @@ static int consume_prefetch(Vo4DebugView *view, Vo4Json *root, Vo4Json **complet
         }
     } else {
         const char *data = NULL;
-        Vo4Json *success = vo4_json_member(root, "success");
-        Vo4Json *body = vo4_json_member(root, "body");
-        Vo4Json *bytes_json = vo4_json_member(body, "data");
+        MeoJson *success = meo_json_member(root, "success");
+        MeoJson *body = meo_json_member(root, "body");
+        MeoJson *bytes_json = meo_json_member(body, "data");
         unsigned long long expected = query->length > 65536 ? 65536 : query->length;
         unsigned char *decoded = NULL;
         size_t decoded_length = 0;
-        if ((!success || success->kind != VO4_JSON_BOOL || success->u.boolean) &&
-            bytes_json && bytes_json->kind == VO4_JSON_STRING) {
+        if ((!success || success->kind != MEO_JSON_BOOL || success->u.boolean) &&
+            bytes_json && bytes_json->kind == MEO_JSON_STRING) {
             data = bytes_json->u.text;
             decoded = decode_base64(data, &decoded_length);
         }
@@ -1247,8 +1247,8 @@ static int consume_prefetch(Vo4DebugView *view, Vo4Json *root, Vo4Json **complet
             view_error(error, error_capacity, "could not decode debugger string bytes");
             return -1;
         }
-        vo4_json_set(target, "value", vo4_json_new_string(display));
-        vo4_json_set(target, "variablesReference", vo4_json_new_number_unsigned(0));
+        meo_json_set(target, "value", meo_json_new_string(display));
+        meo_json_set(target, "variablesReference", meo_json_new_number_unsigned(0));
         free(display);
         resolved = 1;
     }
@@ -1283,18 +1283,18 @@ static int source_paths_equal(const char *left, const char *right) {
     return *left == '\0' && *right == '\0';
 }
 
-static int frame_is_source_visible(Vo4DebugView *view, Vo4Json *frame) {
-    Vo4Json *source = vo4_json_member(frame, "source");
-    Vo4Json *path = vo4_json_member(source, "path");
-    Vo4Json *line_value = vo4_json_member(frame, "line");
+static int frame_is_source_visible(MeoDebugView *view, MeoJson *frame) {
+    MeoJson *source = meo_json_member(frame, "source");
+    MeoJson *path = meo_json_member(source, "path");
+    MeoJson *line_value = meo_json_member(frame, "line");
     unsigned long long line;
-    if (!path || path->kind != VO4_JSON_STRING || !line_value ||
+    if (!path || path->kind != MEO_JSON_STRING || !line_value ||
         !json_unsigned(line_value, &line) || !line)
         return 0;
     size_t source_id = (size_t)-1;
-    for (size_t i = 0; i < vo4_debug_map_source_count(view->map); ++i)
-        if (vo4_debug_map_sources(view->map)[i].path &&
-            source_paths_equal(vo4_debug_map_sources(view->map)[i].path, path->u.text)) {
+    for (size_t i = 0; i < meo_debug_map_source_count(view->map); ++i)
+        if (meo_debug_map_sources(view->map)[i].path &&
+            source_paths_equal(meo_debug_map_sources(view->map)[i].path, path->u.text)) {
             source_id = i;
             break;
         }
@@ -1318,8 +1318,8 @@ static int frame_is_source_visible(Vo4DebugView *view, Vo4Json *frame) {
     }
     fclose(file);
     int visible = 0;
-    for (size_t i = 0; i < vo4_debug_map_statement_count(view->map); ++i) {
-        const Vo4DebugStatement *statement = &vo4_debug_map_statements(view->map)[i];
+    for (size_t i = 0; i < meo_debug_map_statement_count(view->map); ++i) {
+        const MeoDebugStatement *statement = &meo_debug_map_statements(view->map)[i];
         if (statement->source_id != source_id || statement->synthetic)
             continue;
         size_t begin = statement->begin <= (uint64_t)size ? (size_t)statement->begin : (size_t)size;
@@ -1338,20 +1338,20 @@ static int frame_is_source_visible(Vo4DebugView *view, Vo4Json *frame) {
     return visible;
 }
 
-static int frame_same_as_previous_origin(Vo4DebugView *view, Vo4Json *frame) {
-    const char *source_path = view->step_request_kind == VO4_STEP_OUT &&
+static int frame_same_as_previous_origin(MeoDebugView *view, MeoJson *frame) {
+    const char *source_path = view->step_request_kind == MEO_STEP_OUT &&
         view->last_caller_source ? view->last_caller_source : view->last_visible_source;
-    unsigned long long origin_line = view->step_request_kind == VO4_STEP_OUT &&
+    unsigned long long origin_line = view->step_request_kind == MEO_STEP_OUT &&
         view->last_caller_source ? view->last_caller_line : view->last_visible_line;
     if (!source_path)
         return 0;
-    Vo4Json *line_value = vo4_json_member(frame, "line");
-    Vo4Json *source = vo4_json_member(frame, "source");
-    Vo4Json *path = vo4_json_member(source, "path");
+    MeoJson *line_value = meo_json_member(frame, "line");
+    MeoJson *source = meo_json_member(frame, "source");
+    MeoJson *path = meo_json_member(source, "path");
     unsigned long long line;
     return line_value && json_unsigned(line_value, &line) &&
            line == origin_line && path &&
-           path->kind == VO4_JSON_STRING &&
+           path->kind == MEO_JSON_STRING &&
            source_paths_equal(source_path, path->u.text);
 }
 
@@ -1388,7 +1388,7 @@ static unsigned long long line_at_offset(const char *text, size_t length,
     return line;
 }
 
-static int view_current_line_is_throw(Vo4DebugView *view) {
+static int view_current_line_is_throw(MeoDebugView *view) {
     if (!view->last_visible_source || !view->last_visible_line)
         return 0;
     size_t length = 0;
@@ -1414,13 +1414,13 @@ static int view_current_line_is_throw(Vo4DebugView *view) {
     return is_throw;
 }
 
-static int collect_throw_handler_lines(Vo4DebugView *view, unsigned long long **lines_out) {
+static int collect_throw_handler_lines(MeoDebugView *view, unsigned long long **lines_out) {
     if (!view->last_visible_source)
         return 0;
     size_t source_id = (size_t)-1;
-    for (size_t i = 0; i < vo4_debug_map_source_count(view->map); ++i)
-        if (vo4_debug_map_sources(view->map)[i].path &&
-            source_paths_equal(vo4_debug_map_sources(view->map)[i].path,
+    for (size_t i = 0; i < meo_debug_map_source_count(view->map); ++i)
+        if (meo_debug_map_sources(view->map)[i].path &&
+            source_paths_equal(meo_debug_map_sources(view->map)[i].path,
                                view->last_visible_source)) {
             source_id = i;
             break;
@@ -1431,14 +1431,14 @@ static int collect_throw_handler_lines(Vo4DebugView *view, unsigned long long **
     char *text = read_source_file(view->last_visible_source, &length);
     if (!text)
         return 0;
-    unsigned long long *lines = calloc(vo4_debug_map_handler_count(view->map), sizeof(*lines));
+    unsigned long long *lines = calloc(meo_debug_map_handler_count(view->map), sizeof(*lines));
     if (!lines) {
         free(text);
         return 0;
     }
     size_t count = 0;
-    for (size_t i = 0; i < vo4_debug_map_handler_count(view->map); ++i) {
-        const Vo4DebugHandler *handler = &vo4_debug_map_handlers(view->map)[i];
+    for (size_t i = 0; i < meo_debug_map_handler_count(view->map); ++i) {
+        const MeoDebugHandler *handler = &meo_debug_map_handlers(view->map)[i];
         if (handler->source_id != source_id)
             continue;
         unsigned long long try_begin = line_at_offset(text, length, handler->try_begin);
@@ -1475,14 +1475,14 @@ static int collect_throw_handler_lines(Vo4DebugView *view, unsigned long long **
     return (int)count;
 }
 
-static Vo4BreakpointSet *find_breakpoint_set(Vo4DebugView *view, const char *path) {
+static MeoBreakpointSet *find_breakpoint_set(MeoDebugView *view, const char *path) {
     for (size_t i = 0; i < view->breakpoint_count; ++i)
         if (source_paths_equal(view->breakpoint_sets[i].path, path))
             return &view->breakpoint_sets[i];
     return NULL;
 }
 
-static int send_set_breakpoints(Vo4DebugView *view, const char *path,
+static int send_set_breakpoints(MeoDebugView *view, const char *path,
                                 const char *breakpoints, int replace_user_set,
                                 unsigned long long *sequence_out,
                                 char *error, size_t error_capacity) {
@@ -1494,11 +1494,11 @@ static int send_set_breakpoints(Vo4DebugView *view, const char *path,
             "{\"seq\":%llu,\"type\":\"request\",\"command\":\"setBreakpoints\","
             "\"arguments\":%s}", sequence, breakpoints);
     } else {
-        Vo4Json *path_value = vo4_json_new_string(path);
+        MeoJson *path_value = meo_json_new_string(path);
         char *path_json = NULL;
         size_t path_length = 0;
-        int ok = path_value && vo4_json_serialize(path_value, &path_json, &path_length);
-        vo4_json_free(path_value);
+        int ok = path_value && meo_json_serialize(path_value, &path_json, &path_length);
+        meo_json_free(path_value);
         if (!ok || path_length + strlen(breakpoints) + 200 >= sizeof(request)) {
             free(path_json);
             view_error(error, error_capacity, "cannot build temporary breakpoint request");
@@ -1519,7 +1519,7 @@ static int send_set_breakpoints(Vo4DebugView *view, const char *path,
     return 1;
 }
 
-int vo4_debug_view_redirect_step_request(Vo4DebugView *view, const char *body,
+int meo_debug_view_redirect_step_request(MeoDebugView *view, const char *body,
                                          size_t length, char **rewritten,
                                          size_t *rewritten_length,
                                          char *error, size_t error_capacity) {
@@ -1528,50 +1528,50 @@ int vo4_debug_view_redirect_step_request(Vo4DebugView *view, const char *body,
     if (!view || view->raw_c || view->throw_state || !body)
         return 0;
     char parse_error[128];
-    Vo4Json *root = vo4_json_parse(body, length, parse_error, sizeof(parse_error));
+    MeoJson *root = meo_json_parse(body, length, parse_error, sizeof(parse_error));
     if (!root)
         return 0;
-    Vo4Json *command = vo4_json_member(root, "command");
-    int is_step = command && command->kind == VO4_JSON_STRING &&
+    MeoJson *command = meo_json_member(root, "command");
+    int is_step = command && command->kind == MEO_JSON_STRING &&
         (!strcmp(command->u.text, "next") || !strcmp(command->u.text, "stepIn") ||
          !strcmp(command->u.text, "stepOut"));
     if (!is_step || !view_current_line_is_throw(view)) {
-        vo4_json_free(root);
+        meo_json_free(root);
         return 0;
     }
     unsigned long long *handlers = NULL;
     int handler_count = collect_throw_handler_lines(view, &handlers);
     if (!handler_count) {
-        vo4_json_free(root);
+        meo_json_free(root);
         return 0;
     }
-    Vo4BreakpointSet *stored = find_breakpoint_set(view, view->last_visible_source);
+    MeoBreakpointSet *stored = find_breakpoint_set(view, view->last_visible_source);
     char *original_breakpoints = NULL;
     char *stored_path_json = NULL;
     if (stored) {
-        Vo4Json *args = vo4_json_parse(stored->arguments, strlen(stored->arguments),
+        MeoJson *args = meo_json_parse(stored->arguments, strlen(stored->arguments),
                                        parse_error, sizeof(parse_error));
-        Vo4Json *points = args ? vo4_json_member(args, "breakpoints") : NULL;
+        MeoJson *points = args ? meo_json_member(args, "breakpoints") : NULL;
         if (points) {
             size_t ignored = 0;
-            vo4_json_serialize(points, &original_breakpoints, &ignored);
+            meo_json_serialize(points, &original_breakpoints, &ignored);
         }
         if (!original_breakpoints)
             original_breakpoints = strdup("[]");
-        vo4_json_free(args);
+        meo_json_free(args);
     } else {
         original_breakpoints = strdup("[]");
     }
     if (!original_breakpoints) {
         free(handlers);
-        vo4_json_free(root);
+        meo_json_free(root);
         return -1;
     }
     size_t base_length = strlen(original_breakpoints);
     if (base_length < 2 || original_breakpoints[base_length - 1] != ']') {
         free(original_breakpoints);
         free(handlers);
-        vo4_json_free(root);
+        meo_json_free(root);
         return -1;
     }
     int had_original = 0;
@@ -1586,7 +1586,7 @@ int vo4_debug_view_redirect_step_request(Vo4DebugView *view, const char *body,
     if (!merged) {
         free(original_breakpoints);
         free(handlers);
-        vo4_json_free(root);
+        meo_json_free(root);
         return -1;
     }
     memcpy(merged, original_breakpoints, base_length - 1);
@@ -1600,7 +1600,7 @@ int vo4_debug_view_redirect_step_request(Vo4DebugView *view, const char *body,
             free(merged);
             free(original_breakpoints);
             free(handlers);
-            vo4_json_free(root);
+            meo_json_free(root);
             return -1;
         }
         used += (size_t)written;
@@ -1615,7 +1615,7 @@ int vo4_debug_view_redirect_step_request(Vo4DebugView *view, const char *body,
     if (!send_set_breakpoints(view, breakpoint_path, merged, 0,
                               &sequence, error, error_capacity)) {
         free(merged);
-        vo4_json_free(root);
+        meo_json_free(root);
         return -1;
     }
     free(merged);
@@ -1624,25 +1624,25 @@ int vo4_debug_view_redirect_step_request(Vo4DebugView *view, const char *body,
     view->throw_source_path = strdup(breakpoint_path);
     view->throw_restore_args = stored ? strdup(stored->arguments) : NULL;
     if (!view->throw_source_path) {
-        vo4_json_free(root);
+        meo_json_free(root);
         return -1;
     }
     view->throw_wait_sequence = sequence;
     view->throw_state = 1;
-    vo4_json_set(root, "command", vo4_json_new_string("continue"));
+    meo_json_set(root, "command", meo_json_new_string("continue"));
     char *continue_text = NULL;
     size_t continue_length = 0;
-    if (!vo4_json_serialize(root, &continue_text, &continue_length)) {
-        vo4_json_free(root);
+    if (!meo_json_serialize(root, &continue_text, &continue_length)) {
+        meo_json_free(root);
         return -1;
     }
-    vo4_json_free(root);
+    meo_json_free(root);
     *rewritten = continue_text;
     *rewritten_length = continue_length;
     return 1;
 }
 
-int vo4_debug_view_rewrite_set_breakpoints(Vo4DebugView *view, const char *body,
+int meo_debug_view_rewrite_set_breakpoints(MeoDebugView *view, const char *body,
                                            size_t length, char **rewritten,
                                            size_t *rewritten_length,
                                            char *error, size_t error_capacity) {
@@ -1651,48 +1651,48 @@ int vo4_debug_view_rewrite_set_breakpoints(Vo4DebugView *view, const char *body,
     if (!view || (!view->stop_on_throw && !view->stop_on_uncaught) || !body)
         return 0;
     char parse_error[128];
-    Vo4Json *root = vo4_json_parse(body, length, parse_error, sizeof(parse_error));
+    MeoJson *root = meo_json_parse(body, length, parse_error, sizeof(parse_error));
     if (!root)
         return 0;
-    Vo4Json *command = vo4_json_member(root, "command");
-    Vo4Json *arguments = vo4_json_member(root, "arguments");
-    Vo4Json *source = arguments && arguments->kind == VO4_JSON_OBJECT
-        ? vo4_json_member(arguments, "source") : NULL;
-    Vo4Json *path = source && source->kind == VO4_JSON_OBJECT
-        ? vo4_json_member(source, "path") : NULL;
-    if (!command || command->kind != VO4_JSON_STRING ||
+    MeoJson *command = meo_json_member(root, "command");
+    MeoJson *arguments = meo_json_member(root, "arguments");
+    MeoJson *source = arguments && arguments->kind == MEO_JSON_OBJECT
+        ? meo_json_member(arguments, "source") : NULL;
+    MeoJson *path = source && source->kind == MEO_JSON_OBJECT
+        ? meo_json_member(source, "path") : NULL;
+    if (!command || command->kind != MEO_JSON_STRING ||
         strcmp(command->u.text, "setBreakpoints") || !path ||
-        path->kind != VO4_JSON_STRING) {
-        vo4_json_free(root);
+        path->kind != MEO_JSON_STRING) {
+        meo_json_free(root);
         return 0;
     }
     size_t source_id = (size_t)-1;
-    for (size_t i = 0; i < vo4_debug_map_source_count(view->map); ++i)
-        if (vo4_debug_map_sources(view->map)[i].path &&
-            source_paths_equal(vo4_debug_map_sources(view->map)[i].path, path->u.text)) {
+    for (size_t i = 0; i < meo_debug_map_source_count(view->map); ++i)
+        if (meo_debug_map_sources(view->map)[i].path &&
+            source_paths_equal(meo_debug_map_sources(view->map)[i].path, path->u.text)) {
             source_id = i;
             break;
         }
     if (source_id == (size_t)-1) {
-        vo4_json_free(root);
+        meo_json_free(root);
         return 0;
     }
     size_t source_length = 0;
     char *source_text = read_source_file(path->u.text, &source_length);
     if (!source_text) {
-        vo4_json_free(root);
+        meo_json_free(root);
         return 0;
     }
     size_t throw_count = 0;
     unsigned long long *throw_lines = calloc(
-        vo4_debug_map_throw_site_count(view->map), sizeof(*throw_lines));
+        meo_debug_map_throw_site_count(view->map), sizeof(*throw_lines));
     if (!throw_lines) {
         free(source_text);
-        vo4_json_free(root);
+        meo_json_free(root);
         return -1;
     }
-    for (size_t i = 0; i < vo4_debug_map_throw_site_count(view->map); ++i) {
-        const Vo4DebugThrowSite *site = &vo4_debug_map_throw_sites(view->map)[i];
+    for (size_t i = 0; i < meo_debug_map_throw_site_count(view->map); ++i) {
+        const MeoDebugThrowSite *site = &meo_debug_map_throw_sites(view->map)[i];
         if (site->source_id != source_id)
             continue;
         unsigned long long line = line_at_offset(source_text, source_length, site->begin);
@@ -1706,27 +1706,27 @@ int vo4_debug_view_rewrite_set_breakpoints(Vo4DebugView *view, const char *body,
     free(source_text);
     if (!throw_count) {
         free(throw_lines);
-        vo4_json_free(root);
+        meo_json_free(root);
         return 0;
     }
-    Vo4Json *points = vo4_json_member(arguments, "breakpoints");
+    MeoJson *points = meo_json_member(arguments, "breakpoints");
     char *points_text = NULL;
     size_t points_length = 0;
     if (!points)
         points_text = strdup("[]");
     else
-        vo4_json_serialize(points, &points_text, &points_length);
+        meo_json_serialize(points, &points_text, &points_length);
     if (!points_text) {
         free(throw_lines);
-        vo4_json_free(root);
+        meo_json_free(root);
         return -1;
     }
-    unsigned long long *existing = calloc(points && points->kind == VO4_JSON_ARRAY
+    unsigned long long *existing = calloc(points && points->kind == MEO_JSON_ARRAY
         ? points->u.array.count : 0, sizeof(*existing));
     size_t existing_count = 0;
-    if (points && points->kind == VO4_JSON_ARRAY) {
+    if (points && points->kind == MEO_JSON_ARRAY) {
         for (size_t i = 0; i < points->u.array.count; ++i) {
-            Vo4Json *line_value = vo4_json_member(points->u.array.items[i], "line");
+            MeoJson *line_value = meo_json_member(points->u.array.items[i], "line");
             unsigned long long line;
             if (line_value && json_unsigned(line_value, &line))
                 existing[existing_count++] = line;
@@ -1739,7 +1739,7 @@ int vo4_debug_view_rewrite_set_breakpoints(Vo4DebugView *view, const char *body,
         free(existing);
         free(points_text);
         free(throw_lines);
-        vo4_json_free(root);
+        meo_json_free(root);
         return -1;
     }
     size_t used = 0;
@@ -1767,7 +1767,7 @@ int vo4_debug_view_rewrite_set_breakpoints(Vo4DebugView *view, const char *body,
             free(existing);
             free(points_text);
             free(throw_lines);
-            vo4_json_free(root);
+            meo_json_free(root);
             return -1;
         }
         used += (size_t)written;
@@ -1775,20 +1775,20 @@ int vo4_debug_view_rewrite_set_breakpoints(Vo4DebugView *view, const char *body,
     }
     merged[used++] = ']';
     merged[used] = '\0';
-    Vo4Json *path_value = vo4_json_new_string(path->u.text);
+    MeoJson *path_value = meo_json_new_string(path->u.text);
     char *path_text = NULL;
     size_t path_length = 0;
-    if (!vo4_json_serialize(path_value, &path_text, &path_length)) {
+    if (!meo_json_serialize(path_value, &path_text, &path_length)) {
         free(merged);
         free(existing);
         free(points_text);
         free(throw_lines);
         free(path_value);
-        vo4_json_free(root);
+        meo_json_free(root);
         return -1;
     }
-    vo4_json_free(path_value);
-    Vo4Json *seq = vo4_json_member(root, "seq");
+    meo_json_free(path_value);
+    MeoJson *seq = meo_json_member(root, "seq");
     char *output = malloc(used + path_length + 256);
     if (!output) {
         free(merged);
@@ -1796,19 +1796,19 @@ int vo4_debug_view_rewrite_set_breakpoints(Vo4DebugView *view, const char *body,
         free(existing);
         free(points_text);
         free(throw_lines);
-        vo4_json_free(root);
+        meo_json_free(root);
         return -1;
     }
     int written = snprintf(output, used + path_length + 256,
         "{\"seq\":%s,\"type\":\"request\",\"command\":\"setBreakpoints\","
         "\"arguments\":{\"source\":{\"path\":%s},\"breakpoints\":%s}}",
-        seq && seq->kind == VO4_JSON_NUMBER ? seq->u.text : "0", path_text, merged);
+        seq && seq->kind == MEO_JSON_NUMBER ? seq->u.text : "0", path_text, merged);
     free(merged);
     free(path_text);
     free(existing);
     free(points_text);
     free(throw_lines);
-    vo4_json_free(root);
+    meo_json_free(root);
     if (written < 0) {
         free(output);
         return -1;
@@ -1818,7 +1818,7 @@ int vo4_debug_view_rewrite_set_breakpoints(Vo4DebugView *view, const char *body,
     return 1;
 }
 
-int vo4_debug_view_redirect_exception_info(Vo4DebugView *view, const char *body,
+int meo_debug_view_redirect_exception_info(MeoDebugView *view, const char *body,
                                            size_t length, char **rewritten,
                                            size_t *rewritten_length,
                                            char *error, size_t error_capacity) {
@@ -1827,18 +1827,18 @@ int vo4_debug_view_redirect_exception_info(Vo4DebugView *view, const char *body,
     if (!view || !view->has_last_exception || !body)
         return 0;
     char parse_error[128];
-    Vo4Json *root = vo4_json_parse(body, length, parse_error, sizeof(parse_error));
+    MeoJson *root = meo_json_parse(body, length, parse_error, sizeof(parse_error));
     if (!root)
         return 0;
-    Vo4Json *command = vo4_json_member(root, "command");
-    if (!command || command->kind != VO4_JSON_STRING ||
+    MeoJson *command = meo_json_member(root, "command");
+    if (!command || command->kind != MEO_JSON_STRING ||
         strcmp(command->u.text, "exceptionInfo")) {
-        vo4_json_free(root);
+        meo_json_free(root);
         return 0;
     }
-    Vo4Json *seq = vo4_json_member(root, "seq");
+    MeoJson *seq = meo_json_member(root, "seq");
     char *output = NULL;
-    if (seq && seq->kind == VO4_JSON_NUMBER) {
+    if (seq && seq->kind == MEO_JSON_NUMBER) {
         size_t capacity = strlen(seq->u.text) + 64;
         output = malloc(capacity);
         if (output) {
@@ -1848,7 +1848,7 @@ int vo4_debug_view_redirect_exception_info(Vo4DebugView *view, const char *body,
         }
         view->exception_info_request_seq = strtoull(seq->u.text, NULL, 10);
     }
-    vo4_json_free(root);
+    meo_json_free(root);
     if (!output) {
         view_error(error, error_capacity, "cannot build exceptionInfo query");
         return -1;
@@ -1858,7 +1858,7 @@ int vo4_debug_view_redirect_exception_info(Vo4DebugView *view, const char *body,
     return 1;
 }
 
-static int send_step_request(Vo4DebugView *view, const char *command,
+static int send_step_request(MeoDebugView *view, const char *command,
                              int with_frame, unsigned long long *sequence_out,
                              char *error, size_t error_capacity) {
     unsigned long long sequence = view->next_sequence++;
@@ -1883,20 +1883,20 @@ static int send_step_request(Vo4DebugView *view, const char *command,
     return 1;
 }
 
-static int translate_initialize_response(Vo4Json *root) {
-    Vo4Json *body = vo4_json_member(root, "body");
-    if (!body || body->kind != VO4_JSON_OBJECT)
+static int translate_initialize_response(MeoJson *root) {
+    MeoJson *body = meo_json_member(root, "body");
+    if (!body || body->kind != MEO_JSON_OBJECT)
         return 0;
     char error[128];
     static const char filters_json[] =
-        "[{\"filter\":\"vo4-throw\",\"label\":\"On Vo4 Throw\",\"default\":false},"
-        "{\"filter\":\"vo4-uncaught\",\"label\":\"On Vo4 Uncaught Exception\","
+        "[{\"filter\":\"meo-throw\",\"label\":\"On Meo Throw\",\"default\":false},"
+        "{\"filter\":\"meo-uncaught\",\"label\":\"On Meo Uncaught Exception\","
         "\"default\":false}]";
-    Vo4Json *filters = vo4_json_parse(filters_json, sizeof(filters_json) - 1,
+    MeoJson *filters = meo_json_parse(filters_json, sizeof(filters_json) - 1,
                                       error, sizeof(error));
     if (!filters)
         return 0;
-    return vo4_json_set(body, "exceptionBreakpointFilters", filters) ? 1 : 0;
+    return meo_json_set(body, "exceptionBreakpointFilters", filters) ? 1 : 0;
 }
 
 static char *copy_text_range(const char *start, size_t length) {
@@ -1908,9 +1908,9 @@ static char *copy_text_range(const char *start, size_t length) {
     return copy;
 }
 
-static int parse_debug_exception_marker(Vo4DebugView *view, const char *output) {
-    static const char begin_token[] = "__VO4_DEBUG_EXCEPTION_BEGIN__\n";
-    static const char end_token[] = "\n__VO4_DEBUG_EXCEPTION_END__";
+static int parse_debug_exception_marker(MeoDebugView *view, const char *output) {
+    static const char begin_token[] = "__MEO_DEBUG_EXCEPTION_BEGIN__\n";
+    static const char end_token[] = "\n__MEO_DEBUG_EXCEPTION_END__";
     const char *begin = strstr(output, begin_token);
     if (!begin)
         return 0;
@@ -1936,7 +1936,7 @@ static int parse_debug_exception_marker(Vo4DebugView *view, const char *output) 
     const char *rest = message_start + message_length;
     char *awaits_copy = NULL;
     char *runtime_trace_copy = NULL;
-    static const char awaits_token[] = "__VO4_DEBUG_EXCEPTION_AWAITS__\n";
+    static const char awaits_token[] = "__MEO_DEBUG_EXCEPTION_AWAITS__\n";
     const char *awaits_marker = strstr(rest, awaits_token);
     if (awaits_marker) {
         const char *cursor = awaits_marker + sizeof(awaits_token) - 1;
@@ -2007,7 +2007,7 @@ parse_ok:
     char *path_copy = copy_text_range(path_start, (size_t)(path_end - path_start));
     char *message_copy = copy_text_range(message_start, (size_t)message_length);
     if (message_copy) {
-        static const char runtime_token[] = "\n__VO4_DEBUG_EXCEPTION_TRACE__\n";
+        static const char runtime_token[] = "\n__MEO_DEBUG_EXCEPTION_TRACE__\n";
         char *runtime_start = strstr(message_copy, runtime_token);
         if (runtime_start) {
             *runtime_start = '\0';
@@ -2040,7 +2040,7 @@ parse_ok:
     return 1;
 }
 
-static void clear_pending_exception(Vo4DebugView *view) {
+static void clear_pending_exception(MeoDebugView *view) {
     free(view->pending_exception_type);
     free(view->pending_exception_path);
     free(view->pending_exception_message);
@@ -2059,25 +2059,25 @@ static int debug_output_may_be_marker(const char *buffer, size_t length) {
         ++start;
     if (start == length)
         return 1;
-    static const char prefix[] = "__VO4_DEBUG_EXCEPTION_BEGIN__\n";
+    static const char prefix[] = "__MEO_DEBUG_EXCEPTION_BEGIN__\n";
     size_t remaining = length - start;
     size_t compare = remaining < sizeof(prefix) - 1 ? remaining : sizeof(prefix) - 1;
     return memcmp(buffer + start, prefix, compare) == 0;
 }
 
-static const Vo4DebugThrowSite *throw_site_for_frame(Vo4DebugView *view,
-                                                     Vo4Json *frame) {
-    Vo4Json *source = vo4_json_member(frame, "source");
-    Vo4Json *path = vo4_json_member(source, "path");
-    Vo4Json *line_value = vo4_json_member(frame, "line");
+static const MeoDebugThrowSite *throw_site_for_frame(MeoDebugView *view,
+                                                     MeoJson *frame) {
+    MeoJson *source = meo_json_member(frame, "source");
+    MeoJson *path = meo_json_member(source, "path");
+    MeoJson *line_value = meo_json_member(frame, "line");
     unsigned long long line;
-    if (!path || path->kind != VO4_JSON_STRING || !line_value ||
+    if (!path || path->kind != MEO_JSON_STRING || !line_value ||
         !json_unsigned(line_value, &line))
         return NULL;
     size_t source_id = (size_t)-1;
-    for (size_t i = 0; i < vo4_debug_map_source_count(view->map); ++i)
-        if (vo4_debug_map_sources(view->map)[i].path &&
-            source_paths_equal(vo4_debug_map_sources(view->map)[i].path,
+    for (size_t i = 0; i < meo_debug_map_source_count(view->map); ++i)
+        if (meo_debug_map_sources(view->map)[i].path &&
+            source_paths_equal(meo_debug_map_sources(view->map)[i].path,
                                path->u.text)) {
             source_id = i;
             break;
@@ -2088,9 +2088,9 @@ static const Vo4DebugThrowSite *throw_site_for_frame(Vo4DebugView *view,
     char *text = read_source_file(path->u.text, &length);
     if (!text)
         return NULL;
-    const Vo4DebugThrowSite *found = NULL;
-    for (size_t i = 0; i < vo4_debug_map_throw_site_count(view->map); ++i) {
-        const Vo4DebugThrowSite *site = &vo4_debug_map_throw_sites(view->map)[i];
+    const MeoDebugThrowSite *found = NULL;
+    for (size_t i = 0; i < meo_debug_map_throw_site_count(view->map); ++i) {
+        const MeoDebugThrowSite *site = &meo_debug_map_throw_sites(view->map)[i];
         if (site->source_id == source_id &&
             line_at_offset(text, length, site->begin) == line) {
             found = site;
@@ -2101,22 +2101,22 @@ static const Vo4DebugThrowSite *throw_site_for_frame(Vo4DebugView *view,
     return found;
 }
 
-static int frames_have_handler(Vo4DebugView *view, Vo4Json *frames) {
-    if (!frames || frames->kind != VO4_JSON_ARRAY)
+static int frames_have_handler(MeoDebugView *view, MeoJson *frames) {
+    if (!frames || frames->kind != MEO_JSON_ARRAY)
         return 0;
     for (size_t f = 0; f < frames->u.array.count; ++f) {
-        Vo4Json *frame = frames->u.array.items[f];
-        Vo4Json *source = vo4_json_member(frame, "source");
-        Vo4Json *path = vo4_json_member(source, "path");
-        Vo4Json *line_value = vo4_json_member(frame, "line");
+        MeoJson *frame = frames->u.array.items[f];
+        MeoJson *source = meo_json_member(frame, "source");
+        MeoJson *path = meo_json_member(source, "path");
+        MeoJson *line_value = meo_json_member(frame, "line");
         unsigned long long line;
-        if (!path || path->kind != VO4_JSON_STRING || !line_value ||
+        if (!path || path->kind != MEO_JSON_STRING || !line_value ||
             !json_unsigned(line_value, &line))
             continue;
         size_t source_id = (size_t)-1;
-        for (size_t i = 0; i < vo4_debug_map_source_count(view->map); ++i)
-            if (vo4_debug_map_sources(view->map)[i].path &&
-                source_paths_equal(vo4_debug_map_sources(view->map)[i].path,
+        for (size_t i = 0; i < meo_debug_map_source_count(view->map); ++i)
+            if (meo_debug_map_sources(view->map)[i].path &&
+                source_paths_equal(meo_debug_map_sources(view->map)[i].path,
                                    path->u.text)) {
                 source_id = i;
                 break;
@@ -2127,8 +2127,8 @@ static int frames_have_handler(Vo4DebugView *view, Vo4Json *frames) {
         char *text = read_source_file(path->u.text, &length);
         if (!text)
             continue;
-        for (size_t i = 0; i < vo4_debug_map_handler_count(view->map); ++i) {
-            const Vo4DebugHandler *handler = &vo4_debug_map_handlers(view->map)[i];
+        for (size_t i = 0; i < meo_debug_map_handler_count(view->map); ++i) {
+            const MeoDebugHandler *handler = &meo_debug_map_handlers(view->map)[i];
             if (handler->source_id != source_id)
                 continue;
             unsigned long long begin = line_at_offset(text, length, handler->try_begin);
@@ -2143,7 +2143,7 @@ static int frames_have_handler(Vo4DebugView *view, Vo4Json *frames) {
     return 0;
 }
 
-int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length,
+int meo_debug_view_translate(MeoDebugView *view, const char *body, size_t length,
                              char **rewritten, size_t *rewritten_length,
                              char *error, size_t error_capacity) {
     if (!view || !body || !rewritten || !rewritten_length) {
@@ -2154,11 +2154,11 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
     *rewritten_length = 0;
     if (view->raw_c)
         return 0;
-    Vo4Json *root = vo4_json_parse(body, length, error, error_capacity);
+    MeoJson *root = meo_json_parse(body, length, error, error_capacity);
     if (!root)
         return -1;
     if (view->throw_wait_sequence) {
-        Vo4Json *request_seq = vo4_json_member(root, "request_seq");
+        MeoJson *request_seq = meo_json_member(root, "request_seq");
         unsigned long long sequence;
         if (request_seq && json_unsigned(request_seq, &sequence) &&
             sequence == view->throw_wait_sequence) {
@@ -2166,18 +2166,18 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
             int stage = view->throw_state;
             if (stage == 1) {
                 view->throw_state = 2;
-                vo4_json_free(root);
+                meo_json_free(root);
                 return 2;
             }
             if (stage == 3) {
                 view->throw_state = 0;
-                view->step_request_kind = VO4_STEP_NONE;
+                view->step_request_kind = MEO_STEP_NONE;
                 view->step_filtering = 0;
                 char *event_text = view->throw_event;
                 size_t event_length = view->throw_event_length;
                 view->throw_event = NULL;
                 view->throw_event_length = 0;
-                vo4_json_free(root);
+                meo_json_free(root);
                 if (!event_text) {
                     view_error(error, error_capacity, "missing throw handler stop event");
                     return -1;
@@ -2189,7 +2189,7 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
         }
     }
     if (view->exception_info_request_seq) {
-        Vo4Json *request_seq = vo4_json_member(root, "request_seq");
+        MeoJson *request_seq = meo_json_member(root, "request_seq");
         unsigned long long sequence;
         if (request_seq && json_unsigned(request_seq, &sequence) &&
             sequence == view->exception_info_request_seq) {
@@ -2198,61 +2198,61 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
             static const char info_template[] =
                 "{\"exceptionId\":\"\",\"description\":\"\",\"breakMode\":\"always\","
                 "\"details\":{\"message\":\"\",\"typeName\":\"\"}}";
-            Vo4Json *body = vo4_json_parse(info_template, sizeof(info_template) - 1,
+            MeoJson *body = meo_json_parse(info_template, sizeof(info_template) - 1,
                                            error_text, sizeof(error_text));
             if (body) {
-                Vo4Json *details = vo4_json_member(body, "details");
-                vo4_json_set(body, "exceptionId",
-                             vo4_json_new_string(view->last_exception_type
-                                 ? view->last_exception_type : "Vo4Exception"));
+                MeoJson *details = meo_json_member(body, "details");
+                meo_json_set(body, "exceptionId",
+                             meo_json_new_string(view->last_exception_type
+                                 ? view->last_exception_type : "MeoException"));
                 char description[512];
                 if (view->last_exception_message)
                     snprintf(description, sizeof(description),
-                             "Vo4 exception %s (%s) at %s:%llu",
+                             "Meo exception %s (%s) at %s:%llu",
                              view->last_exception_type ? view->last_exception_type
-                                                       : "Vo4Exception",
+                                                       : "MeoException",
                              view->last_exception_message,
                              view->last_exception_path ? view->last_exception_path
                                                        : "<unknown>",
                              view->last_exception_line);
                 else
                     snprintf(description, sizeof(description),
-                             "Vo4 exception %s at %s:%llu",
+                             "Meo exception %s at %s:%llu",
                              view->last_exception_type ? view->last_exception_type
-                                                       : "Vo4Exception",
+                                                       : "MeoException",
                              view->last_exception_path ? view->last_exception_path
                                                        : "<unknown>",
                              view->last_exception_line);
-                vo4_json_set(body, "description", vo4_json_new_string(description));
-                vo4_json_set(details, "typeName",
-                             vo4_json_new_string(view->last_exception_type
-                                 ? view->last_exception_type : "Vo4Exception"));
-                vo4_json_set(details, "message", vo4_json_new_string(description));
+                meo_json_set(body, "description", meo_json_new_string(description));
+                meo_json_set(details, "typeName",
+                             meo_json_new_string(view->last_exception_type
+                                 ? view->last_exception_type : "MeoException"));
+                meo_json_set(details, "message", meo_json_new_string(description));
                 if (view->last_exception_frames) {
                     char trace_error[128];
-                    Vo4Json *frames = vo4_json_parse(
+                    MeoJson *frames = meo_json_parse(
                         view->last_exception_frames,
                         strlen(view->last_exception_frames),
                         trace_error, sizeof(trace_error));
-                    if (frames && frames->kind == VO4_JSON_ARRAY) {
+                    if (frames && frames->kind == MEO_JSON_ARRAY) {
                         size_t capacity = 131072;
                         char *trace = calloc(1, capacity);
                         if (trace) {
                             size_t used = 0;
                             for (size_t i = 0; i < frames->u.array.count; ++i) {
-                                Vo4Json *frame = frames->u.array.items[i];
-                                Vo4Json *name = vo4_json_member(frame, "name");
-                                Vo4Json *source = vo4_json_member(frame, "source");
-                                Vo4Json *path = vo4_json_member(source, "path");
-                                Vo4Json *line_value = vo4_json_member(frame, "line");
+                                MeoJson *frame = frames->u.array.items[i];
+                                MeoJson *name = meo_json_member(frame, "name");
+                                MeoJson *source = meo_json_member(frame, "source");
+                                MeoJson *path = meo_json_member(source, "path");
+                                MeoJson *line_value = meo_json_member(frame, "line");
                                 unsigned long long line = 0;
                                 if (line_value)
                                     json_unsigned(line_value, &line);
-                                const char *name_text = name && name->kind == VO4_JSON_STRING
+                                const char *name_text = name && name->kind == MEO_JSON_STRING
                                     ? name->u.text : "<frame>";
-                                const char *path_text = path && path->kind == VO4_JSON_STRING
+                                const char *path_text = path && path->kind == MEO_JSON_STRING
                                     ? path->u.text : "<unknown>";
-                                const Vo4DebugFunction *function =
+                                const MeoDebugFunction *function =
                                     find_frame_function(view->map, name_text);
                                 if (!function)
                                     continue;
@@ -2268,16 +2268,16 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
                                 }
                                 used += (size_t)written;
                             }
-                            vo4_json_set(details, "stackTrace",
-                                         vo4_json_new_string(trace));
+                            meo_json_set(details, "stackTrace",
+                                         meo_json_new_string(trace));
                             free(trace);
                         }
                     }
-                    vo4_json_free(frames);
+                    meo_json_free(frames);
                 }
                 if (view->last_exception_awaits) {
-                    Vo4Json *trace_value = vo4_json_member(details, "stackTrace");
-                    size_t old_length = trace_value && trace_value->kind == VO4_JSON_STRING
+                    MeoJson *trace_value = meo_json_member(details, "stackTrace");
+                    size_t old_length = trace_value && trace_value->kind == MEO_JSON_STRING
                         ? strlen(trace_value->u.text) : 0;
                     size_t await_length = strlen(view->last_exception_awaits);
                     char *combined = malloc(old_length + await_length + 1);
@@ -2286,16 +2286,16 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
                             memcpy(combined, trace_value->u.text, old_length);
                         memcpy(combined + old_length, view->last_exception_awaits,
                                await_length + 1);
-                        vo4_json_set(details, "stackTrace",
-                                     vo4_json_new_string(combined));
+                        meo_json_set(details, "stackTrace",
+                                     meo_json_new_string(combined));
                         free(combined);
                     }
                 }
                 if (view->last_exception_runtime_trace) {
-                    vo4_json_set(details, "runtimeTrace",
-                                 vo4_json_new_string(view->last_exception_runtime_trace));
-                    Vo4Json *trace_value = vo4_json_member(details, "stackTrace");
-                    size_t old_length = trace_value && trace_value->kind == VO4_JSON_STRING
+                    meo_json_set(details, "runtimeTrace",
+                                 meo_json_new_string(view->last_exception_runtime_trace));
+                    MeoJson *trace_value = meo_json_member(details, "stackTrace");
+                    size_t old_length = trace_value && trace_value->kind == MEO_JSON_STRING
                         ? strlen(trace_value->u.text) : 0;
                     size_t runtime_length = strlen(view->last_exception_runtime_trace);
                     char *combined = malloc(old_length + runtime_length + 1);
@@ -2304,17 +2304,17 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
                             memcpy(combined, trace_value->u.text, old_length);
                         memcpy(combined + old_length, view->last_exception_runtime_trace,
                                runtime_length + 1);
-                        vo4_json_set(details, "stackTrace",
-                                     vo4_json_new_string(combined));
+                        meo_json_set(details, "stackTrace",
+                                     meo_json_new_string(combined));
                         free(combined);
                     }
                 }
-                vo4_json_set(root, "command", vo4_json_new_string("exceptionInfo"));
-                vo4_json_set(root, "body", body);
+                meo_json_set(root, "command", meo_json_new_string("exceptionInfo"));
+                meo_json_set(root, "body", body);
                 char *text = NULL;
                 size_t text_length = 0;
-                int serialized = vo4_json_serialize(root, &text, &text_length);
-                vo4_json_free(root);
+                int serialized = meo_json_serialize(root, &text, &text_length);
+                meo_json_free(root);
                 if (!serialized) {
                     view_error(error, error_capacity, "cannot serialize exceptionInfo response");
                     return -1;
@@ -2326,19 +2326,19 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
         }
     }
     if (view->exception_check_sequence) {
-        Vo4Json *request_seq = vo4_json_member(root, "request_seq");
+        MeoJson *request_seq = meo_json_member(root, "request_seq");
         unsigned long long sequence;
         if (request_seq && json_unsigned(request_seq, &sequence) &&
             sequence == view->exception_check_sequence) {
             view->exception_check_sequence = 0;
-            Vo4Json *body = vo4_json_member(root, "body");
-            Vo4Json *frames = vo4_json_member(body, "stackFrames");
-            Vo4Json *top = frames && frames->kind == VO4_JSON_ARRAY &&
+            MeoJson *body = meo_json_member(root, "body");
+            MeoJson *frames = meo_json_member(body, "stackFrames");
+            MeoJson *top = frames && frames->kind == MEO_JSON_ARRAY &&
                 frames->u.array.count ? frames->u.array.items[0] : NULL;
-            const Vo4DebugThrowSite *site = top ? throw_site_for_frame(view, top) : NULL;
-            Vo4DebugThrowSite synthetic = {0};
+            const MeoDebugThrowSite *site = top ? throw_site_for_frame(view, top) : NULL;
+            MeoDebugThrowSite synthetic = {0};
             if (!site && view->pending_exception_valid) {
-                synthetic.kind = VO4_DEBUG_THROW_SITE_THROW;
+                synthetic.kind = MEO_DEBUG_THROW_SITE_THROW;
                 synthetic.exception_type = view->pending_exception_type;
                 synthetic.literal_message = view->pending_exception_message;
                 site = &synthetic;
@@ -2347,7 +2347,7 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
             char *frames_text = NULL;
             size_t frames_length = 0;
             if (site)
-                vo4_json_serialize(frames, &frames_text, &frames_length);
+                meo_json_serialize(frames, &frames_text, &frames_length);
             unsigned long long exception_line = 0;
             char *exception_path = NULL;
             if (site && top) {
@@ -2356,11 +2356,11 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
                     exception_path = strdup(view->pending_exception_path
                         ? view->pending_exception_path : "<unknown>");
                 } else {
-                    Vo4Json *line_value = vo4_json_member(top, "line");
-                    Vo4Json *source = vo4_json_member(top, "source");
-                    Vo4Json *path_value = vo4_json_member(source, "path");
+                    MeoJson *line_value = meo_json_member(top, "line");
+                    MeoJson *source = meo_json_member(top, "source");
+                    MeoJson *path_value = meo_json_member(source, "path");
                     if (line_value && json_unsigned(line_value, &exception_line) &&
-                        path_value && path_value->kind == VO4_JSON_STRING)
+                        path_value && path_value->kind == MEO_JSON_STRING)
                         exception_path = strdup(path_value->u.text);
                 }
             }
@@ -2368,7 +2368,7 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
             size_t event_length = view->exception_event_length;
             view->exception_event = NULL;
             view->exception_event_length = 0;
-            vo4_json_free(root);
+            meo_json_free(root);
             if (!event_text) {
                 view_error(error, error_capacity, "missing held exception stop event");
                 return -1;
@@ -2388,11 +2388,11 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
             }
             if (site) {
                 char *event_type = strdup(site->exception_type
-                    ? site->exception_type : "Vo4Exception");
+                    ? site->exception_type : "MeoException");
                 free(view->last_exception_type);
                 free(view->last_exception_path);
                 view->last_exception_type = strdup(site->exception_type
-                    ? site->exception_type : "Vo4Exception");
+                    ? site->exception_type : "MeoException");
                 free(view->last_exception_message);
                 view->last_exception_message = site->literal_message
                     ? strdup(site->literal_message) : NULL;
@@ -2413,21 +2413,21 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
                 frames_text = NULL;
                 clear_pending_exception(view);
                 char parse_error[128];
-                Vo4Json *event_root = vo4_json_parse(event_text, event_length,
+                MeoJson *event_root = meo_json_parse(event_text, event_length,
                                                      parse_error, sizeof(parse_error));
                 if (event_root) {
-                    Vo4Json *event_body = vo4_json_member(event_root, "body");
-                    vo4_json_set(event_body, "reason", vo4_json_new_string("exception"));
-                    vo4_json_set(event_body, "description", vo4_json_new_string("Vo4 exception"));
-                    vo4_json_set(event_body, "text",
-                                 vo4_json_new_string(event_type
-                                     ? event_type : "Vo4Exception"));
+                    MeoJson *event_body = meo_json_member(event_root, "body");
+                    meo_json_set(event_body, "reason", meo_json_new_string("exception"));
+                    meo_json_set(event_body, "description", meo_json_new_string("Meo exception"));
+                    meo_json_set(event_body, "text",
+                                 meo_json_new_string(event_type
+                                     ? event_type : "MeoException"));
                     free(event_text);
                     event_text = NULL;
                     size_t ignored = 0;
-                    vo4_json_serialize(event_root, &event_text, &ignored);
+                    meo_json_serialize(event_root, &event_text, &ignored);
                     event_length = ignored;
-                    vo4_json_free(event_root);
+                    meo_json_free(event_root);
                 }
                 free(event_type);
             }
@@ -2440,7 +2440,7 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
         }
     }
     if (view->step_wait_sequence) {
-        Vo4Json *request_seq = vo4_json_member(root, "request_seq");
+        MeoJson *request_seq = meo_json_member(root, "request_seq");
         unsigned long long sequence;
         if (request_seq && json_unsigned(request_seq, &sequence) &&
             sequence == view->step_wait_sequence) {
@@ -2448,29 +2448,29 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
             int stage = view->step_wait_stage;
             view->step_wait_stage = 0;
             if (stage == 2) {
-                vo4_json_free(root);
+                meo_json_free(root);
                 return 2;
             }
             if (stage == 1) {
-                Vo4Json *body = vo4_json_member(root, "body");
-                Vo4Json *frames = vo4_json_member(body, "stackFrames");
-                Vo4Json *top = frames && frames->kind == VO4_JSON_ARRAY &&
+                MeoJson *body = meo_json_member(root, "body");
+                MeoJson *frames = meo_json_member(body, "stackFrames");
+                MeoJson *top = frames && frames->kind == MEO_JSON_ARRAY &&
                     frames->u.array.count ? frames->u.array.items[0] : NULL;
                 int visible = top && frame_is_source_visible(view, top);
                 int same_origin_out = visible &&
-                    view->step_request_kind == VO4_STEP_OUT &&
+                    view->step_request_kind == MEO_STEP_OUT &&
                     frame_same_as_previous_origin(view, top);
                 int same_origin_in = visible &&
-                    view->step_request_kind == VO4_STEP_IN &&
+                    view->step_request_kind == MEO_STEP_IN &&
                     frame_same_as_previous_origin(view, top);
                 if (visible && !same_origin_out && !same_origin_in) {
-                    view->step_request_kind = VO4_STEP_NONE;
+                    view->step_request_kind = MEO_STEP_NONE;
                     view->step_filtering = 0;
                     char *event_text = view->step_event;
                     size_t event_length = view->step_event_length;
                     view->step_event = NULL;
                     view->step_event_length = 0;
-                    vo4_json_free(root);
+                    meo_json_free(root);
                     if (!event_text) {
                         view_error(error, error_capacity, "missing held step event");
                         return -1;
@@ -2480,37 +2480,37 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
                     return 1;
                 }
                 unsigned long long next_sequence = 0;
-                const char *auto_command = view->step_request_kind == VO4_STEP_IN
+                const char *auto_command = view->step_request_kind == MEO_STEP_IN
                     ? "stepIn" : "next";
                 if (!send_step_request(view, auto_command, 0, &next_sequence,
                                        error, error_capacity)) {
-                    vo4_json_free(root);
+                    meo_json_free(root);
                     return -1;
                 }
                 view->step_wait_sequence = next_sequence;
                 view->step_wait_stage = 2;
-                vo4_json_free(root);
+                meo_json_free(root);
                 return 2;
             }
         }
     }
     if (view->pending) {
-        Vo4Json *completed = NULL;
+        MeoJson *completed = NULL;
         int consumed = consume_prefetch(view, root, &completed, error, error_capacity);
         if (consumed < 0) {
-            vo4_json_free(root);
+            meo_json_free(root);
             return -1;
         }
         if (consumed == 1) {
-            vo4_json_free(root);
+            meo_json_free(root);
             return 2;
         }
         if (consumed == 2) {
-            vo4_json_free(root);
+            meo_json_free(root);
             char *text = NULL;
             size_t text_length = 0;
-            int serialized = vo4_json_serialize(completed, &text, &text_length);
-            vo4_json_free(completed);
+            int serialized = meo_json_serialize(completed, &text, &text_length);
+            meo_json_free(completed);
             if (!serialized) {
                 view_error(error, error_capacity, "cannot serialize translated DAP response");
                 return -1;
@@ -2520,14 +2520,14 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
             return 1;
         }
     }
-    Vo4Json *type = vo4_json_member(root, "type");
-    Vo4Json *command = vo4_json_member(root, "command");
-    Vo4Json *event = vo4_json_member(root, "event");
-    if (type && type->kind == VO4_JSON_STRING && !strcmp(type->u.text, "event") &&
-        event && event->kind == VO4_JSON_STRING && !strcmp(event->u.text, "output")) {
-        Vo4Json *event_body = vo4_json_member(root, "body");
-        Vo4Json *output = vo4_json_member(event_body, "output");
-        if (output && output->kind == VO4_JSON_STRING) {
+    MeoJson *type = meo_json_member(root, "type");
+    MeoJson *command = meo_json_member(root, "command");
+    MeoJson *event = meo_json_member(root, "event");
+    if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "event") &&
+        event && event->kind == MEO_JSON_STRING && !strcmp(event->u.text, "output")) {
+        MeoJson *event_body = meo_json_member(root, "body");
+        MeoJson *output = meo_json_member(event_body, "output");
+        if (output && output->kind == MEO_JSON_STRING) {
             size_t output_length = strlen(output->u.text);
             if (view->debug_output_length + output_length + 1 >
                 view->debug_output_capacity) {
@@ -2554,16 +2554,16 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
                 if (parsed == 1) {
                     view->debug_output_length = 0;
                     view->debug_output_buffer[0] = '\0';
-                    vo4_json_free(root);
+                    meo_json_free(root);
                     return 2;
                 }
                 if (parsed == 2) {
-                    vo4_json_free(root);
+                    meo_json_free(root);
                     return 2;
                 }
                 if (debug_output_may_be_marker(view->debug_output_buffer,
                                                view->debug_output_length)) {
-                    vo4_json_free(root);
+                    meo_json_free(root);
                     return 2;
                 }
                 view->debug_output_length = 0;
@@ -2571,49 +2571,49 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
             }
         }
     }
-    if (type && type->kind == VO4_JSON_STRING && !strcmp(type->u.text, "event") &&
-        event && event->kind == VO4_JSON_STRING && !strcmp(event->u.text, "stopped") &&
+    if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "event") &&
+        event && event->kind == MEO_JSON_STRING && !strcmp(event->u.text, "stopped") &&
         (view->stop_on_throw || view->stop_on_uncaught) &&
-        view->step_request_kind == VO4_STEP_NONE &&
+        view->step_request_kind == MEO_STEP_NONE &&
         view->throw_state == 0 && !view->exception_check_sequence) {
-        Vo4Json *body = vo4_json_member(root, "body");
-        Vo4Json *reason = vo4_json_member(body, "reason");
-        if (reason && reason->kind == VO4_JSON_STRING && !strcmp(reason->u.text, "breakpoint")) {
+        MeoJson *body = meo_json_member(root, "body");
+        MeoJson *reason = meo_json_member(body, "reason");
+        if (reason && reason->kind == MEO_JSON_STRING && !strcmp(reason->u.text, "breakpoint")) {
             char *event_text = NULL;
             size_t event_length = 0;
-            if (!vo4_json_serialize(root, &event_text, &event_length)) {
+            if (!meo_json_serialize(root, &event_text, &event_length)) {
                 view_error(error, error_capacity, "cannot hold exception stop event");
-                vo4_json_free(root);
+                meo_json_free(root);
                 return -1;
             }
             free(view->exception_event);
             view->exception_event = event_text;
             view->exception_event_length = event_length;
-            Vo4Json *thread = vo4_json_member(body, "threadId");
+            MeoJson *thread = meo_json_member(body, "threadId");
             if (thread && json_unsigned(thread, &view->step_thread_id)) {
                 /* Use the stopped thread for the internal stack query. */
             }
             unsigned long long query_sequence = 0;
             if (!send_step_request(view, "stackTrace", 1, &query_sequence,
                                    error, error_capacity)) {
-                vo4_json_free(root);
+                meo_json_free(root);
                 return -1;
             }
             view->exception_check_sequence = query_sequence;
-            vo4_json_free(root);
+            meo_json_free(root);
             return 2;
         }
     }
-    if (type && type->kind == VO4_JSON_STRING && !strcmp(type->u.text, "event") &&
-        event && event->kind == VO4_JSON_STRING && !strcmp(event->u.text, "stopped") &&
+    if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "event") &&
+        event && event->kind == MEO_JSON_STRING && !strcmp(event->u.text, "stopped") &&
         view->throw_state == 2) {
-        Vo4Json *body = vo4_json_member(root, "body");
-        vo4_json_set(body, "reason", vo4_json_new_string("step"));
+        MeoJson *body = meo_json_member(root, "body");
+        meo_json_set(body, "reason", meo_json_new_string("step"));
         char *event_text = NULL;
         size_t event_length = 0;
-        if (!vo4_json_serialize(root, &event_text, &event_length)) {
+        if (!meo_json_serialize(root, &event_text, &event_length)) {
             view_error(error, error_capacity, "cannot hold throw handler stop event");
-            vo4_json_free(root);
+            meo_json_free(root);
             return -1;
         }
         free(view->throw_event);
@@ -2627,54 +2627,54 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
             : send_set_breakpoints(view, view->throw_source_path, "[]", 0,
                                    &restore_sequence, error, error_capacity);
         if (!sent) {
-            vo4_json_free(root);
+            meo_json_free(root);
             return -1;
         }
         view->throw_state = 3;
         view->throw_wait_sequence = restore_sequence;
-        vo4_json_free(root);
+        meo_json_free(root);
         return 2;
     }
-    if (type && type->kind == VO4_JSON_STRING && !strcmp(type->u.text, "event") &&
-        event && event->kind == VO4_JSON_STRING && !strcmp(event->u.text, "stopped") &&
-        view->step_request_kind != VO4_STEP_NONE) {
-        Vo4Json *body = vo4_json_member(root, "body");
-        Vo4Json *reason = vo4_json_member(body, "reason");
-        if (reason && reason->kind == VO4_JSON_STRING && !strcmp(reason->u.text, "step")) {
+    if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "event") &&
+        event && event->kind == MEO_JSON_STRING && !strcmp(event->u.text, "stopped") &&
+        view->step_request_kind != MEO_STEP_NONE) {
+        MeoJson *body = meo_json_member(root, "body");
+        MeoJson *reason = meo_json_member(body, "reason");
+        if (reason && reason->kind == MEO_JSON_STRING && !strcmp(reason->u.text, "step")) {
             char *event_text = NULL;
             size_t event_length = 0;
-            if (!vo4_json_serialize(root, &event_text, &event_length)) {
+            if (!meo_json_serialize(root, &event_text, &event_length)) {
                 view_error(error, error_capacity, "cannot hold translated DAP step event");
-                vo4_json_free(root);
+                meo_json_free(root);
                 return -1;
             }
             free(view->step_event);
             view->step_event = event_text;
             view->step_event_length = event_length;
-            Vo4Json *thread = vo4_json_member(body, "threadId");
+            MeoJson *thread = meo_json_member(body, "threadId");
             if (thread && json_unsigned(thread, &view->step_thread_id)) {
                 /* Keep the thread chosen by the stopped event. */
             }
             unsigned long long query_sequence = 0;
             if (!send_step_request(view, "stackTrace", 1, &query_sequence,
                                    error, error_capacity)) {
-                vo4_json_free(root);
+                meo_json_free(root);
                 return -1;
             }
             view->step_wait_sequence = query_sequence;
             view->step_wait_stage = 1;
             view->step_filtering = 1;
-            vo4_json_free(root);
+            meo_json_free(root);
             return 2;
         }
-        view->step_request_kind = VO4_STEP_NONE;
+        view->step_request_kind = MEO_STEP_NONE;
         view->step_filtering = 0;
     }
     int changed = 0;
-    if (view->have_active_reference && type && type->kind == VO4_JSON_STRING &&
+    if (view->have_active_reference && type && type->kind == MEO_JSON_STRING &&
         !strcmp(type->u.text, "response") && command &&
-        command->kind == VO4_JSON_STRING && !strcmp(command->u.text, "variables")) {
-        const Vo4DebugLocal *struct_local = NULL;
+        command->kind == MEO_JSON_STRING && !strcmp(command->u.text, "variables")) {
+        const MeoDebugLocal *struct_local = NULL;
         for (size_t i = 0; i < view->struct_ref_count; ++i)
             if (view->struct_refs[i].reference == view->active_variables_reference) {
                 struct_local = view->struct_refs[i].local;
@@ -2685,23 +2685,23 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
             changed = 1;
     }
     int locals = 0;
-    if (!changed && type && type->kind == VO4_JSON_STRING && !strcmp(type->u.text, "response") &&
-        command && command->kind == VO4_JSON_STRING) {
+    if (!changed && type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "response") &&
+        command && command->kind == MEO_JSON_STRING) {
         if (!strcmp(command->u.text, "stackTrace")) {
-            Vo4Json *response_body = vo4_json_member(root, "body");
-            Vo4Json *response_frames = vo4_json_member(response_body, "stackFrames");
-            if (response_frames && response_frames->kind == VO4_JSON_ARRAY &&
+            MeoJson *response_body = meo_json_member(root, "body");
+            MeoJson *response_frames = meo_json_member(response_body, "stackFrames");
+            if (response_frames && response_frames->kind == MEO_JSON_ARRAY &&
                 view->has_last_exception && view->last_exception_frames) {
                 char cache_error[128];
-                Vo4Json *cached = vo4_json_parse(
+                MeoJson *cached = meo_json_parse(
                     view->last_exception_frames,
                     strlen(view->last_exception_frames),
                     cache_error, sizeof(cache_error));
-                if (cached && cached->kind == VO4_JSON_ARRAY &&
+                if (cached && cached->kind == MEO_JSON_ARRAY &&
                     cached->u.array.count) {
-                    vo4_json_set(response_body, "stackFrames", cached);
+                    meo_json_set(response_body, "stackFrames", cached);
                 } else {
-                    vo4_json_free(cached);
+                    meo_json_free(cached);
                 }
             }
             changed = translate_stack_trace(view, root);
@@ -2714,20 +2714,20 @@ int vo4_debug_view_translate(Vo4DebugView *view, const char *body, size_t length
     if (changed && locals) {
         int prefetched = start_prefetch(view, root, error, error_capacity);
         if (prefetched < 0) {
-            vo4_json_free(root);
+            meo_json_free(root);
             return -1;
         }
         if (prefetched == 1)
             return 2;
     }
     if (!changed) {
-        vo4_json_free(root);
+        meo_json_free(root);
         return 0;
     }
     char *text = NULL;
     size_t text_length = 0;
-    int serialized = vo4_json_serialize(root, &text, &text_length);
-    vo4_json_free(root);
+    int serialized = meo_json_serialize(root, &text, &text_length);
+    meo_json_free(root);
     if (!serialized) {
         view_error(error, error_capacity, "cannot serialize translated DAP response");
         return -1;

@@ -89,7 +89,7 @@ static int map_object_record(MacMapLine line, size_t expected, MacMapLine *path)
     return 1;
 }
 
-int vo4_macos_parse_link_map(const unsigned char *data, size_t size,
+int meo_macos_parse_link_map(const unsigned char *data, size_t size,
                              const MacNativeMapInputs *inputs,
                              unsigned char *selected, size_t selected_size) {
     unsigned char *seen = NULL;
@@ -202,8 +202,8 @@ int vo4_macos_parse_link_map(const unsigned char *data, size_t size,
                     offset += inputs->archives[i].member_count;
                     ++i;
                 }
-                if (i == inputs->archive_count || path.size - p != sizeof("(vo4_m_00000000.o)") - 1 ||
-                    memcmp(path.data + p, "(vo4_m_", 7) ||
+                if (i == inputs->archive_count || path.size - p != sizeof("(meo_m_00000000.o)") - 1 ||
+                    memcmp(path.data + p, "(meo_m_", 7) ||
                     memcmp(path.data + p + 15, ".o)", 3))
                     goto cleanup;
                 for (size_t j = 0; j < 8; ++j) {
@@ -738,12 +738,12 @@ cleanup:
     return ok;
 }
 
-int vo4_macos_stream_link(const char *backend, char **arguments,
+int meo_macos_stream_link(const char *backend, char **arguments,
                           const MacNativeStream *streams, size_t count) {
     return stream_link(backend, arguments, streams, count, 0, 0, NULL, NULL, NULL);
 }
 
-int vo4_macos_stream_link_map(const char *backend, char **arguments,
+int meo_macos_stream_link_map(const char *backend, char **arguments,
                               const MacNativeStream *streams, size_t count, size_t map_argument,
                               size_t max_map_size, unsigned char **map, size_t *map_size,
                               int *stream_fds) {
@@ -757,7 +757,7 @@ int vo4_macos_stream_link_map(const char *backend, char **arguments,
                        map, map_size, stream_fds);
 }
 
-int vo4_macos_compile_memory(const char *backend, char **arguments,
+int meo_macos_compile_memory(const char *backend, char **arguments,
                              unsigned char **result, size_t *result_size) {
     MacStreamSignals guard = {0};
     unsigned char *output = NULL;

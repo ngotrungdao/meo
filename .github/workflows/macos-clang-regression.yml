@@ -20,10 +20,10 @@ jobs:
           sudo apt-get install -y clang lld
       - name: Generate C on a supported host
         run: |
-          python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/vo4c"
-          VO4_CLANG=/usr/bin/clang "$RUNNER_TEMP/vo4c" --emit-c \
+          python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/meoc"
+          MEO_CLANG=/usr/bin/clang "$RUNNER_TEMP/meoc" --emit-c \
             --c-header tests/fixtures/apple_ffi_smoke.h \
-            tests/fixtures/apple_ffi_smoke.vo4 "$RUNNER_TEMP/apple-ffi-smoke.c"
+            tests/fixtures/apple_ffi_smoke.meo "$RUNNER_TEMP/apple-ffi-smoke.c"
       - uses: actions/upload-artifact@v4
         with:
           name: apple-ffi-smoke-c
@@ -45,7 +45,7 @@ jobs:
           path: ${{ runner.temp }}
       - name: Build the macOS Clang compiler
         id: compiler
-        run: python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/vo4c"
+        run: python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/meoc"
       - name: Verify versioned distribution
         if: ${{ steps.compiler.outcome == 'success' }}
         run: python3 scripts/distribution.py --verify "$RUNNER_TEMP" --source-root .
@@ -53,18 +53,18 @@ jobs:
         if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
           python3 tests/harness/run_macos_cli_tests.py \
-            --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --cc /usr/bin/clang
+            --compiler "$RUNNER_TEMP/meoc" --clang /usr/bin/clang --cc /usr/bin/clang
       - name: Test macOS native headers and libraries
         if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
           python3 tests/harness/run_macos_native_headers_tests.py \
-            --compiler "$RUNNER_TEMP/vo4c" --cc /usr/bin/clang \
+            --compiler "$RUNNER_TEMP/meoc" --cc /usr/bin/clang \
             --reference-cc /usr/bin/clang
       - name: Test macOS packages
         if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
           python3 tests/harness/run_macos_package_tests.py \
-            --compiler "$RUNNER_TEMP/vo4c" --cc /usr/bin/clang \
+            --compiler "$RUNNER_TEMP/meoc" --cc /usr/bin/clang \
             --reference-cc /usr/bin/clang
       - name: Compile and run generated C with Clang
         if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
@@ -77,4 +77,4 @@ jobs:
         run: |
           python3 tests/fixtures/test_ios_simulator_launch.py
           python3 tests/harness/run_ios_simulator_tests.py \
-            --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang
+            --compiler "$RUNNER_TEMP/meoc" --clang /usr/bin/clang

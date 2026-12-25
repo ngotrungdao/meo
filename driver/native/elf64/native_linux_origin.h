@@ -1,5 +1,5 @@
-#ifndef VO4_NATIVE_LINUX_ORIGIN_H
-#define VO4_NATIVE_LINUX_ORIGIN_H
+#ifndef MEO_NATIVE_LINUX_ORIGIN_H
+#define MEO_NATIVE_LINUX_ORIGIN_H
 
 #include "../../common/native_internal.h"
 #include <stddef.h>

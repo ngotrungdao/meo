@@ -30,12 +30,12 @@ def check(root, installed, cc, sanitize):
     library = root / "stdlib"
     shutil.copytree(installed.parent / "stdlib", library)
     shutil.copy2(Path(__file__).with_name("allocation_probe.c"), root)
-    src, out, exe = root / "main.vo4", root / "program.c", root / "probe.exe"
+    src, out, exe = root / "main.meo", root / "program.c", root / "probe.exe"
     for replace in (False, True):
         lines = ['import std.text as t;', 'exception Wrong {}', 'void main() {']
         for name, (arguments, expected) in CASES.items():
             if replace:
-                path = library / "text/src/text" / (name + ".vo4")
+                path = library / "text/src/text" / (name + ".meo")
                 signature = path.read_text().split("public ")[1].split("{")[0]
                 expected = "false" if expected == "true" else f'"changed-{name}"'
                 path.write_text(f'module text; public {signature}{{ return {expected}; }}')
@@ -50,12 +50,12 @@ def check(root, installed, cc, sanitize):
         src.write_text("\n".join(lines + ["}"]), encoding="utf-8")
         run(root, compiler, "--emit-c", src, out)
         flags = ["-fsanitize=address", "-g"] if sanitize else []
-        run(root, cc, "-std=c99", "-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+        run(root, cc, "-std=c99", "-O2", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
             *flags, "allocation_probe.c", "-lm", "-o", exe)
         run(root, exe, expected="")
         code = out.read_text()
-        assert "vo_text_workspace(" not in code
-        for table in ("vo_case_upper[]", "vo_word_property[]", "vo_decomp[]"):
+        assert "meo_text_workspace(" not in code
+        for table in ("meo_case_upper[]", "meo_word_property[]", "meo_decomp[]"):
             assert (table in code) != replace, table
         if not replace:
             sweep_utf8_allocations(exe, root, "Unicode output and scratch")

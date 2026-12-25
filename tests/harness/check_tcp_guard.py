@@ -78,7 +78,7 @@ class Tree:
             self.win = win
             win.headroom()
             c.set_last_error(0)
-            job = win.check(win.create(None, r"Local\Vo4TestGuard"))
+            job = win.check(win.create(None, r"Local\MeoTestGuard"))
             try:
                 if c.get_last_error() == 183:
                     raise Hold("guard already active")

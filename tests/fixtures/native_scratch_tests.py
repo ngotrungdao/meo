@@ -17,9 +17,9 @@ def main():
     args = parser.parse_args()
     example = Path(__file__).resolve().parents[2] / "examples" / "96_scratch_library"
     cc = args.cc.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-scratch-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-scratch-") as directory:
         root = Path(directory)
-        for name in ("vo4.toml", "stream.c", "stream.h", "consumer.c"):
+        for name in ("meo.toml", "stream.c", "stream.h", "consumer.c"):
             shutil.copy2(example / name, root)
         shutil.copytree(example / "src", root / "src")
         if sys.platform == "win32":

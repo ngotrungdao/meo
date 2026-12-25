@@ -30,7 +30,7 @@ static void free_source_paths(ModuleDir *m) {
     m->paths = NULL;
 }
 
-static void free_module_files(Vo4Source *files, size_t count) {
+static void free_module_files(MeoSource *files, size_t count) {
     if (!files) return;
     for (size_t i = 0; i < count; ++i) {
         free((void *)files[i].path);
@@ -82,17 +82,17 @@ int package_discover_directory(Package *p, const PackagePath *name) {
 }
 
 static int compare_sources(const void *a, const void *b) {
-    return strcmp(((const Vo4Source *)a)->path, ((const Vo4Source *)b)->path);
+    return strcmp(((const MeoSource *)a)->path, ((const MeoSource *)b)->path);
 }
 
 int package_load_module(void *context, const void *owner, const char *name,
-                        const Vo4Source **files, size_t *count) {
+                        const MeoSource **files, size_t *count) {
     (void)context;
     const Package *p = owner;
     ModuleDir *m = find_module_dir(p, name);
     if (!m) return 0;
     if (!m->files) {
-        Vo4Source *loaded = calloc(m->count, sizeof(*loaded));
+        MeoSource *loaded = calloc(m->count, sizeof(*loaded));
         if (!loaded) return 0;
         for (size_t i = 0; i < m->count; ++i) {
             loaded[i].path = package_path_to_utf8(m->paths[i]);
@@ -147,7 +147,7 @@ static int load_catalog(Graph *g) {
     toml_datum_t root = doc.toptab, entries = toml_get(root, "providers");
     toml_datum_t version = toml_get(root, "version"), revision = toml_get(root, "stdlib_revision");
     int valid = root.u.tab.size == 5 && version.type == TOML_INT64 && version.u.int64 == 1 &&
-        revision.type == TOML_INT64 && revision.u.int64 == VO4_STDLIB_REVISION &&
+        revision.type == TOML_INT64 && revision.u.int64 == MEO_STDLIB_REVISION &&
         catalog_string(toml_get(root, "defaults"), standard_defaults) &&
         catalog_string(toml_get(root, "conversions"), standard_conversions) &&
         entries.type == TOML_TABLE && entries.u.tab.size > 0 &&
@@ -269,7 +269,7 @@ static int load_binding_index(Graph *g) {
                 binding_table_keys(defaults, default_keys, 1) &&
                 strings.type == TOML_TABLE &&
                 version.type == TOML_INT64 && version.u.int64 == 1 &&
-                revision.type == TOML_INT64 && revision.u.int64 == VO4_STDLIB_REVISION;
+                revision.type == TOML_INT64 && revision.u.int64 == MEO_STDLIB_REVISION;
     const int provider_length = 4 + (int)strlen(standard_defaults);
     const int prefix = provider_length + 1;
     if (valid)
@@ -324,7 +324,7 @@ static int load_binding_index(Graph *g) {
 /* The default index names a canonical provider, never an import alias or a
    private dependency. Read it only when a default binding is requested. */
 int package_load_default_binding(void *context, const char *receiver, const char *method,
-                                 Vo4Source *source, const void **owner) {
+                                 MeoSource *source, const void **owner) {
     Graph *g = context;
     int template_op = !strcmp(receiver, "template");
     int list_op = !strcmp(receiver, "string_list");
@@ -375,7 +375,7 @@ int package_load_default_binding(void *context, const char *receiver, const char
             if (back && (!base || back > base)) base = back;
 #endif
             base = base ? base + 1 : path;
-            if (!strncmp(base, stem, length) && !strcmp(base + length, ".vo4")) {
+            if (!strncmp(base, stem, length) && !strcmp(base + length, ".meo")) {
                 *source = module->files[i];
                 *owner = p;
                 return 1;
@@ -393,10 +393,10 @@ int package_load_default_binding(void *context, const char *receiver, const char
         memcpy(binding->name, stem, stem_length + 1);
         binding->next = p->bindings;
         p->bindings = binding;
-        char *filename = malloc(stem_length + sizeof(".vo4"));
+        char *filename = malloc(stem_length + sizeof(".meo"));
         if (!filename) return -1;
         memcpy(filename, stem, stem_length);
-        memcpy(filename + stem_length, ".vo4", sizeof(".vo4"));
+        memcpy(filename + stem_length, ".meo", sizeof(".meo"));
         PackagePath *folder = package_join_utf8(p->src, standard_defaults);
         PackagePath *path = folder ? package_join_utf8(folder, filename) : NULL;
         free(filename);
@@ -409,7 +409,7 @@ int package_load_default_binding(void *context, const char *receiver, const char
             return -1;
         }
     }
-    *source = (Vo4Source){binding->path, binding->text};
+    *source = (MeoSource){binding->path, binding->text};
     *owner = p;
     return 1;
 }
@@ -481,7 +481,7 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
     p->loading = 1;
     p->next = g->packages;
     g->packages = p;
-    PackagePath *manifest_file = package_join_utf8(root, "vo4.toml");
+    PackagePath *manifest_file = package_join_utf8(root, "meo.toml");
     PackagePath *src = package_join_utf8(root, "src");
     p->manifest_path = manifest_file ? package_path_to_utf8(manifest_file) : NULL;
     p->src = src ? package_canonical(src, 1) : NULL;
@@ -501,11 +501,11 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
                               "cannot read manifest or access src directory");
         return NULL;
     }
-    int ok = vo4_parse_manifest(&p->manifest, p->manifest_path, text, length);
+    int ok = meo_parse_manifest(&p->manifest, p->manifest_path, text, length);
     free(text);
     if (!ok)
         return NULL;
-    if (!vo4_valid_module_name(p->manifest.name)) {
+    if (!meo_valid_module_name(p->manifest.name)) {
         fprintf(stderr, "%s: invalid package name '%s'\n", p->manifest_path, p->manifest.name);
         return NULL;
     }
@@ -513,14 +513,14 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
         fprintf(stderr, "%s: standard packages must be source libraries\n", p->manifest_path);
         return NULL;
     }
-    if (stdlib_root && p->manifest.stdlib_revision != VO4_STDLIB_REVISION) {
+    if (stdlib_root && p->manifest.stdlib_revision != MEO_STDLIB_REVISION) {
         if (p->manifest.stdlib_revision)
             fprintf(stderr, "%s: incompatible standard library revision %lld", p->manifest_path,
                     (long long)p->manifest.stdlib_revision);
         else
             fprintf(stderr, "%s: missing package.stdlib_revision", p->manifest_path);
         fprintf(stderr, ", compiler requires revision %d. Install the matching stdlib directory.\n",
-                VO4_STDLIB_REVISION);
+                MEO_STDLIB_REVISION);
         return NULL;
     }
     /* A helper or a nested library with the same name is still ordinary. */
@@ -549,8 +549,8 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
         qsort(sorted, (size_t)deps.u.tab.size, sizeof(*sorted), compare_deps);
         for (int i = 0; i < deps.u.tab.size; i++) {
             toml_datum_t d = sorted[i].value;
-            Vo4Dependency spec;
-            if (!vo4_parse_dependency(&spec, d, p->manifest_path, sorted[i].name)) {
+            MeoDependency spec;
+            if (!meo_parse_dependency(&spec, d, p->manifest_path, sorted[i].name)) {
                 free(sorted);
                 return NULL;
             }
@@ -648,7 +648,7 @@ const void *package_inline_provider(const void *owner, const char *symbol, const
 }
 
 int package_load_source(void *context, const void *owner, const char *module, const char **source,
-                        Vo4MarkLinked mark_linked, void *binding, Vo4UsesSymbol uses) {
+                        MeoMarkLinked mark_linked, void *binding, MeoUsesSymbol uses) {
     Graph *graph = context;
     for (Package *p = graph->packages; p; p = p->next) {
         if (p != owner || p->manifest.native_sources.type == TOML_UNKNOWN || strcmp(module, p->manifest.name)) continue;
@@ -695,7 +695,7 @@ void package_free_graph(Graph *g) {
         }
         free(p->imports);
         free(p->deps);
-        vo4_free_manifest(&p->manifest);
+        meo_free_manifest(&p->manifest);
         free(p->manifest_path);
         free(p->src);
         free(p->root);

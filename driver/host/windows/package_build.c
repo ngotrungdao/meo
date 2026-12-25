@@ -17,7 +17,7 @@
 
 PackagePath *package_stdlib_path(void) {
     wchar_t root[32768];
-    return vo4_windows_compiler_directory(root, 32768) ? package_join(root, L"stdlib") : NULL;
+    return meo_windows_compiler_directory(root, 32768) ? package_join(root, L"stdlib") : NULL;
 }
 
 static int reserved_output_name(const wchar_t *name) {
@@ -31,11 +31,11 @@ static int reserved_output_name(const wchar_t *name) {
 }
 
 typedef struct {
-    Vo4BuildNativePackage build;
+    MeoBuildNativePackage build;
     const wchar_t *c_path, *exe_path;
     NativePaths *paths;
-    Vo4ClangStage *clang_stage;
-    Vo4BuildProfile profile;
+    MeoClangStage *clang_stage;
+    MeoBuildProfile profile;
 } PackageNativeBuild;
 
 static int validate_and_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
@@ -45,11 +45,11 @@ static int validate_and_build(void *context, FILE *generated, FILE *declarations
                                    build->paths->libraries, build->paths->library_count, 0, NULL, NULL, 0, 0};
         int ok = driver_validate_native_output(&native, generated, declarations, symbols);
         if (ok)
-            ok = vo4_clang_build_executable_in_stage_profile(generated, build->clang_stage,
+            ok = meo_clang_build_executable_in_stage_profile(generated, build->clang_stage,
                                                              build->profile);
-        if (!vo4_release_native_snapshots(native.snapshots))
+        if (!meo_release_native_snapshots(native.snapshots))
             ok = 0;
-        if (!vo4_release_native_header_guard(native.header_guard))
+        if (!meo_release_native_header_guard(native.header_guard))
             ok = 0;
         return ok;
     }
@@ -69,7 +69,7 @@ typedef struct {
     char *display;
     wchar_t stage[MAX_PATH], *header, *library, *published;
     int committed, library_build, stage_created, stage_reserved, clang_app;
-    Vo4BuildProfile profile;
+    MeoBuildProfile profile;
 } WindowsPackageBuild;
 
 static int prepare_package_output(PackageBuild *build) {
@@ -100,9 +100,9 @@ static int prepare_package_output(PackageBuild *build) {
         wchar_t *leaf = name && length < SIZE_MAX / sizeof(*leaf) - 16 ?
                         malloc((length + 16) * sizeof(*leaf)) : NULL;
         if (leaf) {
-            if (vo4_wide_format(leaf, length + 16, L"%ls.h", name) >= 0)
+            if (meo_wide_format(leaf, length + 16, L"%ls.h", name) >= 0)
                 host->header = package_join(stage_path, leaf);
-            if (vo4_wide_format(leaf, length + 16, L"%ls.dll", name) >= 0)
+            if (meo_wide_format(leaf, length + 16, L"%ls.dll", name) >= 0)
                 host->library = package_join(stage_path, leaf);
         }
         const wchar_t *stage_leaf = wcsrchr(stage_path, L'\\');
@@ -110,8 +110,8 @@ static int prepare_package_output(PackageBuild *build) {
         wchar_t *bundle = name && stage_length && length <= SIZE_MAX / sizeof(*bundle) - stage_length - 10 ?
                           malloc((length + stage_length + 10) * sizeof(*bundle)) : NULL;
         if (bundle) {
-            if (vo4_wide_format(bundle, length + stage_length + 10,
-                                L"%ls-%ls.vo4lib", name, stage_leaf + 1) >= 0)
+            if (meo_wide_format(bundle, length + stage_length + 10,
+                                L"%ls-%ls.meolib", name, stage_leaf + 1) >= 0)
                 host->published = package_join(host->directory, bundle);
         }
         free(bundle);
@@ -130,10 +130,10 @@ static int prepare_package_output(PackageBuild *build) {
         build->symbols = host->clang_files.streams[2];
         host->native.c_path = host->clang_files.paths[0];
         if (!opened || (host->clang_app &&
-            (!vo4_clang_stage_create_in(host->directory, &host->native.clang_stage) ||
-             vo4_wide_format(host->temp_exe, 32768, L"%ls\\output.exe",
-                             vo4_clang_stage_path(host->native.clang_stage)) < 0)) ||
-            (host->library_build && !vo4_clang_stage_create_in(host->directory, &host->native.clang_stage))) {
+            (!meo_clang_stage_create_in(host->directory, &host->native.clang_stage) ||
+             meo_wide_format(host->temp_exe, 32768, L"%ls\\output.exe",
+                             meo_clang_stage_path(host->native.clang_stage)) < 0)) ||
+            (host->library_build && !meo_clang_stage_create_in(host->directory, &host->native.clang_stage))) {
             fputs("cannot create secure package build files\n", stderr);
             return 0;
         }
@@ -154,7 +154,7 @@ static int prepare_package_output(PackageBuild *build) {
     }
     host->native.exe_path = host->temp_exe;
     host->native.paths = build->paths;
-    if (host->profile == VO4_BUILD_PROFILE_DEBUG && !host->library_build) {
+    if (host->profile == MEO_BUILD_PROFILE_DEBUG && !host->library_build) {
         host->generated_source_path = package_utf8(host->clang_app
                                                    ? host->clang_files.paths[0] : host->temp_c);
         if (!host->generated_source_path) {
@@ -208,8 +208,8 @@ static int finish_package_output(PackageBuild *build) {
             const wchar_t *bundle_name = wcsrchr(host->published, L'\\');
             int ok = generated && header && dll_name && header_name && bundle_name &&
                      (!host->library_native.snapshots ||
-                      vo4_check_native_library_names(host->library_native.snapshots, host->library)) &&
-                     vo4_clang_build_library_in_stage(generated, header, host->native.clang_stage, dll_name + 1,
+                      meo_check_native_library_names(host->library_native.snapshots, host->library)) &&
+                     meo_clang_build_library_in_stage(generated, header, host->native.clang_stage, dll_name + 1,
                                                       host->library_native.snapshots);
             if (generated && fclose(generated))
                 ok = 0;
@@ -221,16 +221,16 @@ static int finish_package_output(PackageBuild *build) {
             if (!driver_windows_close_clang_source_files(&host->clang_files))
                 ok = 0;
             wchar_t staged_header[32768];
-            if (ok && (vo4_wide_format(staged_header, 32768, L"%ls\\%ls",
-                                       vo4_clang_stage_path(host->native.clang_stage), header_name + 1) < 0 ||
+            if (ok && (meo_wide_format(staged_header, 32768, L"%ls\\%ls",
+                                       meo_clang_stage_path(host->native.clang_stage), header_name + 1) < 0 ||
                        !CopyFileW(host->header, staged_header, TRUE))) {
                 fputs("could not stage Clang library header for publication\n", stderr);
                 ok = 0;
             }
-            if (!vo4_release_native_snapshots(host->library_native.snapshots))
+            if (!meo_release_native_snapshots(host->library_native.snapshots))
                 ok = 0;
             host->library_native.snapshots = NULL;
-            if (!vo4_release_native_header_guard(host->library_native.header_guard))
+            if (!meo_release_native_header_guard(host->library_native.header_guard))
                 ok = 0;
             host->library_native.header_guard = NULL;
             if (!ok) {
@@ -238,8 +238,8 @@ static int finish_package_output(PackageBuild *build) {
                 return 0;
             }
             const wchar_t *files[] = {header_name + 1, dll_name + 1};
-            ok = vo4_clang_stage_publish(host->native.clang_stage, bundle_name + 1, files, 2);
-            host->committed = vo4_clang_stage_is_published(host->native.clang_stage);
+            ok = meo_clang_stage_publish(host->native.clang_stage, bundle_name + 1, files, 2);
+            host->committed = meo_clang_stage_is_published(host->native.clang_stage);
             return ok;
         }
         fputs("Clang cannot build this library package with its native providers\n", stderr);
@@ -254,13 +254,13 @@ static int finish_package_output(PackageBuild *build) {
     wchar_t final_path[32768];
     if (host->clang_app) {
         const wchar_t *leaf = wcsrchr(host->output, L'\\');
-        if (!leaf || vo4_wide_format(final_path, 32768, L"%ls",
-                                     vo4_clang_stage_path(host->native.clang_stage)) < 0) {
+        if (!leaf || meo_wide_format(final_path, 32768, L"%ls",
+                                     meo_clang_stage_path(host->native.clang_stage)) < 0) {
             fputs("cannot resolve secure package destination\n", stderr);
             return 0;
         }
         wchar_t *stage_leaf = wcsrchr(final_path, L'\\');
-        if (!stage_leaf || vo4_wide_format(stage_leaf, 32768 - (size_t)(stage_leaf - final_path),
+        if (!stage_leaf || meo_wide_format(stage_leaf, 32768 - (size_t)(stage_leaf - final_path),
                                            L"%ls", leaf) < 0) {
             fputs("cannot resolve secure package destination\n", stderr);
             return 0;
@@ -297,9 +297,9 @@ static int finish_package_output(PackageBuild *build) {
     return 1;
 }
 
-int vo4_build_package(Vo4BuildNativePackage build_native,
+int meo_build_package(MeoBuildNativePackage build_native,
                       int locked, int offline, int update, const wchar_t *target,
-                      unsigned disabled_features, int report, Vo4BuildProfile profile) {
+                      unsigned disabled_features, int report, MeoBuildProfile profile) {
     Graph graph = {0};
     NativePaths native_paths = {0};
     int status = 1;
@@ -309,12 +309,12 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
     HANDLE lock = INVALID_HANDLE_VALUE;
     WindowsPackageBuild host = {0};
     PackageBuild compilation = {0};
-    Vo4PackageRequest request = {locked, offline, update, disabled_features, profile};
-    Vo4PackagePlan plan = {0};
+    MeoPackageRequest request = {locked, offline, update, disabled_features, profile};
+    MeoPackagePlan plan = {0};
     (void)offline;
     DWORD n = GetCurrentDirectoryW(32768, cwd);
     if (!n || n >= 32768 || !(root = package_canonical(cwd, 1)) ||
-        !(build = package_join(root, L"build")) || !(lock_path = package_join(build, L".vo4-build.lock"))) {
+        !(build = package_join(root, L"build")) || !(lock_path = package_join(build, L".meo-build.lock"))) {
         fputs("cannot prepare package build directory\n", stderr);
         goto cleanup;
     }
@@ -332,7 +332,7 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
     Package *p = package_prepare_build(&graph, root, update, target != NULL, locked);
     if (!p)
         goto cleanup;
-    if (!vo4_package_plan_init(&plan, &request, p->manifest.kind, p->manifest.name)) {
+    if (!meo_package_plan_init(&plan, &request, p->manifest.kind, p->manifest.name)) {
         fputs("cannot prepare package build plan\n", stderr);
         goto cleanup;
     }
@@ -340,16 +340,16 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
         status = 0;
         goto cleanup;
     }
-    if (plan.profile == VO4_BUILD_PROFILE_DEBUG && plan.library_build) {
+    if (plan.profile == MEO_BUILD_PROFILE_DEBUG && plan.library_build) {
         fputs("debug profile requires an application package\n", stderr);
         goto cleanup;
     }
-    output_dir = plan.profile == VO4_BUILD_PROFILE_DEBUG ? package_join(build, L"debug") : build;
+    output_dir = plan.profile == MEO_BUILD_PROFILE_DEBUG ? package_join(build, L"debug") : build;
     if (!output_dir) {
         fputs("cannot prepare debug build directory\n", stderr);
         goto cleanup;
     }
-    if (plan.profile == VO4_BUILD_PROFILE_DEBUG) {
+    if (plan.profile == MEO_BUILD_PROFILE_DEBUG) {
         if (!CreateDirectoryW(output_dir, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) {
             fprintf(stderr, "cannot create debug build directory (Windows error %lu)\n", GetLastError());
             goto cleanup;
@@ -368,7 +368,7 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
                 p->manifest_path);
         goto cleanup;
     }
-    wchar_t *suffix = package_wide(vo4_current_target()->executable_suffix);
+    wchar_t *suffix = package_wide(meo_current_target()->executable_suffix);
     size_t name_length = wcslen(name), suffix_length = suffix ? wcslen(suffix) : 0;
     wchar_t *exe_name = suffix && suffix_length < SIZE_MAX / sizeof(*exe_name) &&
                         name_length <= SIZE_MAX / sizeof(*exe_name) - suffix_length - 1
@@ -384,16 +384,16 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
         fputs("cannot prepare executable path\n", stderr);
         goto cleanup;
     }
-    if (plan.profile == VO4_BUILD_PROFILE_DEBUG) {
+    if (plan.profile == MEO_BUILD_PROFILE_DEBUG) {
         wchar_t map_base[32768];
-        if (vo4_wide_format(map_base, 32768, L"%ls", output) < 0) {
+        if (meo_wide_format(map_base, 32768, L"%ls", output) < 0) {
             fputs("cannot resolve compiler debug map path\n", stderr);
             goto cleanup;
         }
         size_t map_base_length = wcslen(map_base);
         if (map_base_length > 4 && !_wcsicmp(map_base + map_base_length - 4, L".exe"))
             map_base[map_base_length - 4] = 0;
-        if (vo4_wide_format(host.debug_map_path, 32768, L"%ls.vo4dbg.json", map_base) < 0 ||
+        if (meo_wide_format(host.debug_map_path, 32768, L"%ls.meodbg.json", map_base) < 0 ||
             !GetTempFileNameW(output_dir, L"vom", 0, host.debug_map_temp) ||
             !(compilation.debug_map = _wfopen(host.debug_map_temp, L"w+b"))) {
             fputs("cannot create compiler debug map\n", stderr);
@@ -439,9 +439,9 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
     }
     status = 0;
 cleanup:
-    if (!vo4_release_native_snapshots(host.library_native.snapshots))
+    if (!meo_release_native_snapshots(host.library_native.snapshots))
         status = 1;
-    if (!vo4_release_native_header_guard(host.library_native.header_guard))
+    if (!meo_release_native_header_guard(host.library_native.header_guard))
         status = 1;
     if (host.clang_app || host.library_build) {
         host.clang_files.streams[0] = compilation.generated;
@@ -490,13 +490,13 @@ cleanup:
         status = 1;
     }
     if (host.library_build && host.native.clang_stage &&
-        !vo4_clang_stage_is_published(host.native.clang_stage)) {
+        !meo_clang_stage_is_published(host.native.clang_stage)) {
         const wchar_t *paths[] = {host.header, host.library};
         wchar_t staged[32768];
         for (size_t i = 0; i < 2; ++i) {
             const wchar_t *leaf = paths[i] ? wcsrchr(paths[i], L'\\') : NULL;
-            if (leaf && (vo4_wide_format(staged, 32768, L"%ls%ls",
-                                         vo4_clang_stage_path(host.native.clang_stage), leaf) < 0 ||
+            if (leaf && (meo_wide_format(staged, 32768, L"%ls%ls",
+                                         meo_clang_stage_path(host.native.clang_stage), leaf) < 0 ||
                          (!DeleteFileW(staged) && GetLastError() != ERROR_FILE_NOT_FOUND))) {
                 fprintf(stderr, "cannot remove private library file (Windows error %lu)\n", GetLastError());
                 status = 1;
@@ -524,7 +524,7 @@ cleanup:
         fprintf(stderr, "cannot remove temporary compiler debug map (Windows error %lu)\n", GetLastError());
         status = 1;
     }
-    if (!vo4_clang_stage_release(host.native.clang_stage))
+    if (!meo_clang_stage_release(host.native.clang_stage))
         status = 1;
     if (status && !host.committed && host.library_build) {
         fputs("library build failed; previous bundles preserved\n", stderr);

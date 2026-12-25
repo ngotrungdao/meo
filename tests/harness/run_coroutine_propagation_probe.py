@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare a hand-written explicit-propagation experiment with Vo4 exceptions."""
+"""Compare a hand-written explicit-propagation experiment with Meo exceptions."""
 
 import argparse
 import os
@@ -18,7 +18,7 @@ FIXTURES = ROOT / "tests" / "fixtures"
 SOURCE = FIXTURES / "coroutine_propagation_probe.c"
 CASES = {
     "rethrow": ("exception_rethrow", "12\n", ""),
-    "finally-throw": ("exception_finally_throw", "1\n", "VO4 secondary exception in finally: Failure\n"),
+    "finally-throw": ("exception_finally_throw", "1\n", "MEO secondary exception in finally: Failure\n"),
     "cleanup": ("exception_cleanup", "9\ntrue\n", ""),
     "managed": ("exception_finally_managed_return", "return finally\nreturned\n", ""),
     "managed-throw": (None, "", ""),
@@ -31,8 +31,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cc", required=True, help="host Clang executable")
     generated = parser.add_mutually_exclusive_group(required=True)
-    generated.add_argument("--compiler", help="Vo4 compiler for runtime and reference fixtures")
-    generated.add_argument("--program", type=Path, help="C emitted from exception_cleanup.vo4")
+    generated.add_argument("--compiler", help="Meo compiler for runtime and reference fixtures")
+    generated.add_argument("--program", type=Path, help="C emitted from exception_cleanup.meo")
     parser.add_argument("--sanitizers", action="store_true", help="enable ASan/UBSan on Linux/macOS")
     args = parser.parse_args()
     windows = os.name == "nt"
@@ -45,11 +45,11 @@ def main():
     env = dict(os.environ)
     libs = [] if windows else ["-pthread", "-lm"]
 
-    with tempfile.TemporaryDirectory(prefix="vo4-propagation-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-propagation-") as directory:
         directory = Path(directory)
         program = directory / "program.c"
         exe = directory / ("probe.exe" if windows else "probe")
-        flags = ["-std=c11", "-isystem", str(directory), "-DVO4_RUNTIME_VALIDATE"]
+        flags = ["-std=c11", "-isystem", str(directory), "-DMEO_RUNTIME_VALIDATE"]
 
         def checked(command, label):
             result = run(command, env)
@@ -61,7 +61,7 @@ def main():
             checked([*base, *flags, *extra, source, "-o", exe, *libs], "probe build")
 
         def emit(name):
-            checked([compiler, "--emit-c", FIXTURES / (name + ".vo4"), program], "Vo4 generation")
+            checked([compiler, "--emit-c", FIXTURES / (name + ".meo"), program], "Meo generation")
 
         def verify(result, name, stdout, stderr):
             if result.returncode or result.stdout != stdout or result.stderr != stderr:
@@ -76,7 +76,7 @@ def main():
                 emit(fixture)
                 build(program, ["-O2"])
                 verify(run([exe], env), fixture, stdout, stderr)
-                print("PASS existing Vo4 reference " + name, flush=True)
+                print("PASS existing Meo reference " + name, flush=True)
                 build(FIXTURES / "allocation_probe.c", ["-O2"])
                 for failure in range(1, 65):
                     result = run([exe, failure], env)
@@ -129,7 +129,7 @@ def main():
                     raise RuntimeError(f"{name} allocation sweep exceeded its limit")
 
         sweep("-O2")
-        build(SOURCE, ["-O2", "-DVO_PROBE_BREAK_CLEANUP"])
+        build(SOURCE, ["-O2", "-DMEO_PROBE_BREAK_CLEANUP"])
         control = run([exe, "managed"], env)
         if control.returncode != 98 or "allocation ledger: 1 live blocks" not in control.stderr:
             raise RuntimeError(f"Leak control failed ({control.returncode}):\n{control.stdout}\n{control.stderr}")

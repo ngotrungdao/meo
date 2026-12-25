@@ -6,7 +6,7 @@
 
 | Input or consumer | Responsibility |
 | --- | --- |
-| [std.net](../../../stdlib/net/src/net/ready.vo4) | Sole shipped readiness declaration. The [manifest](../../../stdlib/net/vo4.toml) orders native inputs. |
+| [std.net](../../../stdlib/net/src/net/ready.meo) | Sole shipped readiness declaration. The [manifest](../../../stdlib/net/meo.toml) orders native inputs. |
 | [Package reader](../../../driver/common/package_manifest.c) | Read optional V1 native.readiness with an inline source or sources. [Graph lookup](../../../driver/common/package_graph.c) restricts it to the owning entry module. |
 | [Direct driver](../../../driver/common/source_build.c) and [package driver](../../../driver/common/package_compile.c) | Supply the same build-scoped metadata callback, including locked builds. No generated lockfile declaration. |
 | [Module loader](../../../compiler/src/core/compiler_modules.c) | Discover source blocks before parsing callers. Both inputs feed parse_readiness and the same ReadyOp list. The [parser](../../../compiler/src/frontend/parser.c) skips the already checked block. |
@@ -37,7 +37,7 @@ units, headers, libraries, linked symbols and dependency edges in the manifest.
 T is int64, bool or string. Omitting parentheses preserves the original
 string and number fields. Empty parentheses select a typed zero-argument
 factory. Keep borrowed strings valid only during the step. See the
-[typed example](../../../tests/fixtures/ready_source.vo4).
+[typed example](../../../tests/fixtures/ready_source.meo).
 
 ## 10.9.3 Compatibility and errors
 
@@ -76,7 +76,7 @@ cleanup roots or packaging layout was needed.
 ## 10.9.6 Reproduction
 
 Build with scripts/build.py under tiny/phase10/10.9-final/windows and
-linux, or ~/vo4-baselines/10.9-final/install on macOS. Use matching
+linux, or ~/meo-baselines/10.9-final/install on macOS. Use matching
 --compiler and --cc paths for these checks.
 
 - [check_ready_boundary.py](../../../tests/harness/check_ready_boundary.py)
@@ -87,7 +87,7 @@ linux, or ~/vo4-baselines/10.9-final/install on macOS. Use matching
   a changed declaration. This lexical audit excludes the generated header
   and permits common names such as close. It complements execution tests.
 - Run run_phase9_compiler_probe.py --run-generated with --cc, then repeat
-  with --positive tests/fixtures/modules/net_identity/main.vo4 and --winsock.
+  with --positive tests/fixtures/modules/net_identity/main.meo and --winsock.
   Run check_ready_factory.py and check_net_source.py for declaration parity,
   callback omission, diagnostics and preserved C. Run package_independence_tests.py
   for locked mixed packages, conflicts, restoration and unchanged outputs.
@@ -104,10 +104,10 @@ comparison and temporary legacy snapshot build. All nine TCP comparisons
 passed per host, including the unknown method initializer diagnostic.
 The resolver-free probes covered 2 diagnostic, 20 ordinary and 69 TCP
 allocation failure sites. Repeat the embedded TCP command with
-tests/fixtures/modules/tcp_listener/main.vo4 and require voNetListen,
-voNetPort, voNetRelease, vo_tcp_register, vo_tcp_unregister and vo_tcp_drain.
-The listener omitted voNetConnect, voNetAccept, voNetRead, voNetWrite and
-voNetTransfer on each host. Windows windows_link_selection.py --trace-links
+tests/fixtures/modules/tcp_listener/main.meo and require meoNetListen,
+meoNetPort, meoNetRelease, meo_tcp_register, meo_tcp_unregister and meo_tcp_drain.
+The listener omitted meoNetConnect, meoNetAccept, meoNetRead, meoNetWrite and
+meoNetTransfer on each host. Windows windows_link_selection.py --trace-links
 also passed the Winsock request and PE import comparisons.
 
 Each host rejected the intentional leak. Each readiness form passed 100

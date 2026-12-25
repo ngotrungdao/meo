@@ -31,10 +31,10 @@ static int allocation_sweep(const char *text, int valid) {
 }
 
 static int accepts(const char *text, int expected) {
-    Vo4Manifest manifest;
-    int result = vo4_parse_manifest(&manifest, "test.toml", text, (int)strlen(text));
+    MeoManifest manifest;
+    int result = meo_parse_manifest(&manifest, "test.toml", text, (int)strlen(text));
     if (result)
-        vo4_free_manifest(&manifest);
+        meo_free_manifest(&manifest);
     if (result != expected) {
         fprintf(stderr, "manifest acceptance mismatch: expected %d, got %d\n", expected, result);
         return 0;
@@ -49,7 +49,7 @@ static int standard_packages(const char *root) {
     for (size_t i = 0; i < sizeof entries / sizeof *entries; ++i) {
         const char *name = entries[i];
         char path[4096], text[4096];
-        int n = snprintf(path, sizeof path, "%s/%s/vo4.toml", root, name);
+        int n = snprintf(path, sizeof path, "%s/%s/meo.toml", root, name);
         if (n < 0 || (size_t)n >= sizeof path)
             return 0;
         FILE *file = fopen(path, "rb");
@@ -62,12 +62,12 @@ static int standard_packages(const char *root) {
         if (fclose(file) || !ok)
             return 0;
         text[length] = '\0';
-        Vo4Manifest manifest;
-        if (!vo4_parse_manifest(&manifest, path, text, (int)length))
+        MeoManifest manifest;
+        if (!meo_parse_manifest(&manifest, path, text, (int)length))
             return 0;
         ok = !strcmp(manifest.name, name) && !strcmp(manifest.kind, "library") &&
-             manifest.stdlib_revision == VO4_STDLIB_REVISION;
-        vo4_free_manifest(&manifest);
+             manifest.stdlib_revision == MEO_STDLIB_REVISION;
+        meo_free_manifest(&manifest);
         if (!ok || live || invalid_free || !allocation_sweep(text, 1))
             return 0;
         fail_at = 0;
@@ -79,7 +79,7 @@ static int standard_packages(const char *root) {
 int main(int argc, char **argv) {
     const char *valid =
         "[package]\nname = 'shop'\nkind = 'application'\n"
-        "version = '0.1.0'\nentry = 'src/shop/main.vo4'\n"
+        "version = '0.1.0'\nentry = 'src/shop/main.meo'\n"
         "[dependencies.geometry]\npath = '../geometry'\n";
     const char *inline_valid =
         "[package]\nname = 'lib'\nkind = 'library'\n"
@@ -107,7 +107,7 @@ int main(int argc, char **argv) {
         "[package]\nname = 'bad'\nkind = 'application'\n[native]\nheaders = [\"api\\u0000.h\"]\n",
         "[package]\nname = 'bad'\nkind = 'application'\n[native]\nunknown = []\n",
         "[package]\nname = 'bad'\nkind = 'application'\nunknown = 1\n",
-        "[package]\nname = 'bad'\nkind = 'library'\nentry = 'src/bad/main.vo4'\n",
+        "[package]\nname = 'bad'\nkind = 'library'\nentry = 'src/bad/main.meo'\n",
         "[package]\nname = 'bad'\nkind = 7\n",
         "[package]\nname = 'bad'\nkind = 'application'\n[dependencies]\nx = { path = '' }\n",
         "[package]\nname = 'bad'\nkind = 'application'\n[dependencies]\nx = { path = '../x', typo = 1 }\n",

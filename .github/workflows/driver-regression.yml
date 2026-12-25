@@ -53,7 +53,7 @@ jobs:
         run: python scripts\distribution.py --verify dist --source-root .
       - name: Test CLI, packages and native providers
         run: |
-          $compiler = "$PWD\dist\vo4c.exe"
+          $compiler = "$PWD\dist\meoc.exe"
           $clang = "$PWD\dist\llvm\bin\clang.exe"
           $sysroot = "$PWD\dist\mingw"
           $cc = $clang
@@ -102,18 +102,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang lld gcc
       - name: Build compiler
-        run: python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/vo4c"
+        run: python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/meoc"
       - name: Verify versioned distribution
         run: python3 scripts/distribution.py --verify "$RUNNER_TEMP" --source-root .
       - name: Test CLI, packages, native providers and cleanup
         run: |
           asan=(--asan)
           python3 tests/harness/run_linux_cli_tests.py --clang /usr/bin/clang --cc /usr/bin/gcc
-          python3 tests/harness/run_linux_package_tests.py --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --cc /usr/bin/gcc "${asan[@]}"
-          python3 tests/harness/run_stock_library_tests.py --compiler "$RUNNER_TEMP/vo4c" --cc /usr/bin/gcc --clang /usr/bin/clang
-          python3 tests/harness/run_linux_native_header_tests.py --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --cc /usr/bin/gcc
-          python3 tests/fixtures/native_struct_tests.py --compiler "$RUNNER_TEMP/vo4c" --cc /usr/bin/gcc --provider-cc /usr/bin/gcc
-          python3 tests/harness/run_linux_native_library_tests.py --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --cc /usr/bin/gcc "${asan[@]}"
+          python3 tests/harness/run_linux_package_tests.py --compiler "$RUNNER_TEMP/meoc" --clang /usr/bin/clang --cc /usr/bin/gcc "${asan[@]}"
+          python3 tests/harness/run_stock_library_tests.py --compiler "$RUNNER_TEMP/meoc" --cc /usr/bin/gcc --clang /usr/bin/clang
+          python3 tests/harness/run_linux_native_header_tests.py --compiler "$RUNNER_TEMP/meoc" --clang /usr/bin/clang --cc /usr/bin/gcc
+          python3 tests/fixtures/native_struct_tests.py --compiler "$RUNNER_TEMP/meoc" --cc /usr/bin/gcc --provider-cc /usr/bin/gcc
+          python3 tests/harness/run_linux_native_library_tests.py --compiler "$RUNNER_TEMP/meoc" --clang /usr/bin/clang --cc /usr/bin/gcc "${asan[@]}"
           python3 tests/harness/run_linux_native_archive_tests.py --cc /usr/bin/gcc "${asan[@]}"
           python3 tests/harness/run_linux_native_shared_tests.py --cc /usr/bin/gcc "${asan[@]}"
           python3 tests/harness/run_linux_native_origin_tests.py --cc /usr/bin/gcc "${asan[@]}"
@@ -121,10 +121,10 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/runtime"
           cp tests/fixtures/allocation_probe.c "$RUNNER_TEMP/runtime/probe.c"
-          python3 tests/harness/run_runtime_cases.py --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --scratch "$RUNNER_TEMP/runtime"
+          python3 tests/harness/run_runtime_cases.py --compiler "$RUNNER_TEMP/meoc" --clang /usr/bin/clang --scratch "$RUNNER_TEMP/runtime"
           python3 tests/harness/run_linux_core_tests.py --cc /usr/bin/gcc --asan
-          python3 tests/harness/run_linux_filesystem_tests.py --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --cc /usr/bin/gcc
-          python3 tests/harness/run_linux_process_tests.py --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --cc /usr/bin/gcc
+          python3 tests/harness/run_linux_filesystem_tests.py --compiler "$RUNNER_TEMP/meoc" --clang /usr/bin/clang --cc /usr/bin/gcc
+          python3 tests/harness/run_linux_process_tests.py --compiler "$RUNNER_TEMP/meoc" --clang /usr/bin/clang --cc /usr/bin/gcc
 
   linux-arm64:
     runs-on: ubuntu-latest
@@ -167,14 +167,14 @@ jobs:
         run: python3 tests/harness/run_linux_arm64_tests.py --cc /usr/bin/gcc --clang /usr/bin/clang
       - name: Test ARM64 source builds, packages, and cleanup
         run: |
-          python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/vo4c-arm64"
+          python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/meoc-arm64"
           python3 tests/harness/run_linux_cli_tests.py --clang /usr/bin/clang --cc /usr/bin/gcc
           python3 tests/harness/run_linux_native_origin_tests.py --cc /usr/bin/gcc
-          python3 tests/fixtures/library_package_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --cc /usr/bin/gcc --clang /usr/bin/clang
-          python3 tests/harness/run_stock_library_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --cc /usr/bin/gcc --clang /usr/bin/clang
+          python3 tests/fixtures/library_package_tests.py --compiler "$RUNNER_TEMP/meoc-arm64" --cc /usr/bin/gcc --clang /usr/bin/clang
+          python3 tests/harness/run_stock_library_tests.py --compiler "$RUNNER_TEMP/meoc-arm64" --cc /usr/bin/gcc --clang /usr/bin/clang
           mkdir -p "$RUNNER_TEMP/runtime"
           cp tests/fixtures/allocation_probe.c "$RUNNER_TEMP/runtime/probe.c"
-          python3 tests/harness/run_runtime_cases.py --compiler "$RUNNER_TEMP/vo4c-arm64" --clang /usr/bin/clang --scratch "$RUNNER_TEMP/runtime"
+          python3 tests/harness/run_runtime_cases.py --compiler "$RUNNER_TEMP/meoc-arm64" --clang /usr/bin/clang --scratch "$RUNNER_TEMP/runtime"
           python3 tests/harness/run_linux_core_tests.py --cc /usr/bin/gcc
-          python3 tests/harness/run_linux_filesystem_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --clang /usr/bin/clang --cc /usr/bin/gcc
-          python3 tests/harness/run_linux_process_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --clang /usr/bin/clang --cc /usr/bin/gcc
+          python3 tests/harness/run_linux_filesystem_tests.py --compiler "$RUNNER_TEMP/meoc-arm64" --clang /usr/bin/clang --cc /usr/bin/gcc
+          python3 tests/harness/run_linux_process_tests.py --compiler "$RUNNER_TEMP/meoc-arm64" --clang /usr/bin/clang --cc /usr/bin/gcc

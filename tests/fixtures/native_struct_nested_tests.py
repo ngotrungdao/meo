@@ -208,7 +208,7 @@ def main():
                  f"--sysroot={compiler.parent / 'mingw'}",
                  f"--ld-path={compiler.parent / 'llvm' / 'bin' / 'ld.lld.exe'}",
                  "-rtlib=libgcc", "-static"]
-    with tempfile.TemporaryDirectory(prefix="vo4-native-nested-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-native-nested-") as directory:
         root = Path(directory)
         temp = root / "temp"
         temp.mkdir()
@@ -225,7 +225,7 @@ def main():
             return result
 
         header, provider = root / "api.h", root / "provider.c"
-        source, generated = root / "program.vo4", root / "program.c"
+        source, generated = root / "program.meo", root / "program.c"
         obj, executable = root / "provider.o", root / ("program.exe" if os.name == "nt" else "program")
         header.write_text(HEADER, encoding="utf-8")
         provider.write_text(PROVIDER, encoding="utf-8")
@@ -282,7 +282,7 @@ void main() {
         command = [compiler, "--emit-c", "--c-header", header, source, generated]
         run(cc, *flags, "-std=c99", "-c", provider, "-o", obj)
         run(*command)
-        link = [cc, *flags, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
+        link = [cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root,
                 "-o", executable, Path(__file__).resolve().parent / "allocation_probe.c", obj]
         if os.name != "nt":
             link.append("-lm")
@@ -325,7 +325,7 @@ void main() {
 """, encoding="utf-8")
         run(*command)
         code = generated.read_text(encoding="utf-8")
-        helper = re.search(r"static uint64_t vo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
+        helper = re.search(r"static uint64_t meo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
                            code, re.DOTALL)
         guard = "if (UINTMAX_MAX > UINT64_MAX)"
         if not helper or helper.group().count(guard) != 1:
@@ -333,8 +333,8 @@ void main() {
         code = code.replace(helper.group(), helper.group().replace(guard, "if (1)", 1), 1)
         generated.write_text(code, encoding="utf-8")
         run(*link)
-        result = run(executable, status=1, contains="VO4 unsupported C integer width for uintmax_t")
-        if (result.stdout or result.stderr.strip() != "VO4 unsupported C integer width for uintmax_t" or
+        result = run(executable, status=1, contains="MEO unsupported C integer width for uintmax_t")
+        if (result.stdout or result.stderr.strip() != "MEO unsupported C integer width for uintmax_t" or
                 not events.exists() or events.read_text(encoding="utf-8") != "xc"):
             raise RuntimeError("nested wide result did not fail after the call and release exactly once")
         events.unlink()
@@ -350,11 +350,11 @@ void main() {
 """, encoding="utf-8")
         run(*command)
         run(*link)
-        run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+        run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
         for failure in range(1, 65):
             result = run(executable, failure, status=1)
             text = result.stdout + result.stderr
-            if "VO4 invalid Unicode scalar from native function" in text:
+            if "MEO invalid Unicode scalar from native function" in text:
                 if failure == 1:
                     raise RuntimeError("borrowed struct allocation sweep missed failures")
                 break
@@ -374,7 +374,7 @@ void main() {
 """.replace("VALUE", VALUE), encoding="utf-8")
         run(*command)
         run(*link)
-        run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+        run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
 
         source.write_text(DECL + """\
 void main() {
@@ -384,7 +384,7 @@ void main() {
 """.replace("VALUE", VALUE), encoding="utf-8")
         run(*command)
         run(*link)
-        run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+        run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
         if events.read_text(encoding="utf-8") != "xc":
             raise RuntimeError("factory handle leaked after nullable mutable borrow failed")
         events.unlink()
@@ -399,14 +399,14 @@ void main() {
 """, encoding="utf-8")
         run(*command)
         code = generated.read_text(encoding="utf-8")
-        helper = re.search(r"static uint64_t vo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
+        helper = re.search(r"static uint64_t meo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
                            code, re.DOTALL)
         if not helper or helper.group().count(guard) != 1:
             raise RuntimeError("could not locate borrowed nested uintmax guard")
         code = code.replace(helper.group(), helper.group().replace(guard, "if (1)", 1), 1)
         generated.write_text(code, encoding="utf-8")
         run(*link)
-        run(executable, status=1, contains="VO4 unsupported C integer width for uintmax_t")
+        run(executable, status=1, contains="MEO unsupported C integer width for uintmax_t")
         if events.read_text(encoding="utf-8") != "xc":
             raise RuntimeError("borrowed wide result did not release its owner")
         events.unlink()
@@ -472,7 +472,7 @@ void main() {
         run(*command, status=1, contains="C header signature validation failed")
 
         # The nested char4 validation is fatal at the library boundary and
-        # cleanup must release owners before reporting VO4_FATAL.
+        # cleanup must release owners before reporting MEO_FATAL.
         package = root / "lib"
         module = package / "src" / "lib"
         module.mkdir(parents=True)
@@ -488,7 +488,7 @@ void main() {
             library_object = package / "provider.o"
             run(cc, "-std=c99", "-fPIC", "-c", package / "provider.c", "-o", library_object)
             run("ar", "rcs", library, library_object)
-        (package / "vo4.toml").write_text(
+        (package / "meo.toml").write_text(
             "[package]\nname = 'lib'\nkind = 'library'\n"
             f"[native]\nheaders = ['api.h']\nlibraries = ['{library.name}']\n", encoding="utf-8")
         library_source = "module lib; " + DECL + (
@@ -502,7 +502,7 @@ void main() {
             'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
             'nested_borrow(null, 2); } return 99; } '
             'export "C" int64 count() { unsafe { return releases(); } }')
-        (module / "main.vo4").write_text(library_source, encoding="utf-8")
+        (module / "main.meo").write_text(library_source, encoding="utf-8")
         bundle = Path(run(compiler, "build", cwd=package).stdout.strip())
         native_library = bundle / ("lib.dll" if os.name == "nt" else
                                    "liblib.dylib" if sys.platform == "darwin" else "liblib.so")
@@ -512,7 +512,7 @@ void main() {
 
 def consumer(path):
     library = ctypes.CDLL(str(path))
-    prefix = "vo4_p3_lib_"
+    prefix = "meo_p3_lib_"
     create = getattr(library, prefix + "context_create")
     destroy = getattr(library, prefix + "context_destroy")
     run = getattr(library, prefix + "run")
@@ -530,7 +530,7 @@ def consumer(path):
         raise RuntimeError("library context creation failed")
     result = ctypes.c_int64(123)
     if run(fatal, ctypes.byref(result)) != 7 or result.value != 123:
-        raise RuntimeError("invalid nested char4 did not report VO4_FATAL")
+        raise RuntimeError("invalid nested char4 did not report MEO_FATAL")
     released = ctypes.c_int64()
     if count(control, ctypes.byref(released)) or released.value != 1:
         raise RuntimeError("nested char4 fatal cleanup did not release its owner")
@@ -538,14 +538,14 @@ def consumer(path):
         raise RuntimeError("library fatal context recreation failed")
     result.value = 123
     if run_value(fatal, ctypes.byref(result)) != 7 or result.value != 123:
-        raise RuntimeError("invalid by-value nested char4 did not report VO4_FATAL")
+        raise RuntimeError("invalid by-value nested char4 did not report MEO_FATAL")
     if count(control, ctypes.byref(released)) or released.value != 2:
         raise RuntimeError("by-value nested char4 fatal cleanup did not release its owner exactly once")
     if destroy(fatal) or create(ctypes.byref(fatal)):
         raise RuntimeError("library fatal context recreation failed")
     result.value = 123
     if run_borrow(fatal, ctypes.byref(result)) != 7 or result.value != 123:
-        raise RuntimeError("invalid borrowed struct did not report VO4_FATAL")
+        raise RuntimeError("invalid borrowed struct did not report MEO_FATAL")
     if run_borrow(fatal, ctypes.byref(result)) != 4 or result.value != 123:
         raise RuntimeError("borrowed struct fatal context was not poisoned")
     if count(control, ctypes.byref(released)) or released.value != 3:

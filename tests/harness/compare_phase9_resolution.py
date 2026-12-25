@@ -48,7 +48,7 @@ def main():
                 active = compiler
             shutil.copy2(compiler, shared)
 
-        source = root / "main.vo4"
+        source = root / "main.meo"
         old, new = root / "reference.c", root / "candidate.c"
         programs = {name: value[0] for name, value in benchmark_cases().items()}
         programs["interactions"] = interaction_program()
@@ -65,11 +65,11 @@ def main():
                     new.read_text(encoding="utf-8").splitlines(True)))[:18])
                 raise RuntimeError(f"{name}: generated C differs\n{difference}")
         for module, value in (("alpha", 1), ("beta", 2)):
-            path = root / module / "main.vo4"
+            path = root / module / "main.meo"
             path.parent.mkdir()
             path.write_text(f"module {module}; public int64 parseInt64() {{ return {value}; }}",
                             encoding="utf-8")
-        module_source = root / "app/main.vo4"
+        module_source = root / "app/main.meo"
         module_source.parent.mkdir()
         module_source.write_text(
             'module app; import alpha as a; import beta as b; '

@@ -8,16 +8,16 @@
 #ifndef _WIN32
 #define _WIN32 1
 #endif
-#define VO4_READINESS
-#define VO4_RUNTIME_VALIDATE
-#define VO4_SHUTDOWN_TRACE
-typedef int VoTcpFd;
+#define MEO_READINESS
+#define MEO_RUNTIME_VALIDATE
+#define MEO_SHUTDOWN_TRACE
+typedef int MeoTcpFd;
 /* @ledger */
 typedef unsigned long u_long, DWORD;
 typedef void *HANDLE, *WSAEVENT;
 #define WINAPI
-#define VO_TCP_INVALID (-1)
-#define VO_TCP_ERROR() 73
+#define MEO_TCP_INVALID (-1)
+#define MEO_TCP_ERROR() 73
 #define WSAGetLastError() 73
 #define GetLastError() 73
 #define WSA_MAXIMUM_WAIT_EVENTS 2
@@ -35,12 +35,12 @@ typedef void *HANDLE, *WSAEVENT;
 #define FD_WRITE 16
 static int locked, handles, fail_event, fail_thread, fail_select, fail_close;
 static int reset, wait_index, notified, joined, reports, event_mask, event_error;
-static void vo_lock(void) { assert(!locked); locked = 1; }
-static void vo_unlock(void) { assert(locked); locked = 0; }
-#define vo4_ready_lock vo_lock
-#define vo4_ready_unlock vo_unlock
-static void vo4_ready_report(const char *s, int code) { ++reports; }
-static void vo4_ready_notify(uint64_t id) { assert(!locked); notified = id; }
+static void meo_lock(void) { assert(!locked); locked = 1; }
+static void meo_unlock(void) { assert(locked); locked = 0; }
+#define meo_ready_lock meo_lock
+#define meo_ready_unlock meo_unlock
+static void meo_ready_report(const char *s, int code) { ++reports; }
+static void meo_ready_notify(uint64_t id) { assert(!locked); notified = id; }
 static void *new_event(void) {
     if (handles == fail_event) return NULL;
     return (void *)(uintptr_t)++handles;
@@ -70,8 +70,8 @@ static int enumerate(WSANETWORKEVENTS *e) {
 #define SetHandleInformation(a,b,c) (!fail_select)
 #define ioctlsocket(a,b,c) 0
 #define closesocket(fd) fail_close
-#define vo_tcp_start() 0
-#define vo_tcp_shutdown() 0
+#define meo_tcp_start() 0
+#define meo_tcp_shutdown() 0
 #include "common.h"
 #include "lifetime.h"
 /* @setup */
@@ -79,226 +79,226 @@ static int enumerate(WSANETWORKEVENTS *e) {
 #include "windows/reactor.h"
 #include "reactor.h"
 
-typedef int VoObject, VoIsolate, VoReleaseErrors, VoIoNotice;
+typedef int MeoObject, MeoIsolate, MeoReleaseErrors, MeoIoNotice;
 typedef struct Wait {
     struct Wait *next;
-    VoIsolate *job;
+    MeoIsolate *job;
     uint64_t id, deadline;
     int expired;
-} VoIoWait;
-static VoIoWait *vo_io_waits;
+} MeoIoWait;
+static MeoIoWait *meo_io_waits;
 static int deliveries;
-#define vo_io_drain_releases() ((void)0)
-#define vo_task_queue(t,n) (++deliveries)
-static VoIsolate isolate, *vo_isolate = &isolate;
+#define meo_io_drain_releases() ((void)0)
+#define meo_task_queue(t,n) (++deliveries)
+static MeoIsolate isolate, *meo_isolate = &isolate;
 typedef struct {
     size_t bytes, pending;
     uint64_t number;
     const char *name;
     int mode, await_disarm, local_ack;
-} VoIoBackend;
-static VoIoBackend vo_ready_backend = {.await_disarm=1, .local_ack=1};
-enum { VO_IO_READY, VO_IO_CANCELLED, VO_IO_ARMED, VO_IO_NOTIFY, VO_IO_EARLY,
-       VO_IO_FAILED, VO_IO_INVALID, VO_IO_COMMITTED, VO_IO_STALE, VO_IO_DISCARDED,
-       VO_IO_BLOCKING, VO_IO_READINESS };
+} MeoIoBackend;
+static MeoIoBackend meo_ready_backend = {.await_disarm=1, .local_ack=1};
+enum { MEO_IO_READY, MEO_IO_CANCELLED, MEO_IO_ARMED, MEO_IO_NOTIFY, MEO_IO_EARLY,
+       MEO_IO_FAILED, MEO_IO_INVALID, MEO_IO_COMMITTED, MEO_IO_STALE, MEO_IO_DISCARDED,
+       MEO_IO_BLOCKING, MEO_IO_READINESS };
 typedef struct Op {
     struct Op *next;
-    VoIoBackend *backend;
-    VoIsolate *owner;
+    MeoIoBackend *backend;
+    MeoIsolate *owner;
     struct { int retired; } *lifetime;
     uint64_t id, started_ms;
     int phase, result, notify, native_code;
     size_t capacity, transferred;
-} VoIoOperation;
-static VoIoOperation *vo_io_pending;
-static size_t vo_io_requests, vo_io_buffer_bytes;
-static int vo_closing, vo_worker_count, vo_workers = 1, start_worker;
-static int vo_choose_worker_locked(void) {
-    assert(locked && !vo_closing);
-    return vo_worker_count = start_worker;
+} MeoIoOperation;
+static MeoIoOperation *meo_io_pending;
+static size_t meo_io_requests, meo_io_buffer_bytes;
+static int meo_closing, meo_worker_count, meo_workers = 1, start_worker;
+static int meo_choose_worker_locked(void) {
+    assert(locked && !meo_closing);
+    return meo_worker_count = start_worker;
 }
-#define vo_io_free(op) abort()
-#define vo_notify_locked(job) abort()
-#define vo_io_detach_locked(w,o) (vo_io_waits = NULL)
-#define vo_io_withdraw_locked(link,q) abort()
-#define VO4_SHUTDOWN_WARNING_MS 20
+#define meo_io_free(op) abort()
+#define meo_notify_locked(job) abort()
+#define meo_io_detach_locked(w,o) (meo_io_waits = NULL)
+#define meo_io_withdraw_locked(link,q) abort()
+#define MEO_SHUTDOWN_WARNING_MS 20
 static uint64_t clock_ms;
-#define vo_millis() clock_ms
-#define vo_deadline_after(t) (clock_ms + (t))
-#define vo_io_sleep_locked(t) (clock_ms = (t))
+#define meo_millis() clock_ms
+#define meo_deadline_after(t) (clock_ms + (t))
+#define meo_io_sleep_locked(t) (clock_ms = (t))
 /* @operations */
-static size_t vo_ready_deferred;
-static void vo_io_abandon(uint64_t id) {
-    assert(!vo_tcp_watches && vo_io_pending && vo_io_pending->id == id);
-    vo_io_pending = NULL;
+static size_t meo_ready_deferred;
+static void meo_io_abandon(uint64_t id) {
+    assert(!meo_tcp_watches && meo_io_pending && meo_io_pending->id == id);
+    meo_io_pending = NULL;
 }
-#define vo_release_save() 0
-#define vo_release_restore(s) ((void)0)
-#define vo_release_code vo4_ready_report
+#define meo_release_save() 0
+#define meo_release_restore(s) ((void)0)
+#define meo_release_code meo_ready_report
 /* @owner */
-typedef int VoOwner;
-static VoIoOperation admission;
+typedef int MeoOwner;
+static MeoIoOperation admission;
 static int deny;
-static VoReadyWatch *tracked;
-static uint64_t vo_io_start(VoIoBackend *backend, size_t capacity, unsigned char **buffer) {
-    assert(!vo_io_pending);
+static MeoReadyWatch *tracked;
+static uint64_t meo_io_start(MeoIoBackend *backend, size_t capacity, unsigned char **buffer) {
+    assert(!meo_io_pending);
     if (deny) return 0;
-    admission = (VoIoOperation){.backend=backend,.owner=vo_isolate,.id=41,.phase=VO_IO_ARMED};
-    vo_io_pending = &admission;
+    admission = (MeoIoOperation){.backend=backend,.owner=meo_isolate,.id=41,.phase=MEO_IO_ARMED};
+    meo_io_pending = &admission;
     return admission.id;
 }
 static void unwind(void) {
     assert(tracked);
-    vo_ready_unwatch(tracked);
+    meo_ready_unwatch(tracked);
     tracked = NULL;
 }
-#define vo_release_owner unwind
-#define vo_track_value(g,w,f,n) (tracked = (w))
+#define meo_release_owner unwind
+#define meo_track_value(g,w,f,n) (tracked = (w))
 /* @watch */
-#undef vo_release_owner
-static int partial_arm(Vo4ReadyInterest *interest) {
-    assert(vo_tcp_register(interest) == 0);
+#undef meo_release_owner
+static int partial_arm(MeoReadyInterest *interest) {
+    assert(meo_tcp_register(interest) == 0);
     return 73;
 }
-typedef struct { unsigned char *bytes; size_t length; uint64_t view_epoch; } VoNativeBuffer;
+typedef struct { unsigned char *bytes; size_t length; uint64_t view_epoch; } MeoNativeBuffer;
 typedef struct {
     size_t length, offset;
     uint64_t epoch;
-    VoIsolate *owner;
-    VoNativeBuffer *identity;
-} VoIoDestination;
+    MeoIsolate *owner;
+    MeoNativeBuffer *identity;
+} MeoIoDestination;
 static unsigned char storage[3];
 static int expired, calls, guards;
-#define vo_co_checkpoint() ((void)0)
-#define vo_ready_deadline(t) 100
-#define vo_io_capture(dst,w,b,o,l) (*(dst)=(VoIoDestination){l,o,(b)->view_epoch,vo_isolate,b}, ++guards, 1)
-#define vo_weak_target(id) (expired ? NULL : (id))
-#define vo_io_wait_ready(id,t) (abort(), 0)
-#define vo_release_owner() (--guards)
+#define meo_co_checkpoint() ((void)0)
+#define meo_ready_deadline(t) 100
+#define meo_io_capture(dst,w,b,o,l) (*(dst)=(MeoIoDestination){l,o,(b)->view_epoch,meo_isolate,b}, ++guards, 1)
+#define meo_weak_target(id) (expired ? NULL : (id))
+#define meo_io_wait_ready(id,t) (abort(), 0)
+#define meo_release_owner() (--guards)
 /* @transfer */
-static Vo4ReadyResult write_step(Vo4ReadyCall *call) {
+static MeoReadyResult write_step(MeoReadyCall *call) {
     assert(call->input == storage + (calls ? calls - 1 : 0) && call->size == 3 - calls);
     ++calls;
     if (calls == 1) expired = 1;
-    return (Vo4ReadyResult){.value=1, .again=1};
+    return (MeoReadyResult){.value=1, .again=1};
 }
 int main(void) {
-    assert(!vo_ready_monitor() && !vo_io_monitor_required);
+    assert(!meo_ready_monitor() && !meo_io_monitor_required);
     start_worker = 1;
-    assert(vo_ready_monitor() && vo_io_monitor_required);
-    vo_closing = 1;
-    assert(!vo_ready_monitor());
-    vo_closing = 0;
+    assert(meo_ready_monitor() && meo_io_monitor_required);
+    meo_closing = 1;
+    assert(!meo_ready_monitor());
+    meo_closing = 0;
     assert(probe_acquire(7) && probe_acquire(8) && !probe_acquire(7));
     assert(probe_retire(7) && !probe_retire(7) && live_generation[1]);
     assert(probe_acquire(7) && probe_retire(7) && probe_retire(8));
     assert(acquired == attempted && !live_generation[2]);
     int fd = 7;
-    Vo4ReadyProvider p = {.invalid=UINTPTR_MAX, .release=voNetRelease,
-                          .disarm=vo_tcp_unregister, .argument=22};
-    VoReady owner = {.provider=&p, .isolate=vo_isolate, .handle=fd};
+    MeoReadyProvider p = {.invalid=UINTPTR_MAX, .release=meoNetRelease,
+                          .disarm=meo_tcp_unregister, .argument=22};
+    MeoReady owner = {.provider=&p, .isolate=meo_isolate, .handle=fd};
     fail_select = 1;
-    assert(vo_tcp_setup(&fd).code == 73 && vo_tcp_live == 1);
-    assert(!vo_ready_close(&owner).operation && !vo_ready_close(&owner).operation);
-    assert(vo_tcp_attempts == 1 && vo_tcp_closed == 1);
+    assert(meo_tcp_setup(&fd).code == 73 && meo_tcp_live == 1);
+    assert(!meo_ready_close(&owner).operation && !meo_ready_close(&owner).operation);
+    assert(meo_tcp_attempts == 1 && meo_tcp_closed == 1);
     event_error = 99;
-    event_mask = -1; assert(vo_tcp_finish(fd).code == 73);
-    event_mask = 0; assert(vo_tcp_finish(fd).code == WSAECONNRESET);
-    event_mask = FD_CLOSE; assert(vo_tcp_finish(fd).code == WSAECONNRESET);
-    event_mask = FD_CONNECT; assert(vo_tcp_finish(fd).code == 99);
-    event_mask |= FD_CLOSE; assert(vo_tcp_finish(fd).code == 99);
-    event_error = 0; assert(!vo_tcp_finish(fd).operation);
-    event_mask = FD_CONNECT; assert(!vo_tcp_finish(fd).operation);
+    event_mask = -1; assert(meo_tcp_finish(fd).code == 73);
+    event_mask = 0; assert(meo_tcp_finish(fd).code == WSAECONNRESET);
+    event_mask = FD_CLOSE; assert(meo_tcp_finish(fd).code == WSAECONNRESET);
+    event_mask = FD_CONNECT; assert(meo_tcp_finish(fd).code == 99);
+    event_mask |= FD_CLOSE; assert(meo_tcp_finish(fd).code == 99);
+    event_error = 0; assert(!meo_tcp_finish(fd).operation);
+    event_mask = FD_CONNECT; assert(!meo_tcp_finish(fd).operation);
 
-    VoReadyWatch watch = {{42,fd,VO_TCP_CONNECT,0},&p,&owner};
+    MeoReadyWatch watch = {{42,fd,MEO_TCP_CONNECT,0},&p,&owner};
     fail_event = 1;
-    assert(vo_tcp_register(&watch.interest) == 73 && !handles);
+    assert(meo_tcp_register(&watch.interest) == 73 && !handles);
     fail_event = -1; fail_thread = 1;
-    assert(vo_tcp_register(&watch.interest) == 73 && !handles);
+    assert(meo_tcp_register(&watch.interest) == 73 && !handles);
     fail_thread = 0;
-    assert(vo_tcp_register(&watch.interest) == 73 && !watch.interest.registered);
+    assert(meo_tcp_register(&watch.interest) == 73 && !watch.interest.registered);
     fail_select = 0;
-    assert(!vo_tcp_setup(&fd).operation);
+    assert(!meo_tcp_setup(&fd).operation);
     owner.handle = fd;
-    VoReadyWatch rejected;
-    VoOwner guard;
+    MeoReadyWatch rejected;
+    MeoOwner guard;
     p.busy = 55;
     p.arm = partial_arm;
     deny = 1;
-    assert(vo_ready_watch(&rejected,&guard,&owner,VO_TCP_READ) == 55);
-    assert(!owner.watch && !tracked && !vo_io_pending);
+    assert(meo_ready_watch(&rejected,&guard,&owner,MEO_TCP_READ) == 55);
+    assert(!owner.watch && !tracked && !meo_io_pending);
     deny = 0;
-    assert(vo_ready_watch(&rejected,&guard,&owner,VO_TCP_READ) == 73);
-    assert(!owner.watch && !tracked && !vo_io_pending && !vo_tcp_watches);
+    assert(meo_ready_watch(&rejected,&guard,&owner,MEO_TCP_READ) == 73);
+    assert(!owner.watch && !tracked && !meo_io_pending && !meo_tcp_watches);
     reset = 0;
-    assert(!vo_tcp_register(&watch.interest) && watch.interest.registered == 1);
-    Vo4ReadyInterest other = {43,8,VO_TCP_CONNECT,0};
-    assert(vo_tcp_register(&other) == WSAENOBUFS && !other.registered);
-    vo_tcp_run(NULL);
+    assert(!meo_tcp_register(&watch.interest) && watch.interest.registered == 1);
+    MeoReadyInterest other = {43,8,MEO_TCP_CONNECT,0};
+    assert(meo_tcp_register(&other) == WSAENOBUFS && !other.registered);
+    meo_tcp_run(NULL);
     assert(reset == 1 && notified == 42);
-    VoIoOperation op = {.backend=&vo_ready_backend,.owner=vo_isolate,.id=42,.phase=VO_IO_ARMED};
-    vo_io_pending = &op;
+    MeoIoOperation op = {.backend=&meo_ready_backend,.owner=meo_isolate,.id=42,.phase=MEO_IO_ARMED};
+    meo_io_pending = &op;
     owner.watch = &watch;
-    assert(vo_io_complete(&vo_ready_backend,42,0,0) == VO_IO_NOTIFY);
-    VoIoWait wait = {.job=vo_isolate,.id=42};
-    vo_io_waits = &wait;
-    assert(vo_io_complete(&vo_ready_backend,42,0,0) == VO_IO_STALE);
-    vo_io_collect();
-    assert(!wait.expired && deliveries == 1 && !vo_io_waits);
-    op.phase = VO_IO_ARMED;
-    vo_io_waits = &wait;
-    vo_io_collect();
-    assert(wait.expired && deliveries == 2 && !vo_io_waits);
-    assert(vo_io_complete(&vo_ready_backend,42,0,0) == VO_IO_DISCARDED);
-    assert(vo_io_pending && vo_tcp_watches);
-    assert(!vo_ready_close(&owner).operation && !vo_ready_close(&owner).operation);
-    assert(vo_ready_deferred == 1 && vo_tcp_live == 1);
-    vo_ready_unwatch(&watch);
-    assert(!vo_ready_deferred && !vo_io_pending && !vo_tcp_live && !vo_tcp_watches);
-    assert(vo_io_complete(&vo_ready_backend,42,0,0) == VO_IO_STALE);
-    assert(vo_tcp_acquired == 2 && vo_tcp_closed == 2 && vo_tcp_peak == 1);
+    assert(meo_io_complete(&meo_ready_backend,42,0,0) == MEO_IO_NOTIFY);
+    MeoIoWait wait = {.job=meo_isolate,.id=42};
+    meo_io_waits = &wait;
+    assert(meo_io_complete(&meo_ready_backend,42,0,0) == MEO_IO_STALE);
+    meo_io_collect();
+    assert(!wait.expired && deliveries == 1 && !meo_io_waits);
+    op.phase = MEO_IO_ARMED;
+    meo_io_waits = &wait;
+    meo_io_collect();
+    assert(wait.expired && deliveries == 2 && !meo_io_waits);
+    assert(meo_io_complete(&meo_ready_backend,42,0,0) == MEO_IO_DISCARDED);
+    assert(meo_io_pending && meo_tcp_watches);
+    assert(!meo_ready_close(&owner).operation && !meo_ready_close(&owner).operation);
+    assert(meo_ready_deferred == 1 && meo_tcp_live == 1);
+    meo_ready_unwatch(&watch);
+    assert(!meo_ready_deferred && !meo_io_pending && !meo_tcp_live && !meo_tcp_watches);
+    assert(meo_io_complete(&meo_ready_backend,42,0,0) == MEO_IO_STALE);
+    assert(meo_tcp_acquired == 2 && meo_tcp_closed == 2 && meo_tcp_peak == 1);
     other.fd = fd;
-    assert(!vo_tcp_setup(&fd).operation);
+    assert(!meo_tcp_setup(&fd).operation);
     owner.handle = fd;
-    assert(!vo_tcp_register(&other) && other.registered == 1);
+    assert(!meo_tcp_register(&other) && other.registered == 1);
     op.id = other.id;
-    op.phase = VO_IO_ARMED;
-    vo_io_pending = &op;
-    assert(vo_io_complete(&vo_ready_backend,42,0,0) == VO_IO_STALE);
-    assert(op.phase == VO_IO_ARMED);
-    assert(vo_io_complete(&vo_ready_backend,43,0,0) == VO_IO_NOTIFY);
-    vo_lock();
-    vo_io_cancel_wait_locked(NULL, &vo_io_pending);
-    vo_unlock();
-    assert(op.phase == VO_IO_CANCELLED && vo_io_pending);
-    vo_tcp_unregister(&other);
-    vo_io_abandon(other.id);
-    assert(!vo_ready_close(&owner).operation);
+    op.phase = MEO_IO_ARMED;
+    meo_io_pending = &op;
+    assert(meo_io_complete(&meo_ready_backend,42,0,0) == MEO_IO_STALE);
+    assert(op.phase == MEO_IO_ARMED);
+    assert(meo_io_complete(&meo_ready_backend,43,0,0) == MEO_IO_NOTIFY);
+    meo_lock();
+    meo_io_cancel_wait_locked(NULL, &meo_io_pending);
+    meo_unlock();
+    assert(op.phase == MEO_IO_CANCELLED && meo_io_pending);
+    meo_tcp_unregister(&other);
+    meo_io_abandon(other.id);
+    assert(!meo_ready_close(&owner).operation);
 
-    vo_io_progress(&vo_ready_backend,"provider drain",1);
-    vo_lock(); vo_io_monitor_locked(); vo_unlock();
+    meo_io_progress(&meo_ready_backend,"provider drain",1);
+    meo_lock(); meo_io_monitor_locked(); meo_unlock();
     assert(handles == 3 && !joined);
-    vo_tcp_drain(); vo_tcp_drain();
+    meo_tcp_drain(); meo_tcp_drain();
     assert(!handles && joined == 1 && !reports);
-    vo_io_drained = 1;
-    vo_lock(); vo_io_monitor_locked(); vo_unlock();
+    meo_io_drained = 1;
+    meo_lock(); meo_io_monitor_locked(); meo_unlock();
 
-    assert(!vo_tcp_setup(&fd).operation);
+    assert(!meo_tcp_setup(&fd).operation);
     owner.handle = fd;
-    VoNativeBuffer buffer = {storage,3,0};
-    VoIoDestination dst = {3,0,0,vo_isolate,&buffer};
-    assert(vo_io_resolve(&dst) == storage);
-    dst.epoch = 1; assert(!vo_io_resolve(&dst));
-    dst.epoch = 0; dst.offset = 1; assert(!vo_io_resolve(&dst));
-    dst.offset = 0; dst.owner = NULL; assert(!vo_io_resolve(&dst));
-    assert(vo_ready_transfer(&owner,write_step,&buffer,0,3,10,0).code == 22);
+    MeoNativeBuffer buffer = {storage,3,0};
+    MeoIoDestination dst = {3,0,0,meo_isolate,&buffer};
+    assert(meo_io_resolve(&dst) == storage);
+    dst.epoch = 1; assert(!meo_io_resolve(&dst));
+    dst.epoch = 0; dst.offset = 1; assert(!meo_io_resolve(&dst));
+    dst.offset = 0; dst.owner = NULL; assert(!meo_io_resolve(&dst));
+    assert(meo_ready_transfer(&owner,write_step,&buffer,0,3,10,0).code == 22);
     assert(calls == 1 && !guards);
     expired = 0;
-    assert(vo_ready_transfer(&owner,write_step,&buffer,0,2,10,0).value == 2);
+    assert(meo_ready_transfer(&owner,write_step,&buffer,0,2,10,0).value == 2);
     assert(calls == 3 && !guards);
     fail_close = 1;
-    assert(vo_ready_close(&owner).code == 73 && !vo_ready_close(&owner).operation);
-    assert(vo_tcp_attempts == 4 && vo_tcp_close_errors == 1 && !vo_tcp_live);
+    assert(meo_ready_close(&owner).code == 73 && !meo_ready_close(&owner).operation);
+    assert(meo_tcp_attempts == 4 && meo_tcp_close_errors == 1 && !meo_tcp_live);
     puts("PASS");
     return 0;
 }

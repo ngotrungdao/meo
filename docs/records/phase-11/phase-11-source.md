@@ -95,7 +95,7 @@ with fresh output. Keep B at 11.1 for the rule matrix and same-path parity.
 For phase11_baseline.py only, pass the 11.4 compiler as --reference.
 The Windows pair lives under tiny/phase11/context1/windows and
 tiny/phase11/context6/windows with probe1 and rules1 in context6.
-The POSIX pairs use ~/vo4-baselines/11.4-context1/install and
-~/vo4-baselines/11.5-source1/install. Run leak checks separately from timing.
+The POSIX pairs use ~/meo-baselines/11.4-context1/install and
+~/meo-baselines/11.5-source1/install. Run leak checks separately from timing.
 For rollback verify the reference hashes and select the entire 11.4
 installation with its sibling library. Preserve the failing input and logs.

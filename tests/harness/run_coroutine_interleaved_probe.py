@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise two generated Vo4 stacks on one thread with test-only state swapping."""
+"""Exercise two generated Meo stacks on one thread with test-only state swapping."""
 
 import argparse
 import os
@@ -47,7 +47,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cc", required=True, help="host Clang executable")
     generated = parser.add_mutually_exclusive_group(required=True)
-    generated.add_argument("--compiler", help="Vo4 compiler for the generated fixture")
+    generated.add_argument("--compiler", help="Meo compiler for the generated fixture")
     generated.add_argument("--program", type=Path, help="already-generated C fixture")
     experiment = parser.add_mutually_exclusive_group()
     experiment.add_argument("--propagation", action="store_true",
@@ -72,22 +72,22 @@ def main():
         parser.error("--auto-tasks --program requires --original-program")
     base = compiler_base(args.cc, windows)
     env = dict(os.environ)
-    env.pop("VO_PROBE_FAIL_ALLOCATION", None)
-    env.pop("VO_PROBE_FINALIZER_FAILURE", None)
-    env.pop("VO_GENERATED_TASK_FAILURE", None)
-    env.pop("VO_GENERATED_TASK_ACTUAL_FATAL", None)
-    env.pop("VO_GENERATED_TASK_SECONDARY", None)
+    env.pop("MEO_PROBE_FAIL_ALLOCATION", None)
+    env.pop("MEO_PROBE_FINALIZER_FAILURE", None)
+    env.pop("MEO_GENERATED_TASK_FAILURE", None)
+    env.pop("MEO_GENERATED_TASK_ACTUAL_FATAL", None)
+    env.pop("MEO_GENERATED_TASK_SECONDARY", None)
 
-    with tempfile.TemporaryDirectory(prefix="vo4-interleaved-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-interleaved-") as directory:
         directory = Path(directory)
         program = directory / ("runtime.c" if args.propagation else "program.c")
         original_program = directory / "original.c"
         if args.compiler:
             compiler = Path(shutil.which(args.compiler) or args.compiler).resolve()
-            source = FIXTURES / ("exception_cleanup.vo4" if args.propagation else
-                                 "coroutine_auto_tasks.vo4" if args.auto_tasks else
-                                 "coroutine_generated_tasks.vo4" if args.generated_tasks else
-                                 "coroutine_interleaved.vo4")
+            source = FIXTURES / ("exception_cleanup.meo" if args.propagation else
+                                 "coroutine_auto_tasks.meo" if args.auto_tasks else
+                                 "coroutine_generated_tasks.meo" if args.generated_tasks else
+                                 "coroutine_interleaved.meo")
             header = source.with_suffix(".h")
             if args.auto_tasks:
                 original_result = run([compiler, "--emit-c", "--c-header", header, source,
@@ -95,7 +95,7 @@ def main():
                 if original_result.returncode:
                     raise RuntimeError(f"untransformed fixture generation failed:\n"
                                        f"{original_result.stdout}\n{original_result.stderr}")
-                lowered = directory / "lowered.vo4"
+                lowered = directory / "lowered.meo"
                 lowered.write_text(lower_fixture(source.read_text(encoding="utf-8")), encoding="utf-8")
                 source = lowered
             command = [compiler, "--emit-c"]
@@ -103,7 +103,7 @@ def main():
                 command += ["--c-header", header]
             result = run([*command, source, program], env)
             if result.returncode:
-                raise RuntimeError(f"Vo4 fixture generation failed:\n{result.stdout}\n{result.stderr}")
+                raise RuntimeError(f"Meo fixture generation failed:\n{result.stdout}\n{result.stderr}")
         else:
             shutil.copyfile(args.program, program)
             if args.auto_tasks:
@@ -113,11 +113,11 @@ def main():
         exe = directory / ("probe.exe" if windows else "probe")
         flags = ["-std=c11", "-isystem", str(directory), "-I", str(FIXTURES)]
         if args.propagation:
-            flags.append("-DVO_PROBE_EXPLICIT_PROPAGATION")
+            flags.append("-DMEO_PROBE_EXPLICIT_PROPAGATION")
         if args.generated_tasks or args.auto_tasks:
-            flags.append("-DVO_PROBE_GENERATED_COORDINATED")
+            flags.append("-DMEO_PROBE_GENERATED_COORDINATED")
         if args.auto_tasks:
-            flags.append("-DVO_PROBE_AUTO_TASKS")
+            flags.append("-DMEO_PROBE_AUTO_TASKS")
         libs = [] if windows else ["-pthread", "-lm"]
 
         def build(extra):
@@ -153,7 +153,7 @@ def main():
                 armed = re.search(r"generated fatal armed: task=1 next=(\d+) peer=0 yields=2 caught=1", result.stderr)
                 hit = re.search(r"generated fatal injection hit: task=1 attempt=(\d+) malloc-record-size=[1-9][0-9]*", result.stderr)
                 return (result.returncode == 1 and not result.stdout and
-                        "VO4 exception storage failed" in result.stderr and
+                        "MEO exception storage failed" in result.stderr and
                         re.search(r"suspended allocations at exit: [1-9][0-9]*\b", result.stderr) and
                         "suspended task 0 at exit: yields=2 completed=0 caught=1" in result.stderr and
                         armed and hit and armed.group(1) == hit.group(1))
@@ -168,14 +168,14 @@ def main():
                     for secondary in ((0, 1) if args.auto_tasks else (0,)):
                         case_env = dict(env)
                         if part is not None:
-                            case_env["VO_GENERATED_TASK_FAILURE"] = part
+                            case_env["MEO_GENERATED_TASK_FAILURE"] = part
                         if secondary:
-                            case_env["VO_GENERATED_TASK_SECONDARY"] = "1"
+                            case_env["MEO_GENERATED_TASK_SECONDARY"] = "1"
                         result = run([exe], case_env)
                         secondary_count = (1 if part in ("1", "2", "5", "6") else 2) if secondary else 0
                         if (result.returncode or
                                 result.stdout.splitlines() != ["PASS generated coordinated task cleanup"] or
-                                result.stderr.count("VO4 secondary exception in finally: Failure") != secondary_count or
+                                result.stderr.count("MEO secondary exception in finally: Failure") != secondary_count or
                                 any(marker in result.stderr for marker in
                                     ("ERROR: AddressSanitizer", "LeakSanitizer", "runtime error:"))):
                             raise RuntimeError(f"{label} failure={part} secondary={secondary} "
@@ -187,9 +187,9 @@ def main():
                     print(warning, flush=True)
 
             for optimization in ("-O0", "-O2"):
-                build([optimization, "-DVO4_RUNTIME_VALIDATE"])
+                build([optimization, "-DMEO_RUNTIME_VALIDATE"])
                 exercise_generated(optimization)
-                actual_env = dict(env, VO_GENERATED_TASK_ACTUAL_FATAL="1")
+                actual_env = dict(env, MEO_GENERATED_TASK_ACTUAL_FATAL="1")
                 result = run([exe], actual_env)
                 if not fatal_evidence(result):
                     raise RuntimeError(f"generated fatal diagnostic {optimization} failed "
@@ -197,8 +197,8 @@ def main():
                 peer = re.search(r"suspended task 0 origin allocations at exit: (\d+)", result.stderr)
                 print(f"PASS generated suspended-task fatal diagnostic {optimization} "
                       f"(task 0 origin live={peer.group(1)}; known gap)", flush=True)
-            build(["-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_BREAK_GENERATED_ORIGIN"])
-            result = run([exe], dict(env, VO_GENERATED_TASK_ACTUAL_FATAL="1"), disable_core=True)
+            build(["-O2", "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_BREAK_GENERATED_ORIGIN"])
+            result = run([exe], dict(env, MEO_GENERATED_TASK_ACTUAL_FATAL="1"), disable_core=True)
             if (not fatal_common_evidence(result) or fatal_evidence(result) or
                     "suspended task 0 origin allocations at exit: 0" not in result.stderr):
                 raise RuntimeError(f"generated origin negative control failed ({result.returncode}):\n"
@@ -211,8 +211,8 @@ def main():
                 controls.append(("NATIVE", "generated task cleanup incomplete: live=1"))
                 controls.append(("NATIVE_COUNT", "generated task finalizer, catch or status mismatch"))
             for flag, diagnostic in controls:
-                build(["-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_BREAK_GENERATED_" + flag])
-                broken_env = dict(env, VO_GENERATED_TASK_FAILURE="2")
+                build(["-O2", "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_BREAK_GENERATED_" + flag])
+                broken_env = dict(env, MEO_GENERATED_TASK_FAILURE="2")
                 result = run([exe], broken_env, disable_core=True)
                 if result.returncode == 0 or diagnostic not in result.stderr:
                     raise RuntimeError(f"generated {flag.lower()} negative control failed "
@@ -222,8 +222,8 @@ def main():
                 lowered_program = directory / "lowered.c"
                 shutil.copyfile(program, lowered_program)
                 shutil.copyfile(original_program, program)
-                build(["-O2", "-DVO4_RUNTIME_VALIDATE"])
-                unlowered_env = dict(env, VO_GENERATED_TASK_FAILURE="1")
+                build(["-O2", "-DMEO_RUNTIME_VALIDATE"])
+                unlowered_env = dict(env, MEO_GENERATED_TASK_FAILURE="1")
                 result = run([exe], unlowered_env, disable_core=True)
                 if result.returncode == 0 or "generated task did not reach the modeled failure" not in result.stderr:
                     raise RuntimeError(f"untransformed status negative control failed ({result.returncode}):\n"
@@ -233,14 +233,14 @@ def main():
             if args.sanitizers:
                 env["ASAN_OPTIONS"] = "detect_leaks=" + ("0" if mac else "1") + ":halt_on_error=1"
                 env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
-                build(["-O1", "-g", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_ASAN",
+                build(["-O1", "-g", "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_ASAN",
                        "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
                        "-fno-sanitize-recover=all"])
                 exercise_generated("ASan/UBSan")
             return
 
         for optimization in ("-O0", "-O2"):
-            build([optimization, "-DVO4_RUNTIME_VALIDATE"])
+            build([optimization, "-DMEO_RUNTIME_VALIDATE"])
             success(("interleaved explicit propagation " if args.propagation else
                      "interleaved generated runtime ") + optimization)
             success("cleanup with another live task " + optimization, cleanup_first=True)
@@ -248,12 +248,12 @@ def main():
         success(("interleaved explicit propagation" if args.propagation else
                  "interleaved generated runtime") + " without validation")
         for flag in (("OWNER",) if args.propagation else ("OWNER", "FRAME", "CATCH")):
-            build(["-O2", "-DVO_PROBE_BREAK_" + flag + "_SWAP"])
+            build(["-O2", "-DMEO_PROBE_BREAK_" + flag + "_SWAP"])
             failure(flag.lower() + " state-swap negative control", "task execution state mismatch on resume")
         if args.propagation:
-            build(["-O2", "-DVO_PROBE_BREAK_PROPAGATION"])
+            build(["-O2", "-DMEO_PROBE_BREAK_PROPAGATION"])
             failure("catch state negative control", "catch state changed across suspension")
-        build(["-O2", "-DVO_PROBE_BREAK_RELEASE"])
+        build(["-O2", "-DMEO_PROBE_BREAK_RELEASE"])
         failure("allocation ledger negative control", "interleaved runtime cleanup failed: live=1")
         for flag, diagnostic in (
                 ("OMIT_SUSPENDED_ROOTS", "weak reference count does not match live weak handles"),
@@ -263,13 +263,13 @@ def main():
                 ("STATIC_ROOT", "cleanup owner also occurs in static registry"),
                 ("REGISTRY_CYCLE", "suspended owner stack registry contains a cycle"),
                 ("WEAK_COUNT", "weak reference count does not match live weak handles")):
-            build(["-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_" + flag])
+            build(["-O2", "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_" + flag])
             failure(flag.lower() + " negative control", diagnostic)
         if args.propagation:
-            build(["-O2", "-DVO4_RUNTIME_VALIDATE"])
-            oom_env = dict(env, VO_PROBE_FAIL_ALLOCATION="3")
+            build(["-O2", "-DMEO_RUNTIME_VALIDATE"])
+            oom_env = dict(env, MEO_PROBE_FAIL_ALLOCATION="3")
             result = run([exe], oom_env)
-            if (result.returncode != 1 or "VO4 object allocation failed" not in result.stderr or
+            if (result.returncode != 1 or "MEO object allocation failed" not in result.stderr or
                     "suspended allocations at exit: 2" not in result.stderr):
                 raise RuntimeError(f"Suspended-task allocation-failure control did not expose the expected gap "
                                    f"({result.returncode}):\n{result.stdout}\n{result.stderr}")
@@ -281,7 +281,7 @@ def main():
                         ("--fatal-peer", (5, 6), ["0 try", "1 try"]),
                         ("--fatal-catch", (7, 8), ["0 try", "1 try", "100 catch"])):
                     for point in points:
-                        fatal_env = dict(env, VO_PROBE_FAIL_ALLOCATION=str(point))
+                        fatal_env = dict(env, MEO_PROBE_FAIL_ALLOCATION=str(point))
                         result = run([exe, mode], fatal_env)
                         expected = output + ["PASS test-only coordinated fatal cleanup"]
                         if (result.returncode or result.stdout.splitlines() != expected or
@@ -293,22 +293,22 @@ def main():
                     print(f"PASS coordinated fatal cleanup {label} {mode}", flush=True)
 
             for optimization in ("-O0", "-O2"):
-                build([optimization, "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_COORDINATED_FATAL"])
+                build([optimization, "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_COORDINATED_FATAL"])
                 coordinated_fatal(optimization)
             for flag, diagnostic in (
                     ("FINALLY", "fatal cleanup did not run finalizers exactly once"),
                     ("ALLOC", "fatal cleanup attempted allocation")):
-                build(["-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_COORDINATED_FATAL",
-                       "-DVO_PROBE_BREAK_FATAL_" + flag])
-                broken_env = dict(env, VO_PROBE_FAIL_ALLOCATION="3")
+                build(["-O2", "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_COORDINATED_FATAL",
+                       "-DMEO_PROBE_BREAK_FATAL_" + flag])
+                broken_env = dict(env, MEO_PROBE_FAIL_ALLOCATION="3")
                 result = run([exe, "--fatal-start"], broken_env, disable_core=True)
                 if result.returncode == 0 or diagnostic not in result.stderr:
                     raise RuntimeError(f"fatal {flag.lower()} negative control failed ({result.returncode}):\n"
                                        f"{result.stdout}\n{result.stderr}")
                 print("PASS fatal " + flag.lower() + " negative control", flush=True)
-            build(["-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_COORDINATED_FATAL",
-                   "-DVO_PROBE_BREAK_FATAL_EXCEPTION"])
-            broken_env = dict(env, VO_PROBE_FAIL_ALLOCATION="7")
+            build(["-O2", "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_COORDINATED_FATAL",
+                   "-DMEO_PROBE_BREAK_FATAL_EXCEPTION"])
+            broken_env = dict(env, MEO_PROBE_FAIL_ALLOCATION="7")
             result = run([exe, "--fatal-catch"], broken_env, disable_core=True)
             if result.returncode == 0 or "fatal cleanup incomplete: live=2" not in result.stderr:
                 raise RuntimeError(f"fatal exception-leak negative control failed ({result.returncode}):\n"
@@ -331,9 +331,9 @@ def main():
                         ("--fatal-peer", 5, ["0 try", "1 try"], (None, "all")),
                         ("--fatal-catch", 7, ["0 try", "1 try", "100 catch"], tuple(outcomes))):
                     for failure_at in failures:
-                        fatal_env = dict(env, VO_PROBE_FAIL_ALLOCATION=str(point))
+                        fatal_env = dict(env, MEO_PROBE_FAIL_ALLOCATION=str(point))
                         if failure_at is not None:
-                            fatal_env["VO_PROBE_FINALIZER_FAILURE"] = failure_at
+                            fatal_env["MEO_PROBE_FINALIZER_FAILURE"] = failure_at
                         result = run([exe, mode], fatal_env)
                         expected = output + ["finalizer outcomes: " + outcomes[failure_at],
                                              "PASS test-only coordinated fatal cleanup"]
@@ -346,12 +346,12 @@ def main():
                     print(f"PASS fatal finalizer actions {label} {mode}", flush=True)
 
             for optimization in ("-O0", "-O2"):
-                build([optimization, "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_COORDINATED_FATAL",
-                       "-DVO_PROBE_FATAL_FINALIZER_ACTIONS"])
+                build([optimization, "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_COORDINATED_FATAL",
+                       "-DMEO_PROBE_FATAL_FINALIZER_ACTIONS"])
                 finalizer_actions(optimization)
-            build(["-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_COORDINATED_FATAL",
-                   "-DVO_PROBE_FATAL_FINALIZER_ACTIONS", "-DVO_PROBE_BREAK_FINALIZER_RESOURCE"])
-            broken_env = dict(env, VO_PROBE_FAIL_ALLOCATION="7")
+            build(["-O2", "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_COORDINATED_FATAL",
+                   "-DMEO_PROBE_FATAL_FINALIZER_ACTIONS", "-DMEO_PROBE_BREAK_FINALIZER_RESOURCE"])
+            broken_env = dict(env, MEO_PROBE_FAIL_ALLOCATION="7")
             result = run([exe, "--fatal-catch"], broken_env, disable_core=True)
             if result.returncode == 0 or "fatal cleanup incomplete: live=1" not in result.stderr:
                 raise RuntimeError(f"finalizer leak negative control failed ({result.returncode}):\n"
@@ -360,18 +360,18 @@ def main():
         if args.sanitizers:
             env["ASAN_OPTIONS"] = "detect_leaks=" + ("0" if mac else "1") + ":halt_on_error=1"
             env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
-            build(["-O1", "-g", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_ASAN", "-fsanitize=address,undefined",
+            build(["-O1", "-g", "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_ASAN", "-fsanitize=address,undefined",
                    "-fno-omit-frame-pointer", "-fno-sanitize-recover=all"])
             success(("interleaved explicit propagation" if args.propagation else
                      "interleaved generated runtime") + " ASan/UBSan")
             success("cleanup with another live task ASan/UBSan", cleanup_first=True)
             if args.propagation:
-                build(["-O1", "-g", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_ASAN",
-                       "-DVO_PROBE_COORDINATED_FATAL", "-fsanitize=address,undefined",
+                build(["-O1", "-g", "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_ASAN",
+                       "-DMEO_PROBE_COORDINATED_FATAL", "-fsanitize=address,undefined",
                        "-fno-omit-frame-pointer", "-fno-sanitize-recover=all"])
                 coordinated_fatal("ASan/UBSan")
-                build(["-O1", "-g", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_ASAN",
-                       "-DVO_PROBE_COORDINATED_FATAL", "-DVO_PROBE_FATAL_FINALIZER_ACTIONS",
+                build(["-O1", "-g", "-DMEO_RUNTIME_VALIDATE", "-DMEO_PROBE_ASAN",
+                       "-DMEO_PROBE_COORDINATED_FATAL", "-DMEO_PROBE_FATAL_FINALIZER_ACTIONS",
                        "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
                        "-fno-sanitize-recover=all"])
                 finalizer_actions("ASan/UBSan")

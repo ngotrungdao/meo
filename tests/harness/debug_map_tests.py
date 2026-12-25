@@ -26,7 +26,7 @@ def main():
                      f"--sysroot={dist / 'mingw'}",
                      f"--ld-path={dist / 'llvm' / 'bin' / 'ld.lld.exe'}",
                      "-rtlib=libgcc", "-static"] + extra
-    with tempfile.TemporaryDirectory(prefix="vo4-debug-map-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-debug-map-") as directory:
         root = Path(directory)
         executable = root / ("debug-map-probe.exe" if os.name == "nt" else "debug-map-probe")
         command = [str(cc), *extra, "-std=c99", "-Wall", "-I", str(ROOT / "compiler" / "include"),

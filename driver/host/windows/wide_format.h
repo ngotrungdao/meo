@@ -1,11 +1,11 @@
-#ifndef VO4_WINDOWS_WIDE_FORMAT_H
-#define VO4_WINDOWS_WIDE_FORMAT_H
+#ifndef MEO_WINDOWS_WIDE_FORMAT_H
+#define MEO_WINDOWS_WIDE_FORMAT_H
 
 #include <stdarg.h>
 #include <stddef.h>
 #include <wchar.h>
 
-static inline int vo4_wide_format(wchar_t *buffer, size_t capacity, const wchar_t *format, ...) {
+static inline int meo_wide_format(wchar_t *buffer, size_t capacity, const wchar_t *format, ...) {
     if (!capacity)
         return -1;
     va_list arguments;

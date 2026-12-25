@@ -1,0 +1,11 @@
+import std.console { print }; extern "C" int64 meo_uikit_probe();
+
+void main() {
+    unsafe {
+        print(meo_uikit_probe());
+    }
+}
+
+void application_did_become_active() {
+    print(7);
+}

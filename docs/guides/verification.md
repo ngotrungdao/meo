@@ -61,7 +61,7 @@ for the intended reason.
 The quick runner stops at the first failing command and retains a JSON record
 containing the entry ID, command, return code, stdout, stderr and expected
 result at `<evidence>/first-failure.log` (default under the system temporary
-directory in `vo4-test-evidence`). It does not delete the failing output
+directory in `meo-test-evidence`). It does not delete the failing output
 evidence. This was exercised during development: a missing embedded-file
 path and a missing unwind runtime both left the full first-failure record.
 
@@ -76,7 +76,7 @@ Windows target/sysroot/runtime flags and keeps its platform branch visible.
 
 ## Verification
 
-`python tests/harness/run_quick.py --compiler dist/vo4c.exe --cc
+`python tests/harness/run_quick.py --compiler dist/meoc.exe --cc
 dist/llvm/bin/clang.exe` passed all quick entries:
 
 - architecture: 258 inputs, 5,171 dependencies, 666 policy entries;

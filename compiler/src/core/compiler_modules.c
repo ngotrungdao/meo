@@ -26,10 +26,10 @@ typedef struct SinkUnit {
 /* Private units can be loaded during lowering. Only synchronous sink
    declarations are safe here. Package labels disambiguate equal signatures
    without encoding C names in the index or relying on declaration order. */
-static const char *append_declaration(Vo4Source source, const EmbeddedDefaultBinding *wanted) {
+static const char *append_declaration(MeoSource source, const EmbeddedDefaultBinding *wanted) {
     Parser p = {.rest = source.text, .line = 1, .path = source.path};
     size_t slot = (size_t)(wanted - embedded_default_bindings);
-    for (SinkUnit *unit = vo4_context->sink_units; unit; unit = unit->next) {
+    for (SinkUnit *unit = meo_context->sink_units; unit; unit = unit->next) {
         if (unit->text != source.text) continue;
         if (!unit->symbols[slot]) fail("missing private binding declaration");
         return unit->symbols[slot];
@@ -44,7 +44,7 @@ static const char *append_declaration(Vo4Source source, const EmbeddedDefaultBin
     while (p.token.kind != END) {
         if (!equal(p.token.text, "extern")) fail("expected private extern declaration");
         const char *label = after + strspn(after, " \t\r\n");
-        const char prefix[] = "// vo4:binding ";
+        const char prefix[] = "// meo:binding ";
         if (strncmp(label, prefix, sizeof prefix - 1))
             fail("expected a private binding label");
         label += sizeof prefix - 1;
@@ -85,8 +85,8 @@ static const char *append_declaration(Vo4Source source, const EmbeddedDefaultBin
         require(&p, ";");
     }
     if (!unit->symbols[slot]) fail("missing private binding declaration");
-    unit->next = vo4_context->sink_units;
-    vo4_context->sink_units = unit;
+    unit->next = meo_context->sink_units;
+    meo_context->sink_units = unit;
     return unit->symbols[slot];
 }
 
@@ -94,7 +94,7 @@ Function *compiler_default_binding(Type receiver, Token method) {
     /* These private namespaces never participate in source method lookup. */
     const char *scope = receiver == VOID ? "template" :
                         receiver == EMBEDDED ? "string_list" : type_name(receiver);
-    for (DefaultBindingCache *cached = vo4_context->default_bindings; cached; cached = cached->next)
+    for (DefaultBindingCache *cached = meo_context->default_bindings; cached; cached = cached->next)
         if (receiver == cached->receiver && equal(method.text, cached->name)) return cached->target;
     const EmbeddedDefaultBinding *embedded = NULL;
     for (size_t i = 0; i < sizeof embedded_default_bindings / sizeof embedded_default_bindings[0]; ++i)
@@ -104,18 +104,18 @@ Function *compiler_default_binding(Type receiver, Token method) {
             break;
         }
     if (receiver != TEXT && !embedded) fail("unknown %s operation '%s'", scope, method.text);
-    if (!embedded && !vo4_context->default_binding_loader) return NULL;
-    Vo4Source source = {0};
+    if (!embedded && !meo_context->default_binding_loader) return NULL;
+    MeoSource source = {0};
     const void *owner = NULL;
-    int status = vo4_context->default_binding_loader ?
-        vo4_context->default_binding_loader(vo4_context->package_context, scope, method.text, &source, &owner) : 0;
+    int status = meo_context->default_binding_loader ?
+        meo_context->default_binding_loader(meo_context->package_context, scope, method.text, &source, &owner) : 0;
     int unavailable = status == -2;
     if (unavailable) status = 0;
     else if (status < 0) {
         locate(method);
         fail("cannot load default declaration for %s.%s", scope, method.text);
     }
-    if (!status && embedded && vo4_context->default_binding_loader && !unavailable) {
+    if (!status && embedded && meo_context->default_binding_loader && !unavailable) {
         locate(method);
         fail("missing installed default declaration for %s.%s", scope, method.text);
     }
@@ -168,7 +168,7 @@ Function *compiler_default_binding(Type receiver, Token method) {
                 fail("default method requires scalar or string parameters");
             }
     }
-    for (Function *f = vo4_context->functions; f; f = f->next)
+    for (Function *f = meo_context->functions; f; f = f->next)
         if (f != target && f->name.unit && f->name.unit->module == module &&
             equal(f->name.text, symbol)) {
             locate(f->name);
@@ -176,18 +176,18 @@ Function *compiler_default_binding(Type receiver, Token method) {
         }
     DefaultBindingCache *cached = allocate(sizeof(*cached));
     *cached = (DefaultBindingCache){.receiver = receiver, .name = method.text, .target = target,
-        .next = vo4_context->default_bindings};
-    vo4_context->default_bindings = cached;
+        .next = meo_context->default_bindings};
+    meo_context->default_bindings = cached;
     locate(method);
     return target;
 }
 
-static void select_module_sources(Vo4SourceBuild *build) {
+static void select_module_sources(MeoSourceBuild *build) {
     if (!build->load_source) return;
-    for (Module *m = vo4_context->modules; m; m = m->next) {
+    for (Module *m = meo_context->modules; m; m = m->next) {
         if (m->default_provider || !m->native_used || !m->native_source || *m->native_source) continue;
         const void *owner = m->standard_source ? m->standard_source : m->package;
-        if (!build->load_source(vo4_context->package_context, owner, m->name, &m->native_source, NULL, (void *)owner, build->uses_symbol)) {
+        if (!build->load_source(meo_context->package_context, owner, m->name, &m->native_source, NULL, (void *)owner, build->uses_symbol)) {
             locate(m->first_use);
             fail("cannot read native.source for module '%s'", m->name);
         }
@@ -205,9 +205,9 @@ static void reject_linked_helper(void *context, const char *name) {
     fail("std.%s requires an inline implementation for '%s'", standard_defaults, name);
 }
 
-static const char *inline_adapter(Vo4SourceBuild *build, NativeUse *uses, const void *owner, const char *name) {
+static const char *inline_adapter(MeoSourceBuild *build, NativeUse *uses, const void *owner, const char *name) {
     const char *source = NULL;
-    if (!owner || !build->load_source(vo4_context->package_context, owner, name, &source,
+    if (!owner || !build->load_source(meo_context->package_context, owner, name, &source,
                                      reject_linked_helper, uses, compiler_uses_helper) || !source)
         fail("cannot load std.%s native operations from package '%s'", standard_defaults, name);
     return source;
@@ -232,11 +232,11 @@ static const char *embedded_adapter(NativeUse *uses, const EmbeddedInput *table,
 /* Default declarations and explicit imports can share the same inline
    provider. Select it once from live externs, after ordinary modules.
    Its private inputs consume primitives defined by the string runtime. */
-const char *compiler_select_sources(Vo4SourceBuild *build) {
+const char *compiler_select_sources(MeoSourceBuild *build) {
     select_module_sources(build);
     const void *owner = NULL;
     NativeUse *uses = NULL;
-    for (Function *fn = vo4_context->functions; fn; fn = fn->next) {
+    for (Function *fn = meo_context->functions; fn; fn = fn->next) {
         if (!fn->reachable || !source_external(fn) || !token_module(fn->name)->default_provider) continue;
         /* The loader already validated the package identity for this unit. */
         const void *package = fn->name.unit->package;
@@ -309,13 +309,13 @@ const char *standard_feature_gate(const char *name) {
 }
 
 static StandardIdentity *identity_for(const Module *module) {
-    for (StandardIdentity *id = vo4_context->identities; id; id = id->next)
+    for (StandardIdentity *id = meo_context->identities; id; id = id->next)
         if (module->package == id && equal(module->name, id->name)) return id;
     return NULL;
 }
 
 static Module *module_in_package(Token name, const void *package) {
-    for (Module *module = vo4_context->modules; module; module = module->next)
+    for (Module *module = meo_context->modules; module; module = module->next)
         if ((module->package == package || (package && module->standard_source == package)) &&
             equal(module->name, name.text))
             return module;
@@ -324,12 +324,12 @@ static Module *module_in_package(Token name, const void *package) {
     module->first_use = name;
     module->package = package;
     if (package) {
-        if (vo4_context->module_scope_count == UINT_MAX)
+        if (meo_context->module_scope_count == UINT_MAX)
             fail("too many package-scoped modules");
-        module->scope_id = ++vo4_context->module_scope_count;
+        module->scope_id = ++meo_context->module_scope_count;
     }
-    module->next = vo4_context->modules;
-    vo4_context->modules = module;
+    module->next = meo_context->modules;
+    meo_context->modules = module;
     return module;
 }
 
@@ -339,8 +339,8 @@ Module *module_named(Token name) {
 
 Module *module_import(Token name) {
     const void *package = name.unit ? name.unit->package : NULL;
-    if (package && vo4_context->package_resolver) {
-        package = vo4_context->package_resolver(vo4_context->package_context, package, name.text);
+    if (package && meo_context->package_resolver) {
+        package = meo_context->package_resolver(meo_context->package_context, package, name.text);
         if (package == &standard_import_redirect)
             return module_standard(name, 0);
         if (!package) {
@@ -349,24 +349,24 @@ Module *module_import(Token name) {
         }
     }
     Module *module = module_in_package(name, package);
-    return load_readiness(module, vo4_context->readiness ?
-        vo4_context->readiness(vo4_context->package_context, package, module->name) : NULL);
+    return load_readiness(module, meo_context->readiness ?
+        meo_context->readiness(meo_context->package_context, package, module->name) : NULL);
 }
 
 static Module *provider_module(Token name, const EmbeddedProvider *entry) {
     const char *gate = standard_feature_gate(name.text);
-    unsigned disabled = equal(gate, "filesystem") ? VO4_DISABLE_FILESYSTEM :
-                        equal(gate, "process") ? VO4_DISABLE_PROCESS : 0;
-    if (vo4_context->disabled_features & disabled) {
+    unsigned disabled = equal(gate, "filesystem") ? MEO_DISABLE_FILESYSTEM :
+                        equal(gate, "process") ? MEO_DISABLE_PROCESS : 0;
+    if (meo_context->disabled_features & disabled) {
         locate(name);
         fail("builtin.%s is not supported on this platform", name.text);
     }
-    StandardIdentity *id = vo4_context->identities;
+    StandardIdentity *id = meo_context->identities;
     while (id && !equal(name.text, id->name)) id = id->next;
     if (!id) {
         id = allocate(sizeof(*id));
-        *id = (StandardIdentity){name.text, entry, vo4_context->identities};
-        vo4_context->identities = id;
+        *id = (StandardIdentity){name.text, entry, meo_context->identities};
+        meo_context->identities = id;
     }
     Module *module = module_in_package(name, id);
     if (equal(name.text, standard_defaults)) module->default_provider = 1;
@@ -386,8 +386,8 @@ Module *module_standard(Token name, int legacy) {
     locate(name);
     const EmbeddedProvider *entry = snapshot_named(name.text);
     Module *importer = name.unit->module;
-    int embedded = !vo4_context->use_installed_providers &&
-        (!vo4_context->package_resolver || legacy || (importer->installed && !importer->standard_source));
+    int embedded = !meo_context->use_installed_providers &&
+        (!meo_context->package_resolver || legacy || (importer->installed && !importer->standard_source));
     if (!entry && embedded) {
         if (legacy) fail("unknown built-in module '%s'", name.text);
         fail("unknown standard module 'std.%s'", name.text);
@@ -397,23 +397,23 @@ Module *module_standard(Token name, int legacy) {
         module->native_source = entry->includes;
         return load_readiness(module, embedded_readiness(entry));
     }
-    if (!vo4_context->package_resolver)
+    if (!meo_context->package_resolver)
         fail("import 'std.%s' requires a standard package resolver", name.text);
     char *qualified = allocate(sizeof("std.") + strlen(name.text));
     strcpy(qualified, "std.");
     strcat(qualified, name.text);
-    const void *owner = vo4_context->package_resolver(vo4_context->package_context, name.unit->package, qualified);
+    const void *owner = meo_context->package_resolver(meo_context->package_context, name.unit->package, qualified);
     if (!owner || (module->standard_source && module->standard_source != owner))
         fail("could not resolve standard module '%s'", qualified);
     if (!module->standard_source) {
         module->standard_source = owner;
         module->loaded = 0;
     }
-    return load_readiness(module, vo4_context->readiness ?
-        vo4_context->readiness(vo4_context->package_context, owner, module->name) : NULL);
+    return load_readiness(module, meo_context->readiness ?
+        meo_context->readiness(meo_context->package_context, owner, module->name) : NULL);
 }
 
-Module *first_module(void) { return vo4_context->modules; }
+Module *first_module(void) { return meo_context->modules; }
 
 static const struct {
     const char *name;
@@ -427,7 +427,7 @@ static const struct {
 
 static ReadyType *ready_type(RuntimeType type) {
     if ((unsigned)type < sizeof runtime_types / sizeof *runtime_types) return NULL;
-    for (ReadyType *t = vo4_context->ready_types; t; t = t->next)
+    for (ReadyType *t = meo_context->ready_types; t; t = t->next)
         if (t->id == type) return t;
     return NULL;
 }
@@ -436,7 +436,7 @@ int ready_owner(RuntimeType type) { return ready_type(type) != NULL; }
 
 RuntimeType runtime_type_named(const char *name, Module *module) {
     if (module) {
-        for (ReadyType *t = vo4_context->ready_types; t; t = t->next)
+        for (ReadyType *t = meo_context->ready_types; t; t = t->next)
             if (module == t->module && equal(name, t->name)) return t->id;
     } else {
         for (size_t i = 1; i < sizeof runtime_types / sizeof *runtime_types; ++i)
@@ -454,13 +454,13 @@ ReferenceTraits runtime_traits(RuntimeType type) {
 }
 
 int ready_declares(Module *module, const char *symbol) {
-    for (ReadyOp *op = vo4_context->ready_ops; op; op = op->next)
+    for (ReadyOp *op = meo_context->ready_ops; op; op = op->next)
         if (op->module == module && op->symbol && equal(op->symbol, symbol)) return 1;
     return 0;
 }
 
 ReadyOp *ready_operation(Module *module, RuntimeType receiver, const char *name) {
-    for (ReadyOp *op = vo4_context->ready_ops; op; op = op->next)
+    for (ReadyOp *op = meo_context->ready_ops; op; op = op->next)
         if (op->receiver == receiver && (receiver || op->module == module) && equal(op->name, name))
             return op;
     return NULL;
@@ -503,11 +503,11 @@ static void parse_readiness(Parser *p, Module *module, int block) {
             locate(name);
             fail("duplicate native.readiness owner '%s'", name.text);
         }
-        unsigned id = vo4_context->ready_types ? (unsigned)vo4_context->ready_types->id + 1 : sizeof runtime_types / sizeof *runtime_types;
+        unsigned id = meo_context->ready_types ? (unsigned)meo_context->ready_types->id + 1 : sizeof runtime_types / sizeof *runtime_types;
         if (id > INT_MAX) fail("too many native owners");
         ReadyType *type = allocate(sizeof(*type));
-        *type = (ReadyType){module, name.text, (RuntimeType)id, name, vo4_context->ready_types};
-        vo4_context->ready_types = type;
+        *type = (ReadyType){module, name.text, (RuntimeType)id, name, meo_context->ready_types};
+        meo_context->ready_types = type;
         require(p, ";");
     }
     if (p->token.kind == END || (block && equal(p->token.text, "}")))
@@ -553,15 +553,15 @@ static void parse_readiness(Parser *p, Module *module, int block) {
         if (i == READY_DERIVE) op->creates = ready_named(p, module);
         if (i != READY_CLOSE) op->symbol = ready_symbol(p);
         require(p, ";");
-        op->next = vo4_context->ready_ops;
-        vo4_context->ready_ops = op;
+        op->next = meo_context->ready_ops;
+        meo_context->ready_ops = op;
     }
     if (block && p->token.kind == END) fail("unterminated readiness block");
 }
 
 static Module *load_readiness(Module *module, const char *text) {
     if (!text || (module->ready_provider && !module->ready_origin.unit)) return module;
-    Parser parser = {.rest = text, .line = 1, .path = "vo4.toml"};
+    Parser parser = {.rest = text, .line = 1, .path = "meo.toml"};
     advance(&parser);
     parse_readiness(&parser, module, 0);
     locate(module->first_use);
@@ -581,8 +581,8 @@ static void discover_readiness(Parser p) {
             if (take(&probe, "\"C\"") && take(&probe, "readiness") && take(&probe, "{")) {
                 if (!*module->name) fail("readiness requires a named module");
                 /* An entry package has no importer to load its metadata. */
-                if (!module->ready_provider && vo4_context->readiness && p.unit->package)
-                    load_readiness(module, vo4_context->readiness(vo4_context->package_context, p.unit->package, module->name));
+                if (!module->ready_provider && meo_context->readiness && p.unit->package)
+                    load_readiness(module, meo_context->readiness(meo_context->package_context, p.unit->package, module->name));
                 parse_readiness(&probe, module, 1);
                 module->ready_begin = p.rest;
                 module->ready_end = probe.rest;
@@ -614,7 +614,7 @@ Module *selective_module(SourceUnit *unit, const char *name) {
 }
 
 Module *token_module(Token token) {
-    return token.qualified ? token.qualified : token.unit ? token.unit->module : vo4_context->entry_module;
+    return token.qualified ? token.qualified : token.unit ? token.unit->module : meo_context->entry_module;
 }
 
 void require_visible(Token use, int exported) {
@@ -650,9 +650,9 @@ typedef struct {
     PendingSource *head, *last;
 } SourceQueue;
 
-static Module *parse_source(Vo4Source source, Module *expected, int check_directory,
+static Module *parse_source(MeoSource source, Module *expected, int check_directory,
                             const void *package, SourceQueue *queue) {
-    for (SourceUnit *unit = vo4_context->units; unit; unit = unit->next)
+    for (SourceUnit *unit = meo_context->units; unit; unit = unit->next)
         if (unit->package == package && equal(unit->path, source.path)) {
             if (expected && unit->module != expected) {
                 locate((Token){END, "", 1, source.path});
@@ -663,8 +663,8 @@ static Module *parse_source(Vo4Source source, Module *expected, int check_direct
     SourceUnit *unit = allocate(sizeof(*unit));
     unit->path = source.path;
     unit->package = package;
-    unit->next = vo4_context->units;
-    vo4_context->units = unit;
+    unit->next = meo_context->units;
+    meo_context->units = unit;
     locate((Token){END, "", 1, source.path});
     unit->file = source_register(source.path, source.text);
     Parser parser = {.rest = source.text, .line = 1, .path = source.path, .unit = unit,
@@ -694,13 +694,13 @@ static Module *parse_source(Vo4Source source, Module *expected, int check_direct
     return unit->module;
 }
 
-Module *compiler_parse_source(Vo4Source source, Module *expected, int check_directory,
+Module *compiler_parse_source(MeoSource source, Module *expected, int check_directory,
                               const void *package) {
     return parse_source(source, expected, check_directory, package, NULL);
 }
 
 static ModuleImport *pending_import(Module *module) {
-    for (SourceUnit *unit = vo4_context->units; unit; unit = unit->next)
+    for (SourceUnit *unit = meo_context->units; unit; unit = unit->next)
         if (unit->module == module)
             for (ModuleImport *edge = unit->imports; edge; edge = edge->next)
                 if (!edge->module->resolved)
@@ -714,7 +714,7 @@ static void check_import_cycles(void) {
     do {
         changed = 0;
         pending = NULL;
-        for (Module *module = vo4_context->modules; module; module = module->next) {
+        for (Module *module = meo_context->modules; module; module = module->next) {
             if (module->resolved)
                 continue;
             if (pending_import(module)) {
@@ -730,7 +730,7 @@ static void check_import_cycles(void) {
 
     /* Every remaining module has a pending edge. Walk past any callers
        outside the cycle before reporting the actual import location. */
-    for (Module *module = vo4_context->modules; module; module = module->next)
+    for (Module *module = meo_context->modules; module; module = module->next)
         if (!module->resolved)
             pending = pending_import(pending)->module;
     ModuleImport *edge = pending_import(pending);
@@ -793,18 +793,18 @@ NativeConversion resolve_native_conversion(Expression *e, RuntimeType runtime, T
     return op;
 }
 
-SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
-                                  Vo4LoadModule load_module, Vo4LoadScopedModule load_scoped,
+SourceUnit *compiler_load_modules(const MeoSource *sources, size_t count,
+                                  MeoLoadModule load_module, MeoLoadScopedModule load_scoped,
                                   const void *entry_package, void *context) {
     /* Finish the import graph and bind every owner before parsing a
        caller, including earlier units in the provider's own module. */
     SourceQueue queue = {0};
     for (size_t i = 0; i < count; i++)
-        vo4_context->entry_module = parse_source(sources[i], vo4_context->entry_module, load_module != NULL || load_scoped != NULL,
+        meo_context->entry_module = parse_source(sources[i], meo_context->entry_module, load_module != NULL || load_scoped != NULL,
                                     entry_package, &queue);
-    vo4_context->entry_module->loaded = !vo4_context->entry_module->name[0] || (!load_module && !load_scoped);
+    meo_context->entry_module->loaded = !meo_context->entry_module->name[0] || (!load_module && !load_scoped);
     for (;;) {
-        Module *module = vo4_context->modules;
+        Module *module = meo_context->modules;
         while (module && module->loaded) module = module->next;
         if (!module)
             break;
@@ -817,17 +817,17 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
                 if (entry->api.text)
                     parse_source(entry->api, module, 0, module->package, &queue);
                 if (module->native_source)
-                    for (const Vo4Source *unit = entry->units; unit->text; ++unit)
+                    for (const MeoSource *unit = entry->units; unit->text; ++unit)
                         parse_source(*unit, module, 0, module->package, &queue);
                 module->loaded = 1;
             }
         }
         if (module->loaded)
             continue;
-        const Vo4Source *files = NULL;
+        const MeoSource *files = NULL;
         size_t file_count = 0;
         const void *owner = module->standard_source ? module->standard_source : module->package;
-        int loaded = owner && load_scoped ? load_scoped(vo4_context->package_context, owner, module->name, &files, &file_count) :
+        int loaded = owner && load_scoped ? load_scoped(meo_context->package_context, owner, module->name, &files, &file_count) :
                      load_module ? load_module(context, module->name, &files, &file_count) : 0;
         if (!loaded || !file_count) {
             locate(module->first_use);
@@ -842,7 +842,7 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
         parser_declarations(&item->parser);
     }
     check_import_cycles();
-    for (ReadyType *t = vo4_context->ready_types; t; t = t->next) {
+    for (ReadyType *t = meo_context->ready_types; t; t = t->next) {
         Token name = {.kind = NAME, .qualified = t->module, .text = t->name};
         StructType *value = find_struct(name);
         if (find_class(name) || (value && value->defined) || find_function(name)) {
@@ -850,7 +850,7 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
             fail("native.readiness owner '%s' conflicts with a declaration", t->name);
         }
     }
-    for (ReadyOp *op = vo4_context->ready_ops; op; op = op->next) {
+    for (ReadyOp *op = meo_context->ready_ops; op; op = op->next) {
         if (op->receiver) continue;
         Token name = {.kind = NAME, .qualified = op->module, .text = op->name};
         StructType *value = find_struct(name);
@@ -858,10 +858,10 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
         locate(op->declaration);
         fail("native.readiness factory '%s' conflicts with a declaration", op->name);
     }
-    for (Module *module = vo4_context->modules; module; module = module->next) {
+    for (Module *module = meo_context->modules; module; module = module->next) {
         StandardIdentity *id = identity_for(module);
         if ((!id || !equal(id->name, standard_conversions)) && !module->ready_provider) continue;
         bind_error_adapter(module);
     }
-    return vo4_context->units;
+    return meo_context->units;
 }

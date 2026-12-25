@@ -5,7 +5,7 @@
 ### Coroutine platform feasibility
 
 The standalone [probe](../../../tests/fixtures/coroutine_platform_probe.c) is
-experimental; it does not implement Vo4 concurrency or select a backend.
+experimental; it does not implement Meo concurrency or select a backend.
 It checks an independent stack, same-thread `setjmp`/`longjmp` across a
 suspension, floating-point rounding state, and a synchronized handoff to a
 second thread. It never jumps across threads. A separate child checks that a
@@ -55,7 +55,7 @@ native calls, ThreadSanitizer, and production stack-overflow handling remain
 unverified. Do not adopt it as a production backend based on these checks.
 
 With `--compiler` or `--program`, the probe also runs the generated
-[Vo4 exception fixture](../../../tests/fixtures/coroutine_runtime_exception.vo4)
+[Meo exception fixture](../../../tests/fixtures/coroutine_runtime_exception.meo)
 on the alternate stack. It suspends through a test native call while a strong
 object, weak reference, and nested exception frames are live, resumes on the
 same thread, throws, runs `finally`, verifies weak expiration, and checks
@@ -74,7 +74,7 @@ not compiler-inserted capacity checks, an approved overflow contract, an
 emergency-stack implementation, or recovery after a guard-page fault.
 
 The separate [interleaving probe](../../../tests/fixtures/coroutine_interleaved_probe.c)
-runs two generated Vo4 call stacks on one OS thread. Its test-only scheduler
+runs two generated Meo call stacks on one OS thread. Its test-only scheduler
 swaps owner, exception-frame, pending-exception and catch-context pointers
 while the tasks share the same runtime heap. It verifies both suspended catch
 contexts, then separately verifies that one task can finish while the other
@@ -85,7 +85,7 @@ Apple Silicon macOS passed at `-O0` and `-O2`; Linux and macOS also passed
 the ASan/UBSan lane. LSan was disabled on macOS, and Linux ASan warned that
 `ucontext` support is incomplete.
 
-The generated [interleaved fixture](../../../tests/fixtures/coroutine_interleaved.vo4)
+The generated [interleaved fixture](../../../tests/fixtures/coroutine_interleaved.meo)
 also suspends inside nested `try` scopes, resumes on the same OS thread, then
 throws through a helper. It checks the inner `finally`, the matching catch
 value, a second suspension while in that catch, the outer `finally`, weak
@@ -99,7 +99,7 @@ suspended-root state. WSL and macOS also passed ASan/UBSan; Linux enabled
 LSan but ASan warned that `makecontext`/`swapcontext` support is incomplete,
 and macOS disabled leak detection. The Windows and Linux runs used freshly
 built compilers; macOS compiled C emitted by the Linux compiler, not a
-macOS-built Vo4 compiler. Fatal allocation failure and cross-thread migration
+macOS-built Meo compiler. Fatal allocation failure and cross-thread migration
 were not tested by this fixture. The scheduler and stack-state swapping remain
 test-only, not production concurrency.
 
@@ -133,7 +133,7 @@ The [current exception runtime](../../../runtime/memory/object_runtime.h)
 uses `setjmp`/`longjmp`. C and POSIX make a `longjmp` to a context saved on
 another thread undefined; see the [Linux manual](https://man7.org/linux/man-pages/man3/longjmp.3.html#CAVEATS).
 The probes deliberately do not perform that jump. A mechanically successful
-handoff therefore cannot establish safe migration of a suspended Vo4
+handoff therefore cannot establish safe migration of a suspended Meo
 exception frame; the runtime needs a separately justified design for that
 case.
 
@@ -151,7 +151,7 @@ active ([POSIX longjmp](https://pubs.opengroup.org/onlinepubs/9799919799/functio
 
 Candidate approaches, none selected or established:
 
-- **Explicit generated exception propagation.** Internal Vo4 calls could
+- **Explicit generated exception propagation.** Internal Meo calls could
   return an exception status and propagate it through generated cleanup and
   handler paths, instead of jumping to older C frames. This can preserve
   ordinary stackful calls and need not introduce async function coloring.
@@ -178,17 +178,17 @@ thread, but also says fiber operations run in the scheduling thread's
 context and access that thread's TLS
 ([Microsoft fibers](https://learn.microsoft.com/en-us/windows/win32/procthread/fibers)).
 [Boost.Context](https://www.boost.org/doc/libs/1_85_0/libs/context/doc/html/context/overview.html)
-describes migrating a continuation, but that is not a guarantee for Vo4's
+describes migrating a continuation, but that is not a guarantee for Meo's
 `setjmp` frames, native calls, or the optimizer-sensitive observations above.
 Its documented exception restrictions also need independent assessment; it
 is not an adopted backend.
 
 A [test-only propagation prototype](../../../tests/fixtures/coroutine_propagation_probe.c)
-manually models status returns through nested C calls using the emitted Vo4
+manually models status returns through nested C calls using the emitted Meo
 ownership, weak-reference and exception-record runtime. It does not execute
 `setjmp` or `longjmp` on its prototype paths. Rethrow, a secondary exception
 in `finally`, weak expiration and managed return output were compared with
-four existing generated Vo4 fixtures on Windows and Linux, including their
+four existing generated Meo fixtures on Windows and Linux, including their
 allocation-failure sweeps. The existing managed-return fixture uses a static
 literal and exercised zero allocation failures.
 
@@ -254,11 +254,11 @@ These cases passed at `-O0` and `-O2` on Windows, WSL Linux and Apple Silicon
 macOS, and with ASan/UBSan on Linux and macOS (with the same sanitizer caveats
 above). A deliberately leaked finalizer object was detected by the ledger.
 
-These are hand-written modeled actions, not arbitrary Vo4 `finally` code or
+These are hand-written modeled actions, not arbitrary Meo `finally` code or
 an approved rule for handling a secondary exception or continued failure.
 Persistent out-of-memory conditions cannot guarantee successful allocation;
 native calls and other failure modes are not covered. The variant does not
-change `vo_cleanup_and_exit`, generated allocation paths or the language's
+change `meo_cleanup_and_exit`, generated allocation paths or the language's
 out-of-memory behavior. The original fatal-exit leak diagnostic still
 reproduces: this experiment does **not** close the production cleanup gap.
 
@@ -307,7 +307,7 @@ coordinated-fatal implementation: none exists. In particular, they do not
 establish behavior for a fatal failure in arbitrary generated `finally` code,
 a partially initialized static, native code or a library export.
 
-The [generated-code adapter fixture](../../../tests/fixtures/coroutine_generated_cleanup.vo4)
+The [generated-code adapter fixture](../../../tests/fixtures/coroutine_generated_cleanup.meo)
 explicitly checks a test helper's status and returns through nested generated
 `try`/`finally` paths. Its helper constructs and drops a separate modeled
 exception record and payload; failures are injected individually at both
@@ -316,7 +316,7 @@ allocations before the primary exception and while it is saved during
 This is not a global persistent-OOM simulation: other runtime allocations
 remain enabled. The harness checks the generated primary record and payload
 identity, exactly-once finalizer and catch events, and its tracked allocations.
-It also exercises an actual secondary Vo4 exception and an allocated managed
+It also exercises an actual secondary Meo exception and an allocated managed
 return whose `finally` throws. Leak and skipped-finalizer negative controls
 are detected.
 
@@ -332,7 +332,7 @@ probe's allocation ledger is empty at exit. That diagnostic was observed at
 `-O0` and `-O2` on all three hosts; it does not demonstrate suspended-task
 cleanup. The adapter fixture does not resume another task.
 
-The [two-task generated fixture](../../../tests/fixtures/coroutine_generated_tasks.vo4)
+The [two-task generated fixture](../../../tests/fixtures/coroutine_generated_tasks.meo)
 combines manually checked statuses with the test-only alternate-stack
 scheduler. Each task holds an object, weak reference and allocated managed
 return. One task suspends inside a generated catch while the other encounters
@@ -362,7 +362,7 @@ This is not a production cleanup fix.
 
 An additional [fixture-specific source transformation](../../../tests/harness/coroutine_auto_fixture.py)
 inserts explicit status checks into a small
-[Vo4 test program](../../../tests/fixtures/coroutine_auto_tasks.vo4) before it is
+[Meo test program](../../../tests/fixtures/coroutine_auto_tasks.meo) before it is
 compiled normally. It recognizes only the exact marked calls and cleanup
 return in that fixture; it is not a general compiler lowering. The test
 propagates a modeled failure across nested calls and generated `finally`
@@ -371,7 +371,7 @@ checks cover owned objects, weak references, an allocated managed return,
 and two `NativeResource` handles released once each. It injects record and
 payload failures in the body, in cleanup after a catch, and in cleanup while
 a primary exception is pending. It also exercises a
-secondary Vo4 exception while a primary is pending and an explicitly caught
+secondary Meo exception while a primary is pending and an explicitly caught
 secondary exception during modeled fatal cleanup.
 
 The success case and six injected-failure cases, with and without secondary
@@ -401,7 +401,7 @@ compiler, not a macOS compiler build. It ran from an isolated snapshot and
 the probe inputs were removed afterward.
 
 A second case directly invokes the current application
-`vo_cleanup_and_exit` with two owned native resources. While the first release
+`meo_cleanup_and_exit` with two owned native resources. While the first release
 is blocked, it observes the disarmed resource and the still-owned second
 resource; after unblocking, an exit handler verifies both release attempts,
 static cleanup and zero live runtime objects or weak controls before the
@@ -410,7 +410,7 @@ and negative-control lanes, as well as WSL and macOS ASan/UBSan and
 ThreadSanitizer. This calls the fatal helper directly; it does not inject a
 generated fatal failure or exercise a library fatal boundary.
 
-A third case runs a [generated Vo4 fixture](../../../tests/fixtures/coroutine_blocked_release_generated.vo4)
+A third case runs a [generated Meo fixture](../../../tests/fixtures/coroutine_blocked_release_generated.meo)
 whose out-of-bounds `NativeView` access triggers the actual runtime fatal path.
 While its generated cleanup is blocked in native release, the observer checks
 the first resource is disarmed and the second remains owned; after release,
@@ -419,7 +419,7 @@ objects or weak controls. Another generated path injects a single `calloc`
 failure in the runtime's actual object allocation after both native resources
 are acquired, and checks that the injection occurred before release blocked.
 The harness inserts a fixture-only type-observation hook into temporary
-emitted C; the allocator shim verifies `vo_allocate_object`, the
+emitted C; the allocator shim verifies `meo_allocate_object`, the
 `BlockedProbeObject` type and allocation size before failing. A wrong-target
 negative control is detected for both application and library cases.
 Windows, WSL and macOS passed both paths at `-O0` and `-O2`, including both
@@ -428,11 +428,11 @@ ThreadSanitizer.
 This is a targeted allocation failure, not sustained global OOM, suspended
 tasks or generated `finally` execution.
 
-A fourth case compiles the emitted code with `VO4_LIBRARY_RUNTIME` into a
+A fourth case compiles the emitted code with `MEO_LIBRARY_RUNTIME` into a
 [test executable](../../../tests/fixtures/coroutine_blocked_library_probe.c)
 and invokes its generated C export. While native release is blocked, the
-affected context returns `VO4_BUSY` and a separate context can run an
-unrelated export. Once release returns, the fatal export reports `VO4_FATAL`
+affected context returns `MEO_BUSY` and a separate context can run an
+unrelated export. Once release returns, the fatal export reports `MEO_FATAL`
 without changing its output; the affected context rejects reuse, the other
 context remains usable, both release attempts complete, and both contexts
 can be destroyed. Both the generated bounds failure and the injected object
@@ -507,7 +507,7 @@ native resource reclamation.
 
 The earlier propagation paths are hand-written C, not compiler lowering or a
 full language implementation. The generated fixtures still use the existing
-`setjmp`/`longjmp` machinery; their status checks are either written in Vo4
+`setjmp`/`longjmp` machinery; their status checks are either written in Meo
 or inserted by the fixture-specific transformation, not by the compiler.
 These experiments do not establish full
 runtime-helper coverage, migration safety, cancellation, native callback
@@ -519,7 +519,7 @@ records the remaining production decisions.
 #### Step 2 coroutine-state groundwork
 
 The [coroutine-state probe](../../../tests/harness/run_coroutine_state_probe.py)
-enables experimental runtime bookkeeping and runs two generated Vo4 stacks
+enables experimental runtime bookkeeping and runs two generated Meo stacks
 through a test-only scheduler on one thread. It checks lifecycle transitions,
 owner and exception-state isolation, suspended-root validation, ordinary
 finalizers, weak expiration and one release attempt per native handle,
@@ -532,7 +532,7 @@ Windows x64, WSL Linux x86-64 and Apple Silicon macOS passed at `-O0` and
 `-O2` with validation and at `-O2` without it. WSL and macOS also passed the
 ASan/UBSan runs including cancellation and protected fatal cases; Linux ASan warned about incomplete `ucontext`
 support and macOS leak detection was disabled. The final macOS run used C
-emitted by a fresh Windows compiler, not a macOS-built Vo4 compiler. State
+emitted by a fresh Windows compiler, not a macOS-built Meo compiler. State
 swap, missed release and allocation-origin negative controls were detected.
 
 All three hosts passed 13 additional scenarios per build: cancellation
@@ -554,9 +554,9 @@ production scheduler, off-stack enforcement or safe migration.
 #### Step 3 single-isolate task programs
 
 Windows x64, WSL Linux x86-64 and non-arm64e Apple Silicon passed the
-[task](../../../tests/fixtures/tasks.vo4), [lifetime](../../../tests/fixtures/task_lifetime.vo4),
-[failure](../../../tests/fixtures/task_failure.vo4) and
-[cleanup budget](../../../tests/fixtures/task_cleanup_budget.vo4) programs.
+[task](../../../tests/fixtures/tasks.meo), [lifetime](../../../tests/fixtures/task_lifetime.meo),
+[failure](../../../tests/fixtures/task_failure.meo) and
+[cleanup budget](../../../tests/fixtures/task_cleanup_budget.meo) programs.
 The allocation ledger checked 51, 37, 25 and 6 injected failures respectively
 on each host. This includes a caught result-copy failure followed by a
 successful retry. The budget fixture checks that checkpoint 10,000 still
@@ -570,10 +570,10 @@ the sanitizer runs and does not measure OS stack reservations. These are
 same-thread results, not evidence for migration or overflow recovery.
 
 After independent review, all three hosts also passed
-[capture unwind](../../../tests/fixtures/task_capture_unwind.vo4) including
+[capture unwind](../../../tests/fixtures/task_capture_unwind.meo) including
 11 injected failures (130 total across five sweeps), the
-[two-stack budget](../../../tests/fixtures/task_stack_budget.vo4) and
-[recursive capacity](../../../tests/fixtures/task_stack_capacity.vo4) tests.
+[two-stack budget](../../../tests/fixtures/task_stack_budget.meo) and
+[recursive capacity](../../../tests/fixtures/task_stack_capacity.meo) tests.
 The latter two require fatal exit, the expected diagnostic and finalizers,
 and a clean allocation ledger. The budget case reuses a completed stack's
 capacity while retaining its result. All seven programs passed optimized
@@ -583,12 +583,12 @@ ASan/UBSan on Linux and Apple Silicon with the same caveats above.
 
 Windows x64, WSL Linux x86-64 and Apple Silicon passed seven isolate
 fixtures with allocation accounting, including 12 injected failures in
-[isolate_fault](../../../tests/fixtures/isolate_fault.vo4). The
-[overlap probe](../../../tests/fixtures/isolate_overlap.vo4) requires two
+[isolate_fault](../../../tests/fixtures/isolate_fault.meo). The
+[overlap probe](../../../tests/fixtures/isolate_overlap.meo) requires two
 workers to reach a barrier and checks thread-local markers after yielding.
-The [nested case](../../../tests/fixtures/isolates.vo4) uses only one worker.
+The [nested case](../../../tests/fixtures/isolates.meo) uses only one worker.
 Other cases cover owner cancellation, isolate and heap limits, and
-[shutdown](../../../tests/fixtures/isolate_shutdown.vo4) while a descendant
+[shutdown](../../../tests/fixtures/isolate_shutdown.meo) while a descendant
 is blocked in native code.
 
 Optimized Linux and Apple Silicon ASan/UBSan runs used the synchronized
@@ -600,12 +600,12 @@ from all races or support for arbitrary native calls.
 
 #### Step 4.5 stack accounting
 
-The [growth probe](../../../tests/fixtures/task_stack_growth.vo4) measured
+The [growth probe](../../../tests/fixtures/task_stack_growth.meo) measured
 64, 128, 144 and 64 KiB on Windows x64, WSL Linux x86-64 and Apple Silicon:
 root alone, child admitted, child after deeper recursion and suspension,
 and root after child retirement. This measures accounting, not physical
 pages. Tests also exercised a 512 KiB maximum with a 1 MiB reservation
-cap, initial and growth denial, and [process budget reuse](../../../tests/fixtures/isolate_stack_charge.vo4)
+cap, initial and growth denial, and [process budget reuse](../../../tests/fixtures/isolate_stack_charge.meo)
 after a worker failed. Windows and Linux passed 18 task/isolate cases
 including 147 injected allocation failures each.
 
@@ -713,7 +713,7 @@ loopback, not remote networks.
 
 #### Step 6.5 retained callback pilot
 
-The [retained callback fixture](../../../tests/fixtures/retained_callback.vo4)
+The [retained callback fixture](../../../tests/fixtures/retained_callback.meo)
 passed on Windows and WSL Linux. Optimized Windows, Linux TSan, Linux
 ASan/UBSan and Apple Silicon ASan/UBSan each passed 100 runs, 26 injected
 allocation failures and a clean run at allocation 27. The sanitizer runs
@@ -724,11 +724,11 @@ registration, synchronous acknowledgment and dispatch to a parked child
 isolate. Separate foreign threads hold adapter frames open across task
 cancellation and shutdown. Both calls must report closed before the provider
 acknowledges and the runtime frees their registrations. This does not test
-arbitrary third-party providers or synchronous invocation of Vo4 from C.
+arbitrary third-party providers or synchronous invocation of Meo from C.
 
 #### Step 6.5.1 public retained callbacks
 
-On Windows x64, the [public fixture](../../../tests/fixtures/callback_int64.vo4)
+On Windows x64, the [public fixture](../../../tests/fixtures/callback_int64.meo)
 and [C provider](../../../tests/fixtures/callback_int64_provider.c) passed runtime
 validation, 24 injected allocation failures and a clean run at allocation 25.
 The fixture checks failed registration, queue saturation, signed limits,
@@ -768,7 +768,7 @@ channels callback_int64 retained_callback exception_finally exception_nested_fin
 generic_interface_methods generic_callable_aliases bound_methods tcp_async async_file
 ```
 
-On each host, the [cleanup fixture](../../../tests/fixtures/suspension_cleanup.vo4)
+On each host, the [cleanup fixture](../../../tests/fixtures/suspension_cleanup.meo)
 also passed 100 runs at `-O2` and 100 at `-O1` with ASan/UBSan, runtime
 validation and one worker. The temporary runner allowed the Linux ASan
 warning about incomplete support for `makecontext` and `swapcontext`.
@@ -780,7 +780,7 @@ Both hosts used the allocation probe.
 Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed all
 384 rejection checks, including 13 new callable flow cases. All three
 passed the 15 runtime cases above and the new
-[callable flow fixture](../../../tests/fixtures/suspension_flow.vo4), including
+[callable flow fixture](../../../tests/fixtures/suspension_flow.meo), including
 its seven injected allocation failures. The macOS run used the temporary
 Unix compiler flag adjustment described above.
 
@@ -865,7 +865,7 @@ handling reproduced both leaks and the same 32-byte leak in
 
 With the fix, the executable probes report the expected arithmetic fault
 and exit with status 1 with no tracked leaks. The C export returns
-`VO4_FATAL`, leaves the output untouched and rejects reuse of its context.
+`MEO_FATAL`, leaves the output untouched and rejects reuse of its context.
 The probe checks allocation balance after destroying that context.
 `pending_return_nested` covers successful delivery, an outer finalizer
 throwing and a replacement return from a catch. `pending_return_cancel`
@@ -910,7 +910,7 @@ Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed 408
 rejection checks and 51 focused runtime cases. Seven new cases cover zero,
 the maximum, malformed and overflowing settings, exhaustion at checkpoint
 10,000 with a 9,999 limit, independent task allowances across nested
-finalizers, and [isolate termination](../../../tests/fixtures/isolate_cleanup_budget.vo4).
+finalizers, and [isolate termination](../../../tests/fixtures/isolate_cleanup_budget.meo).
 Allocation accounting checked mandatory releases, including a pending
 string return at zero budget and owned values in interrupted worker cleanup.
 
@@ -955,7 +955,7 @@ Eight new trace fixtures cover new throws of caught values, rethrow after
 nested catches, async propagation through cleanup, multiple waiters,
 constructor and static initializer frames, loop conditions, recursion
 and await truncation. The existing unobserved task test also checks
-the original frame. The [waiter test](../../../tests/fixtures/trace_waiters.vo4)
+the original frame. The [waiter test](../../../tests/fixtures/trace_waiters.meo)
 suspends a catch while observing another task and checks that rethrow
 restores the first failure's await site.
 
@@ -995,7 +995,7 @@ these tests. The coroutine sanitizer and macOS harness caveats above apply.
 
 #### Step 7.3.9 cleanup control flow
 
-The [finalizer jump fixture](../../../tests/fixtures/finally_jumps.vo4) checks
+The [finalizer jump fixture](../../../tests/fixtures/finally_jumps.meo) checks
 local loop and switch exits during normal completion, a pending string
 return and exception propagation. Weak references verify that iteration
 owners release on both jumps. The fixture checks nested cleanup order and
@@ -1099,7 +1099,7 @@ For 7.4.3.11, WSL Linux x86-64 and Apple Silicon macOS passed 418 compiler
 rejection checks and 99 selected runtime cases. The five new rejections
 cover strong closure reassignment from an empty handle, an inner closure,
 a named function, a fresh literal and a generic callable alias. Before the
-fix, the WSL compiler accepted all five. The [scope fixture](../../../tests/fixtures/closure_owner_scope.vo4)
+fix, the WSL compiler accepted all five. The [scope fixture](../../../tests/fixtures/closure_owner_scope.meo)
 keeps copies assignable and checks expiration after loop exits and a throw.
 
 Both hosts ran the scope fixture, nested closures, generic callable aliases,
@@ -1116,7 +1116,7 @@ limit of the runtime guarantee.
 
 #### Step 7.4.4 resource-owning classes
 
-The [wrapper fixture](../../../tests/fixtures/native_resource_wrapper.vo4)
+The [wrapper fixture](../../../tests/fixtures/native_resource_wrapper.meo)
 runs with the declarations and native provider in
 [native_owner_returns_tests.py](../../../tests/fixtures/native_owner_returns_tests.py).
 WSL Linux x86-64 and Apple Silicon macOS passed the wrapper under ASan and
@@ -1142,7 +1142,7 @@ the cleanup guarantee.
 #### Step 7.4.5 explicit resource transfers
 
 WSL Linux x86-64 and Apple Silicon macOS ran the
-[transfer matrix](../../../tests/fixtures/native_transfer_matrix.vo4)
+[transfer matrix](../../../tests/fixtures/native_transfer_matrix.meo)
 with runtime validation, ASan, UBSan and independent heap and handle
 accounting. Linux also enabled LeakSanitizer. For populated direct slots,
 the provider checks that each replacement releases the old handle exactly
@@ -1165,7 +1165,7 @@ copy. The alternate-stack negative controls retain their existing limits.
 
 #### Step 7.4.6 resource composition
 
-The [composition fixture](../../../tests/fixtures/native_composition.vo4)
+The [composition fixture](../../../tests/fixtures/native_composition.meo)
 uses [a native test provider](../../../tests/fixtures/native_owner_returns_tests.py)
 that records release order and aborts on an early provider release.
 WSL Linux x86-64 and Apple Silicon macOS verified child-first cleanup,
@@ -1229,7 +1229,7 @@ An omitted release, duplicate release or stale read must each exit with code
 These checks cover the test provider. External providers remain responsible
 for honoring their declared ownership contracts.
 
-With `VO4_COUNT_ATTEMPTS` enabled, passing `count` to the allocation probe
+With `MEO_COUNT_ATTEMPTS` enabled, passing `count` to the allocation probe
 reports the successful path's allocation count. Composition, wrapper,
 owner-return and status-release tests inject a failure at each measured
 position, including positions after a recoverable allocation failure.
@@ -1255,34 +1255,34 @@ and UndefinedBehaviorSanitizer. Linux also supports LeakSanitizer here.
 
 Run the probe with a host Clang (the Windows command expects the existing
 Clang/MinGW bundle); on Linux, `--cc gcc` also works. Use a freshly built
-Vo4 compiler for generated fixtures. The blocked-release and coroutine-state
+Meo compiler for generated fixtures. The blocked-release and coroutine-state
 probes' `--program` inputs must be C freshly generated from their respective
-Vo4 fixtures and headers:
+Meo fixtures and headers:
 
 ```powershell
 python -B tests\harness\run_coroutine_platform_probe.py --cc dist\llvm\bin\clang.exe
-python -B tests\harness\run_coroutine_platform_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe
-python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe
-python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe --propagation
-python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe --generated-tasks
-python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe --auto-tasks
-python -B tests\harness\run_coroutine_propagation_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe
-python -B tests\harness\run_coroutine_generated_cleanup_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe
+python -B tests\harness\run_coroutine_platform_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe
+python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe
+python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe --propagation
+python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe --generated-tasks
+python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe --auto-tasks
+python -B tests\harness\run_coroutine_propagation_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe
+python -B tests\harness\run_coroutine_generated_cleanup_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe
 python -B tests\harness\run_coroutine_blocked_release_probe.py --cc dist\llvm\bin\clang.exe --program C:\path\to\fresh-generated.c
-python -B tests\harness\run_coroutine_state_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe
+python -B tests\harness\run_coroutine_state_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe
 ```
 
 ```sh
 python3 -B tests/harness/run_coroutine_platform_probe.py --cc /usr/bin/clang --sanitizers
-python3 -B tests/harness/run_coroutine_platform_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers
-python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers
-python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --propagation --sanitizers
-python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --generated-tasks --sanitizers
-python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --auto-tasks --sanitizers
-python3 -B tests/harness/run_coroutine_propagation_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers
-python3 -B tests/harness/run_coroutine_generated_cleanup_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers
-python3 -B tests/harness/run_coroutine_blocked_release_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers --thread-sanitizer
-python3 -B tests/harness/run_coroutine_state_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers
+python3 -B tests/harness/run_coroutine_platform_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --sanitizers
+python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --sanitizers
+python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --propagation --sanitizers
+python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --generated-tasks --sanitizers
+python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --auto-tasks --sanitizers
+python3 -B tests/harness/run_coroutine_propagation_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --sanitizers
+python3 -B tests/harness/run_coroutine_generated_cleanup_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --sanitizers
+python3 -B tests/harness/run_coroutine_blocked_release_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --sanitizers --thread-sanitizer
+python3 -B tests/harness/run_coroutine_state_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --sanitizers
 ```
 
 The sanitizer option enables LSan on Linux and disables it on macOS.

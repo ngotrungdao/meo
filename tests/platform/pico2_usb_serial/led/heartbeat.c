@@ -1,6 +1,6 @@
 #include "led_device.h"
 
-/* Hardware diagnostic only: a heartbeat is not a Vo4 self-check result. */
+/* Hardware diagnostic only: a heartbeat is not a Meo self-check result. */
 int main(void) {
     if (led_init() != 0) for (;;) sleep_ms(1000);
     for (;;) {

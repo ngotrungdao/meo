@@ -22,7 +22,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="external-tests-") as directory:
         root = Path(directory)
         for case in cases:
-            source = root / (case["Name"] + ".vo4")
+            source = root / (case["Name"] + ".meo")
             output = root / (case["Name"] + ".c")
             source.write_text(case["Source"], encoding="utf-8")
             output.write_text("preserve", encoding="utf-8")
@@ -32,7 +32,7 @@ def main():
             if output.read_text(encoding="utf-8") != "preserve":
                 raise RuntimeError(f"External test '{case['Name']}' modified the output on failure")
 
-        app, a, b = (root / name / "main.vo4" for name in ("app", "a", "b"))
+        app, a, b = (root / name / "main.meo" for name in ("app", "a", "b"))
         for path in (app, a, b):
             path.parent.mkdir()
         output = root / "modules.c"

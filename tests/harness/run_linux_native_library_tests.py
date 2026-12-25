@@ -19,12 +19,12 @@ def main():
     parser.add_argument("--asan", action="store_true", help="Build the link failure probe with AddressSanitizer")
     args = parser.parse_args()
     compiler, clang, cc = args.compiler.resolve(), args.clang.resolve(), args.cc.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-linux-native-libraries-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-linux-native-libraries-") as directory:
         root = Path(directory)
         tmp = root / "temp"
         tmp.mkdir()
-        env = dict(os.environ, VO4_CLANG=str(clang), TMPDIR=str(tmp))
-        source, header, output = root / "main.vo4", root / "api.h", root / "main.c"
+        env = dict(os.environ, MEO_CLANG=str(clang), TMPDIR=str(tmp))
+        source, header, output = root / "main.meo", root / "api.h", root / "main.c"
         source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
@@ -81,9 +81,9 @@ def main():
         fallback_env = dict(env, PATH=str(backend_dir) + os.pathsep + env.get("PATH", ""))
         for value in (None, ""):
             if value is None:
-                fallback_env.pop("VO4_CLANG", None)
+                fallback_env.pop("MEO_CLANG", None)
             else:
-                fallback_env["VO4_CLANG"] = value
+                fallback_env["MEO_CLANG"] = value
             run(compiler, "--c-header", header, "--native-lib", good, source, environment=fallback_env)
             if run(root / "main").stdout != "3\n":
                 raise RuntimeError("Native build using backend PATH fallback produced incorrect output")
@@ -346,9 +346,9 @@ def main():
         fail_backend = root / "fail-linker"
         fail_backend.write_text("#!/bin/sh\nfor arg in \"$@\"; do\n"
                                 "  if [ \"$arg\" = -r ]; then echo forced-link-failure >&2; exit 1; fi\n"
-                                "done\nexec \"$VO4_REAL_BACKEND\" \"$@\"\n", encoding="utf-8")
+                                "done\nexec \"$MEO_REAL_BACKEND\" \"$@\"\n", encoding="utf-8")
         fail_backend.chmod(0o700)
-        failing_env = dict(env, VO4_CLANG=str(fail_backend), VO4_REAL_BACKEND=str(clang))
+        failing_env = dict(env, MEO_CLANG=str(fail_backend), MEO_REAL_BACKEND=str(clang))
         run(compiler, "--c-header", header, "--native-lib", good, source, status=1,
             contains="forced-link-failure", environment=failing_env)
         if executable.read_bytes() != b"preserved":
@@ -370,12 +370,12 @@ def main():
             "  if [ \"$arg\" = -lm ]; then final=yes; fi\n"
             "  previous=$arg\n"
             "done\n"
-            "\"$VO4_REAL_BACKEND\" \"$@\" || exit $?\n"
-            "if [ \"$final\" = yes ]; then python3 \"$VO4_MUTATE_SCRIPT\" \"$output\"; fi\n",
+            "\"$MEO_REAL_BACKEND\" \"$@\" || exit $?\n"
+            "if [ \"$final\" = yes ]; then python3 \"$MEO_MUTATE_SCRIPT\" \"$output\"; fi\n",
             encoding="utf-8")
         corrupt_backend.chmod(0o700)
-        corrupt_env = dict(env, VO4_CLANG=str(corrupt_backend), VO4_REAL_BACKEND=str(clang),
-                           VO4_MUTATE_SCRIPT=str(mutation))
+        corrupt_env = dict(env, MEO_CLANG=str(corrupt_backend), MEO_REAL_BACKEND=str(clang),
+                           MEO_MUTATE_SCRIPT=str(mutation))
         run(compiler, "--c-header", header, "--native-lib", good, source, status=1,
             contains="could not verify native executable dependencies", environment=corrupt_env)
         if executable.read_bytes() != b"preserved":

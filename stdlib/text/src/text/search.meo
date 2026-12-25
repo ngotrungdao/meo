@@ -1,0 +1,61 @@
+module text;
+
+extern "C" atomic_safe bool meo_text_contains(c_in string v_receiver, c_in string v_pattern);
+
+public bool contains(string v_receiver, string v_pattern) {
+    unsafe { return meo_text_contains(v_receiver, v_pattern); }
+}
+
+extern "C" atomic_safe bool meo_text_contains_any(c_in string v_receiver, c_in string v_chars);
+
+public bool containsAny(string v_receiver, string v_chars) {
+    unsafe { return meo_text_contains_any(v_receiver, v_chars); }
+}
+
+extern "C" atomic_safe bool meo_text_contains_rune(c_in string v_receiver, int64 v_rune);
+
+public bool containsRune(string v_receiver, int64 v_rune) {
+    unsafe { return meo_text_contains_rune(v_receiver, v_rune); }
+}
+
+extern "C" atomic_safe int64 meo_text_count(c_in string v_receiver, c_in string v_part);
+
+public int64 count(string v_receiver, string v_part) {
+    unsafe { return meo_text_count(v_receiver, v_part); }
+}
+
+extern "C" atomic_safe int64 meo_text_code_point_count(c_in string v_receiver);
+
+public int64 codePointCount(string v_receiver) {
+    unsafe { return meo_text_code_point_count(v_receiver); }
+}
+
+extern "C" atomic_safe int64 meo_text_index_of(c_in string v_receiver, c_in string v_part);
+
+public int64 indexOf(string v_receiver, string v_part) {
+    unsafe { return meo_text_index_of(v_receiver, v_part); }
+}
+
+extern "C" atomic_safe int64 meo_text_last_index_of(c_in string v_receiver, c_in string v_part);
+
+public int64 lastIndexOf(string v_receiver, string v_part) {
+    unsafe { return meo_text_last_index_of(v_receiver, v_part); }
+}
+
+extern "C" atomic_safe bool meo_text_starts_with(c_in string v_receiver, c_in string v_prefix);
+
+public bool startsWith(string v_receiver, string v_prefix) {
+    unsafe { return meo_text_starts_with(v_receiver, v_prefix); }
+}
+
+extern "C" atomic_safe bool meo_text_ends_with(c_in string v_receiver, c_in string v_suffix);
+
+public bool endsWith(string v_receiver, string v_suffix) {
+    unsafe { return meo_text_ends_with(v_receiver, v_suffix); }
+}
+
+extern "C" atomic_safe int64 meo_text_compare(c_in string v_receiver, c_in string v_other);
+
+public int64 compare(string v_receiver, string v_other) {
+    unsafe { return meo_text_compare(v_receiver, v_other); }
+}

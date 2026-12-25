@@ -1,24 +1,24 @@
-#ifdef VO4_READINESS
-static VoTcpResult vo_tcp_setup(VoTcpFd *tcp) {
-#ifdef VO4_RUNTIME_VALIDATE
-    vo_tcp_acquire();
+#ifdef MEO_READINESS
+static MeoTcpResult meo_tcp_setup(MeoTcpFd *tcp) {
+#ifdef MEO_RUNTIME_VALIDATE
+    meo_tcp_acquire();
 #endif
 #ifdef _WIN32
     u_long enabled = 1;
-    if (!SetHandleInformation((HANDLE)(*tcp), HANDLE_FLAG_INHERIT, 0)) return vo_tcp_error("socket", GetLastError());
-    if (ioctlsocket((*tcp), FIONBIO, &enabled)) return vo_tcp_error("socket", WSAGetLastError());
+    if (!SetHandleInformation((HANDLE)(*tcp), HANDLE_FLAG_INHERIT, 0)) return meo_tcp_error("socket", GetLastError());
+    if (ioctlsocket((*tcp), FIONBIO, &enabled)) return meo_tcp_error("socket", WSAGetLastError());
 #else
     if (fcntl((*tcp), F_SETFD, FD_CLOEXEC) || fcntl((*tcp), F_SETFL, O_NONBLOCK))
-        return vo_tcp_error("socket", errno);
+        return meo_tcp_error("socket", errno);
 #endif
-    return (VoTcpResult){0};
+    return (MeoTcpResult){0};
 }
-static VoTcpResult vo_tcp_open(VoTcpFd *tcp, VoTcpAddress address, int64_t port,
-                               struct sockaddr_storage *storage, VoTcpSize *size) {
-    if (port < 0 || port > 65535) return vo_tcp_error("port", VO_TCP_ARGUMENT);
+static MeoTcpResult meo_tcp_open(MeoTcpFd *tcp, MeoTcpAddress address, int64_t port,
+                               struct sockaddr_storage *storage, MeoTcpSize *size) {
+    if (port < 0 || port > 65535) return meo_tcp_error("port", MEO_TCP_ARGUMENT);
     char text[INET6_ADDRSTRLEN];
     if (!address.length || address.length >= sizeof(text) || memchr(address.bytes, 0, address.length))
-        return vo_tcp_error("address", VO_TCP_ARGUMENT);
+        return meo_tcp_error("address", MEO_TCP_ARGUMENT);
     memcpy(text, address.bytes, address.length);
     text[address.length] = 0;
     struct sockaddr_in *ipv4 = (struct sockaddr_in *)storage;
@@ -31,10 +31,10 @@ static VoTcpResult vo_tcp_open(VoTcpFd *tcp, VoTcpAddress address, int64_t port,
         ipv6->sin6_family = AF_INET6;
         ipv6->sin6_port = htons((uint16_t)port);
         *size = sizeof(*ipv6);
-    } else return vo_tcp_error("address", VO_TCP_ARGUMENT);
-    if (*tcp != VO_TCP_INVALID) return (VoTcpResult){0};
-    *tcp = VO_TCP_SOCKET(storage->ss_family);
-    if ((*tcp) == VO_TCP_INVALID) return vo_tcp_error("socket", VO_TCP_ERROR());
-    return vo_tcp_setup(tcp);
+    } else return meo_tcp_error("address", MEO_TCP_ARGUMENT);
+    if (*tcp != MEO_TCP_INVALID) return (MeoTcpResult){0};
+    *tcp = MEO_TCP_SOCKET(storage->ss_family);
+    if ((*tcp) == MEO_TCP_INVALID) return meo_tcp_error("socket", MEO_TCP_ERROR());
+    return meo_tcp_setup(tcp);
 }
 #endif

@@ -18,7 +18,7 @@ def main():
     parser.add_argument("--asan", action="store_true")
     args = parser.parse_args()
     cc = args.cc.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-linux-native-origin-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-linux-native-origin-") as directory:
         root = Path(directory)
         probe = root / "probe"
 
@@ -29,17 +29,17 @@ def main():
         flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
         run(cc, "-std=c99", *flags, "-I", ROOT / "driver", "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_origin_probe.c")
-        alias = "__vo4_test_origin_"
-        marker = b"vo4-origin-marker-0123456789abcd"
+        alias = "__meo_test_origin_"
+        marker = b"meo-origin-marker-0123456789abcd"
         for symbol, definition, caller_source, main, expected, verified in (
             ("foo", "__attribute__((weak)) long foo(long x) { return x + 41; }\n",
-             "extern long foo(long); long vo4_call(void) { return foo(1); }\n",
-             "#include <stdio.h>\nextern long foo(long), __vo4_test_origin_0(long);\n"
-             "int main(void) { return !stdout || foo(1) != 42 || foo != __vo4_test_origin_0; }\n", 0, 1),
+             "extern long foo(long); long meo_call(void) { return foo(1); }\n",
+             "#include <stdio.h>\nextern long foo(long), __meo_test_origin_0(long);\n"
+             "int main(void) { return !stdout || foo(1) != 42 || foo != __meo_test_origin_0; }\n", 0, 1),
             ("_start", "__attribute__((weak)) void _start(void) {}\n",
-             "extern void _start(void); void (*vo4_reference)(void) = _start;\n",
-             "extern void _start(void), __vo4_test_origin_0(void);\n"
-             "int main(void) { return _start == __vo4_test_origin_0; }\n", 0, 0),
+             "extern void _start(void); void (*meo_reference)(void) = _start;\n",
+             "extern void _start(void), __meo_test_origin_0(void);\n"
+             "int main(void) { return _start == __meo_test_origin_0; }\n", 0, 0),
         ):
             provider, caller = root / "provider.c", root / "caller.c"
             obj, archive, partial, marked, executable = (
@@ -127,7 +127,7 @@ def main():
                                                   root / "shared-partial.o", root / "shared-marked.o",
                                                   root / "origin.so")
         provider.write_text("long foo(long x) { return x + 41; }\n", encoding="utf-8")
-        caller.write_text("extern long foo(long); long vo4_call(void) { return foo(1); }\n", encoding="utf-8")
+        caller.write_text("extern long foo(long); long meo_call(void) { return foo(1); }\n", encoding="utf-8")
         run(cc, "-fPIC", "-c", "-o", obj, provider)
         run("ar", "rcs", archive, obj)
         run(cc, "-fPIC", "-r", "-o", partial, caller, archive)

@@ -69,7 +69,7 @@ def main():
     args = parser.parse_args()
     out = args.save.resolve()
     out.mkdir(parents=True)
-    src, dst = out / "main.vo4", out / "program.c"
+    src, dst = out / "main.meo", out / "program.c"
     saved = b"last successful output"
     dst.write_bytes(saved)
 

@@ -38,9 +38,9 @@ and runtime/driver path filters reflect the top-level directory moves.
 ## Versioned set
 
 `scripts/distribution.py` computes and verifies
-`stdlib/.vo4-distribution.json`. The manifest records:
+`stdlib/.meo-distribution.json`. The manifest records:
 
-- format version 1 and `VO4_STDLIB_REVISION` (49);
+- format version 1 and `MEO_STDLIB_REVISION` (49);
 - compiler file name, byte size and SHA-256;
 - SHA-256 and file count of the runtime source tree;
 - SHA-256 of the generated embedded snapshot (`embedded_basic.h`);
@@ -103,6 +103,6 @@ removable.
   installed program built and ran (`separate-install-ok`).
 - WSL Linux build and installation-manifest verification: PASS.
 - macOS build and installation-manifest verification: PASS.
-- `tests/harness/stdlib_distribution.py --compiler .\dist\vo4c.exe --cc .\dist\llvm\bin\clang.exe`: PASS,
+- `tests/harness/stdlib_distribution.py --compiler .\dist\meoc.exe --cc .\dist\llvm\bin\clang.exe`: PASS,
   including manifest verification, native host checks, package loading and
   rollback.

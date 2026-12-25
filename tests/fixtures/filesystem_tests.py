@@ -24,10 +24,10 @@ def main():
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     data = json.loads((FIXTURES / "filesystem_read_cases.json").read_text(encoding="utf-8"))
     env = os.environ.copy()
-    env.pop("VO4_FS_FAULT", None)
+    env.pop("MEO_FS_FAULT", None)
     with tempfile.TemporaryDirectory(prefix="filesystem-tests-") as directory:
         root = Path(directory)
-        source = root / "app" / "main.vo4"
+        source = root / "app" / "main.meo"
         source.parent.mkdir()
         build_number = 0
 
@@ -42,7 +42,7 @@ def main():
             if status:
                 raise RuntimeError(f"Filesystem emission failed: {text}")
             status, text = run_command(
-                [cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", include, "-o", probe,
+                [cc, "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", include, "-o", probe,
                  FIXTURES / "filesystem_probe.c"], root, env
             )
             if status:
@@ -50,7 +50,7 @@ def main():
             if direct:
                 direct_probe = root / "direct.exe"
                 status, text = run_command(
-                    [cc, "-DVO4_FS_DIRECT_PROBE", "-I", include, "-o", direct_probe,
+                    [cc, "-DMEO_FS_DIRECT_PROBE", "-I", include, "-o", direct_probe,
                      FIXTURES / "filesystem_probe.c"], root, env
                 )
                 if status:
@@ -60,13 +60,13 @@ def main():
         def execute(probe, expected, fault=None):
             child_env = dict(env)
             if fault:
-                child_env["VO4_FS_FAULT"] = fault
+                child_env["MEO_FS_FAULT"] = fault
             status, text = run_command([probe], root, child_env)
             if status or text != expected:
                 raise RuntimeError(f"Filesystem probe failed ({fault}): {text}")
 
         def sweep(probe, label, expression, fault=None, *, require_close=False, isolated=False):
-            child_env = dict(env, VO4_FS_FAULT=fault) if fault else env
+            child_env = dict(env, MEO_FS_FAULT=fault) if fault else env
             sites = allocation_sites(probe, root, child_env)
             for mode in ("single", "repeat"):
                 saw_close = False
@@ -77,9 +77,9 @@ def main():
                         status, text = run_command([probe, failure, mode], cwd, child_env)
                         if status != 1 or not re.search(expression, text):
                             raise RuntimeError(f"{label} {mode} failure {failure} was not cleaned up: {text}")
-                        if isolated and any(Path(cwd).rglob(".vo4save-*.tmp")):
+                        if isolated and any(Path(cwd).rglob(".meosave-*.tmp")):
                             raise RuntimeError(f"Staged save left a temporary at {mode} failure {failure}")
-                        saw_close |= "VO4 native resource release failed" in text
+                        saw_close |= "MEO native resource release failed" in text
                 if require_close and not saw_close:
                     raise RuntimeError(f"{mode} read cleanup did not report the injected close failure")
             print(f"PASS {label}, {len(sites)} single and persistent fault positions", flush=True)
@@ -89,21 +89,21 @@ def main():
         user_module, user_builtin = root / "filesystem", root / "builtin"
         user_module.mkdir()
         user_builtin.mkdir()
-        (user_module / "main.vo4").write_text(
+        (user_module / "main.meo").write_text(
             "module filesystem; import std.filesystem as built; public exception FileError { int64 v_value; } public int64 value() { return 42; }",
             encoding="utf-8"
         )
-        (user_builtin / "main.vo4").write_text(
+        (user_builtin / "main.meo").write_text(
             "module builtin; public int64 value() { return 1; }", encoding="utf-8"
         )
-        allocation_error = r"VO4 (object allocation|native buffer allocation|string allocation|exception storage) failed"
-        output, probe = build((FIXTURES / "filesystem_callables.vo4").read_text(encoding="utf-8"))
+        allocation_error = r"MEO (object allocation|native buffer allocation|string allocation|exception storage) failed"
+        output, probe = build((FIXTURES / "filesystem_callables.meo").read_text(encoding="utf-8"))
         execute(probe, "hello\nhello\n2\nsaved\nopen")
         sweep(probe, "callables", allocation_error, isolated=True)
-        _, probe = build((FIXTURES / "filesystem_binary.vo4").read_text(encoding="utf-8"))
+        _, probe = build((FIXTURES / "filesystem_binary.meo").read_text(encoding="utf-8"))
         execute(probe, "255\nlength\npath\n2\n255")
         # Direct and callable reads must agree on primary and secondary failures.
-        _, probe = build((FIXTURES / "filesystem_adapter_errors.vo4").read_text(encoding="utf-8"))
+        _, probe = build((FIXTURES / "filesystem_adapter_errors.meo").read_text(encoding="utf-8"))
         for fault, fields in (("read-close", "read:5:true:6"), ("close", "close:6:true:6")):
             execute(probe, "\n".join([fields] * 3), fault)
         sweep(probe, "callable read and close errors", allocation_error, "read-close")
@@ -120,10 +120,10 @@ def main():
         package = root / "package"
         for name in ("app", "filesystem", "builtin"):
             (package / "src" / name).mkdir(parents=True)
-        (package / "vo4.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
-        (package / "src" / "app" / "main.vo4").write_text(data["program"], encoding="utf-8")
-        shutil.copyfile(user_module / "main.vo4", package / "src" / "filesystem" / "main.vo4")
-        shutil.copyfile(user_builtin / "main.vo4", package / "src" / "builtin" / "main.vo4")
+        (package / "meo.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
+        (package / "src" / "app" / "main.meo").write_text(data["program"], encoding="utf-8")
+        shutil.copyfile(user_module / "main.meo", package / "src" / "filesystem" / "main.meo")
+        shutil.copyfile(user_builtin / "main.meo", package / "src" / "builtin" / "main.meo")
         status, text = run_command([compiler, "build"], package, env)
         if status:
             raise RuntimeError(f"Filesystem package build failed: {text}")

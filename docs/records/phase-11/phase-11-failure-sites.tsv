@@ -237,7 +237,7 @@ emit_c_statement_bindings.c	143	language	fail("NativeCallback construction requi
 emit_c_statement_bindings.c	146	language	fail("NativeCallback constructor expects start, stop and handler functions");	11.12-11.13
 emit_c_statement_bindings.c	151	target/ABI	fail("NativeCallback requires an external start function with signature " "NativePtr (c_callback_int64, NativePtr, c_callback_done)");	backend
 emit_c_statement_bindings.c	154	target/ABI	fail("NativeCallback requires an external stop function with signature void (NativePtr)");	backend
-emit_c_statement_bindings.c	158	target/ABI	fail("NativeCallback requires a named non-generic Vo4 handler with signature void (int64)");	backend
+emit_c_statement_bindings.c	158	target/ABI	fail("NativeCallback requires a named non-generic Meo handler with signature void (int64)");	backend
 emit_c_statement_bindings.c	225	language	fail("NativeResource transfer requires an internal resource-returning function");	11.10
 emit_c_statement_bindings.c	275	language	fail("NativeView constructor expects a strong buffer/resource local, offset, and count");	11.10
 emit_c_statement_bindings.c	279	language	fail("NativeView requires a strong NativeBuffer or NativeResource local");	11.10

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Compile and execute Vo4-generated C with a native Clang backend.
+"""Compile and execute Meo-generated C with a native Clang backend.
 
-Generate the input on a supported Vo4 host using --emit-c and
+Generate the input on a supported Meo host using --emit-c and
 tests/fixtures/apple_ffi_smoke.h. A macOS run tests only the current host
 architecture; running this script elsewhere does not establish Apple support.
 """
@@ -36,7 +36,7 @@ def main():
     if not generated.is_file() or not compiler.is_file():
         parser.error("generated C and compiler must be existing files")
 
-    with tempfile.TemporaryDirectory(prefix="vo4-apple-clang-smoke-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-apple-clang-smoke-") as directory:
         root = Path(directory)
         executable = root / ("probe.exe" if platform.system() == "Windows" else "probe")
         run([compiler, "-std=c99", "-I", FIXTURES, generated,

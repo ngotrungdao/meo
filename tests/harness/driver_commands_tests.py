@@ -46,7 +46,7 @@ def main():
     parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
     compiler = args.compiler.resolve()
-    root = Path(tempfile.mkdtemp(prefix="vo4-driver-commands-"))
+    root = Path(tempfile.mkdtemp(prefix="meo-driver-commands-"))
     try:
         def run(arguments, cwd=root, expect=None):
             result = subprocess.run([str(compiler), *map(str, arguments)], cwd=cwd,
@@ -66,28 +66,28 @@ def main():
                 raise RuntimeError(f"{label} failed: {(status, stdout, stderr)!r}")
 
         status, stdout, _ = run(["help"])
-        if status or "vo4c create cli <name>" not in stdout or "vo4c run [--]" not in stdout:
+        if status or "meoc create cli <name>" not in stdout or "meoc run [--]" not in stdout:
             raise RuntimeError("top-level help did not describe the developer commands")
 
         status, stdout, stderr = run(["create", "cli", "cli_app"])
-        if status or stdout != "Created cli_app\nNext: cd cli_app && vo4c run\n" or stderr:
+        if status or stdout != "Created cli_app\nNext: cd cli_app && meoc run\n" or stderr:
             raise RuntimeError(f"create cli failed: {(status, stdout, stderr)!r}")
         project = root / "cli_app"
         expected = {
-            "vo4.toml": '[package]\nname = "cli_app"\nkind = "application"\n',
+            "meo.toml": '[package]\nname = "cli_app"\nkind = "application"\n',
             ".gitignore": "build/\n",
         }
         for relative, content in expected.items():
             if (project / relative).read_text(encoding="utf-8") != content:
                 raise RuntimeError(f"created {relative} has unexpected content")
-        if not (project / "README.md").is_file() or not (project / "src" / "cli_app" / "main.vo4").is_file():
+        if not (project / "README.md").is_file() or not (project / "src" / "cli_app" / "main.meo").is_file():
             raise RuntimeError("create cli did not create the documented files")
         for arguments in (["create", "--help"], ["create", "cli", "--help"]):
             status, stdout, stderr = run(arguments)
-            if status or stderr or "usage: vo4c create cli" not in stdout:
+            if status or stderr or "usage: meoc create cli" not in stdout:
                 raise RuntimeError(f"create help failed: {arguments}")
         status, _, stderr = run(["create", "cli", "café"])
-        if status or stderr or not (root / "café" / "src" / "café" / "main.vo4").is_file():
+        if status or stderr or not (root / "café" / "src" / "café" / "main.meo").is_file():
             raise RuntimeError("create cli did not support a Unicode module name")
 
         sentinel = project / "README.md"
@@ -109,14 +109,14 @@ def main():
         run(["run", "--", "Bình"], cwd=project, expect=(0, "Hello, Bình!\n", ""))
         run(["run"], cwd=project / "src" / "cli_app", expect=(0, "Hello, world!\n", ""))
         status, stdout, stderr = run(["run", "--help"], cwd=project)
-        if status or stderr or "usage: vo4c run" not in stdout:
+        if status or stderr or "usage: meoc run" not in stdout:
             raise RuntimeError("run --help failed")
         for arguments in (["run", "extra"], ["run", "--unknown"]):
             status, _, _ = run(arguments, cwd=project)
             if status != 2:
                 raise RuntimeError(f"invalid run arguments were not rejected: {arguments}")
         status, stdout, stderr = run(["run"], cwd=root)
-        if status != 1 or stdout or "cannot find vo4.toml" not in stderr:
+        if status != 1 or stdout or "cannot find meo.toml" not in stderr:
             raise RuntimeError("run outside a project did not fail clearly")
 
         executable_name = "cli_app.exe" if os.name == "nt" else "cli_app"
@@ -147,7 +147,7 @@ def main():
             raise RuntimeError(f"debug artifact behavior changed: {debug_run}")
         debug_hash = hashlib.sha256(debug.read_bytes()).hexdigest()
 
-        source = project / "src" / "cli_app" / "main.vo4"
+        source = project / "src" / "cli_app" / "main.meo"
         source.write_text(
             "module cli_app;\n"
             "import std.console { print };\n"
@@ -180,8 +180,8 @@ def main():
 
         library = root / "lib_app"
         (library / "src" / "lib_app").mkdir(parents=True)
-        (library / "vo4.toml").write_text('[package]\nname = "lib_app"\nkind = "library"\n', encoding="utf-8")
-        (library / "src" / "lib_app" / "main.vo4").write_text("module lib_app;\n", encoding="utf-8")
+        (library / "meo.toml").write_text('[package]\nname = "lib_app"\nkind = "library"\n', encoding="utf-8")
+        (library / "src" / "lib_app" / "main.meo").write_text("module lib_app;\n", encoding="utf-8")
         status, stdout, stderr = run(["run"], cwd=library)
         if status == 0 or stdout or "requires an application package" not in stderr:
             raise RuntimeError("run accepted a library package")

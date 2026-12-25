@@ -70,9 +70,9 @@ static int write_struct_headers(FILE *output, const void *context) {
 
 static int run_compile(const char *source, const char *object, int strict,
                        const char *diagnostics, int *status) {
-    Vo4LinuxClangToolchain toolchain = vo4_linux_clang_toolchain();
+    MeoLinuxClangToolchain toolchain = meo_linux_clang_toolchain();
     const char *backend = toolchain.executable;
-    Vo4LinuxClangCommand command = vo4_linux_clang_header_command(&toolchain, source, object, strict);
+    MeoLinuxClangCommand command = meo_linux_clang_header_command(&toolchain, source, object, strict);
     int captured = -1;
     if (diagnostics) {
         captured = open(diagnostics, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
@@ -135,7 +135,7 @@ static int inspect_object(const char *path, NativeSymbol *symbols) {
             native_inspect_macho_header_object(data, (size_t)length, 0x01000007u, symbols);
 #endif
 #else
-            vo4_current_target()->inspect_object(data, (size_t)length, symbols, VO4_OBJECT_HEADER);
+            meo_current_target()->inspect_object(data, (size_t)length, symbols, MEO_OBJECT_HEADER);
 #endif
     if (fclose(file))
         ok = 0;
@@ -159,7 +159,7 @@ static int remove_file(const char *path) {
     return 1;
 }
 
-int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declarations, FILE *symbol_file) {
+int meo_validate_linux_headers(void *context, FILE *generated, FILE *declarations, FILE *symbol_file) {
     const LinuxNativeHeaders *headers = context;
     NativeSymbol *symbols = NULL;
     char *directory = NULL, *source = NULL, *object = NULL, *diagnostics = NULL;
@@ -188,7 +188,7 @@ int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declaration
     const char *temp = getenv("TMPDIR");
     if (!temp || !*temp)
         temp = "/tmp";
-    directory = join_path(temp, "vo4-native-XXXXXX");
+    directory = join_path(temp, "meo-native-XXXXXX");
     if (!directory || !mkdtemp(directory)) {
         fputs("could not prepare C header validation directory\n", stderr);
         goto cleanup;
@@ -202,13 +202,13 @@ int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declaration
     file = fopen(source, "wb");
     if (!file ||
 #ifndef __APPLE__
-        !vo4_write_linux_target_preamble(file) ||
+        !meo_write_linux_target_preamble(file) ||
 #endif
         fputs("#include <stdint.h>\n#include <stddef.h>\n", file) == EOF ||
         !copy_stream(declarations, file) ||
         !(needs_struct_headers ? write_struct_headers(file, headers) : write_headers(file, headers)) ||
         (needs_struct_headers &&
-         (fputs("#define VO4_NATIVE_STRUCT_CHECKS 1\n", file) == EOF ||
+         (fputs("#define MEO_NATIVE_STRUCT_CHECKS 1\n", file) == EOF ||
           !copy_stream(declarations, file))) || !finish_source(&file))
         goto io_error;
     if (!run_compile(source, object, 1, NULL, &status) || status) {
@@ -227,7 +227,7 @@ int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declaration
     unsigned reference = 0;
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++reference)
         if (!strncmp(symbol->name, "__builtin_", 10) &&
-            fprintf(file, "#define %s __vo4_native_decl_%u\n", symbol->name, reference) < 0)
+            fprintf(file, "#define %s __meo_native_decl_%u\n", symbol->name, reference) < 0)
             goto io_error;
     if (!write_headers(file, headers))
         goto io_error;
@@ -236,11 +236,11 @@ int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declaration
         char mapped[64];
         const char *name = symbol->name;
         if (!strncmp(name, "__builtin_", 10)) {
-            snprintf(mapped, sizeof(mapped), "__vo4_native_decl_%u", reference);
+            snprintf(mapped, sizeof(mapped), "__meo_native_decl_%u", reference);
             name = mapped;
         }
         fprintf(file, "#ifdef %s\n#error external symbol must not be a macro\n#endif\n"
-                      "void *__vo4_native_ref_%u = (void *)&%s;\n",
+                      "void *__meo_native_ref_%u = (void *)&%s;\n",
                 name, reference, name);
     }
     if (!finish_source(&file))
@@ -255,7 +255,7 @@ int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declaration
         NativeSymbol checked = *symbol;
         checked.next = NULL;
         if (!strncmp(symbol->name, "__builtin_", 10)) {
-            snprintf(mapped, sizeof(mapped), "__vo4_native_decl_%u", reference);
+            snprintf(mapped, sizeof(mapped), "__meo_native_decl_%u", reference);
             checked.name = mapped;
         }
         if (!inspect_object(object, &checked)) {
@@ -267,7 +267,7 @@ int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declaration
         file = fopen(source, "wb");
         if (!file || !write_headers(file, headers))
             goto io_error;
-        fprintf(file, "void __vo4_arity_probe(void) { (void)%s(", symbol->name);
+        fprintf(file, "void __meo_arity_probe(void) { (void)%s(", symbol->name);
         for (unsigned i = 0; i <= symbol->arity; ++i)
             fprintf(file, "%s0", i ? ", " : "");
         fputs("); }\n", file);

@@ -110,7 +110,7 @@ static int valid_git_revision(const char *rev) {
     return 1;
 }
 
-int vo4_parse_dependency(Vo4Dependency *result, toml_datum_t table,
+int meo_parse_dependency(MeoDependency *result, toml_datum_t table,
                          const char *path, const char *name) {
     static const char *const keys[] = {"path", "git", "tag", "rev", "subdir", NULL};
     memset(result, 0, sizeof(*result));
@@ -146,7 +146,7 @@ int vo4_parse_dependency(Vo4Dependency *result, toml_datum_t table,
     return 0;
 }
 
-int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text, int length) {
+int meo_parse_manifest(MeoManifest *manifest, const char *path, const char *text, int length) {
     static const char *const root_keys[] = {"package", "dependencies", "native", NULL};
     static const char *const package_keys[] = {"name", "kind", "version", "entry", "stdlib_revision", NULL};
     static const char *const native_keys[] = {"headers", "libraries", "sources", "units", "source", "linked_symbols", "readiness", "select", NULL};
@@ -198,13 +198,13 @@ int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text
             const char *name = deps.u.tab.key[i];
             int name_length = deps.u.tab.len[i];
             toml_datum_t dependency = deps.u.tab.value[i];
-            Vo4Dependency parsed;
+            MeoDependency parsed;
             if (!name_length || memchr(name, 0, (size_t)name_length) ||
                 dependency.type != TOML_TABLE) {
                 fprintf(stderr, "%s: dependency %.*s must be a table\n", path, name_length, name);
                 goto invalid;
             }
-            if (!vo4_parse_dependency(&parsed, dependency, path, name))
+            if (!meo_parse_dependency(&parsed, dependency, path, name))
                 goto invalid;
         }
     }
@@ -324,11 +324,11 @@ int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text
     }
     return 1;
 invalid:
-    vo4_free_manifest(manifest);
+    meo_free_manifest(manifest);
     return 0;
 }
 
-void vo4_free_manifest(Vo4Manifest *manifest) {
+void meo_free_manifest(MeoManifest *manifest) {
     toml_free(manifest->document);
     memset(manifest, 0, sizeof(*manifest));
 }

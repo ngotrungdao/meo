@@ -16,11 +16,11 @@ def main():
     parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
     installed = args.compiler.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4 standard packages ") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo standard packages ") as directory:
         root = Path(directory)
         tools = root / "installed"
         tools.mkdir()
-        compiler = Path(shutil.copy2(installed, tools / "vo4c.exe"))
+        compiler = Path(shutil.copy2(installed, tools / "meoc.exe"))
         library = tools / "stdlib"
         shutil.copytree(installed.parent / "stdlib", library)
         repo = Path(__file__).resolve().parents[2]
@@ -50,7 +50,7 @@ def text_operations(root, compiler, library):
     """Replace the installed implementation without changing the compiler."""
     app = root / "textops"
     app.mkdir()
-    source, target = app / "main.vo4", app / "out.c"
+    source, target = app / "main.meo", app / "out.c"
     header = library / "text/native/operations.h"
     original = header.read_bytes()
     command = [compiler, "--emit-c", source, target]
@@ -104,7 +104,7 @@ def text_operations(root, compiler, library):
 def provider_contracts(root, compiler, library):
     app = root / "contracts/app"
     app.mkdir(parents=True)
-    source = app / "main.vo4"
+    source = app / "main.meo"
     source.write_text("module app; import std.console as io; import builtin.console as old; "
                       "import std.filesystem as fs; import builtin.filesystem as files; "
                       "import std.process as cli; import builtin.process as legacy; "
@@ -121,8 +121,8 @@ def provider_contracts(root, compiler, library):
 
     compile_api()
     original = target.read_bytes()
-    # Child errors are ordinary Vo4 exceptions. There is no compiler layout contract.
-    process_api = library / "process/src/process/api.vo4"
+    # Child errors are ordinary Meo exceptions. There is no compiler layout contract.
+    process_api = library / "process/src/process/api.meo"
     saved = process_api.read_bytes()
     try:
         process_api.write_bytes(saved.replace(b"public exception", b"exception"))
@@ -131,13 +131,13 @@ def provider_contracts(root, compiler, library):
     finally:
         process_api.write_bytes(saved)
 
-    filesystem = library / "filesystem/src/filesystem/api.vo4"
+    filesystem = library / "filesystem/src/filesystem/api.meo"
     original_api = filesystem.read_bytes()
     try:
         filesystem.write_bytes(original_api.replace(b"v_status, v_capacity);", b"v_status, v_capacity); v_status = v_status + 10;")
                                .replace(b"v_status, v_length);", b"v_status, v_length); v_status = v_status + 20;")
-                               .replace(b'vo4FsTruncate(s_state, v_n, v_length);',
-                                        b'vo4FsTruncate(s_state, v_n, v_length + 1);'))
+                               .replace(b'meoFsTruncate(s_state, v_n, v_length);',
+                                        b'meoFsTruncate(s_state, v_n, v_length + 1);'))
         source.write_text('module app; import std.filesystem as fs; import builtin.filesystem as old; '
                           'import std.console { print }; void main() { NativeBuffer s_b = new NativeBuffer(1); '
                           'fs.writeText("data", "a"); print(old.readAt("data", s_b, 0)); '
@@ -149,9 +149,9 @@ def provider_contracts(root, compiler, library):
     finally:
         filesystem.write_bytes(original_api)
 
-    # Both import spellings must execute the installed Vo4 bodies.
-    console = library / "console/src/console/api.vo4"
-    process = library / "process/src/process/api.vo4"
+    # Both import spellings must execute the installed Meo bodies.
+    console = library / "console/src/console/api.meo"
+    process = library / "process/src/process/api.meo"
     writer, arguments = console.read_bytes(), process.read_bytes()
     try:
         # Exercise private references inside the provider as well as public calls.
@@ -180,9 +180,9 @@ def provider_contracts(root, compiler, library):
 def compatibility(root, compiler, library):
     app = root / "compatibility/app"
     app.mkdir(parents=True)
-    source = app / "main.vo4"
+    source = app / "main.meo"
     modules = ("console", "process", "filesystem", "net", "native", "text")
-    entries = [library / name / "src" / name / (name + ".vo4") for name in modules]
+    entries = [library / name / "src" / name / (name + ".meo") for name in modules]
     saved = [entry.read_bytes() for entry in entries]
     try:
         for i, entry in enumerate(entries, 1):
@@ -207,7 +207,7 @@ def compatibility(root, compiler, library):
 
 def shared_dependencies(root, compiler, library, archive):
     work = root / "shared providers"
-    console = library / "console/src/console/console.vo4"
+    console = library / "console/src/console/console.meo"
     saved = console.read_bytes()
 
     def package(name, body, deps=(), kind="library"):
@@ -218,8 +218,8 @@ def shared_dependencies(root, compiler, library, archive):
         if deps:
             manifest += "[dependencies]\n" + "".join(
                 f'{dep} = {{ path = "../{dep}" }}\n' for dep in deps)
-        (folder / "vo4.toml").write_text(manifest)
-        (module / "main.vo4").write_text(f"module {name}; " + body)
+        (folder / "meo.toml").write_text(manifest)
+        (module / "main.meo").write_text(f"module {name}; " + body)
         return folder
 
     def run(folder, *args, error=None):
@@ -242,7 +242,7 @@ def shared_dependencies(root, compiler, library, archive):
     locks = {}
     for folder in (app, lib):
         run(folder, "update")
-        locks[folder] = (folder / "vo4.lock").read_bytes()
+        locks[folder] = (folder / "meo.lock").read_bytes()
         assert all(word not in locks[folder] for word in (b"console", b"process", b"stdlib"))
     exe = run(app, "build", "--locked")
     assert subprocess.check_output([exe], text=True).strip() == "84"
@@ -252,11 +252,11 @@ def shared_dependencies(root, compiler, library, archive):
     consumer = work / "consumer.c"
     consumer.write_text("""#include "bridge.h"
 int main(void) {
-    vo4_context *context = 0;
+    meo_context *context = 0;
     int64_t value = 0;
-    if (vo4_p6_bridge_context_create(&context)) return 1;
-    int failed = vo4_p6_bridge_total(context, &value) || value != 84;
-    return vo4_p6_bridge_context_destroy(context) || failed;
+    if (meo_p6_bridge_context_create(&context)) return 1;
+    int failed = meo_p6_bridge_total(context, &value) || value != 84;
+    return meo_p6_bridge_context_destroy(context) || failed;
 }
 """)
     client = work / "client.exe"
@@ -271,44 +271,44 @@ int main(void) {
     finally:
         hidden.rename(archive)
         console.write_bytes(saved)
-    source = app / "src/demo/main.vo4"
+    source = app / "src/demo/main.meo"
     source.write_text("module demo; import first; import process; void main() {}")
     run(app, "build", "--locked", error="could not resolve module 'process'")
     assert all(path.read_bytes() == data for path, data in before.items())
-    assert all((folder / "vo4.lock").read_bytes() == data for folder, data in locks.items())
+    assert all((folder / "meo.lock").read_bytes() == data for folder, data in locks.items())
     print("PASS locked shared providers, transitive imports, C consumer and failure preservation")
 
 
 def adapters(root, compiler, library, probe, revision):
     provider = library / "process"
-    manifest = provider / "vo4.toml"
-    entry = provider / "src/process/process.vo4"
-    api = provider / "src/process/api.vo4"
+    manifest = provider / "meo.toml"
+    entry = provider / "src/process/process.meo"
+    api = provider / "src/process/api.meo"
     original = manifest.read_bytes(), entry.read_bytes(), api.read_bytes()
     # Exercise the mixed-provider path under the compiler allocation ledger.
     # Keep the adapter small so a complete failure sweep stays practical.
     api.write_text(api.read_text().split('extern "C"', 1)[0])
     (provider / "native/mixed.h").write_text(
-        "// vo4:auto\nstatic int unused(void) { return 0; }\n#error unused\n// vo4:end\n"
-        "// vo4:auto\nstatic int64_t vo_adapter_extra(void) { return 1; }\n// vo4:end\n")
+        "// meo:auto\nstatic int unused(void) { return 0; }\n#error unused\n// meo:end\n"
+        "// meo:auto\nstatic int64_t meo_adapter_extra(void) { return 1; }\n// meo:end\n")
     manifest.write_text(manifest.read_text().split("[native]", 1)[0] +
-                        '[native]\nsource="native/mixed.h"\nlinked_symbols=["vo_adapter_answer"]\n')
+                        '[native]\nsource="native/mixed.h"\nlinked_symbols=["meo_adapter_answer"]\n')
     folder = provider / "native/windows-x86_64"
     folder.mkdir(parents=True)
     header = folder / "answer.h"
-    header.write_text("#include <stdint.h>\nint64_t vo_adapter_answer(void);\n")
+    header.write_text("#include <stdint.h>\nint64_t meo_adapter_answer(void);\n")
     code = folder / "answer.c"
-    code.write_text('#include "answer.h"\nint64_t vo_adapter_answer(void) { return 42; }')
+    code.write_text('#include "answer.h"\nint64_t meo_adapter_answer(void) { return 42; }')
     archive = folder / "answer.a"
     build_windows_coff_archive(compiler, code, archive, root)
     with manifest.open("a") as stream:
         stream.write('\nheaders=["native/{target}/answer.h"]\n'
                      'libraries=["native/{target}/answer.a"]\n[native.select]\n'
-                     '"native/{target}/answer.h"=["vo_adapter_answer"]\n'
-                     '"native/{target}/answer.a"=["vo_adapter_answer"]\n')
-    entry.write_text('module process; extern "C" int64 vo_adapter_answer(); '
-                     'extern "C" int64 vo_adapter_extra(); '
-                     'public int64 answer() { unsafe { return vo_adapter_answer() + vo_adapter_extra() - 1; } }')
+                     '"native/{target}/answer.h"=["meo_adapter_answer"]\n'
+                     '"native/{target}/answer.a"=["meo_adapter_answer"]\n')
+    entry.write_text('module process; extern "C" int64 meo_adapter_answer(); '
+                     'extern "C" int64 meo_adapter_extra(); '
+                     'public int64 answer() { unsafe { return meo_adapter_answer() + meo_adapter_extra() - 1; } }')
     print("START compiler and package allocation sweep")
     result = subprocess.run([probe], cwd=compiler.parent, capture_output=True, text=True, timeout=180)
     if result.returncode:
@@ -318,11 +318,11 @@ def adapters(root, compiler, library, probe, revision):
     # its package archive, even while the inline adapter is live.
     unused = root / "unusedlinked"
     unused.mkdir()
-    unused_source = unused / "main.vo4"
+    unused_source = unused / "main.meo"
     unused_source.write_text("module unusedlinked; import std.process as p; "
                              "import std.console { print }; void main() { print(p.answer()); }")
     active = entry.read_text()
-    entry.write_text(active.replace("vo_adapter_answer() + vo_adapter_extra() - 1", "vo_adapter_extra()"))
+    entry.write_text(active.replace("meo_adapter_answer() + meo_adapter_extra() - 1", "meo_adapter_extra()"))
     hidden_archive = archive.rename(archive.with_suffix(".absent"))
     try:
         subprocess.run([compiler, unused_source], cwd=root, check=True, timeout=90)
@@ -342,7 +342,7 @@ def adapters(root, compiler, library, probe, revision):
     work = root / "adapter"
     app = work / "src/app"
     app.mkdir(parents=True)
-    source = app / "main.vo4"
+    source = app / "main.meo"
     source.write_text("module app; import std.console { print }; import builtin.process as p; import builtin.process { answer }; "
                       "void main() { print(answer() + p.answer()); }")
     output = work / "result.c"
@@ -365,12 +365,12 @@ def adapters(root, compiler, library, probe, revision):
     source.write_text(consumer)
     lib = root / "adapterlib"
     (lib / "src/adapterlib").mkdir(parents=True)
-    (lib / "vo4.toml").write_text('[package]\nname="adapterlib"\nkind="library"\n')
-    (lib / "src/adapterlib/api.vo4").write_text(
+    (lib / "meo.toml").write_text('[package]\nname="adapterlib"\nkind="library"\n')
+    (lib / "src/adapterlib/api.meo").write_text(
         'module adapterlib; import builtin.process as p; export "C" int64 answer() { return p.answer(); }')
     result = subprocess.run([compiler, "build"], cwd=lib, capture_output=True, text=True, timeout=90)
     assert result.returncode == 0 and list(lib.rglob("adapterlib.dll")), result.stderr
-    (work / "vo4.toml").write_text('[package]\nname="app"\nkind="application"\n')
+    (work / "meo.toml").write_text('[package]\nname="app"\nkind="application"\n')
     result = subprocess.run([compiler, "build"], cwd=work, capture_output=True, text=True, timeout=90)
     assert result.returncode == 0, result.stderr
     exe = Path(result.stdout.strip())
@@ -392,7 +392,7 @@ def adapters(root, compiler, library, probe, revision):
 def standalone(root, compiler, error=None):
     work = root / "standalone"
     app = work / "app"
-    source = app / "main.vo4"
+    source = app / "main.meo"
     output = work / "main.c"
     if error:
         before = output.read_bytes()
@@ -404,7 +404,7 @@ def standalone(root, compiler, error=None):
     app.mkdir(parents=True)
     for name in ("console", "helpers"):
         (work / name).mkdir()
-        (work / name / "local.vo4").write_text(
+        (work / name / "local.meo").write_text(
             f"module {name}; public int64 value() {{ return 3; }}")
     source.write_text("""module app; import std.console { print };
 import console;
@@ -426,22 +426,22 @@ void main() {
     subprocess.run([compiler, source], cwd=root, check=True, timeout=120)
     exe, = work.rglob("main.exe")
     assert subprocess.check_output([exe], cwd=root, text=True).splitlines() == ["value=42", "true"]
-    assert not any(work.rglob("vo4.toml")) and not any(work.rglob("vo4.lock"))
+    assert not any(work.rglob("meo.toml")) and not any(work.rglob("meo.lock"))
     print("PASS standalone standard imports, local modules, C emission and executable")
 
 
 def dependency_identity(root, compiler, library):
     process = library / "process"
-    manifest = process / "vo4.toml"
-    entry = process / "src/process/process.vo4"
+    manifest = process / "meo.toml"
+    entry = process / "src/process/process.meo"
     original = manifest.read_bytes(), entry.read_bytes()
     app = root / "dependency" / "app"
     app.mkdir(parents=True)
-    source = app / "main.vo4"
+    source = app / "main.meo"
     source.write_text("module app; import std.console { print }; import std.process; void main() { print(process.answer()); }")
     with manifest.open("a") as stream:
         stream.write("\n[dependencies]\nconsole = { path = '../console' }\n")
-    dependency = library / "console/vo4.toml"
+    dependency = library / "console/meo.toml"
     saved = dependency.read_bytes()
     try:
         dependency.write_text('[package]\nname="console"\nkind="library"\nstdlib_revision=999\n')
@@ -470,10 +470,10 @@ def check(root, compiler, library, revision):
     src = app / "src"
     for name in ("app", "std", "console"):
         (src / name).mkdir(parents=True)
-    (app / "vo4.toml").write_text('[package]\nname = "app"\nkind = "application"\n')
-    (src / "std/local.vo4").write_text("module std; public int64 number() { return 1; }")
-    (src / "console/local.vo4").write_text("module console; public int64 number() { return 2; }")
-    source = src / "app/main.vo4"
+    (app / "meo.toml").write_text('[package]\nname = "app"\nkind = "application"\n')
+    (src / "std/local.meo").write_text("module std; public int64 number() { return 1; }")
+    (src / "console/local.meo").write_text("module console; public int64 number() { return 2; }")
+    source = src / "app/main.meo"
 
     def build(*args, error=None):
         result = subprocess.run([compiler, "build", *args], cwd=app, capture_output=True,
@@ -487,17 +487,17 @@ def check(root, compiler, library, revision):
             return Path(result.stdout.strip())
 
     console = library / "console"
-    provider = console / "src/console/console.vo4"
+    provider = console / "src/console/console.meo"
     helper = console / "src/helpers"
     helper.mkdir()
-    (helper / "answer.vo4").write_text("module helpers; public int64 value() { return 39; }")
+    (helper / "answer.meo").write_text("module helpers; public int64 value() { return 39; }")
     provider.write_text("module console; import helpers; int64 hidden() { return helpers.value(); } "
                         "public int64 number() { return hidden(); }")
-    manifest = console / "vo4.toml"
+    manifest = console / "meo.toml"
     manifest.write_text(manifest.read_text().replace('[package]', '[package]\nversion = "999.0.0"'))
     standalone(root, compiler)
     dependency_identity(root, compiler, library)
-    sibling = src / "app/reader.vo4"
+    sibling = src / "app/reader.meo"
     sibling.write_text("""module app;
 import builtin.filesystem as old;
 void readMissing() { string v_text = old.readText("missing-835.txt"); }
@@ -522,7 +522,7 @@ void main() {
 """)
     exe = build()
     assert subprocess.check_output([exe], cwd=root, text=True).splitlines() == ["value=42", "true", "true", "caught"]
-    lock = app / "vo4.lock"
+    lock = app / "meo.lock"
     subprocess.run([compiler, "update"], cwd=app, check=True, capture_output=True, timeout=60)
     before = lock.read_bytes()
     assert b"stdlib" not in before
@@ -532,7 +532,7 @@ void main() {
     # A later import using the other spelling must reuse the same provider.
     late = src / "late"
     late.mkdir()
-    (late / "late.vo4").write_text("module late; import std.console as io; "
+    (late / "late.meo").write_text("module late; import std.console as io; "
                                    "public int64 answer() { return io.number(); }")
     source.write_text("module app; import std.console { print }; import late; import builtin.console as old; "
                       "void main() { print(late.answer()); }")
@@ -540,21 +540,21 @@ void main() {
     assert subprocess.check_output([exe], cwd=root, text=True).strip() == "39"
     original = exe.read_bytes()
     for imports, body, error in [
-        ("import std.filesystem { vo4FsDirOpen };", "", "private to module 'filesystem'"),
-        ("import std.filesystem { vo4FsWorker };", "", "private to module 'filesystem'"),
-        ("import std.filesystem { vo4FsOpenText };", "", "private to module 'filesystem'"),
-        ("import std.filesystem { vo4FsSaveText };", "", "private to module 'filesystem'"),
-        ("import std.filesystem { vo4FsWriteText };", "", "private to module 'filesystem'"),
-        ("import std.filesystem { vo4FsCreate };", "", "private to module 'filesystem'"),
-        ("import builtin.filesystem { vo4FsTruncate };", "", "private to module 'filesystem'"),
-        ("import std.filesystem { vo4FsInfo };", "", "private to module 'filesystem'"),
-        ("import std.filesystem { vo4FsRead };", "", "private to module 'filesystem'"),
-        ("import builtin.filesystem { vo4FsWrite };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { meoFsDirOpen };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { meoFsWorker };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { meoFsOpenText };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { meoFsSaveText };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { meoFsWriteText };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { meoFsCreate };", "", "private to module 'filesystem'"),
+        ("import builtin.filesystem { meoFsTruncate };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { meoFsInfo };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { meoFsRead };", "", "private to module 'filesystem'"),
+        ("import builtin.filesystem { meoFsWrite };", "", "private to module 'filesystem'"),
         ("import std.process as cli;", "cli._argumentCount();", "private to module 'process'"),
         ("import builtin.process { _argumentAt };", "", "private to module 'process'"),
         ("import std.process { _setExitCode };", "", "private to module 'process'"),
-        ("import std.console as io;", "io.vo4ConsoleRead();", "private to module 'console'"),
-        ("import builtin.console { vo4ConsoleWrite };", "", "private to module 'console'"),
+        ("import std.console as io;", "io.meoConsoleRead();", "private to module 'console'"),
+        ("import builtin.console { meoConsoleWrite };", "", "private to module 'console'"),
         ("import std.console as io;", "io.hidden();", "private to module 'console'"),
         ("import std.console { hidden };", "", "private to module 'console'"),
         ("import std.console { value };", "", "has no declaration 'value'"),
@@ -580,12 +580,12 @@ void main() {
     provider.write_text("module console; import builtin.console as again;")
     build(error="cannot import itself")
     provider.write_text("module console; import helpers;")
-    (helper / "answer.vo4").write_text("module helpers; import builtin.console as again;")
+    (helper / "answer.meo").write_text("module helpers; import builtin.console as again;")
     build(error="circular import")
     provider.write_text("module other;")
     build(error="expected module 'console'")
     provider.write_text("module console;")
-    manifest = console / "vo4.toml"
+    manifest = console / "meo.toml"
     base = '[package]\nname="console"\nkind="library"\n'
     for field, error in [
         ("", "missing package.stdlib_revision"),
@@ -609,7 +609,7 @@ void main() {
     manifest.write_text(valid + '[dependencies]\napp={path="../../../project"}\n')
     build("--locked", error="standard package escapes the installed standard library")
     manifest.write_text(valid + '[dependencies]\nprocess={path="../process"}\n')
-    process_manifest = library / "process/vo4.toml"
+    process_manifest = library / "process/meo.toml"
     previous = process_manifest.read_bytes()
     try:
         with process_manifest.open("a") as stream:
@@ -623,7 +623,7 @@ void main() {
     build(error="expected standard package and entry module")
     manifest.write_text(base.replace('kind="library"', 'kind="application"'))
     build(error="standard packages must be source libraries")
-    for path in ("native/absent.h", "../process/vo4.toml"):
+    for path in ("native/absent.h", "../process/meo.toml"):
         manifest.write_text(valid + f'[native]\nsource="{path}"\n')
         build(error="cannot read native.source")
         standalone(root, compiler, "cannot read native.source")

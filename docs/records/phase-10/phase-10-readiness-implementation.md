@@ -9,12 +9,12 @@ No public C ABI, runtime owner layout, scheduling or cleanup code changed.
 
 ## 10.5.1 Source and manifest fixtures
 
-[Signal](../../../tests/fixtures/ready_source.vo4) declares a zero-argument
+[Signal](../../../tests/fixtures/ready_source.meo) declares a zero-argument
 factory, a typed suspending factory, a query and close in a second unit.
-The [same caller](../../../tests/fixtures/ready_signal.vo4) runs against this
+The [same caller](../../../tests/fixtures/ready_signal.meo) runs against this
 unit and a manifest-only installation. The [ordinary transport exercise](../../../tests/fixtures/package_independence_tests.py)
 uses all seven shapes in a renamed dependency beside std.net. It moves
-the declaration into the package's own Vo4 module while retaining the
+the declaration into the package's own Meo module while retaining the
 header and manifest file selection. Neither path introduces a socket name
 or package-specific operation into the compiler.
 
@@ -75,7 +75,7 @@ host.** Do not accept a timing improvement in place of cleanup evidence.
   Require zero live handles and subscriptions at drain. The runtime's
   [shutdown checks](../../../runtime/concurrency/isolate_runtime.h) cover pending
   waits, operations, heap charges, request slots and buffer bytes.
-- [Stress](../../../tests/fixtures/ready_stress.vo4) exercises a throwing
+- [Stress](../../../tests/fixtures/ready_stress.meo) exercises a throwing
   argument, rejection before acquisition, partial acquisition, partial arm,
   stale notification, timeout, immediate and ordinary retry, explicit release
   failure followed by repeated close, cancellation and reuse. The 32-round
@@ -84,7 +84,7 @@ host.** Do not accept a timing improvement in place of cleanup evidence.
   reachable without requiring a failed run to complete the full workload.
 - The test modifies only a disposable copy of emitted C to close handle 13
   after registration and before parking. This checks deferred release at
-  the exact boundary without allowing illegal Vo4 owner capture. It also
+  the exact boundary without allowing illegal Meo owner capture. It also
   checks pending operations and charges at provider drain. The hook tests
   a deterministic interleaving, not every possible OS scheduling race.
 - Run validation with real TCP and the renamed package in addition to
@@ -97,7 +97,7 @@ host.** Do not accept a timing improvement in place of cleanup evidence.
 Build with [scripts/build.py](../../../scripts/build.py) in separate directories
 using the [10.1 host flags](phase-10-native-audit.md#1011-frozen-pairs).
 Test installations are `tiny/phase10/10.5-r46/windows`,
-`tiny/phase10/10.5-r46/linux` and `$HOME/vo4-baselines/10.5-r46/install`
+`tiny/phase10/10.5-r46/linux` and `$HOME/meo-baselines/10.5-r46/install`
 on macOS. Use the adjacent library. Roll back by selecting the unmodified
 10.3 pair and retaining manifest declarations. Older compilers do not
 recognize the new block.

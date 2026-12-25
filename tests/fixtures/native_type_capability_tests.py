@@ -37,9 +37,9 @@ def main():
     parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-record-types-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-record-types-") as directory:
         root = Path(directory)
-        header, source, output = root / "api.h", root / "program.vo4", root / "program.c"
+        header, source, output = root / "api.h", root / "program.meo", root / "program.c"
         header.write_text(HEADER)
         command = [compiler, "--emit-c", "--c-header", header, source, output]
 
@@ -92,7 +92,7 @@ void main() {
         if os.name == "nt":
             build_windows_executable(compiler, executable, [output], root, include_dirs=[root])
         else:
-            status, text = run_command([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE",
+            status, text = run_command([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE",
                                         output, "-pthread", "-lm", "-o", executable], root)
             if status:
                 raise RuntimeError(text)

@@ -2,8 +2,8 @@
 #include <string.h>
 
 static int package;
-static const Vo4Source source = {
-    "pilot/main.vo4",
+static const MeoSource source = {
+    "pilot/main.meo",
     "module pilot; import builtin.console { print }; "
     "extern \"C\" struct Leaf { char4 v_ch as \"ch\"; } "
     "extern \"C\" struct Item { char4 v_ch as \"ch\"; c_int v_mode as \"mode\"; Leaf v_leaf as \"leaf\"; } "
@@ -66,7 +66,7 @@ static const void *resolve(void *context, const void *requester, const char *nam
     return NULL;
 }
 static int load(void *context, const void *owner, const char *name,
-                const Vo4Source **sources, size_t *count) {
+                const MeoSource **sources, size_t *count) {
     (void)context;
     if (owner != &package || strcmp(name, "pilot")) return 0;
     *sources = &source; *count = 1;
@@ -81,7 +81,7 @@ int main(void) {
     FILE *generated = fopen("pilot.c", "wb"), *header = fopen("pilot.h", "wb");
     FILE *declarations = tmpfile(), *symbols = tmpfile();
     if (!generated || !header || !declarations || !symbols) return 2;
-    int ok = vo4_generate_scoped_native_library_with_options(&source, 1, generated, &package,
+    int ok = meo_generate_scoped_native_library_with_options(&source, 1, generated, &package,
         resolve, load, NULL, declarations, symbols, header, validate, NULL, 0);
     if (fclose(generated) || fclose(header)) return 2;
     fclose(declarations); fclose(symbols);

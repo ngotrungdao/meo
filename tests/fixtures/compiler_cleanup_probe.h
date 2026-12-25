@@ -30,15 +30,15 @@ static int run_generation(const char *path, int expected, unsigned failure) {
     }
     fail_at = failure;
     int result;
-    if (strstr(path, "flow_resource_cleanup.vo4")) {
-        Vo4Source unit = {path, source};
+    if (strstr(path, "flow_resource_cleanup.meo")) {
+        MeoSource unit = {path, source};
         FILE *decls = tmpfile(), *symbols = tmpfile();
-        result = decls && symbols && vo4_generate_native_project(&unit, 1, output, 1,
+        result = decls && symbols && meo_generate_native_project(&unit, 1, output, 1,
             NULL, NULL, decls, symbols, probe_native, NULL);
         if (decls) fclose(decls);
         if (symbols) fclose(symbols);
     } else {
-        result = vo4_generate(path, source, output, 1);
+        result = meo_generate(path, source, output, 1);
     }
     int closed = fclose(output);
     if (closed)
@@ -52,7 +52,7 @@ static int run_generation(const char *path, int expected, unsigned failure) {
    A large request must not invalidate partially filled small chunks. */
 static int exercise_arena(void *data) {
     int overflow = *(int *)data;
-    vo4_context->source_path = "<arena>";
+    meo_context->source_path = "<arena>";
     unsigned char *small = allocate(7);
     memset(small, 0x34, 7);
     unsigned char *large = allocate(overflow ? SIZE_MAX : 65537);
@@ -68,7 +68,7 @@ static int check_arena(size_t failure, int overflow) {
     attempts = 0;
     fail_at = failure;
     int ok = compiler_with_context(exercise_arena, &overflow);
-    return ok == (!failure && !overflow) && !vo4_context && !live_count;
+    return ok == (!failure && !overflow) && !meo_context && !live_count;
 }
 
 static int probe_compiler(int argc, char **argv) {

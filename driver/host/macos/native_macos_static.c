@@ -13,7 +13,7 @@ struct MacStaticArchives {
     size_t archive_count, witness_count;
 };
 
-int vo4_macos_collect_extracted_references(const unsigned char *map, size_t map_size,
+int meo_macos_collect_extracted_references(const unsigned char *map, size_t map_size,
                                             const MacNativeMapInputs *inputs,
                                             const MacNativeStream *archives, size_t archive_count,
                                             NativeSymbol *symbols, unsigned *references,
@@ -42,7 +42,7 @@ int vo4_macos_collect_extracted_references(const unsigned char *map, size_t map_
     }
     if (!(selected = calloc(total ? total : 1, 1)) ||
         (symbol_count && !(found = calloc(symbol_count, sizeof(*found)))) ||
-        !vo4_macos_parse_link_map(map, map_size, inputs, selected, total))
+        !meo_macos_parse_link_map(map, map_size, inputs, selected, total))
         goto cleanup;
     size_t offset = 0;
     for (size_t i = 0; i < archive_count; ++i) {
@@ -64,7 +64,7 @@ cleanup:
     return ok;
 }
 
-void vo4_release_macos_static_archives(MacStaticArchives *archives) {
+void meo_release_macos_static_archives(MacStaticArchives *archives) {
     if (!archives)
         return;
     for (size_t i = 0; i < archives->archive_count; ++i)
@@ -78,14 +78,14 @@ void vo4_release_macos_static_archives(MacStaticArchives *archives) {
     free(archives);
 }
 
-const unsigned char *vo4_macos_static_archive_data(const MacStaticArchives *archives, size_t index) {
+const unsigned char *meo_macos_static_archive_data(const MacStaticArchives *archives, size_t index) {
     return archives->marked[index] ? archives->marked[index] :
-           vo4_macos_archive_data(archives->snapshots, index);
+           meo_macos_archive_data(archives->snapshots, index);
 }
 
-size_t vo4_macos_static_archive_size(const MacStaticArchives *archives, size_t index) {
+size_t meo_macos_static_archive_size(const MacStaticArchives *archives, size_t index) {
     return archives->marked[index] ? archives->sizes[index] :
-           vo4_macos_archive_size(archives->snapshots, index);
+           meo_macos_archive_size(archives->snapshots, index);
 }
 
 static int prepare_static_archives(MacNativeSnapshots *snapshots,
@@ -110,10 +110,10 @@ static int prepare_static_archives(MacNativeSnapshots *snapshots,
         return 0;
     }
     *result = NULL;
-    size_t archive_count = vo4_macos_archive_count(snapshots), count = 0, symbol_count = 0;
+    size_t archive_count = meo_macos_archive_count(snapshots), count = 0, symbol_count = 0;
     if (!cpu || !archive_count || (object_count && !objects))
         goto cleanup;
-    for (NativeSymbol *symbol = vo4_macos_snapshot_symbols(snapshots); symbol; symbol = symbol->next) {
+    for (NativeSymbol *symbol = meo_macos_snapshot_symbols(snapshots); symbol; symbol = symbol->next) {
         if (symbol_count == SIZE_MAX)
             goto cleanup;
         ++symbol_count;
@@ -131,10 +131,10 @@ static int prepare_static_archives(MacNativeSnapshots *snapshots,
         if (objects[i].data && objects[i].size >= 8 && !memcmp(objects[i].data, "!<arch>\n", 8))
             continue;
         if (!native_macho_collect_references(objects[i].data, objects[i].size, cpu,
-                                              vo4_macos_snapshot_symbols(snapshots), references, symbol_count))
+                                              meo_macos_snapshot_symbols(snapshots), references, symbol_count))
             goto cleanup;
     }
-    for (NativeSymbol *symbol = vo4_macos_snapshot_symbols(snapshots);
+    for (NativeSymbol *symbol = meo_macos_snapshot_symbols(snapshots);
          symbol; symbol = symbol->next, ++symbol_index) {
         unsigned flags = references[symbol_index] | (extracted ? extracted[symbol_index] : 0);
         if (symbol->mac_static && !symbol->called &&
@@ -169,7 +169,7 @@ static int prepare_static_archives(MacNativeSnapshots *snapshots,
             goto cleanup;
         size_t n = 0;
         symbol_index = 0;
-        for (NativeSymbol *symbol = vo4_macos_snapshot_symbols(snapshots);
+        for (NativeSymbol *symbol = meo_macos_snapshot_symbols(snapshots);
              symbol; symbol = symbol->next, ++symbol_index) {
             unsigned flags = references[symbol_index] | (extracted ? extracted[symbol_index] : 0);
             if (!symbol->mac_static ||
@@ -178,15 +178,15 @@ static int prepare_static_archives(MacNativeSnapshots *snapshots,
             unsigned char random[16];
             static const char hex[] = "0123456789abcdef";
             arc4random_buf(random, sizeof(random));
-            prepared->witnesses[n] = malloc(sizeof("vo4_witness_") + sizeof(random) * 2);
+            prepared->witnesses[n] = malloc(sizeof("meo_witness_") + sizeof(random) * 2);
             if (!prepared->witnesses[n])
                 goto cleanup;
-            memcpy(prepared->witnesses[n], "vo4_witness_", sizeof("vo4_witness_") - 1);
+            memcpy(prepared->witnesses[n], "meo_witness_", sizeof("meo_witness_") - 1);
             for (size_t i = 0; i < sizeof(random); ++i) {
-                prepared->witnesses[n][sizeof("vo4_witness_") - 1 + i * 2] = hex[random[i] >> 4];
-                prepared->witnesses[n][sizeof("vo4_witness_") + i * 2] = hex[random[i] & 15];
+                prepared->witnesses[n][sizeof("meo_witness_") - 1 + i * 2] = hex[random[i] >> 4];
+                prepared->witnesses[n][sizeof("meo_witness_") + i * 2] = hex[random[i] & 15];
             }
-            prepared->witnesses[n][sizeof("vo4_witness_") - 1 + sizeof(random) * 2] = 0;
+            prepared->witnesses[n][sizeof("meo_witness_") - 1 + sizeof(random) * 2] = 0;
             prepared->symbols[n] = *symbol;
             prepared->symbols[n].called = 1;
             prepared->symbols[n].next = n + 1 < count ? &prepared->symbols[n + 1] : NULL;
@@ -197,8 +197,8 @@ static int prepare_static_archives(MacNativeSnapshots *snapshots,
                                                        (const char *const *)prepared->witnesses, count))
                 goto cleanup;
         for (size_t i = 0; i < archive_count; ++i)
-            if (!native_macho_witness_names_available(vo4_macos_archive_data(snapshots, i),
-                                                       vo4_macos_archive_size(snapshots, i), cpu,
+            if (!native_macho_witness_names_available(meo_macos_archive_data(snapshots, i),
+                                                       meo_macos_archive_size(snapshots, i), cpu,
                                                        (const char *const *)prepared->witnesses, count))
                 goto cleanup;
         for (size_t i = 0; i < archive_count; ++i) {
@@ -212,8 +212,8 @@ static int prepare_static_archives(MacNativeSnapshots *snapshots,
                     group[n - 1].next = &group[n];
                 names[n++] = prepared->witnesses[j];
             }
-            if (n && !native_mark_macho_local_witness_archive(vo4_macos_archive_data(snapshots, i),
-                                                               vo4_macos_archive_size(snapshots, i), cpu,
+            if (n && !native_mark_macho_local_witness_archive(meo_macos_archive_data(snapshots, i),
+                                                               meo_macos_archive_size(snapshots, i), cpu,
                                                                group, names, n, &prepared->marked[i],
                                                                &prepared->sizes[i]))
                 goto cleanup;
@@ -225,26 +225,26 @@ cleanup:
     free(names);
     if (ok) {
         symbol_index = 0;
-        for (NativeSymbol *symbol = vo4_macos_snapshot_symbols(snapshots);
+        for (NativeSymbol *symbol = meo_macos_snapshot_symbols(snapshots);
              symbol; symbol = symbol->next, ++symbol_index)
             if (symbol->mac_static && (references[symbol_index] & NATIVE_MACHO_REF_STRONG))
                 symbol->called = 1;
         *result = prepared;
     } else {
         fputs("could not prepare verified macOS static archives\n", stderr);
-        vo4_release_macos_static_archives(prepared);
+        meo_release_macos_static_archives(prepared);
     }
     free(references);
     return ok;
 }
 
-int vo4_prepare_macos_static_archives(MacNativeSnapshots *snapshots,
+int meo_prepare_macos_static_archives(MacNativeSnapshots *snapshots,
                                       const MacNativeStream *objects, size_t object_count,
                                       MacStaticArchives **result) {
     return prepare_static_archives(snapshots, objects, object_count, NULL, 0, result);
 }
 
-int vo4_prepare_macos_static_archives_with_references(MacNativeSnapshots *snapshots,
+int meo_prepare_macos_static_archives_with_references(MacNativeSnapshots *snapshots,
                                                       const MacNativeStream *objects, size_t object_count,
                                                       const unsigned *extracted, size_t symbol_count,
                                                       MacStaticArchives **result) {
@@ -257,7 +257,7 @@ int vo4_prepare_macos_static_archives_with_references(MacNativeSnapshots *snapsh
     return prepare_static_archives(snapshots, objects, object_count, extracted, symbol_count, result);
 }
 
-int vo4_verify_macos_static_image(const char *path, const MacStaticArchives *archives, int library) {
+int meo_verify_macos_static_image(const char *path, const MacStaticArchives *archives, int library) {
 #if defined(__aarch64__) || defined(__arm64__)
     const unsigned cpu = 0x0100000cu;
 #elif defined(__x86_64__)

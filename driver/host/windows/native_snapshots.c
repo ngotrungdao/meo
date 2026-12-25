@@ -17,7 +17,7 @@ static wchar_t *copy_wide(const wchar_t *text) {
     return copy;
 }
 
-int vo4_release_native_snapshots(Vo4NativeSnapshots *snapshots) {
+int meo_release_native_snapshots(MeoNativeSnapshots *snapshots) {
     if (!snapshots)
         return 1;
     int ok = 1;
@@ -53,7 +53,7 @@ int vo4_release_native_snapshots(Vo4NativeSnapshots *snapshots) {
         free(item->witness_path);
         free(item->witness_argument);
     }
-    if (!vo4_clang_stage_release(snapshots->private_stage))
+    if (!meo_clang_stage_release(snapshots->private_stage))
         ok = 0;
     free(snapshots->paths);
     free(snapshots->arguments);
@@ -65,19 +65,19 @@ int vo4_release_native_snapshots(Vo4NativeSnapshots *snapshots) {
     return ok;
 }
 
-const wchar_t **vo4_snapshot_paths(Vo4NativeSnapshots *snapshots) {
+const wchar_t **meo_snapshot_paths(MeoNativeSnapshots *snapshots) {
     return (const wchar_t **)snapshots->paths;
 }
 
-const wchar_t **vo4_snapshot_arguments(Vo4NativeSnapshots *snapshots) {
+const wchar_t **meo_snapshot_arguments(MeoNativeSnapshots *snapshots) {
     return (const wchar_t **)snapshots->arguments;
 }
 
-size_t vo4_snapshot_count(Vo4NativeSnapshots *snapshots) {
+size_t meo_snapshot_count(MeoNativeSnapshots *snapshots) {
     return snapshots ? snapshots->count : 0;
 }
 
-int vo4_check_native_library_names(Vo4NativeSnapshots *snapshots, const wchar_t *output) {
+int meo_check_native_library_names(MeoNativeSnapshots *snapshots, const wchar_t *output) {
     const wchar_t *name = wcsrchr(output, L'\\');
     if (!name)
         return 0;
@@ -223,7 +223,7 @@ cleanup:
     return ok;
 }
 
-int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const char *prefix,
+int meo_prepare_clang_witness_snapshots(MeoNativeSnapshots *snapshots, const char *prefix,
                                         const unsigned char marker[32]) {
     NativeSymbol *subset = NULL;
     size_t *indices = NULL;
@@ -321,10 +321,10 @@ int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const cha
         free(data);
         data = NULL;
         wchar_t path[32768], argument[32768];
-        if (vo4_wide_format(path, 32768, L"%ls\\witness.a", item->directory) < 0 ||
+        if (meo_wide_format(path, 32768, L"%ls\\witness.a", item->directory) < 0 ||
             (snapshots->private_stage ?
-             vo4_wide_format(argument, 32768, L"%ls", path) :
-             vo4_wide_format(argument, 32768, L"%ls\\d%zu\\witness.a", root_leaf, i)) < 0 ||
+             meo_wide_format(argument, 32768, L"%ls", path) :
+             meo_wide_format(argument, 32768, L"%ls\\d%zu\\witness.a", root_leaf, i)) < 0 ||
             !(item->witness_path = copy_wide(path)) ||
             !(item->witness_argument = copy_wide(argument)))
             goto cleanup;
@@ -360,11 +360,11 @@ cleanup:
     return ok;
 }
 
-const wchar_t **vo4_clang_snapshot_arguments(Vo4NativeSnapshots *snapshots) {
+const wchar_t **meo_clang_snapshot_arguments(MeoNativeSnapshots *snapshots) {
     return snapshots ? (const wchar_t **)snapshots->clang_arguments : NULL;
 }
 
-NativeSymbol *vo4_clang_snapshot_symbols(Vo4NativeSnapshots *snapshots, size_t *count) {
+NativeSymbol *meo_clang_snapshot_symbols(MeoNativeSnapshots *snapshots, size_t *count) {
     if (!snapshots || !count)
         return NULL;
     *count = snapshots->clang_symbol_count;
@@ -386,8 +386,8 @@ static int representable_dll_name(const wchar_t *name) {
 }
 
 static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
-                                     Vo4NativeSnapshots **result) {
-    Vo4NativeSnapshots *snapshots = calloc(1, sizeof(*snapshots));
+                                     MeoNativeSnapshots **result) {
+    MeoNativeSnapshots *snapshots = calloc(1, sizeof(*snapshots));
     LibraryIdentity *identities = NULL;
     int ok = 0;
     *result = NULL;
@@ -399,9 +399,9 @@ static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
     identities = calloc(count ? count : 1, sizeof(*identities));
     if (!snapshots->paths || !snapshots->arguments || !snapshots->items || !identities)
         goto cleanup;
-    if (!vo4_clang_stage_create(&snapshots->private_stage) ||
-        vo4_wide_format(snapshots->root, 32768, L"%ls",
-                        vo4_clang_stage_path(snapshots->private_stage)) < 0)
+    if (!meo_clang_stage_create(&snapshots->private_stage) ||
+        meo_wide_format(snapshots->root, 32768, L"%ls",
+                        meo_clang_stage_path(snapshots->private_stage)) < 0)
         goto cleanup;
     for (size_t i = 0; i < count; i++) {
         HANDLE source = CreateFileW(libraries[i], GENERIC_READ, FILE_SHARE_READ, NULL,
@@ -472,9 +472,9 @@ static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
         SnapshotItem *item = &snapshots->items[index];
         item->is_dll = dll;
         identities[index] = identity;
-        if (vo4_wide_format(directory, 32768, L"%ls\\d%zu", snapshots->root, index) < 0 ||
-            vo4_wide_format(path, 32768, L"%ls\\%ls", directory, dll ? name : L"library.a") < 0 ||
-            vo4_wide_format(argument, 32768, L"%ls", path) < 0 ||
+        if (meo_wide_format(directory, 32768, L"%ls\\d%zu", snapshots->root, index) < 0 ||
+            meo_wide_format(path, 32768, L"%ls\\%ls", directory, dll ? name : L"library.a") < 0 ||
+            meo_wide_format(argument, 32768, L"%ls", path) < 0 ||
             !(item->directory = copy_wide(directory)) ||
             !(snapshots->paths[index] = copy_wide(path)) ||
             !(snapshots->arguments[index] = copy_wide(argument))) {
@@ -531,12 +531,12 @@ cleanup:
     if (!ok)
         fputs("could not stage native libraries\n", stderr);
     free(identities);
-    vo4_release_native_snapshots(snapshots);
+    meo_release_native_snapshots(snapshots);
     return ok;
 }
 
-int vo4_snapshot_clang_native_libraries(const wchar_t **libraries, size_t count,
-                                        Vo4NativeSnapshots **result) {
+int meo_snapshot_clang_native_libraries(const wchar_t **libraries, size_t count,
+                                        MeoNativeSnapshots **result) {
     return snapshot_native_libraries(libraries, count, result);
 }
 

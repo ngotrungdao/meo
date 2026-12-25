@@ -1,9 +1,9 @@
-#ifndef VO4_COROUTINE_RUNTIME_EXCEPTION_H
-#define VO4_COROUTINE_RUNTIME_EXCEPTION_H
+#ifndef MEO_COROUTINE_RUNTIME_EXCEPTION_H
+#define MEO_COROUTINE_RUNTIME_EXCEPTION_H
 
 #include <stdint.h>
 
-void vo_probe_suspend(void);
-int64_t vo_probe_stack_low(void);
+void meo_probe_suspend(void);
+int64_t meo_probe_stack_low(void);
 
 #endif

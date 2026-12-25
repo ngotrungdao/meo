@@ -4,11 +4,11 @@
 
 ## Implementation status
 
-- `vo4c create cli <name>` is implemented.
-- `vo4c run [--] [program arguments...]` is implemented over the existing
+- `meoc create cli <name>` is implemented.
+- `meoc run [--] [program arguments...]` is implemented over the existing
   package build and atomic publication path.
 - Shared command classification and help are implemented.
-- `vo4c debug`, `vo4c check`, build profiles, source locations and LSP remain
+- `meoc debug`, `meoc check`, build profiles, source locations and LSP remain
   proposed and are not enabled by this slice.
 
 This document defines the user-facing project commands, build profiles,
@@ -45,21 +45,21 @@ change language rules, ownership semantics or the public compiler API.
 The first user-facing surface is:
 
 ```text
-vo4c create cli <name>
-vo4c run [--] [program arguments...]
-vo4c debug --dap [--] [program arguments...]
-vo4c build [--debug]
-vo4c update [dependency.path]
-vo4c check [path]
+meoc create cli <name>
+meoc run [--] [program arguments...]
+meoc debug --dap [--] [program arguments...]
+meoc build [--debug]
+meoc update [dependency.path]
+meoc check [path]
 ```
 
 The existing forms remain:
 
 ```text
-vo4c source.vo4
-vo4c --emit-c source.vo4 [output.c]
-vo4c build [existing package options]
-vo4c update [dependency.path]
+meoc source.meo
+meoc --emit-c source.meo [output.c]
+meoc build [existing package options]
+meoc update [dependency.path]
 ```
 
 `create`, `run`, `debug` and `check` are reserved only as the first argument
@@ -69,7 +69,7 @@ to the program without shell interpretation.
 
 ### Help and usage
 
-- `vo4c help` and `vo4c <command> --help` print concise command help.
+- `meoc help` and `meoc <command> --help` print concise command help.
 - `-h`/`--help` must not create files or start a program/debugger.
 - Unknown commands, invalid options and missing required operands exit with
   status 2 and print usage on stderr.
@@ -83,7 +83,7 @@ to the program without shell interpretation.
 
 ## Project discovery
 
-Project commands resolve the nearest `vo4.toml` by walking from the current
+Project commands resolve the nearest `meo.toml` by walking from the current
 working directory to its parents. The package root is the directory containing
 that manifest. The manifest and package graph remain authoritative for the
 package name, kind, module roots, dependencies and provider identity.
@@ -108,7 +108,7 @@ use requires it.
 ### Syntax
 
 ```text
-vo4c create cli cli_app
+meoc create cli cli_app
 ```
 
 The first positional argument after `create` is a template name; the second
@@ -129,10 +129,10 @@ Creation must:
 
 ```text
 cli_app/
-  vo4.toml
+  meo.toml
   .gitignore
   README.md
-  src/cli_app/main.vo4
+  src/cli_app/main.meo
 ```
 
 The template uses only currently supported manifest fields:
@@ -153,24 +153,24 @@ enough for a starter.
 `README.md` should contain only current instructions:
 
 ```text
-vo4c run
-vo4c debug --dap
+meoc run
+meoc debug --dap
 ```
 
 The generated `.gitignore` excludes the package `build/` directory.
 
 Future templates can be added as `lib`, `native-lib` and similar named
-profiles without changing `vo4c create <template> <name>`.
+profiles without changing `meoc create <template> <name>`.
 
 ## Build profiles and artifacts
 
-The default `vo4c build` and raw compiler path keep their existing behavior.
+The default `meoc build` and raw compiler path keep their existing behavior.
 The first profile addition is:
 
 ```text
-vo4c build --debug
-vo4c run
-vo4c debug --dap
+meoc build --debug
+meoc run
+meoc debug --dap
 ```
 
 ### Debug profile
@@ -178,7 +178,7 @@ vo4c debug --dap
 The debug profile must:
 
 - select debug C-compiler flags, initially `-g -O0` for Clang
-- request compiler-generated Vo4 source-map metadata
+- request compiler-generated Meo source-map metadata
 - compile the same package graph and source set as the normal build
 - publish to a distinct artifact path so a debug build never replaces the
   normal executable
@@ -196,7 +196,7 @@ The lockfile and package lock remain shared build-root state so package
 mutation is still serialized. Build profiles may later add a release directory;
 they must not silently change the meaning of the existing normal path.
 
-`vo4c run` uses the normal build profile. `vo4c debug` always uses the debug
+`meoc run` uses the normal build profile. `meoc debug` always uses the debug
 profile. There is no implicit profile switch based on whether a debugger is
 attached.
 
@@ -205,11 +205,11 @@ attached.
 ### Contract
 
 ```text
-vo4c run
-vo4c run -- --verbose "file with spaces.txt"
+meoc run
+meoc run -- --verbose "file with spaces.txt"
 ```
 
-`vo4c run`:
+`meoc run`:
 
 1. Resolves the application project.
 2. Runs the normal package build through the existing plan/compile/publish
@@ -240,7 +240,7 @@ remains required.
 The first supported form is:
 
 ```text
-vo4c debug --dap [--] [program arguments...]
+meoc debug --dap [--] [program arguments...]
 ```
 
 `--dap` makes the command a DAP server over stdin/stdout for the VS Code
@@ -248,7 +248,7 @@ extension. All diagnostic/build chatter goes to stderr or a separate log, never
 to the DAP stdout stream. The process must not start until the debug build
 and launch configuration are ready.
 
-Without `--dap`, `vo4c debug` should not hang or silently produce a session:
+Without `--dap`, `meoc debug` should not hang or silently produce a session:
 the MVP prints a short usage pointing to `--dap` until a terminal frontend
 exists. A future `--tui` mode can wrap LLDB/GDB without changing `--dap`.
 
@@ -258,11 +258,11 @@ The compiler must produce a debug-location contract before this command is
 enabled:
 
 - Clang/LLD emits DWARF debug information for generated C.
-- Vo4 statements are mapped to original files and lines with `#line`
+- Meo statements are mapped to original files and lines with `#line`
   directives around generated user-code regions; generated helpers and
   runtime code are explicitly reset to their real generated origins.
 - A versioned sidecar map records source ranges, generated C line ranges,
-  function/specialization identity, local storage names and Vo4 types.
+  function/specialization identity, local storage names and Meo types.
 - The debugger uses compiler-owned location metadata; it does not rely on
   guessing from C names or runtime exception strings.
 
@@ -274,7 +274,7 @@ cover the same statement boundaries.
 The debugger path is:
 
 ```text
-Vo4 -> C with debug locations + sidecar map
+Meo -> C with debug locations + sidecar map
     -> Clang -g -O0 -> DWARF
     -> bundled lldb-dap -> DAP -> VS Code
 ```
@@ -309,7 +309,7 @@ behalf. Pausing at a breakpoint must not change ownership state.
 
 ## Check
 
-`vo4c check` uses the reusable analysis API from
+`meoc check` uses the reusable analysis API from
 [analysis.c](../../compiler/src/core/analysis.c) and
 [compiler.h](../../compiler/include/compiler.h), not a new parser path. It:
 
@@ -435,7 +435,7 @@ Before `run` is considered usable:
 Before `debug --dap` is considered usable:
 
 - every executable statement in the supported subset maps to the expected
-  `.vo4` line in DWARF and the sidecar map;
+  `.meo` line in DWARF and the sidecar map;
 - `lldb-dap` can set a breakpoint, stop, step, show the call stack and continue;
 - generated/runtime helper lines never masquerade as user source;
 - the debugger remains read-only and does not alter ownership or cleanup;

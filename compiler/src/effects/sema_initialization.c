@@ -163,7 +163,7 @@ static void check_back_edge(InitNode *last, InitEdge *edge) {
 /* Use an explicit DFS stack so long chains of independent declarations
    do not consume the compiler's native call stack. */
 void sema_check_static_cycles(void) {
-    for (Class *c = vo4_context->classes; c; c = c->next) {
+    for (Class *c = meo_context->classes; c; c = c->next) {
         for (Binding *field = c->static_fields; field; field = field->next) {
             InitNode *n = node(field, NULL);
             if (n->done) continue;

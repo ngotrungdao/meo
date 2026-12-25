@@ -7,21 +7,21 @@
 ## Public analysis API
 
 `compiler/include/compiler.h` now exposes an opaque
-`Vo4AnalysisContext`, source overrides, and an owned `Vo4AnalysisResult`.
+`MeoAnalysisContext`, source overrides, and an owned `MeoAnalysisResult`.
 The implementation is in `compiler/src/core/analysis.c`; it reuses the
 existing check-only compiler path rather than duplicating parser or semantic
 decisions.
 
-- `vo4_analysis_create` creates a caller-owned context.
-- `vo4_analysis_override_source` replaces the in-memory text for an exact
+- `meo_analysis_create` creates a caller-owned context.
+- `meo_analysis_override_source` replaces the in-memory text for an exact
   project source path. The path, module name, package scope, and identity are
   not changed. The supplied source array and text are never modified.
-- `vo4_analysis_reset` releases all overrides and leaves the context reusable.
-- `vo4_analysis_destroy` releases the context and all overrides.
-- `vo4_analysis_analyze` creates a fresh compiler invocation for each query.
+- `meo_analysis_reset` releases all overrides and leaves the context reusable.
+- `meo_analysis_destroy` releases the context and all overrides.
+- `meo_analysis_analyze` creates a fresh compiler invocation for each query.
   It never emits C, runs a native compiler or linker, mutates a package, or
   executes the program.
-- `vo4_analysis_result_destroy` releases copied diagnostic and symbol data.
+- `meo_analysis_result_destroy` releases copied diagnostic and symbol data.
   Results are independent of the context lifetime and remain valid after
   context reset or destruction until explicitly destroyed.
 
@@ -54,7 +54,7 @@ native compilation, linking, and program execution are not performed. Those
 checks still require the ordinary driver path; the API reports a successful
 analysis as a language decision, not as proof that a native artifact links.
 
-`vo4c check` was reviewed separately. This phase exposes the process-local
+`meoc check` was reviewed separately. This phase exposes the process-local
 API first; no new command-line subcommand is added because package/target
 selection and the mixed native-check boundary need their own interface
 decision. The existing check-only source path remains the single language

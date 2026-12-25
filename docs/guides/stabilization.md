@@ -30,12 +30,12 @@ and are listed below.
 Executed on WSL with the actual current source and a fresh candidate build:
 
 ```text
-python3 scripts/build.py --clang /usr/bin/clang --output /tmp/vo4-1120-linux/vo4c
+python3 scripts/build.py --clang /usr/bin/clang --output /tmp/meo-1120-linux/meoc
 python3 -B tests/harness/phase11_baseline.py \
   --source /mnt/c/myFiles/Projects/newlang \
-  --compiler /tmp/vo4-1120-linux/vo4c \
-  --reference /home/dngo10/vo4-baselines/11.1-55811e5/linux/vo4c \
-  --save /tmp/vo4-1120-linux-report
+  --compiler /tmp/meo-1120-linux/meoc \
+  --reference /home/dngo10/meo-baselines/11.1-55811e5/linux/meoc \
+  --save /tmp/meo-1120-linux-report
 ```
 
 Result: **PASS**.
@@ -43,9 +43,9 @@ Result: **PASS**.
 | Probe | 11.1 | Current candidate |
 | --- | --- | --- |
 | basic accepted output | `42\n` | `42\n` |
-| basic rejected first diagnostic | `main.vo4:2: too many arguments to 'print'` | same |
+| basic rejected first diagnostic | `main.meo:2: too many arguments to 'print'` | same |
 | text accepted output | `42\n` | `42\n` |
-| text rejected first diagnostic | `main.vo4:2: string method 'count' expects 1 argument(s)` | same |
+| text rejected first diagnostic | `main.meo:2: string method 'count' expects 1 argument(s)` | same |
 | generated C bytes, basic / text | 216166 / 230283 | 214584 / 227986 |
 | executable bytes, basic / text | 47200 / 52328 | 47200 / 52328 |
 | allocation peak / final bytes, basic / text | 184/0, 216/0 | 184/0, 216/0 |

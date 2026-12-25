@@ -4,7 +4,7 @@
 #include <string.h>
 
 static int package;
-static Vo4Source input;
+static MeoSource input;
 
 static const void *resolve(void *context, const void *requester, const char *name) {
     (void)context; (void)requester; (void)name;
@@ -12,7 +12,7 @@ static const void *resolve(void *context, const void *requester, const char *nam
 }
 
 static int load(void *context, const void *owner, const char *name,
-                const Vo4Source **sources, size_t *count) {
+                const MeoSource **sources, size_t *count) {
     (void)context;
     if (owner != &package ||
         (strcmp(name, "exports") && strcmp(name, "structexports")))
@@ -47,9 +47,9 @@ int main(int argc, char **argv) {
     if (!text || fread(text, 1, (size_t)length, source) != (size_t)length)
         return 2;
     text[length] = 0;
-    input.path = argc == 7 ? argv[6] : "exports\\exports.vo4";
+    input.path = argc == 7 ? argv[6] : "exports\\exports.meo";
     input.text = text;
-    int ok = vo4_generate_scoped_native_library_with_options(&input, 1, generated, &package,
+    int ok = meo_generate_scoped_native_library_with_options(&input, 1, generated, &package,
               resolve, load, NULL, declarations, symbols, header, validate, NULL, 0);
     if (fclose(source) || fclose(generated) || fclose(header) ||
         fclose(declarations) || fclose(symbols))

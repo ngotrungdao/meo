@@ -20,7 +20,7 @@ def check(cc):
         pkg = root / "stdlib/sample"
         (pkg / os_name).mkdir(parents=True)
         (pkg / target).mkdir()
-        (pkg / "vo4.toml").write_text(
+        (pkg / "meo.toml").write_text(
             '[native]\nsources = [\n "base.h", "{os}/host.h", "{target}/leaf.h",\n]\n')
         (pkg / "base.h").write_text("#define BASE 40\n")
         (pkg / os_name / "host.h").write_text("#define HOST (BASE + 1)\n")
@@ -28,8 +28,8 @@ def check(cc):
         for name in ("text", "supportdata"):
             stub = root / "stdlib" / name
             stub.mkdir()
-            (stub / "vo4.toml").write_text('[native]\nsources=["shared.h"]\n[native.select]\n"shared.h"=["sample"]\n')
-        with (root / "stdlib/text/vo4.toml").open("a") as manifest:
+            (stub / "meo.toml").write_text('[native]\nsources=["shared.h"]\n[native.select]\n"shared.h"=["sample"]\n')
+        with (root / "stdlib/text/meo.toml").open("a") as manifest:
             manifest.write('[dependencies]\nsupportdata = {path="../supportdata"}\n')
         saved = embed_basic.ROOT
         native = root / "stdlib/native"
@@ -39,11 +39,11 @@ def check(cc):
             '[providers]\nsample="all"\ntext="all"\nnative="all"\n')
         for name in ("sample", "text", "supportdata", "native"):
             folder = root / "stdlib" / name
-            with (folder / "vo4.toml").open("a") as manifest:
+            with (folder / "meo.toml").open("a") as manifest:
                 manifest.write(f'[package]\nname="{name}"\nkind="library"\nstdlib_revision=1\n')
             entry = folder / "src" / name
             entry.mkdir(parents=True)
-            (entry / (name + ".vo4")).write_text(f"module {name};")
+            (entry / (name + ".meo")).write_text(f"module {name};")
         (native / "conversions.toml").write_bytes((saved / "stdlib/native/conversions.toml").read_bytes())
         bindings = embed_basic.tomllib.loads((saved / "stdlib/default-bindings.toml").read_text(encoding="utf-8"))
         units = root / "stdlib/text/src/text"
@@ -54,7 +54,7 @@ def check(cc):
                 index.write(f"[{section}]\n")
                 for receiver, identity in bindings[section].items():
                     index.write(f'{receiver} = "{identity}"\n')
-                    name = identity.split(".")[-1] + ".vo4"
+                    name = identity.split(".")[-1] + ".meo"
                     (units / name).write_bytes((saved / "stdlib/text/src/text" / name).read_bytes())
 
         try:
@@ -64,7 +64,7 @@ def check(cc):
             assert snapshot.index("<text/shared.h>") < snapshot.index("<supportdata/shared.h>")
         finally:
             embed_basic.ROOT = saved
-        prefix = '#include "core/compiler_internal.h"\n' + '#include <stdio.h>\ntypedef struct {const char *a,*b;} Vo4Source;\n'
+        prefix = '#include "core/compiler_internal.h"\n' + '#include <stdio.h>\ntypedef struct {const char *a,*b;} MeoSource;\n'
         (root / "snapshot.c").write_text(prefix + snapshot +
             'int main(void) {return fputs(embedded_providers[0].includes,stdout)<0;}\n')
         exe = root / ("test.exe" if os.name == "nt" else "test")

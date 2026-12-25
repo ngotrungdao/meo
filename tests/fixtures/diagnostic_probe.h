@@ -4,7 +4,7 @@
 } } while (0)
 
 static int diagnosed(const char *text, DiagnosticReport *report, size_t expected) {
-    Vo4Source input = {"editor.vo4", text};
+    MeoSource input = {"editor.meo", text};
     int accepted = compiler_check_sources(&input, 1, report);
     if (!clean() || accepted != !expected || report->count != expected) {
         fprintf(stderr, "accepted=%d, diagnostics=%zu, expected=%zu\n", accepted, report->count, expected);
@@ -22,7 +22,7 @@ static Statement *fatal_statement(Parser *p, int allocation) {
 }
 
 static int check_fatal_boundary(void *input) {
-    vo4_context->report = input;
+    meo_context->report = input;
     try_statement(NULL, attempts != 0, fatal_statement);
     return 1; /* Must never reach a statement handler. */
 }
@@ -36,7 +36,7 @@ static int check_diagnostics(void) {
         Diagnostic *d = &a.entries[i];
         VERIFY_DIAG(d->id && d->id == a.entries[0].id && d->severity == DIAG_ERROR);
         VERIFY_DIAG(!strcmp(d->message, "expected an identifier, got ';'"));
-        VERIFY_DIAG(d->primary.source_id && !strcmp(d->primary.path, "editor.vo4"));
+        VERIFY_DIAG(d->primary.source_id && !strcmp(d->primary.path, "editor.meo"));
         VERIFY_DIAG(d->primary.end == d->primary.begin + 1 && text[d->primary.begin] == ';');
         VERIFY_DIAG(d->legacy_line == (int)i + 2 && !d->truncated);
     }

@@ -78,14 +78,14 @@
     },
     {
         "Name": "fatal_secondary_limit",
-        "Output": "VO4 integer arithmetic error\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 further secondary failures omitted\nfinished",
+        "Output": "MEO integer arithmetic error\nMEO secondary exception in finally: Secondary\nMEO secondary exception in finally: Secondary\nMEO secondary exception in finally: Secondary\nMEO secondary exception in finally: Secondary\nMEO secondary exception in finally: Secondary\nMEO secondary exception in finally: Secondary\nMEO secondary exception in finally: Secondary\nMEO secondary exception in finally: Secondary\nMEO further secondary failures omitted\nfinished",
         "Status": 1,
         "RuntimeValidation": true,
         "Unordered": true
     },
     {
         "Name": "fatal_isolate",
-        "Output": "VO4 integer arithmetic error\nVO4 fatal failure during cancellation\nworker cleanup\nisolated\nparent resumed",
+        "Output": "MEO integer arithmetic error\nMEO fatal failure during cancellation\nworker cleanup\nisolated\nparent resumed",
         "Workers": 1,
         "Status": 0,
         "RuntimeValidation": true,
@@ -93,28 +93,28 @@
     },
     {
         "Name": "generic_fatal_cleanup",
-        "Output": "VO4 integer arithmetic error\ninner\nouter",
+        "Output": "MEO integer arithmetic error\ninner\nouter",
         "Status": 1,
         "RuntimeValidation": true,
         "Unordered": true
     },
     {
         "Name": "fatal_unwind",
-        "Output": "VO4 integer arithmetic error\nconstructor\nhandled value\nVO4 secondary exception in finally: Secondary\nouter",
+        "Output": "MEO integer arithmetic error\nconstructor\nhandled value\nMEO secondary exception in finally: Secondary\nouter",
         "Status": 1,
         "RuntimeValidation": true,
         "Unordered": true
     },
     {
         "Name": "fatal_priority",
-        "Output": "VO4 integer arithmetic error\nVO4 exception superseded by fatal failure: Primary\nmiddle\nVO4 integer arithmetic error\nVO4 secondary fatal failure during cleanup\nouter",
+        "Output": "MEO integer arithmetic error\nMEO exception superseded by fatal failure: Primary\nmiddle\nMEO integer arithmetic error\nMEO secondary fatal failure during cleanup\nouter",
         "Status": 1,
         "RuntimeValidation": true,
         "Unordered": true
     },
     {
         "Name": "fatal_cancel",
-        "Output": "VO4 integer arithmetic error\nVO4 fatal failure during cancellation\nchild cleanup\nparent cleanup",
+        "Output": "MEO integer arithmetic error\nMEO fatal failure during cancellation\nchild cleanup\nparent cleanup",
         "Status": 1,
         "RuntimeValidation": true,
         "Unordered": true,
@@ -130,9 +130,9 @@
     {
         "Name": "pending_return_library",
         "Sources": [
-            "pending/lib.vo4"
+            "pending/lib.meo"
         ],
-        "Output": "VO4 integer arithmetic error\nexport cleanup",
+        "Output": "MEO integer arithmetic error\nexport cleanup",
         "Unordered": true,
         "Status": 0,
         "RuntimeValidation": true,
@@ -146,14 +146,14 @@
     },
     {
         "Name": "pending_return_fatal_text",
-        "Output": "VO4 integer arithmetic error",
+        "Output": "MEO integer arithmetic error",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
     },
     {
         "Name": "pending_return_fatal_struct",
-        "Output": "VO4 integer arithmetic error",
+        "Output": "MEO integer arithmetic error",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
@@ -180,7 +180,7 @@
     },
     {
         "Name": "static_cleanup",
-        "Output": "VO4 static initialization during cleanup: State.v_late",
+        "Output": "MEO static initialization during cleanup: State.v_late",
         "Status": 1,
         "RuntimeValidation": true
     },
@@ -277,7 +277,7 @@
     {
         "Name": "tcp",
         "CountAllocations": true,
-        "Sources": ["modules\\tcp\\main.vo4"],
+        "Sources": ["modules\\tcp\\main.meo"],
         "Workers": 1,
         "Output": "1\n1\n255\n0\n1\n1\n255\n0",
         "Status": 0,
@@ -286,7 +286,7 @@
     {
         "Name": "tcp_async",
         "CountAllocations": true,
-        "Sources": ["modules\\tcp_async\\main.vo4"],
+        "Sources": ["modules\\tcp_async\\main.meo"],
         "Workers": 1,
         "Output": "address\ntrue\ntimeout\n1\ntimeout\n93\nrange\nread\nconnect",
         "Status": 0,
@@ -294,7 +294,7 @@
     },
     {
         "Name": "tcp_flow",
-        "Sources": ["modules\\tcp_flow\\main.vo4"],
+        "Sources": ["modules\\tcp_flow\\main.meo"],
         "Workers": 1,
         "Output": "cancelled\n8388608\n117\n8388608",
         "Status": 0,
@@ -324,7 +324,7 @@
     },
     {
         "Name": "async_stream",
-        "Sources": ["modules\\async_stream\\main.vo4"],
+        "Sources": ["modules\\async_stream\\main.meo"],
         "Workers": 1,
         "Output": "-6\n1\n1\n1048576\n1048577\n77\n0\n255",
         "Status": 0,
@@ -332,7 +332,7 @@
     },
     {
         "Name": "async_file",
-        "Sources": ["modules\\async_file\\main.vo4"],
+        "Sources": ["modules\\async_file\\main.meo"],
         "Workers": 1,
         "Output": "hello\ntrue\nlimit\nlength\nencoding\nopen\ntype\npath\nhello\n8195\n8192\ntrue\nlimit\ntrue\nhello",
         "Status": 0,
@@ -347,7 +347,7 @@
     },
     {
         "Name": "async_library",
-        "Sources": ["modules\\async_library\\main.vo4"],
+        "Sources": ["modules\\async_library\\main.meo"],
         "Workers": 1,
         "Output": "-6\n1\n1\n65\n77\n65\n0\n1\n42\n9\n-7\n42\n73\n4\n-4\n-2\n8\n42\n43\n-6\n-4\n-2\n41\n1\n42\n7\n-2\ncancelled",
         "AllocationLimit": 384,
@@ -383,21 +383,21 @@
     },
     {
         "Name": "runtime_type_names",
-        "Sources": ["modules\\runtime_type_names\\main.vo4"],
+        "Sources": ["modules\\runtime_type_names\\main.meo"],
         "Output": "10\nA",
         "Status": 0,
         "RuntimeValidation": true
     },
     {
         "Name": "builtin_identity",
-        "Sources": ["modules\\process\\main.vo4"],
+        "Sources": ["modules\\process\\main.meo"],
         "Output": "-1\ntrue\ntrue\ntrue\nA",
         "Status": 0,
         "RuntimeValidation": true
     },
     {
         "Name": "async_console",
-        "Sources": ["modules\\async_console\\main.vo4"],
+        "Sources": ["modules\\async_console\\main.meo"],
         "Workers": 1,
         "Output": "4095\n8\nEOF\ndone",
         "Status": 0,
@@ -405,7 +405,7 @@
     },
     {
         "Name": "async_provider",
-        "Sources": ["modules\\async_provider\\main.vo4"],
+        "Sources": ["modules\\async_provider\\main.meo"],
         "Workers": 1,
         "Output": "true\ntrue",
         "Status": 0,
@@ -413,7 +413,7 @@
     },
     {
         "Name": "async_child",
-        "Sources": ["modules\\async_child\\main.vo4"],
+        "Sources": ["modules\\async_child\\main.meo"],
         "Workers": 1,
         "Output": "true\ntrue\ntrue",
         "Status": 0,
@@ -421,7 +421,7 @@
     },
     {
         "Name": "async_mixed",
-        "Sources": ["modules\\async_mixed\\main.vo4"],
+        "Sources": ["modules\\async_mixed\\main.meo"],
         "Workers": 1,
         "Output": "busy\nhello\n42\n1",
         "Status": 0,
@@ -429,7 +429,7 @@
     },
     {
         "Name": "async_file_pool",
-        "Sources": ["modules\\async_file_pool\\main.vo4"],
+        "Sources": ["modules\\async_file_pool\\main.meo"],
         "Workers": 1,
         "Output": "busy\nhello\nhello\nbusy\nhello\ncancelled",
         "Status": 0,
@@ -511,7 +511,7 @@
     {
         "Name": "channel_fatal",
         "Workers": 1,
-        "Output": "VO4 invalid channel limits\nsender cleanup",
+        "Output": "MEO invalid channel limits\nsender cleanup",
         "Status": 1,
         "Unordered": true,
         "RuntimeValidation": true
@@ -532,9 +532,9 @@
     },
     {
         "Name": "task_stack_charge",
-        "Sources": ["task_stack_capacity.vo4"],
+        "Sources": ["task_stack_capacity.meo"],
         "TaskStackChargeKiB": 128,
-        "Output": "VO4 isolate stack charge exhausted\nchild cleanup\nroot cleanup",
+        "Output": "MEO isolate stack charge exhausted\nchild cleanup\nroot cleanup",
         "Unordered": true,
         "Status": 1,
         "RuntimeValidation": true
@@ -543,16 +543,16 @@
         "Name": "isolate_stack_charge",
         "Workers": 1,
         "ProcessStackChargeKiB": 160,
-        "Output": "VO4 process stack charge exhausted\nchild cleanup\nworker stopped\n42",
+        "Output": "MEO process stack charge exhausted\nchild cleanup\nworker stopped\n42",
         "Unordered": true,
         "Status": 0,
         "RuntimeValidation": true
     },
     {
         "Name": "task_stack_admission",
-        "Sources": ["task_stack_budget.vo4"],
+        "Sources": ["task_stack_budget.meo"],
         "TaskStackChargeKiB": 128,
-        "Output": "retained result\nVO4 isolate stack charge exhausted\nroot cleanup\npeer cleanup",
+        "Output": "retained result\nMEO isolate stack charge exhausted\nroot cleanup\npeer cleanup",
         "Unordered": true,
         "Status": 1,
         "RuntimeValidation": true
@@ -560,7 +560,7 @@
     {
         "Name": "isolate_shutdown",
         "Workers": 1,
-        "Output": "VO4 still waiting for isolate shutdown\nchild cleanup\nparent cleanup",
+        "Output": "MEO still waiting for isolate shutdown\nchild cleanup\nparent cleanup",
         "Unordered": true,
         "Status": 0,
         "RuntimeValidation": true
@@ -597,7 +597,7 @@
     {
         "Name": "isolate_limit",
         "Workers": 1,
-        "Output": "VO4 isolate limit reached\nroot cleanup",
+        "Output": "MEO isolate limit reached\nroot cleanup",
         "Unordered": true,
         "Status": 1,
         "RuntimeValidation": true
@@ -620,59 +620,59 @@
         "Name": "task_stack_budget",
         "TaskStackBudgetMiB": 1,
         "TaskStackMaxKiB": 512,
-        "Output": "retained result\nVO4 task stack budget exhausted\nroot cleanup\npeer cleanup",
+        "Output": "retained result\nMEO task stack budget exhausted\nroot cleanup\npeer cleanup",
         "Unordered": true,
         "Status": 1,
         "RuntimeValidation": true
     },
     {
         "Name": "task_stack_capacity",
-        "Output": "VO4 task stack capacity exhausted\nchild cleanup\nroot cleanup",
+        "Output": "MEO task stack capacity exhausted\nchild cleanup\nroot cleanup",
         "Unordered": true,
         "Status": 1,
         "RuntimeValidation": true
     },
     {
         "Name": "trace_static",
-        "Output": "VO4 uncaught exception 'Failure' at {source}:10\n  at Node.constructor ({source}:10)\n  at Registry.s_root ({source}:4)\n  at main ({source}:15)",
+        "Output": "MEO uncaught exception 'Failure' at {source}:10\n  at Node.constructor ({source}:10)\n  at Registry.s_root ({source}:4)\n  at main ({source}:15)",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": false
     },
     {
         "Name": "trace_waiters",
-        "Output": "VO4 unobserved task exception 'Failure' at {source}:5\n  at <async> ({source}:5)\n  awaited by <async> ({source}:10)",
+        "Output": "MEO unobserved task exception 'Failure' at {source}:5\n  at <async> ({source}:5)\n  awaited by <async> ({source}:10)",
         "Status": 0,
         "RuntimeValidation": true,
         "SweepFaults": false
     },
     {
         "Name": "trace_rethrow",
-        "Output": "VO4 uncaught exception 'Failure' at {source}:6\n  at Worker.fail ({source}:6)\n  at relay ({source}:11)\n  at main ({source}:19)",
+        "Output": "MEO uncaught exception 'Failure' at {source}:6\n  at Worker.fail ({source}:6)\n  at relay ({source}:11)\n  at main ({source}:19)",
         "Status": 1,
         "RuntimeValidation": true
     },
     {
         "Name": "trace_fresh",
-        "Output": "VO4 uncaught exception 'Failure' at {source}:7\n  at main ({source}:7)",
+        "Output": "MEO uncaught exception 'Failure' at {source}:7\n  at main ({source}:7)",
         "Status": 1,
         "RuntimeValidation": true
     },
     {
         "Name": "trace_await",
-        "Output": "VO4 uncaught exception 'Failure' at {source}:4\n  at fail ({source}:4)\n  at <async> ({source}:17)\n  awaited by relay ({source}:7)\n  awaited by main ({source}:22)",
+        "Output": "MEO uncaught exception 'Failure' at {source}:4\n  at fail ({source}:4)\n  at <async> ({source}:17)\n  awaited by relay ({source}:7)\n  awaited by main ({source}:22)",
         "Status": 1,
         "RuntimeValidation": true
     },
     {
         "Name": "trace_loop",
-        "Output": "VO4 uncaught exception 'Failure' at {source}:4\n  at check ({source}:4)\n  at main ({source}:10)",
+        "Output": "MEO uncaught exception 'Failure' at {source}:4\n  at check ({source}:4)\n  at main ({source}:10)",
         "Status": 1,
         "RuntimeValidation": true
     },
     {
         "Name": "oom_await_limit",
-        "Output": "VO4 object allocation failed\n  awaited by <async> ({source}:6)\n  awaited by <async> ({source}:8)\n  awaited by <async> ({source}:10)\n  awaited by <async> ({source}:12)\n  awaited by <async> ({source}:14)\n  awaited by <async> ({source}:16)\n  awaited by <async> ({source}:18)\n  awaited by <async> ({source}:20)\n  ... later awaits omitted",
+        "Output": "MEO object allocation failed\n  awaited by <async> ({source}:6)\n  awaited by <async> ({source}:8)\n  awaited by <async> ({source}:10)\n  awaited by <async> ({source}:12)\n  awaited by <async> ({source}:14)\n  awaited by <async> ({source}:16)\n  awaited by <async> ({source}:18)\n  awaited by <async> ({source}:20)\n  ... later awaits omitted",
         "Status": 1,
         "RuntimeValidation": true,
         "AllocationFault": [
@@ -682,27 +682,27 @@
     },
     {
         "Name": "trace_await_limit",
-        "Output": "VO4 uncaught exception 'Failure' at {source}:4\n  at <async> ({source}:4)\n  awaited by <async> ({source}:6)\n  awaited by <async> ({source}:8)\n  awaited by <async> ({source}:10)\n  awaited by <async> ({source}:12)\n  awaited by <async> ({source}:14)\n  awaited by <async> ({source}:16)\n  awaited by <async> ({source}:18)\n  awaited by <async> ({source}:20)\n  ... later awaits omitted",
+        "Output": "MEO uncaught exception 'Failure' at {source}:4\n  at <async> ({source}:4)\n  awaited by <async> ({source}:6)\n  awaited by <async> ({source}:8)\n  awaited by <async> ({source}:10)\n  awaited by <async> ({source}:12)\n  awaited by <async> ({source}:14)\n  awaited by <async> ({source}:16)\n  awaited by <async> ({source}:18)\n  awaited by <async> ({source}:20)\n  ... later awaits omitted",
         "Status": 1,
         "RuntimeValidation": true
     },
     {
         "Name": "trace_limit",
-        "Output": "VO4 uncaught exception 'Failure' at {source}:4\n  at recurse ({source}:4)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  ... older frames omitted",
+        "Output": "MEO uncaught exception 'Failure' at {source}:4\n  at recurse ({source}:4)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  ... older frames omitted",
         "Status": 1,
         "RuntimeValidation": true
     },
     {
         "Name": "task_failure",
-        "Output": "committed error\ncommitted error\nVO4 unobserved task exception 'Failure' at {source}:31\n  at <async> ({source}:31)",
+        "Output": "committed error\ncommitted error\nMEO unobserved task exception 'Failure' at {source}:31\n  at <async> ({source}:31)",
         "Unordered": true,
         "Status": 0,
         "RuntimeValidation": true
     },
     {
         "Name": "oom_library",
-        "Sources": ["rescue/lib.vo4"],
-        "Output": "VO4 object allocation failed",
+        "Sources": ["rescue/lib.meo"],
+        "Output": "MEO object allocation failed",
         "Status": 0,
         "RuntimeValidation": true,
         "SweepFaults": false
@@ -739,7 +739,7 @@
             2,
             "repeat"
         ],
-        "Output": "VO4 emergency exception storage exhausted\ncleanup",
+        "Output": "MEO emergency exception storage exhausted\ncleanup",
         "Status": 1,
         "RuntimeValidation": true,
         "Unordered": true
@@ -757,7 +757,7 @@
     {
         "Name": "oom_payload",
         "Sources": [
-            "oom_exception.vo4"
+            "oom_exception.meo"
         ],
         "AllocationFault": [
             3,
@@ -781,7 +781,7 @@
         "Name": "isolate_cleanup_budget",
         "Workers": 1,
         "CleanupBudget": 16,
-        "Output": "VO4 task cancellation cleanup budget exhausted\nworker cleanup",
+        "Output": "MEO task cancellation cleanup budget exhausted\nworker cleanup",
         "Unordered": true,
         "Status": 0,
         "RuntimeValidation": true
@@ -789,7 +789,7 @@
     {
         "Name": "task_budget_independent",
         "CleanupBudget": 4,
-        "Output": "inner\nouter\nVO4 task cancellation cleanup budget exhausted\ninner\nouter\nVO4 task cancellation cleanup budget exhausted",
+        "Output": "inner\nouter\nMEO task cancellation cleanup budget exhausted\ninner\nouter\nMEO task cancellation cleanup budget exhausted",
         "Unordered": true,
         "Status": 0,
         "RuntimeValidation": true
@@ -797,10 +797,10 @@
     {
         "Name": "task_budget_zero",
         "Sources": [
-            "pending_return_cancel.vo4"
+            "pending_return_cancel.meo"
         ],
         "CleanupBudget": 0,
-        "Output": "VO4 task cancellation cleanup budget exhausted\ntrue",
+        "Output": "MEO task cancellation cleanup budget exhausted\ntrue",
         "Unordered": true,
         "Status": 0,
         "RuntimeValidation": true
@@ -808,7 +808,7 @@
     {
         "Name": "task_budget_max",
         "Sources": [
-            "task_cleanup_budget.vo4"
+            "task_cleanup_budget.meo"
         ],
         "CleanupBudget": 4294967295,
         "Output": "first cleanup\ncheckpoint 9999\ncheckpoint 10000\nbudget reset\nbudget bypass\nnormal cleanup",
@@ -819,10 +819,10 @@
     {
         "Name": "task_budget_invalid",
         "Sources": [
-            "task_cleanup_budget.vo4"
+            "task_cleanup_budget.meo"
         ],
         "CleanupBudget": "2x",
-        "Output": "VO4_CLEANUP_BUDGET must be a decimal integer from 0 to 4294967295",
+        "Output": "MEO_CLEANUP_BUDGET must be a decimal integer from 0 to 4294967295",
         "Unordered": true,
         "Status": 1,
         "RuntimeValidation": true
@@ -830,10 +830,10 @@
     {
         "Name": "task_budget_overflow",
         "Sources": [
-            "task_cleanup_budget.vo4"
+            "task_cleanup_budget.meo"
         ],
         "CleanupBudget": "4294967296",
-        "Output": "VO4_CLEANUP_BUDGET must be a decimal integer from 0 to 4294967295",
+        "Output": "MEO_CLEANUP_BUDGET must be a decimal integer from 0 to 4294967295",
         "Unordered": true,
         "Status": 1,
         "RuntimeValidation": true
@@ -841,17 +841,17 @@
     {
         "Name": "task_budget_nested",
         "Sources": [
-            "task_cleanup_budget.vo4"
+            "task_cleanup_budget.meo"
         ],
         "CleanupBudget": 9999,
-        "Output": "VO4 task cancellation cleanup budget exhausted\nfirst cleanup\ncheckpoint 9999\nnormal cleanup",
+        "Output": "MEO task cancellation cleanup budget exhausted\nfirst cleanup\ncheckpoint 9999\nnormal cleanup",
         "Unordered": true,
         "Status": 0,
         "RuntimeValidation": true
     },
     {
         "Name": "task_cleanup_budget",
-        "Output": "VO4 task cancellation cleanup budget exhausted\nfirst cleanup\ncheckpoint 9999\ncheckpoint 10000\nnormal cleanup",
+        "Output": "MEO task cancellation cleanup budget exhausted\nfirst cleanup\ncheckpoint 9999\ncheckpoint 10000\nnormal cleanup",
         "Unordered": true,
         "Status": 0,
         "RuntimeValidation": true
@@ -884,7 +884,7 @@
         "CountAllocations": true
     },
     {
-        "Output": "VO4 integer arithmetic error",
+        "Output": "MEO integer arithmetic error",
         "Status": 1,
         "Name": "uint64_fault_cleanup",
         "RuntimeValidation": true,
@@ -910,17 +910,17 @@
         "Name": "uint64_boundaries"
     },
     {
-        "Output": "VO4 integer arithmetic error",
+        "Output": "MEO integer arithmetic error",
         "Status": 1,
         "Name": "uint64_overflow"
     },
     {
-        "Output": "VO4 integer arithmetic error",
+        "Output": "MEO integer arithmetic error",
         "Status": 1,
         "Name": "uint64_underflow"
     },
     {
-        "Output": "VO4 integer arithmetic error",
+        "Output": "MEO integer arithmetic error",
         "Status": 1,
         "Name": "uint64_mul_overflow"
     },
@@ -931,17 +931,17 @@
         "CountAllocations": true
     },
     {
-        "Output": "VO4 integer arithmetic error",
+        "Output": "MEO integer arithmetic error",
         "Status": 1,
         "Name": "integer_widths_overflow"
     },
     {
-        "Output": "VO4 integer arithmetic error",
+        "Output": "MEO integer arithmetic error",
         "Status": 1,
         "Name": "integer_widths_mul_overflow"
     },
     {
-        "Output": "VO4 integer arithmetic error",
+        "Output": "MEO integer arithmetic error",
         "Status": 1,
         "Name": "integer_widths_div_overflow"
     },
@@ -1106,7 +1106,7 @@
     {
         "Name": "example_iterator_range",
         "Sources": [
-            "98_iterator_range/main.vo4"
+            "98_iterator_range/main.meo"
         ],
         "FixtureRoot": "examples",
         "Output": "1\n2\n3\n4\n6",
@@ -1117,7 +1117,7 @@
     {
         "Name": "example_stack_queue",
         "Sources": [
-            "99_stack_queue/main.vo4"
+            "99_stack_queue/main.meo"
         ],
         "FixtureRoot": "examples",
         "Output": "second\nfirst\nfirst\nempty\nsecond\nfirst\n10\n20\n10\n20\n20\n30\n-1",
@@ -1128,7 +1128,7 @@
     {
         "Name": "example_object_collections",
         "Sources": [
-            "100_object_collections/main.vo4"
+            "100_object_collections/main.meo"
         ],
         "FixtureRoot": "examples",
         "Output": "draft\nfinal\ndraft\ntrue\nfinal\n0",
@@ -1215,7 +1215,7 @@
     },
     {
         "Name": "iterator_fatal",
-        "Output": "VO4 integer arithmetic error\ncurrent\nouter",
+        "Output": "MEO integer arithmetic error\ncurrent\nouter",
         "Status": 1,
         "RuntimeValidation": true,
         "Unordered": true,
@@ -1258,7 +1258,7 @@
     },
     {
         "Name": "iterator_mutate_ctor",
-        "Output": "VO4 cannot modify an active iterable source",
+        "Output": "MEO cannot modify an active iterable source",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
@@ -1293,7 +1293,7 @@
     },
     {
         "Name": "iterator_mutate_link",
-        "Output": "VO4 cannot modify an active iterable source",
+        "Output": "MEO cannot modify an active iterable source",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
@@ -1307,77 +1307,77 @@
     },
     {
         "Name": "iterator_guard_static",
-        "Output": "VO4 cannot modify an active iterable source",
+        "Output": "MEO cannot modify an active iterable source",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
     },
     {
         "Name": "iterator_guard_initializer",
-        "Output": "VO4 cannot modify an active iterable source",
+        "Output": "MEO cannot modify an active iterable source",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
     },
     {
         "Name": "iterator_guard_cycle",
-        "Output": "VO4 cannot modify an active iterable source",
+        "Output": "MEO cannot modify an active iterable source",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
     },
     {
         "Name": "iterator_guard_dispatch",
-        "Output": "VO4 cannot modify an active iterable source",
+        "Output": "MEO cannot modify an active iterable source",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
     },
     {
         "Name": "iterator_guard_virtual",
-        "Output": "VO4 cannot modify an active iterable source",
+        "Output": "MEO cannot modify an active iterable source",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
     },
     {
         "Name": "iterator_mutate_mixed",
-        "Output": "VO4 cannot modify an active iterable source",
+        "Output": "MEO cannot modify an active iterable source",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
     },
     {
         "Name": "iterator_mutate_field",
-        "Output": "VO4 cannot modify an active iterable source",
+        "Output": "MEO cannot modify an active iterable source",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
     },
     {
         "Name": "iterator_mutate_weak",
-        "Output": "VO4 cannot modify an active iterable source",
+        "Output": "MEO cannot modify an active iterable source",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
     },
     {
         "Name": "iterator_mutate_replace",
-        "Output": "VO4 cannot modify an active iterable source",
+        "Output": "MEO cannot modify an active iterable source",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
     },
     {
         "Name": "iterator_mutate_list",
-        "Output": "VO4 cannot structurally modify a list during iteration",
+        "Output": "MEO cannot structurally modify a list during iteration",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
     },
     {
         "Name": "iterator_mutate_map",
-        "Output": "VO4 cannot structurally modify a map during iteration",
+        "Output": "MEO cannot structurally modify a map during iteration",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
@@ -1412,7 +1412,7 @@
     },
     {
         "Name": "cursor_pair_mutate",
-        "Output": "VO4 cannot modify an active iterable source",
+        "Output": "MEO cannot modify an active iterable source",
         "Status": 1,
         "SweepFaults": true,
         "RuntimeValidation": true
@@ -1595,7 +1595,7 @@
         "Name":  "exception_finally_managed_return"
     },
     {
-        "Output":  "VO4 secondary exception in finally: Failure\n1",
+        "Output":  "MEO secondary exception in finally: Failure\n1",
         "Status":  0,
         "Name":  "exception_finally_throw",
         "Unordered":  true
@@ -1652,7 +1652,7 @@
     },
     {
         "Name": "trace_coalesce_throw",
-        "Output": "VO4 uncaught exception 'Missing' at {source}:4\n  at requireText ({source}:4)\n  at main ({source}:7)",
+        "Output": "MEO uncaught exception 'Missing' at {source}:4\n  at requireText ({source}:4)\n  at main ({source}:7)",
         "Status": 1,
         "RuntimeValidation": true
     },
@@ -1716,7 +1716,7 @@
         "AllocationLimit":  256
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Name":  "nested_closures_fault",
         "SweepFaults":  true,
         "AllocationLimit":  128,
@@ -1731,7 +1731,7 @@
         "AllocationLimit":  256
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Name":  "bound_methods_fault",
         "SweepFaults":  true,
         "AllocationLimit":  128,
@@ -1747,7 +1747,7 @@
         "RuntimeValidation":  true
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Name":  "weak_returns_fault",
         "FixtureRoot":  "weak_returns",
         "SweepFaults":  true,
@@ -1759,7 +1759,7 @@
         "Output":  "true\ntrue\ntrue\ntrue",
         "Name":  "weak_return_modules",
         "Sources":  [
-                        "modules\\weak_return_app\\main.vo4"
+                        "modules\\weak_return_app\\main.meo"
                     ],
         "FixtureRoot":  "weak_returns",
         "AllocationLimit":  128,
@@ -1787,7 +1787,7 @@
         "AllocationLimit":  512
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Name":  "static_collection_relationships_fault",
         "SweepFaults":  true,
         "AllocationLimit":  128,
@@ -1795,7 +1795,7 @@
         "RuntimeValidation":  true
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Name":  "static_collections_fault",
         "SweepFaults":  true,
         "AllocationLimit":  64,
@@ -1810,7 +1810,7 @@
         "AllocationLimit":  512
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Name":  "generic_static_collections_fault",
         "SweepFaults":  true,
         "AllocationLimit":  128,
@@ -1853,7 +1853,7 @@
         "AllocationLimit":  256
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Name":  "generic_callable_fault",
         "SweepFaults":  true,
         "AllocationLimit":  128,
@@ -1900,7 +1900,7 @@
         "AllocationLimit":  128
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Name":  "nullable_struct_fault",
         "SweepFaults":  true,
         "AllocationLimit":  128,
@@ -1908,7 +1908,7 @@
         "RuntimeValidation":  true
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Name":  "nullable_collection_keys_fault",
         "SweepFaults":  true,
         "AllocationLimit":  128,
@@ -1916,7 +1916,7 @@
         "RuntimeValidation":  true
     },
     {
-        "Output":  "VO4 duplicate map key",
+        "Output":  "MEO duplicate map key",
         "Name":  "nullable_map_duplicate",
         "SweepFaults":  true,
         "AllocationLimit":  128,
@@ -1945,7 +1945,7 @@
         "Output":  "true\ntrue\ntrue",
         "Name":  "static_collection_modules",
         "Sources":  [
-                        "static_collection_modules\\app\\main.vo4"
+                        "static_collection_modules\\app\\main.meo"
                     ],
         "AllocationLimit":  64,
         "Status":  0,
@@ -2028,7 +2028,7 @@
     },
     {
         "Name": "struct_collection_fatal",
-        "Output": "VO4 list index out of bounds",
+        "Output": "MEO list index out of bounds",
         "RuntimeValidation": true,
         "Status": 1,
         "SweepFaults": true,
@@ -2094,7 +2094,7 @@
     },
     {
         "Name": "nested_collection_fault",
-        "Output": "VO4 cannot structurally modify a set during iteration",
+        "Output": "MEO cannot structurally modify a set during iteration",
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
@@ -2107,7 +2107,7 @@
         "SweepFaults": true
     },
     {
-        "Output": "VO4 list index out of bounds",
+        "Output": "MEO list index out of bounds",
         "Status": 1,
         "Name": "list_nested_direct_fatal",
         "RuntimeValidation": true,
@@ -2133,12 +2133,12 @@
         "Name":  "list_iteration"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_iteration_mutation"
     },
     {
-        "Output":  "1\nVO4 cannot structurally modify a list during iteration",
+        "Output":  "1\nMEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_iteration_append",
         "Unordered":  true
@@ -2160,17 +2160,17 @@
         "Name":  "list_clear"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_clear_value_iteration"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_clear_weak_iteration"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_clear_embedded_iteration"
     },
@@ -2181,17 +2181,17 @@
         "Name":  "list_insert"
     },
     {
-        "Output":  "VO4 list index out of bounds",
+        "Output":  "MEO list index out of bounds",
         "Status":  1,
         "Name":  "list_insert_bounds"
     },
     {
-        "Output":  "VO4 list index out of bounds",
+        "Output":  "MEO list index out of bounds",
         "Status":  1,
         "Name":  "list_insert_revalidate"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_insert_iteration"
     },
@@ -2201,17 +2201,17 @@
         "Name":  "embedded_list_insert"
     },
     {
-        "Output":  "VO4 list index out of bounds",
+        "Output":  "MEO list index out of bounds",
         "Status":  1,
         "Name":  "embedded_list_insert_bounds"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "embedded_list_insert_iteration"
     },
     {
-        "Output":  "staged:value:child\nVO4 list index out of bounds",
+        "Output":  "staged:value:child\nMEO list index out of bounds",
         "Status":  1,
         "Name":  "embedded_list_insert_commit_fault",
         "Unordered":  true
@@ -2223,18 +2223,18 @@
         "Name":  "list_replace"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_replace_iteration"
     },
     {
-        "Output":  "child:allocated\nVO4 list index out of bounds",
+        "Output":  "child:allocated\nMEO list index out of bounds",
         "Status":  1,
         "Name":  "list_replace_commit_fault",
         "Unordered":  true
     },
     {
-        "Output":  "VO4 list index out of bounds",
+        "Output":  "MEO list index out of bounds",
         "Status":  1,
         "Name":  "list_replace_bounds"
     },
@@ -2245,12 +2245,12 @@
         "Name":  "list_reserve"
     },
     {
-        "Output":  "VO4 list limit exceeded",
+        "Output":  "MEO list limit exceeded",
         "Status":  1,
         "Name":  "list_reserve_negative"
     },
     {
-        "Output":  "VO4 list limit exceeded",
+        "Output":  "MEO list limit exceeded",
         "Status":  1,
         "Name":  "list_reserve_overflow"
     },
@@ -2271,17 +2271,17 @@
         "Name":  "list_remove"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_remove_value_iteration"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_remove_weak_iteration"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_remove_embedded_iteration"
     },
@@ -2297,17 +2297,17 @@
         "Name":  "list_remove_all"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_remove_all_value_iteration"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_remove_all_weak_iteration"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_remove_all_embedded_iteration"
     },
@@ -2339,25 +2339,25 @@
         "Name":  "list_stress_nested_iteration"
     },
     {
-        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Output":  "MEO cannot structurally modify a list during iteration",
         "Status":  1,
         "Name":  "list_stress_nested_iteration_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "list_stress_constructor_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 list index out of bounds",
+        "Output":  "MEO list index out of bounds",
         "Status":  1,
         "Name":  "list_stress_revalidated_index_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 list index out of bounds",
+        "Output":  "MEO list index out of bounds",
         "Status":  1,
         "Name":  "list_stress_reserved_index_fault",
         "SweepFaults":  true
@@ -2369,13 +2369,13 @@
         "AllocationLimit":  256
     },
     {
-        "Output":  "VO4 duplicate map key",
+        "Output":  "MEO duplicate map key",
         "Status":  1,
         "Name":  "value_map_duplicate",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot structurally modify a map during iteration",
+        "Output":  "MEO cannot structurally modify a map during iteration",
         "Status":  1,
         "Name":  "value_map_iteration_mutation",
         "SweepFaults":  true
@@ -2401,37 +2401,37 @@
         "AllocationLimit":  256
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "weak_key_embedded_argument_expired",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "weak_key_embedded_constructor_expired",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot structurally modify a map during element construction",
+        "Output":  "MEO cannot structurally modify a map during element construction",
         "Status":  1,
         "Name":  "weak_key_embedded_reentrant_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "weak_key_embedded_null_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 duplicate map key",
+        "Output":  "MEO duplicate map key",
         "Status":  1,
         "Name":  "weak_key_embedded_duplicate_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 map key does not exist",
+        "Output":  "MEO map key does not exist",
         "Status":  1,
         "Name":  "weak_key_embedded_missing_fault",
         "SweepFaults":  true
@@ -2444,7 +2444,7 @@
         "AllocationLimit":  256
     },
     {
-        "Output":  "VO4 map key does not exist",
+        "Output":  "MEO map key does not exist",
         "Status":  1,
         "Name":  "embedded_identity_missing_update",
         "RuntimeValidation":  true,
@@ -2507,42 +2507,42 @@
         "AllocationLimit":  128
     },
     {
-        "Output":  "VO4 cannot structurally modify a set during iteration",
+        "Output":  "MEO cannot structurally modify a set during iteration",
         "Status":  1,
         "Name":  "embedded_set_algebra_iteration_fault",
         "RuntimeValidation":  true,
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot structurally modify a map during element construction",
+        "Output":  "MEO cannot structurally modify a map during element construction",
         "Status":  1,
         "Name":  "embedded_identity_reentrant_fault",
         "RuntimeValidation":  true,
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot structurally modify a set during element construction",
+        "Output":  "MEO cannot structurally modify a set during element construction",
         "Status":  1,
         "Name":  "embedded_identity_set_reentrant_fault",
         "RuntimeValidation":  true,
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot structurally modify a set during iteration",
+        "Output":  "MEO cannot structurally modify a set during iteration",
         "Status":  1,
         "Name":  "embedded_identity_set_iteration_fault",
         "RuntimeValidation":  true,
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 map key does not exist",
+        "Output":  "MEO map key does not exist",
         "Status":  1,
         "Name":  "embedded_identity_update_expired_fault",
         "RuntimeValidation":  true,
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 map key does not exist",
+        "Output":  "MEO map key does not exist",
         "Status":  1,
         "Name":  "embedded_identity_replace_expired_fault",
         "RuntimeValidation":  true,
@@ -2563,31 +2563,31 @@
         "AllocationLimit":  128
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "weak_key_map_null_insert",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "weak_key_map_expired_assignment",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "weak_key_map_revalidate",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot structurally modify a map during iteration",
+        "Output":  "MEO cannot structurally modify a map during iteration",
         "Status":  1,
         "Name":  "weak_key_map_iteration_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 duplicate map key",
+        "Output":  "MEO duplicate map key",
         "Status":  1,
         "Name":  "weak_key_map_duplicate",
         "SweepFaults":  true
@@ -2614,31 +2614,31 @@
         "AllocationLimit":  128
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "dual_weak_null_key",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "dual_weak_null_value",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "dual_weak_expired_key",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "dual_weak_expired_value",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot structurally modify a map during iteration",
+        "Output":  "MEO cannot structurally modify a map during iteration",
         "Status":  1,
         "Name":  "dual_weak_iteration_fault",
         "SweepFaults":  true
@@ -2656,25 +2656,25 @@
         "RuntimeValidation":  true
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "weak_list_null_insert",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "weak_map_null_insert",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "weak_list_expired_insert",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "weak_map_expired_insert",
         "SweepFaults":  true
@@ -2693,31 +2693,31 @@
         "AllocationLimit":  128
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "embedded_map_constructor_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot structurally modify a map during element construction",
+        "Output":  "MEO cannot structurally modify a map during element construction",
         "Status":  1,
         "Name":  "embedded_map_reentrant_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 duplicate map key",
+        "Output":  "MEO duplicate map key",
         "Status":  1,
         "Name":  "embedded_map_duplicate",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 map key does not exist",
+        "Output":  "MEO map key does not exist",
         "Status":  1,
         "Name":  "embedded_map_missing",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot structurally modify a map during iteration",
+        "Output":  "MEO cannot structurally modify a map during iteration",
         "Status":  1,
         "Name":  "embedded_map_replace_iteration",
         "SweepFaults":  true
@@ -2738,19 +2738,19 @@
         "Name":  "map_pair_embedded"
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "map_pair_values_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "map_pair_weak_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot structurally modify a map during iteration",
+        "Output":  "MEO cannot structurally modify a map during iteration",
         "Status":  1,
         "Name":  "map_pair_embedded_fault",
         "SweepFaults":  true
@@ -2768,7 +2768,7 @@
         "AllocationLimit":  128
     },
     {
-        "Output":  "VO4 cannot structurally modify a map during iteration",
+        "Output":  "MEO cannot structurally modify a map during iteration",
         "Status":  1,
         "Name":  "map_stress_shared_collections_fault",
         "SweepFaults":  true
@@ -2909,7 +2909,7 @@
         "RuntimeValidation":  true
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "generic_inferred_string_fault",
         "SweepFaults":  true
@@ -3073,7 +3073,7 @@
         "OnlyOwnerBeforeWeakAfter":  2
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "generic_weak_fault",
         "SweepFaults":  true
@@ -3096,7 +3096,7 @@
         "EmptyBeforeCallocAfter":  3
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "generic_weak_field_constructor_fault",
         "SweepFaults":  true
@@ -3128,8 +3128,8 @@
     },
     {
         "Sources":  [
-                        "managed_struct_scope/fallthrough.vo4",
-                        "managed_struct_scope/types.vo4"
+                        "managed_struct_scope/fallthrough.meo",
+                        "managed_struct_scope/types.meo"
                     ],
         "Status":  0,
         "Name":  "managed_struct_scope_fallthrough",
@@ -3138,8 +3138,8 @@
     },
     {
         "Sources":  [
-                        "managed_struct_scope/break.vo4",
-                        "managed_struct_scope/types.vo4"
+                        "managed_struct_scope/break.meo",
+                        "managed_struct_scope/types.meo"
                     ],
         "Status":  0,
         "Name":  "managed_struct_scope_break",
@@ -3148,8 +3148,8 @@
     },
     {
         "Sources":  [
-                        "managed_struct_scope/continue.vo4",
-                        "managed_struct_scope/types.vo4"
+                        "managed_struct_scope/continue.meo",
+                        "managed_struct_scope/types.meo"
                     ],
         "Status":  0,
         "Name":  "managed_struct_scope_continue",
@@ -3158,8 +3158,8 @@
     },
     {
         "Sources":  [
-                        "managed_struct_scope/early_return.vo4",
-                        "managed_struct_scope/types.vo4"
+                        "managed_struct_scope/early_return.meo",
+                        "managed_struct_scope/types.meo"
                     ],
         "Status":  0,
         "Name":  "managed_struct_scope_early_return",
@@ -3175,7 +3175,7 @@
         "Output":  "3\n42",
         "Name":  "generic_struct_copy",
         "Sources":  [
-                        "47_generic_structs\\main.vo4"
+                        "47_generic_structs\\main.meo"
                     ],
         "FixtureRoot":  "examples",
         "AllocationLimit":  128,
@@ -3199,26 +3199,26 @@
         "EmptyBeforeCallocAfter":  3
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "generic_embedded_child_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "generic_embedded_owner_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "generic_string_fault",
         "SweepFaults":  true
     },
     {
         "Sources":  [
-                        "modules/generic_app/main.vo4"
+                        "modules/generic_app/main.meo"
                     ],
         "Status":  0,
         "Name":  "generic_modules",
@@ -3228,7 +3228,7 @@
         "Output":  "true\ntrue",
         "Name":  "generic_collection_modules",
         "Sources":  [
-                        "modules\\generic_collection_app\\main.vo4"
+                        "modules\\generic_collection_app\\main.meo"
                     ],
         "AllocationLimit":  128,
         "Status":  0,
@@ -3238,7 +3238,7 @@
         "Output":  "true\ntrue",
         "Name":  "nullable_struct_modules",
         "Sources":  [
-                        "modules\\nullable_struct_app\\main.vo4"
+                        "modules\\nullable_struct_app\\main.meo"
                     ],
         "AllocationLimit":  128,
         "Status":  0,
@@ -3248,7 +3248,7 @@
         "Output":  "inferred\nexplicit\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Name":  "generic_callable_modules",
         "Sources":  [
-                        "modules\\generic_callable_app\\main.vo4"
+                        "modules\\generic_callable_app\\main.meo"
                     ],
         "AllocationLimit":  128,
         "Status":  0,
@@ -3256,7 +3256,7 @@
     },
     {
         "Sources":  [
-                        "modules/generic_method_app/main.vo4"
+                        "modules/generic_method_app/main.meo"
                     ],
         "Status":  0,
         "Name":  "generic_method_modules",
@@ -3264,7 +3264,7 @@
     },
     {
         "Sources":  [
-                        "modules/generic_constraint_app/main.vo4"
+                        "modules/generic_constraint_app/main.meo"
                     ],
         "Status":  0,
         "Name":  "generic_constraint_modules",
@@ -3273,7 +3273,7 @@
     },
     {
         "Sources":  [
-                        "modules/generic_named_bound_app/main.vo4"
+                        "modules/generic_named_bound_app/main.meo"
                     ],
         "Status":  0,
         "Name":  "generic_named_bound_modules",
@@ -3282,7 +3282,7 @@
     },
     {
         "Sources":  [
-                        "modules/multiple_constraint_app/main.vo4"
+                        "modules/multiple_constraint_app/main.meo"
                     ],
         "Status":  0,
         "Name":  "multiple_constraint_modules",
@@ -3291,7 +3291,7 @@
     },
     {
         "Sources":  [
-                        "modules/generic_hashable_app/main.vo4"
+                        "modules/generic_hashable_app/main.meo"
                     ],
         "Status":  0,
         "Name":  "generic_hashable_modules",
@@ -3300,7 +3300,7 @@
     },
     {
         "Sources":  [
-                        "modules/generic_interface_app/main.vo4"
+                        "modules/generic_interface_app/main.meo"
                     ],
         "Status":  0,
         "Name":  "generic_interface_modules",
@@ -3309,7 +3309,7 @@
     },
     {
         "Sources":  [
-                        "modules/generic_inheritance_app/main.vo4"
+                        "modules/generic_inheritance_app/main.meo"
                     ],
         "Status":  0,
         "Name":  "generic_inheritance_modules",
@@ -3337,31 +3337,31 @@
         "AllocationLimit":  128
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "weak_set_null_insert",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Output":  "MEO cannot insert a null or expired weak reference",
         "Status":  1,
         "Name":  "weak_set_expired_insert",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot structurally modify a set during iteration",
+        "Output":  "MEO cannot structurally modify a set during iteration",
         "Status":  1,
         "Name":  "weak_set_iteration_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot structurally modify a set during iteration",
+        "Output":  "MEO cannot structurally modify a set during iteration",
         "Status":  1,
         "Name":  "set_iteration_fault",
         "SweepFaults":  true
     },
     {
-        "Output":  "VO4 cannot structurally modify a set during iteration",
+        "Output":  "MEO cannot structurally modify a set during iteration",
         "Status":  1,
         "Name":  "set_destination_iteration_fault",
         "SweepFaults":  true
@@ -3401,7 +3401,7 @@
         "Name":  "string_values"
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "string_fault"
     },
@@ -3466,7 +3466,7 @@
         "Name":  "string_search_and_transform"
     },
     {
-        "Output":  "VO4 string repeat count must be nonnegative",
+        "Output":  "MEO string repeat count must be nonnegative",
         "Status":  1,
         "Name":  "string_repeat_fault"
     },
@@ -3489,22 +3489,22 @@
         "Name":  "string_slice"
     },
     {
-        "Output":  "VO4 string slice bounds out of range",
+        "Output":  "MEO string slice bounds out of range",
         "Status":  1,
         "Name":  "string_slice_negative"
     },
     {
-        "Output":  "VO4 string slice bounds out of range",
+        "Output":  "MEO string slice bounds out of range",
         "Status":  1,
         "Name":  "string_slice_reversed"
     },
     {
-        "Output":  "VO4 string slice bounds out of range",
+        "Output":  "MEO string slice bounds out of range",
         "Status":  1,
         "Name":  "string_slice_past_end"
     },
     {
-        "Output":  "VO4 string slice bounds out of range",
+        "Output":  "MEO string slice bounds out of range",
         "Status":  1,
         "Name":  "string_slice_empty_past_end"
     },
@@ -3514,7 +3514,7 @@
         "Name":  "class_methods"
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "method_fault"
     },
@@ -3524,7 +3524,7 @@
         "Name":  "constructors"
     },
     {
-        "Output":  "dog:1\nVO4 integer arithmetic error",
+        "Output":  "dog:1\nMEO integer arithmetic error",
         "Status":  1,
         "Name":  "constructor_fault",
         "Unordered":  true
@@ -3535,7 +3535,7 @@
         "Name":  "inheritance"
     },
     {
-        "Output":  "derived:base:ok\nVO4 integer arithmetic error",
+        "Output":  "derived:base:ok\nMEO integer arithmetic error",
         "Status":  1,
         "Name":  "inheritance_fault",
         "Unordered":  true
@@ -3561,7 +3561,7 @@
         "Name":  "nullable_values"
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "nullable_string_fault"
     },
@@ -3595,14 +3595,14 @@
         "Name":  "struct_method_snapshot"
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "struct_constructor_fault"
     },
     {
         "Sources":  [
-                        "multifile/main.vo4",
-                        "multifile/library.vo4"
+                        "multifile/main.meo",
+                        "multifile/library.meo"
                     ],
         "Status":  0,
         "Name":  "multifile",
@@ -3610,7 +3610,7 @@
     },
     {
         "Sources":  [
-                        "modules/app/main.vo4"
+                        "modules/app/main.meo"
                     ],
         "Status":  0,
         "Name":  "modules",
@@ -3618,24 +3618,24 @@
     },
     {
         "Sources":  [
-                        "modules/import_styles/main.vo4"
+                        "modules/import_styles/main.meo"
                     ],
         "Status":  0,
         "Name":  "import_styles",
         "Output":  "19\n42\n42\n8\nvalue:10\n30"
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "Status":  1,
         "Name":  "recursive_cleanup"
     },
     {
-        "Output":  "VO4 list index out of bounds",
+        "Output":  "MEO list index out of bounds",
         "Status":  1,
         "Name":  "list_bounds_fault"
     },
     {
-        "Output":  "VO4 integer arithmetic error",
+        "Output":  "MEO integer arithmetic error",
         "FixtureRoot":  "weak_lifetime",
         "Name":  "weak_fault",
         "Status":  1

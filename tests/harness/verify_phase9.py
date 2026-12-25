@@ -41,11 +41,11 @@ def measure(command):
 def examples(args, root):
     directory = Path(__file__).resolve().parents[2] / "examples"
     checked = 0
-    for source in sorted(directory.rglob("main.vo4")):
+    for source in sorted(directory.rglob("main.meo")):
         number = source.relative_to(directory).parts[0].split("_")[0]
         if number in {"53", "54", "55", "56", "57", "58", "63", "97"}:
             continue  # Package or native inputs need the example harness.
-        units = sorted(source.parent.glob("*.vo4")) if number == "18" else [source]
+        units = sorted(source.parent.glob("*.meo")) if number == "18" else [source]
         for tool in (args.reference, args.compiler):
             subprocess.run([tool, "--emit-c", *units, root / "example.c"], check=True, timeout=30)
         checked += 1
@@ -81,7 +81,7 @@ def main():
                 shutil.copytree(tool.parent / "stdlib", local / "stdlib")
                 setattr(args, label, Path(shutil.copy2(tool, local)))
         isolated = Path(shutil.copy2(args.compiler, root))
-        source, output, exe = root / "main.vo4", root / "main.c", root / "main.exe"
+        source, output, exe = root / "main.meo", root / "main.c", root / "main.exe"
         for name, body in [
             ("empty", "void main() {}"),
             ("storage", 'void main() { string v_s = "abc"; int64 v_n = v_s.byteLength(); }'),

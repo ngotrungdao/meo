@@ -19,14 +19,14 @@ def main():
     args = parser.parse_args()
     args.save.mkdir(parents=True)
     cases = {
-        "suspension_cleanup": (FIXTURES / "suspension_cleanup.vo4",
+        "suspension_cleanup": (FIXTURES / "suspension_cleanup.meo",
                                ["effects operation=yield", "launch=1", "cleanup edge=finally",
                                 "temporary=temporary", "lambda="]),
-        "suspend_proofs": (FIXTURES / "suspend_proofs.vo4",
+        "suspend_proofs": (FIXTURES / "suspend_proofs.meo",
                            ["effects operation=await", "cleanup obligation=owned", "temporary=temporary"]),
-        "ownership_interactions": (FIXTURES / "ownership_interactions.vo4",
+        "ownership_interactions": (FIXTURES / "ownership_interactions.meo",
                                    ["cleanup obligation=owned", "cleanup obligation=weak-alias", "target="]),
-        "static_atomic": (FIXTURES / "static_atomic.vo4",
+        "static_atomic": (FIXTURES / "static_atomic.meo",
                           ["static-field owner=State", "lifetime=static-initializer", "cleanup obligation="]),
     }
     observations = []

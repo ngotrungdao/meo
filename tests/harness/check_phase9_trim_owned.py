@@ -12,21 +12,21 @@ def main():
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
-    source = Path(__file__).resolve().parents[1] / "fixtures/phase9_trim_owned.vo4"
+    source = Path(__file__).resolve().parents[1] / "fixtures/phase9_trim_owned.meo"
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         generated, executable = root / "trim.c", root / "trim-check"
         subprocess.run([args.compiler.resolve(), "--emit-c", source, generated],
                        check=True, capture_output=True, text=True)
         code = generated.read_text(encoding="utf-8")
-        assert code.count("static void vo_text_trim_into(") == 1
-        for helper in ("vo_text_trim_into", "vo_text_trim_space"):
-            assert re.search(helper + r"\(&vo_sink_\d+, ", code)
-        states = re.findall(r"VoSinkState vo_state_\d+ = \{&(vo_tmp_\d+), &(vo_tmp_\d+), 0\}", code)
+        assert code.count("static void meo_text_trim_into(") == 1
+        for helper in ("meo_text_trim_into", "meo_text_trim_space"):
+            assert re.search(helper + r"\(&meo_sink_\d+, ", code)
+        states = re.findall(r"MeoSinkState meo_state_\d+ = \{&(meo_tmp_\d+), &(meo_tmp_\d+), 0\}", code)
         assert len(states) >= 2
         for output, scratch in states:
             for slot in (output, scratch):
-                assert re.search(r"vo_track_text\([^,]+, &" + slot + r"\);", code)
+                assert re.search(r"meo_track_text\([^,]+, &" + slot + r"\);", code)
         subprocess.run([args.cc.resolve(), "-std=c99", generated, "-lm", "-o", executable],
                        check=True, capture_output=True, text=True)
         subprocess.run([executable], check=True, capture_output=True, text=True)

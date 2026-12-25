@@ -25,7 +25,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="generic-catalog-") as directory:
         example = FIXTURES.parents[1] / "examples" / "97_generic_catalog"
         root = Path(directory) / "example"
-        shutil.copytree(example, root, ignore=shutil.ignore_patterns("build", "vo4.lock"))
+        shutil.copytree(example, root, ignore=shutil.ignore_patterns("build", "meo.lock"))
         app = root / "app"
         status, text = run_command([compiler, "build"], app)
         if status:
@@ -34,7 +34,7 @@ def main():
         status, text = run_command([executable], app)
         if status or text != "Dune\n3\nDune\ntrue":
             raise RuntimeError(f"Catalog execution failed: {text}")
-        source = app / "src" / "app" / "main.vo4"
+        source = app / "src" / "app" / "main.meo"
         source.write_text("module app; import catalog; void main() { "
                           "catalog.Entry<float64, string> v_bad; }\n")
         status, text = run_command([compiler, "build"], app)
@@ -49,7 +49,7 @@ def main():
             package = f"generic_{kind}_app"
             for name in (package, f"generic_{kind}_lib"):
                 shutil.copytree(FIXTURES / "modules" / name, source / name)
-            (root / "vo4.toml").write_text(
+            (root / "meo.toml").write_text(
                 f"[package]\nname = '{package}'\nkind = 'application'\n", encoding="utf-8"
             )
             status, text = run_command([compiler, "build"], root)

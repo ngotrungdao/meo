@@ -73,31 +73,31 @@ static int run(unsigned failure, unsigned *count) {
 }
 
 static int run_publish(unsigned failure, unsigned *count) {
-    Vo4ClangStage *stage = NULL;
+    MeoClangStage *stage = NULL;
     wchar_t file_path[32768], directory[32768];
     const wchar_t *names[] = {L"library.dll"};
     DWORD before, after;
     calls = live = invalid = fail_at = 0;
-    if (!GetProcessHandleCount(GetCurrentProcess(), &before) || !vo4_clang_stage_create(&stage))
+    if (!GetProcessHandleCount(GetCurrentProcess(), &before) || !meo_clang_stage_create(&stage))
         return 0;
-    int ok = swprintf(file_path, 32768, L"%ls\\library.dll", vo4_clang_stage_path(stage)) >= 0;
+    int ok = swprintf(file_path, 32768, L"%ls\\library.dll", meo_clang_stage_path(stage)) >= 0;
     HANDLE file = ok ? CreateFileW(file_path, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL)
                      : INVALID_HANDLE_VALUE;
     if (file == INVALID_HANDLE_VALUE || !CloseHandle(file))
         ok = 0;
     calls = 0;
     fail_at = failure;
-    int published = ok && vo4_clang_stage_publish(stage, L"allocation.vo4lib", names, 1);
+    int published = ok && meo_clang_stage_publish(stage, L"allocation.meolib", names, 1);
     if (count)
         *count = calls;
     if (!!published != !failure)
         ok = 0;
     fail_at = 0;
-    if (swprintf(directory, 32768, L"%ls", vo4_clang_stage_path(stage)) < 0 ||
+    if (swprintf(directory, 32768, L"%ls", meo_clang_stage_path(stage)) < 0 ||
         swprintf(file_path, 32768, L"%ls\\library.dll", directory) < 0 ||
         (!DeleteFileW(file_path) && GetLastError() != ERROR_FILE_NOT_FOUND))
         ok = 0;
-    if (!vo4_clang_stage_release(stage))
+    if (!meo_clang_stage_release(stage))
         ok = 0;
     if (published && !RemoveDirectoryW(directory))
         ok = 0;

@@ -1,5 +1,5 @@
-#ifndef VO4_WORD_DATA_H
-#define VO4_WORD_DATA_H
+#ifndef MEO_WORD_DATA_H
+#define MEO_WORD_DATA_H
 /* Unicode 17.0.0
 UNICODE LICENSE V3
 
@@ -43,7 +43,7 @@ authorization of the copyright holder.
 
 */
 enum { WB_Other, WB_ALetter, WB_CR, WB_Double_Quote, WB_Extend, WB_ExtendNumLet, WB_Format, WB_Hebrew_Letter, WB_Katakana, WB_LF, WB_MidLetter, WB_MidNum, WB_MidNumLet, WB_Newline, WB_Numeric, WB_Regional_Indicator, WB_Single_Quote, WB_WSegSpace, WB_ZWJ };
-static const VoUnicodeRange vo_word_property[] = {
+static const MeoUnicodeRange meo_word_property[] = {
     {10,10,WB_LF},
     {11,12,WB_Newline},
     {13,13,WB_CR},
@@ -1477,7 +1477,7 @@ static const VoUnicodeRange vo_word_property[] = {
     {917536,917631,WB_Extend},
     {917760,917999,WB_Extend},
 };
-static const VoUnicodeRange vo_extended_pictographic[] = {
+static const MeoUnicodeRange meo_extended_pictographic[] = {
     {169,169,1},
     {174,174,1},
     {8252,8252,1},

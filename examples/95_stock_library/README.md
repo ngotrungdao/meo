@@ -5,7 +5,7 @@ positive or negative changes and rejects quantities outside 0–1,000,000
 without changing the stock. Each context is independent and in-memory; this
 is not a persistent or multi-item inventory.
 
-Run `vo4c build` here and set `BUNDLE` to the printed directory. On Linux:
+Run `meoc build` here and set `BUNDLE` to the printed directory. On Linux:
 
 ```sh
 cc -I "$BUNDLE" consumer.c -L "$BUNDLE" -lstock -o consumer
@@ -15,9 +15,9 @@ LD_LIBRARY_PATH="$BUNDLE" ./consumer
 On Windows:
 
 ```powershell
-$VO4_ROOT = (Resolve-Path '..\..').Path
-$CLANG = Join-Path $VO4_ROOT 'dist\llvm\bin\clang.exe'
-$SYSROOT = Join-Path $VO4_ROOT 'dist\mingw'
+$MEO_ROOT = (Resolve-Path '..\..').Path
+$CLANG = Join-Path $MEO_ROOT 'dist\llvm\bin\clang.exe'
+$SYSROOT = Join-Path $MEO_ROOT 'dist\mingw'
 $LINKER = Join-Path (Split-Path $CLANG) 'ld.lld.exe'
 $CLANG_ARGS = @(
     '--no-default-config'
@@ -47,4 +47,4 @@ sandbox probe can also run the same consumer through JNI using
 [Android calculator example](../94_android_calculator/).
 This stock example has no native providers. If another package uses shared
 providers, deploy those separately under their loader names; they are not
-included in the Vo4 bundle.
+included in the Meo bundle.

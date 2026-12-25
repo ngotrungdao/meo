@@ -1,4 +1,4 @@
-# Core packages in Vo4
+# Core packages in Meo
 
 > **Status:** current · **Authority:** normative language design · **Owner:** standard packages
 
@@ -12,7 +12,7 @@ For current setup and build commands use the [installation guide](../guides/inst
 
 ## What an application author does
 
-Install Vo4 with its matching standard library. Declare the source module
+Install Meo with its matching standard library. Declare the source module
 and import the standard modules the file uses. Build as usual. No separate
 package installation, dependency entry, native library flag or network
 access is needed for a standard import on a supported target.
@@ -27,29 +27,29 @@ access is needed for a standard import on a supported target.
 
 ### Standalone imports
 
-Save this as `app/main.vo4` so the directory matches the module name. A standalone file needs no `vo4.toml`. An unnamed source can import `std.*` directly. Project and legacy imports still require a module declaration.
+Save this as `app/main.meo` so the directory matches the module name. A standalone file needs no `meo.toml`. An unnamed source can import `std.*` directly. Project and legacy imports still require a module declaration.
 
-```vo4
+```meo
 module app;
 import std.console;
 
 void main() {
-    console.write("Hello from Vo4\n");
+    console.write("Hello from Meo\n");
 }
 ```
 
-Compile with `vo4c app/main.vo4` or emit C with
-`vo4c --emit-c app/main.vo4 main.c`. Neither command creates a lockfile.
+Compile with `meoc app/main.meo` or emit C with
+`meoc --emit-c app/main.meo main.c`. Neither command creates a lockfile.
 
 In 8.2.4 the standalone driver uses the same installed package resolver as
-`vo4c build` for `std.*`. Ordinary imports in your own files still use
+`meoc build` for `std.*`. Ordinary imports in your own files still use
 local module directories. Imports inside an installed provider stay in its
 package scope. The driver releases the package graph after generation,
 including on failure, before saving output or linking.
 
 ### Console declarations in 8.3.3
 
-[api.vo4](../../stdlib/console/src/console/api.vo4) declares the public
+[api.meo](../../stdlib/console/src/console/api.meo) declares the public
 `ConsoleError` exception and the three synchronous functions `readLine`,
 `write` and `writeError`. Both CLI import spellings resolve to this source.
 Read returns `string?` and transfers present text to the caller. Each
@@ -58,7 +58,7 @@ writer accepts one positional string for the duration of the call.
 ### Console operations in 8.3.4 and 8.3.13
 
 The package implements `print`, `write`, `writeError`, `readLine` and their
-[suspending counterparts](../records/audits/console-process-audit.md#asynchronous-console-operations-r7) in Vo4. Its [manifest](../../stdlib/console/vo4.toml) supplies ordinary C
+[suspending counterparts](../records/audits/console-process-audit.md#asynchronous-console-operations-r7) in Meo. Its [manifest](../../stdlib/console/meo.toml) supplies ordinary C
 source for the private `extern "C"` functions. See the
 [buffer and lifetime contract](../records/audits/console-process-audit.md#8313-independent-console-package).
 Changing the implementation requires rebuilding the application only.
@@ -67,11 +67,11 @@ for the shared text and native providers.
 
 ### Process arguments and exit status in 8.3.5
 
-[The process provider](../../stdlib/process/src/process/api.vo4) owns
+[The process provider](../../stdlib/process/src/process/api.meo) owns
 `ProcessError`, `argumentCount()`, `argumentAt(int64)` and `setExitCode(int64)`.
 Import `std.process` or the compatible `builtin.process`. Both spellings share
 one exception identity, including errors raised by child operations.
-`StreamReady` and [`ChildProcess`](../records/audits/console-process-audit.md#child-ownership-and-readiness) are declared in Vo4.
+`StreamReady` and [`ChildProcess`](../records/audits/console-process-audit.md#child-ownership-and-readiness) are declared in Meo.
 The [argument adapter](../../stdlib/process/native/process.h) works in a
 renamed ordinary dependency with the same host startup handoff.
 
@@ -81,18 +81,18 @@ renamed ordinary dependency with the same host startup handoff.
 | `string? _argumentAt(int64 v_index)` | Return null outside the argument range. Transfer present text, including an empty argument, to the caller. |
 | `void _setExitCode(uint32 v_code)` | Store an already checked status in the active runtime. No allocation or termination. |
 
-Vo4 checks `v_code.tryToUInt32() ?? throw ProcessError("exitCode", 0)`
+Meo checks `v_code.tryToUInt32() ?? throw ProcessError("exitCode", 0)`
 before calling the setter. Failure preserves the last valid status. A
 finally block can still replace it. The package decodes arguments into owned strings.
 The runtime captures POSIX startup inputs and hands back the final status.
 Revision 14 removes the private signature table and special call lowering.
-The package translates child errors in Vo4. See the
+The package translates child errors in Meo. See the
 [handoff contract](../records/audits/console-process-audit.md#section-7-process-startup).
 
 ### Console compatibility in 8.3.6
 
 The [console tests](../../tests/fixtures/console_input_tests.py) exercise
-the public Vo4 functions through redirected streams and a Windows
+the public Meo functions through redirected streams and a Windows
 pseudo-console. A [scripted probe](../../tests/fixtures/console_boundary_probe.c)
 also supplies malformed UTF-16, short writes and failed flushes that real
 terminals can normalize or make difficult to reproduce.
@@ -137,7 +137,7 @@ or expired can yield null, so a stored count reference still has signature
 nullable result uses its own presence flag. An empty line remains distinct
 from EOF. The five private runtime operations stay module-private.
 
-The [reference fixture](../../tests/fixtures/standard_callables.vo4) covers
+The [reference fixture](../../tests/fixtures/standard_callables.meo) covers
 generic aliases, fields, copies, returned functions, exceptions and finally.
 The [console suite](../../tests/fixtures/console_input_tests.py) checks
 signature and access diagnostics, allocation failure cleanup and uncaught
@@ -165,7 +165,7 @@ The [8.3.1 audit](../records/audits/console-process-audit.md) records current fo
 `print` is an ordinary public generic function in `std.console`. Choose one of these
 forms in each source file that uses the standard function.
 
-```vo4
+```meo
 module app;
 import std.console;
 
@@ -177,7 +177,7 @@ void main() {
 
 To keep existing calls unchanged, import the function by name.
 
-```vo4
+```meo
 module app;
 import std.console { print };
 
@@ -208,8 +208,8 @@ and `io.print(value)` for standard output. No application TOML edit is needed.
 
 ### Compiler integration in 8.3.9
 
-The [console](../../stdlib/console/src/console/api.vo4) and
-[process](../../stdlib/process/src/process/api.vo4) sources define the public
+The [console](../../stdlib/console/src/console/api.meo) and
+[process](../../stdlib/process/src/process/api.meo) sources define the public
 API for both the installed library and legacy compiler-only imports. After
 editing any embedded standard provider, run `python scripts/embed_basic.py` to refresh the
 [embedded copy](../../compiler/src/embedded_basic.h). The distribution test
@@ -222,13 +222,13 @@ with the generated C when the host controls linking.
 
 Direct calls to private operations use ordinary argument evaluation, temporary
 cleanup and returned-string ownership. Console calls and references use ordinary function lowering. Process calls and references also use ordinary lowering.
-Process exceptions use ordinary Vo4 declarations. Child-process support, including `StreamReady`, stays
+Process exceptions use ordinary Meo declarations. Child-process support, including `StreamReady`, stays
 separate from argument access and exit status.
 
 ### Application package
 
-Place `vo4.toml` at the project root and the source below in
-`src/app/main.vo4`. Run `vo4c build` from the root.
+Place `meo.toml` at the project root and the source below in
+`src/app/main.meo`. Run `meoc build` from the root.
 
 ```toml
 [package]
@@ -236,7 +236,7 @@ name = "app"
 kind = "application"
 ```
 
-```vo4
+```meo
 module app;
 import std.console;
 import std.filesystem as fs;
@@ -259,7 +259,7 @@ does not initialize its statics or open a file.
 
 ### Mixing standard and local libraries after 8.3.8
 
-To add the existing [mathlib example](../../examples/53_local_packages/app/vo4.toml),
+To add the existing [mathlib example](../../examples/53_local_packages/app/meo.toml),
 put the library beside the application directory and append this table to
 the application manifest.
 
@@ -268,9 +268,9 @@ the application manifest.
 mathlib = { path = "../mathlib" }
 ```
 
-The following file can replace the previous `main.vo4`.
+The following file can replace the previous `main.meo`.
 
-```vo4
+```meo
 module app;
 import std.console;
 import mathlib;
@@ -329,12 +329,12 @@ same local qualifier twice remains an error.
 
 ## Shared UTF-8 conversions
 
-Import `std.text` for complete byte ranges. The [Vo4 API](../../stdlib/text/src/text/api.vo4)
+Import `std.text` for complete byte ranges. The [Meo API](../../stdlib/text/src/text/api.meo)
 uses `std.native` for error identity. The same package supplies the native
 [string and numeric algorithms](string-primitives.md#866-floating-point-conversions)
 used by existing methods and interpolation without an explicit import. The following module encodes and decodes six bytes.
 
-```vo4
+```meo
 module app;
 import std.text as text;
 
@@ -364,7 +364,7 @@ Console translates decoding failures into its existing `ConsoleError`.
 The standard package owns the whole-string policy. Core retains managed
 storage, lifetime checks, byte bounds and UTF-8 validation.
 
-## What ships with Vo4
+## What ships with Meo
 
 | Surface | Destination | Compatibility condition |
 | --- | --- | --- |
@@ -395,12 +395,12 @@ For example, `std.console` names package `console`, declared as
 
 | Target import | Manifest relative to the toolchain | Public sources relative to the package |
 | --- | --- | --- |
-| `std.console` | `stdlib/console/vo4.toml` | `src/console/*.vo4` |
-| `std.process` | `stdlib/process/vo4.toml` | `src/process/*.vo4` |
-| `std.filesystem` | `stdlib/filesystem/vo4.toml` | `src/filesystem/*.vo4` |
-| `std.net` | `stdlib/net/vo4.toml` | `src/net/*.vo4` |
-| `std.native` | `stdlib/native/vo4.toml` | `src/native/*.vo4` |
-| `std.text` | `stdlib/text/vo4.toml` | `src/text/*.vo4` |
+| `std.console` | `stdlib/console/meo.toml` | `src/console/*.meo` |
+| `std.process` | `stdlib/process/meo.toml` | `src/process/*.meo` |
+| `std.filesystem` | `stdlib/filesystem/meo.toml` | `src/filesystem/*.meo` |
+| `std.net` | `stdlib/net/meo.toml` | `src/net/*.meo` |
+| `std.native` | `stdlib/native/meo.toml` | `src/native/*.meo` |
+| `std.text` | `stdlib/text/meo.toml` | `src/text/*.meo` |
 
 ### Distribution directory in 8.2.2
 
@@ -410,22 +410,22 @@ The [build script](../../scripts/build.py) stages the repository's
 the Windows installation includes these files among the six packages.
 
 ```text
-vo4/
-  vo4c.exe
+meo/
+  meoc.exe
   stdlib/
     providers.toml
     default-bindings.toml
     console/
-      vo4.toml
-      src/console/console.vo4
+      meo.toml
+      src/console/console.meo
     filesystem/
-      vo4.toml
-      src/filesystem/api.vo4
+      meo.toml
+      src/filesystem/api.meo
       native/filesystem.h
 ```
 
 Build from a clean checkout or rebuild with the existing toolchain.
-The build copies both distribution indexes, each package manifest, Vo4 files in `src/<module>/` and
+The build copies both distribution indexes, each package manifest, Meo files in `src/<module>/` and
 adapter inputs under `native/`. Supported adapter file extensions are `.c`, `.h`,
 `.inc`, `.a`, `.lib`, `.dll`, `.so` and `.dylib`. Keep unrelated artifacts
 outside that directory. The build does not compile adapter C sources or
@@ -433,7 +433,7 @@ ship lockfiles. Move the entire
 `stdlib/` directory with the compiler when relocating an installation.
 
 Edit the source packages in the repository. The installed copy carries
-a `.vo4-stdlib` marker and is replaced on rebuild. A pre-existing unmarked
+a `.meo-stdlib` marker and is replaced on rebuild. A pre-existing unmarked
 directory is left alone and the build reports a conflict. If publishing
 the compiler fails, the build restores the previous library directory.
 A compiler built in the repository root uses the source tree directly.
@@ -470,7 +470,7 @@ The [Windows regression suite](../../tests/fixtures/standard_package_tests.py)
 checks relocation, aliasing, helper isolation, locked builds, missing and
 invalid providers, and allocation failure cleanup.
 
-Use the existing library manifest format. For a pure Vo4 console provider
+Use the existing library manifest format. For a pure Meo console provider
 the minimum manifest is
 
 ```toml
@@ -514,7 +514,7 @@ in a separate module. Existing `headers` and `libraries` remain available.
 
 ### Native adapters in 8.2.6
 
-Use the existing `[native]` table in the installed provider's `vo4.toml`.
+Use the existing `[native]` table in the installed provider's `meo.toml`.
 A shared header can use a literal path. For platform-specific inputs, use
 one `{target}` placeholder per path. For example, a provider can declare
 
@@ -546,14 +546,14 @@ temporary archive provider. The driver loads the [console C implementation](../r
 from the installed package when compiling an importing application. Both
 import spellings share one copy.
 
-Omit `[native]` for a pure Vo4 package. The provider owns its platform
+Omit `[native]` for a pure Meo package. The provider owns its platform
 adapter declarations. Consumers supply no paths for that adapter. A library
-used as a source dependency does not need to expose its Vo4 API as C exports.
+used as a source dependency does not need to expose its Meo API as C exports.
 Keep standalone C bundle generation and explicit `export "C"` separate.
 
 Reuse strict manifest validation, package-scoped modules, relative local
 dependencies and existing native provider checks. Keep the application's
-local dependency lockfile independent of installation paths. Pin the Vo4
+local dependency lockfile independent of installation paths. Pin the Meo
 distribution for reproducibility.
 
 ### Compiler compatibility in 8.2.7
@@ -561,7 +561,7 @@ distribution for reproducibility.
 The compiler and installed standard library share a positive integer
 revision. Revision **49** preserves [direct macOS child launch](../records/phase-10/phase-10-host-packages.md).
 Revision **48** uses [ordered TCP inputs](../records/phase-10/phase-10-tcp-native.md) for installed and embedded builds.
-Revision **47** declares [TCP owners and operations](../../stdlib/net/src/net/ready.vo4) in source.
+Revision **47** declares [TCP owners and operations](../../stdlib/net/src/net/ready.meo) in source.
 Revision **46** [consolidates Unicode in std.text](../records/phase-10/phase-10-unicode.md).
 Revision **45** introduced the [provider catalog](../records/phase-9/phase-9-catalog.md).
 Revision **44** grouped [std.text declarations](../records/phase-9/phase-9-text-units.md)
@@ -584,7 +584,7 @@ application builds and library builds use the same resolver, including
 under `--locked`. The revision adds no dependency or lockfile entry.
 
 Keep the revision for compatible fixes. When a change requires a coordinated
-compiler and provider update, bump `VO4_STDLIB_REVISION` in
+compiler and provider update, bump `MEO_STDLIB_REVISION` in
 [standard_packages.h](../../compiler/src/standard_packages.h) and update
 both distribution indexes and the shipped manifests together. Examples include a change to the ownership
 contract of a compiler-provided operation or the adapter calling convention.
@@ -601,7 +601,7 @@ corresponding `std.*` provider. Existing source files can keep their
 imports. Use `std.*` for new code. The following two imports share one
 provider and one set of types, declarations and native inputs.
 
-```vo4
+```meo
 module app;
 import builtin.console as old;
 import std.console as current;
@@ -631,7 +631,7 @@ A configured resolver that rejects a standard import still fails the build.
 
 ### Application and library dependencies in 8.2.9
 
-Run `vo4c build` in an application or library as usual. A local library
+Run `meoc build` in an application or library as usual. A local library
 can import `std.process` without adding it to `[dependencies]`. An application
 that uses that library lists only the local dependency. It needs its own
 `std.process` import only to use the module directly.
@@ -640,7 +640,7 @@ Each build owns one package graph. The driver resolves each installed
 provider once and records which packages import it. These references are
 separate from the manifest dependency list. They participate in native
 link ordering and never add names to ordinary lookup or entries to
-`vo4.lock`. Use `vo4c build --locked` with the same project lockfile.
+`meo.lock`. Use `meoc build --locked` with the same project lockfile.
 
 For example, one local library can call `std.console` which itself imports
 `std.process`, while another imports `builtin.process` directly. Both reach
@@ -743,7 +743,7 @@ The following observations describe the code before extraction.
 | Build from a different working directory or under locked dependency resolution | Same provider for a given toolchain. No absolute installation paths added to project lockfiles. |
 | Allocation failure, partial construction, exception, cancellation and shutdown | Preserve ownership diagnostics, cleanup order, handle counts and prior build outputs. Run the [V1 verification matrix](specification.md#windows-verification-at-7910). |
 
-Start with the [module identity fixture](../../tests/fixtures/modules/process/main.vo4),
+Start with the [module identity fixture](../../tests/fixtures/modules/process/main.meo),
 [package tests](../../tests/fixtures/package_build_tests.py) and
 [library compatibility tests](../../tests/fixtures/library_package_tests.py).
 Keep [dual-spelling and standalone coverage](../../tests/fixtures/standard_package_tests.py) when moving providers.

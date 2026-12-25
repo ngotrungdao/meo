@@ -1,7 +1,7 @@
-/* Compile once normally and once with VO4_FS_BLOCKING_READS. */
+/* Compile once normally and once with MEO_FS_BLOCKING_READS. */
 #define _GNU_SOURCE 1
 #define _DARWIN_C_SOURCE 1
-#define VO4_ASYNC_STREAM 1
+#define MEO_ASYNC_STREAM 1
 #include <assert.h>
 #include <stdlib.h>
 #include <errno.h>
@@ -45,12 +45,12 @@ static void run(const char *path, int64_t limit, int stop, int expected) {
     size_t n = strlen(path), size = n * 3 + 32;
     assert(size <= sizeof state);
     memcpy(state, path, n);
-    assert(!vo4FsSetLimit(state, size, limit));
+    assert(!meoFsSetLimit(state, size, limit));
     FsAppend callback = stop ? after_first : append;
     checks = chunks = total = revoked = 0;
-    assert(!vo4FsWorker(state, size, &callback));
-    assert(vo4FsField(state, 2) == -expected);
-    assert(!vo4FsField(state, 1));
+    assert(!meoFsWorker(state, size, &callback));
+    assert(meoFsField(state, 2) == -expected);
+    assert(!meoFsField(state, 1));
     if (stop) assert(chunks == 1 && total == 4096);
     else if (!expected) assert(total == 8193);
 }
@@ -58,7 +58,7 @@ static void run(const char *path, int64_t limit, int stop, int expected) {
 static void cancel_pending(const char *path) {
     FsReader r = {.append = append};
     fs_reader_init(&r);
-#ifdef VO4_FS_BLOCKING_READS
+#ifdef MEO_FS_BLOCKING_READS
     assert(!r.enabled);
 #endif
     if (!r.enabled) {
@@ -72,7 +72,7 @@ static void cancel_pending(const char *path) {
     revoked = 1;
 #ifdef FS_OVERLAPPED_READ
     char name[96];
-    snprintf(name, sizeof name, "\\\\.\\pipe\\vo4-read-test-%lu", GetCurrentProcessId());
+    snprintf(name, sizeof name, "\\\\.\\pipe\\meo-read-test-%lu", GetCurrentProcessId());
     HANDLE rd = CreateNamedPipeA(name, PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
                                  PIPE_REJECT_REMOTE_CLIENTS, 1, 256, 256, 0, NULL);
     assert(rd != INVALID_HANDLE_VALUE);
@@ -116,7 +116,7 @@ static void cancel_pending(const char *path) {
 }
 
 int main(void) {
-    const char *path = "vo4-r31-probe.bin";
+    const char *path = "meo-r31-probe.bin";
     FILE *f = fopen(path, "wbx");
     assert(f);
     for (int i = 0; i < 8193; ++i) assert(fputc(i & 255, f) != EOF);

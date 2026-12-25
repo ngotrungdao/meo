@@ -31,7 +31,7 @@ def main():
     if bool(args.host_cc) != bool(args.host_clang):
         parser.error("--host-cc and --host-clang must be supplied together")
     cc, clang = args.cc.resolve(), args.clang.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-linux-arm64-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-linux-arm64-") as directory:
         root = Path(directory)
         temporary = root / "temp"
         temporary.mkdir()
@@ -46,8 +46,8 @@ def main():
             backend = cross_clang
         else:
             backend = clang
-        env = dict(os.environ, VO4_CLANG=str(backend), TMPDIR=str(temporary))
-        compiler = root / "vo4c"
+        env = dict(os.environ, MEO_CLANG=str(backend), TMPDIR=str(temporary))
+        compiler = root / "meoc"
         guest = [args.qemu.resolve(), "-L", args.sysroot.resolve()] if args.qemu else []
         compiler_guest = [] if args.host_cc else guest
         target = ["--target", "linux-arm64"] if args.host_cc else []
@@ -64,7 +64,7 @@ def main():
 
         build_clang = args.host_clang.resolve() if args.host_clang else backend
         run(sys.executable, ROOT / "scripts" / "build.py", "--clang", build_clang, "--output", compiler)
-        source, header = root / "program.vo4", root / "api.h"
+        source, header = root / "program.meo", root / "api.h"
         source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }\n', encoding="utf-8")
         header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
@@ -142,13 +142,13 @@ def main():
             "  if [ \"$arg\" = -lm ]; then final=yes; fi\n"
             "  previous=$arg\n"
             "done\n"
-            "\"$VO4_REAL_BACKEND\" \"$@\" || exit $?\n"
-            "if [ \"$final\" = yes ]; then python3 \"$VO4_MUTATION\" \"$output\"; fi\n",
+            "\"$MEO_REAL_BACKEND\" \"$@\" || exit $?\n"
+            "if [ \"$final\" = yes ]; then python3 \"$MEO_MUTATION\" \"$output\"; fi\n",
             encoding="utf-8")
         corrupt_backend.chmod(0o755)
         run(*command, archive, source, status=1, contains="could not verify native symbol providers",
-            environment=dict(env, VO4_CLANG=str(corrupt_backend), VO4_REAL_BACKEND=str(backend),
-                             VO4_MUTATION=str(mutation)), clean=True)
+            environment=dict(env, MEO_CLANG=str(corrupt_backend), MEO_REAL_BACKEND=str(backend),
+                             MEO_MUTATION=str(mutation)), clean=True)
         if executable.read_bytes() != b"preserved":
             raise RuntimeError("Invalid ARM64 relocation replaced the executable")
         start = root / "start.c"
@@ -173,7 +173,7 @@ def main():
         if float(run(*guest, executable).stdout.strip()) != 74.0:
             raise RuntimeError("ARM64 builtin wrapper did not use the supplied provider")
 
-        plain = root / "plain.vo4"
+        plain = root / "plain.meo"
         plain.write_text("import std.console { print }; void main() { print(42); }\n", encoding="utf-8")
         run(*compiler_guest, compiler, *target, plain, clean=True)
         if run(*guest, root / "plain").stdout.strip() != "42":
@@ -191,31 +191,31 @@ def main():
         (root / "plain").write_bytes(b"preserved")
         if args.host_cc:
             run(compiler, *target, plain, status=1, contains="did not produce a Linux ARM64 executable",
-                environment=dict(env, VO4_CLANG=str(args.host_cc.resolve())), clean=True)
+                environment=dict(env, MEO_CLANG=str(args.host_cc.resolve())), clean=True)
             run(compiler, "--target", "linux-x86_64", plain, status=1,
                 contains="did not produce a Linux x86-64 executable", clean=True)
             if (root / "plain").read_bytes() != b"preserved":
                 raise RuntimeError("Mismatched cross backend replaced the executable")
         run(*compiler_guest, compiler, *target, plain, status=1, contains="did not produce a Linux ARM64 executable",
-            environment=dict(env, VO4_CLANG=str(fake_backend)), clean=True)
+            environment=dict(env, MEO_CLANG=str(fake_backend)), clean=True)
         if (root / "plain").read_bytes() != b"preserved":
             raise RuntimeError("Wrong-architecture backend replaced the executable")
         package = root / "app"
         (package / "src" / "app").mkdir(parents=True)
-        (package / "vo4.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
-        (package / "src" / "app" / "main.vo4").write_text(
+        (package / "meo.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
+        (package / "src" / "app" / "main.meo").write_text(
             "module app; import std.console { print }; void main() { print(42); }\n", encoding="utf-8")
         run(*compiler_guest, compiler, "build", *target, cwd=package, clean=True)
         if run(*guest, package / "build" / "app").stdout.strip() != "42":
             raise RuntimeError("ARM64 package build returned the wrong result")
         (package / "api.h").write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n",
                                        encoding="utf-8")
-        (package / "src" / "app" / "main.vo4").write_text(
+        (package / "src" / "app" / "main.meo").write_text(
             'module app; import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
             'void main() { unsafe { print(add(1, 2)); } }\n', encoding="utf-8")
         for library in (archive, shared):
             shutil.copyfile(library, package / library.name)
-            (package / "vo4.toml").write_text(
+            (package / "meo.toml").write_text(
                 "[package]\nname = 'app'\nkind = 'application'\n"
                 f"[native]\nheaders = ['api.h']\nlibraries = ['{library.name}']\n", encoding="utf-8")
             run(*compiler_guest, compiler, "build", *target, cwd=package, clean=True)
@@ -275,10 +275,10 @@ def main():
             raise RuntimeError("Missing ARM64 runtime regression case")
         runtime_failures = 0
         for case in cases:
-            fixture = ROOT / "tests" / "fixtures" / (case["Name"] + ".vo4")
+            fixture = ROOT / "tests" / "fixtures" / (case["Name"] + ".meo")
             run(*compiler_guest, compiler, *target, "--emit-c", fixture, root / "program.c", clean=True)
             runtime_probe = root / "runtime-probe"
-            flags = ["-DVO4_RUNTIME_VALIDATE"] if case.get("RuntimeValidation") else []
+            flags = ["-DMEO_RUNTIME_VALIDATE"] if case.get("RuntimeValidation") else []
             run(cc, "-std=c99", *flags, "-I", root, "-o", runtime_probe,
                 ROOT / "tests" / "fixtures" / "allocation_probe.c", "-lm")
             if run(*guest, runtime_probe).stdout.rstrip("\r\n") != case["Output"]:

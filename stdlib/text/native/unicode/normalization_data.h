@@ -1,5 +1,5 @@
-#ifndef VO4_NORMALIZATION_DATA_H
-#define VO4_NORMALIZATION_DATA_H
+#ifndef MEO_NORMALIZATION_DATA_H
+#define MEO_NORMALIZATION_DATA_H
 /* Unicode 17.0.0
 UNICODE LICENSE V3
 
@@ -42,7 +42,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 */
-static const uint32_t vo_parts[] = {
+static const uint32_t meo_parts[] = {
 32,32,776,97,32,772,50,51,32,769,956,32,807,49,111,49,
 8260,52,49,8260,50,51,8260,52,65,768,65,769,65,770,65,771,
 65,776,65,778,67,807,69,768,69,769,69,770,69,776,73,768,
@@ -591,7 +591,7 @@ static const uint32_t vo_parts[] = {
 39698,40000,40189,19662,19693,40295,172238,19704,172293,172558,172689,40635,19798,40697,40702,40709,
 40719,40726,40763,173568,
 };
-static const struct { uint32_t cp, start, length, compat; } vo_decomp[] = {
+static const struct { uint32_t cp, start, length, compat; } meo_decomp[] = {
     {160,0,1,1},
     {168,1,2,1},
     {170,3,1,1},
@@ -6507,7 +6507,7 @@ static const struct { uint32_t cp, start, length, compat; } vo_decomp[] = {
     {195100,8738,1,0},
     {195101,8739,1,0},
 };
-static const struct { uint32_t a, b, cp; } vo_pairs[] = {
+static const struct { uint32_t a, b, cp; } meo_pairs[] = {
     {60,824,8814},
     {61,824,8800},
     {62,824,8815},

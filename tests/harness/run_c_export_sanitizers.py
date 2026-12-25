@@ -15,7 +15,7 @@ from compiler_sources import sources
 
 
 def missing_injection_diagnostic(sweep):
-    return "VO4 allocation ledger: missing injection in %s sweep" % sweep
+    return "MEO allocation ledger: missing injection in %s sweep" % sweep
 
 
 def validate_result(result, expect=0, contains=None, diagnostic=None):
@@ -65,7 +65,7 @@ def main():
     else:
         print("NON-SANITIZED regression; no sanitizer evidence", flush=True)
 
-    with tempfile.TemporaryDirectory(prefix="vo4-c-export-sanitizers-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-c-export-sanitizers-") as directory:
         root = Path(directory)
         if windows:
             env["PATH"] = str(root) + os.pathsep + env.get("PATH", "")
@@ -122,11 +122,11 @@ def main():
                  *(["-ldl"] if not link and not windows and not mac else [])])
             return exe
 
-        generate(FIXTURES / "c_exports.vo4")
+        generate(FIXTURES / "c_exports.meo")
         # The allocation fixture wraps the actual generated translation unit in
         # the shared image; controls are exported only by this test image.
-        run([*base, "-std=c99", *flags, *shared, "-DVO4_RUNTIME_VALIDATE",
-             "-DVO4_ALLOCATION_LIBRARY", "-I", root,
+        run([*base, "-std=c99", *flags, *shared, "-DMEO_RUNTIME_VALIDATE",
+             "-DMEO_ALLOCATION_LIBRARY", "-I", root,
              FIXTURES / "c_export_allocation_probe.c", "-o", library, *libs])
         if args.sanitizers:
             symbols = run(["nm", "-u", library]).stdout
@@ -134,11 +134,11 @@ def main():
                 raise RuntimeError("Shared library missing ASan/UBSan instrumentation symbols:\n" + symbols)
             print("PASS shared image references ASan and UBSan instrumentation", flush=True)
             source = root / "fault.c"
-            source.write_text("int vo4_test_asan_fault(void);\n"
-                              "int main(void) { return vo4_test_asan_fault(); }\n", encoding="ascii")
+            source.write_text("int meo_test_asan_fault(void);\n"
+                              "int main(void) { return meo_test_asan_fault(); }\n", encoding="ascii")
             fault([build_client("fault", source, "c11")], "AddressSanitizer: heap-use-after-free")
-            source.write_text("int vo4_test_ubsan_fault(void);\n"
-                              "int main(void) { return vo4_test_ubsan_fault(); }\n", encoding="ascii")
+            source.write_text("int meo_test_ubsan_fault(void);\n"
+                              "int main(void) { return meo_test_ubsan_fault(); }\n", encoding="ascii")
             fault([build_client("ubsan-fault", source, "c11")], "runtime error: signed integer overflow")
             if not mac:
                 source.write_text("#include <stdlib.h>\nint main(void) { "
@@ -153,10 +153,10 @@ def main():
         dynamic = build_client("dynamic", FIXTURES / "c_export_consumer.c", "c99", link=False)
         run([dynamic, library], contains="PASS C consumer: contexts, exports, exceptions and fatal cleanup")
         allocation = build_client("allocation", FIXTURES / "c_export_allocation_probe.c", "c99",
-                                  extra=["-DVO4_ALLOCATION_CLIENT"])
+                                  extra=["-DMEO_ALLOCATION_CLIENT"])
         run([allocation])
         standalone = build_client("allocation-standalone", FIXTURES / "c_export_allocation_probe.c",
-                                  "c99", extra=["-DVO4_RUNTIME_VALIDATE", *libs], link=False)
+                                  "c99", extra=["-DMEO_RUNTIME_VALIDATE", *libs], link=False)
         run([standalone])
         for mode, executable in (("shared", allocation), ("standalone", standalone)):
             for sweep, name in enumerate(("greet", "two_buffers", "label_buffer"), 1):
@@ -167,11 +167,11 @@ def main():
 
         # Exercise the typed-output path in the generated image itself.  The
         # standalone allocation probe includes exactly this translation unit.
-        generate(FIXTURES / "c_exports_structs.vo4", "structexports/structexports.vo4")
+        generate(FIXTURES / "c_exports_structs.meo", "structexports/structexports.meo")
         (root / "structexports.h").write_bytes((root / "generated.h").read_bytes())
         (root / "generated.c").write_bytes((root / "library.c").read_bytes())
-        run([*base, "-std=c99", *flags, "-O2", *shared, "-DVO4_LIBRARY_RUNTIME",
-             "-DVO4_RUNTIME_VALIDATE", root / "library.c", "-o", library, *libs])
+        run([*base, "-std=c99", *flags, "-O2", *shared, "-DMEO_LIBRARY_RUNTIME",
+             "-DMEO_RUNTIME_VALIDATE", root / "library.c", "-o", library, *libs])
         if args.sanitizers:
             symbols = run(["nm", "-u", library]).stdout
             if "__asan_" not in symbols or "__ubsan_" not in symbols:
@@ -194,15 +194,15 @@ def main():
         run([sweep], contains="PASS typed array result allocation-failure sweep")
         print("PASS optimized typed-array output image, C/C++ clients and allocation sweep", flush=True)
 
-        generate(FIXTURES / "c_export_strings.vo4", "structexports/structexports.vo4")
-        run([probe, FIXTURES / "c_export_strings_inout_reject.vo4", root / "reject.c",
+        generate(FIXTURES / "c_export_strings.meo", "structexports/structexports.meo")
+        run([probe, FIXTURES / "c_export_strings_inout_reject.meo", root / "reject.c",
              root / "reject.h", root / "reject_declarations.c", root / "reject_symbols.txt",
-             "structexports/structexports.vo4"], expect=1,
+             "structexports/structexports.meo"], expect=1,
             contains="c_array_inout does not yet support string elements")
         (root / "structexports.h").write_bytes((root / "generated.h").read_bytes())
         (root / "generated.c").write_bytes((root / "library.c").read_bytes())
-        run([*base, "-std=c99", *flags, "-O2", *shared, "-DVO4_LIBRARY_RUNTIME",
-             "-DVO4_RUNTIME_VALIDATE", root / "library.c", "-o", library, *libs])
+        run([*base, "-std=c99", *flags, "-O2", *shared, "-DMEO_LIBRARY_RUNTIME",
+             "-DMEO_RUNTIME_VALIDATE", root / "library.c", "-o", library, *libs])
         for standard, source in (("c11", "c_export_strings_consumer.c"),
                                  ("c++11", "c_export_strings_consumer.cpp")):
             client = build_client("strings-" + standard, FIXTURES / source,
@@ -211,7 +211,7 @@ def main():
         sweep = build_client("strings-allocation", FIXTURES / "c_export_strings_allocation.c",
                              "c11", extra=["-O2", *libs], link=False)
         run([sweep], contains="PASS string array allocation-failure sweep")
-        run([*base, "-std=c99", *flags, "-O2", *shared, "-DVO4_STRING_ALLOCATION_LIBRARY",
+        run([*base, "-std=c99", *flags, "-O2", *shared, "-DMEO_STRING_ALLOCATION_LIBRARY",
              "-I", root, FIXTURES / "c_export_strings_allocation.c", "-o", library, *libs])
         if args.sanitizers:
             symbols = run(["nm", "-u", library]).stdout
@@ -222,9 +222,9 @@ def main():
         run([sweep], contains="PASS string array allocation-failure sweep")
         print("PASS string arrays C/C++ and allocation sweep", flush=True)
 
-        generate(FIXTURES / "abi_v2" / "exports.vo4")
-        run([*base, "-std=c99", *flags, *shared, "-DVO4_LIBRARY_RUNTIME",
-             "-DVO4_RUNTIME_VALIDATE", root / "library.c", "-o", library, *libs])
+        generate(FIXTURES / "abi_v2" / "exports.meo")
+        run([*base, "-std=c99", *flags, *shared, "-DMEO_LIBRARY_RUNTIME",
+             "-DMEO_RUNTIME_VALIDATE", root / "library.c", "-o", library, *libs])
         if args.sanitizers:
             symbols = run(["nm", "-u", library]).stdout
             if "__asan_" not in symbols or "__ubsan_" not in symbols:
@@ -236,16 +236,16 @@ def main():
         print("PASS frozen ABI v2 C/C++ clients against generated shared image", flush=True)
 
         # Extend a temporary copy only: the frozen source/header/client remain unchanged.
-        upgraded = root / "upgraded.vo4"
-        upgraded.write_text((FIXTURES / "abi_v2" / "exports.vo4").read_text(encoding="utf-8") +
+        upgraded = root / "upgraded.meo"
+        upgraded.write_text((FIXTURES / "abi_v2" / "exports.meo").read_text(encoding="utf-8") +
                             "\nexport \"C\" void string_output(c_array_out List<string> w_values) "
                             "{ w_values?.add(\"new\"); }\n", encoding="utf-8")
         generate(upgraded)
-        if "#define vo4_p7_exports_ABI_VERSION UINT32_C(0x00020002)" not in (
+        if "#define meo_p7_exports_ABI_VERSION UINT32_C(0x00020002)" not in (
                 root / "generated.h").read_text(encoding="utf-8"):
             raise RuntimeError("String-array upgrade did not advertise ABI 2.2")
-        run([*base, "-std=c99", *flags, *shared, "-DVO4_LIBRARY_RUNTIME",
-             "-DVO4_RUNTIME_VALIDATE", root / "library.c", "-o", library, *libs])
+        run([*base, "-std=c99", *flags, *shared, "-DMEO_LIBRARY_RUNTIME",
+             "-DMEO_RUNTIME_VALIDATE", root / "library.c", "-o", library, *libs])
         for source, standard in (("client.c", "c11"), ("client.cpp", "c++11")):
             client = build_client("upgraded-" + source, FIXTURES / "abi_v2" / source, standard,
                                   extra=["-I", FIXTURES / "abi_v2"])

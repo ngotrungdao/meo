@@ -52,11 +52,11 @@ def generate(directory):
         lines.extend(license_file.read().splitlines())
     lines.extend([
         "*/",
-        "typedef struct { uint32_t first, last, mapped[3]; unsigned length; } VoCaseMapping;",
-        "typedef struct { uint32_t first, last; } VoCaseRange;",
+        "typedef struct { uint32_t first, last, mapped[3]; unsigned length; } MeoCaseMapping;",
+        "typedef struct { uint32_t first, last; } MeoCaseRange;",
     ])
     for name in ("lower", "upper", "title", "fold"):
-        lines.append(f"static const VoCaseMapping vo_case_{name}[] = {{")
+        lines.append(f"static const MeoCaseMapping meo_case_{name}[] = {{")
         keys = sorted(maps[name])
         i = 0
         while i < len(keys):
@@ -79,11 +79,11 @@ def generate(directory):
             bounds = fields[0].split("..")
             properties[fields[1]].append(f"    {{0x{bounds[0]}, 0x{bounds[-1]}}},")
     for name in ("Cased", "Case_Ignorable"):
-        lines.append(f"static const VoCaseRange vo_case_{name.lower()}[] = {{")
+        lines.append(f"static const MeoCaseRange meo_case_{name.lower()}[] = {{")
         lines.extend(properties[name])
         lines.append("};")
 
-    return "\n".join(["#ifndef VO4_UNICODE_CASE_DATA_H", "#define VO4_UNICODE_CASE_DATA_H",
+    return "\n".join(["#ifndef MEO_UNICODE_CASE_DATA_H", "#define MEO_UNICODE_CASE_DATA_H",
                       *lines, "#endif", ""])
 
 

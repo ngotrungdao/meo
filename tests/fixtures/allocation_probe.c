@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
-#if (defined(VO4_SOCKET_PROBE) || defined(VO4_TCP_PROBE)) && defined(_WIN32)
+#if (defined(MEO_SOCKET_PROBE) || defined(MEO_TCP_PROBE)) && defined(_WIN32)
 #include <winsock2.h>
 #endif
 #if defined(COMPILER_PROBE) && defined(_WIN32)
@@ -34,7 +34,7 @@ static size_t total_frees;
 static unsigned attempts;
 static unsigned fail_at;
 static int fail_continuously;
-#ifdef VO4_COUNT_ATTEMPTS
+#ifdef MEO_COUNT_ATTEMPTS
 static int report_attempts;
 #endif
 
@@ -152,13 +152,13 @@ static void probe_free(void *pointer) {
 }
 
 static void check_cleanup(void) {
-#ifdef VO4_REPORT_LIVE_BYTES
+#ifdef MEO_REPORT_LIVE_BYTES
     fprintf(stderr, "peak %zu final %zu\n", peak_live_bytes, live_bytes);
 #endif
-#ifdef VO4_COUNT_ATTEMPTS
+#ifdef MEO_COUNT_ATTEMPTS
     if (report_attempts) fprintf(stderr, "allocation attempts %u\n", attempts);
 #endif
-#ifdef VO4_CHECK_LAST_ALLOCATION
+#ifdef MEO_CHECK_LAST_ALLOCATION
     if (fail_at && attempts != fail_at) {
         fprintf(stderr, "expected last allocation attempt %u, saw %u\n", fail_at, attempts);
         probe_exit(96);
@@ -240,9 +240,9 @@ static void *locked_realloc(void *ptr, size_t size) {
 #include "core/compiler.c"
 #ifdef GENERIC_CONTRACT_PROBE
 #undef emit_program
-void emit_program(Vo4SourceBuild *build);
+void emit_program(MeoSourceBuild *build);
 
-void probe_emit_program(Vo4SourceBuild *build) {
+void probe_emit_program(MeoSourceBuild *build) {
     Token name = {NAME, "ContractProbe", 1, NULL};
     Class *owner = find_class(name);
     if (!owner)
@@ -263,130 +263,130 @@ void probe_emit_program(Vo4SourceBuild *build) {
 }
 #endif
 #else
-#ifdef VO4_SOCKET_PROBE
-static void vo_probe_socket_shutdown(void);
+#ifdef MEO_SOCKET_PROBE
+static void meo_probe_socket_shutdown(void);
 #endif
-#if defined(VO4_CAPACITY_PROBE) || defined(ASYNC_OPERATION_PROBE) || defined(ASYNC_BACKEND_PROBE) || defined(VO4_SOCKET_PROBE) || defined(VO4_CALLBACK_PROBE)
-#define VO4_ASYNC_OPERATIONS 1
+#if defined(MEO_CAPACITY_PROBE) || defined(ASYNC_OPERATION_PROBE) || defined(ASYNC_BACKEND_PROBE) || defined(MEO_SOCKET_PROBE) || defined(MEO_CALLBACK_PROBE)
+#define MEO_ASYNC_OPERATIONS 1
 #endif
-#ifdef VO4_FILE_POOL_PROBE
-static void vo_file_probe_before_read(void);
+#ifdef MEO_FILE_POOL_PROBE
+static void meo_file_probe_before_read(void);
 #endif
 /* Fail only native pool startup. Scheduler threads must still run. */
-#ifdef VO4_RELIEF_PROBE
+#ifdef MEO_RELIEF_PROBE
 static int fail_worker_start(void);
-#elif defined(VO4_WORKER_ERROR_PROBE)
+#elif defined(MEO_WORKER_ERROR_PROBE)
 #define fail_worker_start() 1
 #endif
-#if defined(VO4_WORKER_ERROR_PROBE) || defined(VO4_RELIEF_PROBE)
+#if defined(MEO_WORKER_ERROR_PROBE) || defined(MEO_RELIEF_PROBE)
 #ifdef _WIN32
-#define CreateThread(a,b,fn,d,e,f) (!strcmp(#fn, "vo_io_worker") && fail_worker_start() ? \
+#define CreateThread(a,b,fn,d,e,f) (!strcmp(#fn, "meo_io_worker") && fail_worker_start() ? \
     (SetLastError(0x12345678), (HANDLE)NULL) : CreateThread(a,b,fn,d,e,f))
 #else
 #include <pthread.h>
-#define pthread_create(a,b,fn,d) (!strcmp(#fn, "vo_io_worker") && fail_worker_start() ? \
+#define pthread_create(a,b,fn,d) (!strcmp(#fn, "meo_io_worker") && fail_worker_start() ? \
     0x12345678 : pthread_create(a,b,fn,d))
 #endif
 #endif
 #define main sample_main
 #include "program.c"
 #undef main
-#ifdef VO4_OOM_LIBRARY
+#ifdef MEO_OOM_LIBRARY
 static int sample_main(void) {
-    VoLibraryContext *context = NULL;
+    MeoLibraryContext *context = NULL;
     int64_t result = 123;
-    if (vo4_p6_rescue_context_create(&context)) return 1;
+    if (meo_p6_rescue_context_create(&context)) return 1;
     /* The export first allocates its call state, then the managed Item. */
     fail_at = attempts + 2;
-    if (vo4_p6_rescue_recover(context, &result) || result != 42) return 2;
-    if (vo4_p6_rescue_recover(context, &result) || result != 7) return 3;
+    if (meo_p6_rescue_recover(context, &result) || result != 42) return 2;
+    if (meo_p6_rescue_recover(context, &result) || result != 7) return 3;
     fail_at = attempts + 2;
-    if (vo4_p6_rescue_propagate(context, &result) != VO4_LIBRARY_FATAL || result != 7) return 4;
-    if (vo4_p6_rescue_recover(context, &result) != VO4_LIBRARY_FAILED || result != 7) return 5;
-    return vo4_p6_rescue_context_destroy(context);
+    if (meo_p6_rescue_propagate(context, &result) != MEO_LIBRARY_FATAL || result != 7) return 4;
+    if (meo_p6_rescue_recover(context, &result) != MEO_LIBRARY_FAILED || result != 7) return 5;
+    return meo_p6_rescue_context_destroy(context);
 }
 #endif
-#ifdef VO4_PENDING_RETURN_LIBRARY
+#ifdef MEO_PENDING_RETURN_LIBRARY
 static int sample_main(void) {
-    VoLibraryContext *context = NULL;
+    MeoLibraryContext *context = NULL;
     unsigned char sentinel = 0;
-    VoLibraryBuffer output = {&sentinel, 123};
-    if (vo4_p7_pending_context_create(&context)) return 1;
-    if (vo4_p7_pending_read_message(context, &output) != VO4_LIBRARY_FATAL) return 2;
-    if (vo4_p7_pending_read_message(context, &output) != VO4_LIBRARY_FAILED) return 3;
+    MeoLibraryBuffer output = {&sentinel, 123};
+    if (meo_p7_pending_context_create(&context)) return 1;
+    if (meo_p7_pending_read_message(context, &output) != MEO_LIBRARY_FATAL) return 2;
+    if (meo_p7_pending_read_message(context, &output) != MEO_LIBRARY_FAILED) return 3;
     if (output.data != &sentinel || output.length != 123) return 4;
-    if (vo4_p7_pending_context_destroy(context)) return 5;
+    if (meo_p7_pending_context_destroy(context)) return 5;
     return 0;
 }
 #endif
-#ifdef VO4_CALLBACK_PROBE
+#ifdef MEO_CALLBACK_PROBE
 #include "retained_callback_probe.h"
 #endif
-#ifdef VO4_SOCKET_PROBE
+#ifdef MEO_SOCKET_PROBE
 #include "async_socket_probe.h"
 #endif
-#ifdef VO4_CAPACITY_PROBE
+#ifdef MEO_CAPACITY_PROBE
 /* Keep cancelled requests charged until the peer has used the remainder. */
 static uint64_t held[3];
 static uint64_t capacity_take(size_t bytes) {
-    VoIoOperation *op;
-    VoIoResult status = vo_io_admit(&vo_io_native, bytes, NULL, &op);
-    if (status == VO_IO_NOMEM) vo_out_of_memory("VO4 operation allocation failed\n");
-    if (status != VO_IO_ACCEPTED) abort();
+    MeoIoOperation *op;
+    MeoIoResult status = meo_io_admit(&meo_io_native, bytes, NULL, &op);
+    if (status == MEO_IO_NOMEM) meo_out_of_memory("MEO operation allocation failed\n");
+    if (status != MEO_IO_ACCEPTED) abort();
     uint64_t id = op->id;
-    vo_io_cancel(&id);
+    meo_io_cancel(&id);
     return id;
 }
 void capacity_hold(void) {
-    VoIoOperation *op;
+    MeoIoOperation *op;
     held[0] = capacity_take(6);
-    if (vo_io_admit(&vo_io_native, 1, NULL, &op) != VO_IO_BUSY || op) abort();
+    if (meo_io_admit(&meo_io_native, 1, NULL, &op) != MEO_IO_BUSY || op) abort();
     held[1] = capacity_take(0);
     held[2] = capacity_take(0);
-    if (vo_io_admit(&vo_io_native, 0, NULL, &op) != VO_IO_BUSY || op) abort();
+    if (meo_io_admit(&meo_io_native, 0, NULL, &op) != MEO_IO_BUSY || op) abort();
 }
 void capacity_peer(void) {
     uint64_t id = capacity_take(2);
-    if (vo_io_requests != 4 || vo_io_buffer_bytes != 8 ||
-        vo_io_finish(id, 0, 0) != VO_IO_DISCARDED) abort();
+    if (meo_io_requests != 4 || meo_io_buffer_bytes != 8 ||
+        meo_io_finish(id, 0, 0) != MEO_IO_DISCARDED) abort();
 }
 void capacity_release(void) {
     for (size_t i = 0; i < 3; ++i) {
-        if (held[i] && vo_io_finish(held[i], 0, 0) != VO_IO_DISCARDED) abort();
+        if (held[i] && meo_io_finish(held[i], 0, 0) != MEO_IO_DISCARDED) abort();
         held[i] = 0;
     }
-    if (vo_io_requests || vo_io_buffer_bytes) abort();
+    if (meo_io_requests || meo_io_buffer_bytes) abort();
 }
 #endif
-#ifdef VO4_RELIEF_PROBE
+#ifdef MEO_RELIEF_PROBE
 static int gated, released, denied;
 /* Called under the scheduler lock. Let the original workers drain the
    accepted queue after simulating failure to create the reserve. */
 static int fail_worker_start(void) {
-    if (vo_library_backend.pool.started != 2 || !getenv("VO4_DENY_RELIEF")) return 0;
-    if (denied || gated != 2 || !vo_library_backend.pool.head) abort();
+    if (meo_library_backend.pool.started != 2 || !getenv("MEO_DENY_RELIEF")) return 0;
+    if (denied || gated != 2 || !meo_library_backend.pool.head) abort();
     denied = released = 1;
-    vo_signal();
+    meo_signal();
     return 1;
 }
 int64_t relief_step(uint8_t *data, int64_t size) {
     if (size != 1) abort();
-    vo_lock();
-    VoIoPool *pool = &vo_library_backend.pool;
+    meo_lock();
+    MeoIoPool *pool = &meo_library_backend.pool;
     if (*data <= 2) {
         ++gated;
-        vo_signal();
-        while (!released && !vo_closing) vo_wait();
+        meo_signal();
+        while (!released && !meo_closing) meo_wait();
     } else {
-        if (denied != !!getenv("VO4_DENY_RELIEF")) abort();
+        if (denied != !!getenv("MEO_DENY_RELIEF")) abort();
         if (gated != 2 || pool->started != (denied ? 2 : 3) || pool->relief_at) abort();
         if (*data == 3 && !denied) {
-            if (released || vo_library_backend.pending != 3) abort();
+            if (released || meo_library_backend.pending != 3) abort();
             released = 1;
-            vo_signal();
+            meo_signal();
         }
     }
-    vo_unlock();
+    meo_unlock();
     *data += 10;
     return 1;
 }
@@ -394,38 +394,38 @@ void relief_wait(void) {
     ledger_lock();
     int failed = fail_at && attempts >= fail_at;
     ledger_unlock();
-    if (failed) vo_out_of_memory("VO4 operation allocation failed\n");
-    vo_lock();
-    while (gated < 2) vo_wait();
-    if (vo_library_backend.pool.started != 2) abort();
-    vo_unlock();
+    if (failed) meo_out_of_memory("MEO operation allocation failed\n");
+    meo_lock();
+    while (gated < 2) meo_wait();
+    if (meo_library_backend.pool.started != 2) abort();
+    meo_unlock();
 }
 #endif
-#ifdef VO4_FILE_POOL_PROBE
+#ifdef MEO_FILE_POOL_PROBE
 static int file_started, file_released;
-static void vo_file_probe_before_read(void) {
-    vo_lock();
+static void meo_file_probe_before_read(void) {
+    meo_lock();
     ++file_started;
-    vo_signal();
-    while (!vo_closing && ((!file_released && file_started == 1) || file_started == 5))
-        vo_wait();
-    vo_unlock();
+    meo_signal();
+    while (!meo_closing && ((!file_released && file_started == 1) || file_started == 5))
+        meo_wait();
+    meo_unlock();
 }
-void vo_probe_file_started(void) {
+void meo_probe_file_started(void) {
     /* After yield a failed child may never reach the worker barrier. */
     ledger_lock();
     int failed = fail_at && attempts >= fail_at;
     ledger_unlock();
-    if (failed) vo_out_of_memory("VO4 operation allocation failed\n");
-    vo_lock();
-    while (file_started < (file_released ? 5 : 1)) vo_wait();
-    vo_unlock();
+    if (failed) meo_out_of_memory("MEO operation allocation failed\n");
+    meo_lock();
+    while (file_started < (file_released ? 5 : 1)) meo_wait();
+    meo_unlock();
 }
-void vo_probe_file_release(void) {
-    vo_lock();
+void meo_probe_file_release(void) {
+    meo_lock();
     file_released = 1;
-    vo_signal();
-    vo_unlock();
+    meo_signal();
+    meo_unlock();
 }
 #endif
 #ifdef ASYNC_BACKEND_PROBE
@@ -435,33 +435,33 @@ void vo_probe_file_release(void) {
 #include "async_operation_probe.h"
 #endif
 #ifdef STACK_GROWTH_PROBE
-int64_t vo_probe_stack_charge(void) {
-    if (vo_process_charge_kib != vo_active_runtime->stack_charge_kib)
+int64_t meo_probe_stack_charge(void) {
+    if (meo_process_charge_kib != meo_active_runtime->stack_charge_kib)
         abort();
-    return (int64_t)vo_process_charge_kib;
+    return (int64_t)meo_process_charge_kib;
 }
 #endif
 #ifdef ISOLATE_OVERLAP
 static unsigned arrived;
-static VO4_RUNTIME_THREAD_LOCAL int64_t worker_marker;
-void vo_probe_arrive(int64_t marker) {
+static MEO_RUNTIME_THREAD_LOCAL int64_t worker_marker;
+void meo_probe_arrive(int64_t marker) {
     worker_marker = marker;
-    vo_lock();
+    meo_lock();
     ++arrived;
-    vo_signal();
-    while (arrived != 2) vo_wait();
-    vo_unlock();
+    meo_signal();
+    while (arrived != 2) meo_wait();
+    meo_unlock();
 }
-int64_t vo_probe_marker(void) { return worker_marker; }
+int64_t meo_probe_marker(void) { return worker_marker; }
 #endif
 #ifdef ISOLATE_SHUTDOWN
 static int started;
-void vo_probe_block(void) {
-    vo_lock();
+void meo_probe_block(void) {
+    meo_lock();
     started = 1;
-    vo_signal();
-    while (!vo_isolate_stopping()) vo_wait();
-    vo_unlock();
+    meo_signal();
+    while (!meo_isolate_stopping()) meo_wait();
+    meo_unlock();
 #ifdef _WIN32
     Sleep(100);
 #else
@@ -469,13 +469,13 @@ void vo_probe_block(void) {
     nanosleep(&delay, NULL);
 #endif
 }
-void vo_probe_started(void) {
-    vo_lock();
-    while (!started) vo_wait();
-    vo_unlock();
+void meo_probe_started(void) {
+    meo_lock();
+    while (!started) meo_wait();
+    meo_unlock();
 }
 #endif
-#ifdef VO4_EXAMPLE_NATIVE_PROBE
+#ifdef MEO_EXAMPLE_NATIVE_PROBE
 #include "api.c"
 #endif
 #endif
@@ -514,7 +514,7 @@ static const struct {
 };
 
 static void check_collection_cleanup_checkpoint(size_t count, size_t size) {
-    if (count != 1 || size != sizeof(VoAllocation) + vo_class_436c65616e7570436865636b706f696e74_type.size)
+    if (count != 1 || size != sizeof(MeoAllocation) + meo_class_436c65616e7570436865636b706f696e74_type.size)
         return;
     if (collection_checkpoints >= sizeof(collection_cleanup_checks) / sizeof(collection_cleanup_checks[0])) {
         fputs("unexpected collection cleanup checkpoint\n", stderr);
@@ -562,15 +562,15 @@ static void configure_allocation_probe(int argc, char **argv) {
     if (argc > 1)
         fail_at = (unsigned)strtoul(argv[1], NULL, 10);
     fail_continuously = argc > 2 && !strcmp(argv[2], "repeat");
-#ifdef VO4_COUNT_ATTEMPTS
+#ifdef MEO_COUNT_ATTEMPTS
     report_attempts = argc > 1 && !strcmp(argv[1], "count");
 #endif
 }
 
-#ifndef VO4_ALLOCATION_PROBE_ENTRY
-#define VO4_ALLOCATION_PROBE_ENTRY main
+#ifndef MEO_ALLOCATION_PROBE_ENTRY
+#define MEO_ALLOCATION_PROBE_ENTRY main
 #endif
-int VO4_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
+int MEO_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
 #ifdef ASAN_RUN
     if (setvbuf(stdout, NULL, _IONBF, 0))
         return 101;
@@ -595,24 +595,24 @@ int VO4_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
 #elif defined(MANAGED_STRUCT_PROBE)
     return probe_managed_struct_copy();
 #else
-#if defined(PROCESS_ARGUMENT_PROBE) && defined(VO4_PROCESS_ARGV)
+#if defined(PROCESS_ARGUMENT_PROBE) && defined(MEO_PROCESS_ARGV)
     int status = sample_main(argc, argv);
 #else
     int status = sample_main();
 #endif
-#ifdef VO4_CHECK_NO_ALLOCATIONS
+#ifdef MEO_CHECK_NO_ALLOCATIONS
     if (attempts) return 96;
 #endif
-#ifdef VO4_CALLBACK_PROBE
-    vo_probe_callback_join(status);
+#ifdef MEO_CALLBACK_PROBE
+    meo_probe_callback_join(status);
 #endif
 #ifdef ASYNC_BACKEND_PROBE
-    if (vo_io_backends || vo_io_pending || vo_io_heap.bytes || vo_io_waits) abort();
+    if (meo_io_backends || meo_io_pending || meo_io_heap.bytes || meo_io_waits) abort();
     if (!status && (backend_drained != 3 || backend_stopped != 3 || late_ack != 1)) abort();
 #endif
 #ifdef ASYNC_OPERATION_PROBE
     io_check_empty();
-    if (getenv("VO4_PROBE_BUSY_MOVE") && (io_released[0] != 1 || io_released[1] != 1)) abort();
+    if (getenv("MEO_PROBE_BUSY_MOVE") && (io_released[0] != 1 || io_released[1] != 1)) abort();
     if (!status) {
         if (!io_drained || io_released[2] != 1 || io_released[4] != 1)
             abort();

@@ -28,7 +28,7 @@ def main():
     args = parser.parse_args()
     compiler, cc, clang = args.compiler.resolve(), args.cc.resolve(), args.reference_cc.resolve()
     unsafe = "--allow-unsafe-macos-native-snapshots"
-    with tempfile.TemporaryDirectory(prefix="vo4-macos-native-", dir="/tmp") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-macos-native-", dir="/tmp") as directory:
         root = Path(directory)
         tmp = root / "temporary files"
         headers = root / "headers café;$(touch injected)"
@@ -36,10 +36,10 @@ def main():
         tmp.mkdir()
         headers.mkdir()
         project.mkdir()
-        header, source, generated = headers / "api.h", project / "program.vo4", root / "program.c"
+        header, source, generated = headers / "api.h", project / "program.meo", root / "program.c"
         executable = source.with_suffix("")
-        env = dict(os.environ, VO4_CLANG=str(clang), TMPDIR=str(tmp))
-        env.pop("VO4_TEST_FAKE_COMPILER", None)
+        env = dict(os.environ, MEO_CLANG=str(clang), TMPDIR=str(tmp))
+        env.pop("MEO_TEST_FAKE_COMPILER", None)
 
         def run(*command, status=0, contains=None, environment=env):
             result = subprocess.run([str(x) for x in command], cwd=root, env=environment,
@@ -276,8 +276,8 @@ def main():
             "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c",
             *reference_names, status=1)
         marked, twice = root / "marked.o", root / "marked-twice.o"
-        run(witness_probe, witness_object, marked, "native_value", "vo4_witness_0", host_cpu)
-        run(witness_probe, marked, twice, "other_value", "vo4_witness_1", host_cpu)
+        run(witness_probe, witness_object, marked, "native_value", "meo_witness_0", host_cpu)
+        run(witness_probe, marked, twice, "other_value", "meo_witness_1", host_cpu)
         witness_archive = root / "witness.a"
         run("ar", "rcs", witness_archive, twice)
         witness_main = root / "witness-main.c"
@@ -285,43 +285,43 @@ def main():
             "int native_value(void); int other_value(void); int helper(void) { return 35; }\n"
             "int test(void) { return native_value() + other_value(); }\n", encoding="utf-8")
         witness_library = root / "witness.dylib"
-        run(clang, "-dynamiclib", witness_main, witness_archive, "-Wl,-u,_vo4_witness_0",
-            "-Wl,-u,_vo4_witness_1", "-o", witness_library)
+        run(clang, "-dynamiclib", witness_main, witness_archive, "-Wl,-u,_meo_witness_0",
+            "-Wl,-u,_meo_witness_1", "-o", witness_library)
         linked = ctypes.CDLL(str(witness_library))
         if linked.test() != 83 or any(
                 ctypes.cast(getattr(linked, provider), ctypes.c_void_p).value !=
                 ctypes.cast(getattr(linked, alias), ctypes.c_void_p).value
-                for provider, alias in (("native_value", "vo4_witness_0"),
-                                        ("other_value", "vo4_witness_1"))):
+                for provider, alias in (("native_value", "meo_witness_0"),
+                                        ("other_value", "meo_witness_1"))):
             raise RuntimeError("Marked Mach-O object lost a provider or relocation")
         witness_main.write_text(
             "__attribute__((weak)) int native_value(void) { return 99; } "
             "int other_value(void); int helper(void) { return 35; }\n"
             "int test(void) { return native_value() + other_value(); }\n", encoding="utf-8")
         conflict = root / "witness-conflict.dylib"
-        run(clang, "-dynamiclib", witness_main, witness_archive, "-Wl,-u,_vo4_witness_0",
-            "-Wl,-u,_vo4_witness_1", "-o", conflict)
+        run(clang, "-dynamiclib", witness_main, witness_archive, "-Wl,-u,_meo_witness_0",
+            "-Wl,-u,_meo_witness_1", "-o", conflict)
         linked_conflict = ctypes.CDLL(str(conflict))
         if linked_conflict.test() != 83 or (
                 ctypes.cast(linked_conflict.native_value, ctypes.c_void_p).value !=
-                ctypes.cast(linked_conflict.vo4_witness_0, ctypes.c_void_p).value):
+                ctypes.cast(linked_conflict.meo_witness_0, ctypes.c_void_p).value):
             raise RuntimeError("Witness did not retain the strong archive provider")
         extra_source, extra_object = root / "witness-extra.c", root / "witness-extra.o"
         extra_source.write_text("extern int helper(void); int third_value(void) { return helper()+8; }\n"
-                                "int vo4_blocked(void) { return 1; }\n"
-                                "__attribute__((used)) static int vo4_hidden(void) { return 1; }\n",
+                                "int meo_blocked(void) { return 1; }\n"
+                                "__attribute__((used)) static int meo_hidden(void) { return 1; }\n",
                                 encoding="utf-8")
         run(clang, "-c", extra_source, "-o", extra_object)
         input_archive, output_archive = root / "witness-input.a", root / "witness-output.a"
         run("ar", "rcs", input_archive, witness_object, extra_object)
         for path in (witness_object, input_archive):
-            run(witness_probe, "--check-names", path, host_cpu, "vo4_available_0", "vo4_available_1")
-            for names in (("native_value",), ("helper",), ("vo4_available_0", "vo4_available_0")):
+            run(witness_probe, "--check-names", path, host_cpu, "meo_available_0", "meo_available_1")
+            for names in (("native_value",), ("helper",), ("meo_available_0", "meo_available_0")):
                 run(witness_probe, "--check-names", path, host_cpu, *names, status=1)
-        for name in ("vo4_hidden", "vo4_blocked"):
+        for name in ("meo_hidden", "meo_blocked"):
             run(witness_probe, "--check-names", input_archive, host_cpu, name, status=1)
         run(witness_probe, "--check-names", witness_object,
-            "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c", "vo4_available_0", status=1)
+            "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c", "meo_available_0", status=1)
         snapshot_probe = root / "compile-snapshot-probe"
         run(cc, "-std=c99", "-I", driver, "-o", snapshot_probe,
             ROOT / "tests" / "fixtures" / "macos_compile_snapshot_probe.c",
@@ -350,16 +350,16 @@ def main():
             run(*snapshot_args, "link")
             if ctypes.CDLL(str(snapshot_library)).test() != 42:
                 raise RuntimeError("Streamed compiled object returned an incorrect result")
-        archive_arguments = ("native_value", "vo4_archive_0", "other_value", "vo4_archive_1",
-                             "third_value", "vo4_archive_2")
+        archive_arguments = ("native_value", "meo_archive_0", "other_value", "meo_archive_1",
+                             "third_value", "meo_archive_2")
         run(witness_probe, "--archive", input_archive, output_archive, host_cpu, *archive_arguments)
         witness_main.write_text(
             "int native_value(void); int other_value(void); int third_value(void); "
             "int helper(void) { return 35; }\n"
             "int test(void) { return native_value()+other_value()+third_value(); }\n", encoding="utf-8")
         archive_library = root / "witness-archive.dylib"
-        run(clang, "-dynamiclib", witness_main, output_archive, "-Wl,-u,_vo4_archive_0",
-            "-Wl,-u,_vo4_archive_1", "-Wl,-u,_vo4_archive_2", "-o", archive_library)
+        run(clang, "-dynamiclib", witness_main, output_archive, "-Wl,-u,_meo_archive_0",
+            "-Wl,-u,_meo_archive_1", "-Wl,-u,_meo_archive_2", "-o", archive_library)
         linked_archive = ctypes.CDLL(str(archive_library))
         if linked_archive.test() != 126 or any(
                 ctypes.cast(getattr(linked_archive, provider), ctypes.c_void_p).value !=
@@ -368,9 +368,9 @@ def main():
             raise RuntimeError("Rewritten archive lost a provider, witness, or relocation")
         local_object, local_twice = root / "local-witness.o", root / "local-witness-twice.o"
         run(witness_probe, "--local-object", witness_object, local_object,
-            "native_value", "vo4_local_0", host_cpu)
+            "native_value", "meo_local_0", host_cpu)
         run(witness_probe, "--local-object", local_object, local_twice,
-            "other_value", "vo4_local_1", host_cpu)
+            "other_value", "meo_local_1", host_cpu)
         local_object_archive = root / "local-witness-object.a"
         run("ar", "rcs", local_object_archive, local_twice)
         local_main = root / "local-witness-main.c"
@@ -383,12 +383,12 @@ def main():
         if ctypes.CDLL(str(local_object_library)).test() != 83:
             raise RuntimeError("Local witness marking changed object relocations")
         run(witness_probe, "--verify-local-image", local_object_library, host_cpu, "library",
-            "native_value", "vo4_local_0", "other_value", "vo4_local_1")
+            "native_value", "meo_local_0", "other_value", "meo_local_1")
         local_archive, local_library = root / "local-witness-archive.a", root / "local-witness-archive.dylib"
-        local_arguments = ("native_value", "vo4_local_0", "other_value", "vo4_local_1",
-                           "third_value", "vo4_local_2")
+        local_arguments = ("native_value", "meo_local_0", "other_value", "meo_local_1",
+                           "third_value", "meo_local_2")
         run(witness_probe, "--local-archive", input_archive, local_archive, host_cpu, *local_arguments)
-        run(witness_probe, "--check-names", local_archive, host_cpu, "vo4_local_0", status=1)
+        run(witness_probe, "--check-names", local_archive, host_cpu, "meo_local_0", status=1)
         run(clang, "-dynamiclib", witness_main, local_archive, "-Wl,-dead_strip",
             "-Wl,-u,_native_value", "-Wl,-u,_other_value", "-Wl,-u,_third_value", "-o", local_library)
         if ctypes.CDLL(str(local_library)).test() != 126:
@@ -401,10 +401,10 @@ def main():
         run(clang, "-dynamiclib", competing_source, local_archive, "-Wl,-u,_native_value",
             "-o", competing_library)
         run(witness_probe, "--verify-local-image", competing_library, host_cpu, "library",
-            "native_value", "vo4_local_0", status=1)
+            "native_value", "meo_local_0", status=1)
         collision_source, collision_object = root / "local-collision.s", root / "local-collision.o"
         collision_source.write_text(
-            ".text\n.globl _collision_function\n_collision_function:\n_vo4_local_0:\n ret\n",
+            ".text\n.globl _collision_function\n_collision_function:\n_meo_local_0:\n ret\n",
             encoding="utf-8")
         run(clang, "-c", collision_source, "-o", collision_object)
         collision_library = root / "local-collision.dylib"
@@ -420,17 +420,17 @@ def main():
         rejected_local = root / "local-rejected.a"
         rejected_local.write_bytes(b"preserved")
         run(witness_probe, "--local-archive", input_archive, rejected_local, host_cpu,
-            "native_value", "vo4_hidden", status=1)
+            "native_value", "meo_hidden", status=1)
         if rejected_local.read_bytes() != b"preserved":
             raise RuntimeError("Rejected local witness archive changed existing output")
         run(witness_probe, "--verify-local-image", archive_library, host_cpu, "library",
             *archive_arguments, status=1)
         verify_arguments = (witness_probe, "--verify-image", archive_library, host_cpu, "library")
         run(*verify_arguments, *archive_arguments)
-        run(*verify_arguments, "native_value", "vo4_archive_1", status=1)
+        run(*verify_arguments, "native_value", "meo_archive_1", status=1)
         run(*verify_arguments, "native_value", "missing_witness", status=1)
-        run(*verify_arguments, "native_value", "vo4_archive_0",
-            "native_value", "vo4_archive_2", status=1)
+        run(*verify_arguments, "native_value", "meo_archive_0",
+            "native_value", "meo_archive_2", status=1)
         run(witness_probe, "--verify-image", archive_library, host_cpu, "executable",
             *archive_arguments, status=1)
         export_list = root / "witness-exports.txt"
@@ -441,8 +441,8 @@ def main():
             "-Wl,-exported_symbols_list," + str(export_list), "-o", local_hidden_library)
         run(witness_probe, "--verify-local-image", local_hidden_library, host_cpu, "library", *local_arguments)
         hidden_library = root / "witness-hidden.dylib"
-        run(clang, "-dynamiclib", witness_main, output_archive, "-Wl,-u,_vo4_archive_0",
-            "-Wl,-u,_vo4_archive_1", "-Wl,-u,_vo4_archive_2",
+        run(clang, "-dynamiclib", witness_main, output_archive, "-Wl,-u,_meo_archive_0",
+            "-Wl,-u,_meo_archive_1", "-Wl,-u,_meo_archive_2",
             "-Wl,-exported_symbols_list," + str(export_list), "-o", hidden_library)
         run(witness_probe, "--verify-image", hidden_library, host_cpu, "library", *archive_arguments)
         dynamic_source, dynamic_library = root / "witness-dynamic.c", root / "witness-dynamic.dylib"
@@ -453,11 +453,11 @@ def main():
             "int native_value(void); int dynamic_value(void); int helper(void) { return 35; }\n"
             "int test(void) { return native_value() + dynamic_value(); }\n", encoding="utf-8")
         run(clang, "-dynamiclib", mixed_source, output_archive, dynamic_library,
-            "-Wl,-u,_vo4_archive_0", "-o", mixed_library)
+            "-Wl,-u,_meo_archive_0", "-o", mixed_library)
         if ctypes.CDLL(str(mixed_library)).test() != 53:
             raise RuntimeError("Mixed witness probe returned the wrong result")
         run(witness_probe, "--verify-image", mixed_library, host_cpu, "library",
-            "native_value", "vo4_archive_0")
+            "native_value", "meo_archive_0")
         damaged_image = root / "witness-damaged.dylib"
         original_image = archive_library.read_bytes()
         command_position = 32
@@ -477,7 +477,7 @@ def main():
             name_offset = struct.unpack_from("<I", original_image, entry)[0]
             start = stroff + name_offset
             end = original_image.find(b"\0", start, stroff + strsize)
-            if original_image[start:end] == b"_vo4_archive_0":
+            if original_image[start:end] == b"_meo_archive_0":
                 witness_entry = entry
                 break
         if witness_entry is None:
@@ -505,10 +505,10 @@ def main():
             "int native_value(void); int helper(void) { return 35; }\n"
             "int main(void) { return native_value() != 42; }\n", encoding="utf-8")
         witness_executable = root / "witness-executable"
-        run(clang, executable_main, output_archive, "-Wl,-u,_vo4_archive_0", "-o", witness_executable)
+        run(clang, executable_main, output_archive, "-Wl,-u,_meo_archive_0", "-o", witness_executable)
         run(witness_executable)
         run(witness_probe, "--verify-image", witness_executable, host_cpu, "executable",
-            "native_value", "vo4_archive_0")
+            "native_value", "meo_archive_0")
         stream_probe = root / "stream-link-probe"
         run(cc, "-std=c99", "-I", driver, "-o", stream_probe,
             ROOT / "tests" / "fixtures" / "macos_stream_link_probe.c")
@@ -578,7 +578,7 @@ def main():
                 raise RuntimeError("Original archive was accepted as canonically named")
             forged_names = root / "forged-member-names.a"
             forged_names.write_bytes(named_archives[0].read_bytes().replace(
-                b"vo4_m_00000000.o", b"vo4_m_00000001.o", 1))
+                b"meo_m_00000000.o", b"meo_m_00000001.o", 1))
             if run(witness_probe, "--count-named-members", forged_names, host_cpu,
                    status=1).stdout != "0":
                 raise RuntimeError("Duplicate archive identities were accepted")
@@ -600,7 +600,7 @@ def main():
             if ([name for name, _ in original_members] !=
                     [b"same.o", b"same.o", b"untrusted)\n[  9] forged.o"] or
                 [name for name, _ in named_members] !=
-                    [b"vo4_m_00000000.o", b"vo4_m_00000001.o", b"vo4_m_00000002.o"] or
+                    [b"meo_m_00000000.o", b"meo_m_00000001.o", b"meo_m_00000002.o"] or
                 [object_data for _, object_data in original_members] !=
                     [object_data for _, object_data in named_members]):
                 raise RuntimeError("Member naming changed archive order or object contents")
@@ -615,7 +615,7 @@ def main():
                 raise RuntimeError("Rejected archive naming changed existing output")
             named_marked = root / "map-first-named-marked.a"
             run(witness_probe, "--local-archive", named_archives[0], named_marked, host_cpu,
-                "map_root", "vo4_map_witness")
+                "map_root", "meo_map_witness")
             if run(witness_probe, "--count-named-members", named_marked, host_cpu).stdout != "3":
                 raise RuntimeError("Witness rewriting changed archive identities")
             if run(witness_probe, "--count-named-members", malformed_named_input, host_cpu,
@@ -645,13 +645,13 @@ def main():
             descriptor_line, link_map = report.split("\n", 1)
             descriptors = list(map(int, descriptor_line.split()))
             if (len(descriptors) != 2 or descriptors[0] == descriptors[1] or
-                f"/dev/fd/{descriptors[0]}(vo4_m_00000000.o)" not in link_map or
-                f"/dev/fd/{descriptors[1]}(vo4_m_00000000.o)" not in link_map or
-                "vo4_m_00000001.o" in link_map or "vo4_m_00000002.o" in link_map or
+                f"/dev/fd/{descriptors[0]}(meo_m_00000000.o)" not in link_map or
+                f"/dev/fd/{descriptors[1]}(meo_m_00000000.o)" not in link_map or
+                "meo_m_00000001.o" in link_map or "meo_m_00000002.o" in link_map or
                     ctypes.CDLL(str(map_library)).test() != 42):
                 raise RuntimeError("Linker map did not identify extracted archive members")
             run(witness_probe, "--verify-local-image", map_library, host_cpu, "library",
-                "map_root", "vo4_map_witness")
+                "map_root", "meo_map_witness")
             sdk_path = Path(run("/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path").stdout.strip())
             system_stub = sdk_path / "usr" / "lib" / "libSystem.tbd"
             reported_stubs = [line.split("] ", 1)[1] for line in link_map.splitlines()
@@ -703,7 +703,7 @@ def main():
                              args.lld.absolute(), prepared_map_library)
             succeeded, _, changed, phase = map(int, run(
                 static_probe, "--prepare-map", *snapshot_args, 0,
-                environment=dict(env, VO4_TEST_REMOVE_OBJECT_AFTER_FIRST="1")).stdout.split())
+                environment=dict(env, MEO_TEST_REMOVE_OBJECT_AFTER_FIRST="1")).stdout.split())
             if not succeeded or changed or phase != 3 or removable_object.exists():
                 raise RuntimeError("Two-link preparation reopened the captured object")
             removable_stub = root / "removable-system.tbd"
@@ -713,13 +713,13 @@ def main():
                                   args.lld.absolute(), prepared_map_library)
             succeeded, _, changed, phase = map(int, run(
                 static_probe, "--prepare-map", *stub_snapshot_args, 0,
-                environment=dict(env, VO4_TEST_REMOVE_STUB_AFTER_FIRST="1")).stdout.split())
+                environment=dict(env, MEO_TEST_REMOVE_STUB_AFTER_FIRST="1")).stdout.split())
             if not succeeded or changed or phase != 3 or removable_stub.exists():
                 raise RuntimeError("Two-link preparation reopened the captured system stub")
             removable_stub.write_bytes(system_stub.read_bytes())
             succeeded, _, changed, phase = map(int, run(
                 static_probe, "--prepare-map", *stub_snapshot_args, 0,
-                environment=dict(env, VO4_TEST_REPLACE_STUB_AFTER_FIRST="1")).stdout.split())
+                environment=dict(env, MEO_TEST_REPLACE_STUB_AFTER_FIRST="1")).stdout.split())
             if (not succeeded or changed or phase != 3 or
                     removable_stub.read_bytes() != b"replacement"):
                 raise RuntimeError("Two-link preparation used a replaced system stub")
@@ -741,7 +741,7 @@ def main():
                 if succeeded or changed:
                     raise RuntimeError(f"Extracted reference preparation failure {failure} was not atomic")
                 check_unpublished()
-            for mode in ("VO4_TEST_EXTRA_WEAK", "VO4_TEST_EXTRA_INVALID", "VO4_TEST_EXTRA_SHORT"):
+            for mode in ("MEO_TEST_EXTRA_WEAK", "MEO_TEST_EXTRA_INVALID", "MEO_TEST_EXTRA_SHORT"):
                 succeeded, _, changed, _ = map(int, run(
                     static_probe, "--prepare-map", *prepare_args, 0,
                     environment=dict(env, **{mode: "1"})).stdout.split())
@@ -753,7 +753,7 @@ def main():
             prepared_map_library.write_bytes(sentinel)
             competing_result = run(
                 static_probe, "--prepare-map", *prepare_args, 0,
-                environment=dict(env, VO4_TEST_COMPETING_OBJECT=str(competing_object)))
+                environment=dict(env, MEO_TEST_COMPETING_OBJECT=str(competing_object)))
             succeeded, _, changed, phase = map(int, competing_result.stdout.split())
             if succeeded or changed or phase != 2:
                 raise RuntimeError("Changed archive extraction was not rejected before provider verification: "
@@ -761,7 +761,7 @@ def main():
             check_unpublished()
             succeeded, _, changed, phase = map(int, run(
                 static_probe, "--prepare-map", *prepare_args, 0,
-                environment=dict(env, VO4_TEST_CORRUPT_TRANSITIVE="1")).stdout.split())
+                environment=dict(env, MEO_TEST_CORRUPT_TRANSITIVE="1")).stdout.split())
             if succeeded or changed or phase != 3:
                 raise RuntimeError("Transitive provider witness was not verified")
             check_unpublished()
@@ -856,15 +856,15 @@ def main():
                 raise RuntimeError("Map omitting a streamed object was accepted or modified selection")
             map_file.write_text(link_map, encoding="utf-8")
             archive_record = next(line for line in link_map.splitlines()
-                                  if f"/dev/fd/{descriptors[0]}(vo4_m_00000000.o)" in line)
+                                  if f"/dev/fd/{descriptors[0]}(meo_m_00000000.o)" in line)
             for bad in (
                 link_map.replace("# Object files:", "# Objects:", 1),
                 link_map.replace("# Arch: arm64" if host_cpu == "0x0100000c" else "# Arch: x86_64",
                                  "# Arch: unknown", 1),
                 link_map.replace(str(map_main_object), str(root / "unexpected.o"), 1),
                 link_map.replace(archive_record, archive_record + "\n" + archive_record, 1),
-                link_map.replace("vo4_m_00000000.o", "vo4_m_00000003.o", 1),
-                link_map.replace("vo4_m_00000000.o", "vo4_m_0000000G.o", 1),
+                link_map.replace("meo_m_00000000.o", "meo_m_00000003.o", 1),
+                link_map.replace("meo_m_00000000.o", "meo_m_0000000G.o", 1),
                 link_map.replace(f"/dev/fd/{descriptors[0]}", f"/dev/fd/0{descriptors[0]}", 1),
                 link_map.replace(f"/dev/fd/{descriptors[0]}", "/dev/fd/99999999999999999999", 1),
                 link_map.replace("# Symbols:", "# Missing symbols:", 1),
@@ -886,8 +886,8 @@ def main():
             duplicate_map = (f"# Path: {map_library}\n"
                              f"# Arch: {'arm64' if host_cpu == '0x0100000c' else 'x86_64'}\n"
                              f"# Object files:\n[  0] linker synthesized\n"
-                             f"[  1] /dev/fd/{descriptors[0]}(vo4_m_00000000.o)\n"
-                             f"[  2] /dev/fd/{descriptors[0]}(vo4_m_00000000.o)\n"
+                             f"[  1] /dev/fd/{descriptors[0]}(meo_m_00000000.o)\n"
+                             f"[  2] /dev/fd/{descriptors[0]}(meo_m_00000000.o)\n"
                              "# Sections:\n# Symbols:\n")
             map_file.write_text(duplicate_map, encoding="utf-8")
             if run(stream_probe, "--parse-map", *parse_args, status=1).stdout != "9 9 9 9":
@@ -921,9 +921,9 @@ def main():
                 run(clang, "-c", stream_source, "-o", stream_object)
                 run("ar", "rcs", stream_archive, stream_object)
                 run(witness_probe, "--archive", stream_archive, stream_marked, host_cpu,
-                    f"stream_value_{i}", f"vo4_stream_{i}")
+                    f"stream_value_{i}", f"meo_stream_{i}")
                 run(witness_probe, "--local-archive", stream_archive, stream_local, host_cpu,
-                    f"stream_value_{i}", f"vo4_stream_{i}")
+                    f"stream_value_{i}", f"meo_stream_{i}")
                 streams.append(stream_marked)
                 local_streams.append(stream_local)
             stream_main = root / "stream-main.c"
@@ -935,18 +935,18 @@ def main():
             linked_stream = ctypes.CDLL(str(stream_library))
             if linked_stream.test() != 41 or any(
                     ctypes.cast(getattr(linked_stream, f"stream_value_{i}"), ctypes.c_void_p).value !=
-                    ctypes.cast(getattr(linked_stream, f"vo4_stream_{i}"), ctypes.c_void_p).value
+                    ctypes.cast(getattr(linked_stream, f"meo_stream_{i}"), ctypes.c_void_p).value
                     for i in range(2)):
                 raise RuntimeError("LLVM streamed archives lost a provider or witness")
             run(witness_probe, "--verify-image", stream_library, host_cpu, "library",
-                "stream_value_0", "vo4_stream_0", "stream_value_1", "vo4_stream_1")
+                "stream_value_0", "meo_stream_0", "stream_value_1", "meo_stream_1")
             local_stream_library = root / "stream-local.dylib"
             run(stream_probe, clang, f"-fuse-ld={args.lld.absolute()}", stream_main,
                 *local_streams, local_stream_library, "local")
             if ctypes.CDLL(str(local_stream_library)).test() != 41:
                 raise RuntimeError("LLVM streamed local witness archives changed provider calls")
             run(witness_probe, "--verify-local-image", local_stream_library, host_cpu, "library",
-                "stream_value_0", "vo4_stream_0", "stream_value_1", "vo4_stream_1")
+                "stream_value_0", "meo_stream_0", "stream_value_1", "meo_stream_1")
             other_arch = "x86_64" if host_cpu == "0x0100000c" else "arm64"
             other_cpu = "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c"
             other_source = root / "other-image.c"
@@ -958,32 +958,32 @@ def main():
             run(clang, "-target", f"{other_arch}-apple-macos11", "-c", other_source, "-o", other_object)
             run("ar", "rcs", other_archive, other_object)
             run(witness_probe, "--archive", other_archive, other_marked, other_cpu,
-                "other_provider", "vo4_other_witness")
+                "other_provider", "meo_other_witness")
             run(clang, "-target", f"{other_arch}-apple-macos11", "-dynamiclib",
-                f"-fuse-ld={args.lld.absolute()}", other_marked, "-Wl,-u,_vo4_other_witness",
+                f"-fuse-ld={args.lld.absolute()}", other_marked, "-Wl,-u,_meo_other_witness",
                 "-o", other_image)
             run(witness_probe, "--verify-image", other_image, other_cpu, "library",
-                "other_provider", "vo4_other_witness")
+                "other_provider", "meo_other_witness")
             run(witness_probe, "--verify-image", other_image, host_cpu, "library",
-                "other_provider", "vo4_other_witness", status=1)
+                "other_provider", "meo_other_witness", status=1)
             run(witness_probe, "--local-archive", other_archive, other_marked, other_cpu,
-                "other_provider", "vo4_other_local")
+                "other_provider", "meo_other_local")
             run(clang, "-target", f"{other_arch}-apple-macos11", "-dynamiclib",
                 f"-fuse-ld={args.lld.absolute()}", other_marked, "-Wl,-u,_other_provider",
                 "-o", other_image)
             run(witness_probe, "--verify-local-image", other_image, other_cpu, "library",
-                "other_provider", "vo4_other_local")
+                "other_provider", "meo_other_local")
         preserved_archive = root / "preserved-witness.a"
         preserved_archive.write_bytes(b"preserved")
         broken_archive = root / "broken-witness.a"
         broken_archive.write_bytes(input_archive.read_bytes()[:-1])
-        run(witness_probe, "--check-names", broken_archive, host_cpu, "vo4_available_0", status=1)
+        run(witness_probe, "--check-names", broken_archive, host_cpu, "meo_available_0", status=1)
         for path, names in (
                 (broken_archive, archive_arguments),
-                (input_archive, ("missing", "vo4_archive_0")),
-                (input_archive, ("native_value", "vo4_blocked")),
-                (input_archive, ("native_value", "vo4_hidden")),
-                (input_archive, ("native_value", "vo4_archive_0", "third_value", "vo4_archive_0")),
+                (input_archive, ("missing", "meo_archive_0")),
+                (input_archive, ("native_value", "meo_blocked")),
+                (input_archive, ("native_value", "meo_hidden")),
+                (input_archive, ("native_value", "meo_archive_0", "third_value", "meo_archive_0")),
                 (input_archive, ("native_value", "third_value"))):
             run(witness_probe, "--archive", path, preserved_archive, host_cpu, *names, status=1)
             if preserved_archive.read_bytes() != b"preserved":
@@ -1021,17 +1021,17 @@ def main():
         preserved = root / "preserved-witness.o"
         preserved.write_bytes(b"preserved")
         for contents, provider, witness, cpu in (
-                (original_object[:-1], "native_value", "vo4_witness_0", host_cpu),
-                (original_object, "missing", "vo4_witness_0", host_cpu),
+                (original_object[:-1], "native_value", "meo_witness_0", host_cpu),
+                (original_object, "missing", "meo_witness_0", host_cpu),
                 (original_object, "native_value", "helper", host_cpu),
-                (original_object, "native_value", "vo4_witness_0",
+                (original_object, "native_value", "meo_witness_0",
                  "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c"),
-                (overlap, "native_value", "vo4_witness_0", host_cpu),
-                (bad_relocation, "native_value", "vo4_witness_0", host_cpu),
-                (bad_groups, "native_value", "vo4_witness_0", host_cpu),
-                (bad_symbol_group, "native_value", "vo4_witness_0", host_cpu),
-                (unknown_command, "native_value", "vo4_witness_0", host_cpu),
-                (twice.read_bytes(), "native_value", "vo4_witness_1", host_cpu)):
+                (overlap, "native_value", "meo_witness_0", host_cpu),
+                (bad_relocation, "native_value", "meo_witness_0", host_cpu),
+                (bad_groups, "native_value", "meo_witness_0", host_cpu),
+                (bad_symbol_group, "native_value", "meo_witness_0", host_cpu),
+                (unknown_command, "native_value", "meo_witness_0", host_cpu),
+                (twice.read_bytes(), "native_value", "meo_witness_1", host_cpu)):
             bad_object.write_bytes(contents)
             run(witness_probe, bad_object, preserved, provider, witness, cpu, status=1)
             if preserved.read_bytes() != b"preserved":
@@ -1040,9 +1040,9 @@ def main():
         other_arch = "x86_64" if host_cpu == "0x0100000c" else "arm64"
         other_cpu = "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c"
         run(clang, "-target", f"{other_arch}-apple-macos11", "-c", witness_source, "-o", other_witness_object)
-        run(witness_probe, other_witness_object, other_marked, "native_value", "vo4_witness_0", other_cpu)
+        run(witness_probe, other_witness_object, other_marked, "native_value", "meo_witness_0", other_cpu)
         names = run("nm", "-g", other_marked).stdout
-        if "_native_value" not in names or "_vo4_witness_0" not in names:
+        if "_native_value" not in names or "_meo_witness_0" not in names:
             raise RuntimeError("Cross-architecture witness object lost its symbols")
         previous_binary = executable.read_bytes()
         generated.write_text("preserved", encoding="utf-8")
@@ -1054,7 +1054,7 @@ def main():
         # A system stub can resolve getpid before a strong archive provider.
         # Until the production static path verifies origin, even this valid
         # archive must not replace an existing source executable.
-        system_source, system_header = root / "system-shadow.vo4", root / "system-shadow.h"
+        system_source, system_header = root / "system-shadow.meo", root / "system-shadow.h"
         system_provider, system_object = root / "system-shadow.c", root / "system-shadow.o"
         system_archive, system_output = root / "system-shadow.a", root / "system-shadow"
         system_generated = root / "system-shadow-generated.c"
@@ -1177,7 +1177,7 @@ def main():
         no_snapshot_backend.chmod(0o755)
         for options in ([], [unsafe]):
             result = run(compiler, *options, "--c-header", header, "--native-lib", providers[0], source,
-                         environment=dict(env, VO4_CLANG=str(no_snapshot_backend)))
+                         environment=dict(env, MEO_CLANG=str(no_snapshot_backend)))
             if options and "unsafe native snapshots have been removed" not in result.stderr:
                 raise RuntimeError("Retired unsafe flag did not warn")
             if run(executable).stdout != "3\n":
@@ -1210,7 +1210,7 @@ def main():
         corrupt_backend.chmod(0o755)
         run(compiler, "--c-header", header, "--native-lib", providers[0], source,
             status=1, contains="could not bind validated macOS native imports",
-            environment=dict(env, VO4_CLANG=str(corrupt_backend)))
+            environment=dict(env, MEO_CLANG=str(corrupt_backend)))
         if executable.read_bytes() != previous_deferred:
             raise RuntimeError("Invalid deferred import replaced existing output")
         versioned = root / "versioned.dylib"
@@ -1244,7 +1244,7 @@ def main():
         second_source.write_text("#include <stdint.h>\nint64_t subtract(int64_t a, int64_t b) { return a-b; }\n",
                                  encoding="utf-8")
         run(clang, "-std=c99", "-dynamiclib", "-o", second_library, second_source)
-        multi_header, multi_source = root / "multi.h", root / "multi.vo4"
+        multi_header, multi_source = root / "multi.h", root / "multi.meo"
         multi_header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n"
                                 "int64_t subtract(int64_t, int64_t);\n", encoding="utf-8")
         multi_source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b);\n'
@@ -1287,17 +1287,17 @@ def main():
             f"#!{sys.executable}\n"
             "import os, pathlib, sys\n"
             "if '-c' not in sys.argv:\n"
-            "    pathlib.Path(os.environ['VO4_TEST_PROVIDER']).write_bytes(b'replaced')\n"
+            "    pathlib.Path(os.environ['MEO_TEST_PROVIDER']).write_bytes(b'replaced')\n"
             f"os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n", encoding="utf-8")
         replacing_backend.chmod(0o755)
         try:
             run(compiler, "--c-header", header, "--native-lib", providers[0], source,
-                environment=dict(env, VO4_CLANG=str(replacing_backend), VO4_TEST_PROVIDER=str(providers[0])))
+                environment=dict(env, MEO_CLANG=str(replacing_backend), MEO_TEST_PROVIDER=str(providers[0])))
             providers[0].write_bytes(original_provider)
             if run(executable).stdout != "3\n":
                 raise RuntimeError("Deferred link did not preserve the inspected native provider")
             run(compiler, unsafe, "--c-header", header, "--native-lib", providers[0], source,
-                environment=dict(env, VO4_CLANG=str(replacing_backend), VO4_TEST_PROVIDER=str(providers[0])))
+                environment=dict(env, MEO_CLANG=str(replacing_backend), MEO_TEST_PROVIDER=str(providers[0])))
         finally:
             providers[0].write_bytes(original_provider)
         if run(executable).stdout != "3\n":
@@ -1423,7 +1423,7 @@ def main():
                                                 cpu_arg, cross_runtime).stdout.split())
                 if not succeeded:
                     raise RuntimeError(f"Runtime snapshot selected the wrong {arch} slice")
-                run(witness_probe, "--check-names", cross_runtime, cpu_arg, "vo4_unoccupied_runtime")
+                run(witness_probe, "--check-names", cross_runtime, cpu_arg, "meo_unoccupied_runtime")
                 cross_bytes = cross_runtime.read_bytes()
                 position, index_data, empty_member = 8, None, None
                 while position < len(cross_bytes):
@@ -1449,7 +1449,7 @@ def main():
                     bad_runtime = root / f"bad-runtime-{arch}-empty-index.a"
                     bad_runtime.write_bytes(malformed)
                     run(witness_probe, "--check-names", bad_runtime, cpu_arg,
-                        "vo4_unoccupied_runtime", status=1)
+                        "meo_unoccupied_runtime", status=1)
         else:
             runtime_slice.write_bytes(runtime_bytes)
         no_symtab_object = bytearray(witness_object.read_bytes())
@@ -1464,7 +1464,7 @@ def main():
         missing_symtab.write_bytes(no_symtab_object)
         run(witness_probe, "--check-names", missing_symtab,
             "0x0100000c" if platform.machine().lower() == "arm64" else "0x01000007",
-            "vo4_unoccupied_runtime", status=1)
+            "meo_unoccupied_runtime", status=1)
         thin_runtime = runtime_slice.read_bytes()
         index_bytes = int(thin_runtime[56:66])
         first_member = 8 + 60 + index_bytes + (index_bytes & 1)
@@ -1492,7 +1492,7 @@ def main():
         if not succeeded or not attempts or not os_attempts:
             raise RuntimeError("Could not snapshot the selected compiler-runtime archive")
         succeeded, _, _ = map(int, run(library_probe, runtime, 0, 15, 0, runtime_slice,
-                                        environment=dict(env, VO4_TEST_READ_EINTR="1")).stdout.split())
+                                        environment=dict(env, MEO_TEST_READ_EINTR="1")).stdout.split())
         if not succeeded:
             raise RuntimeError("Interrupted compiler runtime read was not retried")
         for failure in range(1, attempts + 1):
@@ -1519,7 +1519,7 @@ def main():
             if not succeeded or not attempts:
                 raise RuntimeError("Could not link prepared and witnessed archive snapshot")
             run(static_image)
-            naming_env = dict(env, VO4_TEST_NAME_MEMBERS="1")
+            naming_env = dict(env, MEO_TEST_NAME_MEMBERS="1")
             succeeded, naming_attempts = map(int, run(
                 static_probe, archive, static_object, static_image, args.lld.absolute(), 0,
                 environment=naming_env).stdout.split())
@@ -1531,7 +1531,7 @@ def main():
                     environment=naming_env).stdout.split())
                 if succeeded:
                     raise RuntimeError(f"Archive naming allocation failure {failure} was not propagated")
-            provider_scan_env = dict(env, VO4_TEST_PROVIDER_SCAN="1")
+            provider_scan_env = dict(env, MEO_TEST_PROVIDER_SCAN="1")
             succeeded, scan_attempts = map(int, run(
                 static_probe, archive, static_object, static_image, args.lld.absolute(), 0,
                 environment=provider_scan_env).stdout.split())
@@ -1543,7 +1543,7 @@ def main():
                     environment=provider_scan_env).stdout.split())
                 if succeeded:
                     raise RuntimeError(f"Provider scan allocation failure {failure} was not propagated")
-            uncalled_env = dict(env, VO4_TEST_STATIC_UNCALLED="1")
+            uncalled_env = dict(env, MEO_TEST_STATIC_UNCALLED="1")
             succeeded, uncalled_attempts = map(int, run(
                 static_probe, archive, static_object, static_image, args.lld.absolute(), 0,
                 environment=uncalled_env).stdout.split())
@@ -1584,7 +1584,7 @@ def main():
                 raise RuntimeError("Static witness accepted a competing object provider")
             static_source.write_text(
                 "#include <stdint.h>\nextern int64_t add(int64_t, int64_t);\n"
-                "__attribute__((used)) static int vo4_witness_000102030405060708090a0b0c0d0e0f(void) "
+                "__attribute__((used)) static int meo_witness_000102030405060708090a0b0c0d0e0f(void) "
                 "{ return 0; }\nint main(void) { return add(1,2) != 3; }\n", encoding="utf-8")
             run(clang, "-c", static_source, "-o", static_object)
             succeeded, _ = map(int, run(static_probe, archive, static_object, static_image,
@@ -1611,7 +1611,7 @@ def main():
             run(static_image)
             succeeded, _ = map(int, run(static_probe, archive, static_object, static_image,
                                         args.lld.absolute(), 0, static_second_archive,
-                                        environment=dict(env, VO4_TEST_REPEAT_WITNESS="1")).stdout.split())
+                                        environment=dict(env, MEO_TEST_REPEAT_WITNESS="1")).stdout.split())
             if succeeded:
                 raise RuntimeError("Static archive preparation accepted duplicate witness names")
             for failure in range(1, attempts + 1):
@@ -1622,7 +1622,7 @@ def main():
             collision_source, collision_object = root / "static-collision.c", root / "static-collision.o"
             collision_archive = root / "static-collision.a"
             collision_source.write_text(
-                "__attribute__((used)) static int vo4_witness_000102030405060708090a0b0c0d0e0f(void) "
+                "__attribute__((used)) static int meo_witness_000102030405060708090a0b0c0d0e0f(void) "
                 "{ return 0; }\n", encoding="utf-8")
             run(clang, "-c", collision_source, "-o", collision_object)
             run("ar", "rcs", collision_archive, static_second_object, collision_object)
@@ -1753,7 +1753,7 @@ def main():
             f"#!{sys.executable}\n"
             "import os, pathlib, shutil, sys\n"
             f"if '-c' in sys.argv: os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n"
-            "shutil.copyfile(os.environ['VO4_TEST_IMAGE'], sys.argv[sys.argv.index('-o') + 1])\n",
+            "shutil.copyfile(os.environ['MEO_TEST_IMAGE'], sys.argv[sys.argv.index('-o') + 1])\n",
             encoding="utf-8")
         fake.chmod(0o755)
         original_image = root / "existing-linked-image"
@@ -1763,7 +1763,7 @@ def main():
             raise RuntimeError("Native image verifier rejected the valid image")
         run(compiler, "--c-header", header, "--native-lib", providers[0], source,
             status=1, contains="could not bind validated macOS native imports",
-            environment=dict(env, VO4_CLANG=str(fake), VO4_TEST_IMAGE=str(original_image)))
+            environment=dict(env, MEO_CLANG=str(fake), MEO_TEST_IMAGE=str(original_image)))
         if executable.read_bytes() != previous_binary:
             raise RuntimeError("Rejected deferred link replaced existing output")
         for image in (bad_dependency, bad_import, wrong_provider, bad_addend, bad_segment_address,
@@ -1782,7 +1782,7 @@ def main():
             "sys.exit(1)\n", encoding="utf-8")
         run(compiler, unsafe, "--c-header", header, "--native-lib", providers[0], source,
             status=1, contains="native linking failed while preparing deferred imports with Clang",
-            environment=dict(env, VO4_CLANG=str(fake)))
+            environment=dict(env, MEO_CLANG=str(fake)))
         if executable.read_bytes() != previous_binary:
             raise RuntimeError("Unsupported native backend replaced executable output")
         run(compiler, unsafe, "--c-header", header, "--native-lib", providers[0],
@@ -1844,7 +1844,7 @@ def main():
             contains="require explicitly supplied native libraries")
         generated.write_text("preserved", encoding="utf-8")
         run(*command, status=1, contains="C header signature validation failed",
-            environment=dict(env, VO4_CLANG=str(root / "missing-clang")))
+            environment=dict(env, MEO_CLANG=str(root / "missing-clang")))
         if generated.read_text(encoding="utf-8") != "preserved":
             raise RuntimeError("Missing validation backend replaced generated output")
         for corruption in ("wrong-architecture", "truncated"):
@@ -1862,7 +1862,7 @@ def main():
                   "sys.exit(result.returncode)\n", encoding="utf-8")
             backend.chmod(0o755)
             run(*command, status=1, contains="C header external linkage validation failed",
-                environment=dict(env, VO4_CLANG=str(backend)))
+                environment=dict(env, MEO_CLANG=str(backend)))
             if generated.read_text(encoding="utf-8") != "preserved":
                 raise RuntimeError(f"{corruption} validation object replaced generated output")
         run(compiler, "--emit-c", "--c-header", headers / "missing.h", source, generated,
@@ -1917,62 +1917,62 @@ void main() {
         print("PASS macOS native header checks, provider validation, and dylib source builds")
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_integer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_integer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_cstring_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_c_integer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_value_tests.py"),
                     "--compiler", str(compiler), "--cc", str(clang)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_nested_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_typed_pointer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     # Match the larger timeout used for the scalar/pointer matrix on Linux.
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_scalar_pointer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=1200)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=1200)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_resource_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_owned_out_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_release_status_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_transfer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_opaque_pointer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_borrowed_string_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_buffer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_view_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_owner_returns_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_type_capability_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_scratch_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ static int close_failed;
 static int write_interrupted;
 
 static int process_fault(const char *name) {
-    const char *selected = getenv("VO4_PROCESS_FAULT");
+    const char *selected = getenv("MEO_PROCESS_FAULT");
     return selected && !strcmp(selected, name);
 }
 
@@ -188,9 +188,9 @@ static void check_process_descriptors(void) {
 #define dup2 probe_android_dup2
 #define read probe_android_read
 #endif
-#define VO4_ALLOCATION_PROBE_ENTRY process_probe_main
+#define MEO_ALLOCATION_PROBE_ENTRY process_probe_main
 #include "allocation_probe.c"
-#undef VO4_ALLOCATION_PROBE_ENTRY
+#undef MEO_ALLOCATION_PROBE_ENTRY
 #undef posix_spawnp
 #undef posix_spawn_file_actions_init
 #undef posix_spawn_file_actions_adddup2

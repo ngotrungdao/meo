@@ -30,16 +30,16 @@ static Value lower_set_combine(EmitCContext *ctx, Expression *e, Binding *bindin
         held = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, e->left, NULL, binding->list_type), WEAK}).code;
         emit_c_lowering_track_weak(ctx, held);
         emit_c_guard_weak(ctx, held);
-        left = emit_c_format("(VoValueMap *)vo_weak_target(%s)", held);
+        left = emit_c_format("(MeoValueMap *)meo_weak_target(%s)", held);
     }
     const char *arguments = emit_c_lowering_cleanup_mark(ctx);
     const char *other = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, right, NULL, binding->list_type), WEAK}).code;
     emit_c_lowering_track_weak(ctx, other);
     const char *target = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, destination, NULL, destination_type), WEAK}).code;
     emit_c_lowering_track_weak(ctx, target);
-    fprintf(ctx->output, "    if (%s && vo_weak_target(%s) && vo_weak_target(%s))\n"
-                    "        vo_set_require(vo_set_combine%s(%s, (VoValueMap *)vo_weak_target(%s),\n"
-                    "                                      (VoValueMap *)vo_weak_target(%s), %s));\n",
+    fprintf(ctx->output, "    if (%s && meo_weak_target(%s) && meo_weak_target(%s))\n"
+                    "        meo_set_require(meo_set_combine%s(%s, (MeoValueMap *)meo_weak_target(%s),\n"
+                    "                                      (MeoValueMap *)meo_weak_target(%s), %s));\n",
             left, other, target, embedded ? "_embedded" : "", left, other, target, operation);
     emit_c_lowering_cleanup_to(ctx, arguments);
     if (held)
@@ -53,11 +53,11 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     BuiltinOperation op = method.operation;
     int indexed = op == COLLECTION_INDEX;
     if (op == COLLECTION_UNION)
-        return lower_set_combine(ctx, e, binding, "VO_SET_UNION");
+        return lower_set_combine(ctx, e, binding, "MEO_SET_UNION");
     if (op == COLLECTION_INTERSECTION)
-        return lower_set_combine(ctx, e, binding, "VO_SET_INTERSECTION");
+        return lower_set_combine(ctx, e, binding, "MEO_SET_INTERSECTION");
     if (op == COLLECTION_DIFFERENCE)
-        return lower_set_combine(ctx, e, binding, "VO_SET_DIFFERENCE");
+        return lower_set_combine(ctx, e, binding, "MEO_SET_DIFFERENCE");
     int adding = op == COLLECTION_ADD;
     int reading = indexed && !replacement;
     int inserting = op == COLLECTION_INSERT;
@@ -84,14 +84,14 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     Type type = reading ? map->value : method.result;
     const char *result = NULL, *present = NULL;
     if (type != VOID) {
-        result = emit_c_format("vo_map_result_%d", ++ctx->temporary_id);
+        result = emit_c_format("meo_map_result_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    %s %s = {0};\n", emit_c_type(type), result);
         if (type == WEAK)
             emit_c_lowering_track_weak(ctx, result);
         else
             emit_c_track_storage(ctx->output, &ctx->temporary_id, result, type);
         if (type != WEAK && type != EMBEDDED && (reading || e->weak_access)) {
-            present = emit_c_format("vo_map_present_%d", ++ctx->temporary_id);
+            present = emit_c_format("meo_map_present_%d", ++ctx->temporary_id);
             fprintf(ctx->output, "    uint8_t %s = 0;\n", present);
         }
     }
@@ -102,7 +102,7 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
         held = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, e->left, NULL, binding->list_type), WEAK}).code;
         emit_c_lowering_track_weak(ctx, held);
         emit_c_guard_weak(ctx, held);
-        receiver = emit_c_format("vo_map_target_%d", ++ctx->temporary_id);
+        receiver = emit_c_format("meo_map_target_%d", ++ctx->temporary_id);
     }
     const char *key_scope = emit_c_lowering_cleanup_mark(ctx);
     const char *entry_type = emit_c_map_entry_type(map);
@@ -111,12 +111,12 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     const char *observation = NULL;
     if (embedded_key_store) {
         observation = emit_c_lowering_temporary(ctx, (Value){
-            held ? emit_c_format("vo_weak_copy(%s)", held) :
-                   emit_c_format("vo_weak_from_owner((VoObject *)%s)", receiver), WEAK}).code;
+            held ? emit_c_format("meo_weak_copy(%s)", held) :
+                   emit_c_format("meo_weak_from_owner((MeoObject *)%s)", receiver), WEAK}).code;
         emit_c_lowering_track_weak(ctx, observation);
     }
     if (key) {
-        staged = emit_c_format("vo_map_staged_%d", ++ctx->temporary_id);
+        staged = emit_c_format("meo_map_staged_%d", ++ctx->temporary_id);
         if (map->key == WEAK) {
             weak_key = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, key, map->key_referent, map->key_collection), WEAK}).code;
             emit_c_lowering_track_weak(ctx, weak_key);
@@ -124,7 +124,7 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
         } else if (map->key == EMBEDDED && !embedded_key_store) {
             weak_key = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, key, map->key_referent, map->key_collection), WEAK}).code;
             emit_c_lowering_track_weak(ctx, weak_key);
-            fprintf(ctx->output, "    %s %s = {.key = (VoObject *)vo_weak_target(%s)};\n",
+            fprintf(ctx->output, "    %s %s = {.key = (MeoObject *)meo_weak_target(%s)};\n",
                     entry_type, staged, weak_key);
         } else if (map->key == EMBEDDED) {
             fprintf(ctx->output, "    %s %s = {0};\n", entry_type, staged);
@@ -136,7 +136,7 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
         }
     }
     if (held) {
-        fprintf(ctx->output, "    VoValueMap *%s = (VoValueMap *)vo_weak_target(%s);\n", receiver, held);
+        fprintf(ctx->output, "    MeoValueMap *%s = (MeoValueMap *)meo_weak_target(%s);\n", receiver, held);
         fprintf(ctx->output, "    if (%s) {\n", receiver);
     }
     const char *match_scope = emit_c_lowering_cleanup_mark(ctx);
@@ -145,10 +145,10 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
                                      receiver, observation, staged, result);
     } else if (adding) {
         if (weak_key)
-            fprintf(ctx->output, "    vo_set_require(vo_set_add_weak(%s, &%s.header, offsetof(%s, weak_entry), &%s, &%s));\n",
+            fprintf(ctx->output, "    meo_set_require(meo_set_add_weak(%s, &%s.header, offsetof(%s, weak_entry), &%s, &%s));\n",
                     receiver, staged, entry_type, weak_key, result);
         else
-            fprintf(ctx->output, "    vo_set_require(vo_set_add(%s, &%s.key, &%s.header, &%s));\n",
+            fprintf(ctx->output, "    meo_set_require(meo_set_add(%s, &%s.key, &%s.header, &%s));\n",
                     receiver, staged, staged, result);
         if (emit_c_managed_value(map->key)) {
             fprintf(ctx->output, "    if (%s) {\n", result);
@@ -170,27 +170,27 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
             emit_c_track_storage(ctx->output, &ctx->temporary_id, value_slot, map->value);
         }
         if (held)
-            emit_c_revalidate_collection(ctx, receiver, "VoValueMap", held);
+            emit_c_revalidate_collection(ctx, receiver, "MeoValueMap", held);
         const char *weak_live = NULL;
         if (map->key == WEAK && weak_key && weak) {
-            fprintf(ctx->output, "    vo_map_require(vo_map_put_weak_pair(%s, &%s.header, %d, offsetof(%s, weak_entry), &%s, offsetof(%s, value), &%s));\n",
+            fprintf(ctx->output, "    meo_map_require(meo_map_put_weak_pair(%s, &%s.header, %d, offsetof(%s, weak_entry), &%s, offsetof(%s, value), &%s));\n",
                     receiver, staged, inserting, entry_type, weak_key, entry_type, weak);
         } else if (map->key == WEAK && weak_key) {
-            fprintf(ctx->output, "    vo_map_require(vo_map_put_weak_key(%s, &%s.header, %d, offsetof(%s, weak_entry), &%s));\n",
+            fprintf(ctx->output, "    meo_map_require(meo_map_put_weak_key(%s, &%s.header, %d, offsetof(%s, weak_entry), &%s));\n",
                     receiver, staged, inserting, entry_type, weak_key);
         } else if (map->key == EMBEDDED) {
-            fprintf(ctx->output, "    %s.key = (VoObject *)vo_weak_target(%s);\n", staged, weak_key);
-            fprintf(ctx->output, "    vo_map_require(vo_map_update_embedded_key(%s, &%s.key, &%s.header, %s, %s));\n",
+            fprintf(ctx->output, "    %s.key = (MeoObject *)meo_weak_target(%s);\n", staged, weak_key);
+            fprintf(ctx->output, "    meo_map_require(meo_map_update_embedded_key(%s, &%s.key, &%s.header, %s, %s));\n",
                     receiver, staged, staged,
                     weak ? emit_c_format("offsetof(%s, value)", entry_type) : "0",
                     weak ? emit_c_format("&%s", weak) : "NULL");
         } else if (weak) {
-            weak_live = emit_c_format("vo_map_value_live_%d", ++ctx->temporary_id);
-            fprintf(ctx->output, "    int %s = vo_weak_target(%s) != NULL;\n", weak_live, weak);
-            fprintf(ctx->output, "    vo_map_require(vo_map_put_weak(%s, &%s.key, &%s.header, %d, offsetof(%s, value), &%s));\n",
+            weak_live = emit_c_format("meo_map_value_live_%d", ++ctx->temporary_id);
+            fprintf(ctx->output, "    int %s = meo_weak_target(%s) != NULL;\n", weak_live, weak);
+            fprintf(ctx->output, "    meo_map_require(meo_map_put_weak(%s, &%s.key, &%s.header, %d, offsetof(%s, value), &%s));\n",
                     receiver, staged, staged, inserting, entry_type, weak);
         } else {
-            fprintf(ctx->output, "    vo_map_require(vo_map_put(%s, &%s.key, &%s.header, %d));\n",
+            fprintf(ctx->output, "    meo_map_require(meo_map_put(%s, &%s.key, &%s.header, %d));\n",
                     receiver, staged, staged, inserting);
         }
         if (weak_live && emit_c_managed_value(map->key))
@@ -202,12 +202,12 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
         if (held)
             fputs("    }\n", ctx->output);
     } else if (reading) {
-        const char *found = emit_c_format("vo_map_found_%d", ++ctx->temporary_id);
-        fprintf(ctx->output, "    %s *%s = %s(%s *)vo_map_at(%s, &%s.key)%s;\n    if (%s) {\n",
-                entry_type, found, weak_key ? emit_c_format("vo_weak_target(%s) ? ", weak_key) : "",
+        const char *found = emit_c_format("meo_map_found_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    %s *%s = %s(%s *)meo_map_at(%s, &%s.key)%s;\n    if (%s) {\n",
+                entry_type, found, weak_key ? emit_c_format("meo_weak_target(%s) ? ", weak_key) : "",
                 entry_type, receiver, staged, weak_key ? " : NULL" : "", found);
         if (type == WEAK) {
-            fprintf(ctx->output, "    if (%s->value) %s = vo_weak_copy(%s->value->block);\n", found, result, found);
+            fprintf(ctx->output, "    if (%s->value) %s = meo_weak_copy(%s->value->block);\n", found, result, found);
         } else if (type == EMBEDDED) {
             fprintf(ctx->output, "    %s = %s->header.owned;\n", result, found);
         } else {
@@ -218,18 +218,18 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
         }
         fputs("    }\n", ctx->output);
     } else if (removing) {
-        fprintf(ctx->output, "    %s = %svo_map_remove(%s, &%s.key);\n", result,
-                weak_key ? emit_c_format("vo_weak_target(%s) && ", weak_key) : "", receiver, staged);
+        fprintf(ctx->output, "    %s = %smeo_map_remove(%s, &%s.key);\n", result,
+                weak_key ? emit_c_format("meo_weak_target(%s) && ", weak_key) : "", receiver, staged);
     } else if (checking) {
-        fprintf(ctx->output, "    %s = %svo_map_at(%s, &%s.key) != NULL;\n", result,
-                weak_key ? emit_c_format("vo_weak_target(%s) && ", weak_key) : "", receiver, staged);
+        fprintf(ctx->output, "    %s = %smeo_map_at(%s, &%s.key) != NULL;\n", result,
+                weak_key ? emit_c_format("meo_weak_target(%s) && ", weak_key) : "", receiver, staged);
     } else if (counting || empty) {
         fprintf(ctx->output, "    %s = %s%s->count;\n", result, counting ? "(int64_t)" : "!", receiver);
     } else if (pruning) {
-        fprintf(ctx->output, "    %s = vo_map_remove_expired(%s, offsetof(%s, value));\n",
+        fprintf(ctx->output, "    %s = meo_map_remove_expired(%s, offsetof(%s, value));\n",
                 result, receiver, entry_type);
     } else {
-        fprintf(ctx->output, "    vo_map_clear(%s);\n", receiver);
+        fprintf(ctx->output, "    meo_map_clear(%s);\n", receiver);
     }
     if (present && !reading)
         fprintf(ctx->output, "    %s = 1;\n", present);

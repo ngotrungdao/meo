@@ -219,9 +219,9 @@ def main():
     parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
-    with tempfile.TemporaryDirectory(prefix="vo4-typed-pointers-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-typed-pointers-") as directory:
         root = Path(directory)
-        source, header, generated = (root / n for n in ("program.vo4", "api.h", "program.c"))
+        source, header, generated = (root / n for n in ("program.meo", "api.h", "program.c"))
         provider = root / "provider.c"
         exe = root / ("program.exe" if os.name == "nt" else "program")
 
@@ -323,7 +323,7 @@ def main():
         # runtime identity and final-value checks.
         code = generated.read_text(encoding="utf-8")
         for name in ("v_dual", "v_dualconst"):
-            copies = re.findall(rf"^\s*vo_v_{name.encode().hex()} = vo_native_borrow_\d+;$",
+            copies = re.findall(rf"^\s*meo_v_{name.encode().hex()} = meo_native_borrow_\d+;$",
                                 code, re.MULTILINE)
             if len(copies) != 1:
                 raise RuntimeError(f"expected exactly one copyback for {name}, got {len(copies)}")
@@ -341,7 +341,7 @@ def main():
                      'NativeResource s_r = new NativeResource(open_owned(), release_owned); '
                      'slot_guard("held", v_p, 2147483648); } }')
         result = subprocess.run([str(exe)], cwd=root, capture_output=True, text=True, timeout=120)
-        if result.returncode != 1 or "VO4 c_int argument out of range" not in result.stderr or "native owner leak" in result.stderr:
+        if result.returncode != 1 or "MEO c_int argument out of range" not in result.stderr or "native owner leak" in result.stderr:
             raise RuntimeError(f"fatal input cleanup failed: {result.returncode} {result.stderr}")
 
         # Probe each allocation before the fatal conversion, including the
@@ -349,16 +349,16 @@ def main():
         probe = Path(__file__).resolve().parent / "allocation_probe.c"
         if os.name == "nt":
             build_windows_executable(compiler, exe, [probe, provider], root, include_dirs=[root],
-                                     extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+                                     extra_flags=["-DMEO_RUNTIME_VALIDATE"])
         else:
-            run(cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", exe, probe, provider, "-lm")
+            run(cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", exe, probe, provider, "-lm")
         for failure in range(1, 65):
             result = subprocess.run([str(exe), str(failure)], cwd=root, capture_output=True,
                                     text=True, timeout=120)
             text = result.stdout + result.stderr
             if result.returncode != 1:
                 raise RuntimeError(f"allocation failure cleanup {failure}: {result.returncode} {text}")
-            if "VO4 c_int argument out of range" in text:
+            if "MEO c_int argument out of range" in text:
                 if failure == 1:
                     raise RuntimeError("allocation sweep missed failures")
                 break
@@ -420,9 +420,9 @@ void main() {
         def build_copy_probe():
             if os.name == "nt":
                 build_windows_executable(compiler, exe, [probe, provider], root, include_dirs=[root],
-                                         extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+                                         extra_flags=["-DMEO_RUNTIME_VALIDATE"])
             else:
-                run(cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", exe, probe, provider, "-lm")
+                run(cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", exe, probe, provider, "-lm")
         build_copy_probe()
         if run(exe) != copy_expected:
             raise RuntimeError("pointer copy allocation probe failed")
@@ -431,7 +431,7 @@ void main() {
             if result.returncode == 0:
                 break
             if result.returncode != 1 or not re.search(
-                    r"VO4 (object allocation|string allocation|native buffer allocation|exception storage) failed", result.stderr):
+                    r"MEO (object allocation|string allocation|native buffer allocation|exception storage) failed", result.stderr):
                 raise RuntimeError(f"pointer copy allocation failure {failure}: {result.stderr}")
         else:
             raise RuntimeError("pointer copy allocation sweep exceeded limit")
@@ -444,11 +444,11 @@ void main() {
 #undef main
 int main(void) {
     unsigned char data[] = {1, 2, 3, 4, 5};
-    VoNativeBuffer buffer = {0};
+    MeoNativeBuffer buffer = {0};
     buffer.bytes = data; buffer.length = sizeof(data);
-    vo_native_pointer_copy_to_buffer(data, &buffer, 1, 0, 5, 4);
+    meo_native_pointer_copy_to_buffer(data, &buffer, 1, 0, 5, 4);
     if (memcmp(data, (unsigned char[]){1, 1, 2, 3, 4}, 5)) return 1;
-    vo_native_pointer_copy_from_buffer(data, &buffer, 1, 0, 5, 4);
+    meo_native_pointer_copy_from_buffer(data, &buffer, 1, 0, 5, 4);
     if (memcmp(data, (unsigned char[]){1, 2, 3, 4, 4}, 5)) return 2;
     return 0;
 }
@@ -471,7 +471,7 @@ int main(void) {
                 run(*command)
                 build_copy_probe()
                 result = subprocess.run([str(exe)], cwd=root, capture_output=True, text=True, timeout=120)
-                if result.returncode != 1 or "VO4 native pointer copy range out of bounds" not in result.stderr:
+                if result.returncode != 1 or "MEO native pointer copy range out of bounds" not in result.stderr:
                     raise RuntimeError(f"invalid copy {arguments}: {result.returncode} {result.stderr}")
         for method, arguments in (("copyToBuffer", "0, 0, 1, 1"),
                                   ("copyFromBuffer", "0, 0, 1, 1"),
@@ -482,10 +482,10 @@ int main(void) {
             run(*command)
             build_copy_probe()
             result = subprocess.run([str(exe)], cwd=root, capture_output=True, text=True, timeout=120)
-            if result.returncode != 1 or "VO4 native pointer copy range out of bounds" not in result.stderr:
+            if result.returncode != 1 or "MEO native pointer copy range out of bounds" not in result.stderr:
                 raise RuntimeError(f"invalid null copy: {result.returncode} {result.stderr}")
 
-        app, first, second = (root / name / "main.vo4" for name in ("app", "first", "second"))
+        app, first, second = (root / name / "main.meo" for name in ("app", "first", "second"))
         for path in (app, first, second):
             path.parent.mkdir()
         app.write_text("module app; import first; import second; void main() {}", encoding="utf-8")

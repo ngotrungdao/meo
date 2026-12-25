@@ -7,24 +7,24 @@
 
 static void check(const unsigned char *bytes, size_t length) {
     size_t bad = 0;
-    int expected = vo_string_valid_utf8((VoString){(const char *)bytes, length, 0}, &bad);
-    VoNativeBuffer buffer = {0};
+    int expected = meo_string_valid_utf8((MeoString){(const char *)bytes, length, 0}, &bad);
+    MeoNativeBuffer buffer = {0};
     buffer.bytes = (unsigned char *)bytes;
     buffer.length = length;
-    VoUtf8Result whole = vo_utf8_read(&buffer, 0, (int64_t)length);
+    MeoUtf8Result whole = meo_utf8_read(&buffer, 0, (int64_t)length);
     if (expected != !whole.reason || (expected && (whole.text.length != length ||
         memcmp(whole.text.bytes, bytes, length)))) {
         fprintf(stderr, "Counted conversion mismatch at length %zu\n", length);
         exit(1);
     }
-    vo_string_release(&whole.text);
+    meo_string_release(&whole.text);
     for (size_t split = 0; split <= length; ++split) {
-        int64_t prefix = vo4StreamPrefix(bytes, length, 0, split);
+        int64_t prefix = meoStreamPrefix(bytes, length, 0, split);
         if (prefix < 0 || (size_t)prefix > split || split - prefix > 3) abort();
-        VoUtf8Result first = vo_utf8_read(&buffer, 0, prefix);
+        MeoUtf8Result first = meo_utf8_read(&buffer, 0, prefix);
         int64_t rest = (int64_t)length - prefix;
-        int64_t next = vo4StreamPrefix(bytes, length, prefix, rest);
-        VoUtf8Result second = vo_utf8_read(&buffer, prefix, next);
+        int64_t next = meoStreamPrefix(bytes, length, prefix, rest);
+        MeoUtf8Result second = meo_utf8_read(&buffer, prefix, next);
         int actual = !first.reason && !second.reason && next == rest;
         if (actual != expected ||
             (actual && (first.text.length + second.text.length != length ||
@@ -35,8 +35,8 @@ static void check(const unsigned char *bytes, size_t length) {
             fputc('\n', stderr);
             exit(1);
         }
-        vo_string_release(&first.text);
-        vo_string_release(&second.text);
+        meo_string_release(&first.text);
+        meo_string_release(&second.text);
     }
 }
 

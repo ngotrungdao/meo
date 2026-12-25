@@ -23,8 +23,8 @@ the meaning of its API, its platform calls and its choice of dependencies.
 | Compiler | Resolve types, visibility, ownership, lifetimes, generic calls, suspension and unsafe operations. Lower ordinary calls and check C signatures. | A module name cannot grant a new parameter type, ownership privilege or exception layout. |
 | Driver and resolver | Locate the distribution, resolve canonical modules, check revisions and target support, prepare native inputs, invoke Clang and publish successful builds. | Package discovery may know standard names. Operation names and platform implementations belong to packages. |
 | Core runtime | Maintain owner records, embedded identity, weak expiry, value storage, exception unwinding, isolate state, scheduling, cancellation and final release. | Expose documented, general operations. Private runtime layouts, owner stacks and scheduler internals stay private. |
-| Package Vo4 | Define public types, overloads, validation, limits, errors, conversions and resource wrappers. Choose when to publish results. | Use ordinary language rules across imports, closures, generics and callable references. Keep native calls behind a small audited surface. |
-| Package C | Implement host calls, platform conventions, temporary native storage and handle release routines. Return documented status and outputs. | Keep C pointers within their agreed lifetime. Never retain an unregistered managed pointer, construct compiler-private objects or jump across Vo4 cleanup. |
+| Package Meo | Define public types, overloads, validation, limits, errors, conversions and resource wrappers. Choose when to publish results. | Use ordinary language rules across imports, closures, generics and callable references. Keep native calls behind a small audited surface. |
+| Package C | Implement host calls, platform conventions, temporary native storage and handle release routines. Return documented status and outputs. | Keep C pointers within their agreed lifetime. Never retain an unregistered managed pointer, construct compiler-private objects or jump across Meo cleanup. |
 
 A replacement implementation must work with the same compiler executable.
 Rebuilding the consuming application is expected. Standard and third-party
@@ -39,7 +39,7 @@ govern both sides of the boundary.
 1. **One owner.** Strong managed roots live in function scope or approved
    isolate-owned class statics, subject to each type's restrictions.
    Embedded fields and collection elements belong to their owning tree.
-   Weak references never extend lifetime. A C global cannot keep a Vo4
+   Weak references never extend lifetime. A C global cannot keep a Meo
    object alive. Static storage cannot bypass a local-only restriction.
 2. **Borrow for a bounded call.** Validate identity, capacity, offset,
    length and mutability before access. A synchronous native borrow ends
@@ -68,9 +68,9 @@ govern both sides of the boundary.
 | Case | Required behavior |
 | --- | --- |
 | Binary read or write | Borrow the caller's permitted storage or use bounded staging. Validate returned counts. Preserve documented short transfers and partial effects. |
-| Owned text | Keep input bytes under an owner while validating and decoding. Publish a completed Vo4 string once. Release staging on encoding errors and allocation failure. Preserve EOF separately from an empty result. |
+| Owned text | Keep input bytes under an owner while validating and decoding. Publish a completed Meo string once. Release staging on encoding errors and allocation failure. Preserve EOF separately from an empty result. |
 | List output | Build a temporary owned result. Validate limits, finish enumeration and close the search handle before replacing the destination. Preserve the old list on failure. |
-| Native error | Capture the primary operation and host code before cleanup can overwrite them. Return secondary close details separately. Construct the package's typed exception in Vo4 after native cleanup is secured. |
+| Native error | Capture the primary operation and host code before cleanup can overwrite them. Return secondary close details separately. Construct the package's typed exception in Meo after native cleanup is secured. |
 | Committed external effect | Document the point of commitment. For example, a successful file replacement remains committed if printing confirmation later fails. |
 
 The [filesystem contract](../records/audits/filesystem-audit.md) is the reference for these
@@ -86,7 +86,7 @@ Use the existing [package operation contract](async-runtime.md#package-operation
 first. `NativeBuffer.runAsync` supports scoped blocking work on staged bytes
 with optional read-only local resources and separate error storage. It suspends through wrappers,
 so it cannot be reached from atomic blocks or cleanup. The existing
-[byteops example](../../tests/fixtures/modules/byteops/byteops.vo4) is a
+[byteops example](../../tests/fixtures/modules/byteops/byteops.meo) is a
 reference for this path.
 
 | Stage | Runtime responsibility | Package responsibility |
@@ -148,17 +148,17 @@ The `tests/` subtree illustrates the convention for new package-local tests.
 
 ```text
 stdlib/console/
-  vo4.toml
+  meo.toml
   src/
     console/
-      console.vo4
-      api.vo4
+      console.meo
+      api.meo
   native/
     console.h
   tests/
     client/
-      vo4.toml
-      src/client/main.vo4
+      meo.toml
+      src/client/main.meo
     native/
       console_probe.c
     fixtures/
@@ -167,22 +167,22 @@ stdlib/console/
 
 | Path | Rule |
 | --- | --- |
-| `vo4.toml` | One manifest per package root. A test client has its own application root outside the shipped sources. |
-| `src/<name>/*.vo4` | Required entry module. Match the lowercase catalog name, directory, `package.name` and `module <name>;` exactly. Use `std.<name>` at the import site. |
-| `src/<name>/<name>.vo4` | Conventional module anchor. A module-only file is sufficient when the implementation lives in `api.vo4`. The filename has no special loader semantics. |
-| `src/<name>/api.vo4` | Public declarations and wrappers, private C declarations and any helpers required by the legacy fallback. Keep `unsafe` calls small and private. |
-| `src/<helper>/*.vo4` | Optional sibling module for shared implementation. Declare and import it explicitly. Use language visibility for access control. A directory name alone grants no privacy. |
+| `meo.toml` | One manifest per package root. A test client has its own application root outside the shipped sources. |
+| `src/<name>/*.meo` | Required entry module. Match the lowercase catalog name, directory, `package.name` and `module <name>;` exactly. Use `std.<name>` at the import site. |
+| `src/<name>/<name>.meo` | Conventional module anchor. A module-only file is sufficient when the implementation lives in `api.meo`. The filename has no special loader semantics. |
+| `src/<name>/api.meo` | Public declarations and wrappers, private C declarations and any helpers required by the legacy fallback. Keep `unsafe` calls small and private. |
+| `src/<helper>/*.meo` | Optional sibling module for shared implementation. Declare and import it explicitly. Use language visibility for access control. A directory name alone grants no privacy. |
 | `native/` | Optional package-owned implementation and declared native inputs. Keep test code, generated programs and build scratch files elsewhere. |
 | `tests/` | Optional repository-only client, probes, data and instructions. Create subdirectories only as needed. |
 
-The [distribution builder](../../scripts/build.py) stages `vo4.toml`,
-`src/*/*.vo4` and eligible files recursively under `native/` beside the
-compiler. A nested source such as `src/console/internal/io.vo4` is skipped.
+The [distribution builder](../../scripts/build.py) stages `meo.toml`,
+`src/*/*.meo` and eligible files recursively under `native/` beside the
+compiler. A nested source such as `src/console/internal/io.meo` is skipped.
 Keep test packages, lockfiles and outputs out of the distribution. Edit the
 repository copy. Publishing a new toolchain replaces its staged library.
 
 **Legacy hosts.** The [fallback generator](../../scripts/embed_basic.py)
-reads only `src/<name>/api.vo4` for each standard entry module. Splitting
+reads only `src/<name>/api.meo` for each standard entry module. Splitting
 required code across files or importing an unavailable helper can break
 resolver-free builds even if CLI builds pass. Keep the fallback complete
 and verify both paths before such a split. Refresh generated declarations
@@ -191,7 +191,7 @@ existing path requires rebuilding the consumer, with no compiler rebuild.
 
 ### Manifest and dependencies
 
-The following is the [shipped console manifest](../../stdlib/console/vo4.toml).
+The following is the [shipped console manifest](../../stdlib/console/meo.toml).
 
 ```toml
 [package]
@@ -207,7 +207,7 @@ source = "native/console.h"
   their installed library dependencies must match the compiler revision.
   Optional `version` metadata does not override this check. Omit
   `stdlib_revision` when testing an ordinary third-party copy.
-- Omit `[native]` for pure Vo4. Omit empty `[dependencies]` tables.
+- Omit `[native]` for pure Meo. Omit empty `[dependencies]` tables.
   Place package metadata before either table. The
   [manifest reader](../../driver/common/package_manifest.c)
   rejects unknown keys.
@@ -356,11 +356,11 @@ requires separate compilation without an external build step.
 
 On 2026-12-22 UTC a temporary application imported a local `myconsole`
 copy of [console](../../stdlib/console) using a path dependency. The copy
-kept the same Vo4 declarations and ordinary C interop. Each variant used
+kept the same Meo declarations and ordinary C interop. Each variant used
 the same compiler executable on its host. This was a package build
 experiment, independent of the installed standard package name.
 
-| Input to `vo4c build` | Windows | Linux WSL | macOS |
+| Input to `meoc build` | Windows | Linux WSL | macOS |
 | --- | --- | --- | --- |
 | Original `source = "native/console.h"` | Pass | Pass | Pass |
 | Single header including two sibling `.inc` files by quoted name | Missing include | Missing include | Missing include |
@@ -377,8 +377,8 @@ Check a CRLF-terminated line containing an embedded NUL, a UTF-8 line
 containing an accent and a supplementary character, and empty input.
 Compare both output streams byte for byte and require exit status zero.
 
-Split `vo4ConsoleWrite` from input state, input
-helpers and `vo4ConsoleRead`. For the assembled variant, place the common
+Split `meoConsoleWrite` from input state, input
+helpers and `meoConsoleRead`. For the assembled variant, place the common
 preamble first, then the output and input fragments, then the closing
 guard. Change just the stdout implementation to return the bytes `new`
 and repeat all three cases. For separate objects, restore the original
@@ -435,7 +435,7 @@ selection decision follows below.
 
 ## 8.3.14.5 Platform selection
 
-**Revision 9 decision.** Keep one public Vo4 API per package. Select
+**Revision 9 decision.** Keep one public Meo API per package. Select
 platform code inside a self-contained `native.source` for portable source
 distribution. For prebuilt providers in the installed standard library,
 use `{target}` in `native.headers` and `native.libraries` paths. Keep
@@ -446,7 +446,7 @@ tables and new compiler switches. Clang remains the default.
 
 | Input | Selection point | Authoring rule |
 | --- | --- | --- |
-| Vo4 API | Module resolution | Keep public types, ownership, suspension and exception identity consistent across targets. Preserve existing target gates. |
+| Meo API | Module resolution | Keep public types, ownership, suspension and exception identity consistent across targets. Preserve existing target gates. |
 | `native.source` | Driver loads one literal path. The C preprocessor chooses the branch when compiling generated C. | Use target macros and explicit unsupported-target diagnostics. Do not interpolate `{target}` in the source path. |
 | Standard `native.headers` and `native.libraries` | Driver resolves each path against the selected target before validation and linking. | Use zero or one `{target}` per path. All listed inputs are required. A missing input fails the build without searching other targets. |
 | Ordinary dependency | Driver treats paths literally. | Use a portable source or prepare a target-specific manifest with concrete paths before the build. Retest renamed packages without the standard resolver privilege. |
@@ -460,7 +460,7 @@ canonical paths. Copying a package cannot grant special language rules.
 
 For portable source, test the specific target before a broader family.
 For example, distinguish `__ANDROID__` before `__linux__` and the
-driver's `VO4_IOS_APP` before `__APPLE__`. Use `_WIN32` for Windows.
+driver's `MEO_IOS_APP` before `__APPLE__`. Use `_WIN32` for Windows.
 Check the architecture separately for ABI-dependent code. A program
 built from `--emit-c` needs a C toolchain configured for the intended
 target. Runtime host detection cannot correct a mismatched ABI.
@@ -501,7 +501,7 @@ Driver references include the [Windows package build](../../driver/host/windows/
 ### Experiment and acceptance limits
 
 1. Copy the toolchain and installed providers into a temporary test area.
-   Add a private `extern "C"` function returning 45 and a Vo4 wrapper to
+   Add a private `extern "C"` function returning 45 and a Meo wrapper to
    the process provider. Put its header and library under the selected
    target directory. Use the same relative library filename on each host.
    The macOS probe deliberately used dynamic library contents at the
@@ -545,15 +545,15 @@ third-party packages.
 
 | Boundary | Storage and permitted use | End of access |
 | --- | --- | --- |
-| Vo4 `string` passed as `cstring` | Vo4 prepares a terminated copy for C `const char *`. Empty text supplies a terminator. Embedded NUL triggers fatal cleanup before native entry. | C may read the copy only during the call. Vo4 cleans up the temporary, including if later argument evaluation fails. |
-| `c_in string` | A non-null scalar passed by value as `struct vo4_utf8_view { const char *bytes; size_t length; }`. Read exactly the byte length, including embedded NUL. Empty views require no dereference. | The synchronous callee must never write, free or retain the view or derived pointers. |
+| Meo `string` passed as `cstring` | Meo prepares a terminated copy for C `const char *`. Empty text supplies a terminator. Embedded NUL triggers fatal cleanup before native entry. | C may read the copy only during the call. Meo cleans up the temporary, including if later argument evaluation fails. |
+| `c_in string` | A non-null scalar passed by value as `struct meo_utf8_view { const char *bytes; size_t length; }`. Read exactly the byte length, including embedded NUL. Empty views require no dereference. | The synchronous callee must never write, free or retain the view or derived pointers. |
 | `c_in cstring[]` or `c_in string[]` | Temporary read-only copies. The former uses terminated strings. The latter uses length-bearing UTF-8 views, including supported nested dimensions. Supply the outer count. | The vector, views and all derived pointers expire together at return. |
-| [`c_out string` result](#managed-string-results) | A synchronous C provider builds a managed UTF-8 result using an opaque context and callbacks. | The sink and workspace expire when the call returns. Vo4 publishes the validated result. |
-| C `cstring` result or field | A nullable `NativeConstPtr` borrows C storage. Reading the pointer neither copies bytes nor acquires ownership. | The provider defines validity, possibly only until its next call or owner close. Copy before invalidation if Vo4 needs to keep the text. |
+| [`c_out string` result](#managed-string-results) | A synchronous C provider builds a managed UTF-8 result using an opaque context and callbacks. | The sink and workspace expire when the call returns. Meo publishes the validated result. |
+| C `cstring` result or field | A nullable `NativeConstPtr` borrows C storage. Reading the pointer neither copies bytes nor acquires ownership. | The provider defines validity, possibly only until its next call or owner close. Copy before invalidation if Meo needs to keep the text. |
 | `const nativebuffer` | A strong local `NativeBuffer` lends its bytes directly as `const void *`. No write through any alias during the borrow. | Synchronous call only. |
 | `nativebuffer` | The same local lends writable bytes as `void *`. The adapter contract specifies the allowed range and whether it reads, writes or both. | Synchronous call only. Writes can remain visible on failure. |
 | `NativeView` | A checked, non-owning range with weak backing identity and a storage epoch. It cannot substitute for a strong buffer argument. | Access requires live, unchanged backing and appropriate permissions at every use. |
-| `NativeBuffer.runAsync` | The worker receives operation-owned staging bytes. The original buffer stays with its Vo4 owner. | Worker access ends at adapter return. The runtime retains pending storage through acknowledgement and validates delivery separately. |
+| `NativeBuffer.runAsync` | The worker receives operation-owned staging bytes. The original buffer stays with its Meo owner. | Worker access ends at adapter return. The runtime retains pending storage through acknowledgement and validates delivery separately. |
 
 For a synchronous call, neither the base pointer nor a derived slice may
 escape through a return value, output slot, callback, global, saved
@@ -566,11 +566,11 @@ copy with a documented release path, or use a supported scoped operation.
 ### Managed string results
 
 An ordinary package can construct one string through the
-[public C header](../../compiler/include/vo4_string_sink.h). A standalone
+[public C header](../../compiler/include/meo_string_sink.h). A standalone
 C translation unit includes this header. Inline package sources receive
 the declarations from the compiler.
 
-```vo4
+```meo
 extern "C" c_out string exampleCopy(c_in string v_input);
 
 public string copy(string v_input) {
@@ -579,13 +579,13 @@ public string copy(string v_input) {
 ```
 
 ```c
-void exampleCopy(const struct vo4_string_sink *out, struct vo4_utf8_view input) {
+void exampleCopy(const struct meo_string_sink *out, struct meo_utf8_view input) {
     if (!out->reserve(out->context, input.length)) return;
     if (!out->append(out->context, input.bytes, input.length)) return;
 }
 ```
 
-The first C argument is implicit in Vo4. The provider returns void.
+The first C argument is implicit in Meo. The provider returns void.
 Pass the context unchanged. Never inspect it, release it, store it or
 send it to another thread. All callbacks are synchronous.
 
@@ -603,10 +603,10 @@ On zero from reserve or append, or NULL from scratch, release any
 provider-owned resources and return. Failure is sticky. Allocation failure
 and size overflow raise `OutOfMemoryException` after C returns. A null
 nonempty input or invalid completed UTF-8 invokes fatal cleanup with
-`VO4 invalid native UTF-8 string result`. Validate untrusted bytes in the
+`MEO invalid native UTF-8 string result`. Validate untrusted bytes in the
 package before publishing them when the API needs recoverable errors.
 
-Vo4 registers the empty result before argument evaluation. The argument
+Meo registers the empty result before argument evaluation. The argument
 cleanup boundary separates the result from temporary inputs and the
 tracked workspace. The runtime validates the complete output before
 publication. No appends produce an empty string. A successful return
@@ -631,7 +631,7 @@ its previous value.
   readable range. The positive byte bound must include room for the
   terminator. Handle null, invalid bound, missing terminator and invalid
   UTF-8 through `NativeStringError`. An invented bound cannot make an
-  expired pointer safe. A successful copy is an independent Vo4 value.
+  expired pointer safe. A successful copy is an independent Meo value.
 - Keep ownership of an acquired C string separate from conversion. A
   successful copy does not discharge a native release obligation.
   Conversion failure must still unwind the owner.
@@ -662,7 +662,7 @@ its previous value.
    temporary and commit only after validation and required cleanup succeed.
    Release temporary storage on every supported exit.
 
-For example, [console output](../../stdlib/console/src/console/api.vo4)
+For example, [console output](../../stdlib/console/src/console/api.meo)
 allocates a local buffer of `v_text.byteLength()`, fills it from offset
 zero and lends it read-only. Its C function returns a status. Console
 input instead appends into a writable buffer and returns an absolute
@@ -725,8 +725,8 @@ owned results and obey the release contract on every return.
 | Factory to owner | Match the handle type, constness and release binding. Prepare a tracked closed owner before calling C. Register a returned handle before fallible work. | Null leaves the owner closed. If C fails before handoff it cleans up its own partial acquisitions. |
 | Owned output slot | Use a matching initially closed owner for each `c_owned_out`. Apply each declared predicate independently. Register every eligible distinct result before translating errors. | An unconditional output can carry ownership even on a failed call. C remains responsible for ineligible outputs. Never return the same owned handle twice. |
 | Synchronous use | Validate the live, idle owner after evaluating arguments. A weak observation or a borrowed C pointer cannot release the handle. | Failed argument evaluation must leave uncommitted transfers with their original owners. |
-| Vo4 move or replacement | Prepare the destination and any required closed replacement first. Move the wrapper, release contract and source view identity together. Reject self-transfer and overlapping owners. | Before commitment preserve the old owner. After commitment the source is closed and the displaced handle is retired once. Its old views expire. |
-| Transfer to C | Apply the binding's transfer predicate to the native result. On acceptance invalidate the Vo4 owner and views without calling its release routine. | If the predicate fails, Vo4 retains responsibility. Do not infer transfer from a generic success code. |
+| Meo move or replacement | Prepare the destination and any required closed replacement first. Move the wrapper, release contract and source view identity together. Reject self-transfer and overlapping owners. | Before commitment preserve the old owner. After commitment the source is closed and the displaced handle is retired once. Its old views expire. |
+| Transfer to C | Apply the binding's transfer predicate to the native result. On acceptance invalidate the Meo owner and views without calling its release routine. | If the predicate fails, Meo retains responsibility. Do not infer transfer from a generic success code. |
 | Return or publication | Keep a pending result rooted across finalizers. Keep embedded resources in the owning tree and release dependents before providers. | If construction or a finalizer fails, unwind every acquired resource whose ownership has not been delivered. |
 
 A handle used entirely inside one C call may stay local to that call.
@@ -817,7 +817,7 @@ and [scoped worker execution](../../runtime/async/async_library_runtime.h).
 Exercise early completion, rejection, timeout, cancellation before and
 after worker start, late completion, invalidated destinations and shutdown.
 Check outstanding jobs, reserved bytes, handles and release counts. The
-[package fixture](../../tests/fixtures/modules/async_library/main.vo4)
+[package fixture](../../tests/fixtures/modules/async_library/main.meo)
 and [backend probe](../../tests/fixtures/async_backend_probe.h) cover
 different layers. Internal backend hooks remain private.
 
@@ -826,7 +826,7 @@ different layers. Internal backend hooks remain private.
 Capture the primary operation and native code immediately, before another
 host call can overwrite them. Record ownership changes and secure cleanup
 before allocating error text or throwing. Translate once in the package's
-Vo4 wrapper using its public exception type. Preserve the same identity
+Meo wrapper using its public exception type. Preserve the same identity
 through standard and legacy imports. Leave user-facing output to callers.
 
 | Outcome | Translation rule |
@@ -842,7 +842,7 @@ For example, a failed read followed by a failed close reports the read
 code plus the secondary close code. If a staged save has already replaced
 a file, a later failure printing confirmation cannot restore its previous
 contents. Preserve the [filesystem failure guarantees](../records/audits/filesystem-audit.md)
-and [console wrapper behavior](../../stdlib/console/src/console/api.vo4).
+and [console wrapper behavior](../../stdlib/console/src/console/api.meo).
 
 ### Scoped worker results
 
@@ -911,7 +911,7 @@ privileged package access is authorized by this design.
 An explicit `import std.process as dep;` selects the installed provider.
 A standard package or an ordinary library using that import needs no
 duplicate `[dependencies]` entry for process. Declare ordinary local
-dependencies by path in `vo4.toml`. An explicit sibling path inside the
+dependencies by path in `meo.toml`. An explicit sibling path inside the
 distribution can coexist with a standard import. It grants no extra
 visibility. Installed providers stay out of application and library locks.
 
@@ -937,7 +937,7 @@ outputs and locks byte for byte after these failures.
 Run the fixture against a compiler with its adjacent distribution.
 
 ```sh
-python tests/fixtures/package_independence_tests.py --compiler <vo4c> --cc <clang>
+python tests/fixtures/package_independence_tests.py --compiler <meoc> --cc <clang>
 ```
 
 Copy the provider under an ordinary module name, preserve its imports
@@ -955,7 +955,7 @@ still needs its own failure, lifetime and ABI evidence.
 
 ## Section 3 — Native interoperability
 
-The [native API](../../stdlib/native/src/native/api.vo4) owns
+The [native API](../../stdlib/native/src/native/api.meo) owns
 `NativeStringError(string v_reason, int64 v_offset)`. Both import
 spellings select the same type. A renamed package owns a distinct
 exception even when its fields match. This declaration needs no C
@@ -969,12 +969,12 @@ the exception for buffer, resource and pointer failures.
 
 ### Streaming decoder extraction in 3.8
 
-The [ordinary Vo4 class](../../stdlib/native/src/native/native.vo4)
+The [ordinary Meo class](../../stdlib/native/src/native/native.meo)
 owns a private value containing a count and up to three copied bytes.
 The [package adapter](../../stdlib/native/native/stream.h) identifies
 a possible incomplete suffix and copies a slice when joining chunks.
 Both calls are synchronous, allocation-free and retain no pointer.
-The [manifest](../../stdlib/native/vo4.toml) selects the header.
+The [manifest](../../stdlib/native/meo.toml) selects the header.
 
 The common path reads the complete prefix directly. With pending bytes,
 a scoped buffer joins them to just enough bytes to complete one scalar. Checked `readUtf8` validates
@@ -993,7 +993,7 @@ Core keeps checked byte ranges, managed string validation and copying,
 pointer bounds, object lifetime and intrinsic exception identity. Implicit
 conversion alone needs only the exception declaration. Explicit imports
 load the entire package, including when console imports it transitively.
-Source-only hosts without installed package resolution use generated Vo4
+Source-only hosts without installed package resolution use generated Meo
 snapshots for legacy imports and include the package header from the
 standard library include path. The CLI loads installed package sources.
 
@@ -1004,11 +1004,11 @@ appear together in generated C.
 
 ## Section 4 — Shared UTF-8 conversions
 
-[`std.text`](core-packages.md#shared-utf-8-conversions) is a pure Vo4
+[`std.text`](core-packages.md#shared-utf-8-conversions) is a pure Meo
 package. Console uses it for complete input lines and output strings.
 Both packages import the same native error declaration. The installed
 resolver deduplicates these edges. No C code or new runtime operation is
-needed for this layer. The replacement test changes Vo4 source in an
+needed for this layer. The replacement test changes Meo source in an
 ordinary copy and keeps the installed package and compiler fixed.
 Version 10 retains the revision 9 native source rules.
 
@@ -1036,8 +1036,8 @@ It runs synchronously on the isolate. A nonzero ID arms the watch and
 zero requests withdrawal, even after partial registration. Return zero
 on success or a negative adapter error. Withdrawal must finish all
 access before returning. The adapter may publish readiness from another
-thread using `vo4_ready_notify(id)`. Never pass a managed receiver or
-borrowed Vo4 data to that thread.
+thread using `meo_ready_notify(id)`. Never pass a managed receiver or
+borrowed Meo data to that thread.
 
 The runtime installs cleanup before arming, uses the same operation
 budget and deadline queue as the network provider and abandons the ID
@@ -1049,11 +1049,11 @@ registrations before closing watched handles, including when the owner
 expires before a waiting task resumes.
 
 Revision 21 adds internal one-shot OS watches. A provider owns stable,
-zeroed `Vo4EventWatch` storage per handle and calls
-`vo4_event_arm(watch, id, handle, events)`. Several handles may share an
+zeroed `MeoEventWatch` storage per handle and calls
+`meo_event_arm(watch, id, handle, events)`. Several handles may share an
 operation ID. On Windows the handle must support thread-pool waits and
 events is zero. On POSIX pass a descriptor and poll interests. Both arm
-and `vo4_event_disarm(watch)` return zero or an OS error code. Withdraw
+and `meo_event_disarm(watch)` return zero or an OS error code. Withdraw
 every successful arm, including the successful prefix on setup failure,
 before reusing storage or closing a handle. The POSIX loop acknowledges
 removal under the scheduler lock. Windows drains in-flight callbacks.
@@ -1061,24 +1061,24 @@ No callback runs provider I/O or touches managed state. The shared POSIX
 wake pipe and poll storage are released when the runtime joins the loop.
 
 Revision 20 adds three internal helpers for native readiness providers.
-`vo4_ready_reserve(id, bytes)` charges extra staging to a live registration.
-Withdrawal refunds its operation charge. `vo4_ready_cleanup(entry, release)`
+`meo_ready_reserve(id, bytes)` charges extra staging to a live registration.
+Withdrawal refunds its operation charge. `meo_ready_cleanup(entry, release)`
 registers a static entry once, without allocating. The runtime calls
 `release` after joining scheduler workers and before final heap accounting.
 Only package-owned native state may survive to this point. Withdraw
 all jobs before teardown. A reusable pool must synchronously join its
 workers in the cleanup hook. No managed pointer or borrowed buffer may
 survive withdrawal, and no live thread may survive cleanup. Report allocation
-failure on the calling isolate with `vo4_ready_oom()`, never from the
+failure on the calling isolate with `meo_ready_oom()`, never from the
 background thread. The [console](../records/audits/console-process-audit.md#cancellation-and-input-recovery-r71)
 uses this contract to join its pool and release unclaimed input.
 
 ## Network readiness
 
 Revision 18 moves the public owners, operations and reactor into the
-[network package](../../stdlib/net/vo4.toml). The compiler has no TCP type
+[network package](../../stdlib/net/meo.toml). The compiler has no TCP type
 tags or operation names. The CLI reads the contract at build time.
-Revision 47 puts the [TCP contract](../../stdlib/net/src/net/ready.vo4)
+Revision 47 puts the [TCP contract](../../stdlib/net/src/net/ready.meo)
 in source. Resolver-free embedders use the generated snapshot of both
 source units and the native include fallback. Revision 48 selects
 [ordered TCP inputs](../records/phase-10/phase-10-tcp-native.md) from the same manifest
@@ -1090,7 +1090,7 @@ Keep registration, withdrawal, drain and release reachable together.
 See the [readiness migration guide](../records/phase-10/phase-10-readiness-migration.md) for the mapping from V1 manifests to source, mixed distributions and compatibility checks.
 
 Since 10.5 a named module can declare the same contract in a
-[Vo4 source block](syntax.md#native-readiness-declarations). Choose one
+[Meo source block](syntax.md#native-readiness-declarations). Choose one
 source block or one manifest declaration per provider module. Keep inline
 C input paths in the manifest. Both forms use the same operation checks,
 selection and runtime. See the [memory gate](../records/phase-10/phase-10-readiness-implementation.md#1055-hard-memory-gate).
@@ -1104,23 +1104,23 @@ the legacy contract with an ordinary package header is
 [native]
 source = "native/adapter.h"
 readiness = """
-provider voNet;
+provider meoNet;
 owner TcpListener;
 owner TcpStream;
-open TcpListener listen voNetListen;
-derive TcpListener acceptAsync TcpStream voNetAccept;
-query TcpListener localPort voNetPort;
-read TcpStream readAsync voNetRead;
+open TcpListener listen meoNetListen;
+derive TcpListener acceptAsync TcpStream meoNetAccept;
+query TcpListener localPort meoNetPort;
+read TcpStream readAsync meoNetRead;
 close TcpListener close;
 """
 ```
 
 The first name after an operation kind denotes the created owner for
-factories and the receiver for methods. Next comes the public Vo4 name.
+factories and the receiver for methods. Next comes the public Meo name.
 A derive operation adds the created type. The final name is the C step
 function except for close, which uses the provider release callback.
 
-| Kind | Arguments in Vo4 | Result | Can suspend |
+| Kind | Arguments in Meo | Result | Can suspend |
 | --- | --- | --- | --- |
 | `open` | string, int64 | Fresh owner | No |
 | `openWait` | string, int64, optional timeout | Fresh owner | Yes |
@@ -1143,7 +1143,7 @@ their adapter. Existing source syntax and the public C ABI are unchanged.
 ### Typed opening factories (9.9)
 
 A package can put a positional type list after an `open` or `openWait`
-factory name in `native.readiness`. This is manifest metadata. The Vo4
+factory name in `native.readiness`. This is manifest metadata. The Meo
 caller uses an ordinary direct initializer.
 
 ```text
@@ -1159,9 +1159,9 @@ An omitted list keeps the original string and int64 signature. An empty
 list means zero arguments. Typed factories accept any ordering of
 `int64`, `bool` and `string`. The optional final `openWait` timeout is
 separate from that list. The compiler evaluates operands once from left
-to right. A step receives the list through `Vo4ReadyCall.arguments` and
-`argument_count`. The tags `VO4_READY_INT64`, `VO4_READY_BOOL` and
-`VO4_READY_STRING` select `value.number`, `value.boolean` and
+to right. A step receives the list through `MeoReadyCall.arguments` and
+`argument_count`. The tags `MEO_READY_INT64`, `MEO_READY_BOOL` and
+`MEO_READY_STRING` select `value.number`, `value.boolean` and
 `value.text` respectively. Text is a counted bytes/length pair. Zero
 arguments use NULL and count zero. The pointers are borrowed for the
 current step only. Do not retain them or give them to worker threads.
@@ -1176,14 +1176,14 @@ See the [host review](../records/phase-9/phase-9-host-services.md) and the
 
 The [runtime](../../runtime/async/readiness_runtime.h) emits the
 internal adapter types before including native source. A
-`Vo4ReadyProvider` supplies an invalid handle sentinel, error codes,
+`MeoReadyProvider` supplies an invalid handle sentinel, error codes,
 a cleanup diagnostic label, release, arm, disarm and drain callbacks.
-A `Vo4ReadyStep` is a synchronous nonblocking call. It can inspect the
+A `MeoReadyStep` is a synchronous nonblocking call. It can inspect the
 handle, counted input or scoped output only for that call. Set `created`
 for every acquired output handle, including on partial failure. The
 runtime installs cleanup before the first step. Return a static operation
 label and code for failure, or a value on success. Native code must never
-retain argument pointers, access managed objects or unwind through Vo4.
+retain argument pointers, access managed objects or unwind through Meo.
 
 A nonzero interest requests a wait and retry. Phase zero starts an
 operation. Setting `arm` also requests a phase-one call immediately after
@@ -1192,7 +1192,7 @@ through its completion step so Windows can consume the connect event.
 A transfer can request another write step after positive progress.
 A read commits its successful prefix once. Retries share one deadline.
 A watch stores an integer handle and a unique operation ID. The reactor
-publishes only the ID via `vo4_ready_notify` outside the scheduler lock.
+publishes only the ID via `meo_ready_notify` outside the scheduler lock.
 Disarm synchronously removes the registration. Closing a watched owner
 defers physical release until disarm. Shutdown drains each provider once.
 
@@ -1206,9 +1206,9 @@ withdrawal and avoid blocking. Child-process readiness remains separate.
 ## R1 mixed native providers
 
 A module with both inline C and separately linked functions must identify
-the linked functions in `vo4.toml`. The list contains the exact external
+the linked functions in `meo.toml`. The list contains the exact external
 function names from the package entry module, including declarations split
-across multiple Vo4 files.
+across multiple Meo files.
 
 ```toml
 [native]
@@ -1221,7 +1221,7 @@ linked_symbols = ["package_answer"]
 The archive above illustrates a Windows COFF or Linux archive. Use a
 supported library for the target, such as a macOS dynamic library.
 
-```vo4
+```meo
 extern "C" int64 inline_value();
 extern "C" int64 package_answer();
 
@@ -1252,12 +1252,12 @@ No runtime allocation, language syntax or C ABI change is needed.
 
 ## Package error adapters (R4)
 
-Revision 17 requires a private Vo4 function in the API source of
-[std.native](../../stdlib/native/src/native/api.vo4) and
-[std.net](../../stdlib/net/src/net/api.vo4). Both receive a string and
+Revision 17 requires a private Meo function in the API source of
+[std.native](../../stdlib/native/src/native/api.meo) and
+[std.net](../../stdlib/net/src/net/api.meo). Both receive a string and
 an int64 from their intrinsic failure path. For example, std.net defines
 
-```vo4
+```meo
 void raiseRuntimeError(string v_label, int64 v_detail) {
     throw NetworkError(v_label, v_detail);
 }
@@ -1273,7 +1273,7 @@ providers should change them without a separate migration plan.
 The [shared emitter](../../compiler/src/lowering/emit_c_builtin_receiver.c)
 records an ordinary call edge and calls the function only on failure.
 The package receives a literal label with no owned backing allocation.
-Normal Vo4 string copies, throw storage and unwinding govern the payload.
+Normal Meo string copies, throw storage and unwinding govern the payload.
 The private adapter is skipped in the trace so the user sees the failing
 intrinsic and its line. The external C ABI is unchanged.
 
@@ -1292,7 +1292,7 @@ text policy remain package code. No managed layout crosses the C ABI.
 ## 8.6.8 streaming UTF-8
 
 [Step 3.8](#streaming-decoder-extraction-in-38) already moved streaming
-policy into [std.native.Utf8Decoder](../../stdlib/native/src/native/native.vo4).
+policy into [std.native.Utf8Decoder](../../stdlib/native/src/native/native.meo).
 The public type and `NativeStringError` remain in that package so existing
 imports, embedded owners and weak observers retain their identity.
 `std.text` provides whole-range conversions. No compiler intrinsic,
@@ -1311,7 +1311,7 @@ includes the completed scalar's width. Range errors retain offset -1.
 Malformed input and a failed `finish()` leave the previous tail available
 for retry. A successful call can immediately leave a new incomplete suffix.
 
-The [64 KiB regression](../../tests/fixtures/utf8_split.vo4) checks
+The [64 KiB regression](../../tests/fixtures/utf8_split.meo) checks
 one-byte splits, zero-length input, a nonzero offset, malformed input
 after a completed scalar, retry, embedded zeros and the next pending
 scalar. Its allocation probe rejects a second large native buffer.
@@ -1363,22 +1363,22 @@ The loader filters before opening files and preserves manifest order.
 A missing selected file fails compilation. Unused conditional files may
 be absent. A live native link or independent unit may call C code from
 declared dependencies directly, so those transitive inputs are retained
-conservatively even without a matching Vo4 call.
+conservatively even without a matching Meo call.
 
 For installed or ordinary packages with a `[native.select]` table, a
 selected inline source can also mark independent blocks. The following
 example places a shared declaration and two wrappers in `adapter.h`.
 
 ```c
-// vo4:begin readBytes readLine
+// meo:begin readBytes readLine
 int64_t read_impl(int64_t line);
-// vo4:end
-// vo4:begin readBytes
+// meo:end
+// meo:begin readBytes
 static int64_t readBytes(void) { return read_impl(0); }
-// vo4:end
-// vo4:begin readLine
+// meo:end
+// meo:begin readLine
 static int64_t readLine(void) { return read_impl(1); }
-// vo4:end
+// meo:end
 ```
 
 Use standalone marker lines with space-separated names. Blocks cannot
@@ -1412,24 +1412,24 @@ function in the file. Omitting `select` keeps the full inline source.
 The compiler records readiness callback symbols during lowering and checks
 caller reachability before selecting blocks. Copies sharing a readiness
 provider use the union of their live callbacks before source comparison.
-The same helper tracking covers numeric conversions. There is no new Vo4
+The same helper tracking covers numeric conversions. There is no new Meo
 syntax or change to ownership, cleanup or the public C ABI.
 
 ### L4 automatic inline dependencies
 
-Revision 28 supports `// vo4:auto` inside selected inline sources.
+Revision 28 supports `// meo:auto` inside selected inline sources.
 Keep `select = {}` under `[native]` to enable block selection without
 file rules. Suppose the owning module declares `answer` as an external
 function. Calling it keeps both blocks below.
 
 ```c
-// vo4:auto
+// meo:auto
 static int64_t base(void) { return 40; }
-// vo4:end
+// meo:end
 
-// vo4:auto
+// meo:auto
 static int64_t answer(void) { return base() + 2; }
-// vo4:end
+// meo:end
 ```
 
 Start each function head on its own line with `static `. Put the name and
@@ -1462,7 +1462,7 @@ the selection pass or crosses a provider or compilation boundary.
 
 This scan runs before C preprocessing. Comments, strings, declarations
 and inactive platform branches may keep extra blocks. Use explicit
-`// vo4:begin name` rules or unconditional code for generated names,
+`// meo:begin name` rules or unconditional code for generated names,
 unusual declarators, macros and data-only prerequisites. Keep prerequisites
 in selected files. Discovery cannot reopen files excluded by the manifest,
 inspect binary libraries or follow C calls across independent units.
@@ -1514,7 +1514,7 @@ Windows, Linux WSL and macOS passed the following checks with matched builds.
   `native_resource_alias_library_tests.py` checked exactly-once release.
   Native string and borrowed string tests covered closed handles and copies.
 - `utf8_streaming_tests.py` covered split input and weak expiry.
-  [native_conversion_policy](../../tests/fixtures/native_conversion_policy.vo4)
+  [native_conversion_policy](../../tests/fixtures/native_conversion_policy.meo)
   checked invalid offsets, unchanged output on short whole writes, partial
   writes, malformed input and decoder retry. The runtime harness passed 36
   single and 36 persistent allocation failures on each host.
@@ -1544,9 +1544,9 @@ governs any new syntax or capability. The [approved 10.4 design](../records/phas
 
 | Responsibility | Authority | Review check |
 | --- | --- | --- |
-| Public names, signatures, overloads, defaults, validation and error translation | Package Vo4 source | Follow an import to the declaration and a failure to the package exception. Preserve argument order, byte offsets, partial counts, EOF and error identity. |
-| Private calls and resource pairing | Package Vo4 source | Declare checked externs, delimit unsafe access, pair acquisition with cleanup and validate before publishing a result. |
-| Host work and private algorithms | Package C and data | Implement OS calls, platform conversion, Unicode tables, bounded steps and cleanup. Validate native ranges and status at the boundary. Return data or status without unwinding through Vo4. |
+| Public names, signatures, overloads, defaults, validation and error translation | Package Meo source | Follow an import to the declaration and a failure to the package exception. Preserve argument order, byte offsets, partial counts, EOF and error identity. |
+| Private calls and resource pairing | Package Meo source | Declare checked externs, delimit unsafe access, pair acquisition with cleanup and validate before publishing a result. |
+| Host work and private algorithms | Package C and data | Implement OS calls, platform conversion, Unicode tables, bounded steps and cleanup. Validate native ranges and status at the boundary. Return data or status without unwinding through Meo. |
 | Types, effects and ownership | Shared compiler | Check signatures, unsafe and atomic restrictions, suspension, aliasing, escape and direct construction. Lower checked contracts independently of the provider name. |
 | Storage, scheduling and cleanup enforcement | Shared runtime | Track managed values, leases, admission, deadlines, cancellation, final access and deterministic unwind. The provider performs the underlying stop, disarm and release. |
 | Discovery and build inputs | Resolver and manifest | Resolve identity, dependencies, target files and selection. Preserve the existing metadata exceptions below until their replacement passes compatibility tests. |
@@ -1561,14 +1561,14 @@ nothing.
 
 | Binding set | Classification | V1 mechanism and limit |
 | --- | --- | --- |
-| Both filesystem readTextAsync overloads and vo4FsWorker | Scoped worker | `NativeBuffer.runAsync` scopes worker state and output. Blocking host work can delay final acknowledgement. |
-| Console readLineAsync, writeAsync, writeErrorAsync and printAsync | Event-driven wait with package workers | A job owns copies. `NativeResource.waitReady` invokes vo4ConsoleArm for registration and withdrawal. Worker execution stays in the package. |
-| ChildProcess.waitAsync | Event-driven operation | vo4WatchPrepare and vo4WatchArm register child interests through waitReady. Recheck state with the remaining deadline. ChildProcess.wait stays synchronous. |
+| Both filesystem readTextAsync overloads and meoFsWorker | Scoped worker | `NativeBuffer.runAsync` scopes worker state and output. Blocking host work can delay final acknowledgement. |
+| Console readLineAsync, writeAsync, writeErrorAsync and printAsync | Event-driven wait with package workers | A job owns copies. `NativeResource.waitReady` invokes meoConsoleArm for registration and withdrawal. Worker execution stays in the package. |
+| ChildProcess.waitAsync | Event-driven operation | meoWatchPrepare and meoWatchArm register child interests through waitReady. Recheck state with the remaining deadline. ChildProcess.wait stays synchronous. |
 | All eight [network bindings](../records/phase-10/phase-10-native-audit.md#1013-tcp-trace) and corresponding third-party shapes | Event-driven provider family | openWait, derive, read and write can suspend. open, query and both close entries are synchronous lifecycle calls. No ordinary extern describes the full protocol. |
 | Remaining private externs, including create, drop, prepare, close, staging, scalar formatting, template, join and Unicode entries | Ordinary checked extern | Each declaration in the inventory gives the exact ABI, access and atomic annotations. Calls are synchronous. Release and arm callbacks are invoked only under their checked protocol. |
 | Tables, internal helpers, platform reactors, worker bodies behind adapters and generated data | Private implementation input | Select through the owning provider. Only documented callback slots and checked entry points cross the boundary. |
 
-All remaining public functions compose these calls or use ordinary Vo4 and
+All remaining public functions compose these calls or use ordinary Meo and
 storage operations. Classes and exceptions describe data and ownership.
 The three [bounded conversions](#96-typed-native-conversions) remain
 synchronous runtime storage operations with package metadata and error
@@ -1595,13 +1595,13 @@ indirect calls use these additional edges.
 
 | Source or contract | Native entry and last access |
 | --- | --- |
-| [Filesystem](../../stdlib/filesystem/src/filesystem/api.vo4) | vo4FsWorker uses the scoped state and sink until worker return. vo4FsCloseText and vo4FsDirClose consume their respective acquisitions. |
-| [Console](../../stdlib/console/src/console/api.vo4) | vo4ConsoleCreate pairs with vo4ConsoleDrop. vo4ConsoleArm receives a nonzero ID to arm and zero to stop. Commit input only after successful conversion. |
-| [Process](../../stdlib/process/src/process/api.vo4) | vo4ChildCreate pairs with vo4ChildDrop. vo4WatchCreate pairs with vo4WatchDrop. Withdraw vo4WatchArm before dropping the watch. |
-| [Network declarations](../../stdlib/net/src/net/ready.vo4) | voNetListen, voNetConnect, voNetAccept, voNetPort, voNetRead and voNetWrite are nonblocking steps. Both closes share voNetRelease. [voNet](../../stdlib/net/native/provider.h) supplies vo_tcp_register, vo_tcp_unregister and vo_tcp_drain. |
+| [Filesystem](../../stdlib/filesystem/src/filesystem/api.meo) | meoFsWorker uses the scoped state and sink until worker return. meoFsCloseText and meoFsDirClose consume their respective acquisitions. |
+| [Console](../../stdlib/console/src/console/api.meo) | meoConsoleCreate pairs with meoConsoleDrop. meoConsoleArm receives a nonzero ID to arm and zero to stop. Commit input only after successful conversion. |
+| [Process](../../stdlib/process/src/process/api.meo) | meoChildCreate pairs with meoChildDrop. meoWatchCreate pairs with meoWatchDrop. Withdraw meoWatchArm before dropping the watch. |
+| [Network declarations](../../stdlib/net/src/net/ready.meo) | meoNetListen, meoNetConnect, meoNetAccept, meoNetPort, meoNetRead and meoNetWrite are nonblocking steps. Both closes share meoNetRelease. [meoNet](../../stdlib/net/native/provider.h) supplies meo_tcp_register, meo_tcp_unregister and meo_tcp_drain. |
 | [Signal example](../../tests/fixtures/ready_signal.h) | The [fixture contract](../../tests/harness/check_ready_factory.py) binds signal_empty, signal_create and signal_value to signal_provider. signal_arm, signal_disarm, signal_release and signal_drain check one live owner and balanced registrations. |
 
-The [TCP declarations](../../stdlib/net/src/net/ready.vo4) and legacy
+The [TCP declarations](../../stdlib/net/src/net/ready.meo) and legacy
 [native.readiness](#package-readiness-declarations) contracts preserve direct strong initialization, distinct owner
 types, all forbidden escapes, one deadline and final-access safety.
 Replacing a suspended call with a blocking extern loses those guarantees.

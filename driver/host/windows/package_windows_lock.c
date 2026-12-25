@@ -6,7 +6,7 @@
 
 int package_local_lock(Graph *graph, Package *root, int update, int locked) {
     wchar_t temporary[MAX_PATH] = L"";
-    wchar_t *path = package_join(root->root, L"vo4.lock");
+    wchar_t *path = package_join(root->root, L"meo.lock");
     FILE *file = NULL;
     char *expected = NULL, *actual = NULL;
     int expected_length = 0, actual_length = 0, ok = 0;
@@ -18,7 +18,7 @@ int package_local_lock(Graph *graph, Package *root, int update, int locked) {
     if (attrs == INVALID_FILE_ATTRIBUTES) {
         DWORD error = GetLastError();
         if (error != ERROR_FILE_NOT_FOUND) {
-            fprintf(stderr, "cannot access vo4.lock (Windows error %lu)\n", error);
+            fprintf(stderr, "cannot access meo.lock (Windows error %lu)\n", error);
             goto cleanup;
         }
         if (!update && !locked) {
@@ -26,11 +26,11 @@ int package_local_lock(Graph *graph, Package *root, int update, int locked) {
             goto cleanup;
         }
         if (locked) {
-            fputs("vo4.lock is missing; run vo4c update\n", stderr);
+            fputs("meo.lock is missing; run meoc update\n", stderr);
             goto cleanup;
         }
     } else if (attrs & FILE_ATTRIBUTE_DIRECTORY) {
-        fputs("vo4.lock must be a file\n", stderr);
+        fputs("meo.lock must be a file\n", stderr);
         goto cleanup;
     }
     if (!GetTempFileNameW(root->root, L"vol", 0, temporary) ||
@@ -50,12 +50,12 @@ int package_local_lock(Graph *graph, Package *root, int update, int locked) {
     file = NULL;
     if (update) {
         if (!MoveFileExW(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-            fprintf(stderr, "cannot replace vo4.lock (Windows error %lu)\n", GetLastError());
+            fprintf(stderr, "cannot replace meo.lock (Windows error %lu)\n", GetLastError());
             goto cleanup;
         }
         temporary[0] = 0;
-        if (puts("updated vo4.lock") == EOF || fflush(stdout)) {
-            fputs("updated vo4.lock but could not report success\n", stderr);
+        if (puts("updated meo.lock") == EOF || fflush(stdout)) {
+            fputs("updated meo.lock but could not report success\n", stderr);
             goto cleanup;
         }
         ok = 1;
@@ -64,7 +64,7 @@ int package_local_lock(Graph *graph, Package *root, int update, int locked) {
     expected = package_read_file(temporary, &expected_length);
     actual = package_read_file(path, &actual_length);
     if (!expected || !actual) {
-        fputs("cannot read vo4.lock or its expected graph\n", stderr);
+        fputs("cannot read meo.lock or its expected graph\n", stderr);
         goto cleanup;
     }
     toml_result_t expected_doc = toml_parse(expected, expected_length);
@@ -72,9 +72,9 @@ int package_local_lock(Graph *graph, Package *root, int update, int locked) {
     if (!expected_doc.ok) {
         fprintf(stderr, "cannot parse generated lockfile: %s\n", expected_doc.errmsg);
     } else if (!actual_doc.ok) {
-        fprintf(stderr, "invalid vo4.lock: %s\n", actual_doc.errmsg);
+        fprintf(stderr, "invalid meo.lock: %s\n", actual_doc.errmsg);
     } else if (!package_lock_equal(expected_doc.toptab, actual_doc.toptab)) {
-        fputs("vo4.lock is stale; run vo4c update\n", stderr);
+        fputs("meo.lock is stale; run meoc update\n", stderr);
     } else {
         ok = 1;
     }

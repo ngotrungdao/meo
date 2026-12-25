@@ -128,9 +128,9 @@ static int probe_assembly(FILE *output, NativeSymbol *symbols, const char *prefi
     return native_write_linux_provider_assembly(output, symbols, prefix, marker, witness);
 }
 
-static const Vo4Target *probe_target(void) {
-    static Vo4Target target;
-    target = *vo4_current_target();
+static const MeoTarget *probe_target(void) {
+    static MeoTarget target;
+    target = *meo_current_target();
     target.mark_static_providers = strcmp(failure, "missing-mark") ? probe_mark : NULL;
     target.verify_static_providers = strcmp(failure, "missing-providers") ? probe_verify_providers : NULL;
     target.verify_dynamic_dependencies = strcmp(failure, "missing-dependencies") ? probe_verify_dependencies : NULL;
@@ -139,7 +139,7 @@ static const Vo4Target *probe_target(void) {
 }
 
 static int probe_seal(const unsigned char *data, size_t size) {
-    int fd = vo4_seal_linux_buffer(data, size);
+    int fd = meo_seal_linux_buffer(data, size);
     track_fd(fd);
     return fd;
 }
@@ -243,8 +243,8 @@ static int probe_rmdir(const char *path) {
 #define free probe_free
 #define open_memstream probe_open_memstream
 #define fclose probe_fclose
-#define vo4_current_target probe_target
-#define vo4_seal_linux_buffer probe_seal
+#define meo_current_target probe_target
+#define meo_seal_linux_buffer probe_seal
 #define open probe_open
 #define close probe_close
 #define read probe_read
@@ -264,8 +264,8 @@ static int probe_rmdir(const char *path) {
 #undef read
 #undef close
 #undef open
-#undef vo4_seal_linux_buffer
-#undef vo4_current_target
+#undef meo_seal_linux_buffer
+#undef meo_current_target
 #undef fclose
 #undef open_memstream
 #undef free
@@ -280,14 +280,14 @@ int main(int argc, char **argv) {
         return 2;
     const char *libraries[] = {argv[2]};
     LinuxNativeSnapshots *snapshots = NULL;
-    if (!vo4_stage_linux_libraries(symbols, libraries, 1, &snapshots))
+    if (!meo_stage_linux_libraries(symbols, libraries, 1, &snapshots))
         return 2;
     failure = argv[4];
     fail_at = (unsigned)strtoul(argv[5], NULL, 10);
     int ok = argc == 7
-        ? vo4_link_linux_native_library(argv[1], argv[3], symbols, snapshots,
+        ? meo_link_linux_native_library(argv[1], argv[3], symbols, snapshots,
                                         "-Wl,-soname=libfailure.so")
-        : vo4_link_linux_native(argv[1], argv[3], symbols, snapshots);
+        : meo_link_linux_native(argv[1], argv[3], symbols, snapshots);
     /* A backend that needs strict-link probing writes an extra witness object. */
     if (ok && (marks != 1 || provider_checks != 1 || dependency_checks != 1 ||
                anchors != 1 || witnesses < 1 || witnesses > 2)) {
@@ -295,7 +295,7 @@ int main(int argc, char **argv) {
                 marks, provider_checks, dependency_checks, anchors, witnesses);
         return 98;
     }
-    int released = vo4_release_linux_snapshots(snapshots);
+    int released = meo_release_linux_snapshots(snapshots);
     int closed = fclose(symbols);
     if (!released || closed)
         return 2;

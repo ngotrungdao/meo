@@ -11,7 +11,7 @@
 #include "clang_staging.h"
 #include "../../toolchain/clang_windows.h"
 
-struct Vo4ClangStage {
+struct MeoClangStage {
     wchar_t *path;
     HANDLE root, *ancestors;
     size_t ancestor_count;
@@ -43,7 +43,7 @@ static size_t path_root_length(const wchar_t *path) {
     return separator && separator != path + 4 ? (size_t)(separator - path + 1) : 0;
 }
 
-static int lock_ancestors(Vo4ClangStage *stage, wchar_t *path, HANDLE original) {
+static int lock_ancestors(MeoClangStage *stage, wchar_t *path, HANDLE original) {
     size_t length = wcslen(path), root = path_root_length(path);
     if (!root || root > length)
         return 0;
@@ -104,13 +104,13 @@ static int private_security(HANDLE handle, PSID user) {
     return ok;
 }
 
-int vo4_clang_stage_create_in(const wchar_t *directory, Vo4ClangStage **result) {
+int meo_clang_stage_create_in(const wchar_t *directory, MeoClangStage **result) {
     if (!result || !directory || !*directory) {
         fputs("invalid private staging output\n", stderr);
         return 0;
     }
     *result = NULL;
-    Vo4ClangStage *stage = calloc(1, sizeof(*stage));
+    MeoClangStage *stage = calloc(1, sizeof(*stage));
     HANDLE temp = INVALID_HANDLE_VALUE, token = NULL;
     TOKEN_USER *token_user = NULL;
     ACL *acl = NULL;
@@ -151,10 +151,10 @@ int vo4_clang_stage_create_in(const wchar_t *directory, Vo4ClangStage **result) 
         goto cleanup;
     unsigned char random[32];
     char prefix[128];
-    if (!vo4_windows_clang_witness_marker(random, prefix, sizeof(prefix)))
+    if (!meo_windows_clang_witness_marker(random, prefix, sizeof(prefix)))
         goto cleanup;
     static const wchar_t digits[] = L"0123456789abcdef";
-    wchar_t name[37] = L"vo4-";
+    wchar_t name[37] = L"meo-";
     for (size_t i = 0; i < 16; ++i) {
         name[4 + i * 2] = digits[random[i] >> 4];
         name[5 + i * 2] = digits[random[i] & 15];
@@ -198,11 +198,11 @@ cleanup:
         ok = 0;
     free(token_user);
     free(acl);
-    if (!vo4_clang_stage_release(stage))
+    if (!meo_clang_stage_release(stage))
         ok = 0;
     if (!ok) {
         if (*result) {
-            vo4_clang_stage_release(*result);
+            meo_clang_stage_release(*result);
             *result = NULL;
         }
         fputs("could not prepare private Clang staging directory\n", stderr);
@@ -210,7 +210,7 @@ cleanup:
     return ok;
 }
 
-int vo4_clang_stage_create(Vo4ClangStage **result) {
+int meo_clang_stage_create(MeoClangStage **result) {
     wchar_t temporary[32768];
     if (result)
         *result = NULL;
@@ -219,14 +219,14 @@ int vo4_clang_stage_create(Vo4ClangStage **result) {
         fputs("could not resolve private Clang staging parent\n", stderr);
         return 0;
     }
-    return vo4_clang_stage_create_in(temporary, result);
+    return meo_clang_stage_create_in(temporary, result);
 }
 
-const wchar_t *vo4_clang_stage_path(const Vo4ClangStage *stage) {
+const wchar_t *meo_clang_stage_path(const MeoClangStage *stage) {
     return stage ? stage->path : NULL;
 }
 
-int vo4_clang_stage_is_published(const Vo4ClangStage *stage) {
+int meo_clang_stage_is_published(const MeoClangStage *stage) {
     return stage && stage->published;
 }
 
@@ -239,7 +239,7 @@ static int valid_leaf(const wchar_t *name) {
     return 1;
 }
 
-int vo4_clang_stage_publish(Vo4ClangStage *stage, const wchar_t *name,
+int meo_clang_stage_publish(MeoClangStage *stage, const wchar_t *name,
                             const wchar_t *const *files, size_t count) {
     HANDLE parent = INVALID_HANDLE_VALUE, token = NULL, *guards = NULL;
     FILE_RENAME_INFO *rename = NULL;
@@ -371,7 +371,7 @@ cleanup:
     return ok;
 }
 
-int vo4_clang_stage_release(Vo4ClangStage *stage) {
+int meo_clang_stage_release(MeoClangStage *stage) {
     if (!stage)
         return 1;
     int ok = 1;

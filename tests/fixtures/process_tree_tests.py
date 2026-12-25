@@ -65,11 +65,11 @@ def run(compiler, cc):
         root = Path(temp)
         app = root / "app"
         app.mkdir()
-        (app / "main.vo4").write_text(SOURCE)
+        (app / "main.meo").write_text(SOURCE)
         program = root / "program.c"
-        sp.run([compiler, "--emit-c", app / "main.vo4", program], check=True)
+        sp.run([compiler, "--emit-c", app / "main.meo", program], check=True)
         exe = root / ("tree.exe" if os.name == "nt" else "tree")
-        sp.run([cc, "-std=c11", "-DVO4_RUNTIME_VALIDATE", program, "-o", exe], check=True)
+        sp.run([cc, "-std=c11", "-DMEO_RUNTIME_VALIDATE", program, "-o", exe], check=True)
         if os.name != "nt":
             probe = Path(__file__).with_name("process_reaper_probe.c")
             sp.run([cc, "-std=c11", "-I", root, probe, "-o", root / "reaper"], check=True)

@@ -203,7 +203,7 @@ void advance(Parser *p) {
             fail("unexpected source byte 0x%02x", (unsigned char)*s);
         s += op.width;
     }
-    p->token = (Token){kind, slice(start, (size_t)(s - start)), vo4_context->line, p->path, p->unit};
+    p->token = (Token){kind, slice(start, (size_t)(s - start)), meo_context->line, p->path, p->unit};
     p->token.range = spelling(p, start, s);
     p->rest = s;
     locate(p->token);

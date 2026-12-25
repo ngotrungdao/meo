@@ -25,7 +25,7 @@ CALLBACKS = "Listen Port Accept Connect Read Write Release".split()
 def compare(root, compiler, cc, label, sanitize, leaks):
     app = root / "net_identity"
     app.mkdir(exist_ok=True)
-    source = app / "main.vo4"
+    source = app / "main.meo"
     code = root / "program.c"
     command = [compiler, "--emit-c", source, code]
     outputs = []
@@ -33,11 +33,11 @@ def compare(root, compiler, cc, label, sanitize, leaks):
         source.write_text('module net_identity; import std.net as n;\nvoid main() { ' + body + ' }\n')
         subprocess.run(command, check=True)
         data = code.read_bytes()
-        selected = {name for name in CALLBACKS if ("voNet" + name).encode() in data}
+        selected = {name for name in CALLBACKS if ("meoNet" + name).encode() in data}
         wanted = set(names.split()) | ({"Release"} if names else set())
         assert selected == wanted, (body, selected, wanted)
         outputs.append(data)
-    caller = (FIXTURES / "modules/net_identity/main.vo4").read_text()
+    caller = (FIXTURES / "modules/net_identity/main.meo").read_text()
     source.write_text(caller)
     subprocess.run(command, check=True)
     good = code.read_bytes()
@@ -48,20 +48,20 @@ def compare(root, compiler, cc, label, sanitize, leaks):
         source.write_text(caller.replace(call, invalid, 1))
         result = subprocess.run(command, capture_output=True, text=True)
         error = result.stdout + result.stderr
-        assert result.returncode and f"main.vo4:{line}: " in error, error
+        assert result.returncode and f"main.meo:{line}: " in error, error
         if invalid == "unknown()":
             assert "TcpStream requires a direct factory initializer" in error, error
         assert code.read_bytes() == good
         outputs.append(error)
     exe = root / (label + ".exe")
     libs = ["-lws2_32"] if sys.platform == "win32" else []
-    build = [cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", code, "-lm", *libs, "-o", exe]
+    build = [cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", code, "-lm", *libs, "-o", exe]
     if sanitize:
         build.extend(["-fsanitize=address,undefined", "-fno-omit-frame-pointer"])
     subprocess.run(build, check=True)
     if leaks:
         plain = root / (label + "-plain")
-        subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", code, "-lm",
+        subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", code, "-lm",
                         "-o", plain], check=True)
         report = subprocess.run(["leaks", "--atExit", "--", plain], capture_output=True,
                                 text=True, check=True, timeout=30)
@@ -81,8 +81,8 @@ def compare(root, compiler, cc, label, sanitize, leaks):
     subprocess.run(build, check=True)
     trace = subprocess.run([trace_exe], text=True, capture_output=True, timeout=20)
     message = trace.stdout + trace.stderr
-    assert trace.returncode == 1 and "main.vo4:3" in message and "NetworkError" in message, trace
-    outputs.append([line for line in message.splitlines() if "main.vo4" in line])
+    assert trace.returncode == 1 and "main.meo:3" in message and "NetworkError" in message, trace
+    outputs.append([line for line in message.splitlines() if "main.meo" in line])
     return outputs, lines
 
 
@@ -97,8 +97,8 @@ def main():
         root = Path(folder)
         compiler = Path(shutil.copy2(args.compiler.resolve(), root))
         library = shutil.copytree(args.compiler.resolve().parent / "stdlib", root / "stdlib")
-        manifest = library / "net/vo4.toml"
-        ready = library / "net/src/net/ready.vo4"
+        manifest = library / "net/meo.toml"
+        ready = library / "net/src/net/ready.meo"
         config = manifest.read_text()
         assert "readiness" not in config
         common = root, compiler, args.cc.resolve()

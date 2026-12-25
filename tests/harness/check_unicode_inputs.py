@@ -22,14 +22,14 @@ def check(root, compiler, cc):
         free(trace);'''), encoding="utf8")
     tools = root / "tools"
     tools.mkdir()
-    probe = tools / ("vo4c.exe" if WINDOWS else "vo4c")
+    probe = tools / ("meoc.exe" if WINDOWS else "meoc")
     flags = (["--llvm-root", compiler.parent, "--output-dir", tools] if WINDOWS else
              ["--clang", cc, "--output", probe])
     subprocess.run([sys.executable, root / "scripts/build.py", *flags], check=True)
     assert not (tools / "stdlib/textcase").exists()
     assert not (compiler.parent / "stdlib/textcase").exists()
     normal = Path(shutil.copy2(compiler, tools / ("normal" + probe.suffix)))
-    source, out = root / "main.vo4", root / "main.c"
+    source, out = root / "main.meo", root / "main.c"
     basic = ["output", "unicode_case_data", "unicode_case"]
     locale = basic + ["combining", "locale"]
     words = locale + ["word_data", "words"]

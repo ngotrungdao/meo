@@ -1,5 +1,5 @@
-#ifndef VO4_UNICODE_CASE_DATA_H
-#define VO4_UNICODE_CASE_DATA_H
+#ifndef MEO_UNICODE_CASE_DATA_H
+#define MEO_UNICODE_CASE_DATA_H
 /* Generated from Unicode 17.0.0 Character Database. See the license below.
 UNICODE LICENSE V3
 
@@ -41,9 +41,9 @@ not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 */
-typedef struct { uint32_t first, last, mapped[3]; unsigned length; } VoCaseMapping;
-typedef struct { uint32_t first, last; } VoCaseRange;
-static const VoCaseMapping vo_case_lower[] = {
+typedef struct { uint32_t first, last, mapped[3]; unsigned length; } MeoCaseMapping;
+typedef struct { uint32_t first, last; } MeoCaseRange;
+static const MeoCaseMapping meo_case_lower[] = {
     {0x41, 0x5A, {0x61}, 1},
     {0xC0, 0xD6, {0xE0}, 1},
     {0xD8, 0xDE, {0xF8}, 1},
@@ -723,7 +723,7 @@ static const VoCaseMapping vo_case_lower[] = {
     {0x16EA0, 0x16EB8, {0x16EBB}, 1},
     {0x1E900, 0x1E921, {0x1E922}, 1},
 };
-static const VoCaseMapping vo_case_upper[] = {
+static const MeoCaseMapping meo_case_upper[] = {
     {0x61, 0x7A, {0x41}, 1},
     {0xB5, 0xB5, {0x39C}, 1},
     {0xDF, 0xDF, {0x53, 0x53}, 2},
@@ -1515,7 +1515,7 @@ static const VoCaseMapping vo_case_upper[] = {
     {0x16EBB, 0x16ED3, {0x16EA0}, 1},
     {0x1E922, 0x1E943, {0x1E900}, 1},
 };
-static const VoCaseMapping vo_case_title[] = {
+static const MeoCaseMapping meo_case_title[] = {
     {0x61, 0x7A, {0x41}, 1},
     {0xB5, 0xB5, {0x39C}, 1},
     {0xDF, 0xDF, {0x53, 0x73}, 2},
@@ -2257,7 +2257,7 @@ static const VoCaseMapping vo_case_title[] = {
     {0x16EBB, 0x16ED3, {0x16EA0}, 1},
     {0x1E922, 0x1E943, {0x1E900}, 1},
 };
-static const VoCaseMapping vo_case_fold[] = {
+static const MeoCaseMapping meo_case_fold[] = {
     {0x41, 0x5A, {0x61}, 1},
     {0xB5, 0xB5, {0x3BC}, 1},
     {0xC0, 0xD6, {0xE0}, 1},
@@ -3054,7 +3054,7 @@ static const VoCaseMapping vo_case_fold[] = {
     {0x16EA0, 0x16EB8, {0x16EBB}, 1},
     {0x1E900, 0x1E921, {0x1E922}, 1},
 };
-static const VoCaseRange vo_case_cased[] = {
+static const MeoCaseRange meo_case_cased[] = {
     {0x0041, 0x005A},
     {0x0061, 0x007A},
     {0x00AA, 0x00AA},
@@ -3231,7 +3231,7 @@ static const VoCaseRange vo_case_cased[] = {
     {0x1F150, 0x1F169},
     {0x1F170, 0x1F189},
 };
-static const VoCaseRange vo_case_case_ignorable[] = {
+static const MeoCaseRange meo_case_case_ignorable[] = {
     {0x0027, 0x0027},
     {0x002E, 0x002E},
     {0x003A, 0x003A},

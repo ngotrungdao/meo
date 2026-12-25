@@ -294,11 +294,11 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
         witness_main = root / "coff-marked-main.c"
         witness_program = root / "coff-marked-main.exe"
         witness_template = (
-            "volatile int counter; VO4_TEST_DEFINITION "
-            "extern void foo(void); extern void __vo4_probe_0(void); "
+            "volatile int counter; MEO_TEST_DEFINITION "
+            "extern void foo(void); extern void __meo_probe_0(void); "
             "struct witness { unsigned char begin[32]; void (*a)(void); void (*b)(void); "
             "unsigned char end[32]; }; "
-            f"__attribute__((used)) struct witness record = {{{{{begin}}}, foo, __vo4_probe_0, {{{end}}}}}; "
+            f"__attribute__((used)) struct witness record = {{{{{begin}}}, foo, __meo_probe_0, {{{end}}}}}; "
             "int main(void) { foo(); return 0; }")
         for name, definition, override, expected in (
             ("strong", "extern volatile int counter; void foo(void) { counter = 1; }", "", True),
@@ -314,7 +314,7 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
             status, text = run_command([probe, obj, "foo", "mark", marked], root)
             if status:
                 raise RuntimeError(f"Could not mark COFF {name} witness provider: {text}")
-            witness_main.write_text(witness_template.replace("VO4_TEST_DEFINITION", override), encoding="utf-8")
+            witness_main.write_text(witness_template.replace("MEO_TEST_DEFINITION", override), encoding="utf-8")
             status, text = run_command(
                 [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
                  "-static", "-Wl,--dynamicbase", witness_main, marked, "-o", witness_program], root, clang_env)
@@ -366,11 +366,11 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
         if status:
             raise RuntimeError(f"Could not mark multi-symbol COFF witness: {text}")
         witness_main.write_text(
-            "extern void foo(void), bar(void), __vo4_probe_0(void), __vo4_probe_2(void); "
+            "extern void foo(void), bar(void), __meo_probe_0(void), __meo_probe_2(void); "
             "struct witness { unsigned char begin[32]; void (*a)(void); void (*b)(void); "
             "void (*c)(void); void (*d)(void); unsigned char end[32]; }; "
-            f"__attribute__((used)) struct witness record = {{{{{begin}}}, foo, __vo4_probe_0, "
-            f"bar, __vo4_probe_2, {{{end}}}}}; int main(void) {{ return 0; }}", encoding="utf-8")
+            f"__attribute__((used)) struct witness record = {{{{{begin}}}, foo, __meo_probe_0, "
+            f"bar, __meo_probe_2, {{{end}}}}}; int main(void) {{ return 0; }}", encoding="utf-8")
         status, text = run_command(
             [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
              "-static", "-Wl,--dynamicbase", witness_main, marked, "-o", witness_program], root, clang_env)
@@ -380,11 +380,11 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
         if status:
             raise RuntimeError(f"Multi-symbol COFF witness failed: {text}")
         witness_main.write_text(
-            "extern void foo(void), bar(void), __vo4_probe_0(void), __vo4_probe_1(void); extern int helper(void); "
+            "extern void foo(void), bar(void), __meo_probe_0(void), __meo_probe_1(void); extern int helper(void); "
             "struct witness { unsigned char begin[32]; void (*a)(void); void (*b)(void); "
             "void (*c)(void); void (*d)(void); unsigned char end[32]; }; "
-            f"__attribute__((used)) struct witness record = {{{{{begin}}}, foo, __vo4_probe_0, "
-            f"bar, __vo4_probe_1, {{{end}}}}}; int main(void) {{ return helper() != 9; }}", encoding="utf-8")
+            f"__attribute__((used)) struct witness record = {{{{{begin}}}, foo, __meo_probe_0, "
+            f"bar, __meo_probe_1, {{{end}}}}}; int main(void) {{ return helper() != 9; }}", encoding="utf-8")
         input_archive, marked_archive = root / "witness-input.a", root / "witness-marked.a"
         combined_object = obj.read_bytes()
         source.write_text("void foo(void) {}", encoding="utf-8")
@@ -428,10 +428,10 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
         if status:
             raise RuntimeError(f"Could not mark COFF archive with a global witness index: {text}")
         witness_main.write_text(
-            "extern void foo(void), __vo4_probe_1(void); "
+            "extern void foo(void), __meo_probe_1(void); "
             "struct witness { unsigned char begin[32]; void (*a)(void); void (*b)(void); "
             "unsigned char end[32]; }; "
-            f"__attribute__((used)) struct witness record = {{{{{begin}}}, foo, __vo4_probe_1, "
+            f"__attribute__((used)) struct witness record = {{{{{begin}}}, foo, __meo_probe_1, "
             f"{{{end}}}}}; int main(void) {{ return 0; }}", encoding="utf-8")
         status, text = run_command(
             [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
@@ -458,7 +458,7 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
         for name, override, expected in (
             ("weak", "", True), ("overridden-weak", "void foo(void) { counter = 1; }", False),
         ):
-            witness_main.write_text(witness_template.replace("VO4_TEST_DEFINITION", override), encoding="utf-8")
+            witness_main.write_text(witness_template.replace("MEO_TEST_DEFINITION", override), encoding="utf-8")
             status, text = run_command(
                 [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
                  "-static", "-Wl,--dynamicbase", witness_main, marked_archive, "-o", witness_program],
@@ -468,57 +468,57 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
             status, text = run_command([probe, witness_program, "1", "verify-pe"], root)
             if (status == 0) != expected:
                 raise RuntimeError(f"{name} COFF archive witness verification failed: {text}")
-        vo4_source, vo4_header = root / "witness-program.vo4", root / "witness-api.h"
-        vo4_c, vo4_object = root / "witness-program.c", root / "witness-program.o"
-        vo4_source.write_text(
+        meo_source, meo_header = root / "witness-program.meo", root / "witness-api.h"
+        meo_c, meo_object = root / "witness-program.c", root / "witness-program.o"
+        meo_source.write_text(
             'import std.console { print }; extern "C" int64 foo(int64 v_value); void main() { unsafe { print(foo(1)); } }',
             encoding="utf-8")
-        vo4_header.write_text("#include <stdint.h>\nint64_t foo(int64_t value);\n", encoding="utf-8")
+        meo_header.write_text("#include <stdint.h>\nint64_t foo(int64_t value);\n", encoding="utf-8")
         status, text = run_command(
-            [compiler, "--emit-c", "--c-header", vo4_header, vo4_source, vo4_c], root)
+            [compiler, "--emit-c", "--c-header", meo_header, meo_source, meo_c], root)
         if status:
-            raise RuntimeError(f"Could not generate Vo4 native witness fixture: {text}")
-        status, text = run_command([clang, *flags, "-std=c99", "-c", vo4_c, "-o", vo4_object], root, clang_env)
+            raise RuntimeError(f"Could not generate Meo native witness fixture: {text}")
+        status, text = run_command([clang, *flags, "-std=c99", "-c", meo_c, "-o", meo_object], root, clang_env)
         if status:
-            raise RuntimeError(f"Could not compile Vo4 native witness fixture: {text}")
-        status, text = run_command([probe, vo4_object, "foo", "generated"], root)
+            raise RuntimeError(f"Could not compile Meo native witness fixture: {text}")
+        status, text = run_command([probe, meo_object, "foo", "generated"], root)
         if status:
-            raise RuntimeError(f"Generated Vo4 COFF object failed native inspection: {text}")
+            raise RuntimeError(f"Generated Meo COFF object failed native inspection: {text}")
         source.write_text("#include <stdint.h>\nint64_t foo(int64_t value) { return value + 41; }\n",
                           encoding="utf-8")
         status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
         if status:
-            raise RuntimeError(f"Could not compile Vo4 native witness provider: {text}")
+            raise RuntimeError(f"Could not compile Meo native witness provider: {text}")
         input_archive.write_bytes(indexed_archive([(obj.read_bytes(), [b"foo"])]))
         status, text = run_command([probe, input_archive, "foo", "mark-archive", marked_archive], root)
         if status:
-            raise RuntimeError(f"Could not mark Vo4 native witness provider: {text}")
+            raise RuntimeError(f"Could not mark Meo native witness provider: {text}")
         witness_assembly = root / "coff-witness.s"
-        status, text = run_command([probe, vo4_object, "foo", "write-assembly", witness_assembly], root)
+        status, text = run_command([probe, meo_object, "foo", "write-assembly", witness_assembly], root)
         if status:
-            raise RuntimeError(f"Could not write Vo4 native witness assembly: {text}")
+            raise RuntimeError(f"Could not write Meo native witness assembly: {text}")
         status, text = run_command(
             [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
              "-static", "-Wl,--dynamicbase", "-Wl,--icf=none", "-Wl,--no-gc-sections",
-             vo4_object, witness_assembly, marked_archive, "-o", witness_program], root, clang_env)
+             meo_object, witness_assembly, marked_archive, "-o", witness_program], root, clang_env)
         if status:
-            raise RuntimeError(f"Could not link Vo4 native witness fixture: {text}")
+            raise RuntimeError(f"Could not link Meo native witness fixture: {text}")
         status, text = run_command([probe, witness_program, "1", "verify-pe"], root)
         if status:
-            raise RuntimeError(f"Vo4 native witness verification failed: {text}")
+            raise RuntimeError(f"Meo native witness verification failed: {text}")
         status, text = run_command([witness_program], root)
         if status or text != "42":
-            raise RuntimeError(f"Vo4 native witness execution failed: {text}")
-        status, text = run_command([probe, vo4_object, "bad\nsymbol", "write-assembly", witness_assembly], root)
+            raise RuntimeError(f"Meo native witness execution failed: {text}")
+        status, text = run_command([probe, meo_object, "bad\nsymbol", "write-assembly", witness_assembly], root)
         if status == 0:
             raise RuntimeError(f"Invalid native witness assembly symbol was accepted: {text}")
-        status, text = run_command([probe, vo4_object, "unused", "write-unicode", witness_assembly], root)
+        status, text = run_command([probe, meo_object, "unused", "write-unicode", witness_assembly], root)
         if status:
             raise RuntimeError(f"Could not write Unicode native witness assembly: {text}")
         unicode_name = "caf\u00e9"
         source.write_text(
             f'void {unicode_name}(void) {{}} __attribute__((alias("{unicode_name}"))) '
-            f'void __vo4_probe_0(void); int main(void) {{ {unicode_name}(); return 0; }}',
+            f'void __meo_probe_0(void); int main(void) {{ {unicode_name}(); return 0; }}',
             encoding="utf-8")
         status, text = run_command(
             [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
@@ -540,7 +540,7 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
             status, text = run_command([allocation_probe, input_archive, "foo", "archive-mark", str(failure)], root)
             if status or int(text.split()[0]) != 0:
                 raise RuntimeError(f"COFF archive allocation failure {failure} leaked: {text}")
-        source.write_text("void foo(void) {} void __vo4_probe_0(void) {}", encoding="utf-8")
+        source.write_text("void foo(void) {} void __meo_probe_0(void) {}", encoding="utf-8")
         status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
         if status:
             raise RuntimeError(f"Could not compile COFF witness collision fixture: {text}")
@@ -593,7 +593,7 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
         if status:
             raise RuntimeError(f"Could not link generated COFF DLL export fixture: {text}")
         cli_header = root / "clang-native-api.h"
-        cli_source = root / "clang-native.vo4"
+        cli_source = root / "clang-native.meo"
         cli_executable = root / ("clang-native.exe" if os.name == "nt" else "clang-native")
         cli_header.write_text("#include <stdint.h>\nint other(void);\n", encoding="utf-8")
         cli_source.write_text(
@@ -601,10 +601,10 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
         status, text = run_command(
             [compiler, "--c-header", cli_header, "--native-lib", dll, cli_source], root)
         if status:
-            raise RuntimeError(f"Vo4 Clang native DLL build failed: {text}")
+            raise RuntimeError(f"Meo Clang native DLL build failed: {text}")
         status, text = run_command([cli_executable], root)
         if status or text.strip() != "42":
-            raise RuntimeError(f"Vo4 Clang native DLL executable failed: {text}")
+            raise RuntimeError(f"Meo Clang native DLL executable failed: {text}")
         cli_provider_source = root / "clang-native-provider.c"
         cli_provider_object = root / "clang-native-provider.o"
         cli_archive = root / "clang-native-provider.a"
@@ -612,15 +612,15 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
         status, text = run_command([clang, *flags, "-c", cli_provider_source, "-o", cli_provider_object],
                                    root, clang_env)
         if status:
-            raise RuntimeError(f"Could not compile Vo4 COFF provider archive: {text}")
+            raise RuntimeError(f"Could not compile Meo COFF provider archive: {text}")
         cli_archive.write_bytes(indexed_archive([(cli_provider_object.read_bytes(), [b"other"])]))
         status, text = run_command(
             [compiler, "--c-header", cli_header, "--native-lib", cli_archive, cli_source], root)
         if status:
-            raise RuntimeError(f"Vo4 Clang native COFF archive build failed: {text}")
+            raise RuntimeError(f"Meo Clang native COFF archive build failed: {text}")
         status, text = run_command([cli_executable], root)
         if status or text.strip() != "73":
-            raise RuntimeError(f"Vo4 Clang native COFF archive executable failed: {text}")
+            raise RuntimeError(f"Meo Clang native COFF archive executable failed: {text}")
         status, text = run_command(
             [sys.executable, "-c", "import ctypes, sys; sys.exit(ctypes.CDLL(sys.argv[1]).other() != 42)", dll],
             root)
@@ -816,7 +816,7 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
             raise RuntimeError(f"Could not write mixed provider witness: {text}")
         main.write_text(
             "extern int other(void); int foo(void) { return 5; } "
-            "__attribute__((alias(\"foo\"))) int __vo4_probe_1(void); "
+            "__attribute__((alias(\"foo\"))) int __meo_probe_1(void); "
             "int main(void) { return other() != 42 || foo() != 5; }\n", encoding="utf-8")
         status, text = run_command(
             [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
@@ -916,21 +916,21 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
         symbols.write_bytes(b"foo 0 1\n")
         dll_symbols = root / "coff-dll-symbols.txt"
         dll_symbols.write_bytes(b"other 0 1\n")
-        dll_provider_env = dict(os.environ, VO4_TEST_COFF_FIRST=str(dll),
-                                VO4_TEST_COFF_SYMBOLS=str(dll_symbols))
-        dll_provider_env.pop("VO4_TEST_COFF_SECOND", None)
-        dll_provider_env.pop("VO4_TEST_COFF_STAGE", None)
+        dll_provider_env = dict(os.environ, MEO_TEST_COFF_FIRST=str(dll),
+                                MEO_TEST_COFF_SYMBOLS=str(dll_symbols))
+        dll_provider_env.pop("MEO_TEST_COFF_SECOND", None)
+        dll_provider_env.pop("MEO_TEST_COFF_STAGE", None)
         status, text = run_command([provider_probe], root, dll_provider_env)
         if status:
             raise RuntimeError(f"Clang DLL provider was not accepted: {text}")
-        dll_provider_env["VO4_TEST_COFF_SECOND"] = str(isolated)
+        dll_provider_env["MEO_TEST_COFF_SECOND"] = str(isolated)
         status, text = run_command([provider_probe], root, dll_provider_env)
         if status == 0 or "multiple explicitly supplied native libraries provide 'other'" not in text:
             raise RuntimeError(f"Conflicting Clang DLL providers were not rejected: {text}")
-        dll_stage_env = dict(dll_provider_env, VO4_TEST_COFF_STAGE="1", VO4_TEST_COFF_DLL="1",
-                             VO4_TEST_COFF_VERIFY=str(executable),
-                             VO4_TEST_COFF_REJECT=str(tampered), TEMP=str(root), TMP=str(root))
-        dll_stage_env.pop("VO4_TEST_COFF_SECOND", None)
+        dll_stage_env = dict(dll_provider_env, MEO_TEST_COFF_STAGE="1", MEO_TEST_COFF_DLL="1",
+                             MEO_TEST_COFF_VERIFY=str(executable),
+                             MEO_TEST_COFF_REJECT=str(tampered), TEMP=str(root), TMP=str(root))
+        dll_stage_env.pop("MEO_TEST_COFF_SECOND", None)
         dll_process = subprocess.Popen([str(provider_probe)], cwd=root, env=dll_stage_env,
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                        text=True, encoding="utf-8")
@@ -971,9 +971,9 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
             raise RuntimeError("DLL witness staging directory was not cleaned up")
         mixed_symbols = root / "coff-mixed-symbols.txt"
         mixed_symbols.write_bytes(b"other 0 1\nfoo 0 1\n")
-        mixed_env = dict(dll_stage_env, VO4_TEST_COFF_MIXED="1", VO4_TEST_COFF_SECOND=str(path),
-                         VO4_TEST_COFF_SYMBOLS=str(mixed_symbols))
-        mixed_env.pop("VO4_TEST_COFF_REJECT", None)
+        mixed_env = dict(dll_stage_env, MEO_TEST_COFF_MIXED="1", MEO_TEST_COFF_SECOND=str(path),
+                         MEO_TEST_COFF_SYMBOLS=str(mixed_symbols))
+        mixed_env.pop("MEO_TEST_COFF_REJECT", None)
         mixed_process = subprocess.Popen([str(provider_probe)], cwd=root, env=mixed_env,
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                          text=True, encoding="utf-8")
@@ -1011,9 +1011,9 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
             raise RuntimeError("Mixed provider snapshot staging directory was not cleaned up")
         uncalled_symbols = root / "coff-uncalled-symbols.txt"
         uncalled_symbols.write_bytes(b"other 0 0\n")
-        uncalled_env = dict(dll_stage_env, VO4_TEST_COFF_UNCALLED="1",
-                            VO4_TEST_COFF_SYMBOLS=str(uncalled_symbols))
-        uncalled_env.pop("VO4_TEST_COFF_REJECT", None)
+        uncalled_env = dict(dll_stage_env, MEO_TEST_COFF_UNCALLED="1",
+                            MEO_TEST_COFF_SYMBOLS=str(uncalled_symbols))
+        uncalled_env.pop("MEO_TEST_COFF_REJECT", None)
         uncalled_process = subprocess.Popen([str(provider_probe)], cwd=root, env=uncalled_env,
                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                             text=True, encoding="utf-8")
@@ -1036,19 +1036,19 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
         if uncalled_staged and uncalled_staged.parent.parent.exists():
             raise RuntimeError("Uncalled provider snapshot staging directory was not cleaned up")
         provider_env = dict(os.environ)
-        provider_env.update(VO4_TEST_COFF_FIRST=str(path), VO4_TEST_COFF_SYMBOLS=str(symbols))
-        provider_env.pop("VO4_TEST_COFF_SECOND", None)
-        provider_env.pop("VO4_TEST_COFF_DLL", None)
+        provider_env.update(MEO_TEST_COFF_FIRST=str(path), MEO_TEST_COFF_SYMBOLS=str(symbols))
+        provider_env.pop("MEO_TEST_COFF_SECOND", None)
+        provider_env.pop("MEO_TEST_COFF_DLL", None)
         status, text = run_command([provider_probe], root, provider_env)
         if status:
             raise RuntimeError(f"Single weak COFF provider was not accepted: {text}")
-        provider_env["VO4_TEST_COFF_SECOND"] = str(root / "real-coff-uninitialized-data.lib")
+        provider_env["MEO_TEST_COFF_SECOND"] = str(root / "real-coff-uninitialized-data.lib")
         status, text = run_command([provider_probe], root, provider_env)
         if status == 0 or "multiple explicitly supplied native libraries provide 'foo'" not in text:
             raise RuntimeError(f"Conflicting weak COFF provider was not rejected: {text}")
         stage_env = dict(provider_env)
-        stage_env.pop("VO4_TEST_COFF_SECOND", None)
-        stage_env.update(VO4_TEST_COFF_STAGE="1", VO4_TEST_COFF_VERIFY=str(root / "staged.exe"),
+        stage_env.pop("MEO_TEST_COFF_SECOND", None)
+        stage_env.update(MEO_TEST_COFF_STAGE="1", MEO_TEST_COFF_VERIFY=str(root / "staged.exe"),
                          TEMP=str(root), TMP=str(root))
         staged = None
         process = subprocess.Popen([str(provider_probe)], cwd=root, env=stage_env,
@@ -1091,10 +1091,10 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
             if status:
                 raise RuntimeError(f"Could not compile staged COFF generated object: {text}")
             native_env = dict(clang_env)
-            native_env.update(VO4_TEST_CLANG=str(clang), VO4_TEST_LINKER=str(clang.parent / "ld.lld.exe"),
-                              VO4_TEST_SYSROOT=str(sysroot), VO4_TEST_OBJECT=str(staged_object),
-                              VO4_TEST_WITNESS=str(staged_asm), VO4_TEST_ARCHIVE=str(staged),
-                              VO4_TEST_EXECUTABLE=str(staged_exe))
+            native_env.update(MEO_TEST_CLANG=str(clang), MEO_TEST_LINKER=str(clang.parent / "ld.lld.exe"),
+                              MEO_TEST_SYSROOT=str(sysroot), MEO_TEST_OBJECT=str(staged_object),
+                              MEO_TEST_WITNESS=str(staged_asm), MEO_TEST_ARCHIVE=str(staged),
+                              MEO_TEST_EXECUTABLE=str(staged_exe))
             status, text = run_command([toolchain_probe, "--native-link"], root, native_env)
             if status:
                 raise RuntimeError(f"Could not link protected COFF witness snapshot: {text}")
@@ -1127,14 +1127,14 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
         staged_bad.write_bytes(indexed_archive([(bytes(bad_object), [b"bar"])]))
         staged_symbols.write_bytes(b"foo 0 1\nbar 0 1\n")
         fail_env = dict(stage_env)
-        fail_env.update(VO4_TEST_COFF_FIRST=str(staged_first), VO4_TEST_COFF_SECOND=str(staged_bad),
-                        VO4_TEST_COFF_SYMBOLS=str(staged_symbols))
-        before = set(root.glob("vo4-*"))
+        fail_env.update(MEO_TEST_COFF_FIRST=str(staged_first), MEO_TEST_COFF_SECOND=str(staged_bad),
+                        MEO_TEST_COFF_SYMBOLS=str(staged_symbols))
+        before = set(root.glob("meo-*"))
         result = subprocess.run([str(provider_probe)], cwd=root, env=fail_env, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", timeout=30)
         if result.returncode == 0 or "could not prepare Clang native provider witnesses" not in result.stderr:
             raise RuntimeError(f"Invalid staged COFF provider was not rejected: {result.stderr}")
-        if set(root.glob("vo4-*")) != before:
+        if set(root.glob("meo-*")) != before:
             raise RuntimeError("Failed COFF witness staging leaked temporary files")
         main, executable = root / "coff-weak-main.c", root / "coff-weak-main.exe"
         main.write_text("extern int foo(void); int main(void) { return foo() != 99; }", encoding="utf-8")
@@ -1176,7 +1176,7 @@ def main():
         root = Path(directory)
         libs = root / "libs \u5934"
         libs.mkdir()
-        source, output, exe = root / "program.vo4", root / "program.c", root / "program.exe"
+        source, output, exe = root / "program.meo", root / "program.c", root / "program.exe"
         header, provider, obj = root / "api.h", root / "provider.c", root / "provider.o"
         archive, dll, marker = root / "provider.a", root / "provider.dll", root / "loaded-marker"
         unicode_dll = libs / "provider.dll"
@@ -1333,7 +1333,7 @@ def main():
         require(exe, expected="3")
         if marker.exists():
             raise RuntimeError("Archive-backed executable unexpectedly loaded the DLL")
-        unicode_source = libs / "unicode app.vo4"
+        unicode_source = libs / "unicode app.meo"
         shutil.copyfile(source, unicode_source)
         require(compiler, ["--c-header", header, "--native-lib", archive, unicode_source])
         require(libs / "unicode app.exe", expected="3")
@@ -1361,7 +1361,7 @@ def main():
         modules = [root / name for name in ("app", "a", "b")]
         for folder in modules:
             folder.mkdir()
-        module_files = [folder / "main.vo4" for folder in modules]
+        module_files = [folder / "main.meo" for folder in modules]
         write(module_files[0], "module app; import std.console { print }; import a; import b; void main() { print(a.value() + b.value()); }")
         write(module_files[1], 'module a; extern "C" int64 add(int64 v_x, int64 v_y); public int64 value() { unsafe { return add(1, 2); } }')
         write(module_files[2], 'module b; extern "C" int64 add(int64 v_a, int64 v_b); public int64 value() { unsafe { return add(3, 4); } }')

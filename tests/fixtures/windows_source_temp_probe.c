@@ -4,7 +4,7 @@
 static int fail_directory, fail_create, fail_open, fail_close, fail_delete;
 static int creates, opens, closes, deletes;
 static const wchar_t *const paths[] = {
-    L"vo4-temp-probe-1.tmp", L"vo4-temp-probe-2.tmp", L"vo4-temp-probe-3.tmp"
+    L"meo-temp-probe-1.tmp", L"meo-temp-probe-2.tmp", L"meo-temp-probe-3.tmp"
 };
 
 static DWORD probe_temp_path(DWORD size, wchar_t *path) {

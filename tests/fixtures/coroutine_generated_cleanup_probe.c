@@ -74,7 +74,7 @@ static void tracked_free(void *pointer) {
 #define calloc tracked_calloc
 #define realloc tracked_realloc
 #define free tracked_free
-#define main vo_generated_program_main
+#define main meo_generated_program_main
 #include "program.c"
 #undef main
 #undef free
@@ -82,7 +82,7 @@ static void tracked_free(void *pointer) {
 #undef calloc
 #undef malloc
 
-static VoExceptionRecord *observed_primary;
+static MeoExceptionRecord *observed_primary;
 static void *observed_payload;
 
 static void report_generated_fatal(void) {
@@ -93,10 +93,10 @@ static void report_generated_fatal(void) {
         fputs("generated fatal control: unexpected state\n", stderr);
 }
 
-static VoExceptionRecord *saved_primary(void) {
-    for (VoOwner *owner = vo_owners; owner; owner = owner->previous) {
-        if (owner->drop_value == vo_exception_record_drop) {
-            VoExceptionRecord *record = *(VoExceptionRecord **)owner->value_slot;
+static MeoExceptionRecord *saved_primary(void) {
+    for (MeoOwner *owner = meo_owners; owner; owner = owner->previous) {
+        if (owner->drop_value == meo_exception_record_drop) {
+            MeoExceptionRecord *record = *(MeoExceptionRecord **)owner->value_slot;
             if (record && record->name && strcmp(record->name, "Failure") == 0)
                 return record;
         }
@@ -104,10 +104,10 @@ static VoExceptionRecord *saved_primary(void) {
     return NULL;
 }
 
-int64_t vo_probe_checked(int64_t stage) {
+int64_t meo_probe_checked(int64_t stage) {
     if (stage < 0 || stage > 1 || ++checked_calls[stage] != 1)
         abort();
-    VoExceptionRecord *primary = saved_primary();
+    MeoExceptionRecord *primary = saved_primary();
     void *primary_payload = primary ? primary->payload : NULL;
     int64_t primary_code = 0;
     if (primary) {
@@ -127,7 +127,7 @@ int64_t vo_probe_checked(int64_t stage) {
     }
 
     int fail_here = stage == fail_stage || fail_stage == 2;
-    VoExceptionRecord *record = fail_here && fail_part == 1 ?
+    MeoExceptionRecord *record = fail_here && fail_part == 1 ?
         NULL : tracked_calloc(1, sizeof(*record));
     int64_t result = 0;
     if (!record) {
@@ -137,10 +137,10 @@ int64_t vo_probe_checked(int64_t stage) {
             NULL : tracked_malloc(sizeof(int64_t));
         if (!record->payload)
             result = 91;
-#ifdef VO_PROBE_BREAK_CHECKED_FREE
+#ifdef MEO_PROBE_BREAK_CHECKED_FREE
         if (!(fail_here && fail_part == 2))
 #endif
-            vo_exception_record_drop(&record);
+            meo_exception_record_drop(&record);
     }
     if (saved_primary() != primary ||
             (primary && (primary->payload != primary_payload ||
@@ -153,11 +153,11 @@ int64_t vo_probe_checked(int64_t stage) {
     return result;
 }
 
-int64_t vo_probe_secondary(void) {
+int64_t meo_probe_secondary(void) {
     return secondary;
 }
 
-void vo_probe_event(int64_t event) {
+void meo_probe_event(int64_t event) {
     size_t index;
     switch (event) {
         case 1: index = 0; break;
@@ -165,7 +165,7 @@ void vo_probe_event(int64_t event) {
         case 4: index = 2; break;
         case 3: index = 4; break;
         case 42:
-            if (!vo_catch_context || vo_catch_context->record != observed_primary ||
+            if (!meo_catch_context || meo_catch_context->record != observed_primary ||
                     !observed_primary || observed_primary->payload != observed_payload) {
                 fputs("generated cleanup probe: catch lost primary identity\n", stderr);
                 abort();
@@ -174,7 +174,7 @@ void vo_probe_event(int64_t event) {
             break;
         default: fputs("generated cleanup probe: unexpected event\n", stderr); abort();
     }
-#ifdef VO_PROBE_BREAK_FINALIZER_EVENT
+#ifdef MEO_PROBE_BREAK_FINALIZER_EVENT
     if (event == 1)
         return;
 #endif
@@ -206,9 +206,9 @@ int main(int argc, char **argv) {
             return 2;
         fail_generated_throw = 1;
     }
-    if (vo_generated_program_main() != 0)
+    if (meo_generated_program_main() != 0)
         return 1;
-    if (live_count || vo_owners || vo_exception_frames || vo_pending_exception || vo_catch_context) {
+    if (live_count || meo_owners || meo_exception_frames || meo_pending_exception || meo_catch_context) {
         fprintf(stderr, "generated cleanup incomplete: live=%zu\n", live_count);
         return 1;
     }

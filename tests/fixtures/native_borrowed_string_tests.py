@@ -89,7 +89,7 @@ def main():
         root = Path(directory)
         app = root / "app"
         app.mkdir()
-        source, output = app / "main.vo4", root / "program.c"
+        source, output = app / "main.meo", root / "program.c"
         header, provider = root / "api.h", root / "api.c"
         obj, archive, probe = root / "api.o", root / "api.a", root / "probe.exe"
 
@@ -110,9 +110,9 @@ def main():
         require([compiler, "--emit-c", "--c-header", header, source, output])
         if os.name == "nt":
             build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
-                                     include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+                                     include_dirs=[root], extra_flags=["-DMEO_RUNTIME_VALIDATE"])
         else:
-            require([cc, "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+            require([cc, "-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", probe,
                      FIXTURES / "allocation_probe.c", archive])
         if require([probe]) != EXPECTED:
             raise RuntimeError("Borrowed string output mismatch")
@@ -121,7 +121,7 @@ def main():
             status, text = run_command([probe, failure], root)
             if status == 0 and text == EXPECTED:
                 break
-            if status != 1 or not re.search(r"VO4 (string allocation|exception storage|native buffer allocation|object allocation) failed", text):
+            if status != 1 or not re.search(r"MEO (string allocation|exception storage|native buffer allocation|object allocation) failed", text):
                 raise RuntimeError(f"Allocation failure {failure} leaked or failed incorrectly: {text}")
             seen_string |= "string allocation failed" in text
             seen_exception |= "exception storage failed" in text

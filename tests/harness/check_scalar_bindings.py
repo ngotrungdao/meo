@@ -21,7 +21,7 @@ def emit(tool, src, out, valid=True):
 
 
 def measure(tool, cc, root, case):
-    src = FIXTURES / (case + ".vo4")
+    src = FIXTURES / (case + ".meo")
     out, exe = root / "program.c", root / "test.exe"
     samples = []
     for _ in range(4):
@@ -33,7 +33,7 @@ def measure(tool, cc, root, case):
     build = time.perf_counter() - start
     size = exe.stat().st_size
     output = subprocess.check_output([exe])
-    subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+    subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
                     "-I", root, FIXTURES / "allocation_probe.c", "-lm", "-o", exe], check=True)
     measured = subprocess.run([exe, "count"], capture_output=True, check=True)
     assert measured.stdout == output
@@ -45,7 +45,7 @@ def measure(tool, cc, root, case):
 
 
 def check(tool, cc, root):
-    src, out = root / "main.vo4", root / "program.c"
+    src, out = root / "main.meo", root / "program.c"
     exe = root / "probe.exe"
     subprocess.run([cc, "-std=c99", "-I", root, FIXTURES / "numeric_conversion_probe.c",
                     "-lm", "-o", exe], check=True)
@@ -53,11 +53,11 @@ def check(tool, cc, root):
     src.write_text("void unused() { true.toString(); } void main() { (7).toString(); }")
     emit(tool, src, out)
     code = out.read_bytes()
-    assert b"vo_text_append_int(" in code
+    assert b"meo_text_append_int(" in code
     for other in ("int8", "uint", "bool", "float", "char4"):
-        assert ("vo_text_append_" + other + "(").encode() not in code
+        assert ("meo_text_append_" + other + "(").encode() not in code
     index = root / "stdlib/default-bindings.toml"
-    declaration = root / "stdlib/text/src/text/format_integer.vo4"
+    declaration = root / "stdlib/text/src/text/format_integer.meo"
     for path, changes in [
         (index, [("std.text.format_integer", "std.textcase.format_integer"),
                  ("std.text.format_integer", "std.text.format_float"),
@@ -67,8 +67,8 @@ def check(tool, cc, root):
                        ("int64 v_value", "c_inout int64 v_value"),
                        ("int64 v_value", "uint64 v_value"),
                        ("extern", "public extern"), ("module text;", "module other;"),
-                       ("// vo4:binding int8", "// vo4:binding int16"),
-                       ("// vo4:binding int64", "// vo4:binding missing")]),
+                       ("// meo:binding int8", "// meo:binding int16"),
+                       ("// meo:binding int64", "// meo:binding missing")]),
     ]:
         original = path.read_text(encoding="utf-8")
         for before, after in changes:
@@ -82,15 +82,15 @@ def check(tool, cc, root):
                 "(7).toString(1)", "(7).toString(v_value: 7)"):
         src.write_text("void main() { " + bad + "; }")
         emit(tool, src, out, False)
-    for name in ("src/text/format_integer.vo4", "native/integer.h", "vo4.toml"):
+    for name in ("src/text/format_integer.meo", "native/integer.h", "meo.toml"):
         path = root / "stdlib/text" / name
         path.write_text(path.read_text(encoding="utf-8").replace(
-            "vo_text_append_int(", "customDecimal(").replace(
-            '"vo_text_append_int"', '"customDecimal"'), encoding="utf-8")
+            "meo_text_append_int(", "customDecimal(").replace(
+            '"meo_text_append_int"', '"customDecimal"'), encoding="utf-8")
     src.write_text('exception Wrong {} void main() { if ((7).toString() != "7" || '
                    '`${7}` != "7") { throw Wrong(); } }')
     emit(tool, src, out)
-    assert b"customDecimal(" in out.read_bytes() and b"vo_text_append_int(" not in out.read_bytes()
+    assert b"customDecimal(" in out.read_bytes() and b"meo_text_append_int(" not in out.read_bytes()
     subprocess.run([cc, "-std=c99", out, "-lm", "-o", exe], check=True)
     subprocess.run([exe], check=True)
     print("PASS scalar selection, 12 invalid contracts, preservation, restoration and private rename")

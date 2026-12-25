@@ -7,7 +7,7 @@ int driver_windows_open_source_files(WindowsSourceFiles *files) {
     wchar_t directory[MAX_PATH];
     DWORD length = GetTempPathW(MAX_PATH, directory);
     if (length && length < MAX_PATH &&
-        GetTempFileNameW(directory, L"vo4", 0, files->generated_path) &&
+        GetTempFileNameW(directory, L"meo", 0, files->generated_path) &&
         GetTempFileNameW(directory, L"vod", 0, files->declaration_path) &&
         GetTempFileNameW(directory, L"vos", 0, files->symbol_path)) {
         files->generated = _wfopen(files->generated_path, L"w+b");

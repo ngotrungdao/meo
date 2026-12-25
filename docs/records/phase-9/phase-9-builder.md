@@ -43,7 +43,7 @@ even on sink failure. Discard releases unpublished capacity before raising
 a package failure. A copied owner, second close or stale borrow fails.
 This test allocator measures native heap use and has no isolate quota integration.
 
-The [workload](../../../tests/fixtures/phase96_build.vo4) builds identical strings
+The [workload](../../../tests/fixtures/phase96_build.meo) builds identical strings
 by repeated addition, repeated two-part interpolation and list construction
 plus empty-separator join. Only join has all inputs within one package call.
 Combining separate assignments would require a separate proof of observable
@@ -100,14 +100,14 @@ go to the requested output directory.
 ## Verification and decision
 
 Windows, Linux WSL and macOS passed byte comparisons and runtime accounting.
-For phase96_build and [phase96_join](../../../tests/fixtures/phase96_join.vo4)
+For phase96_build and [phase96_join](../../../tests/fixtures/phase96_join.meo)
 the counted traces were 13/40 (39 and 42 each), 13/37 (reserve), 14/41
 (exact) and 14/44 (grow). Each host passed 269 single failures and 269
 persistent failures. These cover throwing separators, weak replacement,
 source integrity, growth and publication failures. The driver also exercised
 self-append across relocation, failed growth and retry, stale borrows,
 overflow, copied owners, repeated finish and discard. The compiler probe
-with --run-generated --positive tests/fixtures/phase96_build.vo4 passed
+with --run-generated --positive tests/fixtures/phase96_build.meo passed
 932 injected failures and resolver-free execution per host. All five WSL
 variants passed ASan with leak detection and UBSan on the driver workloads.
 No leaks were observed. Sanitizers ran separately from fault sweeps.
@@ -125,7 +125,7 @@ or ABI change is proposed.
 13x, 18x and 23x the revision 39 time on Windows, WSL and macOS respectively
 with unchanged copy and allocation counts. In generated C, each new
 template starts empty. Passing the previous result as the first substitution
-makes the whole growing prefix new to vo_sink_finish_from. Its UTF-8 check
+makes the whole growing prefix new to meo_sink_finish_from. Its UTF-8 check
 therefore visits 2,099,200 bytes across the ASCII loop including the added
 pieces. The follow-up below isolates the validation cost.
 

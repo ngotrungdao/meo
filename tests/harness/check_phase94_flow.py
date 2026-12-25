@@ -16,7 +16,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         generated = Path(directory) / "flow.c"
         executable = Path(directory) / "flow-check"
-        source = ROOT / "tests/fixtures/phase9_trim_flow.vo4"
+        source = ROOT / "tests/fixtures/phase9_trim_flow.meo"
         result = subprocess.run([args.compiler.resolve(), "--emit-c", source, generated],
                                 capture_output=True, text=True)
         assert result.returncode == 0, result.stderr

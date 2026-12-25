@@ -22,7 +22,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="utf8-streaming-tests-") as directory:
         root = Path(directory)
-        source = root / "app" / "main.vo4"
+        source = root / "app" / "main.meo"
         source.parent.mkdir()
         generated = root / "program.c"
         probe = root / "probe.exe"
@@ -33,7 +33,7 @@ def main():
             if status:
                 raise RuntimeError(f"UTF-8 compilation failed: {text}")
             status, text = run_command(
-                [cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", *defines, "-I", root,
+                [cc, "-std=c99", *flags, "-DMEO_RUNTIME_VALIDATE", *defines, "-I", root,
                  "-o", probe, FIXTURES / "allocation_probe.c"], root
             )
             if status:
@@ -45,22 +45,22 @@ def main():
             if status or text != expected:
                 raise RuntimeError(f"{message}: {status} {text}")
 
-        expect((FIXTURES / "utf8_streaming.vo4").read_text(encoding="utf-8"),
+        expect((FIXTURES / "utf8_streaming.meo").read_text(encoding="utf-8"),
                "\n".join(["true"] * 11), "UTF-8 behavior or cleanup failed")
 
-        expect((FIXTURES / "text_utf8.vo4").read_text(encoding="utf-8"),
+        expect((FIXTURES / "text_utf8.meo").read_text(encoding="utf-8"),
                "\n".join(["true"] * 5), "Shared UTF-8 encoding or decoding failed",
-               ["-DVO4_COUNT_ATTEMPTS"])
+               ["-DMEO_COUNT_ATTEMPTS"])
         sweep_utf8_allocations(probe, root, "std.text conversion and rollback")
 
-        expect((FIXTURES / "utf8_counted.vo4").read_text(encoding="utf-8"),
+        expect((FIXTURES / "utf8_counted.meo").read_text(encoding="utf-8"),
                "\n".join(["true"] * 8), "Counted UTF-8 range or lifetime failure",
-               ["-DVO4_COUNT_ATTEMPTS"])
+               ["-DMEO_COUNT_ATTEMPTS"])
 
         sweep_utf8_allocations(probe, root, "counted UTF-8")
 
         code = generated.read_text(encoding="utf-8")
-        if code.count("static int64_t vo4StreamPrefix(") != 1 or "VoUtf8Decoder" in code:
+        if code.count("static int64_t meoStreamPrefix(") != 1 or "MeoUtf8Decoder" in code:
             raise RuntimeError("Expected one package adapter and no intrinsic decoder")
         for fixture, expected in (
             ("string_primitives_probe.c", "PASS string primitives, ownership, aliasing and rollback"),
@@ -89,7 +89,7 @@ void main() {
     print(s_decoder.decode(s_buffer, 1, 2).byteLength());
     s_decoder.finish();
 }
-""", ["-DVO4_COUNT_ATTEMPTS"])
+""", ["-DMEO_COUNT_ATTEMPTS"])
         diagnostics = sweep_utf8_allocations(probe, root, "streaming conversion and cleanup")
         if not {"string allocation", "exception storage", "weak handle acquisition"} <= diagnostics:
             raise RuntimeError(f"Missing streaming failure paths: {diagnostics}")
@@ -112,9 +112,9 @@ void main() {
 """, "true", "UTF-8 bounded-memory probe failed", ["-DUTF8_STREAM_BOUND_PROBE"])
         print("PASS streaming UTF-8 bounded memory")
 
-        expect((FIXTURES / "utf8_split.vo4").read_text(encoding="utf-8"), "",
+        expect((FIXTURES / "utf8_split.meo").read_text(encoding="utf-8"), "",
                "Split scalar staging, error offset or retry failed",
-               ["-DUTF8_SPLIT_PROBE", "-DVO4_COUNT_ATTEMPTS"])
+               ["-DUTF8_SPLIT_PROBE", "-DMEO_COUNT_ATTEMPTS"])
         sweep_utf8_allocations(probe, root, "split scalar, retry and four-byte staging")
 
         expect("""\
@@ -143,7 +143,7 @@ void main() { NativeBuffer s_b = new NativeBuffer(0); read(s_b, 1); }
             if status != 1 or error not in text:
                 raise RuntimeError(f"Invalid readUtf8 arguments {arguments}: {text}")
 
-        if "vo4Stream" in generated.read_text(encoding="utf-8"):
+        if "meoStream" in generated.read_text(encoding="utf-8"):
             raise RuntimeError("Implicit conversion pulled in the streaming adapter")
 
         expect("""module app;
@@ -170,7 +170,7 @@ void main() {
     }
     print(expired<n.Utf8Decoder>(w_decoder));
 }
-""", "2\ntrue", "Embedded decoder lifetime or copied pending bytes failed", ["-DVO4_COUNT_ATTEMPTS"])
+""", "2\ntrue", "Embedded decoder lifetime or copied pending bytes failed", ["-DMEO_COUNT_ATTEMPTS"])
         sweep_utf8_allocations(probe, root, "embedded decoder and weak expiry")
         for body, diagnostic in (
             ("void bad(n.Utf8Decoder s_bad) {} void main() {}", "object parameter 's_bad' requires w_"),

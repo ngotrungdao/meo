@@ -10,7 +10,7 @@ from run_runtime_cases import FIXTURES, audit_allocations
 
 
 def check_forwarding(tool, cc, root, header, body):
-    src, out, exe = root / "forward.vo4", root / "program.c", root / "forward.exe"
+    src, out, exe = root / "forward.meo", root / "program.c", root / "forward.exe"
     source = 'exception Wrong {} void main() { string v_s = "\u00e9"; string v_t = `${v_s}`;'
     append = "out->append(out->context, part.bytes, part.length);"
     invalid = r'out->append(out->context, "\xff", 1);'
@@ -30,21 +30,21 @@ def check_forwarding(tool, cc, root, header, body):
         header.write_text(body.replace(append, replacement), encoding="utf-8")
         emit(tool, src, out)
         code = out.read_text(encoding="utf-8")
-        marker = "start < s->out->length && !vo_string_valid_utf8("
+        marker = "start < s->out->length && !meo_string_valid_utf8("
         assert code.count(marker) == 1
-        observed = 'start < s->out->length && (fputs("scan\\n", stderr), 1) && !vo_string_valid_utf8('
+        observed = 'start < s->out->length && (fputs("scan\\n", stderr), 1) && !meo_string_valid_utf8('
         out.write_text(code.replace(marker, observed), encoding="utf-8")
-        subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
+        subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root,
                         FIXTURES / "allocation_probe.c", "-lm", "-o", exe], check=True)
         run = subprocess.run([exe], capture_output=True, text=True, timeout=15)
-        expected = "scan\n" * scans + ("VO4 invalid native UTF-8 string result\n" if rejected else "")
+        expected = "scan\n" * scans + ("MEO invalid native UTF-8 string result\n" if rejected else "")
         assert run.returncode == int(rejected) and run.stderr == expected, (replacement, run)
     header.write_text(body, encoding="utf-8")
     print("PASS forwarded spans, partial spans, malformed replacements and split UTF-8")
 
 
 def check(tool, cc, root):
-    src, out, exe = root / "main.vo4", root / "program.c", root / "probe.exe"
+    src, out, exe = root / "main.meo", root / "program.c", root / "probe.exe"
     for expression, roles in [
         ('"plain"', set()),
         ('``', {"start", "finish"}),
@@ -57,21 +57,21 @@ def check(tool, cc, root):
         emit(tool, src, out)
         code = out.read_text(encoding="utf-8")
         for name in ("start", "finish", "literal", "text", "null"):
-            assert ("vo_text_template_" + name + "(" in code) == (name in roles), expression
-        assert ("vo_text_append_int(" in code) == ("${7}" in expression)
-        assert "vo_text_append_bool(" not in code
+            assert ("meo_text_template_" + name + "(" in code) == (name in roles), expression
+        assert ("meo_text_append_int(" in code) == ("${7}" in expression)
+        assert "meo_text_append_bool(" not in code
 
     library = root / "stdlib"
     index = library / "default-bindings.toml"
-    unit = library / "text/src/text/template.vo4"
+    unit = library / "text/src/text/template.meo"
     for path, old, new in [
         (index, "std.text.template", "std.text.format_scalar"),
         (index, "std.text.template", "std.textcase.template"),
         (index, "std.text.template", "std.text.missing"),
         (index, "std.text.template", "std.text.search"),
-        (unit, "// vo4:binding start", "// vo4:binding finish"),
-        (unit, "// vo4:binding text", "// vo4:binding literal"),
-        (unit, "// vo4:binding finish", "void late() {}"),
+        (unit, "// meo:binding start", "// meo:binding finish"),
+        (unit, "// meo:binding text", "// meo:binding literal"),
+        (unit, "// meo:binding finish", "void late() {}"),
         (unit, "atomic_safe", ""),
         (unit, "c_in string", "int64"),
     ]:
@@ -114,7 +114,7 @@ void main() {
 }
 """)
     emit(tool, src, out)
-    subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+    subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
                     "-I", root, FIXTURES / "allocation_probe.c", "-lm", "-o", exe], check=True)
 
     def probe(*arguments):

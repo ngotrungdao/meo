@@ -257,8 +257,8 @@ call compiler/src/types/sema_types.c compiler/src/frontend/generic_instances.c i
 call compiler/src/types/sema_types.c compiler/src/frontend/generic_instances.c same_element->same_collection_referent
 
 # Scoped TLS bindings and driver link-unit observations
-state compiler/src/core/compiler.c compiler_with_context->vo4_context
-state compiler/src/core/compiler.c generate_source->vo4_context
+state compiler/src/core/compiler.c compiler_with_context->meo_context
+state compiler/src/core/compiler.c generate_source->meo_context
 
 # Direct per-build field use through the scoped compiler binding
 context compiler/src/codegen/c/emit_c.c emit_ios_application_callbacks->entry_module
@@ -517,54 +517,54 @@ context compiler/src/types/sema_types.c nested_list_child->nested_lists
 context compiler/src/types/sema_types.c struct_for_type->structs
 
 # Package imports
-import stdlib/console/src/console/api.vo4 std.native
-import stdlib/console/src/console/api.vo4 std.text
-import stdlib/filesystem/src/filesystem/api.vo4 std.native
-import stdlib/filesystem/src/filesystem/api.vo4 std.text
-import stdlib/process/src/process/api.vo4 std.native
-import stdlib/process/src/process/api.vo4 std.text
-import stdlib/text/src/text/api.vo4 std.native
+import stdlib/console/src/console/api.meo std.native
+import stdlib/console/src/console/api.meo std.text
+import stdlib/filesystem/src/filesystem/api.meo std.native
+import stdlib/filesystem/src/filesystem/api.meo std.text
+import stdlib/process/src/process/api.meo std.native
+import stdlib/process/src/process/api.meo std.text
+import stdlib/text/src/text/api.meo std.native
 
 # Ordered native inputs
-native stdlib/console/vo4.toml 0 native/console.h
-native stdlib/filesystem/vo4.toml 0 native/filesystem.h
-native stdlib/native/vo4.toml 0 native/stream.h
-native stdlib/net/vo4.toml 0 native/common.h
-native stdlib/net/vo4.toml 1 native/{os}/socket.h
-native stdlib/net/vo4.toml 10 native/provider.h
-native stdlib/net/vo4.toml 2 native/lifetime.h
-native stdlib/net/vo4.toml 3 native/address.h
-native stdlib/net/vo4.toml 4 native/listener.h
-native stdlib/net/vo4.toml 5 native/connect.h
-native stdlib/net/vo4.toml 6 native/accept.h
-native stdlib/net/vo4.toml 7 native/transfer.h
-native stdlib/net/vo4.toml 8 native/{os}/reactor.h
-native stdlib/net/vo4.toml 9 native/reactor.h
-native stdlib/process/vo4.toml 0 native/process.h
-native stdlib/text/vo4.toml 0 native/shared.h
-native stdlib/text/vo4.toml 1 native/operations.h
-native stdlib/text/vo4.toml 10 native/unicode/combining.h
-native stdlib/text/vo4.toml 11 native/unicode/locale.h
-native stdlib/text/vo4.toml 12 native/unicode/word_data.h
-native stdlib/text/vo4.toml 13 native/unicode/words.h
-native stdlib/text/vo4.toml 14 native/unicode/normalization_data.h
-native stdlib/text/vo4.toml 15 native/unicode/normalization.h
-native stdlib/text/vo4.toml 2 native/integer.h
-native stdlib/text/vo4.toml 3 native/floating.h
-native stdlib/text/vo4.toml 4 native/utilities.h
-native stdlib/text/vo4.toml 5 native/template.h
-native stdlib/text/vo4.toml 6 native/join.h
-native stdlib/text/vo4.toml 7 native/unicode/output.h
-native stdlib/text/vo4.toml 8 native/unicode/unicode_case_data.h
-native stdlib/text/vo4.toml 9 native/unicode/unicode_case.h
+native stdlib/console/meo.toml 0 native/console.h
+native stdlib/filesystem/meo.toml 0 native/filesystem.h
+native stdlib/native/meo.toml 0 native/stream.h
+native stdlib/net/meo.toml 0 native/common.h
+native stdlib/net/meo.toml 1 native/{os}/socket.h
+native stdlib/net/meo.toml 10 native/provider.h
+native stdlib/net/meo.toml 2 native/lifetime.h
+native stdlib/net/meo.toml 3 native/address.h
+native stdlib/net/meo.toml 4 native/listener.h
+native stdlib/net/meo.toml 5 native/connect.h
+native stdlib/net/meo.toml 6 native/accept.h
+native stdlib/net/meo.toml 7 native/transfer.h
+native stdlib/net/meo.toml 8 native/{os}/reactor.h
+native stdlib/net/meo.toml 9 native/reactor.h
+native stdlib/process/meo.toml 0 native/process.h
+native stdlib/text/meo.toml 0 native/shared.h
+native stdlib/text/meo.toml 1 native/operations.h
+native stdlib/text/meo.toml 10 native/unicode/combining.h
+native stdlib/text/meo.toml 11 native/unicode/locale.h
+native stdlib/text/meo.toml 12 native/unicode/word_data.h
+native stdlib/text/meo.toml 13 native/unicode/words.h
+native stdlib/text/meo.toml 14 native/unicode/normalization_data.h
+native stdlib/text/meo.toml 15 native/unicode/normalization.h
+native stdlib/text/meo.toml 2 native/integer.h
+native stdlib/text/meo.toml 3 native/floating.h
+native stdlib/text/meo.toml 4 native/utilities.h
+native stdlib/text/meo.toml 5 native/template.h
+native stdlib/text/meo.toml 6 native/join.h
+native stdlib/text/meo.toml 7 native/unicode/output.h
+native stdlib/text/meo.toml 8 native/unicode/unicode_case_data.h
+native stdlib/text/meo.toml 9 native/unicode/unicode_case.h
 
 # Unicode generator and output fingerprints (LF)
-generated scripts/generate_unicode_case.py 471fd8d8f5fc373700193ad120eefddd264e91c6fc5733c86dea3c2f54403319
-generated scripts/generate_unicode_extensions.py 964cbcbaa2e830b7efb1324c0b71cf4cdd16760f18c46d75f716f0d5fcefbe33
-generated stdlib/text/native/unicode/combining.h cf3f48d9aada428b10a97218d80656378132a9baff502e4c64640095537489bb
-generated stdlib/text/native/unicode/normalization_data.h 9cb9d1535216f27de3735c8fae99bb11fa9073ab67eec1a338b34bc27a92be87
-generated stdlib/text/native/unicode/unicode_case_data.h 25b84183e74c58ca7d13666bab80ad780430eab4b0e4920f1feadbe323515c6e
-generated stdlib/text/native/unicode/word_data.h cab7246f8935d9ed611f10da0e3e51c41d398041eb27920ae1d41f6508e1a160
+generated scripts/generate_unicode_case.py 1b4ff10ff670b3c7bc66c3cd49e4decc3355e4030712b0e60e5f2fca39a0a148
+generated scripts/generate_unicode_extensions.py 158b1342998e706b67a41cf5ff493a6c9139b0a0e2128909e425168a09e47dcb
+generated stdlib/text/native/unicode/combining.h 31b90bab83897adb26cec299856662e8944c5cb99d8c9e1c035987f042912d58
+generated stdlib/text/native/unicode/normalization_data.h b22a688333e0c043f1c9b5b54a7dd9ab003ae2db1f5577f9648479bf7f99fbca
+generated stdlib/text/native/unicode/unicode_case_data.h 107719195cc5fa6bb58d5d39081b0ac4ed6cfb7e42d3cd92bf90c85fb7c69843
+generated stdlib/text/native/unicode/word_data.h 7ea9379cf60ecc6d3ee79d0d1772f9956befb0e7fc3a167abd1751c43f45dc98
 
 # 11.6 bounded diagnostic collection, statement recovery and fatal exits
 call compiler/src/lowering/emit_c_statement_control.c compiler/src/core/compiler.c emit_c_statement_for->fatal_error
@@ -590,7 +590,7 @@ context compiler/src/core/compiler.c syntax_error->report
 context compiler/src/core/compiler.c syntax_error->resources
 context compiler/src/core/compiler.c try_statement->resources
 context compiler/src/frontend/parser_statements.c parser_block->report
-state compiler/src/core/compiler.c collect_error->vo4_context
+state compiler/src/core/compiler.c collect_error->meo_context
 
 # 11.8 checked list tags and declaration lookup in the current scope
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parse_object_type->value_list_type
@@ -660,75 +660,102 @@ context compiler/src/codegen/c/emit_c_library.c library_struct_type->structs
 context compiler/src/codegen/c/emit_c_library.c managed_result_exported->functions
 call driver/common/package_compile.c compiler/src/core/compiler.c package_run_build->compiler_generate_source_build
 call driver/common/package_graph.c compiler/src/core/compiler_modules.c load_catalog->standard_feature_gate
-call driver/common/package_graph.c compiler/src/frontend/parser_names.c package_load->vo4_valid_module_name
+call driver/common/package_graph.c compiler/src/frontend/parser_names.c package_load->meo_valid_module_name
 call driver/common/source_build.c compiler/src/core/compiler.c driver_run_source_build->compiler_generate_source_build
-call driver/host/linux/package_linux_sources.c compiler/src/frontend/parser_names.c package_entry_sources->vo4_valid_module_name
-call driver/host/windows/package_sources.c compiler/src/frontend/parser_names.c package_entry_sources->vo4_valid_module_name
-call stdlib/process/native/process.h runtime/platform/process_runtime.h vo4ProcessExit->vo_process_set_exit_code
-call stdlib/text/native/join.h runtime/collections/embedded_runtime.h vo_text_join->vo_string_list_at
-call stdlib/text/native/join.h runtime/collections/embedded_runtime.h vo_text_join->vo_string_list_count
-call stdlib/text/native/shared.h runtime/memory/object_runtime.h vo_text_fail->vo_cleanup_and_exit
-call stdlib/text/native/shared.h runtime/memory/string_runtime.h vo_text_decode->vo_string_decode
-call stdlib/text/native/shared.h runtime/memory/string_runtime.h vo_text_fail->vo_string_failure
-call stdlib/text/native/shared.h runtime/memory/string_runtime.h vo_text_valid->vo_string_valid_utf8
-call stdlib/text/native/shared.h runtime/memory/string_runtime.h vo_text_valid->vo_string_view
-call stdlib/text/native/unicode/output.h runtime/memory/string_runtime.h vo_text_append_scalar->vo_char4_encode
-call stdlib/text/native/utilities.h runtime/memory/string_runtime.h vo_text_append_char4->vo_char4_encode
+call driver/host/linux/package_linux_sources.c compiler/src/frontend/parser_names.c package_entry_sources->meo_valid_module_name
+call driver/host/windows/package_sources.c compiler/src/frontend/parser_names.c package_entry_sources->meo_valid_module_name
+call stdlib/process/native/process.h runtime/platform/process_runtime.h meoProcessExit->meo_process_set_exit_code
+call stdlib/text/native/join.h runtime/collections/embedded_runtime.h meo_text_join->meo_string_list_at
+call stdlib/text/native/join.h runtime/collections/embedded_runtime.h meo_text_join->meo_string_list_count
+call stdlib/text/native/shared.h runtime/memory/object_runtime.h meo_text_fail->meo_cleanup_and_exit
+call stdlib/text/native/shared.h runtime/memory/string_runtime.h meo_text_decode->meo_string_decode
+call stdlib/text/native/shared.h runtime/memory/string_runtime.h meo_text_fail->meo_string_failure
+call stdlib/text/native/shared.h runtime/memory/string_runtime.h meo_text_valid->meo_string_valid_utf8
+call stdlib/text/native/shared.h runtime/memory/string_runtime.h meo_text_valid->meo_string_view
+call stdlib/text/native/unicode/output.h runtime/memory/string_runtime.h meo_text_append_scalar->meo_char4_encode
+call stdlib/text/native/utilities.h runtime/memory/string_runtime.h meo_text_append_char4->meo_char4_encode
 include compiler/src/codegen/c/emit_c.c driver/common/source_build.h
 include compiler/src/codegen/c/emit_c_library.c driver/common/source_build.h
 include compiler/src/core/analysis.c driver/common/source_build.h
 include compiler/src/core/compiler.c driver/common/source_build.h
 include compiler/src/core/compiler_modules.c driver/common/source_build.h
 include driver/common/package_build_internal.h compiler/src/standard_packages.h
-include runtime/memory/string_sink_runtime.h compiler/include/vo4_string_sink.h
-state driver/cli/main_macos.c build_executable->vo4_link_units
-state driver/common/package_compile.c package_run_build->vo4_link_units
-state driver/common/package_compile.c prepare_output->vo4_link_units
-state driver/common/source_build.c driver_run_source_build->vo4_link_units
-state driver/common/source_build.c prepare_source->vo4_link_units
-state driver/host/linux/unit_arguments.h unit_arguments->vo4_link_units
-state driver/host/windows/clang_backend.c append_c_units->vo4_link_units
-state driver/host/windows/clang_backend.c build_output->vo4_link_units
-call driver/common/cli_commands.c compiler/src/frontend/parser_names.c vo4_cli_valid_project_name->vo4_valid_module_name
+include runtime/memory/string_sink_runtime.h compiler/include/meo_string_sink.h
+state driver/cli/main_macos.c build_executable->meo_link_units
+state driver/common/package_compile.c package_run_build->meo_link_units
+state driver/common/package_compile.c prepare_output->meo_link_units
+state driver/common/source_build.c driver_run_source_build->meo_link_units
+state driver/common/source_build.c prepare_source->meo_link_units
+state driver/host/linux/unit_arguments.h unit_arguments->meo_link_units
+state driver/host/windows/clang_backend.c append_c_units->meo_link_units
+state driver/host/windows/clang_backend.c build_output->meo_link_units
+call driver/common/cli_commands.c compiler/src/frontend/parser_names.c meo_cli_valid_project_name->meo_valid_module_name
 call compiler/src/codegen/c/emit_c_debug.c compiler/src/core/compiler_modules.c debug_qualified_name->token_module
 context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_begin->debug_cleanup
 context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_begin->debug_cleanup_data
 context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_begin->sources
 context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_finish->debug_cleanup
 context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_finish->debug_cleanup_data
-state compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_finish->vo4_context
+state compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_finish->meo_context
 context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_locals_sync->locals
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function->vo4_debug_map_function_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function->vo4_debug_map_functions
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_local->vo4_debug_map_local_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_local->vo4_debug_map_locals
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c translate_stack_trace->vo4_debug_map_functions
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c vo4_debug_view_destroy->vo4_debug_map_destroy
-call driver/debug/debug_view.c compiler/src/debug/debug_map_reader.c vo4_debug_view_create->vo4_debug_map_read
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c frame_is_source_visible->vo4_debug_map_source_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c frame_is_source_visible->vo4_debug_map_sources
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c frame_is_source_visible->vo4_debug_map_statement_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c frame_is_source_visible->vo4_debug_map_statements
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c function_has_user_statement->vo4_debug_map_statement_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c function_has_user_statement->vo4_debug_map_statements
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->vo4_debug_map_handler_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->vo4_debug_map_handlers
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->vo4_debug_map_source_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->vo4_debug_map_sources
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c vo4_debug_view_rewrite_set_breakpoints->vo4_debug_map_source_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c vo4_debug_view_rewrite_set_breakpoints->vo4_debug_map_sources
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c vo4_debug_view_rewrite_set_breakpoints->vo4_debug_map_throw_site_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c vo4_debug_view_rewrite_set_breakpoints->vo4_debug_map_throw_sites
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_for_frame->vo4_debug_map_source_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_for_frame->vo4_debug_map_sources
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_for_frame->vo4_debug_map_throw_site_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_for_frame->vo4_debug_map_throw_sites
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c frames_have_handler->vo4_debug_map_handler_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c frames_have_handler->vo4_debug_map_handlers
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c frames_have_handler->vo4_debug_map_source_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c frames_have_handler->vo4_debug_map_sources
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->vo4_debug_map_function_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->vo4_debug_map_functions
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->vo4_debug_map_source_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->vo4_debug_map_sources
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function->meo_debug_map_function_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function->meo_debug_map_functions
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_local->meo_debug_map_local_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_local->meo_debug_map_locals
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c translate_stack_trace->meo_debug_map_functions
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c meo_debug_view_destroy->meo_debug_map_destroy
+call driver/debug/debug_view.c compiler/src/debug/debug_map_reader.c meo_debug_view_create->meo_debug_map_read
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c frame_is_source_visible->meo_debug_map_source_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c frame_is_source_visible->meo_debug_map_sources
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c frame_is_source_visible->meo_debug_map_statement_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c frame_is_source_visible->meo_debug_map_statements
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c function_has_user_statement->meo_debug_map_statement_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c function_has_user_statement->meo_debug_map_statements
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->meo_debug_map_handler_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->meo_debug_map_handlers
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->meo_debug_map_source_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->meo_debug_map_sources
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c meo_debug_view_rewrite_set_breakpoints->meo_debug_map_source_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c meo_debug_view_rewrite_set_breakpoints->meo_debug_map_sources
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c meo_debug_view_rewrite_set_breakpoints->meo_debug_map_throw_site_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c meo_debug_view_rewrite_set_breakpoints->meo_debug_map_throw_sites
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_for_frame->meo_debug_map_source_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_for_frame->meo_debug_map_sources
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_for_frame->meo_debug_map_throw_site_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_for_frame->meo_debug_map_throw_sites
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c frames_have_handler->meo_debug_map_handler_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c frames_have_handler->meo_debug_map_handlers
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c frames_have_handler->meo_debug_map_source_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c frames_have_handler->meo_debug_map_sources
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->meo_debug_map_function_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->meo_debug_map_functions
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->meo_debug_map_source_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->meo_debug_map_sources
 context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_statement_begin->structs
+
+# Renamed Meo readiness runtime boundary: reviewed existing stdlib->runtime calls
+call stdlib/console/native/console.h runtime/async/readiness_runtime.h meoConsoleArm->meo_ready_cleanup
+call stdlib/console/native/console.h runtime/async/readiness_runtime.h meoConsoleArm->meo_ready_notify
+call stdlib/console/native/console.h runtime/async/readiness_runtime.h meoConsoleArm->meo_ready_reserve
+call stdlib/console/native/console.h runtime/async/readiness_runtime.h meoConsoleCreate->meo_ready_oom
+call stdlib/console/native/console.h runtime/async/readiness_runtime.h meoConsoleStage->meo_ready_oom
+call stdlib/console/native/console.h runtime/async/readiness_runtime.h meoConsoleTake->meo_ready_oom
+call stdlib/console/native/console.h runtime/async/readiness_runtime.h meo_console_collect->meo_ready_reserve
+call stdlib/console/native/console.h runtime/async/readiness_runtime.h meo_console_run->meo_ready_notify
+call stdlib/console/native/console.h runtime/async/readiness_runtime.h meo_console_shutdown->meo_ready_report
+call stdlib/net/native/common.h runtime/async/readiness_runtime.h meo_tcp_cleanup_error->meo_ready_report
+call stdlib/net/native/lifetime.h runtime/async/readiness_runtime.h meoNetStartup->meo_ready_lock
+call stdlib/net/native/lifetime.h runtime/async/readiness_runtime.h meoNetStartup->meo_ready_unlock
+call stdlib/net/native/reactor.h runtime/async/readiness_runtime.h meo_tcp_arm->meo_ready_lock
+call stdlib/net/native/reactor.h runtime/async/readiness_runtime.h meo_tcp_arm->meo_ready_unlock
+call stdlib/net/native/reactor.h runtime/async/readiness_runtime.h meo_tcp_run->meo_ready_notify
+call stdlib/net/native/windows/reactor.h runtime/async/readiness_runtime.h meo_tcp_arm->meo_ready_lock
+call stdlib/net/native/windows/reactor.h runtime/async/readiness_runtime.h meo_tcp_arm->meo_ready_unlock
+call stdlib/net/native/windows/reactor.h runtime/async/readiness_runtime.h meo_tcp_disarm->meo_ready_lock
+call stdlib/net/native/windows/reactor.h runtime/async/readiness_runtime.h meo_tcp_disarm->meo_ready_unlock
+call stdlib/net/native/windows/reactor.h runtime/async/readiness_runtime.h meo_tcp_run->meo_ready_lock
+call stdlib/net/native/windows/reactor.h runtime/async/readiness_runtime.h meo_tcp_run->meo_ready_notify
+call stdlib/net/native/windows/reactor.h runtime/async/readiness_runtime.h meo_tcp_run->meo_ready_unlock
+call stdlib/process/native/process.h runtime/async/readiness_runtime.h meoWatchArm->meo_event_arm
+call stdlib/process/native/process.h runtime/async/readiness_runtime.h meo_watch_stop->meo_event_disarm
+call stdlib/process/native/process.h runtime/async/readiness_runtime.h meo_watch_wake_all->meo_ready_notify

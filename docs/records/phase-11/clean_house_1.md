@@ -1,4 +1,4 @@
-# Clean House 1 — Phase 11 VO4 stabilization strategy
+# Clean House 1 — Phase 11 MEO stabilization strategy
 
 > **Historical record.** This file preserves evidence or instructions for a past revision. Current installation and build commands are in the [installation guide](../../guides/installation.md); current language rules start at the [language specification](../../language/specification.md). Paths or commands below are historical.
 
@@ -349,7 +349,7 @@ their contracts on each supported host. A failed build preserves prior output.
 - [x] 11.16.3 Return structured diagnostics, resolved symbols and types with explicit result lifetimes.
 - [x] 11.16.4 Verify analysis without C output, native compilation, linking, package mutation or program execution.
 - [x] 11.16.5 Compare language diagnostics with ordinary builds. Clearly identify checks that still require target headers or linking.
-- [x] 11.16.6 Review a possible `vo4c check` interface separately. Exercise repeated analysis, cancelled queries and project closure.
+- [x] 11.16.6 Review a possible `meoc check` interface separately. Exercise repeated analysis, cancelled queries and project closure.
 
 **Exit condition.** Analysis and compilation agree on language legality for
 the conformance corpus. Query results cannot silently survive invalidation.
@@ -432,7 +432,7 @@ The following sequence is provisional. Reassess it after stabilization.
 | Phase | Possible focus |
 | --- | --- |
 | 12 | VS Code integration, language server and formatter |
-| 13 | VO4 source debugging and ownership-aware inspection |
+| 13 | MEO source debugging and ownership-aware inspection |
 | 14 | Standard library expansion driven by real applications |
 | 15 | Networking and concurrency scalability |
 | 16 | Smaller distributions and alternative backend evaluation |

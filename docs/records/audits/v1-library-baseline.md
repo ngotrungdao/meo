@@ -8,9 +8,9 @@ For current installations see [Phase 9 verification](../phase-9/phase-9-verifica
 
 Install the compiler with its matching revision 30 `stdlib`. Standard modules
 need no entries in the application manifest or lockfile. Keep existing
-third-party dependencies in `vo4.toml`. Each file imports the names it uses.
+third-party dependencies in `meo.toml`. Each file imports the names it uses.
 
-```vo4
+```meo
 import std.console { print };
 import std.process as cli;
 
@@ -38,9 +38,9 @@ void main() {
 | Area | Decision |
 | --- | --- |
 | Declarations and parsing | Keep the package catalog, platform switches, compiler-only snapshot and implicit native conversion dependency. The former built-in installer and per-package parser types for extracted classes are gone. |
-| Resolution | Ordinary functions, callables and wrappers use normal resolution. Revision 17 uses private Vo4 error adapters. Revision 18 derives strong owner initializers and scoped transfers from package readiness declarations. |
+| Resolution | Ordinary functions, callables and wrappers use normal resolution. Revision 17 uses private Meo error adapters. Revision 18 derives strong owner initializers and scoped transfers from package readiness declarations. |
 | Ownership and suspension | Continue to reject escaped or suspended scoped buffers. Method resolution supplies the wait effect for buffer operations. The scheduler owns waits, cancellation and release acknowledgement. The [collection review](collection-extraction.md) covers identity and weak expiration. |
-| Generated C | Include the case tables only for emitted lower, upper, title or folded comparison operations. Keep the fallback for unused stream bodies only when such bodies exist. Keep guarded async and callback fragments for native registrations that are invisible to Vo4 calls. |
+| Generated C | Include the case tables only for emitted lower, upper, title or folded comparison operations. Keep the fallback for unused stream bodies only when such bodies exist. Keep guarded async and callback fragments for native registrations that are invisible to Meo calls. |
 
 At this baseline the compiler still emitted uncalled package bodies.
 [R2](../../history/urgent-refactor-limitations.md#r2-verification) subsequently added function
@@ -209,7 +209,7 @@ coverage of the task's context switching is incomplete.
 Revision 29 spends measurable time on both package resolution and
 native selection. For literal printing the largest of these two costs
 was package work on Windows and macOS, and native selection on WSL.
-The unused console import parsed four manifests and loaded three Vo4
+The unused console import parsed four manifests and loaded three Meo
 modules on every host. It assembled no native source. Removing native
 work alone therefore cannot recover the entire import cost.
 
@@ -331,7 +331,7 @@ until teardown, with no source text loaded.
 | Standard library root lookups | 3 | 1 |
 | Module directory listings | 7 | 4 |
 | Manifest parses | 4 | 4 |
-| Vo4 module loads | 3 | 3 |
+| Meo module loads | 3 | 3 |
 
 The earlier macOS profile counted four discovery calls and three module
 loads, each with its own listing. The new profiler recorded four listings
@@ -564,7 +564,7 @@ this change.
 
 Run [run_phase9_compiler_probe.py](../../../tests/harness/run_phase9_compiler_probe.py)
 with `--run-generated`, then with
-`--positive tests/fixtures/function_index.vo4`. The compiler allocation
+`--positive tests/fixtures/function_index.meo`. The compiler allocation
 ledger now counts physical chunks. The default probe covers 20 allocation
 positions versus 3,760 individual requests in 9.10. The collision fixture
 covers 11 positions and distinguishes `ab` from `bA`, overloads,
@@ -663,8 +663,8 @@ Use the platform-specific flags shown by each runner's `--help`.
 
 The [Phase 10.10 measurements](../phase-10/phase-10-verification.md#investigation-and-remaining-costs)
 found that the split provider took longer to emit than the revision 45
-installation. Retain the eleven [ordered inputs](../../../stdlib/net/vo4.toml),
-the [Vo4 declarations](../../../stdlib/net/src/net/ready.vo4), target selection
+installation. Retain the eleven [ordered inputs](../../../stdlib/net/meo.toml),
+the [Meo declarations](../../../stdlib/net/src/net/ready.meo), target selection
 and native helper elimination. The compiler has no new TCP knowledge.
 The matched distribution remains revision 49. To roll back, restore the
 10.9-final compiler with its own revision 49 library.
@@ -672,7 +672,7 @@ The matched distribution remains revision 49. To roll back, restore the
 ### Profile and implementation
 
 Run [profile_packages.py](../../../tests/harness/profile_packages.py) with
---compiler TOOL --cc CLANG --tcp SAVED/tcp.vo4. Use the 10.10/base
+--compiler TOOL --cc CLANG --tcp SAVED/tcp.meo. Use the 10.10/base
 workload for the host. The instrumented compiler checks byte equality
 against the ordinary build, samples 15 emissions, then compiles and runs
 the result. The TCP workload includes console and its dependencies.
@@ -711,7 +711,7 @@ sample. Use the balanced uninstrumented comparison below for sign-off.
 Build with scripts/build.py following the [10.1 commands](../phase-10/phase-10-native-audit.md)
 into a new l87 directory beside 10.9-final. Run
 [profile_tcp.py](../../../tests/harness/profile_tcp.py) --baseline OLD
---reference BEFORE --compiler CURRENT --tcp SAVED/tcp.vo4. OLD is the
+--reference BEFORE --compiler CURRENT --tcp SAVED/tcp.meo. OLD is the
 10.1-940f92b revision 45 pair. BEFORE is the 10.9-final revision 49 pair.
 Use the saved file from phase10_baseline.py --text under the host's
 10.10 base directory. Each compiler runs from a disposable copy with

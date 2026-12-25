@@ -15,7 +15,7 @@ from string_method_tests import program
 
 
 def compare(root, compilers, cc, case, body):
-    src = root / "main.vo4"
+    src = root / "main.meo"
     src.write_text(body, encoding="utf-8")
     times = {tool: [] for tool in compilers}
     for trial in range(7):
@@ -37,7 +37,7 @@ def compare(root, compilers, cc, case, body):
             output = subprocess.check_output([exe], timeout=30)
             runs.append(perf_counter() - start)
             assert output == b""
-        subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+        subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
                         "-I", work, FIXTURES / "allocation_probe.c", "-lm", "-o", exe], check=True)
         probe = subprocess.run([exe, "count"], check=True, capture_output=True)
         assert probe.stdout == output and probe.stderr.startswith(b"allocation attempts ")

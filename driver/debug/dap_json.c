@@ -169,18 +169,18 @@ static char *parse_string(JsonParser *parser) {
     return NULL;
 }
 
-static Vo4Json *parse_value(JsonParser *parser, unsigned depth);
+static MeoJson *parse_value(JsonParser *parser, unsigned depth);
 
-static Vo4Json *new_value(Vo4JsonKind kind) {
-    Vo4Json *value = calloc(1, sizeof(*value));
+static MeoJson *new_value(MeoJsonKind kind) {
+    MeoJson *value = calloc(1, sizeof(*value));
     if (value)
         value->kind = kind;
     return value;
 }
 
-static Vo4Json *parse_array(JsonParser *parser, unsigned depth) {
+static MeoJson *parse_array(JsonParser *parser, unsigned depth) {
     ++parser->position;
-    Vo4Json *array = new_value(VO4_JSON_ARRAY);
+    MeoJson *array = new_value(MEO_JSON_ARRAY);
     if (!array) return NULL;
     skip_space(parser);
     if (parser->position < parser->length && parser->text[parser->position] == ']') {
@@ -188,16 +188,16 @@ static Vo4Json *parse_array(JsonParser *parser, unsigned depth) {
         return array;
     }
     for (;;) {
-        Vo4Json *item = parse_value(parser, depth + 1);
+        MeoJson *item = parse_value(parser, depth + 1);
         if (!item) {
-            vo4_json_free(array);
+            meo_json_free(array);
             return NULL;
         }
-        Vo4Json **grown = realloc(array->u.array.items,
+        MeoJson **grown = realloc(array->u.array.items,
                                   (array->u.array.count + 1) * sizeof(*grown));
         if (!grown) {
-            vo4_json_free(item);
-            vo4_json_free(array);
+            meo_json_free(item);
+            meo_json_free(array);
             return NULL;
         }
         array->u.array.items = grown;
@@ -212,14 +212,14 @@ static Vo4Json *parse_array(JsonParser *parser, unsigned depth) {
             return array;
         }
         json_error(parser, "expected ',' or ']' in JSON array");
-        vo4_json_free(array);
+        meo_json_free(array);
         return NULL;
     }
 }
 
-static Vo4Json *parse_object(JsonParser *parser, unsigned depth) {
+static MeoJson *parse_object(JsonParser *parser, unsigned depth) {
     ++parser->position;
-    Vo4Json *object = new_value(VO4_JSON_OBJECT);
+    MeoJson *object = new_value(MEO_JSON_OBJECT);
     if (!object) return NULL;
     skip_space(parser);
     if (parser->position < parser->length && parser->text[parser->position] == '}') {
@@ -229,29 +229,29 @@ static Vo4Json *parse_object(JsonParser *parser, unsigned depth) {
     for (;;) {
         char *key = parse_string(parser);
         if (!key) {
-            vo4_json_free(object);
+            meo_json_free(object);
             return NULL;
         }
         skip_space(parser);
         if (parser->position >= parser->length || parser->text[parser->position] != ':') {
             json_error(parser, "expected ':' in JSON object");
             free(key);
-            vo4_json_free(object);
+            meo_json_free(object);
             return NULL;
         }
         ++parser->position;
-        Vo4Json *value = parse_value(parser, depth + 1);
+        MeoJson *value = parse_value(parser, depth + 1);
         if (!value) {
             free(key);
-            vo4_json_free(object);
+            meo_json_free(object);
             return NULL;
         }
         void *grown = realloc(object->u.object.keys,
                               (object->u.object.count + 1) * sizeof(*object->u.object.keys));
         if (!grown) {
             free(key);
-            vo4_json_free(value);
-            vo4_json_free(object);
+            meo_json_free(value);
+            meo_json_free(object);
             return NULL;
         }
         object->u.object.keys = grown;
@@ -259,8 +259,8 @@ static Vo4Json *parse_object(JsonParser *parser, unsigned depth) {
                         (object->u.object.count + 1) * sizeof(*object->u.object.values));
         if (!grown) {
             free(key);
-            vo4_json_free(value);
-            vo4_json_free(object);
+            meo_json_free(value);
+            meo_json_free(object);
             return NULL;
         }
         object->u.object.values = grown;
@@ -276,12 +276,12 @@ static Vo4Json *parse_object(JsonParser *parser, unsigned depth) {
             return object;
         }
         json_error(parser, "expected ',' or '}' in JSON object");
-        vo4_json_free(object);
+        meo_json_free(object);
         return NULL;
     }
 }
 
-static Vo4Json *parse_value(JsonParser *parser, unsigned depth) {
+static MeoJson *parse_value(JsonParser *parser, unsigned depth) {
     if (depth > 100) {
         json_error(parser, "JSON nesting is too deep");
         return NULL;
@@ -295,7 +295,7 @@ static Vo4Json *parse_value(JsonParser *parser, unsigned depth) {
     if (c == '{') return parse_object(parser, depth);
     if (c == '[') return parse_array(parser, depth);
     if (c == '"') {
-        Vo4Json *value = new_value(VO4_JSON_STRING);
+        MeoJson *value = new_value(MEO_JSON_STRING);
         if (!value) return NULL;
         value->u.text = parse_string(parser);
         if (!value->u.text) {
@@ -307,19 +307,19 @@ static Vo4Json *parse_value(JsonParser *parser, unsigned depth) {
     if (c == 't' && parser->length - parser->position >= 4 &&
         !memcmp(parser->text + parser->position, "true", 4)) {
         parser->position += 4;
-        Vo4Json *value = new_value(VO4_JSON_BOOL);
+        MeoJson *value = new_value(MEO_JSON_BOOL);
         if (value) value->u.boolean = 1;
         return value;
     }
     if (c == 'f' && parser->length - parser->position >= 5 &&
         !memcmp(parser->text + parser->position, "false", 5)) {
         parser->position += 5;
-        return new_value(VO4_JSON_BOOL);
+        return new_value(MEO_JSON_BOOL);
     }
     if (c == 'n' && parser->length - parser->position >= 4 &&
         !memcmp(parser->text + parser->position, "null", 4)) {
         parser->position += 4;
-        return new_value(VO4_JSON_NULL);
+        return new_value(MEO_JSON_NULL);
     }
     size_t start = parser->position;
     if (parser->text[parser->position] == '-')
@@ -335,7 +335,7 @@ static Vo4Json *parse_value(JsonParser *parser, unsigned depth) {
         json_error(parser, "invalid JSON value");
         return NULL;
     }
-    Vo4Json *value = new_value(VO4_JSON_NUMBER);
+    MeoJson *value = new_value(MEO_JSON_NUMBER);
     if (!value) return NULL;
     size_t length = parser->position - start;
     value->u.text = malloc(length + 1);
@@ -348,34 +348,34 @@ static Vo4Json *parse_value(JsonParser *parser, unsigned depth) {
     return value;
 }
 
-Vo4Json *vo4_json_parse(const char *text, size_t length, char *error, size_t error_capacity) {
+MeoJson *meo_json_parse(const char *text, size_t length, char *error, size_t error_capacity) {
     if (error && error_capacity)
         error[0] = '\0';
     JsonParser parser = {text, length, 0, error, error_capacity};
-    Vo4Json *value = parse_value(&parser, 0);
+    MeoJson *value = parse_value(&parser, 0);
     if (!value)
         return NULL;
     skip_space(&parser);
     if (parser.position != parser.length) {
         json_error(&parser, "trailing JSON data");
-        vo4_json_free(value);
+        meo_json_free(value);
         return NULL;
     }
     return value;
 }
 
-void vo4_json_free(Vo4Json *value) {
+void meo_json_free(MeoJson *value) {
     if (!value) return;
-    if (value->kind == VO4_JSON_STRING || value->kind == VO4_JSON_NUMBER)
+    if (value->kind == MEO_JSON_STRING || value->kind == MEO_JSON_NUMBER)
         free(value->u.text);
-    else if (value->kind == VO4_JSON_ARRAY) {
+    else if (value->kind == MEO_JSON_ARRAY) {
         for (size_t i = 0; i < value->u.array.count; ++i)
-            vo4_json_free(value->u.array.items[i]);
+            meo_json_free(value->u.array.items[i]);
         free(value->u.array.items);
-    } else if (value->kind == VO4_JSON_OBJECT) {
+    } else if (value->kind == MEO_JSON_OBJECT) {
         for (size_t i = 0; i < value->u.object.count; ++i) {
             free(value->u.object.keys[i]);
-            vo4_json_free(value->u.object.values[i]);
+            meo_json_free(value->u.object.values[i]);
         }
         free(value->u.object.keys);
         free(value->u.object.values);
@@ -413,31 +413,31 @@ static int serialize_string(const char *text, char **output, size_t *length, siz
     return append_byte(output, length, capacity, '"');
 }
 
-static int serialize_value(const Vo4Json *value, char **output, size_t *length,
+static int serialize_value(const MeoJson *value, char **output, size_t *length,
                            size_t *capacity) {
     switch (value->kind) {
-        case VO4_JSON_NULL:
+        case MEO_JSON_NULL:
             for (const char *p = "null"; *p; ++p)
                 if (!append_byte(output, length, capacity, *p)) return 0;
             return 1;
-        case VO4_JSON_BOOL:
+        case MEO_JSON_BOOL:
             for (const char *p = value->u.boolean ? "true" : "false"; *p; ++p)
                 if (!append_byte(output, length, capacity, *p)) return 0;
             return 1;
-        case VO4_JSON_NUMBER:
+        case MEO_JSON_NUMBER:
             for (const char *p = value->u.text; *p; ++p)
                 if (!append_byte(output, length, capacity, *p)) return 0;
             return 1;
-        case VO4_JSON_STRING:
+        case MEO_JSON_STRING:
             return serialize_string(value->u.text, output, length, capacity);
-        case VO4_JSON_ARRAY:
+        case MEO_JSON_ARRAY:
             if (!append_byte(output, length, capacity, '[')) return 0;
             for (size_t i = 0; i < value->u.array.count; ++i) {
                 if (i && !append_byte(output, length, capacity, ',')) return 0;
                 if (!serialize_value(value->u.array.items[i], output, length, capacity)) return 0;
             }
             return append_byte(output, length, capacity, ']');
-        case VO4_JSON_OBJECT:
+        case MEO_JSON_OBJECT:
             if (!append_byte(output, length, capacity, '{')) return 0;
             for (size_t i = 0; i < value->u.object.count; ++i) {
                 if (i && !append_byte(output, length, capacity, ',')) return 0;
@@ -451,7 +451,7 @@ static int serialize_value(const Vo4Json *value, char **output, size_t *length,
     return 0;
 }
 
-int vo4_json_serialize(const Vo4Json *value, char **text, size_t *length) {
+int meo_json_serialize(const MeoJson *value, char **text, size_t *length) {
     if (!value || !text || !length)
         return 0;
     char *output = NULL;
@@ -465,8 +465,8 @@ int vo4_json_serialize(const Vo4Json *value, char **text, size_t *length) {
     return 1;
 }
 
-Vo4Json *vo4_json_member(const Vo4Json *object, const char *key) {
-    if (!object || object->kind != VO4_JSON_OBJECT)
+MeoJson *meo_json_member(const MeoJson *object, const char *key) {
+    if (!object || object->kind != MEO_JSON_OBJECT)
         return NULL;
     for (size_t i = 0; i < object->u.object.count; ++i)
         if (!strcmp(object->u.object.keys[i], key))
@@ -474,12 +474,12 @@ Vo4Json *vo4_json_member(const Vo4Json *object, const char *key) {
     return NULL;
 }
 
-int vo4_json_set(Vo4Json *object, const char *key, Vo4Json *value) {
-    if (!object || object->kind != VO4_JSON_OBJECT)
+int meo_json_set(MeoJson *object, const char *key, MeoJson *value) {
+    if (!object || object->kind != MEO_JSON_OBJECT)
         return 0;
     for (size_t i = 0; i < object->u.object.count; ++i)
         if (!strcmp(object->u.object.keys[i], key)) {
-            vo4_json_free(object->u.object.values[i]);
+            meo_json_free(object->u.object.values[i]);
             object->u.object.values[i] = value;
             return 1;
         }
@@ -505,13 +505,13 @@ int vo4_json_set(Vo4Json *object, const char *key, Vo4Json *value) {
     return 1;
 }
 
-int vo4_json_remove(Vo4Json *object, const char *key) {
-    if (!object || object->kind != VO4_JSON_OBJECT)
+int meo_json_remove(MeoJson *object, const char *key) {
+    if (!object || object->kind != MEO_JSON_OBJECT)
         return 0;
     for (size_t i = 0; i < object->u.object.count; ++i)
         if (!strcmp(object->u.object.keys[i], key)) {
             free(object->u.object.keys[i]);
-            vo4_json_free(object->u.object.values[i]);
+            meo_json_free(object->u.object.values[i]);
             for (size_t j = i + 1; j < object->u.object.count; ++j) {
                 object->u.object.keys[j - 1] = object->u.object.keys[j];
                 object->u.object.values[j - 1] = object->u.object.values[j];
@@ -522,17 +522,17 @@ int vo4_json_remove(Vo4Json *object, const char *key) {
     return 0;
 }
 
-void vo4_json_array_remove(Vo4Json *array, size_t index) {
-    if (!array || array->kind != VO4_JSON_ARRAY || index >= array->u.array.count)
+void meo_json_array_remove(MeoJson *array, size_t index) {
+    if (!array || array->kind != MEO_JSON_ARRAY || index >= array->u.array.count)
         return;
-    vo4_json_free(array->u.array.items[index]);
+    meo_json_free(array->u.array.items[index]);
     for (size_t i = index + 1; i < array->u.array.count; ++i)
         array->u.array.items[i - 1] = array->u.array.items[i];
     --array->u.array.count;
 }
 
-Vo4Json *vo4_json_new_string(const char *text) {
-    Vo4Json *value = new_value(VO4_JSON_STRING);
+MeoJson *meo_json_new_string(const char *text) {
+    MeoJson *value = new_value(MEO_JSON_STRING);
     if (!value) return NULL;
     value->u.text = strdup(text ? text : "");
     if (!value->u.text) {
@@ -542,8 +542,8 @@ Vo4Json *vo4_json_new_string(const char *text) {
     return value;
 }
 
-Vo4Json *vo4_json_new_number_unsigned(unsigned long long number) {
-    Vo4Json *value = new_value(VO4_JSON_NUMBER);
+MeoJson *meo_json_new_number_unsigned(unsigned long long number) {
+    MeoJson *value = new_value(MEO_JSON_NUMBER);
     if (!value) return NULL;
     value->u.text = malloc(32);
     if (!value->u.text) {

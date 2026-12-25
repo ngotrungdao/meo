@@ -25,7 +25,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="native-pointer-tests-") as directory:
         root = Path(directory)
         suffix = ".exe" if os.name == "nt" else ""
-        source, output, exe = root / "program.vo4", root / "program.c", root / ("program" + suffix)
+        source, output, exe = root / "program.meo", root / "program.c", root / ("program" + suffix)
         header, provider = root / "api.h", root / "api.c"
         obj, archive = root / "api.o", root / "api.a"
         shared = root / ("api.dll" if os.name == "nt" else
@@ -42,7 +42,7 @@ def main():
         provider.write_text(data["provider"], encoding="utf-8")
         if os.name == "nt":
             build_windows_coff_archive(compiler, provider, archive, root)
-            require_cc(["-DVO4_TEST_DLL", "-shared", "-o", shared, provider])
+            require_cc(["-DMEO_TEST_DLL", "-shared", "-o", shared, provider])
             libraries = (archive, shared)
             probe_library = archive
         elif sys.platform == "darwin":
@@ -75,9 +75,9 @@ def main():
             raise RuntimeError(f"Pointer C emission failed: {text}")
         if os.name == "nt":
             build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", probe_library], root,
-                                     include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+                                     include_dirs=[root], extra_flags=["-DMEO_RUNTIME_VALIDATE"])
         else:
-            require_cc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+            require_cc(["-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", probe,
                          FIXTURES / "allocation_probe.c", probe_library])
         status, text = run_command([probe], root)
         if status or text != data["expected"]:
@@ -87,7 +87,7 @@ def main():
             if status == 0 and text == data["expected"]:
                 break
             if status != 1 or not re.search(
-                    r"^VO4 (object allocation|string allocation|native buffer allocation|exception storage) failed$",
+                    r"^MEO (object allocation|string allocation|native buffer allocation|exception storage) failed$",
                     text, re.MULTILINE):
                 raise RuntimeError(f"Pointer allocation failure {failure} was not cleaned up: {text}")
         else:
@@ -99,7 +99,7 @@ def main():
         else:
             require_cc(["-I", root, "-o", nul_probe, FIXTURES / "native_cstring_probe.c", probe_library])
         status, text = run_command([nul_probe], root)
-        if status != 1 or text != "VO4 C string contains NUL":
+        if status != 1 or text != "MEO C string contains NUL":
             raise RuntimeError(f"Embedded NUL was not rejected with cleanup: {text}")
         for case in data["cases"]:
             source.write_text(case["Source"], encoding="utf-8")

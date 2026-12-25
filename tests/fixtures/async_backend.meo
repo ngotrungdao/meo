@@ -1,0 +1,19 @@
+import std.console { print }; extern "C" void meo_probe_backend_register();
+extern "C" void meo_probe_backend_cases();
+extern "C" void meo_probe_backend_park();
+
+void main() {
+    Isolate<void> s_child = isolate {
+        unsafe { meo_probe_backend_register(); }
+    };
+    await s_child;
+    {
+        Task<void> s_lost = async {
+            unsafe { meo_probe_backend_park(); }
+            print("unexpected delivery");
+        };
+        yield();
+    }
+    unsafe { meo_probe_backend_cases(); }
+    print("backend complete");
+}

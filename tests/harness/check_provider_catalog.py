@@ -14,30 +14,30 @@ def check_additions(library, unit, emit, output, exe, cc):
     index.write_text(index.read_text().replace(
         "[default.string]", "[default.string]\n" + "".join(f'{n} = "std.text"\n' for n in names)))
     package = library / "text"
-    manifest = package / "vo4.toml"
+    manifest = package / "meo.toml"
     manifest.write_text(manifest.read_text().replace(
         '"native/operations.h" = [', '"native/operations.h" = ["author_size", "author_mark",'))
     source = package / "src/text"
-    (source / "byteSize.vo4").write_text("""module text;
+    (source / "byteSize.meo").write_text("""module text;
 extern "C" atomic_safe int64 author_size(c_in string v_input);
 public int64 byteSize(string v_input) { unsafe { return author_size(v_input); } }
 """)
-    (source / "withMark.vo4").write_text("""module text;
+    (source / "withMark.meo").write_text("""module text;
 extern "C" atomic_safe c_out string author_mark(c_in string v_input);
 public string withMark(string v_input) { unsafe { return author_mark(v_input); } }
 """)
     header = package / "native/operations.h"
     with header.open("a") as stream:
         stream.write("""
-// vo4:auto
-static int64_t author_size(VoTextSpan input) { return (int64_t)input.length; }
-// vo4:end
-// vo4:auto
-static void author_mark(const struct vo4_string_sink *out, VoTextSpan input) {
+// meo:auto
+static int64_t author_size(MeoTextSpan input) { return (int64_t)input.length; }
+// meo:end
+// meo:auto
+static void author_mark(const struct meo_string_sink *out, MeoTextSpan input) {
     if (out->append(out->context, input.bytes, input.length))
         out->append(out->context, "!", 1);
 }
-// vo4:end
+// meo:end
 """)
     caller = ('import std.sample as api; import std.console { print }; '
               'void main() { string v_text = "a\u00e9"; print(v_text.byteSize()); '
@@ -66,7 +66,7 @@ static void author_mark(const struct vo4_string_sink *out, VoTextSpan input) {
          'if (v_s.withMark().byteSize() != 301 || v_s.byteSize() != 300) { throw Wrong(); } }')
     probe = output.with_name("probe.c")
     shutil.copyfile(Path(__file__).parents[1] / "fixtures/allocation_probe.c", probe)
-    subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+    subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
                     probe, "-lm", "-o", exe], check=True)
     report = subprocess.run([exe, "count"], capture_output=True, text=True, check=True)
     count = int(re.search(r"allocation attempts (\d+)", report.stderr)[1])
@@ -89,7 +89,7 @@ def check(compiler, cc, root):
     revision = next(line for line in original.splitlines() if line.startswith("stdlib_revision"))
     output, exe = root / "program.c", root / "run.exe"
     (root / "app").mkdir()
-    source = root / "app" / "main.vo4"
+    source = root / "app" / "main.meo"
     output.write_bytes(b"existing")
 
     def emit(program, error=None):
@@ -108,9 +108,9 @@ def check(compiler, cc, root):
         folder = library / name
         module = folder / "src" / name
         module.mkdir(parents=True)
-        (folder / "vo4.toml").write_text(
+        (folder / "meo.toml").write_text(
             f'[package]\nname="{name}"\nkind="library"\n{revision}\n' + dependencies)
-        unit = module / "api.vo4"
+        unit = module / "api.meo"
         unit.write_text(f"module {name}; {body}")
         return unit
 
@@ -136,7 +136,7 @@ def check(compiler, cc, root):
 
     local = root / "sample"
     local.mkdir()
-    (local / "local.vo4").write_text("module sample; public int64 answer() { return 9; }")
+    (local / "local.meo").write_text("module sample; public int64 answer() { return 9; }")
     emit("import sample; import std.sample as api; exception Wrong {} "
          "void main() { if (sample.answer() != 9 || api.answer() != 42) { throw Wrong(); } }")
     subprocess.run([cc, "-std=c99", output, "-lm", "-o", exe], check=True)
@@ -150,13 +150,13 @@ def check(compiler, cc, root):
     unit.write_text("module sample; import std.sample as again;")
     emit(program, "cannot import itself")
     unit.write_text("module sample; import std.extra0;")
-    cycle = library / "extra0/src/extra0/api.vo4"
+    cycle = library / "extra0/src/extra0/api.meo"
     original_leaf = cycle.read_bytes()
     cycle.write_text("module extra0; import std.sample;")
     emit("import std.sample; void main() {}", "circular import")
     cycle.write_bytes(original_leaf)
     unit.write_text(saved)
-    manifest = unit.parents[2] / "vo4.toml"
+    manifest = unit.parents[2] / "meo.toml"
     valid = manifest.read_text()
     manifest.write_text(valid.replace(revision, "stdlib_revision = 1"))
     emit(program, "incompatible standard library revision")
@@ -169,7 +169,7 @@ def check(compiler, cc, root):
     manifest.write_text(valid)
     conflict = library / "inner/src/sample"
     conflict.mkdir()
-    collision = conflict / "api.vo4"
+    collision = conflict / "api.meo"
     collision.write_text("module sample;")
     emit(program, "visible from both")
     collision.unlink()

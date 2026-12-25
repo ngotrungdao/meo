@@ -20,8 +20,8 @@ static void put_u32(unsigned char *data, uint32_t value) {
 }
 
 static int bind_image(unsigned char *data, size_t size, MacNativeSnapshots *snapshots, int library) {
-    size_t library_count = vo4_macos_snapshot_count(snapshots);
-    NativeSymbol *symbols = vo4_macos_snapshot_symbols(snapshots);
+    size_t library_count = meo_macos_snapshot_count(snapshots);
+    NativeSymbol *symbols = meo_macos_snapshot_symbols(snapshots);
     size_t position = 32, first_section = size;
     unsigned ordinal = 0;
     unsigned char *fixups = NULL;
@@ -69,7 +69,7 @@ static int bind_image(unsigned char *data, size_t size, MacNativeSnapshots *snap
                 return 0;
             const char *name = (const char *)command + name_offset;
             for (size_t j = 0; j < library_count; ++j)
-                if (!strcmp(name, vo4_macos_snapshot_name(snapshots, j)))
+                if (!strcmp(name, meo_macos_snapshot_name(snapshots, j)))
                     return 0;
             ++ordinal;
         }
@@ -80,7 +80,7 @@ static int bind_image(unsigned char *data, size_t size, MacNativeSnapshots *snap
         return 0;
     size_t needed = 0;
     for (size_t i = 0; i < library_count; ++i) {
-        size_t length = strlen(vo4_macos_snapshot_name(snapshots, i));
+        size_t length = strlen(meo_macos_snapshot_name(snapshots, i));
         if (length > UINT32_MAX - 32 || needed > SIZE_MAX - length - 32)
             return 0;
         needed += (24 + length + 1 + 7) & ~(size_t)7;
@@ -129,13 +129,13 @@ static int bind_image(unsigned char *data, size_t size, MacNativeSnapshots *snap
             return 0;
     position = end;
     for (size_t i = 0; i < library_count; ++i) {
-        const char *name = vo4_macos_snapshot_name(snapshots, i);
+        const char *name = meo_macos_snapshot_name(snapshots, i);
         size_t bytes = strlen(name) + 1, length = (24 + bytes + 7) & ~(size_t)7;
         put_u32(data + position, 0xc);
         put_u32(data + position + 4, (uint32_t)length);
         put_u32(data + position + 8, 24);
-        put_u32(data + position + 16, vo4_macos_snapshot_current_version(snapshots, i));
-        put_u32(data + position + 20, vo4_macos_snapshot_compatibility_version(snapshots, i));
+        put_u32(data + position + 16, meo_macos_snapshot_current_version(snapshots, i));
+        put_u32(data + position + 20, meo_macos_snapshot_compatibility_version(snapshots, i));
         memcpy(data + position + 24, name, bytes);
         position += length;
     }
@@ -144,7 +144,7 @@ static int bind_image(unsigned char *data, size_t size, MacNativeSnapshots *snap
     return 1;
 }
 
-int vo4_bind_macos_native_image(const char *path, MacNativeSnapshots *snapshots, int library) {
+int meo_bind_macos_native_image(const char *path, MacNativeSnapshots *snapshots, int library) {
     FILE *file = fopen(path, "r+b");
     unsigned char *data = NULL;
     long length = -1;
@@ -163,10 +163,10 @@ int vo4_bind_macos_native_image(const char *path, MacNativeSnapshots *snapshots,
 }
 
 static int verify_image(const unsigned char *data, size_t size, MacNativeSnapshots *snapshots, int library) {
-    size_t library_count = vo4_macos_snapshot_count(snapshots);
+    size_t library_count = meo_macos_snapshot_count(snapshots);
     unsigned *dependencies = calloc(library_count ? library_count : 1, sizeof(*dependencies));
     unsigned char *bound = NULL;
-    NativeSymbol *symbols = vo4_macos_snapshot_symbols(snapshots);
+    NativeSymbol *symbols = meo_macos_snapshot_symbols(snapshots);
     ImageSegment segments[256];
     unsigned segment_count = 0, platform = 0, dylib_ordinal = 0;
     uint64_t image_base = 0;
@@ -246,7 +246,7 @@ static int verify_image(const unsigned char *data, size_t size, MacNativeSnapsho
                 goto cleanup;
             const char *name = (const char *)command + offset;
             for (size_t j = 0; j < library_count; ++j)
-                if (!strcmp(name, vo4_macos_snapshot_name(snapshots, j))) {
+                if (!strcmp(name, meo_macos_snapshot_name(snapshots, j))) {
                     if (kind != 0xc || dependencies[j] || dylib_ordinal > 0xf0)
                         goto cleanup;
                     dependencies[j] = dylib_ordinal;
@@ -359,7 +359,7 @@ cleanup:
     return ok;
 }
 
-int vo4_verify_macos_native_image(const char *path, MacNativeSnapshots *snapshots, int library) {
+int meo_verify_macos_native_image(const char *path, MacNativeSnapshots *snapshots, int library) {
     FILE *file = fopen(path, "rb");
     unsigned char *data = NULL;
     long length = -1;
@@ -375,7 +375,7 @@ int vo4_verify_macos_native_image(const char *path, MacNativeSnapshots *snapshot
     return ok;
 }
 
-int vo4_verify_macos_library_exports(const char *path, NativeSymbol *symbols, const char *install_name) {
+int meo_verify_macos_library_exports(const char *path, NativeSymbol *symbols, const char *install_name) {
 #if defined(__aarch64__) || defined(__arm64__)
     const unsigned cpu = 0x0100000cu;
 #elif defined(__x86_64__)

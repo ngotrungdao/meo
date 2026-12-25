@@ -17,7 +17,7 @@ A [historical native-buffer and allocation-failure firmware](../../../tests/plat
 was host-tested, cross-built for Pico 2 W, and copied once with user
 authorization to a different user-identified Pico 2 W. The user reported
 repeated four short flashes, consistent with that firmware's synchronous
-Vo4/C byte-buffer round trip and tracked cleanup after one injected
+Meo/C byte-buffer round trip and tracked cleanup after one injected
 generated-runtime allocation failure. Physical timing was not independently
 measured. That observation describes the earlier image, not the current
 expanded source probes. The current [separate allocation and cleanup
@@ -38,16 +38,16 @@ testing. These probes intercept generated-translation-unit
 process termination, `atexit`, or normal shutdown. They do not cover all SDK
 or native allocations, prove leak freedom, or establish platform support.
 
-A separate [Vo4-to-SDK interop self-check](../../../tests/platform/pico2_usb_serial/README.md#pico-2-w-vo4-to-sdk-interop-self-check)
+A separate [Meo-to-SDK interop self-check](../../../tests/platform/pico2_usb_serial/README.md#pico-2-w-meo-to-sdk-interop-self-check)
 has been host-tested, cross-built for Pico 2 W, and copied once with user
 authorization. The user reported repeated three short flashes, consistent
-with successful return after generated Vo4 called a C bridge that calls SDK
+with successful return after generated Meo called a C bridge that calls SDK
 timer and delay functions and checked the result. Physical timing was not
 independently measured. This narrow test does not establish peripheral
 support, general target ABI compatibility, or leak freedom.
 
 A separate [earlier `pico2` GPIO-25 LED self-check](../../../tests/platform/pico2_usb_serial/README.md#earlier-pico2-gpio-25-led-self-check-copied-once-success-not-observed)
-has been built from generated Vo4 for `pico2`, with host positive and negative
+has been built from generated Meo for `pico2`, with host positive and negative
 checks, and copied once to the earlier user-identified board after uniquely matching
 the device and UF2. The copy API returned successfully. The user later
 reported not seeing the repeating double flash; whether the startup pulses
@@ -64,8 +64,8 @@ fixture.
 The helper's local object is destroyed on return, but no surviving weak
 reference observes it; function-return expiration is not tested.
 Faults, stalls, and nonzero returns are INCONCLUSIVE/FAIL-NOT-PASS, not
-distinct LED outcomes. Its host regression tests genuine Vo4 faults and a
-Vo4 stall with controlled subprocess bounds, plus stubbed entry behavior;
+distinct LED outcomes. Its host regression tests genuine Meo faults and a
+Meo stall with controlled subprocess bounds, plus stubbed entry behavior;
 the prepared firmware has no runtime timeout. The
 self-check does not establish leak freedom, allocation-failure behavior,
 static-owner cleanup, or full platform support. The one authorized copy is
@@ -79,21 +79,21 @@ was copied once with user authorization; the copy API returned without error.
 The user reported seeing the onboard LED flashing after the heartbeat was
 copied. This is a user-reported physical LED/heartbeat observation on this
 Pico 2 W, not confirmation of the nominal 1-second cadence or a platform
-support guarantee. The heartbeat is host-compiled C, not Vo4 execution, and
-does not establish that Vo4 ran. With separate authorization, the W Vo4
+support guarantee. The heartbeat is host-compiled C, not Meo execution, and
+does not establish that Meo ran. With separate authorization, the W Meo
 self-check was copied once after artifact and unique BOOTSEL target checks;
 the copy API returned without error. The user subsequently reported repeated
 double flashes on the physical Pico 2 W, but did not confirm seeing the
 initial startup pulses. The observation was not independently measured or
 captured and makes no exact timing claim. It is consistent with self-check
-success: the wrapper repeats double flashes only after `vo4_generated_main`
+success: the wrapper repeats double flashes only after `meo_generated_main`
 returns normally with zero following the checks; the single startup triple
-can be missed. The generated source uses `VO4_RUNTIME_VALIDATE` and checks
+can be missed. The generated source uses `MEO_RUNTIME_VALIDATE` and checks
 scope weak expiration across `continue` and `break`, live weak reads,
 null-safe assignment and coalescing, and 3 iterations with sum 5. This narrow
 on-device self-check does not prove leak freedom, fault or allocation-failure
 handling, static root cleanup, or full board/PIO support. A heartbeat is not
-a Vo4 pass. Further flashing requires separate authorization.
+a Meo pass. Further flashing requires separate authorization.
 The W and non-W wrapper use the same nominal startup and success flash pattern;
 only the LED backend differs: `pico2_w` uses
 `pico_cyw43_arch_none`/`CYW43_WL_GPIO_LED_PIN`, while `pico2` uses
@@ -103,15 +103,15 @@ workspace; the supplied SDK and repository were not modified, and no W driver
 source or firmware binary is vendored by this repository. Third-party licenses
 and binary redistribution conditions must be reviewed before redistribution.
 
-A Windows build-only experiment used the existing `dist\vo4c.exe` to emit C
-for `examples\01_hello\main.vo4` and `examples\05_weak_references\main.vo4`.
+A Windows build-only experiment used the existing `dist\meoc.exe` to emit C
+for `examples\01_hello\main.meo` and `examples\05_weak_references\main.meo`.
 The installed Pico SDK 1.5.1 could not configure `PICO_BOARD=pico2`: it
 does not contain that board definition and defaults to RP2040. A separate
 temporary checkout of Pico SDK 2.1.1 (commit
 `bddd20f928ce76142793bef434d4f75f4af6e433`) configured for
 `PICO_BOARD=pico2`, `PICO_PLATFORM=rp2350-arm-s` and linked three generated
 programs: hello, weak references, and weak references with
-`VO4_RUNTIME_VALIDATE`. No Vo4 runtime changes were needed for these builds.
+`MEO_RUNTIME_VALIDATE`. No Meo runtime changes were needed for these builds.
 
 The experiment used the installed SDK bundle's GNU Arm Embedded 10.3.1,
 CMake 3.25.2 and Ninja 1.11.1. With the temporary SDK as `PICO_SDK_PATH`,
@@ -119,15 +119,15 @@ from the repository root, the essential PowerShell setup and C-emission
 commands were:
 
 ```powershell
-$workspace = Join-Path $env:TEMP 'vo4-pico2-feasibility'
+$workspace = Join-Path $env:TEMP 'meo-pico2-feasibility'
 New-Item -ItemType Directory -Force $workspace | Out-Null
 $env:PICO_SDK_PATH = 'C:\path\to\pico-sdk-2.1.1'
 $env:Path = 'C:\path\to\arm-toolchain\bin;C:\path\to\ninja;C:\path\to\pico-sdk-tools\cmake\bin;' + $env:Path
-dist\vo4c.exe --emit-c examples\01_hello\main.vo4 "$workspace\hello.c"
-dist\vo4c.exe --emit-c examples\05_weak_references\main.vo4 "$workspace\weak.c"
+dist\meoc.exe --emit-c examples\01_hello\main.meo "$workspace\hello.c"
+dist\meoc.exe --emit-c examples\05_weak_references\main.meo "$workspace\weak.c"
 # Save the CMakeLists.txt shown below in $workspace before configuring.
 cmake -S $workspace -B "$workspace\build" -G Ninja -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-arm-s -DPICO_NO_PICOTOOL=1 -DCMAKE_BUILD_TYPE=Release
-cmake --build "$workspace\build" --target vo4_hello vo4_weak vo4_weak_validate
+cmake --build "$workspace\build" --target meo_hello meo_weak meo_weak_validate
 ```
 
 Replace the SDK and tools placeholders with the actual locations. The three
@@ -140,11 +140,11 @@ fully qualified executable path in both `cmake` commands. The workspace
 ```cmake
 cmake_minimum_required(VERSION 3.13)
 include("$ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake")
-project(vo4_pico C CXX ASM)
+project(meo_pico C CXX ASM)
 pico_sdk_init()
 
-foreach(target IN ITEMS vo4_hello vo4_weak vo4_weak_validate)
-    if("${target}" STREQUAL "vo4_hello")
+foreach(target IN ITEMS meo_hello meo_weak meo_weak_validate)
+    if("${target}" STREQUAL "meo_hello")
         set(source hello.c)
     else()
         set(source weak.c)
@@ -153,7 +153,7 @@ foreach(target IN ITEMS vo4_hello vo4_weak vo4_weak_validate)
     target_link_libraries(${target} pico_stdlib)
     pico_add_extra_outputs(${target})
 endforeach()
-target_compile_definitions(vo4_weak_validate PRIVATE VO4_RUNTIME_VALIDATE)
+target_compile_definitions(meo_weak_validate PRIVATE MEO_RUNTIME_VALIDATE)
 ```
 
 The compiler and Ninja from the installed bundle were put on `PATH`.
@@ -198,13 +198,13 @@ commands are reproducible with that SDK path and these PATH directories:
 $bundle = 'C:\Program Files\Raspberry Pi\Pico SDK v1.5.1'
 $env:PICO_SDK_PATH = 'C:\Program1s\pico\pico-sdk-2.3.1'
 $env:Path = "$bundle\gcc-arm-none-eabi\bin;$bundle\ninja;$bundle\cmake\bin;" + $env:Path
-$workspace = Join-Path $env:TEMP ('vo4-pico231-' + [guid]::NewGuid().ToString('N'))
+$workspace = Join-Path $env:TEMP ('meo-pico231-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $workspace | Out-Null
-dist\vo4c.exe --emit-c examples\01_hello\main.vo4 "$workspace\hello.c"
-dist\vo4c.exe --emit-c examples\05_weak_references\main.vo4 "$workspace\weak.c"
+dist\meoc.exe --emit-c examples\01_hello\main.meo "$workspace\hello.c"
+dist\meoc.exe --emit-c examples\05_weak_references\main.meo "$workspace\weak.c"
 # Save the preceding CMakeLists.txt in $workspace.
 cmake -S $workspace -B "$workspace\build" -G Ninja -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-arm-s -DPICO_NO_PICOTOOL=1 -DCMAKE_BUILD_TYPE=Release
-cmake --build "$workspace\build" --target vo4_hello vo4_weak vo4_weak_validate
+cmake --build "$workspace\build" --target meo_hello meo_weak meo_weak_validate
 ```
 
 All three linked successfully. The generated-C flags included
@@ -254,14 +254,14 @@ directory, even with the disconnected flag:
 ```powershell
 cmake -S $workspace -B "$workspace\build-uf2-probe" -G Ninja -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-arm-s -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DCMAKE_BUILD_TYPE=Release
 # The initial build without the MSVC environment failed as described above.
-$cmd = 'call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul && cmake --build "' + $workspace + '\build-uf2-probe" --target vo4_hello vo4_weak vo4_weak_validate'
+$cmd = 'call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul && cmake --build "' + $workspace + '\build-uf2-probe" --target meo_hello meo_weak meo_weak_validate'
 & $env:ComSpec /c $cmd
-Get-ChildItem "$workspace\build-uf2-probe\vo4_*.uf2" | ForEach-Object {
+Get-ChildItem "$workspace\build-uf2-probe\meo_*.uf2" | ForEach-Object {
     & "$workspace\build-uf2-probe\_deps\picotool\picotool.exe" info -a $_.FullName
 }
 ```
 
-The resulting `vo4_hello.uf2`, `vo4_weak.uf2`, and `vo4_weak_validate.uf2`
+The resulting `meo_hello.uf2`, `meo_weak.uf2`, and `meo_weak_validate.uf2`
 were 87,552, 84,480, and 97,792 bytes, respectively. Local
 `picotool info -a <file.uf2>` identified each as `rp2350-arm-s`, RP2350,
 ARM Secure, SDK 2.3.1, board `pico2`, with matching flash start/end and an
@@ -281,7 +281,7 @@ and report after static cleanup as well as on fatal exits. Include deliberate
 leak/double-free and allocation-failure self-tests so missing output or a
 stopped device cannot count as success. The SDK itself wraps allocator symbols,
 so a probe must avoid conflicting linker wraps or accidentally counting SDK
-allocations as Vo4 allocations. `VO4_RUNTIME_VALIDATE` is useful additional
+allocations as Meo allocations. `MEO_RUNTIME_VALIDATE` is useful additional
 evidence but is not a leak detector. UART/SWD setup, runtime output, cleanup,
 failure handling and heap/stack peaks remain unverified, and any flashing
 requires explicit user approval.
@@ -301,8 +301,8 @@ is claimed. SDK 2.3.1 and the supplied TinyUSB sources were not modified.
 Added `tests\platform\pico2_usb_serial` as reproducible build boilerplate.
 `stdio_wrapper.c` is the C program entrypoint: it initializes SDK stdio and
 calls the C entrypoint generated from
-`tests\runtime\weak_lifetime\weak_cleanup.vo4`. CMake renames only that generated
-source's `main` to `vo4_generated_main`, enables `VO4_RUNTIME_VALIDATE` only
+`tests\runtime\weak_lifetime\weak_cleanup.meo`. CMake renames only that generated
+source's `main` to `meo_generated_main`, enables `MEO_RUNTIME_VALIDATE` only
 for it, links `pico_stdlib`, enables USB stdio, and explicitly disables UART
 stdio. This is a USB CDC serial build, not a UART fallback.
 
@@ -319,22 +319,22 @@ build steps are:
 $bundle = 'C:\Program Files\Raspberry Pi\Pico SDK v1.5.1'
 $env:PICO_SDK_PATH = 'C:\Program1s\pico\pico-sdk-2.3.1'
 $env:Path = "$bundle\gcc-arm-none-eabi\bin;$bundle\ninja;$bundle\cmake\bin;" + $env:Path
-$workspace = Join-Path $env:TEMP 'vo4-pico231-1c37a50847dd4d91bacb13902f27ac29'
+$workspace = Join-Path $env:TEMP 'meo-pico231-1c37a50847dd4d91bacb13902f27ac29'
 $generated = (Join-Path $workspace 'weak-cleanup-usb-generated.c').Replace('\','/')
-dist\vo4c.exe --emit-c tests\runtime\weak_lifetime\weak_cleanup.vo4 $generated
+dist\meoc.exe --emit-c tests\runtime\weak_lifetime\weak_cleanup.meo $generated
 cmake -S tests\platform\pico2_usb_serial -B "$workspace\build-usb-serial" -G Ninja `
-  -DVO4_GENERATED_C="$generated" -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-arm-s `
+  -DMEO_GENERATED_C="$generated" -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-arm-s `
   -DPICO_TINYUSB_PATH='C:/Program1s/tinyUSB/tinyusb-0.21.0' `
   -DPICO_STDIO_USB_CONNECT_WAIT_TIMEOUT_MS=-1 `
   -DPICOTOOL_FETCH_FROM_GIT_PATH="$workspace\build-uf2-probe\_deps" `
   -DCMAKE_BUILD_TYPE=Release
-$cmd = 'call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul && cmake --build "' + $workspace + '\build-usb-serial" --target vo4_pico2_usb_serial'
+$cmd = 'call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul && cmake --build "' + $workspace + '\build-usb-serial" --target meo_pico2_usb_serial'
 & $env:ComSpec /c $cmd
 ```
 
 `PICOTOOL_FETCH_FROM_GIT_PATH` reuses the already built SDK-compatible picotool
 in the earlier temporary workspace, avoiding another download. The output
-`build-usb-serial\vo4_pico2_usb_serial.uf2` was produced and inspected with
+`build-usb-serial\meo_pico2_usb_serial.uf2` was produced and inspected with
 that picotool; the SDK reported the external TinyUSB path as active during
 configure. The artifact's concrete sizes and metadata are recorded in the
 build record below; no board was flashed.
@@ -349,7 +349,7 @@ machine should replace the SDK, tool-bundle, TinyUSB, and workspace paths
 rather than copying the temporary absolute paths as requirements.
 
 The generated UF2 is
-`%TEMP%\vo4-pico231-1c37a50847dd4d91bacb13902f27ac29\build-usb-serial\vo4_pico2_usb_serial.uf2`
+`%TEMP%\meo-pico231-1c37a50847dd4d91bacb13902f27ac29\build-usb-serial\meo_pico2_usb_serial.uf2`
 (128,000 bytes; SHA-256
 `53AE651FDEF4A2935BC40842F4F2E45D5D694F9FAEFADF6FEE43DB6F3F60AEC5`).
 Picotool 2.3.1 identified the family as `rp2350-arm-s`, target RP2350,
@@ -367,20 +367,20 @@ inspection is file metadata only; no firmware was flashed or run.
 The expected USB console sequence is:
 
 ```text
-VO4_USB_TEST_BEGIN: weak_cleanup regression fixture
-Expected Vo4 output:
+MEO_USB_TEST_BEGIN: weak_cleanup regression fixture
+Expected Meo output:
 true
 true
 2
 true
 3
 0
-VO4_USB_ENTRY_RETURNED_ZERO
+MEO_USB_ENTRY_RETURNED_ZERO
 ```
 
-`VO4_USB_ENTRY_RETURNED_ZERO` says only that the generated entrypoint returned
+`MEO_USB_ENTRY_RETURNED_ZERO` says only that the generated entrypoint returned
 zero; it does not assert that fixture output was correct or that the test
-passed. The nonzero counterpart is `VO4_USB_ENTRY_RETURNED_NONZERO: <code>`.
+passed. The nonzero counterpart is `MEO_USB_ENTRY_RETURNED_NONZERO: <code>`.
 A valid fixture result would require the exact output above and zero marker,
 with stream completeness independently established. Complete but different
 fixture output is a failure, even when the zero marker appears. A nonzero
@@ -389,14 +389,14 @@ unverified stream completeness is inconclusive; do not infer success from
 partial output or the marker alone.
 
 The fixture has no static owners: the strong and weak object variables in
-`weak_cleanup.vo4` are function-local. For this configured build, the SDK
+`weak_cleanup.meo` are function-local. For this configured build, the SDK
 startup in `src/rp2_common/pico_crt0/crt0.S` calls `main` and then `exit`; the
 SDK 2.3.1 newlib implementation in
 `src/rp2_common/pico_clib_interface/newlib_interface.c` defines `exit()` to
 call `_exit()` directly, and `_exit()` does not return. Thus this Pico SDK
 exit path bypasses `atexit` processing; this image establishes no static-root
 cleanup result. The fixture exercises weak expiration across loop,
-`continue`, `break`, and function-scope cleanup, with `VO4_RUNTIME_VALIDATE`
+`continue`, `break`, and function-scope cleanup, with `MEO_RUNTIME_VALIDATE`
 enabled, but is not an allocation-leak, injected-failure, static-owner cleanup,
 or complete on-device runtime result. A local marker regression check is
 `python -B tests/platform/pico2_usb_serial/test_stdio_wrapper.py`. Set `CC`
@@ -446,7 +446,7 @@ Picotool 2.3.1 reported `rp2350-arm-s`, target RP2350, image type ARM Secure,
 `pico_board: pico2`, SDK 2.3.1, and USB stdin/stdout. After re-enumerating and
 rechecking the unique volume-to-disk mapping, matching device identity, BOOTSEL
 metadata, artifact hash, and UF2 metadata, the UF2 was copied once to
-`D:\vo4_pico2_usb_serial.uf2`; this was the single authorized flash, and the
+`D:\meo_pico2_usb_serial.uf2`; this was the single authorized flash, and the
 copy call returned successfully. No additional flash attempt was made.
 
 The same device then appeared as a USB CDC parent (`VID_2E8A&PID_0009`) with
@@ -455,8 +455,8 @@ omitted. The interface's PnP parent matched the device identified in BOOTSEL
 mode. COM8 was opened with DTR asserted. The captured output was:
 
 ```text
-VO4_USB_TEST_BEGIN: weak_cleanup regression fixture
-Expected Vo4 output:
+MEO_USB_TEST_BEGIN: weak_cleanup regression fixture
+Expected Meo output:
 true
 true
 2
@@ -465,7 +465,7 @@ true
 ```
 
 The capture contains neither the expected final `0` nor
-`VO4_USB_ENTRY_RETURNED_ZERO`. This result is **inconclusive**, not a pass and
+`MEO_USB_ENTRY_RETURNED_ZERO`. This result is **inconclusive**, not a pass and
 not a confirmed fixture-output mismatch: required output and completion
 evidence are missing. The first serial polling attempt had a nominal
 35-second deadline, but its serial read did not return promptly and the host
@@ -507,7 +507,7 @@ The configured newlib `_exit` loops on a breakpoint rather than performing
 normal `atexit` processing or explicitly calling `stdio_deinit_all()`. A
 pending USB transfer at return, a device fault/hang, and host capture failure
 remain possible; their relative causes are unconfirmed. In particular, the
-partial output is not proof of a Vo4 runtime bug. No diagnostic firmware was
+partial output is not proof of a Meo runtime bug. No diagnostic firmware was
 built or flashed while the host could not open the port: it would not provide
 a reliable comparison. The result remains **inconclusive**, with no new
 evidence of leak freedom, allocation-failure behavior, or static-root cleanup.
@@ -545,13 +545,13 @@ first reader's cancellation handling are capture limitations, not evidence
 of a runtime result.
 
 Two targeted offline checks leave both device-side explanations open. Generated
-non-Windows `vo_write` uses `fputs`; SDK 2.3.1's newlib `_write` reaches USB
+non-Windows `meo_write` uses `fputs`; SDK 2.3.1's newlib `_write` reaches USB
 stdio, whose output path calls TinyUSB's write flush but can stop on disconnect
 or timeout. This does not prove host delivery, especially when the program
 exits immediately. Conversely, in the actual ARM ELF,
-`arm-none-eabi-objdump -d --disassemble=vo4_generated_main` shows a 552-byte
+`arm-none-eabi-objdump -d --disassemble=meo_generated_main` shows a 552-byte
 entry frame (36 bytes saved registers plus 516 bytes local stack), and
-`--disassemble=vo_validate_runtime.constprop.0` shows an 80-byte frame.
+`--disassemble=meo_validate_runtime.constprop.0` shows an 80-byte frame.
 The wrapper saves another 16 bytes. These individual frames do not include
 all callees, interrupt nesting, or dynamic high-water usage; they neither prove
 nor rule out exceeding the 2,048-byte reserved stack. The generated code after
@@ -572,7 +572,7 @@ instructions; any flashing requires explicit user approval.
 
 Windows native-header object inspection can
 recognize x86-64 COFF declarations as well as legacy ELF objects.
-The Windows build script compiles Vo4 itself with a supplied LLVM/MinGW
+The Windows build script compiles Meo itself with a supplied LLVM/MinGW
 bundle. Windows source, application-package, and library-package builds use
 Clang, including packages with non-ASCII names, with supported COFF archives
 or DLL providers. Source `--emit-c` with headers also validates with Clang.
@@ -590,7 +590,7 @@ An isolated child environment excludes compiler search-path variables.
 Separate generated-object and native-link commands have also been exercised
 with real executable and DLL outputs. Export isolation has been checked against
 a real Clang DLL, including removal of an unlisted ordinal export. A private
-Clang DLL builder now compiles generated Vo4 library C, links supported native
+Clang DLL builder now compiles generated Meo library C, links supported native
 provider snapshots, checks its object,
 isolates exports to the generated header, and preserves the final DLL name for
 linked consumers. It has passed dynamic, threaded, and directly linked C

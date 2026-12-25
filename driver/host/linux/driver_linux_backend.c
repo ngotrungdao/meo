@@ -19,7 +19,7 @@
 
 static char *temporary_path(const char *destination, int *fd) {
     size_t length = strlen(destination);
-    static const char suffix[] = ".vo4-XXXXXX";
+    static const char suffix[] = ".meo-XXXXXX";
     if (length > SIZE_MAX - sizeof(suffix))
         return NULL;
     char *path = malloc(length + sizeof(suffix));
@@ -70,21 +70,21 @@ static int matches_android_interpreter(FILE *file, const unsigned char header[64
     return matches == 1;
 }
 
-static int matches_target_executable(const char *path, const Vo4Target *target) {
-    Vo4TargetArchitecture architecture = target->architecture;
-    if (architecture != VO4_TARGET_ARM64 && architecture != VO4_TARGET_X86_64)
+static int matches_target_executable(const char *path, const MeoTarget *target) {
+    MeoTargetArchitecture architecture = target->architecture;
+    if (architecture != MEO_TARGET_ARM64 && architecture != MEO_TARGET_X86_64)
         return 0;
     unsigned char header[64];
     FILE *file = fopen(path, "rb");
     if (!file)
         return 0;
-    size_t header_size = target->os == VO4_TARGET_ANDROID ? sizeof(header) : 20;
+    size_t header_size = target->os == MEO_TARGET_ANDROID ? sizeof(header) : 20;
     int ok = fread(header, 1, header_size, file) == header_size &&
              !memcmp(header, "\177ELF", 4) && header[4] == 2 && header[5] == 1 &&
              (native_u16(header + 16) == 2 || native_u16(header + 16) == 3) &&
-             native_u16(header + 18) == (architecture == VO4_TARGET_ARM64
-                                         ? VO4_ELF_AARCH64 : VO4_ELF_X86_64);
-    if (ok && target->os == VO4_TARGET_ANDROID)
+             native_u16(header + 18) == (architecture == MEO_TARGET_ARM64
+                                         ? MEO_ELF_AARCH64 : MEO_ELF_X86_64);
+    if (ok && target->os == MEO_TARGET_ANDROID)
         ok = matches_android_interpreter(file, header);
     if (fclose(file))
         ok = 0;
@@ -124,8 +124,8 @@ cleanup:
 
 int driver_linux_build_library(const char *source, const char *destination, const char *header_path,
                                FILE *symbols, LinuxNativeSnapshots *snapshots) {
-    Vo4LinuxClangToolchain toolchain = vo4_linux_clang_toolchain();
-    const Vo4Target *target = vo4_current_target();
+    MeoLinuxClangToolchain toolchain = meo_linux_clang_toolchain();
+    const MeoTarget *target = meo_current_target();
     const char *basename = strrchr(destination, '/');
     basename = basename ? basename + 1 : destination;
     size_t basename_length = strlen(basename);
@@ -143,16 +143,16 @@ int driver_linux_build_library(const char *source, const char *destination, cons
     memcpy(soname + sizeof(soname_prefix) - 1, basename, basename_length + 1);
     char *arguments[14] = {(char *)toolchain.executable, "-fuse-ld=lld",
                            (char *)toolchain.c_standard, "-shared", "-fPIC",
-                           "-DVO4_LIBRARY_RUNTIME", "-o",
+                           "-DMEO_LIBRARY_RUNTIME", "-o",
                            (char *)destination, (char *)source};
     unsigned argument_count = 9;
     arguments[argument_count++] = soname;
-    if (target->os != VO4_TARGET_ANDROID)
+    if (target->os != MEO_TARGET_ANDROID)
         arguments[argument_count++] = "-lpthread";
     arguments[argument_count++] = "-lm";
     arguments[argument_count] = NULL;
     if (snapshots) {
-        if (!vo4_link_linux_native_library(source, destination, symbols, snapshots, soname)) {
+        if (!meo_link_linux_native_library(source, destination, symbols, snapshots, soname)) {
             free(soname);
             return 0;
         }
@@ -185,18 +185,18 @@ int driver_linux_build_library(const char *source, const char *destination, cons
     free(soname);
     unsigned char header[20];
     FILE *file = fopen(destination, "rb");
-    int ok = (target->architecture == VO4_TARGET_ARM64 || target->architecture == VO4_TARGET_X86_64) &&
+    int ok = (target->architecture == MEO_TARGET_ARM64 || target->architecture == MEO_TARGET_X86_64) &&
              file && fread(header, 1, sizeof(header), file) == sizeof(header) &&
              !memcmp(header, "\177ELF", 4) && header[4] == 2 && header[5] == 1 &&
              native_u16(header + 16) == 3 &&
-             native_u16(header + 18) == (target->architecture == VO4_TARGET_ARM64
-                                        ? VO4_ELF_AARCH64 : VO4_ELF_X86_64);
+             native_u16(header + 18) == (target->architecture == MEO_TARGET_ARM64
+                                        ? MEO_ELF_AARCH64 : MEO_ELF_X86_64);
     if (file && fclose(file))
         ok = 0;
     if (!ok)
         fprintf(stderr, "C backend did not produce a %s shared library\n", target->description);
     return ok && isolate_library_symbols(destination, header_path, basename,
-        target->architecture == VO4_TARGET_ARM64 ? VO4_ELF_AARCH64 : VO4_ELF_X86_64);
+        target->architecture == MEO_TARGET_ARM64 ? MEO_ELF_AARCH64 : MEO_ELF_X86_64);
 }
 
 int driver_linux_save_source_output(void *context, FILE *generated) {
@@ -209,9 +209,9 @@ int driver_linux_link_source_output(void *context) {
     return output->native->snapshots
         ? driver_linux_build_native_executable(output->destination, output->executable,
                                               output->symbols, &output->native->snapshots,
-                                              VO4_BUILD_PROFILE_NORMAL)
+                                              MEO_BUILD_PROFILE_NORMAL)
         : driver_linux_build_executable(output->destination, output->executable,
-                                        VO4_BUILD_PROFILE_NORMAL);
+                                        MEO_BUILD_PROFILE_NORMAL);
 }
 
 int driver_linux_save_generated(FILE *generated, const char *destination) {
@@ -248,12 +248,12 @@ cleanup:
 }
 
 int driver_linux_build_executable(const char *source, const char *destination,
-                                  Vo4BuildProfile profile) {
+                                  MeoBuildProfile profile) {
     int fd = -1, status, ok = 0;
     char *path = temporary_path(destination, &fd);
-    Vo4LinuxClangToolchain toolchain = vo4_linux_clang_toolchain();
+    MeoLinuxClangToolchain toolchain = meo_linux_clang_toolchain();
     const char *backend = toolchain.executable;
-    Vo4LinuxClangCommand command = vo4_linux_clang_executable_command_profile(&toolchain, source,
+    MeoLinuxClangCommand command = meo_linux_clang_executable_command_profile(&toolchain, source,
                                                                               path, profile);
     if (!path)
         goto cleanup;
@@ -285,10 +285,10 @@ int driver_linux_build_executable(const char *source, const char *destination,
         fputs("Clang did not produce an executable\n", stderr);
         goto cleanup;
     }
-    const Vo4Target *target = vo4_current_target();
+    const MeoTarget *target = meo_current_target();
     if (!matches_target_executable(path, target)) {
         fprintf(stderr, "C backend did not produce %s %s executable\n",
-                target->os == VO4_TARGET_ANDROID ? "an" : "a", target->description);
+                target->os == MEO_TARGET_ANDROID ? "an" : "a", target->description);
         goto cleanup;
     }
     if (rename(path, destination))
@@ -306,7 +306,7 @@ cleanup:
 }
 
 int driver_linux_build_native_executable(const char *source, const char *destination, FILE **symbols,
-                                          LinuxNativeSnapshots **snapshots, Vo4BuildProfile profile) {
+                                          LinuxNativeSnapshots **snapshots, MeoBuildProfile profile) {
     int fd = -1, ok = 0;
     char *path = temporary_path(destination, &fd);
     if (!path)
@@ -318,10 +318,10 @@ int driver_linux_build_native_executable(const char *source, const char *destina
         goto cleanup;
     }
     fd = -1;
-    if (!vo4_link_linux_native_profile(source, path, *symbols, *snapshots, profile))
+    if (!meo_link_linux_native_profile(source, path, *symbols, *snapshots, profile))
         goto cleanup;
-    const Vo4Target *target = vo4_current_target();
-    if (target->os == VO4_TARGET_ANDROID && !matches_target_executable(path, target)) {
+    const MeoTarget *target = meo_current_target();
+    if (target->os == MEO_TARGET_ANDROID && !matches_target_executable(path, target)) {
         fprintf(stderr, "C backend did not produce an %s executable\n", target->description);
         goto cleanup;
     }
@@ -331,7 +331,7 @@ int driver_linux_build_native_executable(const char *source, const char *destina
         fputs("could not close native symbol metadata\n", stderr);
         goto cleanup;
     }
-    if (!vo4_release_linux_snapshots(*snapshots)) {
+    if (!meo_release_linux_snapshots(*snapshots)) {
         *snapshots = NULL;
         goto cleanup;
     }
@@ -343,7 +343,7 @@ cleanup:
     if (fd >= 0 && close(fd))
         fputs("could not close native executable output\n", stderr);
     if (*snapshots) {
-        if (!vo4_release_linux_snapshots(*snapshots))
+        if (!meo_release_linux_snapshots(*snapshots))
             ok = 0;
         *snapshots = NULL;
     }

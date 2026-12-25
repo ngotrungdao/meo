@@ -1,0 +1,11 @@
+import std.console { print }; extern "C" int64 meo_pico_elapsed_us(int64 v_delay_ms);
+
+void main() {
+    int64 v_elapsed;
+    unsafe {
+        v_elapsed = meo_pico_elapsed_us(20);
+    }
+    if (v_elapsed < 20000) {
+        print(1 / 0);
+    }
+}

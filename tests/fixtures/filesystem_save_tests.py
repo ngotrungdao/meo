@@ -21,10 +21,10 @@ def main():
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     data = json.loads((FIXTURES / "filesystem_save_cases.json").read_text(encoding="utf-8"))
     env = os.environ.copy()
-    env.pop("VO4_FS_FAULT", None)
+    env.pop("MEO_FS_FAULT", None)
     with tempfile.TemporaryDirectory(prefix="filesystem-save-tests-") as directory:
         root = Path(directory)
-        source, target = root / "app" / "main.vo4", root / "target.txt"
+        source, target = root / "app" / "main.meo", root / "target.txt"
         source.parent.mkdir()
         nested = root / "nested"
         nested.mkdir()
@@ -41,7 +41,7 @@ def main():
             if status:
                 raise RuntimeError(f"Save text emission failed: {text}")
             status, text = run_command(
-                [cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", include_dir, "-o", probe,
+                [cc, "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", include_dir, "-o", probe,
                  FIXTURES / "filesystem_probe.c"], root, env
             )
             if status:
@@ -57,7 +57,7 @@ def main():
                 raise RuntimeError(f"Save target was '{actual}', expected '{expected}'")
 
         def save_temps():
-            return [path for folder in (root, nested) for path in folder.glob(".vo4save-*.tmp") if path.is_file()]
+            return [path for folder in (root, nested) for path in folder.glob(".meosave-*.tmp") if path.is_file()]
 
         def no_temps():
             temps = save_temps()
@@ -90,7 +90,7 @@ def main():
             ("save-rename-close", "rename\n5\ntrue\n6", "old"), ("close", "close\n6\ntrue\n6", "new"),
         ):
             reset()
-            status, text = run_command([probe], root, dict(env, VO4_FS_FAULT=fault))
+            status, text = run_command([probe], root, dict(env, MEO_FS_FAULT=fault))
             if status or text != expected:
                 raise RuntimeError(f"Save {fault} failure was incorrect: {text}")
             check_target(contents)
@@ -99,7 +99,7 @@ def main():
             check_target("old")
             no_temps()
 
-        sweep_file_allocations(probe, root, dict(env, VO4_FS_FAULT="save-rename"), reset, check_failed_save)
+        sweep_file_allocations(probe, root, dict(env, MEO_FS_FAULT="save-rename"), reset, check_failed_save)
         reset()
         with target.open("rb"):
             status, text = run_command([probe], root, env)
@@ -108,8 +108,8 @@ def main():
         check_target("old")
         no_temps()
         reset()
-        status, text = run_command([probe], root, dict(env, VO4_FS_FAULT="save-rename-cleanup"))
-        if status or "VO4 save cleanup failed: 5; temporary file " not in text or "rename\n5\nfalse\n0" not in text:
+        status, text = run_command([probe], root, dict(env, MEO_FS_FAULT="save-rename-cleanup"))
+        if status or "MEO save cleanup failed: 5; temporary file " not in text or "rename\n5\nfalse\n0" not in text:
             raise RuntimeError(f"Save cleanup failure was not reported: {text}")
         check_target("old")
         temps = save_temps()
@@ -117,7 +117,7 @@ def main():
             raise RuntimeError(f"Save cleanup diagnostic did not identify one temporary file: {temps}")
         temps[0].unlink()
         probe = build(data["defaultProgram"])
-        status, text = run_command([probe], root, dict(env, VO4_FS_FAULT="save-rename"))
+        status, text = run_command([probe], root, dict(env, MEO_FS_FAULT="save-rename"))
         if status or text != "rename" or (nested / "inside.txt").read_text(encoding="utf-8") != "nested":
             raise RuntimeError(f"Nested save failure changed the destination: {text}")
         no_temps()

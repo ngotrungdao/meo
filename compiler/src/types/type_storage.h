@@ -1,5 +1,5 @@
-#ifndef VO4_TYPE_STORAGE_H
-#define VO4_TYPE_STORAGE_H
+#ifndef MEO_TYPE_STORAGE_H
+#define MEO_TYPE_STORAGE_H
 
 /* Included after Type. Keep V1 representation details out of policy checks. */
 /* Embedded and weak lists share interned child shapes. The outer weak

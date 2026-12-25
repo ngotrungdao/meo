@@ -1,8 +1,8 @@
-#ifndef VO4_DEBUG_SESSION_LINUX_H
-#define VO4_DEBUG_SESSION_LINUX_H
+#ifndef MEO_DEBUG_SESSION_LINUX_H
+#define MEO_DEBUG_SESSION_LINUX_H
 
-typedef int (*Vo4LinuxDebugBuild)(void);
+typedef int (*MeoLinuxDebugBuild)(void);
 
-int vo4_linux_debug_command(int argc, char **argv, Vo4LinuxDebugBuild build);
+int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build);
 
 #endif

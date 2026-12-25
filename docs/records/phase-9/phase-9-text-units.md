@@ -9,7 +9,7 @@ syntax, ownership rules and the public C ABI are unchanged.
 ## Where to edit
 
 The [text module](../../../stdlib/text/src/text) now has 15 files, down from
-59. Keep the entry in `text.vo4` and the UTF-8 buffer API in `api.vo4`.
+59. Keep the entry in `text.meo` and the UTF-8 buffer API in `api.meo`.
 The other files each cover one family of operations.
 
 | Source stems | Declarations in order |
@@ -20,7 +20,7 @@ The other files each cover one family of operations.
 | format_integer, format_float, format_scalar | 8, 2, 2 private formatters |
 | template, join | 5 private template operations and 1 synchronous list operation |
 
-For example, [count](../../../stdlib/text/src/text/search.vo4) declares and
+For example, [count](../../../stdlib/text/src/text/search.meo) declares and
 calls its native function directly. Keep each extern with its wrapper.
 Map all 57 default methods to their file stems in `[source.string]` in
 [default-bindings.toml](../../../stdlib/default-bindings.toml). The 58th
@@ -30,8 +30,8 @@ Loading a file does not make its sibling helpers reachable.
 For private roles, map the key in `[append]`, `[template]` or
 `[string_list]` to a qualified source stem. Put the matching package
 comment on its own line immediately above the typed extern, as in
-[template.vo4](../../../stdlib/text/src/text/template.vo4). For example,
-`// vo4:binding literal` distinguishes a literal span from a text span
+[template.meo](../../../stdlib/text/src/text/template.meo). For example,
+`// meo:binding literal` distinguishes a literal span from a text span
 with the same signature. Order and native symbol names can change.
 These comments are package metadata and introduce no V1 syntax.
 Keep the list view borrowed only for the synchronous join call.
@@ -56,7 +56,7 @@ On Windows x86-64, Linux WSL x86-64 and macOS arm64, the following passed.
   replacement, missing groups, sibling omission and restoration. Installed
   and resolver-free builds, embedded native selection, distribution
   rollback, runtime selection and frozen C/C++ clients passed.
-- `run_phase9_compiler_probe.py --run-generated --positive tests/fixtures/phase96_build.vo4`
+- `run_phase9_compiler_probe.py --run-generated --positive tests/fixtures/phase96_build.meo`
   exercised 961 compiler allocation failures. `run_runtime_cases.py`
   covered phase96_build, templates, scalar, join and suspend at 13, 21,
   23, 40 and 8 allocation positions respectively. With 7 additional

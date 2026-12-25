@@ -107,7 +107,7 @@ static void exception_frame_fields(FILE *output, Statement *statements) {
     for (Statement *statement = statements; statement; statement = statement->next) {
         if (statement->exception_frame_storage)
             fprintf(output, "        %s %s;\n", emit_c_type(statement->type),
-                    emit_c_name("vo_frame_", statement->token.text));
+                    emit_c_name("meo_frame_", statement->token.text));
         exception_frame_fields(output, statement->body);
         exception_frame_fields(output, statement->alternative);
         exception_frame_fields(output, statement->finally_body);
@@ -122,10 +122,10 @@ static void exception_frame_definitions_in(FILE *output, Statement *statements,
                                           int definitions) {
     for (Statement *statement = statements; statement; statement = statement->next) {
         if (statement->exception_frame_storage) {
-            const char *name = emit_c_name("vo_v_", statement->token.text);
+            const char *name = emit_c_name("meo_v_", statement->token.text);
             if (definitions)
-                fprintf(output, "#define %s (vo_exception_state->%s)\n", name,
-                        emit_c_name("vo_frame_", statement->token.text));
+                fprintf(output, "#define %s (meo_exception_state->%s)\n", name,
+                        emit_c_name("meo_frame_", statement->token.text));
             else
                 fprintf(output, "#undef %s\n", name);
         }
@@ -145,9 +145,9 @@ static void exception_frame_definitions(FILE *output, Function *function,
         if (parameter->exception_frame_storage) {
             const char *name = emit_c_parameter_name(parameter);
             if (definitions)
-                fprintf(output, "    vo_exception_state->%s = %s;\n#define %s (vo_exception_state->%s)\n",
-                        emit_c_name("vo_frame_", parameter->name), name, name,
-                        emit_c_name("vo_frame_", parameter->name));
+                fprintf(output, "    meo_exception_state->%s = %s;\n#define %s (meo_exception_state->%s)\n",
+                        emit_c_name("meo_frame_", parameter->name), name, name,
+                        emit_c_name("meo_frame_", parameter->name));
             else
                 fprintf(output, "#undef %s\n", name);
         }
@@ -157,11 +157,11 @@ static void exception_frame_definitions(FILE *output, Function *function,
 
 static void emit_exception_frame_type(FILE *output, Function *function,
                                       const char *state_type) {
-    fprintf(output, "    typedef struct %s { VoOwner cleanup_owner;\n", state_type);
+    fprintf(output, "    typedef struct %s { MeoOwner cleanup_owner;\n", state_type);
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
         if (parameter->exception_frame_storage)
             fprintf(output, "        %s %s;\n", emit_c_type(parameter->type),
-                    emit_c_name("vo_frame_", parameter->name));
+                    emit_c_name("meo_frame_", parameter->name));
     exception_frame_fields(output, function->body);
     fprintf(output, "    } %s;\n", state_type);
 }
@@ -251,7 +251,7 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     Statement *body = function->body;
     int borrow_views = emit_c_forwards_string_views(function);
     const char *exception_state_type = exception_frame ?
-        emit_c_format("VoExceptionState_%s", emit_c_function_name(function)) : NULL;
+        emit_c_format("MeoExceptionState_%s", emit_c_function_name(function)) : NULL;
     if (function->native_result_release.text &&
         (function->struct_owner || function->c_export))
         fail("NativeResource returns currently require an internal top-level function");
@@ -260,12 +260,12 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     ctx->catch_depth = 0;
     ctx->finally_depth = 0;
     ctx->atomic_depth = 0;
-    vo4_context->current_class = function->owner;
-    vo4_context->current_struct = function->struct_owner;
+    meo_context->current_class = function->owner;
+    meo_context->current_struct = function->struct_owner;
     ctx->current_function = function;
     if (function->scoped_borrow)
         emit_c_note_scoped_borrow(ctx);
-    vo4_context->current_this_live = function->owner && !constructing && !function->static_method;
+    meo_context->current_this_live = function->owner && !constructing && !function->static_method;
     int trace_only = borrow_views && body->kind == BLOCK && (is_integer_type(function->type) || function->type == BOOL);
     if (trace_only)
         fputs("#if defined(__OPTIMIZE__) && (defined(__clang__) || defined(__GNUC__))\n"
@@ -281,7 +281,7 @@ static void lower_body(EmitCContext *ctx, Function *function) {
         emit_c_signature(ctx->output, function);
     fputs(" {\n", ctx->output);
     emit_c_debug_function_begin(ctx, function);
-    fputs("#ifdef VO4_TASKS\n    vo_task_check_stack();\n#endif\n", ctx->output);
+    fputs("#ifdef MEO_TASKS\n    meo_task_check_stack();\n#endif\n", ctx->output);
     /* The mutable value must live in the caller, not in an automatic object
        of the function containing the try/setjmp.  Even nested catches may
        observe writes made before longjmp.  Parameters cannot be shadowed by
@@ -290,32 +290,32 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
         if (parameter->library_struct_pointer == 2) {
             fprintf(ctx->output, "    *%s = %s;\n#define %s (*%s)\n",
-                    emit_c_name("vo_inout_", parameter->name), emit_c_parameter_name(parameter),
-                    emit_c_parameter_name(parameter), emit_c_name("vo_inout_", parameter->name));
+                    emit_c_name("meo_inout_", parameter->name), emit_c_parameter_name(parameter),
+                    emit_c_parameter_name(parameter), emit_c_name("meo_inout_", parameter->name));
         }
     if (emit_c_is_entry(function)) {
-        fputs("#ifndef VO4_TASKS\n    if (!vo_configure_traces(vo_active_runtime)) return EXIT_FAILURE;\n#endif\n",
+        fputs("#ifndef MEO_TASKS\n    if (!meo_configure_traces(meo_active_runtime)) return EXIT_FAILURE;\n#endif\n",
               ctx->output);
-        fputs("#if defined(VO4_PROCESS_ARGV) && !defined(VO4_TASKS)\n    vo_process_init(vo_argc, vo_argv);\n#endif\n", ctx->output);
-        fputs("    if (atexit(vo_cleanup_statics) != 0) {\n"
-              "        fputs(\"VO4 could not register static cleanup\\n\", stderr);\n"
-              "        vo_cleanup_and_exit();\n"
+        fputs("#if defined(MEO_PROCESS_ARGV) && !defined(MEO_TASKS)\n    meo_process_init(meo_argc, meo_argv);\n#endif\n", ctx->output);
+        fputs("    if (atexit(meo_cleanup_statics) != 0) {\n"
+              "        fputs(\"MEO could not register static cleanup\\n\", stderr);\n"
+              "        meo_cleanup_and_exit();\n"
               "    }\n", ctx->output);
     }
     if (exception_frame) {
         emit_exception_frame_type(ctx->output, function, exception_state_type);
-        fprintf(ctx->output, "    %s *vo_exception_state = calloc(1, sizeof(*vo_exception_state));\n"
-                             "    if (!vo_exception_state) {\n"
-                             "        vo_out_of_memory(\"VO4 exception storage failed\\n\");\n"
+        fprintf(ctx->output, "    %s *meo_exception_state = calloc(1, sizeof(*meo_exception_state));\n"
+                             "    if (!meo_exception_state) {\n"
+                             "        meo_out_of_memory(\"MEO exception storage failed\\n\");\n"
                              "    }\n", exception_state_type);
-        fputs("    VoOwner *vo_function_scope = vo_owners;\n"
-              "    vo_exception_state->cleanup_owner = (VoOwner){.previous = vo_owners,\n"
-              "        .value_slot = &vo_exception_state, .drop_value = vo_heap_frame_drop};\n"
-              "    vo_owners = &vo_exception_state->cleanup_owner;\n",
+        fputs("    MeoOwner *meo_function_scope = meo_owners;\n"
+              "    meo_exception_state->cleanup_owner = (MeoOwner){.previous = meo_owners,\n"
+              "        .value_slot = &meo_exception_state, .drop_value = meo_heap_frame_drop};\n"
+              "    meo_owners = &meo_exception_state->cleanup_owner;\n",
               ctx->output);
         exception_frame_definitions(ctx->output, function, 1);
     } else {
-        fputs("    VoOwner *vo_function_scope = vo_owners;\n", ctx->output);
+        fputs("    MeoOwner *meo_function_scope = meo_owners;\n", ctx->output);
     }
     const char *label = function->name.text;
     if (function->task_body) label = function->isolate_body ? "<isolate>" : "<async>";
@@ -323,45 +323,45 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     else if (function->owner || function->struct_owner)
         label = emit_c_format("%s.%s", function->owner ? function->owner->name.text :
                               function->struct_owner->name.text, label);
-    fprintf(ctx->output, "    static const VoTraceFunction vo_function_info = {%s, %s};\n"
-                         "    volatile int vo_source_line = %d;\n",
+    fprintf(ctx->output, "    static const MeoTraceFunction meo_function_info = {%s, %s};\n"
+                         "    volatile int meo_source_line = %d;\n",
             emit_c_quoted_text(label, label + strlen(label)),
             emit_c_quoted_source_path(function->name.path ? function->name.path : "<generated>"),
             function->name.line);
-    fputs("    VoExceptionFrame vo_function_exception;\n"
-          "    vo_exception_frame_push(&vo_function_exception, vo_function_scope);\n"
-          "    vo_function_exception.function = &vo_function_info;\n"
-          "    vo_function_exception.line = &vo_source_line;\n", ctx->output);
+    fputs("    MeoExceptionFrame meo_function_exception;\n"
+          "    meo_exception_frame_push(&meo_function_exception, meo_function_scope);\n"
+          "    meo_function_exception.function = &meo_function_info;\n"
+          "    meo_function_exception.line = &meo_source_line;\n", ctx->output);
     /* Keep the trace and task checkpoints. These scalar forwarders have
        no local catch or finally, so unwind can forward directly. */
     if (trace_only)
-        fputs("    vo_function_exception.trace_only = 1;\n", ctx->output);
+        fputs("    meo_function_exception.trace_only = 1;\n", ctx->output);
     else
-        fputs("    if (setjmp(vo_function_exception.target) != 0) {\n"
-          "        vo_exception_frame_pop(&vo_function_exception);\n"
-          "        vo_exception_forward();\n"
+        fputs("    if (setjmp(meo_function_exception.target) != 0) {\n"
+          "        meo_exception_frame_pop(&meo_function_exception);\n"
+          "        meo_exception_forward();\n"
           "        abort();\n"
           "    }\n", ctx->output);
     if (function->type == WEAK) {
         /* A finally exception can longjmp to a catch in this same function. */
-        fputs("    VoWeakControl *volatile vo_return_weak = NULL;\n", ctx->output);
-        emit_c_lowering_track_weak(ctx, "vo_return_weak");
+        fputs("    MeoWeakControl *volatile meo_return_weak = NULL;\n", ctx->output);
+        emit_c_lowering_track_weak(ctx, "meo_return_weak");
     }
     if (function->native_result_release.text) {
         Function *release = emit_c_resource_contract(ctx, function->result_release);
-        emit_c_resource_owner(ctx, release, "vo_pending_resource_owner", NULL);
+        emit_c_resource_owner(ctx, release, "meo_pending_resource_owner", NULL);
     }
     if (function->closure_invoke) {
-        const char *environment = "vo_closure_environment";
-        const char *type = emit_c_symbol("vo_class_", function->closure_type->name);
+        const char *environment = "meo_closure_environment";
+        const char *type = emit_c_symbol("meo_class_", function->closure_type->name);
         fprintf(ctx->output, "    %s *%s = (%s *)%s;\n"
                         "    if (!%s) abort();\n",
-                type, environment, type, function->task_body ? "vo_closure_arg" :
-                "vo_weak_target(vo_closure_arg)", environment);
+                type, environment, type, function->task_body ? "meo_closure_arg" :
+                "meo_weak_target(meo_closure_arg)", environment);
         for (Binding *capture = function->captures; capture; capture = capture->next) {
-            const char *slot = emit_c_name("vo_v_", capture->name);
+            const char *slot = emit_c_name("meo_v_", capture->name);
             const char *source = emit_c_format("%s->%s", environment,
-                                        emit_c_name("vo_field_", capture->name));
+                                        emit_c_name("meo_field_", capture->name));
             bind_parameter(capture);
             if (function->task_body) {
                 /* A task owns its single-use environment across setjmp/longjmp. */
@@ -369,7 +369,7 @@ static void lower_body(EmitCContext *ctx, Function *function) {
                 continue;
             }
             if (capture->type == WEAK) {
-                fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_copy(%s);\n", slot, source);
+                fprintf(ctx->output, "    MeoWeakControl *%s = meo_weak_copy(%s);\n", slot, source);
                 emit_c_lowering_track_weak(ctx, slot);
             } else {
                 Value copy = emit_c_lowering_read_storage(ctx, capture->type, source);
@@ -379,49 +379,49 @@ static void lower_body(EmitCContext *ctx, Function *function) {
             }
         }
     }
-    if (vo4_context->current_struct && !function->static_method)
-        bind_receiver(function, vo4_context->current_struct->type);
+    if (meo_context->current_struct && !function->static_method)
+        bind_receiver(function, meo_context->current_struct->type);
     if (function->owner && !constructing && !function->static_method) {
-        const char *slot = emit_c_name("vo_v_", "this");
+        const char *slot = emit_c_name("meo_v_", "this");
         bind_receiver(function, WEAK);
-        fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_copy(vo_this_arg);\n", slot);
+        fprintf(ctx->output, "    MeoWeakControl *%s = meo_weak_copy(meo_this_arg);\n", slot);
         emit_c_lowering_track_weak(ctx, slot);
     }
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
         bind_parameter(parameter);
         if (parameter->resource_mode) {
             emit_c_resource_contract(ctx, parameter->native_resource_release);
-            const char *slot = emit_c_name("vo_v_", parameter->name);
-            const char *arg = emit_c_name("vo_arg_", parameter->name);
-            const char *epoch = emit_c_name("vo_epoch_", parameter->name);
-            fprintf(ctx->output, "    VoWeakControl *volatile %s = vo_weak_from_owner((VoObject *)%s);\n"
+            const char *slot = emit_c_name("meo_v_", parameter->name);
+            const char *arg = emit_c_name("meo_arg_", parameter->name);
+            const char *epoch = emit_c_name("meo_epoch_", parameter->name);
+            fprintf(ctx->output, "    MeoWeakControl *volatile %s = meo_weak_from_owner((MeoObject *)%s);\n"
                     "    const uint64_t %s = %s ? %s->view_epoch : UINT64_MAX;\n",
                     slot, arg, epoch, arg, arg);
             emit_c_lowering_track_weak(ctx, slot);
-            vo4_context->locals->native_resource_code = emit_c_format("vo_resource_target(%s, %s)", slot, epoch);
+            meo_context->locals->native_resource_code = emit_c_format("meo_resource_target(%s, %s)", slot, epoch);
         } else if (parameter->type == WEAK) {
-            const char *slot = emit_c_name("vo_v_", parameter->name);
-            fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_copy(%s);\n", slot,
-                    emit_c_name("vo_arg_", parameter->name));
+            const char *slot = emit_c_name("meo_v_", parameter->name);
+            fprintf(ctx->output, "    MeoWeakControl *%s = meo_weak_copy(%s);\n", slot,
+                    emit_c_name("meo_arg_", parameter->name));
             emit_c_lowering_track_weak(ctx, slot);
         } else if (emit_c_managed_struct(parameter->type)) {
-            const char *slot = emit_c_name("vo_v_", parameter->name);
+            const char *slot = emit_c_name("meo_v_", parameter->name);
             fprintf(ctx->output, "    %s %s = %s(%s);\n", emit_c_type(parameter->type), slot,
-                    emit_c_struct_helper(parameter->type, "vo_struct_copy_"), emit_c_parameter_name(parameter));
+                    emit_c_struct_helper(parameter->type, "meo_struct_copy_"), emit_c_parameter_name(parameter));
             emit_c_track_storage(ctx->output, &ctx->temporary_id, slot, parameter->type);
         } else if (base_value_type(parameter->type) == TEXT) {
-            const char *slot = emit_c_name("vo_v_", parameter->name);
+            const char *slot = emit_c_name("meo_v_", parameter->name);
             const char *payload = emit_c_text_slot(slot, parameter->type);
             fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(parameter->type), slot,
                     emit_c_parameter_name(parameter));
             if (borrow_views) continue;
-            fprintf(ctx->output, "    %s = vo_string_copy(%s);\n", payload, payload);
+            fprintf(ctx->output, "    %s = meo_string_copy(%s);\n", payload, payload);
             emit_c_track_text(ctx->output, &ctx->temporary_id, payload);
         }
     }
     if (constructing) {
         Class *base = function->owner->base;
-        const char *slot = emit_c_name("vo_v_", "this");
+        const char *slot = emit_c_name("meo_v_", "this");
         if (base) {
             Expression *arguments = NULL;
             if (body && body->kind == SUPER) {
@@ -434,12 +434,12 @@ static void lower_body(EmitCContext *ctx, Function *function) {
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
             const char *values = emit_c_lowering_constructor_arguments(ctx, base, 0, arguments);
             if (base->constructor)
-                emit_c_lowering_call_constructor(ctx, base, "&vo_this_arg->base", values);
+                emit_c_lowering_call_constructor(ctx, base, "&meo_this_arg->base", values);
             emit_c_lowering_cleanup_to(ctx, boundary);
         }
         bind_receiver(function, OBJECT);
-        fprintf(ctx->output, "    %s *%s = vo_this_arg;\n",
-                emit_c_symbol("vo_class_", function->owner->name), slot);
+        fprintf(ctx->output, "    %s *%s = meo_this_arg;\n",
+                emit_c_symbol("meo_class_", function->owner->name), slot);
     }
     emit_c_debug_locals_sync(ctx, NULL);
     returned = emit_c_lower_statements(ctx, function, body);
@@ -447,8 +447,8 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     if (!returned && function->type != VOID)
         fail("function '%s' must return %s", function->name.text, type_name(function->type));
     if (!returned) {
-        emit_c_lowering_cleanup_to(ctx, "vo_function_scope");
-        fputs("    vo_exception_frame_pop(&vo_function_exception);\n", ctx->output);
+        emit_c_lowering_cleanup_to(ctx, "meo_function_scope");
+        fputs("    meo_exception_frame_pop(&meo_function_exception);\n", ctx->output);
         emit_c_inout_copyback(ctx->output, function);
     }
     if (!returned && emit_c_is_entry(function))
@@ -460,7 +460,7 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     fputs("}\n\n", ctx->output);
     if (function->task_body)
         for (Binding *capture = function->captures; capture; capture = capture->next)
-            fprintf(ctx->output, "#undef %s\n", emit_c_name("vo_v_", capture->name));
+            fprintf(ctx->output, "#undef %s\n", emit_c_name("meo_v_", capture->name));
     if (exception_frame)
         exception_frame_definitions(ctx->output, function, 0);
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
@@ -503,9 +503,9 @@ static void lower_function(EmitCContext *ctx, Function *function) {
 }
 
 void emit_c_lower_program_functions(EmitCContext *ctx) {
-    StructType **next_struct = &vo4_context->struct_layouts;
-    Class **next_class = &vo4_context->classes;
-    Function **next_function = &vo4_context->functions;
+    StructType **next_struct = &meo_context->struct_layouts;
+    Class **next_class = &meo_context->classes;
+    Function **next_function = &meo_context->functions;
     /* Closure lowering can still append synthetic classes and task bodies. */
     while (*next_struct || *next_class || *next_function) {
         if (*next_struct) {
@@ -533,8 +533,8 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
             continue;
         }
         Class *class_type = *next_class;
-        vo4_context->current_class = class_type;
-        vo4_context->current_struct = NULL;
+        meo_context->current_class = class_type;
+        meo_context->current_struct = NULL;
         ctx->current_function = NULL;
         reset_bindings();
         for (Binding *field = class_type->static_fields; field; field = field->next) {
@@ -553,7 +553,7 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
         }
         next_class = &class_type->next;
     }
-    vo4_context->current_class = NULL;
-    vo4_context->current_struct = NULL;
+    meo_context->current_class = NULL;
+    meo_context->current_struct = NULL;
     ctx->current_function = NULL;
 }

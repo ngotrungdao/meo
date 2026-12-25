@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build, install, and launch a Vo4 app on an iOS Simulator."""
+"""Build, install, and launch a Meo app on an iOS Simulator."""
 
 import json
 import os
@@ -10,7 +10,7 @@ import tempfile
 import time
 
 
-FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "ios_simulator_smoke.vo4"
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "ios_simulator_smoke.meo"
 
 
 def run(command, cwd, env=None, timeout=180):
@@ -76,7 +76,7 @@ def main():
     sdk = run(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], Path.cwd()).stdout.strip()
     if not Path(sdk).is_dir():
         raise RuntimeError(f"iOS Simulator SDK not found: {sdk}")
-    env = dict(os.environ, VO4_CLANG=str(clang), VO4_IOS_SIMULATOR_SDK=sdk)
+    env = dict(os.environ, MEO_CLANG=str(clang), MEO_IOS_SIMULATOR_SDK=sdk)
     devices = json.loads(run(["xcrun", "simctl", "list", "devices", "available", "--json"],
                              Path.cwd()).stdout)["devices"]
     selected = next(((runtime, device) for runtime, entries in devices.items()
@@ -88,17 +88,17 @@ def main():
     _, device = selected
     booted_here = device.get("state") != "Booted"
 
-    with tempfile.TemporaryDirectory(prefix="vo4-ios-simulator-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-ios-simulator-") as directory:
         root = Path(directory)
-        source = root / "ios-simulator-smoke.vo4"
+        source = root / "ios-simulator-smoke.meo"
         header = root / "ios_uikit_probe.h"
         native_source = root / "ios_uikit_probe.m"
         app = root / "ios-simulator-smoke.app"
         source.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
-        header.write_text("#include <stdint.h>\nint64_t vo4_uikit_probe(void);\n", encoding="utf-8")
+        header.write_text("#include <stdint.h>\nint64_t meo_uikit_probe(void);\n", encoding="utf-8")
         native_source.write_text(
             '#import <UIKit/UIKit.h>\n#include "ios_uikit_probe.h"\n'
-            "int64_t vo4_uikit_probe(void) { return [UIApplication class] ? 42 : 0; }\n",
+            "int64_t meo_uikit_probe(void) { return [UIApplication class] ? 42 : 0; }\n",
             encoding="utf-8")
         command = [compiler, "--target", "ios-arm64-simulator", "--c-header", header]
         missing_provider = subprocess.run([str(value) for value in command + [source]],
@@ -113,7 +113,7 @@ def main():
             raise RuntimeError(f"compiler did not create an app bundle: {app}")
         with (app / "Info.plist").open("rb") as stream:
             info = plistlib.load(stream)
-        if (info.get("CFBundleIdentifier") != "com.vo4.ios-simulator-smoke" or
+        if (info.get("CFBundleIdentifier") != "com.meo.ios-simulator-smoke" or
                 info.get("MinimumOSVersion") != "15.0" or
                 info.get("CFBundleSupportedPlatforms") != ["iPhoneSimulator"]):
             raise RuntimeError(f"unexpected iOS app metadata: {info!r}")

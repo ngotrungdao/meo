@@ -15,22 +15,22 @@ The local transfer archive `source.tgz` includes compiler, scripts, stdlib, test
 | WSL | 3.14.4 | Ubuntu clang version 21.1.8 | 3f8af2fdef6fbb8bc38793415f5922649a0ea592c99f06a0b148f0b3cbab8d9c | 98bc32ee703b41d0686edc287098167549c92cef1e24f4719a4a4fe94fb706b6 |
 | macOS | 3.9.6 | Apple clang version 21.0.0 | f8fcad7b113081c0a48575e141163222b6019db758002d1ffa377299615f603e | 98bc32ee703b41d0686edc287098167549c92cef1e24f4719a4a4fe94fb706b6 |
 
-Library digest covers the sorted `library.sha256` file. All 57 package files match. Only the generated `.vo4-stdlib` marker uses CRLF on Windows. Keep the entire pair together.
+Library digest covers the sorted `library.sha256` file. All 57 package files match. Only the generated `.meo-stdlib` marker uses CRLF on Windows. Keep the entire pair together.
 
-Build from the checkout on Windows x64 and WSL x64, and from the extracted archive in `$HOME/vo4-baselines/10.1-940f92b` on macOS ARM64. [build.py](../../../scripts/build.py) supplies C99, -O2 and -Wall, the MinGW target, sysroot and LLD on Windows (`--no-default-config --target=x86_64-w64-windows-gnu -rtlib=libgcc -static -Wl,--dynamicbase -lshell32 -ladvapi32 -lntdll`), LLD on Linux and the platform toolchain on macOS.
+Build from the checkout on Windows x64 and WSL x64, and from the extracted archive in `$HOME/meo-baselines/10.1-940f92b` on macOS ARM64. [build.py](../../../scripts/build.py) supplies C99, -O2 and -Wall, the MinGW target, sysroot and LLD on Windows (`--no-default-config --target=x86_64-w64-windows-gnu -rtlib=libgcc -static -Wl,--dynamicbase -lshell32 -ladvapi32 -lntdll`), LLD on Linux and the platform toolchain on macOS.
 
 ```
 python scripts/build.py --llvm-root tiny/phase9/9.5/windows --output-dir tiny/phase10/10.1-940f92b/windows
-wsl python3 scripts/build.py --clang /usr/bin/clang --output tiny/phase10/10.1-940f92b/linux/vo4c
-python3 scripts/build.py --clang /usr/bin/clang --output install/vo4c
+wsl python3 scripts/build.py --clang /usr/bin/clang --output tiny/phase10/10.1-940f92b/linux/meoc
+python3 scripts/build.py --clang /usr/bin/clang --output install/meoc
 ```
 
-Rollback by selecting the untouched compiler beside its staged stdlib. No global install changed. For a fresh rebuild run `git worktree add --detach ../vo4-r45 940f92b` and repeat the matching build with a fresh output directory and the original absolute toolchain path.
+Rollback by selecting the untouched compiler beside its staged stdlib. No global install changed. For a fresh rebuild run `git worktree add --detach ../meo-r45 940f92b` and repeat the matching build with a fresh output directory and the original absolute toolchain path.
 
 ```
-tiny/phase10/10.1-940f92b/windows/vo4c.exe --emit-c main.vo4 rollback.c
-wsl tiny/phase10/10.1-940f92b/linux/vo4c --emit-c main.vo4 rollback.c
-$HOME/vo4-baselines/10.1-940f92b/install/vo4c --emit-c main.vo4 rollback.c
+tiny/phase10/10.1-940f92b/windows/meoc.exe --emit-c main.meo rollback.c
+wsl tiny/phase10/10.1-940f92b/linux/meoc --emit-c main.meo rollback.c
+$HOME/meo-baselines/10.1-940f92b/install/meoc --emit-c main.meo rollback.c
 ```
 
 ## 10.1.2 Public and private surface
@@ -39,39 +39,39 @@ The [source inventory](phase-10-inventory.md) maps 96 public declarations and te
 
 | Package and selection | Lifetime and failure contract |
 | --- | --- |
-| [console](../../../stdlib/console/vo4.toml), 9 entries / 12 externs | Borrow buffers for direct calls. Async jobs retain storage through acknowledgement. ConsoleError carries operation, status and byte progress. Never replay uncertain output. |
-| [filesystem](../../../stdlib/filesystem/vo4.toml), 19 / 21 | Preserve [per-operation failure guarantees](../audits/filesystem-audit.md), FileError and scoped handle release. Keep worker staging private until validated handoff. |
-| [process](../../../stdlib/process/vo4.toml), 14 / 17 | Preserve nullable lookup and exit results, ProcessError and direct ChildProcess ownership. Keep pipe buffers borrowed, disarm waits before releasing the child and retain reaping responsibility. |
-| [native](../../../stdlib/native/vo4.toml), 4 / 2 | Utf8Decoder owns pending state. Validate bounds and report NativeStringError reason and offset. No view escapes. |
-| [net](../../../stdlib/net/vo4.toml), 1 / 0 | NetworkError is the sole public source declaration. See the ownership and readiness table below. |
-| [text](../../../stdlib/text/vo4.toml), 59 / 57 | Borrow input, track owned output before writes. Preserve nullable tryParse results, ConversionError for failed strict conversions and NativeStringError for invalid encoding ranges. Resolve [default methods](../../../stdlib/default-bindings.toml) and the 12 private scalar, five template and one join roles lazily. |
+| [console](../../../stdlib/console/meo.toml), 9 entries / 12 externs | Borrow buffers for direct calls. Async jobs retain storage through acknowledgement. ConsoleError carries operation, status and byte progress. Never replay uncertain output. |
+| [filesystem](../../../stdlib/filesystem/meo.toml), 19 / 21 | Preserve [per-operation failure guarantees](../audits/filesystem-audit.md), FileError and scoped handle release. Keep worker staging private until validated handoff. |
+| [process](../../../stdlib/process/meo.toml), 14 / 17 | Preserve nullable lookup and exit results, ProcessError and direct ChildProcess ownership. Keep pipe buffers borrowed, disarm waits before releasing the child and retain reaping responsibility. |
+| [native](../../../stdlib/native/meo.toml), 4 / 2 | Utf8Decoder owns pending state. Validate bounds and report NativeStringError reason and offset. No view escapes. |
+| [net](../../../stdlib/net/meo.toml), 1 / 0 | NetworkError is the sole public source declaration. See the ownership and readiness table below. |
+| [text](../../../stdlib/text/meo.toml), 59 / 57 | Borrow input, track owned output before writes. Preserve nullable tryParse results, ConversionError for failed strict conversions and NativeStringError for invalid encoding ranges. Resolve [default methods](../../../stdlib/default-bindings.toml) and the 12 private scalar, five template and one join roles lazily. |
 
 Additional metadata-only spellings come from [conversions.toml](../../../stdlib/native/conversions.toml). NativeBuffer.readUtf8(int64 offset, int64 length) returns string. NativeBuffer.writeUtf8(string text, int64 sourceOffset, int64 destinationOffset) returns int64 bytes written. Unsafe copyUtf8Z(int64 bound) returns string from a bounded pointer or open resource. All three are synchronous. Preserve range, utf8, null, bound, unterminated and closed reasons as applicable. See [syntax](../../language/syntax.md) and [native packages](../../language/native-packages.md).
 
 ## 10.1.3 TCP trace
 
-The [frozen manifest declaration](../../../tests/fixtures/net_legacy.toml) supplied provider voNet, both owner names and all operations. [Module loading](../../../compiler/src/core/compiler_modules.c#L501) parses seven shapes. [Semantic analysis](../../../compiler/src/sema/sema_expressions.c#L149) binds methods by owner. [C emission](../../../compiler/src/lowering/emit_c_builtin_receiver.c#L155) checks the receiver and orders operands. The final column gives Windows `audit/tcp.c` call sites. Timeouts below are optional int64 values.
+The [frozen manifest declaration](../../../tests/fixtures/net_legacy.toml) supplied provider meoNet, both owner names and all operations. [Module loading](../../../compiler/src/core/compiler_modules.c#L501) parses seven shapes. [Semantic analysis](../../../compiler/src/sema/sema_expressions.c#L149) binds methods by owner. [C emission](../../../compiler/src/lowering/emit_c_builtin_receiver.c#L155) checks the receiver and orders operands. The final column gives Windows `audit/tcp.c` call sites. Timeouts below are optional int64 values.
 
 | Manifest shape and call | Result and effect | Runtime and [TCP adapter](phase-10-tcp-native.md) | C line |
 | --- | --- | --- | --- |
-| open listen(string address, int64 port) | owned TcpListener, sync | vo_ready_create / voNetListen | 9057 |
-| openWait connectAsync(string address, int64 port, timeout) | owned TcpStream, may suspend | vo_ready_create / voNetConnect | 9566 |
-| derive TcpListener.acceptAsync(timeout) | independent owned TcpStream, may suspend | vo_ready_create / voNetAccept | 9109 |
-| query TcpListener.localPort() | int64, sync | vo_ready_query / voNetPort | 9072 |
-| close TcpListener.close() | void, sync | vo_ready_close / voNetRelease | 9342 |
-| close TcpStream.close() | void, sync | vo_ready_close / voNetRelease | 9326 |
-| read TcpStream.readAsync(NativeBuffer buffer, int64 offset, int64 length, timeout) | int64, may suspend, writable lease | vo_ready_transfer / voNetRead | 9170, 9237 |
-| write TcpStream.writeAsync(const NativeBuffer buffer, int64 offset, int64 length, timeout) | int64, may suspend, read lease | vo_ready_transfer / voNetWrite | 9615 |
+| open listen(string address, int64 port) | owned TcpListener, sync | meo_ready_create / meoNetListen | 9057 |
+| openWait connectAsync(string address, int64 port, timeout) | owned TcpStream, may suspend | meo_ready_create / meoNetConnect | 9566 |
+| derive TcpListener.acceptAsync(timeout) | independent owned TcpStream, may suspend | meo_ready_create / meoNetAccept | 9109 |
+| query TcpListener.localPort() | int64, sync | meo_ready_query / meoNetPort | 9072 |
+| close TcpListener.close() | void, sync | meo_ready_close / meoNetRelease | 9342 |
+| close TcpStream.close() | void, sync | meo_ready_close / meoNetRelease | 9326 |
+| read TcpStream.readAsync(NativeBuffer buffer, int64 offset, int64 length, timeout) | int64, may suspend, writable lease | meo_ready_transfer / meoNetRead | 9170, 9237 |
+| write TcpStream.writeAsync(const NativeBuffer buffer, int64 offset, int64 length, timeout) | int64, may suspend, read lease | meo_ready_transfer / meoNetWrite | 9615 |
 
-[Readiness runtime](../../../runtime/async/readiness_runtime.h#L295) guards acquisition and partial initialization. A pending step registers interest, waits via vo_io_wait_ready and retries according to phase and deadline. Keep the owner and buffer live through final access. On completion, cancellation or unwind, disarm and drain before release. Explicit close and scope exit share one release path. Route failures through the package error adapter. Preserve [direct ownership](../../language/ownership.md), copy and escape rejection, and [asynchronous cleanup](../../language/async-runtime.md). The independent Signal fixture exercises generic factories without sockets.
+[Readiness runtime](../../../runtime/async/readiness_runtime.h#L295) guards acquisition and partial initialization. A pending step registers interest, waits via meo_io_wait_ready and retries according to phase and deadline. Keep the owner and buffer live through final access. On completion, cancellation or unwind, disarm and drain before release. Explicit close and scope exit share one release path. Route failures through the package error adapter. Preserve [direct ownership](../../language/ownership.md), copy and escape rejection, and [asynchronous cleanup](../../language/async-runtime.md). The independent Signal fixture exercises generic factories without sockets.
 
 ## 10.1.4 Unicode trace
 
 This trace describes revision 45. Header links follow the [revision 46 move](phase-10-unicode.md).
 
-[case.vo4](../../../stdlib/text/src/text/case.vo4) and [normalization.vo4](../../../stdlib/text/src/text/normalization.vo4) call private externs directly. [std.text](../../../stdlib/text/vo4.toml) depends on ../textcase. [Package resolution](../../../driver/common/package_graph.c#L618) and [native selection](../../../driver/common/package_native.c#L340) follow reachable symbols into [the old textcase selection matrix](#1014-unicode-trace). Windows `audit/unicode.c` calls vo_text_to_upper at 17084, vo_text_lower_locale at 17153, vo_text_equal_fold at 17213 and vo_text_nfc at 17280. Word title helpers remain absent.
+[case.meo](../../../stdlib/text/src/text/case.meo) and [normalization.meo](../../../stdlib/text/src/text/normalization.meo) call private externs directly. [std.text](../../../stdlib/text/meo.toml) depends on ../textcase. [Package resolution](../../../driver/common/package_graph.c#L618) and [native selection](../../../driver/common/package_native.c#L340) follow reachable symbols into [the old textcase selection matrix](#1014-unicode-trace). Windows `audit/unicode.c` calls meo_text_to_upper at 17084, meo_text_lower_locale at 17153, meo_text_equal_fold at 17213 and meo_text_nfc at 17280. Word title helpers remain absent.
 
-| Header | Selection roots (omit vo_text_ prefix) |
+| Header | Selection roots (omit meo_text_ prefix) |
 | --- | --- |
 | [native/output.h](../../../stdlib/text/native/unicode/output.h) | to_lower, to_upper, to_title, lower_locale, upper_locale, title_words, title_words_locale, equal_fold, nfc, nfd, nfkc, nfkd |
 | [native/unicode_case_data.h](../../../stdlib/text/native/unicode/unicode_case_data.h) | to_lower, to_upper, to_title, equal_fold, lower_locale, upper_locale, title_words, title_words_locale |
@@ -87,7 +87,7 @@ This trace describes revision 45. Header links follow the [revision 46 move](pha
 
 ## 10.1.5 Retained compiler rules
 
-Search `rg -n 'TcpListener|TcpStream|voNet|std\.net|vo_text_|textcase' compiler scripts -g '!embedded_basic.h'`. Only generator paths name textcase. Inspect the generated snapshot separately. Searching for names alone misses these rules.
+Search `rg -n 'TcpListener|TcpStream|meoNet|std\.net|meo_text_|textcase' compiler scripts -g '!embedded_basic.h'`. Only generator paths name textcase. Inspect the generated snapshot separately. Searching for names alone misses these rules.
 
 | Location | Guarantee and retained coupling | Regression control |
 | --- | --- | --- |
@@ -99,7 +99,7 @@ Search `rg -n 'TcpListener|TcpStream|voNet|std\.net|vo_text_|textcase' compiler 
 
 ## 10.1.6 Executable baseline
 
-Run [phase10_baseline.py](../../../tests/harness/phase10_baseline.py) with `--compiler <pair>/vo4c --cc /usr/bin/clang --save <pair>/audit`. On Windows use vo4c.exe and `tiny/phase9/9.5/windows/llvm/bin/clang.exe`. The audit directories beside the frozen binaries retain six source files, emitted C, library listing and report.json per host. They are local artifacts. Temporary source paths can affect C hashes and sizes.
+Run [phase10_baseline.py](../../../tests/harness/phase10_baseline.py) with `--compiler <pair>/meoc --cc /usr/bin/clang --save <pair>/audit`. On Windows use meoc.exe and `tiny/phase9/9.5/windows/llvm/bin/clang.exe`. The audit directories beside the frozen binaries retain six source files, emitted C, library listing and report.json per host. They are local artifacts. Temporary source paths can affect C hashes and sizes.
 
 Median of three fresh processes per case, milliseconds including startup. Peak is compiler working set on Windows or RSS on POSIX. Compile/link uses C99 without optimization, -lm and Windows TCP -lws2_32. A separate runtime validation probe counts allocation attempts. TCP counts depend on scheduling and partial reads.
 
@@ -128,12 +128,12 @@ The harness checks stdout and stderr, byte length and console write presence, th
 
 | Case | Diagnostic |
 | --- | --- |
-| empty | `main.vo4:2: expected an identifier, got ''` |
-| storage | `main.vo4:2: string method 'byteLength' expects 0 argument(s)` |
-| console | `main.vo4:2: expected string, got bool` |
-| unicode | `main.vo4:2: string method 'normalizeNFC' expects 0 argument(s)` |
-| tcp | `main.vo4:2: TcpListener requires a direct factory initializer` |
-| signal | `main.vo4:2: waitFor requires a strong Signal local initializer` |
+| empty | `main.meo:2: expected an identifier, got ''` |
+| storage | `main.meo:2: string method 'byteLength' expects 0 argument(s)` |
+| console | `main.meo:2: expected string, got bool` |
+| unicode | `main.meo:2: string method 'normalizeNFC' expects 0 argument(s)` |
+| tcp | `main.meo:2: TcpListener requires a direct factory initializer` |
+| signal | `main.meo:2: waitFor requires a strong Signal local initializer` |
 
 ### Verification and limits
 
@@ -145,7 +145,7 @@ Run the baseline again with `--audit-saved` to verify C digests and inject failu
 | WSL | 9 | 4 | 194 | 100 | 94 | 122 | 194 |
 | macOS | 9 | 4 | 224 | 100 | 96 | 122 | 256 |
 
-[Allocation accounting](../../../tests/fixtures/allocation_probe.c) checked cleanup with VO4_RUNTIME_VALIDATE. [TCP drain](../../../stdlib/net/native/reactor.h) joined the reactor and required zero live sockets. [Signal](../../../tests/fixtures/ready_signal.h) required zero live handles and armed subscriptions on drain and rejected release while armed. These checks do not provide independent OS counts for every worker or pending operation. The Windows TCP probe emitted a Winsock include-order warning.
+[Allocation accounting](../../../tests/fixtures/allocation_probe.c) checked cleanup with MEO_RUNTIME_VALIDATE. [TCP drain](../../../stdlib/net/native/reactor.h) joined the reactor and required zero live sockets. [Signal](../../../tests/fixtures/ready_signal.h) required zero live handles and armed subscriptions on drain and rejected release while armed. These checks do not provide independent OS counts for every worker or pending operation. The Windows TCP probe emitted a Winsock include-order warning.
 
 Additional runs used the same compiler and C driver via `--compiler` and `--cc` unless noted. Scripts are in [harness](../../../tests/harness) or [fixtures](../../../tests/fixtures).
 
@@ -154,7 +154,7 @@ Additional runs used the same compiler and C driver via `--compiler` and `--cc` 
 - `string_method_tests.py --owned-trim` passed 58 methods and 73 diagnostics. `check_phase95_private_dependency.py` (compiler only) and `check_text_boundary.py` verified helper replacement, omission, rejection, restoration and snapshot freshness. `run_phase9_compiler_probe.py --run-generated` (C driver only) passed resolver-free execution and compiler cleanup at 20 fault positions.
 - `package_independence_tests.py` passed on all hosts, including renamed readiness owners, provider replacement and failed build preservation. The initial Windows run failed to replace argapp.exe (error 5) and preserved the executable. An unchanged full rerun in a fresh temporary directory passed. The cause remains unconfirmed.
 - Windows `standard_package_tests.py` passed with 52 handles stable through 1,140 compiler/package and 187 revision-mismatch failures. Windows used allocation and handle accounting. No Windows sanitizer run.
-- On WSL and macOS compile each saved C file with `clang -std=c99 -DVO4_RUNTIME_VALIDATE -fsanitize=address,undefined -fno-omit-frame-pointer <case>.c -lm -o <case>.asan`. All six passed on each host. WSL enabled leak detection. ASan warns about incomplete makecontext/swapcontext support. macOS used separate unsanitized `leaks --atExit -- ./<case>.check` runs with zero leaked bytes for each case.
+- On WSL and macOS compile each saved C file with `clang -std=c99 -DMEO_RUNTIME_VALIDATE -fsanitize=address,undefined -fno-omit-frame-pointer <case>.c -lm -o <case>.asan`. All six passed on each host. WSL enabled leak detection. ASan warns about incomplete makecontext/swapcontext support. macOS used separate unsanitized `leaks --atExit -- ./<case>.check` runs with zero leaked bytes for each case.
 - `run_c_export_sanitizers.py --cc /usr/bin/clang --sanitizers` passed C/C++ ABI and allocation checks on both POSIX hosts. Controls detected use after free and signed overflow on both and a leak on WSL. WSL `run_linux_core_tests.py --cc /usr/bin/clang` passed. On all three hosts `allocation_probe.c` built with `-DALLOCATION_PROBE_SELF_TEST` passed cleanly and rejected the deliberate seven-byte leak with status 98.
 
 These are revision 45 observations for future comparisons. The inventory is a source snapshot. Recheck selection in emitted C after any move. Broader compatibility and performance sign-off remain in Phase 10.

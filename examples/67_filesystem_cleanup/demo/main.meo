@@ -1,0 +1,17 @@
+module demo;
+import std.console { print };
+import std.filesystem as fs;
+
+void main() {
+    try {
+        fs.createDirectory("meo-example-work");
+        fs.createFile("meo-example-work/draft.txt");
+        fs.rename("meo-example-work/draft.txt", "meo-example-work/ready.txt");
+        print(fs.info("meo-example-work/ready.txt").v_exists);
+        fs.removeFile("meo-example-work/ready.txt");
+        fs.removeDirectory("meo-example-work");
+        print(fs.info("meo-example-work").v_exists);
+    } catch (fs.FileError v_error) {
+        print(v_error.v_operation);
+    }
+}

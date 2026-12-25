@@ -26,11 +26,11 @@ def main():
     ar = find_archiver(cc) if os.name != "nt" else None
     data = json.loads((FIXTURES / "process_arguments_cases.json").read_text(encoding="utf-8"))
     newline = os.linesep
-    with tempfile.TemporaryDirectory(prefix="vo4-process-tests-") as directory:
+    with tempfile.TemporaryDirectory(prefix="meo-process-tests-") as directory:
         root = Path(directory)
         app = root / "app"
         app.mkdir()
-        source, generated = app / "main.vo4", root / "program.c"
+        source, generated = app / "main.meo", root / "program.c"
 
         def require(command, message):
             status, text = run_command(command, root)
@@ -43,7 +43,7 @@ def main():
 
         def build_probe(name, filename, flags=()):
             exe = root / (name + ".exe")
-            require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", *flags, "-I", root, "-o", exe,
+            require([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", *flags, "-I", root, "-o", exe,
                      FIXTURES / filename], f"{name} build failed")
             return exe
 
@@ -93,7 +93,7 @@ def main():
 
         build_source(data["programs"]["scheduled"])
         scheduled = root / "scheduled.exe"
-        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-o", scheduled, generated],
+        require([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-o", scheduled, generated],
                 "Scheduled process test build failed")
         check(scheduled, ["two words", "café😀"], "café😀\ntwo words\n", status=2)
         check(scheduled, [], "absent\nmissing\n")
@@ -101,7 +101,7 @@ def main():
 
         build_source(data["programs"]["arguments"])
         program = root / "program.exe"
-        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-o", program, generated], "Process test build failed")
+        require([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-o", program, generated], "Process test build failed")
         prefix = "count:0\ntrue\ntrue\ntrue\n"
         check(program, output=prefix)
         unicode = "\u00e9\U0001f642"
@@ -120,7 +120,7 @@ def main():
         status, output, error = run(compiler, ["--emit-c", source, generated])
         if status == 0 or "expected int64" not in error:
             raise RuntimeError(f"Process argument type was not rejected: {output} {error}")
-        source.write_text((ROOT / "examples" / "79_process_arguments" / "app" / "main.vo4").read_text(encoding="utf-8"), encoding="utf-8")
+        source.write_text((ROOT / "examples" / "79_process_arguments" / "app" / "main.meo").read_text(encoding="utf-8"), encoding="utf-8")
         require([compiler, source], "Process example build failed")
         example = app / "main.exe"
         check(example, output="No arguments.\n")
@@ -137,26 +137,26 @@ def main():
             require([ar, "rcs", archive, obj], "Process native provider archive failed")
         native_app = root / "native" / "app"
         native_app.mkdir(parents=True)
-        native_source = native_app / "main.vo4"
+        native_source = native_app / "main.meo"
         native_source.write_text(data["programs"]["native"], encoding="utf-8")
         require([compiler, "--c-header", header, "--native-lib", archive, native_source], "Process native build failed")
         check(native_app / "main.exe", ["hello"], "1\n42\n")
 
         build_source(data["programs"]["allocation"])
         probe = build_probe("allocation", "allocation_probe.c",
-                            ["-DVO4_COUNT_ATTEMPTS", "-DPROCESS_ARGUMENT_PROBE"])
+                            ["-DMEO_COUNT_ATTEMPTS", "-DPROCESS_ARGUMENT_PROBE"])
         sweep_io_allocations(probe, b"", b"true\r\n", "Process argument copy and print")
-        # Exercise the package adapter directly as well as through its Vo4 owner.
+        # Exercise the package adapter directly as well as through its Meo owner.
         build_source(data["programs"]["import"])
         command = build_probe("command-line-probe", "process_commandline_probe.c")
         check(command, output="PASS Windows child argument quoting and cleanup\n")
         status, output, error = run(command, ["allocation"])
-        if status != 1 or "VO4 string allocation failed" not in error or "command line allocation leaked" in error:
+        if status != 1 or "MEO string allocation failed" not in error or "command line allocation leaked" in error:
             raise RuntimeError(f"Process command-line allocation failure was not cleaned up: {status} {output} {error}")
 
         child = build_probe("child-probe", "process_child_probe.c")
         count = failure_sweep(child, lambda n: [n], "PASS owned child startup and cleanup\n", 48,
-                              r"VO4 (object|string) allocation failed",
+                              r"MEO (object|string) allocation failed",
                               r"child (allocation|handle) leaked|untracked or double free",
                               "Owned child failure", baseline=True)
         print(f"PASS owned child lifecycle ({count} allocation failures)", flush=True)
@@ -168,17 +168,17 @@ def main():
         for fault in range(1, 6):
             check(child, [f"lookup-fault-{fault}"], "PASS child lookup failure cleanup\n")
         for mode, error in (
-            ("slow-exit", "VO4 child cleanup: termination wait failed (code 1460)\n"),
-            ("terminate-failure", "VO4 child cleanup: termination failed (code 5)\n"),
-            ("terminate-other-failure", "VO4 child cleanup: termination failed (code 6)\n"),
-            ("close-failure", "VO4 child cleanup: thread close failed (code 6)\n"),
+            ("slow-exit", "MEO child cleanup: termination wait failed (code 1460)\n"),
+            ("terminate-failure", "MEO child cleanup: termination failed (code 5)\n"),
+            ("terminate-other-failure", "MEO child cleanup: termination failed (code 6)\n"),
+            ("close-failure", "MEO child cleanup: thread close failed (code 6)\n"),
         ):
             check(child, [mode], "PASS owned child cleanup failure reporting\n", error)
         print("PASS owned child cleanup failure reporting", flush=True)
         check(child, ["exit-race"], "PASS child exit race cleanup\n")
         print("PASS child exit race cleanup", flush=True)
         check(child, ["exit-race-wait-failure"], "PASS child exit race cleanup\n",
-              "VO4 child cleanup: exit confirmation wait failed (code 6)\nVO4 child cleanup: termination failed (code 5)\n")
+              "MEO child cleanup: exit confirmation wait failed (code 6)\nMEO child cleanup: termination failed (code 5)\n")
         check(child, ["exit-race-stress"], "PASS child exit race stress\n")
         print("PASS child exit race stress and confirmation failure reporting", flush=True)
 
@@ -187,22 +187,22 @@ def main():
         print("PASS child streaming and cleanup", flush=True)
         check(pipe, [0], "PASS owned overlapped pipe pairs\n")
         status, output, error = run(pipe, [1])
-        if status != 1 or "VO4 string allocation failed" not in error or re.search(r"pipe (allocation|handle|library) leaked", error):
+        if status != 1 or "MEO string allocation failed" not in error or re.search(r"pipe (allocation|handle|library) leaked", error):
             raise RuntimeError(f"Pipe allocation failure was not cleaned up: {status} {output} {error}")
         for fault in range(2, 13):
             check(pipe, [fault], "PASS pipe failure cleanup\n")
         print("PASS owned pipe creation and failure cleanup", flush=True)
         check(pipe, ["pipe-close-failure"], "PASS owned overlapped pipe pairs\n",
-              "VO4 child cleanup: pipe close failed (code 6)\n")
+              "MEO child cleanup: pipe close failed (code 6)\n")
         for fault in (*range(13, 23), 26):
             check(pipe, [fault], "PASS redirected child failure cleanup\n")
         count = failure_sweep(pipe, lambda n: [f"alloc-{n}"], "PASS owned overlapped pipe pairs\n", 32,
-                              r"VO4 (object|string) allocation failed",
+                              r"MEO (object|string) allocation failed",
                               r"pipe (allocation|handle|library|security descriptor) leaked",
                               "Redirected child allocation failure")
         print(f"PASS redirected child failure cleanup ({count} allocation failures)", flush=True)
 
-        source.write_text((ROOT / "examples" / "89_process_streams" / "app" / "main.vo4").read_text(encoding="utf-8"), encoding="utf-8")
+        source.write_text((ROOT / "examples" / "89_process_streams" / "app" / "main.meo").read_text(encoding="utf-8"), encoding="utf-8")
         require([compiler, source], "Streaming example build failed")
         expected = sorted(("stdout byte: 65", "stdout byte: 0", "stdout byte: 255", "stderr byte: 33", "exit: 7"))
 
@@ -214,8 +214,8 @@ def main():
         check_stream([pipe, "stream-emit"])
         utf8_app = root / "utf8" / "app"
         utf8_app.mkdir(parents=True)
-        utf8_source = utf8_app / "main.vo4"
-        utf8_source.write_text((ROOT / "examples" / "90_process_utf8" / "app" / "main.vo4").read_text(encoding="utf-8"), encoding="utf-8")
+        utf8_source = utf8_app / "main.meo"
+        utf8_source.write_text((ROOT / "examples" / "90_process_utf8" / "app" / "main.meo").read_text(encoding="utf-8"), encoding="utf-8")
         require([compiler, utf8_source], "UTF-8 streaming example build failed")
         utf8 = utf8_app / "main.exe"
         check(utf8, [pipe, "stream-text"], "\u20ac", "\U0001f642\nexit: 0\n")
@@ -225,10 +225,10 @@ def main():
         env["PATH"] = str(root)
         check_stream(["pipe-probe", "stream-emit"], env)
 
-        build_source((FIXTURES / "process_streams.vo4").read_text(encoding="utf-8"))
+        build_source((FIXTURES / "process_streams.meo").read_text(encoding="utf-8"))
         stream = build_probe("stream-probe", "process_pipe_probe.c")
         count = failure_sweep(stream, lambda n: [f"run-generated-{n}", pipe], "true\n" * 9, None,
-                              r"VO4 ((object|string|native buffer|embedded list|exception storage).*failed|weak handle acquisition failed)",
+                              r"MEO ((object|string|native buffer|embedded list|exception storage).*failed|weak handle acquisition failed)",
                               r"pipe (allocation|handle|library|security descriptor|arguments) leaked|untracked",
                               "Public streaming failure")
         print(f"PASS public streaming example and cleanup ({count} allocation failures)", flush=True)

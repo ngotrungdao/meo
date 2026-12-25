@@ -45,31 +45,31 @@ int main(int argc, char **argv) {
         (strcmp(argv[9], "binary") && strcmp(argv[9], "auto")))
         return 2;
     LinuxNativeSnapshots *empty = NULL;
-    if (!vo4_stage_linux_libraries(NULL, NULL, 0, &empty) ||
-        vo4_linux_snapshot_count(empty) || vo4_linux_snapshot_fds(empty) ||
-        vo4_linux_snapshot_kinds(empty) ||
-        !vo4_release_linux_snapshots(empty))
+    if (!meo_stage_linux_libraries(NULL, NULL, 0, &empty) ||
+        meo_linux_snapshot_count(empty) || meo_linux_snapshot_fds(empty) ||
+        meo_linux_snapshot_kinds(empty) ||
+        !meo_release_linux_snapshots(empty))
         return 2;
     FILE *symbols = tmpfile();
     if (!symbols || fprintf(symbols, "%s\n", argv[10]) < 0)
         return 2;
     const char *libraries[] = {argv[1], argv[1], argv[2], argv[4]};
     LinuxNativeSnapshots *snapshots = NULL;
-    int ok = vo4_stage_linux_libraries(symbols, libraries, 4, &snapshots);
+    int ok = meo_stage_linux_libraries(symbols, libraries, 4, &snapshots);
     if (fclose(symbols))
         ok = 0;
-    if (!ok || vo4_linux_snapshot_count(snapshots) != 2) {
+    if (!ok || meo_linux_snapshot_count(snapshots) != 2) {
         ok = 0;
         goto cleanup;
     }
-    const LinuxNativeSnapshotKind *kinds = vo4_linux_snapshot_kinds(snapshots);
-    if (!kinds || kinds[0] != (argc == 12 ? VO4_LINUX_NATIVE_SHARED : VO4_LINUX_NATIVE_ARCHIVE) ||
-        kinds[1] != VO4_LINUX_NATIVE_ARCHIVE) {
+    const LinuxNativeSnapshotKind *kinds = meo_linux_snapshot_kinds(snapshots);
+    if (!kinds || kinds[0] != (argc == 12 ? MEO_LINUX_NATIVE_SHARED : MEO_LINUX_NATIVE_ARCHIVE) ||
+        kinds[1] != MEO_LINUX_NATIVE_ARCHIVE) {
         ok = 0;
         goto cleanup;
     }
-    int fd = vo4_linux_snapshot_fds(snapshots)[0];
-    int second_fd = vo4_linux_snapshot_fds(snapshots)[1];
+    int fd = meo_linux_snapshot_fds(snapshots)[0];
+    int second_fd = meo_linux_snapshot_fds(snapshots)[1];
     int seals = F_SEAL_WRITE | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL;
     int actual = fcntl(fd, F_GET_SEALS), flags = fcntl(fd, F_GETFD);
     if (actual < 0 || (actual & seals) != seals || flags < 0 || !(flags & FD_CLOEXEC)) {
@@ -156,7 +156,7 @@ int main(int argc, char **argv) {
         goto cleanup;
     }
     if (!child) {
-        if (!vo4_inherit_linux_snapshots(snapshots))
+        if (!meo_inherit_linux_snapshots(snapshots))
             _exit(2);
         if (!strcmp(argv[9], "binary"))
             execlp(argv[6], argv[6], "-std=c99", "-o", argv[8], argv[7],
@@ -175,7 +175,7 @@ int main(int argc, char **argv) {
     if (parent_flags < 0 || !(parent_flags & FD_CLOEXEC) ||
         parent_second_flags < 0 || !(parent_second_flags & FD_CLOEXEC))
         ok = 0;
-    if (!vo4_release_linux_snapshots(snapshots))
+    if (!meo_release_linux_snapshots(snapshots))
         ok = 0;
     snapshots = NULL;
     errno = 0;
@@ -185,7 +185,7 @@ int main(int argc, char **argv) {
     if (fcntl(second_fd, F_GETFD) != -1 || errno != EBADF)
         ok = 0;
 cleanup:
-    if (!vo4_release_linux_snapshots(snapshots))
+    if (!meo_release_linux_snapshots(snapshots))
         ok = 0;
     if (!ok)
         fputs("native snapshot immutability or cleanup failed\n", stderr);

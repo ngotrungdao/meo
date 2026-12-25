@@ -1,5 +1,5 @@
-#ifndef VO4_NATIVE_ARCHIVE_H
-#define VO4_NATIVE_ARCHIVE_H
+#ifndef MEO_NATIVE_ARCHIVE_H
+#define MEO_NATIVE_ARCHIVE_H
 
 #include <string.h>
 #include "../../common/native_internal.h"

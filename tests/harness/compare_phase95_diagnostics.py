@@ -22,7 +22,7 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        source = root / "main.vo4"
+        source = root / "main.meo"
         compilers = []
         for name, path in (("v1", args.reference.resolve()), ("package", args.candidate.resolve())):
             folder = root / name

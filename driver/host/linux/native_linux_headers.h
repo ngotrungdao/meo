@@ -1,5 +1,5 @@
-#ifndef VO4_NATIVE_LINUX_HEADERS_H
-#define VO4_NATIVE_LINUX_HEADERS_H
+#ifndef MEO_NATIVE_LINUX_HEADERS_H
+#define MEO_NATIVE_LINUX_HEADERS_H
 
 #include <stddef.h>
 #include <stdio.h>
@@ -9,6 +9,6 @@ typedef struct {
     size_t count;
 } LinuxNativeHeaders;
 
-int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declarations, FILE *symbols);
+int meo_validate_linux_headers(void *context, FILE *generated, FILE *declarations, FILE *symbols);
 
 #endif

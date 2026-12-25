@@ -1,0 +1,64 @@
+[package]
+name = "text"
+kind = "library"
+stdlib_revision = 49
+
+[native]
+sources = ["native/shared.h", "native/operations.h", "native/integer.h", "native/floating.h", "native/utilities.h", "native/template.h", "native/join.h",
+    "native/unicode/output.h", "native/unicode/unicode_case_data.h", "native/unicode/unicode_case.h", "native/unicode/combining.h", "native/unicode/locale.h", "native/unicode/word_data.h", "native/unicode/words.h", "native/unicode/normalization_data.h", "native/unicode/normalization.h"]
+
+[native.select]
+"native/template.h" = ["meo_text_template_start", "meo_text_template_literal", "meo_text_template_text", "meo_text_template_null", "meo_text_template_finish"]
+"native/utilities.h" = ["meo_text_try_parse_bool", "meo_text_try_parse_char4", "meo_text_append_bool", "meo_text_append_char4"]
+"native/join.h" = ["meo_text_join"]
+"native/operations.h" = [
+    "meo_text_code_point_count",
+    "meo_text_compare",
+    "meo_text_contains",
+    "meo_text_contains_any",
+    "meo_text_contains_rune",
+    "meo_text_count",
+    "meo_text_ends_with",
+    "meo_text_index_of",
+    "meo_text_last_index_of",
+    "meo_text_repeat",
+    "meo_text_replace_all",
+    "meo_text_replace_matches",
+    "meo_text_slice",
+    "meo_text_starts_with",
+    "meo_text_trim_into",
+    "meo_text_trim_space",
+    "meo_text_trim_chars",
+    "meo_text_trim_left",
+    "meo_text_trim_prefix",
+    "meo_text_trim_right",
+    "meo_text_trim_suffix",
+]
+"native/integer.h" = [
+    "meo_text_append_int8",
+    "meo_text_append_int16",
+    "meo_text_append_int32",
+    "meo_text_append_uint8",
+    "meo_text_append_uint16",
+    "meo_text_append_uint32",
+    "meo_text_append_int",
+    "meo_text_append_uint",
+    "meo_text_try_parse_int64",
+    "meo_text_try_parse_uint64",
+]
+"native/floating.h" = [
+    "meo_text_append_float32",
+    "meo_text_append_float64",
+    "meo_text_try_parse_float32",
+    "meo_text_try_parse_float64",
+]
+
+"native/unicode/output.h" = ["meo_text_to_lower", "meo_text_to_upper", "meo_text_to_title", "meo_text_lower_locale", "meo_text_upper_locale", "meo_text_title_words", "meo_text_title_words_locale", "meo_text_equal_fold", "meo_text_nfc", "meo_text_nfd", "meo_text_nfkc", "meo_text_nfkd"]
+"native/unicode/unicode_case_data.h" = ["meo_text_to_lower", "meo_text_to_upper", "meo_text_to_title", "meo_text_equal_fold", "meo_text_lower_locale", "meo_text_upper_locale", "meo_text_title_words", "meo_text_title_words_locale"]
+"native/unicode/unicode_case.h" = ["meo_text_to_lower", "meo_text_to_upper", "meo_text_to_title", "meo_text_equal_fold", "meo_text_lower_locale", "meo_text_upper_locale", "meo_text_title_words", "meo_text_title_words_locale"]
+"native/unicode/combining.h" = ["meo_text_lower_locale", "meo_text_upper_locale", "meo_text_title_words", "meo_text_title_words_locale", "meo_text_nfc", "meo_text_nfd", "meo_text_nfkc", "meo_text_nfkd"]
+"native/unicode/locale.h" = ["meo_text_lower_locale", "meo_text_upper_locale", "meo_text_title_words", "meo_text_title_words_locale"]
+"native/unicode/word_data.h" = ["meo_text_title_words", "meo_text_title_words_locale"]
+"native/unicode/words.h" = ["meo_text_title_words", "meo_text_title_words_locale"]
+"native/unicode/normalization_data.h" = ["meo_text_nfc", "meo_text_nfd", "meo_text_nfkc", "meo_text_nfkd"]
+"native/unicode/normalization.h" = ["meo_text_nfc", "meo_text_nfd", "meo_text_nfkc", "meo_text_nfkd"]

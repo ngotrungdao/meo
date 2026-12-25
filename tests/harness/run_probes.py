@@ -166,7 +166,7 @@ COMPILER_GROUPS = (
 def check_flow_depth(compiler, scratch):
     """Exercise joins and back edges independently of fixture size limits."""
     with tempfile.TemporaryDirectory(dir=scratch) as root:
-        source = Path(root) / "deep.vo4"
+        source = Path(root) / "deep.meo"
         command = [compiler, "--emit-c", source, "deep.c"]
         guard = 'if (v_x == null) { return "empty"; }'
         body = guard
@@ -216,7 +216,7 @@ def main():
         return text
 
     def emit(source):
-        checked([compiler, "--emit-c", FIXTURES / source, "program.c"], f"VO4 compilation failed for {source}")
+        checked([compiler, "--emit-c", FIXTURES / source, "program.c"], f"MEO compilation failed for {source}")
 
     def build(name, flags, source="probe.c", extra=()):
         exe = scratch / (name + ".exe")
@@ -240,10 +240,10 @@ def main():
             checked([cc, "-std=c99", *flags, "-o", probe,
                      FIXTURES / "c_library_compiler_probe.c", ROOT / "compiler" / "src" / "core" / "compiler.c",
                      *units], "C library compiler probe build failed")
-            checked([probe, FIXTURES / "c_exports.vo4", generated, header,
+            checked([probe, FIXTURES / "c_exports.meo", generated, header,
                      library_scratch / "declarations.c", library_scratch / "symbols.txt"],
                     "C library generation failed")
-            checked([cc, "-std=c99", "-shared", "-DVO4_LIBRARY_RUNTIME", "-DVO4_RUNTIME_VALIDATE",
+            checked([cc, "-std=c99", "-shared", "-DMEO_LIBRARY_RUNTIME", "-DMEO_RUNTIME_VALIDATE",
                      "-o", library, generated], "C library build failed")
             linked = library_scratch / "linked.exe"
             checked([cc, "-std=c99", "-I", library_scratch, "-o", linked,
@@ -256,18 +256,18 @@ def main():
             if "PASS C consumer: contexts, exports, exceptions and fatal cleanup" not in output:
                 raise RuntimeError(f"C dynamic consumer returned unexpected output: {output}")
             allocation = library_scratch / "allocation.exe"
-            checked([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", library_scratch, "-o", allocation,
+            checked([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", library_scratch, "-o", allocation,
                      FIXTURES / "c_export_allocation_probe.c"], "C export allocation probe build failed")
             checked([allocation], "C export allocation failure cleanup failed")
             print("PASS generated C header and DLL exports without main", flush=True)
 
-        emit("embedded_lifetime.vo4")
+        emit("embedded_lifetime.meo")
         copy("embedded_probe.h")
         probe = build("embedded-probe", ["-DEMBEDDED_PROBE"])
         checked([probe], "Embedded runtime probe failed", "")
         print("PASS list runtime cleanup, including clear and target expiration", flush=True)
 
-        emit("value_maps.vo4")
+        emit("value_maps.meo")
         copy("map_probe.h")
         probe = build("map-probe", ["-DMAP_PROBE"])
         text = checked([probe], "Map runtime probe failed")
@@ -277,71 +277,71 @@ def main():
         print("PASS map collisions, ordered rehash, allocation rollback, and cleanup", flush=True)
 
         for source, header, name, define, message in (
-            ("weak_sets.vo4", "weak_set_probe.h", "weak-set-probe", "WEAK_SET_PROBE",
+            ("weak_sets.meo", "weak_set_probe.h", "weak-set-probe", "WEAK_SET_PROBE",
              "PASS weak set bounded churn and aliased union allocation rollback"),
-            ("embedded_set_algebra.vo4", "embedded_set_algebra_probe.h", "embedded-set-algebra-probe", "EMBEDDED_SET_ALGEBRA_PROBE",
+            ("embedded_set_algebra.meo", "embedded_set_algebra_probe.h", "embedded-set-algebra-probe", "EMBEDDED_SET_ALGEBRA_PROBE",
              "PASS embedded set algebra allocation rollback and target expiration"),
-            ("weak_key_map_probe.vo4", "weak_key_map_probe.h", "weak-key-map-probe", "WEAK_KEY_MAP_PROBE",
+            ("weak_key_map_probe.meo", "weak_key_map_probe.h", "weak-key-map-probe", "WEAK_KEY_MAP_PROBE",
              "PASS weak key map randomized lifetime model, bounded churn, and allocation rollback"),
         ):
             emit(source)
             copy(header)
-            probe = build(name, ["-DVO4_RUNTIME_VALIDATE", "-D" + define])
+            probe = build(name, ["-DMEO_RUNTIME_VALIDATE", "-D" + define])
             checked([probe], f"{name} failed", "")
             print(message, flush=True)
         copy("runtime_context_probe.c")
-        for flags in ([], ["-DVO4_RUNTIME_VALIDATE"]):
+        for flags in ([], ["-DMEO_RUNTIME_VALIDATE"]):
             probe = build("runtime-context" + ("-validate" if flags else ""), flags, "runtime_context_probe.c")
             checked([probe], "Runtime context state probe failed", "")
         print("PASS independent runtime state and cleanup with allocation failures", flush=True)
-        emit("static_members.vo4")
-        for flags in (["-DVO4_TEST_STATICS"], ["-DVO4_TEST_STATICS", "-DVO4_RUNTIME_VALIDATE"]):
+        emit("static_members.meo")
+        for flags in (["-DMEO_TEST_STATICS"], ["-DMEO_TEST_STATICS", "-DMEO_RUNTIME_VALIDATE"]):
             probe = build("static-context" + ("-validate" if len(flags) > 1 else ""), flags,
                           "runtime_context_probe.c")
             checked([probe], "Static context state probe failed", "")
         print("PASS independent class static state and cleanup", flush=True)
-        for flags in (["-DVO4_LIBRARY_RUNTIME", "-DVO4_TEST_FATAL"],
-                      ["-DVO4_LIBRARY_RUNTIME", "-DVO4_TEST_FATAL", "-DVO4_RUNTIME_VALIDATE"]):
+        for flags in (["-DMEO_LIBRARY_RUNTIME", "-DMEO_TEST_FATAL"],
+                      ["-DMEO_LIBRARY_RUNTIME", "-DMEO_TEST_FATAL", "-DMEO_RUNTIME_VALIDATE"]):
             probe = build("fatal-context" + ("-validate" if len(flags) > 2 else ""), flags,
                           "runtime_context_probe.c")
-            checked([probe], "Fatal context cleanup probe failed", "VO4 object allocation failed")
+            checked([probe], "Fatal context cleanup probe failed", "MEO object allocation failed")
         print("PASS fatal context cleanup and recovery boundary", flush=True)
-        for flags in (["-DVO4_LIBRARY_RUNTIME", "-DVO4_TEST_LIFECYCLE"],
-                      ["-DVO4_LIBRARY_RUNTIME", "-DVO4_TEST_LIFECYCLE", "-DVO4_RUNTIME_VALIDATE"]):
+        for flags in (["-DMEO_LIBRARY_RUNTIME", "-DMEO_TEST_LIFECYCLE"],
+                      ["-DMEO_LIBRARY_RUNTIME", "-DMEO_TEST_LIFECYCLE", "-DMEO_RUNTIME_VALIDATE"]):
             probe = build("lifecycle" + ("-validate" if len(flags) > 2 else ""), flags,
                           "runtime_context_probe.c")
-            checked([probe], "Runtime context lifecycle probe failed", "VO4 object allocation failed")
+            checked([probe], "Runtime context lifecycle probe failed", "MEO object allocation failed")
         print("PASS runtime context lifecycle, exclusion and fatal recovery", flush=True)
         copy("runtime_context_threads_probe.c")
-        for flags in (["-DVO4_LIBRARY_RUNTIME"], ["-DVO4_LIBRARY_RUNTIME", "-DVO4_RUNTIME_VALIDATE"]):
+        for flags in (["-DMEO_LIBRARY_RUNTIME"], ["-DMEO_LIBRARY_RUNTIME", "-DMEO_RUNTIME_VALIDATE"]):
             probe = build("parallel-context" + ("-validate" if len(flags) > 1 else ""), flags,
                           "runtime_context_threads_probe.c")
             checked([probe], "Parallel runtime context probe failed", "")
         print("PASS parallel independent runtime contexts", flush=True)
-        emit("weak_key_map_probe.vo4")
+        emit("weak_key_map_probe.meo")
         copy("deep_weak_cascade_probe.c")
         probe = build("deep-weak-cascade-probe", [], "deep_weak_cascade_probe.c")
         checked([probe], "Deep weak cascade probe failed", "")
         print("PASS deep weak cascade iterative cleanup and allocation accounting", flush=True)
-        emit("weak_key_embedded_deep.vo4")
+        emit("weak_key_embedded_deep.meo")
         probe = build("deep-weak-embedded-language", ["-DLANGUAGE_CASCADE_PROBE"], "deep_weak_cascade_probe.c")
         checked([probe], "Deep embedded-map cascade failed", "true\ntrue")
         print("PASS deep weak-key embedded-map cascade and allocation accounting", flush=True)
-        emit("embedded_identity_nested.vo4")
+        emit("embedded_identity_nested.meo")
         copy("embedded_identity_stress_probe.h")
         for name, flags in (
             ("embedded-identity-stress", ["-DEMBEDDED_IDENTITY_STRESS"]),
-            ("embedded-identity-stress-validate", ["-DEMBEDDED_IDENTITY_STRESS", "-DVO4_RUNTIME_VALIDATE"]),
+            ("embedded-identity-stress-validate", ["-DEMBEDDED_IDENTITY_STRESS", "-DMEO_RUNTIME_VALIDATE"]),
         ):
             probe = build(name, flags, "deep_weak_cascade_probe.c")
             checked([probe], f"{name} failed", "")
         print("PASS nested embedded identity churn and mixed weak/embedded cascades", flush=True)
-        emit("dual_weak_probe.vo4")
+        emit("dual_weak_probe.meo")
         copy("dual_weak_probe.h")
-        probe = build("dual-weak-probe", ["-DVO4_RUNTIME_VALIDATE", "-DDUAL_WEAK_PROBE"])
+        probe = build("dual-weak-probe", ["-DMEO_RUNTIME_VALIDATE", "-DDUAL_WEAK_PROBE"])
         checked([probe], "Dual weak map runtime probe failed", "")
         print("PASS dual weak map bounded churn and allocation rollback", flush=True)
-        emit("managed_structs.vo4")
+        emit("managed_structs.meo")
         copy("managed_struct_probe.h")
         probe = build("managed-struct-probe", ["-DMANAGED_STRUCT_PROBE"])
         checked([probe], "Managed struct copy probe failed", "")
@@ -370,7 +370,7 @@ def main():
                 contract = build("generic-contract-probe", ["-DCOMPILER_PROBE", "-DGENERIC_CONTRACT_PROBE", *includes], extra=units)
             selected = contract if index == 6 else probe
             root = ROOT / "tests" / "runtime" / "weak_returns" if index == 4 else FIXTURES
-            text = checked([selected, *(root / (name + ".vo4") for name in group)],
+            text = checked([selected, *(root / (name + ".meo") for name in group)],
                            f"Compiler cleanup probe {group[0]} failed")
             if text:
                 print(text, flush=True)

@@ -61,17 +61,17 @@ def main():
             subprocess.run([args.cc.resolve(), "-std=gnu11", "-I", tmp, probe, "-o", exe, "-lm"], check=True)
             return exe
 
-        src = tmp / "single.vo4"
+        src = tmp / "single.meo"
         for method, tables in (("toUpper()", (1, 0, 0)), ('toLowerLocale("tr")', (1, 0, 0)),
                                ("toTitleWords()", (1, 1, 0)), ("normalizeNFC()", (0, 0, 1))):
             src.write_text('void main() { "a".' + method + '; }\n')
             exe = compile_source(src, tmp / "program.c")
             text = (tmp / "program.c").read_text(encoding="utf8")
-            assert tuple(t in text for t in ("vo_case_upper[]", "vo_word_property[]", "vo_decomp[]")) == tables, method
+            assert tuple(t in text for t in ("meo_case_upper[]", "meo_word_property[]", "meo_decomp[]")) == tables, method
             subprocess.run([exe], check=True)
-        exe = compile_source(FIX / "unicode_case_queries.vo4", FIX / "unicode_case_probe.c")
+        exe = compile_source(FIX / "unicode_case_queries.meo", FIX / "unicode_case_probe.c")
         subprocess.run([exe], check=True)
-        exe = compile_source(FIX / "unicode_extensions.vo4", FIX / "unicode_conformance.c")
+        exe = compile_source(FIX / "unicode_extensions.meo", FIX / "unicode_conformance.c")
         with tempfile.TemporaryFile() as stream:
             count = 0
             for mode, source, expected in records(args.data):

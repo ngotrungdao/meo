@@ -243,7 +243,7 @@ static Type expression_type(Expression *e, int exact) {
             if (local->class_type && local->class_type->channel_message) {
                 if (equal(e->token.text, "close"))
                     return find_struct((Token){NAME, "ChannelStatus"})->type;
-                for (StructType *s = vo4_context->structs; s; s = s->next)
+                for (StructType *s = meo_context->structs; s; s = s->next)
                     if (s->endpoint_message && s->endpoint_message->type == local->class_type->channel_message &&
                         s->sender == equal(e->token.text, "sender"))
                         return s->type;

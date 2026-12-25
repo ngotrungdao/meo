@@ -28,25 +28,25 @@ static void checked_free(void *p) {
 #define malloc checked_malloc
 #define calloc checked_calloc
 #define free checked_free
-#define VO4_LIBRARY_RUNTIME
-#define VO4_RUNTIME_VALIDATE
-#define VO4_NATIVE_HEADERS_INCLUDED
+#define MEO_LIBRARY_RUNTIME
+#define MEO_RUNTIME_VALIDATE
+#define MEO_NATIVE_HEADERS_INCLUDED
 #include "combo.c"
 #undef malloc
 #undef calloc
 #undef free
 
-static int check_call_result(VoLibraryContext *ctx, int failure, int status,
+static int check_call_result(MeoLibraryContext *ctx, int failure, int status,
                              int64_t result, int64_t sentinel) {
     if (failure == 1)
         return attempts == 1 && !combo_opens && !combo_calls &&
-               status == VO4_LIBRARY_FAILED && result == 12345678 &&
-               vo4_p5_pilot_value(ctx, &sentinel) == VO4_LIBRARY_OK && sentinel == 7;
-    if (status == VO4_LIBRARY_OK)
+               status == MEO_LIBRARY_FAILED && result == 12345678 &&
+               meo_p5_pilot_value(ctx, &sentinel) == MEO_LIBRARY_OK && sentinel == 7;
+    if (status == MEO_LIBRARY_OK)
         return result == 42 &&
-               vo4_p5_pilot_value(ctx, &sentinel) == VO4_LIBRARY_OK && sentinel == 7;
-    return status == VO4_LIBRARY_FATAL && result == 12345678 &&
-           vo4_p5_pilot_value(ctx, &sentinel) == VO4_LIBRARY_FAILED &&
+               meo_p5_pilot_value(ctx, &sentinel) == MEO_LIBRARY_OK && sentinel == 7;
+    return status == MEO_LIBRARY_FATAL && result == 12345678 &&
+           meo_p5_pilot_value(ctx, &sentinel) == MEO_LIBRARY_FAILED &&
            sentinel == 987654;
 }
 
@@ -56,24 +56,24 @@ int main(void) {
             int mode = scenario == 2 ? 8 : scenario;
             int completed = 0;
             for (int failure = 0; failure < 100; ++failure) {
-                VoLibraryContext *ctx = NULL;
+                MeoLibraryContext *ctx = NULL;
                 int64_t result = 12345678, sentinel = 987654;
                 fail_at = 0;
-                if (vo4_p5_pilot_context_create(&ctx) != VO4_LIBRARY_OK) return 40;
-                attempts = combo_opens = combo_vo_frees = combo_c_frees = 0;
+                if (meo_p5_pilot_context_create(&ctx) != MEO_LIBRARY_OK) return 40;
+                attempts = combo_opens = combo_meo_frees = combo_c_frees = 0;
                 combo_calls = combo_reuses = 0; fail_at = failure;
-                int status = vo4_p5_pilot_literal(ctx, mode, neq, &result);
+                int status = meo_p5_pilot_literal(ctx, mode, neq, &result);
                 fail_at = 0;
                 int reached = failure == 0 || attempts < failure;
-                if (combo_opens != combo_vo_frees + combo_c_frees) return 41;
+                if (combo_opens != combo_meo_frees + combo_c_frees) return 41;
                 for (int i = 0; i < 16; ++i) if (combo_live[i]) return 42;
                 if (reached && (combo_calls != 1 || combo_c_frees != (mode != 0) ||
-                    status != (mode == 8 ? VO4_LIBRARY_FATAL : VO4_LIBRARY_OK))) return 43;
+                    status != (mode == 8 ? MEO_LIBRARY_FATAL : MEO_LIBRARY_OK))) return 43;
 #ifndef COMBO_REAL_ALLOC
                 if (reached && mode != 0 && combo_reuses != 1) return 44;
 #endif
                 if (!check_call_result(ctx, failure, status, result, sentinel)) return 46;
-                if (vo4_p5_pilot_context_destroy(ctx) != VO4_LIBRARY_OK || runtime_live) return 47;
+                if (meo_p5_pilot_context_destroy(ctx) != MEO_LIBRARY_OK || runtime_live) return 47;
                 if (failure && reached) { completed = 1; break; }
             }
             if (!completed) return 48;
@@ -81,24 +81,24 @@ int main(void) {
     for (int mode = 0; mode < 2; ++mode) {
         int completed = 0;
         for (int failure = 0; failure < 100; ++failure) {
-            VoLibraryContext *ctx = NULL;
+            MeoLibraryContext *ctx = NULL;
             int64_t result = 12345678, sentinel = 987654;
             fail_at = 0;
-            if (vo4_p5_pilot_context_create(&ctx) != VO4_LIBRARY_OK) return 30;
-            attempts = combo_opens = combo_vo_frees = combo_c_frees = 0;
+            if (meo_p5_pilot_context_create(&ctx) != MEO_LIBRARY_OK) return 30;
+            attempts = combo_opens = combo_meo_frees = combo_c_frees = 0;
             combo_calls = combo_reuses = 0; fail_at = failure;
-            int status = vo4_p5_pilot_pair_always(ctx, mode, &result);
+            int status = meo_p5_pilot_pair_always(ctx, mode, &result);
             fail_at = 0;
             int reached = failure == 0 || attempts < failure;
-            if (combo_opens != combo_vo_frees + combo_c_frees) return 31;
+            if (combo_opens != combo_meo_frees + combo_c_frees) return 31;
             for (int i = 0; i < 16; ++i) if (combo_live[i]) return 32;
             if (reached && (combo_calls != 1 || combo_c_frees != 1 + mode ||
-                status != VO4_LIBRARY_OK)) return 33;
+                status != MEO_LIBRARY_OK)) return 33;
 #ifndef COMBO_REAL_ALLOC
             if (reached && combo_reuses != 1) return 34;
 #endif
             if (!check_call_result(ctx, failure, status, result, sentinel)) return 36;
-            if (vo4_p5_pilot_context_destroy(ctx) != VO4_LIBRARY_OK || runtime_live) return 37;
+            if (meo_p5_pilot_context_destroy(ctx) != MEO_LIBRARY_OK || runtime_live) return 37;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 38;
@@ -106,24 +106,24 @@ int main(void) {
     for (int mode = 0; mode < 3; ++mode) {
         int completed = 0;
         for (int failure = 0; failure < 100; ++failure) {
-            VoLibraryContext *ctx = NULL;
+            MeoLibraryContext *ctx = NULL;
             int64_t result = 12345678, sentinel = 987654;
             fail_at = 0;
-            if (vo4_p5_pilot_context_create(&ctx) != VO4_LIBRARY_OK) return 20;
-            attempts = combo_opens = combo_vo_frees = combo_c_frees = 0;
+            if (meo_p5_pilot_context_create(&ctx) != MEO_LIBRARY_OK) return 20;
+            attempts = combo_opens = combo_meo_frees = combo_c_frees = 0;
             combo_calls = combo_reuses = 0; fail_at = failure;
-            int status = vo4_p5_pilot_pair(ctx, mode, &result);
+            int status = meo_p5_pilot_pair(ctx, mode, &result);
             fail_at = 0;
             int reached = failure == 0 || attempts < failure;
-            if (combo_opens != combo_vo_frees + combo_c_frees) return 21;
+            if (combo_opens != combo_meo_frees + combo_c_frees) return 21;
             for (int i = 0; i < 16; ++i) if (combo_live[i]) return 22;
             if (reached && (combo_calls != 1 || combo_c_frees != 1 ||
-                status != (mode == 2 ? VO4_LIBRARY_FATAL : VO4_LIBRARY_OK))) return 23;
+                status != (mode == 2 ? MEO_LIBRARY_FATAL : MEO_LIBRARY_OK))) return 23;
 #ifndef COMBO_REAL_ALLOC
             if (reached && combo_reuses != 1) return 24;
 #endif
             if (!check_call_result(ctx, failure, status, result, sentinel)) return 26;
-            if (vo4_p5_pilot_context_destroy(ctx) != VO4_LIBRARY_OK || runtime_live) return 27;
+            if (meo_p5_pilot_context_destroy(ctx) != MEO_LIBRARY_OK || runtime_live) return 27;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 28;
@@ -131,24 +131,24 @@ int main(void) {
     for (int mode = 0; mode < 5; ++mode) {
         int completed = 0;
         for (int failure = 0; failure < 100; ++failure) {
-            VoLibraryContext *ctx = NULL;
+            MeoLibraryContext *ctx = NULL;
             int64_t result = 12345678, sentinel = 987654;
             fail_at = 0;
-            if (vo4_p5_pilot_context_create(&ctx) != VO4_LIBRARY_OK) return 10;
-            attempts = combo_opens = combo_vo_frees = combo_c_frees = 0;
+            if (meo_p5_pilot_context_create(&ctx) != MEO_LIBRARY_OK) return 10;
+            attempts = combo_opens = combo_meo_frees = combo_c_frees = 0;
             combo_calls = combo_reuses = 0; fail_at = failure;
-            int status = vo4_p5_pilot_direct(ctx, mode, &result);
+            int status = meo_p5_pilot_direct(ctx, mode, &result);
             fail_at = 0;
             int reached = failure == 0 || attempts < failure;
-            if (combo_opens != combo_vo_frees + combo_c_frees) return 11;
+            if (combo_opens != combo_meo_frees + combo_c_frees) return 11;
             for (int i = 0; i < 16; ++i) if (combo_live[i]) return 12;
             if (reached && (combo_calls != 1 || combo_c_frees != (mode == 1 || mode == 3) ||
-                status != (mode == 2 ? VO4_LIBRARY_FATAL : VO4_LIBRARY_OK))) return 13;
+                status != (mode == 2 ? MEO_LIBRARY_FATAL : MEO_LIBRARY_OK))) return 13;
 #ifndef COMBO_REAL_ALLOC
             if (reached && mode == 1 && combo_reuses != 1) return 14;
 #endif
             if (!check_call_result(ctx, failure, status, result, sentinel)) return 16;
-            if (vo4_p5_pilot_context_destroy(ctx) != VO4_LIBRARY_OK || runtime_live) return 17;
+            if (meo_p5_pilot_context_destroy(ctx) != MEO_LIBRARY_OK || runtime_live) return 17;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 18;
@@ -173,19 +173,19 @@ int main(void) {
                 mode == 15 || mode == 17 || mode == 19;
             int completed = 0;
             for (int failure = 0; failure < 100; ++failure) {
-                VoLibraryContext *ctx = NULL;
+                MeoLibraryContext *ctx = NULL;
                 int64_t result = 12345678, sentinel = 987654;
                 fail_at = 0;
-                if (vo4_p5_pilot_context_create(&ctx) != VO4_LIBRARY_OK) return 1;
-                attempts = combo_opens = combo_vo_frees = combo_c_frees = 0;
+                if (meo_p5_pilot_context_create(&ctx) != MEO_LIBRARY_OK) return 1;
+                attempts = combo_opens = combo_meo_frees = combo_c_frees = 0;
                 combo_calls = combo_reuses = 0; fail_at = failure;
-                int status = vo4_p5_pilot_exercise(ctx, mode, factory, &result);
+                int status = meo_p5_pilot_exercise(ctx, mode, factory, &result);
                 fail_at = 0;
                 int reached = failure == 0 || attempts < failure;
-                if (combo_opens != combo_vo_frees + combo_c_frees) return 2;
+                if (combo_opens != combo_meo_frees + combo_c_frees) return 2;
                 for (int i = 0; i < 16; ++i) if (combo_live[i]) return 3;
                 if (reached && (combo_calls != 1 || combo_c_frees != taken ||
-                    status != (fatal ? VO4_LIBRARY_FATAL : VO4_LIBRARY_OK))) {
+                    status != (fatal ? MEO_LIBRARY_FATAL : MEO_LIBRARY_OK))) {
                     fprintf(stderr, "combo factory=%d mode=%d failure=%d status=%d calls=%d frees=%d\n",
                             factory, mode, failure, status, combo_calls, combo_c_frees);
                     return 4;
@@ -194,7 +194,7 @@ int main(void) {
                 if (reached && taken && combo_reuses != 1) return 5;
 #endif
                 if (!check_call_result(ctx, failure, status, result, sentinel)) return 7;
-                if (vo4_p5_pilot_context_destroy(ctx) != VO4_LIBRARY_OK || runtime_live) return 8;
+                if (meo_p5_pilot_context_destroy(ctx) != MEO_LIBRARY_OK || runtime_live) return 8;
                 if (failure && reached) { completed = 1; break; }
             }
             if (!completed) return 9;
@@ -202,21 +202,21 @@ int main(void) {
     for (int mode = 0; mode < 2; ++mode) {
         int completed = 0;
         for (int failure = 0; failure < 100; ++failure) {
-            VoLibraryContext *ctx = NULL;
+            MeoLibraryContext *ctx = NULL;
             int64_t result = 12345678, sentinel = 987654;
             fail_at = 0;
-            if (vo4_p5_pilot_context_create(&ctx) != VO4_LIBRARY_OK) return 50;
-            attempts = combo_opens = combo_vo_frees = combo_c_frees = 0;
+            if (meo_p5_pilot_context_create(&ctx) != MEO_LIBRARY_OK) return 50;
+            attempts = combo_opens = combo_meo_frees = combo_c_frees = 0;
             combo_calls = combo_reuses = 0; fail_at = failure;
-            int status = vo4_p5_pilot_mixed(ctx, mode, &result);
+            int status = meo_p5_pilot_mixed(ctx, mode, &result);
             fail_at = 0;
             int reached = failure == 0 || attempts < failure;
-            if (combo_opens != combo_vo_frees + combo_c_frees) return 51;
+            if (combo_opens != combo_meo_frees + combo_c_frees) return 51;
             for (int i = 0; i < 16; ++i) if (combo_live[i]) return 52;
             if (reached && (combo_calls != 1 || combo_c_frees != mode ||
-                status != VO4_LIBRARY_OK)) return 53;
+                status != MEO_LIBRARY_OK)) return 53;
             if (!check_call_result(ctx, failure, status, result, sentinel)) return 55;
-            if (vo4_p5_pilot_context_destroy(ctx) != VO4_LIBRARY_OK || runtime_live) return 56;
+            if (meo_p5_pilot_context_destroy(ctx) != MEO_LIBRARY_OK || runtime_live) return 56;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 57;
