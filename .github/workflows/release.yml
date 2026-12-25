@@ -36,8 +36,10 @@ jobs:
       - name: Verify versioned distribution
         run: python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
       - name: Run quick tier
-        run: python3 tests/harness/run_quick.py \
-          --compiler "$RUNNER_TEMP/meo-install/meo" --cc /usr/bin/clang
+        run: |
+          python3 tests/harness/run_quick.py \
+            --compiler "$RUNNER_TEMP/meo-install/meo" \
+            --cc /usr/bin/clang
       - name: Run analysis probes
         run: python3 tests/harness/phase11_context.py --save "$RUNNER_TEMP/analysis-context"
       - name: Check documentation
@@ -77,6 +79,7 @@ jobs:
       - name: Verify release tag
         run: python scripts\check_release.py --tag "${{ github.ref_name }}"
       - uses: msys2/setup-msys2@v2
+        id: msys2
         with:
           msystem: MINGW64
           update: true
@@ -86,8 +89,13 @@ jobs:
             mingw-w64-x86_64-gcc
       - name: Stage pinned MSYS2 toolchain layout
         shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
         run: |
-          $msys = "C:\msys64\mingw64"
+          if (-not $env:MSYS2_LOCATION) {
+            throw "MSYS2 location was not reported by setup-msys2"
+          }
+          $msys = Join-Path $env:MSYS2_LOCATION "mingw64"
           if (-not (Test-Path "$msys\bin\clang.exe") -or
               -not (Test-Path "$msys\bin\ld.lld.exe")) {
             throw "Pinned MSYS2 Clang/LLD tools were not installed"
@@ -165,8 +173,10 @@ jobs:
       - name: Verify versioned distribution
         run: python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
       - name: Run quick tier
-        run: python3 tests/harness/run_quick.py \
-          --compiler "$RUNNER_TEMP/meo-install/meo" --cc /usr/bin/clang
+        run: |
+          python3 tests/harness/run_quick.py \
+            --compiler "$RUNNER_TEMP/meo-install/meo" \
+            --cc /usr/bin/clang
       - name: Run analysis probes
         run: python3 tests/harness/phase11_context.py --save "$RUNNER_TEMP/analysis-context"
       - name: Check documentation
