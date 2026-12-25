@@ -107,7 +107,14 @@ jobs:
           New-Item -ItemType Directory -Force -Path $artifact | Out-Null
           Copy-Item -LiteralPath "$PWD\dist\meo.exe" -Destination $artifact
           Copy-Item -LiteralPath "$PWD\dist\stdlib" -Destination $artifact -Recurse
-          Compress-Archive -Path "$artifact\meo.exe", "$artifact\stdlib" `
+          Copy-Item -LiteralPath "$PWD\dist\llvm" -Destination $artifact -Recurse
+          Copy-Item -LiteralPath "$PWD\dist\mingw" -Destination $artifact -Recurse
+          if (-not (Test-Path "$artifact\llvm\bin\clang.exe") -or
+              -not (Test-Path "$artifact\llvm\bin\ld.lld.exe") -or
+              -not (Test-Path "$artifact\mingw")) {
+            throw "The extension-host compiler artifact is missing the bundled toolchain"
+          }
+          Compress-Archive -Path "$artifact\*" `
             -DestinationPath "$env:RUNNER_TEMP\meo-windows-lsp.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
@@ -163,7 +170,10 @@ jobs:
         run: |
           Expand-Archive -LiteralPath "$env:RUNNER_TEMP\compiler-artifact\meo-windows-lsp.zip" `
             -DestinationPath "$env:RUNNER_TEMP\meo" -Force
-          if (-not (Test-Path "$env:RUNNER_TEMP\meo\meo.exe")) {
+          if (-not (Test-Path "$env:RUNNER_TEMP\meo\meo.exe") -or
+              -not (Test-Path "$env:RUNNER_TEMP\meo\llvm\bin\clang.exe") -or
+              -not (Test-Path "$env:RUNNER_TEMP\meo\llvm\bin\ld.lld.exe") -or
+              -not (Test-Path "$env:RUNNER_TEMP\meo\mingw")) {
             throw "The LSP extension-host compiler artifact is incomplete"
           }
       - name: Install VS Code CLI

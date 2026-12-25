@@ -22,8 +22,10 @@ manual runs. A new push to the same ref cancels the older run.
 | `vscode-lsp-host` | `windows-latest` | Installs VS Code, runs the command-provider test and the real LSP extension-host acceptance |
 
 The Windows quick job uploads a short-lived `meo-windows-lsp` artifact
-containing `meo.exe` and `stdlib/`; the extension-host job downloads that
-artifact instead of rebuilding the compiler. The quick tier already includes
+containing `meo.exe`, `stdlib/`, and the bundled `llvm/` and `mingw/`
+toolchain; the extension-host job downloads that artifact instead of
+rebuilding the compiler. Windows builds look for Clang beside the compiler,
+so the artifact has to include that toolchain. The quick tier already includes
 the scripted LSP protocol/navigation tests and VSIX asset validation. The
 real VS Code job additionally checks inline diagnostics, cross-file
 definition, typed hover, edits, multi-root projects and compiler-path restart.
