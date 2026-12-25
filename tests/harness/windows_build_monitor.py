@@ -10,7 +10,7 @@ from tcp_attribution import Attribution
 from tcp_safety import MAX_GAP_MS, Session, pressure_fields, recovery_problem
 
 
-TOOLS = {"meoc.exe", "clang.exe", "ld.lld.exe", "lld-link.exe"}
+TOOLS = {"meo.exe", "clang.exe", "ld.lld.exe", "lld-link.exe"}
 
 
 def phase_of(processes, active):

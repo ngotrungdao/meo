@@ -1,6 +1,6 @@
 # C library example
 
-Run `meoc build` in this directory. The printed bundle contains
+Run `meo build` in this directory. The printed bundle contains
 `calculator.h` and either `calculator.dll` or `libcalculator.so`.
 
 On Linux, using the printed directory as `BUNDLE`:

@@ -103,7 +103,7 @@ workspace; the supplied SDK and repository were not modified, and no W driver
 source or firmware binary is vendored by this repository. Third-party licenses
 and binary redistribution conditions must be reviewed before redistribution.
 
-A Windows build-only experiment used the existing `dist\meoc.exe` to emit C
+A Windows build-only experiment used the existing `dist\meo.exe` to emit C
 for `examples\01_hello\main.meo` and `examples\05_weak_references\main.meo`.
 The installed Pico SDK 1.5.1 could not configure `PICO_BOARD=pico2`: it
 does not contain that board definition and defaults to RP2040. A separate
@@ -123,8 +123,8 @@ $workspace = Join-Path $env:TEMP 'meo-pico2-feasibility'
 New-Item -ItemType Directory -Force $workspace | Out-Null
 $env:PICO_SDK_PATH = 'C:\path\to\pico-sdk-2.1.1'
 $env:Path = 'C:\path\to\arm-toolchain\bin;C:\path\to\ninja;C:\path\to\pico-sdk-tools\cmake\bin;' + $env:Path
-dist\meoc.exe --emit-c examples\01_hello\main.meo "$workspace\hello.c"
-dist\meoc.exe --emit-c examples\05_weak_references\main.meo "$workspace\weak.c"
+dist\meo.exe --emit-c examples\01_hello\main.meo "$workspace\hello.c"
+dist\meo.exe --emit-c examples\05_weak_references\main.meo "$workspace\weak.c"
 # Save the CMakeLists.txt shown below in $workspace before configuring.
 cmake -S $workspace -B "$workspace\build" -G Ninja -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-arm-s -DPICO_NO_PICOTOOL=1 -DCMAKE_BUILD_TYPE=Release
 cmake --build "$workspace\build" --target meo_hello meo_weak meo_weak_validate
@@ -200,8 +200,8 @@ $env:PICO_SDK_PATH = 'C:\Program1s\pico\pico-sdk-2.3.1'
 $env:Path = "$bundle\gcc-arm-none-eabi\bin;$bundle\ninja;$bundle\cmake\bin;" + $env:Path
 $workspace = Join-Path $env:TEMP ('meo-pico231-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $workspace | Out-Null
-dist\meoc.exe --emit-c examples\01_hello\main.meo "$workspace\hello.c"
-dist\meoc.exe --emit-c examples\05_weak_references\main.meo "$workspace\weak.c"
+dist\meo.exe --emit-c examples\01_hello\main.meo "$workspace\hello.c"
+dist\meo.exe --emit-c examples\05_weak_references\main.meo "$workspace\weak.c"
 # Save the preceding CMakeLists.txt in $workspace.
 cmake -S $workspace -B "$workspace\build" -G Ninja -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-arm-s -DPICO_NO_PICOTOOL=1 -DCMAKE_BUILD_TYPE=Release
 cmake --build "$workspace\build" --target meo_hello meo_weak meo_weak_validate
@@ -321,7 +321,7 @@ $env:PICO_SDK_PATH = 'C:\Program1s\pico\pico-sdk-2.3.1'
 $env:Path = "$bundle\gcc-arm-none-eabi\bin;$bundle\ninja;$bundle\cmake\bin;" + $env:Path
 $workspace = Join-Path $env:TEMP 'meo-pico231-1c37a50847dd4d91bacb13902f27ac29'
 $generated = (Join-Path $workspace 'weak-cleanup-usb-generated.c').Replace('\','/')
-dist\meoc.exe --emit-c tests\runtime\weak_lifetime\weak_cleanup.meo $generated
+dist\meo.exe --emit-c tests\runtime\weak_lifetime\weak_cleanup.meo $generated
 cmake -S tests\platform\pico2_usb_serial -B "$workspace\build-usb-serial" -G Ninja `
   -DMEO_GENERATED_C="$generated" -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-arm-s `
   -DPICO_TINYUSB_PATH='C:/Program1s/tinyUSB/tinyusb-0.21.0' `

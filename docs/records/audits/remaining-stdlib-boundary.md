@@ -59,8 +59,8 @@ Two additional controls explain why moving the bodies alone falls short.
 Reproduce with a fresh installation and a C99 compiler configured for the host.
 
 ```sh
-python3 tests/harness/audit_std_boundary.py --compiler /path/to/meoc --cc /path/to/clang
-python3 tests/harness/runtime_selection.py --compiler /path/to/meoc --cc /path/to/clang
+python3 tests/harness/audit_std_boundary.py --compiler /path/to/meo --cc /path/to/clang
+python3 tests/harness/runtime_selection.py --compiler /path/to/meo --cc /path/to/clang
 ```
 
 The first command is observational. It requires the controls to succeed and
@@ -94,18 +94,18 @@ temporary directory and an elevated run so LLD could write its temporary
 executable.
 
 ```powershell
-& 'C:\Users\darte\AppData\Local\Python\bin\python.exe' tests/fixtures/string_method_tests.py --compiler tiny/phase9/9.1.1-7e8137e/windows/meoc.exe --cc tiny/phase9/9.1.1-7e8137e/windows/llvm/bin/clang.exe
-& 'C:\Users\darte\AppData\Local\Python\bin\python.exe' tests/harness/audit_std_boundary.py --compiler tiny/phase9/9.1.1-7e8137e/windows/meoc.exe --cc tiny/phase9/9.1.1-7e8137e/windows/llvm/bin/clang.exe
+& 'C:\Users\darte\AppData\Local\Python\bin\python.exe' tests/fixtures/string_method_tests.py --compiler tiny/phase9/9.1.1-7e8137e/windows/meo.exe --cc tiny/phase9/9.1.1-7e8137e/windows/llvm/bin/clang.exe
+& 'C:\Users\darte\AppData\Local\Python\bin\python.exe' tests/harness/audit_std_boundary.py --compiler tiny/phase9/9.1.1-7e8137e/windows/meo.exe --cc tiny/phase9/9.1.1-7e8137e/windows/llvm/bin/clang.exe
 $env:TEMP = 'C:\myFiles\Projects\newlang\tiny\phase9\9.1.7\scratch'
 $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
-& 'C:\Users\darte\AppData\Local\Python\bin\python.exe' tests/harness/runtime_selection.py --compiler tiny/phase9/9.1.1-7e8137e/windows/meoc.exe --cc tiny/phase9/9.1.1-7e8137e/windows/llvm/bin/clang.exe --save-c tiny/phase9/9.1.7/windows
+& 'C:\Users\darte\AppData\Local\Python\bin\python.exe' tests/harness/runtime_selection.py --compiler tiny/phase9/9.1.1-7e8137e/windows/meo.exe --cc tiny/phase9/9.1.1-7e8137e/windows/llvm/bin/clang.exe --save-c tiny/phase9/9.1.7/windows
 ```
 
 ```sh
-python3 tests/fixtures/string_method_tests.py --compiler tiny/phase9/9.1.1-7e8137e/linux/meoc --cc /usr/bin/clang
-python3 tests/harness/audit_std_boundary.py --compiler tiny/phase9/9.1.1-7e8137e/linux/meoc --cc /usr/bin/clang
-python3 tests/harness/runtime_selection.py --compiler tiny/phase9/9.1.1-7e8137e/linux/meoc --cc /usr/bin/clang --save-c tiny/phase9/9.1.7/linux
+python3 tests/fixtures/string_method_tests.py --compiler tiny/phase9/9.1.1-7e8137e/linux/meo --cc /usr/bin/clang
+python3 tests/harness/audit_std_boundary.py --compiler tiny/phase9/9.1.1-7e8137e/linux/meo --cc /usr/bin/clang
+python3 tests/harness/runtime_selection.py --compiler tiny/phase9/9.1.1-7e8137e/linux/meo --cc /usr/bin/clang --save-c tiny/phase9/9.1.7/linux
 ```
 
 On macOS, stage the scripts and referenced fixtures with their
@@ -114,9 +114,9 @@ On macOS, stage the scripts and referenced fixtures with their
 and `unicode_case_probe.c`. Then run from that staged root:
 
 ```sh
-python3 tests/fixtures/string_method_tests.py --compiler ~/meo-baselines/9.1.1-7e8137e/macos/meoc --cc /usr/bin/clang
-python3 tests/harness/audit_std_boundary.py --compiler ~/meo-baselines/9.1.1-7e8137e/macos/meoc --cc /usr/bin/clang
-python3 tests/harness/runtime_selection.py --compiler ~/meo-baselines/9.1.1-7e8137e/macos/meoc --cc /usr/bin/clang --save-c ~/meo-baselines/9.1.7-7e8137e/macos
+python3 tests/fixtures/string_method_tests.py --compiler ~/meo-baselines/9.1.1-7e8137e/macos/meo --cc /usr/bin/clang
+python3 tests/harness/audit_std_boundary.py --compiler ~/meo-baselines/9.1.1-7e8137e/macos/meo --cc /usr/bin/clang
+python3 tests/harness/runtime_selection.py --compiler ~/meo-baselines/9.1.1-7e8137e/macos/meo --cc /usr/bin/clang --save-c ~/meo-baselines/9.1.7-7e8137e/macos
 ```
 
 All three hosts passed 58 isolated string calls, 73 rejection diagnostics

@@ -98,7 +98,7 @@ Run the additional comparison separately.
 python3 -B tests/harness/phase11_diagnostics.py --reference "$PREVIOUS" --candidate "$CANDIDATE" --save "$D/cli"
 ```
 
-On Windows use Python and the two meoc.exe files under
+On Windows use Python and the two meo.exe files under
 tiny/phase11/context6/windows and tiny/phase11/context7/windows. Candidate
 results are in context7 under probe1, rules1, cli1, compare and parity.
 On POSIX use the install directories under ~/meo-baselines/11.5-source1

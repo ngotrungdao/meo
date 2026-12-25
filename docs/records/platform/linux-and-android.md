@@ -61,7 +61,7 @@ deployed separately; validation does not prevent runtime interposition.
 Run the driver tests on a Linux host with:
 
 ```sh
-python3 tests/harness/run_android_driver_tests.py --compiler /path/to/meoc --ndk /path/to/linux-ndk
+python3 tests/harness/run_android_driver_tests.py --compiler /path/to/meo --ndk /path/to/linux-ndk
 ```
 
 Add `--adb /path/to/adb --serial DEVICE` to execute target binaries on a
@@ -145,15 +145,15 @@ See the [Android 15 Bionic spawn implementation](https://android.googlesource.co
 
   ```sh
   python3 tests/harness/run_linux_cli_tests.py --clang /usr/bin/clang --cc /usr/bin/gcc
-  python3 tests/harness/run_linux_package_tests.py --compiler /path/to/meoc --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_package_tests.py --compiler /path/to/meo --clang /usr/bin/clang --cc /usr/bin/gcc
   python3 tests/harness/run_linux_core_tests.py --cc /usr/bin/gcc
-  python3 tests/harness/run_linux_filesystem_tests.py --compiler /path/to/meoc --clang /usr/bin/clang --cc /usr/bin/gcc
-  python3 tests/harness/run_linux_process_tests.py --compiler /path/to/meoc --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_filesystem_tests.py --compiler /path/to/meo --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_process_tests.py --compiler /path/to/meo --clang /usr/bin/clang --cc /usr/bin/gcc
   python3 tests/harness/run_linux_native_archive_tests.py --cc /usr/bin/gcc
   python3 tests/harness/run_linux_native_origin_tests.py --cc /usr/bin/gcc
   python3 tests/harness/run_linux_native_shared_tests.py --cc /usr/bin/gcc
-  python3 tests/harness/run_linux_native_header_tests.py --compiler /path/to/meoc --clang /usr/bin/clang --cc /usr/bin/gcc
-  python3 tests/harness/run_linux_native_library_tests.py --compiler /path/to/meoc --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_native_header_tests.py --compiler /path/to/meo --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_native_library_tests.py --compiler /path/to/meo --clang /usr/bin/clang --cc /usr/bin/gcc
   ```
 
   GCC's `--asan` option on the package, native archive, shared, origin, and library test

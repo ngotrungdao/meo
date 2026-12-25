@@ -98,15 +98,15 @@ Use the [11.1 prerequisites and retained B](phase-11-baseline.md#reproduction).
 Use a fresh D for each run. The saved D was tiny/phase11/context1 on Windows
 and ~/meo-baselines/11.4-context1 on POSIX. Run from a complete checkout.
 On POSIX create D/install first and use the host's 11.1 candidate R, either
-B/linux/meoc or B/install/meoc.
+B/linux/meo or B/install/meo.
 
 ```sh
 mkdir -p "$D/install"
-python3 -B scripts/build.py --clang /usr/bin/clang --output "$D/install/meoc"
+python3 -B scripts/build.py --clang /usr/bin/clang --output "$D/install/meo"
 python3 -B tests/harness/check_architecture.py
 python3 -B tests/harness/phase11_context.py --save "$D/probe"
-python3 -B tests/harness/phase11_rules.py --base "$B" --record docs/design/phase-11-baseline.json --candidate "$D/install/meoc" --save "$D/rules"
-python3 -B tests/harness/phase11_baseline.py --source . --compiler "$D/install/meoc" --reference "$R" --save "$D/compare"
+python3 -B tests/harness/phase11_rules.py --base "$B" --record docs/design/phase-11-baseline.json --candidate "$D/install/meo" --save "$D/rules"
+python3 -B tests/harness/phase11_baseline.py --source . --compiler "$D/install/meo" --reference "$R" --save "$D/compare"
 ```
 
 On WSL add a separate `python3 -B tests/harness/phase11_context.py --sanitize --save "$D/sanitized"`.
@@ -117,8 +117,8 @@ from the probe directory. On Windows use the retained LLVM bundle.
 python -B scripts/build.py --llvm-root tiny/phase10/10.9-final/windows --output-dir "$D/windows"
 python -B tests/harness/check_architecture.py
 python -B tests/harness/phase11_context.py --llvm-root "$D/windows" --save "$D/probe"
-python -B tests/harness/phase11_rules.py --base "$B" --record docs/design/phase-11-baseline.json --candidate "$D/windows/meoc.exe" --save "$D/rules"
-python -B tests/harness/phase11_baseline.py --source . --compiler "$D/windows/meoc.exe" --reference "$B/windows/meoc.exe" --save "$D/compare"
+python -B tests/harness/phase11_rules.py --base "$B" --record docs/design/phase-11-baseline.json --candidate "$D/windows/meo.exe" --save "$D/rules"
+python -B tests/harness/phase11_baseline.py --source . --compiler "$D/windows/meo.exe" --reference "$B/windows/meo.exe" --save "$D/compare"
 ```
 
 The final Windows outputs use probe3 and rules2. Earlier scratch runs preserve

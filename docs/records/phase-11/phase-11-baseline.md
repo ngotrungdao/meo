@@ -109,7 +109,7 @@ LLVM root containing llvm/bin/clang.exe, ld.lld.exe and the mingw sysroot,
 ```powershell
 $R = (Resolve-Path tiny/phase10/10.9-final/windows).Path
 python -B "$B/src/scripts/build.py" --llvm-root "$R" --output-dir "$B/windows"
-python -B tests/harness/phase11_baseline.py --source "$B/src" --compiler "$B/windows/meoc.exe" --reference "$R/meoc.exe" --save "$B/win1"
+python -B tests/harness/phase11_baseline.py --source "$B/src" --compiler "$B/windows/meo.exe" --reference "$R/meo.exe" --save "$B/win1"
 ```
 
 The local Python launcher was under `AppData/Local/Python/bin`. The retained
@@ -127,8 +127,8 @@ case "$(uname -s)" in
   Linux) R="$PWD/tiny/phase10/10.9-final/linux"; D=linux; S=linux1 ;;
   Darwin) R="$HOME/meo-baselines/10.9-final/install"; D=install; S=mac1 ;;
 esac
-python3 -B "$B/src/scripts/build.py" --clang /usr/bin/clang --output "$B/$D/meoc"
-python3 -B tests/harness/phase11_baseline.py --source "$B/src" --compiler "$B/$D/meoc" --reference "$R/meoc" --save "$B/$S"
+python3 -B "$B/src/scripts/build.py" --clang /usr/bin/clang --output "$B/$D/meo"
+python3 -B tests/harness/phase11_baseline.py --source "$B/src" --compiler "$B/$D/meo" --reference "$R/meo" --save "$B/$S"
 ```
 
 The retained reference binaries are local prerequisites for exact comparison.
@@ -186,12 +186,12 @@ at zero. Preserve this case for 11.4. The baseline leaves compiler behavior inta
 ## Rollback
 
 1. Stop using the candidate path. No active installation or PATH was replaced.
-2. Select R for the host above. Hash its meoc binary and regenerate the
+2. Select R for the host above. Hash its meo binary and regenerate the
    library manifest with the harness identity function in a fresh folder.
    Compare both full hashes to the host's reference entry before use. Stop
    on mismatch or missing files. Keep the entire sibling stdlib and Windows
    toolchain with that binary.
-3. Point the build command back to R/meoc (R/meoc.exe on Windows). Run the
+3. Point the build command back to R/meo (R/meo.exe on Windows). Run the
    comparison with a fresh --save path to recheck the reference first.
    Both retained examples and rejection checks passed in this run.
 

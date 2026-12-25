@@ -21,7 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tier", default="quick")
     parser.add_argument("--list", action="store_true", help="List inventory entries without running")
-    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "meoc.exe")
+    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "meo.exe")
     parser.add_argument("--cc", type=Path, default=ROOT / "dist" / "llvm" / "bin" / "clang.exe")
     parser.add_argument("--evidence", type=Path,
                         default=Path(tempfile.gettempdir()) / "meo-test-evidence")

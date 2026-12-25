@@ -5,7 +5,7 @@ positive or negative changes and rejects quantities outside 0–1,000,000
 without changing the stock. Each context is independent and in-memory; this
 is not a persistent or multi-item inventory.
 
-Run `meoc build` here and set `BUNDLE` to the printed directory. On Linux:
+Run `meo build` here and set `BUNDLE` to the printed directory. On Linux:
 
 ```sh
 cc -I "$BUNDLE" consumer.c -L "$BUNDLE" -lstock -o consumer

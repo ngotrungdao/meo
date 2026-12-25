@@ -24,7 +24,7 @@ Build with `scripts/build.py`; build the check-only probe with
 
 ```sh
 python tests/harness/phase11_effects.py --probe <compiler_context_probe> \
-  --compiler <meoc> --save <fresh-directory>
+  --compiler <meo> --save <fresh-directory>
 ```
 
 Each host passed 79 check-only diagnostics: the selected atomic, suspension,

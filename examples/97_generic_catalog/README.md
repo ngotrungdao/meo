@@ -1,6 +1,6 @@
 # Generic catalog
 
-From the `app` directory, run `meoc build` and then `./build/app`
+From the `app` directory, run `meo build` and then `./build/app`
 (`build\app.exe` on Windows). The manifest imports the sibling
 `catalog` library through a local package dependency.
 

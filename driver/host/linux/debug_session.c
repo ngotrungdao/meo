@@ -82,7 +82,7 @@ static char *discover_root(const char *start) {
 }
 
 static void debug_usage(FILE *stream) {
-    fputs("usage: meoc debug --dap [-- program arguments...]\n", stream);
+    fputs("usage: meo debug --dap [-- program arguments...]\n", stream);
 }
 
 typedef struct {
@@ -112,7 +112,7 @@ static void *dap_pump_thread(void *data) {
                                  pump->plan, pump->view,
                                  error, sizeof(error));
     if (!ok)
-        fprintf(stderr, "meoc debug: %s\n", error[0] ? error : "DAP forwarding failed\n");
+        fprintf(stderr, "meo debug: %s\n", error[0] ? error : "DAP forwarding failed\n");
     fclose(pump->to_adapter);
     return NULL;
 }
@@ -131,7 +131,7 @@ int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build) {
     char *cwd = getcwd(NULL, 0);
     char *root = cwd ? discover_root(cwd) : NULL;
     if (!root) {
-        fputs("meoc debug: cannot find meo.toml in this directory or its parents\n", stderr);
+        fputs("meo debug: cannot find meo.toml in this directory or its parents\n", stderr);
         free(cwd);
         return 1;
     }
@@ -146,16 +146,16 @@ int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build) {
     int status = 1;
     if (!manifest_text || !meo_parse_manifest(&manifest, manifest_path, manifest_text,
                                                manifest_length)) {
-        fputs("meoc debug: cannot read project manifest\n", stderr);
+        fputs("meo debug: cannot read project manifest\n", stderr);
         goto cleanup;
     }
     if (!manifest.kind || strcmp(manifest.kind, "application")) {
-        fprintf(stderr, "meoc debug: %s: debug requires an application package\n",
+        fprintf(stderr, "meo debug: %s: debug requires an application package\n",
                 manifest_path);
         goto cleanup;
     }
     if (!manifest.name || !*manifest.name) {
-        fprintf(stderr, "meoc debug: %s: application package has no name\n", manifest_path);
+        fprintf(stderr, "meo debug: %s: application package has no name\n", manifest_path);
         goto cleanup;
     }
     name = strdup(manifest.name);
@@ -165,37 +165,37 @@ int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build) {
     executable = name && debug_dir ? join_path(debug_dir, name) : NULL;
     if (!executable || asprintf(&map_path, "%s.meodbg.json", executable) < 0) {
         map_path = NULL;
-        fputs("meoc debug: cannot prepare debug artifact paths\n", stderr);
+        fputs("meo debug: cannot prepare debug artifact paths\n", stderr);
         goto cleanup;
     }
     if (!meo_posix_lldb_dap_find(&adapter)) {
-        fputs("meoc debug: LLDB DAP not found; install lldb-dap or set MEO_LLDB_DAP\n", stderr);
+        fputs("meo debug: LLDB DAP not found; install lldb-dap or set MEO_LLDB_DAP\n", stderr);
         goto cleanup;
     }
     if (chdir(root)) {
-        fprintf(stderr, "meoc debug: cannot enter project directory: %s\n", strerror(errno));
+        fprintf(stderr, "meo debug: cannot enter project directory: %s\n", strerror(errno));
         goto cleanup;
     }
     int build_status = build();
     if (chdir(cwd)) {
-        fprintf(stderr, "meoc debug: cannot restore working directory: %s\n", strerror(errno));
+        fprintf(stderr, "meo debug: cannot restore working directory: %s\n", strerror(errno));
         build_status = 1;
     }
     if (build_status)
         goto cleanup;
     struct stat info;
     if (stat(executable, &info) || !S_ISREG(info.st_mode)) {
-        fputs("meoc debug: debug build did not publish an executable\n", stderr);
+        fputs("meo debug: debug build did not publish an executable\n", stderr);
         goto cleanup;
     }
     if (stat(map_path, &info) || !S_ISREG(info.st_mode)) {
-        fprintf(stderr, "meoc debug: debug build did not publish a map: %s\n", map_path);
+        fprintf(stderr, "meo debug: debug build did not publish a map: %s\n", map_path);
         goto cleanup;
     }
     char view_error[512];
     view = meo_debug_view_create(map_path, view_error, sizeof(view_error));
     if (!view) {
-        fprintf(stderr, "meoc debug: cannot prepare Meo debug presentation: %s\n",
+        fprintf(stderr, "meo debug: cannot prepare Meo debug presentation: %s\n",
                 view_error[0] ? view_error : "unknown error");
         goto cleanup;
     }
@@ -208,7 +208,7 @@ int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build) {
     };
     int bridge[2] = {-1, -1}, output_bridge[2] = {-1, -1};
     if (pipe(bridge) || pipe(output_bridge)) {
-        fprintf(stderr, "meoc debug: cannot create adapter pipes: %s\n", strerror(errno));
+        fprintf(stderr, "meo debug: cannot create adapter pipes: %s\n", strerror(errno));
         if (bridge[0] >= 0) { close(bridge[0]); close(bridge[1]); }
         if (output_bridge[0] >= 0) { close(output_bridge[0]); close(output_bridge[1]); }
         goto cleanup;
@@ -220,12 +220,12 @@ int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build) {
         close(bridge[1]);
         close(output_bridge[0]);
         close(output_bridge[1]);
-        fputs("meoc debug: cannot start LLDB DAP\n", stderr);
+        fputs("meo debug: cannot start LLDB DAP\n", stderr);
         goto cleanup;
     }
     if (!adapter_pid) {
         if (dup2(bridge[0], STDIN_FILENO) < 0) {
-            fprintf(stderr, "meoc debug: cannot connect adapter input: %s\n", strerror(errno));
+            fprintf(stderr, "meo debug: cannot connect adapter input: %s\n", strerror(errno));
             _exit(127);
         }
         if (dup2(output_bridge[1], STDOUT_FILENO) < 0)
@@ -235,7 +235,7 @@ int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build) {
         close(output_bridge[0]);
         close(output_bridge[1]);
         execl(adapter, adapter, "--no-lldbinit", (char *)NULL);
-        fprintf(stderr, "meoc debug: cannot execute LLDB DAP '%s': %s\n", adapter, strerror(errno));
+        fprintf(stderr, "meo debug: cannot execute LLDB DAP '%s': %s\n", adapter, strerror(errno));
         _exit(127);
     }
     close(bridge[0]);
@@ -247,7 +247,7 @@ int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build) {
         kill(adapter_pid, SIGTERM);
         while (waitpid(adapter_pid, &status, 0) < 0 && errno == EINTR) {}
         adapter_pid = -1;
-        fputs("meoc debug: cannot open adapter request stream\n", stderr);
+        fputs("meo debug: cannot open adapter request stream\n", stderr);
         goto cleanup;
     }
     pthread_mutex_t adapter_write_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -262,12 +262,12 @@ int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build) {
         kill(adapter_pid, SIGTERM);
         while (waitpid(adapter_pid, &status, 0) < 0 && errno == EINTR) {}
         adapter_pid = -1;
-        fputs("meoc debug: cannot start DAP request forwarding\n", stderr);
+        fputs("meo debug: cannot start DAP request forwarding\n", stderr);
         goto cleanup;
     }
     FILE *from_adapter = fdopen(output_bridge[0], "rb");
     if (!from_adapter) {
-        fputs("meoc debug: cannot open adapter output stream\n", stderr);
+        fputs("meo debug: cannot open adapter output stream\n", stderr);
         kill(adapter_pid, SIGTERM);
         goto cleanup;
     }
@@ -281,7 +281,7 @@ int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build) {
             break;
         }
         if (read < 0) {
-            fprintf(stderr, "meoc debug: invalid DAP response from adapter: %s\n", error);
+            fprintf(stderr, "meo debug: invalid DAP response from adapter: %s\n", error);
             adapter_pipe_ok = 0;
             break;
         }
@@ -295,7 +295,7 @@ int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build) {
             continue;
         }
         if (changed < 0) {
-            fprintf(stderr, "meoc debug: cannot present debugger response: %s\n", error);
+            fprintf(stderr, "meo debug: cannot present debugger response: %s\n", error);
             meo_dap_message_dispose(&message);
             adapter_pipe_ok = 0;
             break;
@@ -306,7 +306,7 @@ int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build) {
         free(translated);
         meo_dap_message_dispose(&message);
         if (!written) {
-            fputs("meoc debug: cannot write DAP response\n", stderr);
+            fputs("meo debug: cannot write DAP response\n", stderr);
             adapter_pipe_ok = 0;
             break;
         }

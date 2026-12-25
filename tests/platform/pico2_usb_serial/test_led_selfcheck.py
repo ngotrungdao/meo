@@ -113,7 +113,7 @@ class LedFixtureTests(unittest.TestCase):
         (cls.root / "pico" / "stdlib.h").write_text(HEADER)
         (cls.root / "pico" / "cyw43_arch.h").write_text(CYW_HEADER)
         (cls.root / "stubs.c").write_text(STUBS)
-        cls.compiler = ROOT / "dist" / "meoc.exe"
+        cls.compiler = ROOT / "dist" / "meo.exe"
         cls.source = (HERE / "led_selfcheck.meo").read_text(encoding="utf-8")
 
     def build(self, source, tag, interop=False):

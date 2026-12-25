@@ -38,11 +38,11 @@ void main() {
 }
 ```
 
-Compile with `meoc app/main.meo` or emit C with
-`meoc --emit-c app/main.meo main.c`. Neither command creates a lockfile.
+Compile with `meo app/main.meo` or emit C with
+`meo --emit-c app/main.meo main.c`. Neither command creates a lockfile.
 
 In 8.2.4 the standalone driver uses the same installed package resolver as
-`meoc build` for `std.*`. Ordinary imports in your own files still use
+`meo build` for `std.*`. Ordinary imports in your own files still use
 local module directories. Imports inside an installed provider stay in its
 package scope. The driver releases the package graph after generation,
 including on failure, before saving output or linking.
@@ -228,7 +228,7 @@ separate from argument access and exit status.
 ### Application package
 
 Place `meo.toml` at the project root and the source below in
-`src/app/main.meo`. Run `meoc build` from the root.
+`src/app/main.meo`. Run `meo build` from the root.
 
 ```toml
 [package]
@@ -411,7 +411,7 @@ the Windows installation includes these files among the six packages.
 
 ```text
 meo/
-  meoc.exe
+  meo.exe
   stdlib/
     providers.toml
     default-bindings.toml
@@ -631,7 +631,7 @@ A configured resolver that rejects a standard import still fails the build.
 
 ### Application and library dependencies in 8.2.9
 
-Run `meoc build` in an application or library as usual. A local library
+Run `meo build` in an application or library as usual. A local library
 can import `std.process` without adding it to `[dependencies]`. An application
 that uses that library lists only the local dependency. It needs its own
 `std.process` import only to use the module directly.
@@ -640,7 +640,7 @@ Each build owns one package graph. The driver resolves each installed
 provider once and records which packages import it. These references are
 separate from the manifest dependency list. They participate in native
 link ordering and never add names to ordinary lookup or entries to
-`meo.lock`. Use `meoc build --locked` with the same project lockfile.
+`meo.lock`. Use `meo build --locked` with the same project lockfile.
 
 For example, one local library can call `std.console` which itself imports
 `std.process`, while another imports `builtin.process` directly. Both reach

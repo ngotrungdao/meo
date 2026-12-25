@@ -21,9 +21,9 @@ readable names, generic origins, ownership meaning and language-level frames.
 The first usable target is:
 
 ```text
-meoc create cli cli_app
+meo create cli cli_app
 cd cli_app
-meoc debug --dap
+meo debug --dap
 ```
 
 with ordinary synchronous functions, source-line breakpoints, stepping, call
@@ -82,14 +82,14 @@ evaluation and ownership-graph inspection are later milestones.
 
 ### Driver and build pipeline
 
-- `meoc create cli <name>` and `meoc run` exist and share the existing package
+- `meo create cli <name>` and `meo run` exist and share the existing package
   pipeline. Package builds produce `build/<name>[.exe]` atomically and print
   their artifact path when `report` is set.
 - There is no debug build profile yet. Generated-C commands have no `-g` and
   no explicit optimization choice. Build callbacks receive only source and
   destination paths.
-- `meoc debug` and `meoc check` are reserved but return a not-implemented
-  error. `meoc debug --dap` does not exist.
+- `meo debug` and `meo check` are reserved but return a not-implemented
+  error. `meo debug --dap` does not exist.
 - The local development LLVM directory contains `lldb-dap.exe`, but the
   distribution scripts do not mention LLDB, and the Windows CI install list
   does not install an LLDB package. A local file is not proof that LLDB ships.
@@ -156,7 +156,7 @@ driver/
     debug_plan.h                       [new] debug profile and launch policy
     debug_plan.c
   debug/                               [new] adapter/presentation layer
-    dap_server.h/.c                    DAP session for `meoc debug --dap`
+    dap_server.h/.c                    DAP session for `meo debug --dap`
     dap_message.h/.c                   Content-Length JSON-RPC framing
     dap_forward.h/.c                   LLDB DAP forwarding and lifecycle
     debug_view.h/.c                    Meo names, frames and locals presentation
@@ -236,7 +236,7 @@ cli_app/
 
 **Completed 2026-12-24.** The reproducer is
 [tests/harness/debug_engine_probe.py](../../tests/harness/debug_engine_probe.py).
-It creates a real project with `meoc create cli m0_probe`, replaces the starter
+It creates a real project with `meo create cli m0_probe`, replaces the starter
 source with a two-function program, emits C, compiles that C with `-g -O0`,
 starts LLDB DAP over stdio, sets one breakpoint in the generated C, checks the
 top frame and a local, continues, and verifies process exit. This is an engine
@@ -307,7 +307,7 @@ debugger provisioning paths are recorded above.
 
 ## Milestone 1 — Add an explicit debug profile (complete)
 
-Implement `meoc build --debug` and the shared build-profile contract.
+Implement `meo build --debug` and the shared build-profile contract.
 
 Required plumbing:
 
@@ -331,20 +331,20 @@ signatures so tests can verify it.
 
 Tests must use the required workflow:
 
-1. `meoc create cli <name>`;
+1. `meo create cli <name>`;
 2. request a debug build;
 3. verify a separate artifact exists and the normal artifact is unchanged;
 4. run the debug artifact and compare output/exit behavior;
 5. force a build failure and verify the previous executable is preserved.
 
-**Gate:** `meoc build --debug` works on Windows and WSL and the created CLI
-project continues to run unchanged. `meoc run` still uses the normal profile.
+**Gate:** `meo build --debug` works on Windows and WSL and the created CLI
+project continues to run unchanged. `meo run` still uses the normal profile.
 
 **Completed 2026-12-24.** The debug profile is now part of
 `MeoPackageRequest`/`MeoPackagePlan` and reaches Linux, Windows and macOS
 package builders and Clang command construction. Windows, Linux and macOS
 commands add `-g -O0` only for debug builds. Debug applications publish to
-`build/debug/<name>[.exe]`; the normal `build/<name>` path, `meoc run` and
+`build/debug/<name>[.exe]`; the normal `build/<name>` path, `meo run` and
 existing package lock/publication behavior are unchanged. Debug library
 packages are rejected clearly because their bundle publishing path is not
 part of this profile yet.
@@ -460,7 +460,7 @@ map captures exact generated line ranges from the same marker translation
 rather than searching C text.
 
 [debug_locations_tests.py](../../tests/harness/debug_locations_tests.py) creates
-real `meoc create cli` projects under a path containing spaces and Unicode. It
+real `meo create cli` projects under a path containing spaces and Unicode. It
 checks repeated debug builds produce identical maps, failed builds preserve the
 previous map, locals and parameters round-trip, and decoded DWARF lines contain
 the expected project lines without out-of-range user lines. It drives LLDB DAP
@@ -478,7 +478,7 @@ member, with the previous dSYM backed up and restored if publication fails.
 The noninteractive SSH validation uses the documented ad-hoc get-task-allow
 signing step so LLDB DAP verifies and stops at the Meo source breakpoint.
 
-## Milestone 4 — Implement `meoc debug --dap` (complete)
+## Milestone 4 — Implement `meo debug --dap` (complete)
 
 Add an explicit debug command, not a hidden flag on `run`.
 
@@ -499,7 +499,7 @@ GDB-DAP fallback for a C backend that provides DWARF but not LLDB. macOS comes
 after the protocol and build-profile behavior are proven, using the debugger
 available on that host.
 
-Add a headless DAP test harness that creates a CLI project with `meoc create`,
+Add a headless DAP test harness that creates a CLI project with `meo create`,
 starts the debug command, speaks initialize/launch/setBreakpoints/configurationDone/
 continue and asserts stopped/stackTrace/exit behavior. Do not require the VS
 Code UI to test the adapter.
@@ -510,7 +510,7 @@ usable debugger milestone even before VS Code integration.
 
 **Completed 2026-12-24 on Windows x64, WSL/Linux and macOS arm64
 (experimental).**
-`meoc debug --dap [-- program arguments...]` resolves the nearest project manifest, validates that
+`meo debug --dap [-- program arguments...]` resolves the nearest project manifest, validates that
 it is an application package, builds through the normal package plan in the
 debug profile, and requires both the debug executable and its `.meodbg.json`
 sidecar. It then discovers the adapter and forwards the DAP session over
@@ -530,12 +530,12 @@ clear nonzero failures with clean stdout. The adapter and forwarding worker
 are reaped after normal adapter exit.
 
 [debug_dap_tests.py](../../tests/harness/debug_dap_tests.py) creates a real
-`meoc create cli` project, launches `meoc debug --dap`, and drives initialize,
+`meo create cli` project, launches `meo debug --dap`, and drives initialize,
 launch, setBreakpoints, configurationDone, stopped, stackTrace, continue,
 exited and disconnect. The launched program verifies two forwarded arguments
 and a marker file in the original caller cwd, then exits with status 7. The
 test passes on Windows, WSL/Linux and macOS arm64. Before launching the adapter
-on macOS, `meoc debug --dap` ad-hoc signs the debug executable with a temporary
+on macOS, `meo debug --dap` ad-hoc signs the debug executable with a temporary
 `com.apple.security.get-task-allow` entitlement so noninteractive SSH can
 verify source breakpoints; normal builds are unchanged.
 
@@ -744,7 +744,7 @@ After the DAP server works independently:
 1. Add a minimal extension with a `.meo` TextMate grammar generated from the
    lexer token vocabulary and language-configuration comments/brackets.
 2. Add a debug configuration type for Meo that launches
-   `meoc debug --dap` or delegates to LLDB DAP with the generated launch data.
+   `meo debug --dap` or delegates to LLDB DAP with the generated launch data.
 3. Add commands for create/build/run/debug by invoking the CLI, not duplicating
    build policy in TypeScript.
 4. Add a clear status/error surface for missing LLDB and unsupported targets.
@@ -800,7 +800,7 @@ backend workstream, not a requirement for the Clang/LLDB MVP.
 | 1 | `build --debug`, separate artifact | Created-project debug build tests |
 | 2 | Versioned debug map and canonical source IDs | Deterministic map fixtures |
 | 3 | `#line` emission and DWARF line-table validation | Breakpoint line mapping |
-| 4 | `meoc debug --dap` launch path | Headless DAP session |
+| 4 | `meo debug --dap` launch path | Headless DAP session |
 | 5 | Readable frames and scalar locals | DAP frame/variable assertions |
 | 6 | Stepping policy across control flow | Stepping fixture matrix |
 | 7 | Exception stops and trace agreement | Caught/uncaught tests |
@@ -810,7 +810,7 @@ backend workstream, not a requirement for the Clang/LLDB MVP.
 ## Verification principles
 
 - Every user-facing milestone adds or updates a regression test that starts
-  from `meoc create cli <name>` as required by `AGENTS.md`.
+  from `meo create cli <name>` as required by `AGENTS.md`.
 - Keep the low-level emitter/source-map tests where raw generated C is the
   subject; they are required in addition to, not instead of, the CLI-project
   test.

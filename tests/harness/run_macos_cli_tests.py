@@ -57,7 +57,7 @@ def main():
             contains="unsafe native snapshots have been removed")
         if (root / "injected").exists():
             raise RuntimeError("backend interpreted the source path as a shell command")
-        copied_compiler = project / "meoc"
+        copied_compiler = project / "meo"
         run(sys.executable, ROOT / "scripts" / "build.py", "--clang", clang, "--output", copied_compiler)
         run(copied_compiler, "--emit-c", source, root / "copied.c")
         run(sys.executable, ROOT / "scripts" / "build.py", "--clang", clang, "--output", clang,

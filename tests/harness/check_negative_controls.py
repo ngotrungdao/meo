@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "meoc.exe")
+    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "meo.exe")
     parser.add_argument("--cc", type=Path, default=ROOT / "dist/llvm/bin/clang.exe")
     parser.add_argument("--sysroot", type=Path, default=ROOT / "dist/mingw")
     args = parser.parse_args()

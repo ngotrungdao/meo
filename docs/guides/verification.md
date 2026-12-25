@@ -76,7 +76,7 @@ Windows target/sysroot/runtime flags and keeps its platform branch visible.
 
 ## Verification
 
-`python tests/harness/run_quick.py --compiler dist/meoc.exe --cc
+`python tests/harness/run_quick.py --compiler dist/meo.exe --cc
 dist/llvm/bin/clang.exe` passed all quick entries:
 
 - architecture: 258 inputs, 5,171 dependencies, 666 policy entries;

@@ -1343,11 +1343,11 @@ Struct methods use `this.`. The compiler infers mutation from field writes and c
 
 ## Multiple source files
 
-Pass all files for one compilation unit to `meoc`. Declarations are visible across those files, and file order does not control name resolution. An executable build requires one `void main()`. The generated C and executable use the first input file's basename. With `--emit-c`, an optional final `.c` argument selects the output path.
+Pass all files for one compilation unit to `meo`. Declarations are visible across those files, and file order does not control name resolution. An executable build requires one `void main()`. The generated C and executable use the first input file's basename. With `--emit-c`, an optional final `.c` argument selects the output path.
 
 ```powershell
-meoc main.meo calculations.meo
-meoc --emit-c main.meo calculations.meo combined.c
+meo main.meo calculations.meo
+meo --emit-c main.meo calculations.meo combined.c
 ```
 
 Functions and methods can call themselves or one another, including across the listed files. Recursive invocations have separate local bindings and follow ordinary cleanup rules.
@@ -1857,9 +1857,9 @@ Both operations validate the opened handle's type and close it before returning 
 
 Packages add a local-only layer over the directory-module and import rules above. Each package has a `meo.toml` manifest and a required `src` directory at its root. A library may have an empty `src`; an application still requires its selected entry file. A package explicitly declares whether it is an application or a library.
 
-The Windows compiler and experimental Linux driver support `meoc build` for application packages and standalone C-library packages. The experimental macOS driver supports application packages with local source dependencies, but not standalone C-library package outputs. Remote dependencies are deferred.
+The Windows compiler and experimental Linux driver support `meo build` for application packages and standalone C-library packages. The experimental macOS driver supports application packages with local source dependencies, but not standalone C-library package outputs. Remote dependencies are deferred.
 
-For local-only applications, `meoc update` can create or refresh a `meo.lock` graph. If one exists, builds reject dependency-graph changes until it is updated; local source edits do not make it stale. `meoc build --locked` requires a current lockfile, and `--offline` is accepted for local-only builds. Targeted updates and Git dependency fetching are not yet implemented.
+For local-only applications, `meo update` can create or refresh a `meo.lock` graph. If one exists, builds reject dependency-graph changes until it is updated; local source edits do not make it stale. `meo build --locked` requires a current lockfile, and `--offline` is accepted for local-only builds. Targeted updates and Git dependency fetching are not yet implemented.
 
 Package names follow Meo module-identifier rules, including supported Unicode identifiers. Package and module names are case-sensitive; module declarations must match directory names exactly. The build tool reports an error if the host filesystem cannot represent or distinguish required names, including case-insensitive path conflicts, or if a required directory or output name is invalid.
 
@@ -1906,15 +1906,15 @@ Git packages may use relative path dependencies within the same checkout, includ
 
 The application-root `meo.lock` is a deterministically generated TOML file intended to be committed to version control. It covers the application's entire dependency graph; dependency packages' own lockfiles do not control that build. Its planned structure is a versioned graph of package instances and named dependency edges, including Git URLs, resolved commits, subdirectories, and the dependency declarations needed to detect graph changes. Local path declarations are recorded without machine-specific absolute paths; local source contents are not locked, so edits take effect on the next build. The exact serialization schema remains to be specified.
 
-A normal first build creates a lockfile when the graph includes Git dependencies. Local-only applications continue to build without one; `meoc update` may create a lockfile for them explicitly. Once present, a lockfile is used for subsequent builds: moving a tag does not change its locked commit, and changed dependency declarations require an explicit update before building. `meoc build --locked` fails if the lockfile is missing or stale, including for local-only applications.
+A normal first build creates a lockfile when the graph includes Git dependencies. Local-only applications continue to build without one; `meo update` may create a lockfile for them explicitly. Once present, a lockfile is used for subsequent builds: moving a tag does not change its locked commit, and changed dependency declarations require an explicit update before building. `meo build --locked` fails if the lockfile is missing or stale, including for local-only applications.
 
-Normal builds reuse cached dependencies and fetch missing locked commits when needed. `meoc build --offline` prohibits network access and fails when required cached content is unavailable; it may be combined with `--locked`. Cache contents used by a build must be verified against the locked commit, including detection of unexpected files that could affect compilation; altered or corrupt content is an error. A locked commit that cannot be obtained is an error, not permission to select another version.
+Normal builds reuse cached dependencies and fetch missing locked commits when needed. `meo build --offline` prohibits network access and fails when required cached content is unavailable; it may be combined with `--locked`. Cache contents used by a build must be verified against the locked commit, including detection of unexpected files that could affect compilation; altered or corrupt content is an error. A locked commit that cannot be obtained is an error, not permission to select another version.
 
-`meoc update` refreshes the whole graph. `meoc update a.c` targets the dependency path A → C from the application. A targeted update resolves new or changed transitive declarations required by the target, retains still-valid locked resolutions, and removes entries that become unreachable; unrelated resolutions remain unchanged. If multiple paths reach the same package instance, its dependency edge is shared: updating that edge through one path affects all paths to that instance. Updates resolve and validate the proposed graph before atomically replacing the lockfile; failure leaves the existing lockfile unchanged, although downloaded cache entries may remain.
+`meo update` refreshes the whole graph. `meo update a.c` targets the dependency path A → C from the application. A targeted update resolves new or changed transitive declarations required by the target, retains still-valid locked resolutions, and removes entries that become unreachable; unrelated resolutions remain unchanged. If multiple paths reach the same package instance, its dependency edge is shared: updating that edge through one path affects all paths to that instance. Updates resolve and validate the proposed graph before atomically replacing the lockfile; failure leaves the existing lockfile unchanged, although downloaded cache entries may remain.
 
 Builds and updates for the same application cannot overlap. Operations on different applications may proceed concurrently, and shared cache entries must be populated atomically so no operation observes a partial checkout.
 
-Run `meoc build` from the package directory to build an application and its local library dependencies. It creates `build/` if needed and writes an executable named after the package, with `.exe` on Windows. It prints the executable path on success but does not run it. A missing application entry is an error. A standalone library build instead prints a directory containing its matching generated C header and shared library; see [C library exports](#c-library-exports). Existing compiler commands accepting source files directly remain available, as shown below.
+Run `meo build` from the package directory to build an application and its local library dependencies. It creates `build/` if needed and writes an executable named after the package, with `.exe` on Windows. It prints the executable path on success but does not run it. A missing application entry is an error. A standalone library build instead prints a directory containing its matching generated C header and shared library; see [C library exports](#c-library-exports). Existing compiler commands accepting source files directly remain available, as shown below.
 
 The compiler builds to a temporary output and replaces the executable only after success. On failure it reports the error, returns a nonzero exit code, cleans up temporary files, and preserves any earlier executable, noting that it is from a previous build. Generated C and other intermediate files are temporary implementation details, not promised outputs. A second concurrent build of the same package is rejected with a clear error; builds of different packages may proceed independently.
 
@@ -2434,7 +2434,7 @@ public int64 rectangle_area(int64 v_width, int64 v_height) {
 }
 ```
 
-Run `meoc app/main.meo` from the project root, or pass the path to the entry file from another directory.
+Run `meo app/main.meo` from the project root, or pass the path to the entry file from another directory.
 
 ## Initial C interoperability milestone
 
@@ -4066,7 +4066,7 @@ The Windows source-file CLI accepts repeatable `--c-header` and `--native-lib` o
 
 Compiling C source included in packages is deferred. Consider it later as an explicit opt-in feature, with its toolchain, reproducibility and trust rules designed before implementation.
 
-For example, `meoc --c-header api.h --native-lib api.dll app.meo` links an executable against a supplied DLL. Users deploy DLLs separately under the supplied filename; the compiler does not copy them. A static library is linked into the executable. `meoc --emit-c --c-header api.h app.meo` validates the declarations and compiles the generated C without linking before emitting it; it does not require native libraries. If `--native-lib` is supplied with `--emit-c`, the explicitly listed libraries must provide each external function exactly once.
+For example, `meo --c-header api.h --native-lib api.dll app.meo` links an executable against a supplied DLL. Users deploy DLLs separately under the supplied filename; the compiler does not copy them. A static library is linked into the executable. `meo --emit-c --c-header api.h app.meo` validates the declarations and compiles the generated C without linking before emitting it; it does not require native libraries. If `--native-lib` is supplied with `--emit-c`, the explicitly listed libraries must provide each external function exactly once.
 
 On Windows and experimental Linux, package manifests may configure precompiled native inputs:
 

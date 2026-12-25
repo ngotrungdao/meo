@@ -52,11 +52,11 @@ static int write_new_file(const char *path, const char *content) {
 int meo_posix_create_command(int argc, char **argv) {
     if ((argc == 3 && !strcmp(argv[2], "--help")) ||
         (argc == 4 && !strcmp(argv[2], "cli") && !strcmp(argv[3], "--help"))) {
-        fputs("usage: meoc create cli <name>\n", stdout);
+        fputs("usage: meo create cli <name>\n", stdout);
         return 0;
     }
     if (argc != 4 || strcmp(argv[2], "cli") || !meo_cli_valid_project_name(argv[3])) {
-        fputs("usage: meoc create cli <name>\n"
+        fputs("usage: meo create cli <name>\n"
               "  <name> must be a valid Meo module name\n", stderr);
         return 2;
     }
@@ -117,7 +117,7 @@ int meo_posix_create_command(int argc, char **argv) {
         }
         written[kind] = 1;
     }
-    printf("Created %s\nNext: cd %s && meoc run\n", directory, directory);
+    printf("Created %s\nNext: cd %s && meo run\n", directory, directory);
     status = 0;
 cleanup:
     for (int kind = MEO_CLI_TEMPLATE_COUNT - 1; kind >= 0; --kind) {
@@ -204,13 +204,13 @@ static char *discover_project_root(const char *start) {
 }
 
 static int run_usage(void) {
-    fputs("usage: meoc run [--] [program arguments...]\n", stderr);
+    fputs("usage: meo run [--] [program arguments...]\n", stderr);
     return 2;
 }
 
 int meo_posix_run_command(int argc, char **argv, MeoPosixPackageBuild build) {
     if (argc == 3 && !strcmp(argv[2], "--help")) {
-        fputs("usage: meoc run [--] [program arguments...]\n", stdout);
+        fputs("usage: meo run [--] [program arguments...]\n", stdout);
         return 0;
     }
     int first_argument = argc;

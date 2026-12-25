@@ -63,8 +63,8 @@ cleanup:
     free(libraries);
     return status;
 usage:
-    fputs("usage: meoc [--no-weak-sets] [--no-weak-map-keys] [--c-header header.h ...] [--native-lib library ...] source.meo [more.meo ...]\n"
-          "       meoc --emit-c [--no-weak-sets] [--no-weak-map-keys] [--c-header header.h ...] [--native-lib library ...] source.meo [more.meo ...] [output.c]\n", stderr);
+    fputs("usage: meo [--no-weak-sets] [--no-weak-map-keys] [--c-header header.h ...] [--native-lib library ...] source.meo [more.meo ...]\n"
+          "       meo --emit-c [--no-weak-sets] [--no-weak-map-keys] [--c-header header.h ...] [--native-lib library ...] source.meo [more.meo ...] [output.c]\n", stderr);
     status = 2;
     goto cleanup;
 }
@@ -109,8 +109,8 @@ int main(void) {
                 valid = 0;
         }
         if (!valid) {
-            fputs("usage: meoc build [--debug] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
-                  "       meoc update [dependency.path]\n", stderr);
+            fputs("usage: meo build [--debug] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
+                  "       meo update [dependency.path]\n", stderr);
             status = 2;
         } else {
             status = meo_build_package(driver_build_native_package, locked, offline, update, target,

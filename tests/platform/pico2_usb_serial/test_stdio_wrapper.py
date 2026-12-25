@@ -57,7 +57,7 @@ PREFIX = (
 
 
 def build_host_wrapper(executable, stub, root, windows):
-    bundled = ROOT / "dist" / "meoc.exe"
+    bundled = ROOT / "dist" / "meo.exe"
     bundled_clang = ROOT / "dist" / "llvm" / "bin" / "clang.exe"
     compiler = os.environ.get("CC")
     if compiler:

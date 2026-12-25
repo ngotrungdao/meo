@@ -144,7 +144,7 @@ by the [Pico 2 W SDK and build instructions](#pico-2-w-sdk-and-build-instruction
 
 ```powershell
 $buffer = (Join-Path $w 'buffer-selfcheck-generated.c').Replace('\','/')
-dist\meoc.exe --emit-c --c-header tests\platform\pico2_usb_serial\buffer_bridge.h `
+dist\meo.exe --emit-c --c-header tests\platform\pico2_usb_serial\buffer_bridge.h `
   tests\platform\pico2_usb_serial\buffer_selfcheck.meo $buffer
 # Add "-DMEO_BUFFER_GENERATED_C=$buffer" to the existing CMake configure command.
 cmake --build "$w\build" --target meo_pico2_first_alloc_selfcheck `
@@ -293,7 +293,7 @@ $bundle = 'C:\Program Files\Raspberry Pi\Pico SDK v1.5.1'
 $env:PICO_SDK_PATH = 'C:\Program1s\pico\pico-sdk-2.3.1'
 $env:Path = "$bundle\gcc-arm-none-eabi\bin;$bundle\ninja;$bundle\cmake\bin;" + $env:Path
 $generated = (Join-Path $w 'led-selfcheck-generated.c').Replace('\','/')
-dist\meoc.exe --emit-c tests\platform\pico2_usb_serial\led_selfcheck.meo $generated
+dist\meo.exe --emit-c tests\platform\pico2_usb_serial\led_selfcheck.meo $generated
 cmake -S tests\platform\pico2_usb_serial\led -B "$w\build" -G Ninja `
   "-DMEO_GENERATED_C=$generated" -DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-arm-s `
   "-DPICO_CYW43_DRIVER_PATH=$w\cyw43-driver" -DPICO_TINYUSB_PATH=C:/Program1s/tinyUSB/tinyusb-0.21.0 `
@@ -435,7 +435,7 @@ $env:PICO_SDK_PATH = 'C:\Program1s\pico\pico-sdk-2.3.1'
 $env:Path = "$bundle\gcc-arm-none-eabi\bin;$bundle\ninja;$bundle\cmake\bin;" + $env:Path
 $w = Join-Path $env:TEMP 'meo-pico231-1c37a50847dd4d91bacb13902f27ac29'
 $generated = (Join-Path $w 'led-selfcheck-generated.c').Replace('\','/')
-dist\meoc.exe --emit-c tests\platform\pico2_usb_serial\led_selfcheck.meo $generated
+dist\meo.exe --emit-c tests\platform\pico2_usb_serial\led_selfcheck.meo $generated
 cmake -S tests\platform\pico2_usb_serial\led -B "$w\build-led" -G Ninja `
   "-DMEO_GENERATED_C=$generated" -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-arm-s `
   -DPICO_TINYUSB_PATH=C:/Program1s/tinyUSB/tinyusb-0.21.0 `

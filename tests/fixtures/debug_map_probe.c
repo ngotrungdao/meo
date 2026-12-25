@@ -42,7 +42,7 @@ static char *write_to_memory(const MeoDebugMap *map, size_t *length) {
 int main(void) {
     MeoDebugMap *map = meo_debug_map_create();
     if (!check(map != NULL, "create") ||
-        !check(meo_debug_map_set_compiler(map, "meoc", "test-1", 49), "compiler metadata") ||
+        !check(meo_debug_map_set_compiler(map, "meo", "test-1", 49), "compiler metadata") ||
         !check(meo_debug_map_set_source_root(map, ".", "relative-to-source-root"), "source root"))
         return 1;
     const char *path = "src/caf\u00e9 \"quoted\" file.meo\nline-two";
@@ -146,7 +146,7 @@ int main(void) {
                meo_debug_map_function_count(parsed) == 2 &&
                meo_debug_map_statement_count(parsed) == 3 &&
                meo_debug_map_local_count(parsed) == 3, "round-trip counts") ||
-        !check(!strcmp(meo_debug_map_compiler_name(parsed), "meoc") &&
+        !check(!strcmp(meo_debug_map_compiler_name(parsed), "meo") &&
                !strcmp(meo_debug_map_compiler_version(parsed), "test-1") &&
                meo_debug_map_stdlib_revision(parsed) == 49 &&
                !strcmp(meo_debug_map_source_root(parsed), ".") &&

@@ -157,14 +157,14 @@ def main():
     created = subprocess.run([str(compiler), "create", "cli", "m0_probe"], cwd=work,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if created.returncode:
-        raise RuntimeError("meoc create failed: " + created.stderr.decode("utf-8", "replace"))
+        raise RuntimeError("meo create failed: " + created.stderr.decode("utf-8", "replace"))
     source = root / "src" / "m0_probe" / "main.meo"
     source.write_text(SPIKE_SOURCE, encoding="utf-8")
     generated = root / "spike.c"
     emitted = subprocess.run([str(compiler), "--emit-c", str(source), str(generated)], cwd=root,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if emitted.returncode:
-        raise RuntimeError("meoc --emit-c failed: " + emitted.stderr.decode("utf-8", "replace"))
+        raise RuntimeError("meo --emit-c failed: " + emitted.stderr.decode("utf-8", "replace"))
     lines = generated.read_text(encoding="utf-8").splitlines()
     markers = [index for index, line in enumerate(lines, 1) if line.strip() == "meo_source_line = 5;"]
     if len(markers) != 1:

@@ -38,12 +38,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang lld
       - name: Build Linux compiler
-        run: python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/meoc"
+        run: python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/meo"
       - name: Verify versioned distribution
         run: python3 scripts/distribution.py --verify "$RUNNER_TEMP" --source-root .
       - name: Probe NDK cross compilation
         run: |
-          python3 tests/harness/run_android_feasibility.py --compiler "$RUNNER_TEMP/meoc" \
+          python3 tests/harness/run_android_feasibility.py --compiler "$RUNNER_TEMP/meo" \
             --ndk "$ANDROID_NDK_HOME" --compile-only
       - name: Install Android emulator image
         run: |
@@ -73,30 +73,30 @@ jobs:
           done
           timeout 30 "$adb" -s emulator-5554 wait-for-device
           timeout 300 bash -c 'until [ "$("$1" -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' _ "$adb"
-          python3 tests/harness/run_android_feasibility.py --compiler "$RUNNER_TEMP/meoc" \
+          python3 tests/harness/run_android_feasibility.py --compiler "$RUNNER_TEMP/meo" \
             --ndk "$ANDROID_NDK_HOME" --adb "$adb" --serial emulator-5554
-          python3 tests/harness/run_android_driver_tests.py --compiler "$RUNNER_TEMP/meoc" \
+          python3 tests/harness/run_android_driver_tests.py --compiler "$RUNNER_TEMP/meo" \
             --ndk "$ANDROID_NDK_HOME" --adb "$adb" --serial emulator-5554
-          python3 tests/harness/run_android_sandbox_probe.py --compiler "$RUNNER_TEMP/meoc" \
+          python3 tests/harness/run_android_sandbox_probe.py --compiler "$RUNNER_TEMP/meo" \
             --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME" \
             --adb "$adb" --serial emulator-5554
           cp -R examples/95_stock_library "$RUNNER_TEMP/stock-x86"
           stock_bundle="$(cd "$RUNNER_TEMP/stock-x86" && \
             MEO_CLANG="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android35-clang" \
-            "$RUNNER_TEMP/meoc" build --target android-x86_64)"
+            "$RUNNER_TEMP/meo" build --target android-x86_64)"
           python3 tests/harness/run_android_sandbox_probe.py --stock-library-bundle "$stock_bundle" \
             --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME" \
             --adb "$adb" --serial emulator-5554 --abi x86_64
           abis="$("$adb" -s emulator-5554 shell getprop ro.product.cpu.abilist | tr -d '\r')"
           case ",$abis," in
             *,arm64-v8a,*)
-              python3 tests/harness/run_android_sandbox_probe.py --compiler "$RUNNER_TEMP/meoc" \
+              python3 tests/harness/run_android_sandbox_probe.py --compiler "$RUNNER_TEMP/meo" \
                 --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME" \
                 --adb "$adb" --serial emulator-5554 --abi arm64-v8a
               cp -R examples/95_stock_library "$RUNNER_TEMP/stock-arm64"
               stock_bundle="$(cd "$RUNNER_TEMP/stock-arm64" && \
                 MEO_CLANG="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang" \
-                "$RUNNER_TEMP/meoc" build --target android-arm64)"
+                "$RUNNER_TEMP/meo" build --target android-arm64)"
               python3 tests/harness/run_android_sandbox_probe.py --stock-library-bundle "$stock_bundle" \
                 --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME" \
                 --adb "$adb" --serial emulator-5554 --abi arm64-v8a

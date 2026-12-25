@@ -45,7 +45,7 @@ int main(int argc, char **argv) {
     if (command == MEO_CLI_COMMAND_DEBUG)
         return meo_linux_debug_command(argc, argv, build_package_for_debug);
     if (command == MEO_CLI_COMMAND_CHECK) {
-        fprintf(stderr, "meoc %s is not implemented in this developer-command slice\n", argv[1]);
+        fprintf(stderr, "meo %s is not implemented in this developer-command slice\n", argv[1]);
         return 2;
     }
     if (command == MEO_CLI_COMMAND_BUILD || command == MEO_CLI_COMMAND_UPDATE) {
@@ -67,8 +67,8 @@ int main(int argc, char **argv) {
             else if (update && !target && argv[i][0] != '-')
                 target = argv[i];
             else {
-                fputs("usage: meoc build [--debug] [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
-                      "       meoc update [dependency.path]\n", stderr);
+                fputs("usage: meo build [--debug] [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
+                      "       meo update [dependency.path]\n", stderr);
                 return 2;
             }
         }
@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
                                           libraries, library_count, destination, emit_only, disabled);
     goto cleanup;
 usage:
-    fputs("usage: meoc [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--emit-c] [--c-header path] [--native-lib path] [--no-weak-sets] [--no-weak-map-keys] source.meo [more.meo ...] [output.c]\n", stderr);
+    fputs("usage: meo [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--emit-c] [--c-header path] [--native-lib path] [--no-weak-sets] [--no-weak-map-keys] source.meo [more.meo ...] [output.c]\n", stderr);
     status = 2;
 cleanup:
     free(libraries);

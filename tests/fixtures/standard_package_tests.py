@@ -20,7 +20,7 @@ def main():
         root = Path(directory)
         tools = root / "installed"
         tools.mkdir()
-        compiler = Path(shutil.copy2(installed, tools / "meoc.exe"))
+        compiler = Path(shutil.copy2(installed, tools / "meo.exe"))
         library = tools / "stdlib"
         shutil.copytree(installed.parent / "stdlib", library)
         repo = Path(__file__).resolve().parents[2]

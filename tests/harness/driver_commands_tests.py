@@ -66,11 +66,11 @@ def main():
                 raise RuntimeError(f"{label} failed: {(status, stdout, stderr)!r}")
 
         status, stdout, _ = run(["help"])
-        if status or "meoc create cli <name>" not in stdout or "meoc run [--]" not in stdout:
+        if status or "meo create cli <name>" not in stdout or "meo run [--]" not in stdout:
             raise RuntimeError("top-level help did not describe the developer commands")
 
         status, stdout, stderr = run(["create", "cli", "cli_app"])
-        if status or stdout != "Created cli_app\nNext: cd cli_app && meoc run\n" or stderr:
+        if status or stdout != "Created cli_app\nNext: cd cli_app && meo run\n" or stderr:
             raise RuntimeError(f"create cli failed: {(status, stdout, stderr)!r}")
         project = root / "cli_app"
         expected = {
@@ -84,7 +84,7 @@ def main():
             raise RuntimeError("create cli did not create the documented files")
         for arguments in (["create", "--help"], ["create", "cli", "--help"]):
             status, stdout, stderr = run(arguments)
-            if status or stderr or "usage: meoc create cli" not in stdout:
+            if status or stderr or "usage: meo create cli" not in stdout:
                 raise RuntimeError(f"create help failed: {arguments}")
         status, _, stderr = run(["create", "cli", "café"])
         if status or stderr or not (root / "café" / "src" / "café" / "main.meo").is_file():
@@ -109,7 +109,7 @@ def main():
         run(["run", "--", "Bình"], cwd=project, expect=(0, "Hello, Bình!\n", ""))
         run(["run"], cwd=project / "src" / "cli_app", expect=(0, "Hello, world!\n", ""))
         status, stdout, stderr = run(["run", "--help"], cwd=project)
-        if status or stderr or "usage: meoc run" not in stdout:
+        if status or stderr or "usage: meo run" not in stdout:
             raise RuntimeError("run --help failed")
         for arguments in (["run", "extra"], ["run", "--unknown"]):
             status, _, _ = run(arguments, cwd=project)

@@ -33,9 +33,9 @@ approved source block and existing import spellings.
 ## Reproduction
 
 Use Windows x64, Linux x64 under WSL and macOS ARM64. Under tiny/phase10
-use 10.1-940f92b and 10.9-final with windows/meoc.exe or linux/meoc.
+use 10.1-940f92b and 10.9-final with windows/meo.exe or linux/meo.
 On macOS use the same directory names under ~/meo-baselines with
-install/meoc. Use the staged Windows Clang and MinGW sysroot or
+install/meo. Use the staged Windows Clang and MinGW sysroot or
 /usr/bin/clang on POSIX. Use a separate scratch directory per run.
 The commands below use [harness](../../../tests/harness) or
 [fixtures](../../../tests/fixtures). Supply --compiler and --cc unless noted.

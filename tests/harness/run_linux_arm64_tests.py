@@ -47,7 +47,7 @@ def main():
         else:
             backend = clang
         env = dict(os.environ, MEO_CLANG=str(backend), TMPDIR=str(temporary))
-        compiler = root / "meoc"
+        compiler = root / "meo"
         guest = [args.qemu.resolve(), "-L", args.sysroot.resolve()] if args.qemu else []
         compiler_guest = [] if args.host_cc else guest
         target = ["--target", "linux-arm64"] if args.host_cc else []

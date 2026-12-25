@@ -10,13 +10,13 @@ int meo_cli_valid_project_name(const char *name) {
 }
 
 void meo_cli_print_help(void) {
-    fputs("usage: meoc <command> [options]\n"
-          "       meoc create cli <name>\n"
-          "       meoc run [--] [program arguments...]\n"
-          "       meoc debug --dap [-- program arguments...]\n"
-          "       meoc build [--debug] [package options]\n"
-          "       meoc update [dependency.path]\n"
-          "       meoc [compiler options] source.meo [more.meo ...]\n", stdout);
+    fputs("usage: meo <command> [options]\n"
+          "       meo create cli <name>\n"
+          "       meo run [--] [program arguments...]\n"
+          "       meo debug --dap [-- program arguments...]\n"
+          "       meo build [--debug] [package options]\n"
+          "       meo update [dependency.path]\n"
+          "       meo [compiler options] source.meo [more.meo ...]\n", stdout);
 }
 
 static char *format_template(const char *format, const char *name) {
@@ -56,10 +56,10 @@ char *meo_cli_template_file(int kind, const char *name) {
         case MEO_CLI_TEMPLATE_README:
             return format_template(
                 "# %s\n\n"
-                "This application was created with `meoc create cli`.\n\n"
+                "This application was created with `meo create cli`.\n\n"
                 "Run it from this directory:\n\n"
                 "```text\n"
-                "meoc run\n"
+                "meo run\n"
                 "```\n", name);
         case MEO_CLI_TEMPLATE_GITIGNORE:
             return format_template("build/\n", name);

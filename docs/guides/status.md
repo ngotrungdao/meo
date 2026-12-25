@@ -40,9 +40,9 @@ The current compiler supports:
   preservation;
 - reusable check-only analysis contexts with structured diagnostics and
   resolved symbol/type snapshots.
-- developer entry commands `meoc create cli <name>` and `meoc run` over the
+- developer entry commands `meo create cli <name>` and `meo run` over the
   existing package build and publication path;
-- an explicit debug build profile via `meoc build --debug`, with `-g -O0`
+- an explicit debug build profile via `meo build --debug`, with `-g -O0`
   Clang flags and a separate `build/debug/` artifact;
 - a versioned, validated debug-map contract with a deterministic JSON writer
   and reader. Debug builds emit function/statement/local records, per-line
@@ -51,11 +51,11 @@ The current compiler supports:
   exceptions and closures on Windows and WSL/Linux. On experimental macOS arm64,
   debug builds also publish the matching `.dSYM` beside the executable and
   pass the same source breakpoint probe with ad-hoc get-task-allow signing on
-  noninteractive SSH. `meoc debug --dap` now runs scripted DAP sessions on
+  noninteractive SSH. `meo debug --dap` now runs scripted DAP sessions on
   Windows, WSL/Linux and experimental macOS arm64, forwarding the built
   program, caller cwd, arguments and exit status. The macOS debug command
   ad-hoc signs its debug executable with `get-task-allow` before launching the
-  adapter; normal builds are unchanged. `meoc check` remains unimplemented.
+  adapter; normal builds are unchanged. `meo check` remains unimplemented.
   The first debugger-presentation slice now shows qualified Meo frame names,
   hides unmapped helper frames/temporaries and presents scalar arguments,
   locals, booleans and typed enum/flags numbers from sidecar metadata,

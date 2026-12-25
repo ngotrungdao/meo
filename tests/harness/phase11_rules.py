@@ -116,9 +116,9 @@ def main():
     base, out = args.base.resolve(), args.save.resolve()
     out.mkdir(parents=True)
     host, directory, name = {
-        "win32": ("windows", "windows", "meoc.exe"),
-        "linux": ("linux", "linux", "meoc"),
-        "darwin": ("mac", "install", "meoc"),
+        "win32": ("windows", "windows", "meo.exe"),
+        "linux": ("linux", "linux", "meo"),
+        "darwin": ("mac", "install", "meo"),
     }[sys.platform]
     tool = args.candidate.resolve() if args.candidate else base / directory / name
     expected = json.loads(args.record.read_text(encoding="utf8"))[host]["candidate"]

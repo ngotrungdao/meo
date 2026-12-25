@@ -131,7 +131,7 @@ def build(llvm_root, destination):
                 ROOT / "third_party" / "tomlc17"]
     destination.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="meo-build-", dir=destination) as directory:
-        built = Path(directory) / "meoc.exe"
+        built = Path(directory) / "meo.exe"
         command = [str(clang), "--no-default-config", "--target=x86_64-w64-windows-gnu",
                    f"--sysroot={sysroot}", f"--ld-path={linker}", "-rtlib=libgcc", "-static",
                    "-std=c99", "-O2", "-Wall", "-Wl,--dynamicbase", "-o", str(built)]
@@ -146,7 +146,7 @@ def build(llvm_root, destination):
             package_metadata = llvm_root / "MINGW-PACKAGES.txt"
             if package_metadata.is_file():
                 shutil.copy2(package_metadata, destination / package_metadata.name)
-        publish_compiler(built, destination / "meoc.exe")
+        publish_compiler(built, destination / "meo.exe")
 
 
 def build_linux(clang, output):
@@ -192,7 +192,7 @@ def build_linux(clang, output):
     includes = [ROOT / "compiler" / "include", compiler, ROOT / "runtime",
                 ROOT / "third_party" / "tomlc17"]
     with tempfile.TemporaryDirectory(prefix=".meo-build-", dir=output.parent) as directory:
-        built = Path(directory) / "meoc"
+        built = Path(directory) / "meo"
         command = [str(clang), "-fuse-ld=lld", "-std=c99", "-O2", "-Wall", "-pthread",
                    "-o", str(built)]
         for include in includes:
@@ -246,14 +246,14 @@ def build_macos(clang, output):
                 ROOT / "third_party" / "tomlc17"]
     with tempfile.TemporaryDirectory(prefix="meo-build-", dir="/tmp") as directory, \
             tempfile.TemporaryDirectory(prefix=".meo-build-", dir=output.parent) as stage:
-        built = Path(directory) / "meoc"
+        built = Path(directory) / "meo"
         command = [str(clang), "-std=c99", "-O2", "-Wall", "-pthread", "-o", str(built)]
         for include in includes:
             command.extend(["-I", str(include)])
         command.extend(str(unit) for unit in units)
         command.extend(["-lm", "-liconv"])
         subprocess.run(command, cwd=ROOT, check=True)
-        staged = Path(stage) / "meoc"
+        staged = Path(stage) / "meo"
         shutil.copy2(built, staged)
         publish_compiler(staged, output)
 

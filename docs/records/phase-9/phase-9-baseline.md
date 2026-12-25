@@ -16,9 +16,9 @@ match the pinned sources byte for byte on each host.
 
 | Host | Reference compiler | Bytes | SHA-256 of executable |
 | --- | --- | ---: | --- |
-| Windows | `tiny/phase9/9.1.1-7e8137e/windows/meoc.exe` | 1,465,344 | `a3dab0cb8ddf60e4715a9766bbd41351def446f2461f9d46802f098bdf3bd957` |
-| WSL | `tiny/phase9/9.1.1-7e8137e/linux/meoc` | 1,325,592 | `cb193b76bd1b4054a6172f246d998b0d2996458547c2905c8653cc8314060215` |
-| macOS | `~/meo-baselines/9.1.1-7e8137e/macos/meoc` | 1,351,720 | `91979bb6cab3f239fb0bdfb5a867c1d6a81efffcad7e2688c256aa0d17f4638d` |
+| Windows | `tiny/phase9/9.1.1-7e8137e/windows/meo.exe` | 1,465,344 | `a3dab0cb8ddf60e4715a9766bbd41351def446f2461f9d46802f098bdf3bd957` |
+| WSL | `tiny/phase9/9.1.1-7e8137e/linux/meo` | 1,325,592 | `cb193b76bd1b4054a6172f246d998b0d2996458547c2905c8653cc8314060215` |
+| macOS | `~/meo-baselines/9.1.1-7e8137e/macos/meo` | 1,351,720 | `91979bb6cab3f239fb0bdfb5a867c1d6a81efffcad7e2688c256aa0d17f4638d` |
 
 Windows and WSL paths start at the repository root. The Mac path is on
 the configured test host. These are local artifacts outside version control.
@@ -80,10 +80,10 @@ Windows distribution root containing LLVM and MinGW.
 python source/scripts/build.py --llvm-root BUNDLE --output-dir windows
 # Linux WSL
 mkdir linux
-python3 source/scripts/build.py --clang /usr/bin/clang --output linux/meoc
+python3 source/scripts/build.py --clang /usr/bin/clang --output linux/meo
 # macOS
 mkdir macos
-python3 source/scripts/build.py --clang /usr/bin/clang --output macos/meoc
+python3 source/scripts/build.py --clang /usr/bin/clang --output macos/meo
 ```
 
 ### Checksums
@@ -114,7 +114,7 @@ with different paths, timestamps or system SDKs may change executable hashes.
 ### Smoke verification
 
 Each retained compiler built the following `main.meo` with its default
-executable build command, `meoc main.meo`. WSL and macOS used
+executable build command, `meo main.meo`. WSL and macOS used
 `MEO_CLANG=/usr/bin/clang`. The source uses LF after both lines.
 
 ```meo

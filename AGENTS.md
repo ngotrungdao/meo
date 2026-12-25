@@ -83,7 +83,7 @@ Meo is an experimental, statically typed systems language with these goals:
   requested.
 - Start ordinary changes with the lightweight tier:
   ```text
-  python tests/harness/run_quick.py --compiler dist/meoc.exe --cc dist/llvm/bin/clang.exe
+  python tests/harness/run_quick.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
   ```
   The tier definitions and prerequisites live in the
   [test inventory](tests/test_inventory.json) and
@@ -92,10 +92,10 @@ Meo is an experimental, statically typed systems language with these goals:
   historical phase record.
 - **Required new regression path:** every user-facing change or bug fix must
   add or update a regression test that creates a real project with
-  `meoc create cli <name>`, builds it, and exercises it through `meoc run` or
+  `meo create cli <name>`, builds it, and exercises it through `meo run` or
   the relevant CLI path. Check arguments, working directory, output or exit
   status as applicable. Do not rely only on a raw single-file
-  `meoc file.meo` or `--emit-c` fixture. Extend
+  `meo file.meo` or `--emit-c` fixture. Extend
   [driver_commands_tests.py](tests/harness/driver_commands_tests.py) or add a
   focused harness following the same rule. Low-level compiler/runtime tests
   remain required when the raw interface is the subject.

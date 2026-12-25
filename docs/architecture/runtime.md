@@ -268,7 +268,7 @@ File and package work share the [scoped wait](../language/async-runtime.md#final
 For the counted audit, create a scratch directory. The runner copies the
 allocation probe into a temporary subdirectory for each case and removes
 that case's files on exit. Run `python3 tests/harness/run_runtime_cases.py`
-with `--compiler ./meoc --cc /usr/bin/clang --scratch scratch --async-audit`,
+with `--compiler ./meo --cc /usr/bin/clang --scratch scratch --async-audit`,
 adjusting paths for the local toolchain. Use `--test-case async_file_pool`
 to restrict the audit to one fixture.
 

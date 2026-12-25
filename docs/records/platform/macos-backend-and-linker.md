@@ -25,7 +25,7 @@ established. Set `MEO_CLANG` to the
 backend path, or put `clang` on `PATH`. Build with:
 
 ```sh
-python3 scripts/build.py --clang /usr/bin/clang --output /path/to/meoc
+python3 scripts/build.py --clang /usr/bin/clang --output /path/to/meo
 ```
 
 The driver stages backend output under a fixed-prefix `/tmp` directory,
@@ -95,7 +95,7 @@ Build from macOS with:
 ```sh
 MEO_IOS_SIMULATOR_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)" \
   MEO_CLANG="$(xcrun --find clang)" \
-  meoc --target ios-arm64-simulator \
+  meo --target ios-arm64-simulator \
     --c-header UIKitBridge.h --native-source UIKitBridge.m main.meo
 ```
 

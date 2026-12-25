@@ -24,7 +24,7 @@ int package_local_lock(Graph *graph, Package *root, int update, int locked) {
             goto cleanup;
         }
         if (locked) {
-            fputs("meo.lock is missing; run meoc update\n", stderr);
+            fputs("meo.lock is missing; run meo update\n", stderr);
             goto cleanup;
         }
         if (!update) {
@@ -94,7 +94,7 @@ int package_local_lock(Graph *graph, Package *root, int update, int locked) {
     else if (!actual_doc.ok)
         fprintf(stderr, "invalid meo.lock: %s\n", actual_doc.errmsg);
     else if (!package_lock_equal(expected_doc.toptab, actual_doc.toptab))
-        fputs("meo.lock is stale; run meoc update\n", stderr);
+        fputs("meo.lock is stale; run meo update\n", stderr);
     else
         ok = 1;
     toml_free(expected_doc);

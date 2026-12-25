@@ -103,6 +103,6 @@ removable.
   installed program built and ran (`separate-install-ok`).
 - WSL Linux build and installation-manifest verification: PASS.
 - macOS build and installation-manifest verification: PASS.
-- `tests/harness/stdlib_distribution.py --compiler .\dist\meoc.exe --cc .\dist\llvm\bin\clang.exe`: PASS,
+- `tests/harness/stdlib_distribution.py --compiler .\dist\meo.exe --cc .\dist\llvm\bin\clang.exe`: PASS,
   including manifest verification, native host checks, package loading and
   rollback.

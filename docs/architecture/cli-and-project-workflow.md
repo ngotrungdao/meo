@@ -4,11 +4,11 @@
 
 ## Implementation status
 
-- `meoc create cli <name>` is implemented.
-- `meoc run [--] [program arguments...]` is implemented over the existing
+- `meo create cli <name>` is implemented.
+- `meo run [--] [program arguments...]` is implemented over the existing
   package build and atomic publication path.
 - Shared command classification and help are implemented.
-- `meoc debug`, `meoc check`, build profiles, source locations and LSP remain
+- `meo debug`, `meo check`, build profiles, source locations and LSP remain
   proposed and are not enabled by this slice.
 
 This document defines the user-facing project commands, build profiles,
@@ -45,21 +45,21 @@ change language rules, ownership semantics or the public compiler API.
 The first user-facing surface is:
 
 ```text
-meoc create cli <name>
-meoc run [--] [program arguments...]
-meoc debug --dap [--] [program arguments...]
-meoc build [--debug]
-meoc update [dependency.path]
-meoc check [path]
+meo create cli <name>
+meo run [--] [program arguments...]
+meo debug --dap [--] [program arguments...]
+meo build [--debug]
+meo update [dependency.path]
+meo check [path]
 ```
 
 The existing forms remain:
 
 ```text
-meoc source.meo
-meoc --emit-c source.meo [output.c]
-meoc build [existing package options]
-meoc update [dependency.path]
+meo source.meo
+meo --emit-c source.meo [output.c]
+meo build [existing package options]
+meo update [dependency.path]
 ```
 
 `create`, `run`, `debug` and `check` are reserved only as the first argument
@@ -69,7 +69,7 @@ to the program without shell interpretation.
 
 ### Help and usage
 
-- `meoc help` and `meoc <command> --help` print concise command help.
+- `meo help` and `meo <command> --help` print concise command help.
 - `-h`/`--help` must not create files or start a program/debugger.
 - Unknown commands, invalid options and missing required operands exit with
   status 2 and print usage on stderr.
@@ -108,7 +108,7 @@ use requires it.
 ### Syntax
 
 ```text
-meoc create cli cli_app
+meo create cli cli_app
 ```
 
 The first positional argument after `create` is a template name; the second
@@ -153,24 +153,24 @@ enough for a starter.
 `README.md` should contain only current instructions:
 
 ```text
-meoc run
-meoc debug --dap
+meo run
+meo debug --dap
 ```
 
 The generated `.gitignore` excludes the package `build/` directory.
 
 Future templates can be added as `lib`, `native-lib` and similar named
-profiles without changing `meoc create <template> <name>`.
+profiles without changing `meo create <template> <name>`.
 
 ## Build profiles and artifacts
 
-The default `meoc build` and raw compiler path keep their existing behavior.
+The default `meo build` and raw compiler path keep their existing behavior.
 The first profile addition is:
 
 ```text
-meoc build --debug
-meoc run
-meoc debug --dap
+meo build --debug
+meo run
+meo debug --dap
 ```
 
 ### Debug profile
@@ -196,7 +196,7 @@ The lockfile and package lock remain shared build-root state so package
 mutation is still serialized. Build profiles may later add a release directory;
 they must not silently change the meaning of the existing normal path.
 
-`meoc run` uses the normal build profile. `meoc debug` always uses the debug
+`meo run` uses the normal build profile. `meo debug` always uses the debug
 profile. There is no implicit profile switch based on whether a debugger is
 attached.
 
@@ -205,11 +205,11 @@ attached.
 ### Contract
 
 ```text
-meoc run
-meoc run -- --verbose "file with spaces.txt"
+meo run
+meo run -- --verbose "file with spaces.txt"
 ```
 
-`meoc run`:
+`meo run`:
 
 1. Resolves the application project.
 2. Runs the normal package build through the existing plan/compile/publish
@@ -240,7 +240,7 @@ remains required.
 The first supported form is:
 
 ```text
-meoc debug --dap [--] [program arguments...]
+meo debug --dap [--] [program arguments...]
 ```
 
 `--dap` makes the command a DAP server over stdin/stdout for the VS Code
@@ -248,7 +248,7 @@ extension. All diagnostic/build chatter goes to stderr or a separate log, never
 to the DAP stdout stream. The process must not start until the debug build
 and launch configuration are ready.
 
-Without `--dap`, `meoc debug` should not hang or silently produce a session:
+Without `--dap`, `meo debug` should not hang or silently produce a session:
 the MVP prints a short usage pointing to `--dap` until a terminal frontend
 exists. A future `--tui` mode can wrap LLDB/GDB without changing `--dap`.
 
@@ -309,7 +309,7 @@ behalf. Pausing at a breakpoint must not change ownership state.
 
 ## Check
 
-`meoc check` uses the reusable analysis API from
+`meo check` uses the reusable analysis API from
 [analysis.c](../../compiler/src/core/analysis.c) and
 [compiler.h](../../compiler/include/compiler.h), not a new parser path. It:
 

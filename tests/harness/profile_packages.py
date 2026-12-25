@@ -216,7 +216,7 @@ def main():
         instrument(root)
         tools = root / "bin"
         tools.mkdir()
-        probe = tools / ("meoc.exe" if WINDOWS else "meoc")
+        probe = tools / ("meo.exe" if WINDOWS else "meo")
         flags = (["--llvm-root", compiler.parent, "--output-dir", tools] if WINDOWS else
                  ["--clang", args.cc.resolve(), "--output", probe])
         subprocess.run([sys.executable, root / "scripts/build.py", *flags], check=True)

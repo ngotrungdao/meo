@@ -490,7 +490,7 @@ guard and its stricter workload limits in place.
 
 The [monitor](../../../tests/harness/windows_build_monitor.py) calibrates
 for 60 seconds and requires five quiet seconds. Idle samples never enter
-active trend windows. Only observed meoc.exe, clang.exe, ld.lld.exe and
+active trend windows. Only observed meo.exe, clang.exe, ld.lld.exe and
 lld-link.exe alongside Python launchers qualify as builds. Unknown,
 mixed and incomplete observations use runtime treatment. Track complete
 one-second medians separately for each phase. Compare build medians by

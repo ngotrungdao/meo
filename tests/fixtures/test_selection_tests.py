@@ -13,7 +13,7 @@ RUNNER = ROOT / "tests" / "harness" / "run.py"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "meoc.exe")
+    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "meo.exe")
     compiler = parser.parse_args().compiler.resolve()
 
     def run(names):

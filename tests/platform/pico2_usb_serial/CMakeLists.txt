@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.13)
 
 if(NOT DEFINED MEO_GENERATED_C OR NOT EXISTS "${MEO_GENERATED_C}")
-    message(FATAL_ERROR "Set MEO_GENERATED_C to an existing C file emitted by meoc")
+    message(FATAL_ERROR "Set MEO_GENERATED_C to an existing C file emitted by meo")
 endif()
 
 include("$ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake")

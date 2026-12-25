@@ -21,16 +21,16 @@ Build from the checkout on Windows x64 and WSL x64, and from the extracted archi
 
 ```
 python scripts/build.py --llvm-root tiny/phase9/9.5/windows --output-dir tiny/phase10/10.1-940f92b/windows
-wsl python3 scripts/build.py --clang /usr/bin/clang --output tiny/phase10/10.1-940f92b/linux/meoc
-python3 scripts/build.py --clang /usr/bin/clang --output install/meoc
+wsl python3 scripts/build.py --clang /usr/bin/clang --output tiny/phase10/10.1-940f92b/linux/meo
+python3 scripts/build.py --clang /usr/bin/clang --output install/meo
 ```
 
 Rollback by selecting the untouched compiler beside its staged stdlib. No global install changed. For a fresh rebuild run `git worktree add --detach ../meo-r45 940f92b` and repeat the matching build with a fresh output directory and the original absolute toolchain path.
 
 ```
-tiny/phase10/10.1-940f92b/windows/meoc.exe --emit-c main.meo rollback.c
-wsl tiny/phase10/10.1-940f92b/linux/meoc --emit-c main.meo rollback.c
-$HOME/meo-baselines/10.1-940f92b/install/meoc --emit-c main.meo rollback.c
+tiny/phase10/10.1-940f92b/windows/meo.exe --emit-c main.meo rollback.c
+wsl tiny/phase10/10.1-940f92b/linux/meo --emit-c main.meo rollback.c
+$HOME/meo-baselines/10.1-940f92b/install/meo --emit-c main.meo rollback.c
 ```
 
 ## 10.1.2 Public and private surface
@@ -99,7 +99,7 @@ Search `rg -n 'TcpListener|TcpStream|meoNet|std\.net|meo_text_|textcase' compile
 
 ## 10.1.6 Executable baseline
 
-Run [phase10_baseline.py](../../../tests/harness/phase10_baseline.py) with `--compiler <pair>/meoc --cc /usr/bin/clang --save <pair>/audit`. On Windows use meoc.exe and `tiny/phase9/9.5/windows/llvm/bin/clang.exe`. The audit directories beside the frozen binaries retain six source files, emitted C, library listing and report.json per host. They are local artifacts. Temporary source paths can affect C hashes and sizes.
+Run [phase10_baseline.py](../../../tests/harness/phase10_baseline.py) with `--compiler <pair>/meo --cc /usr/bin/clang --save <pair>/audit`. On Windows use meo.exe and `tiny/phase9/9.5/windows/llvm/bin/clang.exe`. The audit directories beside the frozen binaries retain six source files, emitted C, library listing and report.json per host. They are local artifacts. Temporary source paths can affect C hashes and sizes.
 
 Median of three fresh processes per case, milliseconds including startup. Peak is compiler working set on Windows or RSS on POSIX. Compile/link uses C99 without optimization, -lm and Windows TCP -lws2_32. A separate runtime validation probe counts allocation attempts. TCP counts depend on scheduling and partial reads.
 

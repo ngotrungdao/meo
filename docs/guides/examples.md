@@ -60,7 +60,7 @@ In example 52, the closure captures the original factor by value. In example 54,
 From the repository root, build the compiler as above and set these paths:
 
 ```powershell
-$meoc = (Resolve-Path '.\dist\meoc.exe').Path
+$meo = (Resolve-Path '.\dist\meo.exe').Path
 $clang = (Resolve-Path '.\dist\llvm\bin\clang.exe').Path
 $sysroot = (Resolve-Path '.\dist\mingw').Path
 $linker = Join-Path (Split-Path $clang) 'ld.lld.exe'
@@ -79,30 +79,30 @@ if (-not $ar) { $ar = Get-Command ar -ErrorAction Stop }
 For examples 49–52, 59–60, and 64, compile and run the desired source, for example:
 
 ```powershell
-& $meoc '.\examples\49_exceptions\main.meo'
+& $meo '.\examples\49_exceptions\main.meo'
 & '.\examples\49_exceptions\main.exe'
 ```
 
 For numeric conversions:
 
 ```powershell
-& $meoc '.\examples\81_numeric_conversion\main.meo'
+& $meo '.\examples\81_numeric_conversion\main.meo'
 & '.\examples\81_numeric_conversion\main.exe'
-& $meoc '.\examples\82_conversion_matrix\main.meo'
+& $meo '.\examples\82_conversion_matrix\main.meo'
 & '.\examples\82_conversion_matrix\main.exe'
 ```
 
 For weak object casts:
 
 ```powershell
-& $meoc '.\examples\83_object_casts\main.meo'
+& $meo '.\examples\83_object_casts\main.meo'
 & '.\examples\83_object_casts\main.exe'
 ```
 
 For the interactive console example:
 
 ```powershell
-& $meoc '.\examples\78_console_input\app\main.meo'
+& $meo '.\examples\78_console_input\app\main.meo'
 & '.\examples\78_console_input\app\main.exe'
 ```
 
@@ -111,14 +111,14 @@ Enter an integer, or press Ctrl+Z then Enter on Windows to signal end of input.
 For the command-line arguments example:
 
 ```powershell
-& $meoc '.\examples\79_process_arguments\app\main.meo'
+& $meo '.\examples\79_process_arguments\app\main.meo'
 & '.\examples\79_process_arguments\app\main.exe' hello 'two words'
 ```
 
 For the stderr and exit-code example:
 
 ```powershell
-& $meoc '.\examples\80_cli_status\app\main.meo'
+& $meo '.\examples\80_cli_status\app\main.meo'
 & '.\examples\80_cli_status\app\main.exe' Ada
 & '.\examples\80_cli_status\app\main.exe'
 $LASTEXITCODE # 2
@@ -127,7 +127,7 @@ $LASTEXITCODE # 2
 For the streaming example, run Windows `where.exe` to locate `cmd.exe` on `PATH`:
 
 ```powershell
-& $meoc '.\examples\89_process_streams\app\main.meo'
+& $meo '.\examples\89_process_streams\app\main.meo'
 if ($LASTEXITCODE -eq 0) {
     & '.\examples\89_process_streams\app\main.exe' (Join-Path $env:SystemRoot 'System32\where.exe') cmd.exe
 }
@@ -136,7 +136,7 @@ if ($LASTEXITCODE -eq 0) {
 The example closes stdin and prints each output byte and the child exit status.
 
 Weak sets and weak-key maps are enabled by default. Pass `--no-weak-sets`
-or `--no-weak-map-keys` to `meoc` or `meoc build` to reject the respective
+or `--no-weak-map-keys` to `meo` or `meo build` to reject the respective
 types, including in dependencies. The switches are independent and can be
 combined. They apply at compilation time: rebuild programs for changes to
 take effect. A failed package build preserves its previous executable.
@@ -146,7 +146,7 @@ For the local package example:
 ```powershell
 Push-Location '.\examples\53_local_packages\app'
 try {
-    & $meoc build
+    & $meo build
     if ($LASTEXITCODE -eq 0) { & '.\build\demo.exe' }
 } finally { Pop-Location }
 ```
@@ -159,7 +159,7 @@ $native = Join-Path (Get-Location) 'examples\54_native_interop'
 if ($LASTEXITCODE -ne 0) { throw 'C compilation failed' }
 & $ar.Source rcs "$native\api.a" "$native\api.o"
 if ($LASTEXITCODE -ne 0) { throw 'Native archive failed' }
-& $meoc --c-header "$native\api.h" --native-lib "$native\api.a" "$native\main.meo"
+& $meo --c-header "$native\api.h" --native-lib "$native\api.a" "$native\main.meo"
 if ($LASTEXITCODE -eq 0) { & "$native\main.exe" }
 ```
 
@@ -173,7 +173,7 @@ if ($LASTEXITCODE -ne 0) { throw 'C compilation failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Native archive failed' }
 Push-Location '.\examples\55_native_package\app'
 try {
-    & $meoc build
+    & $meo build
     if ($LASTEXITCODE -eq 0) { & '.\build\nativeapp.exe' }
 } finally { Pop-Location }
 ```
@@ -187,13 +187,13 @@ The filesystem examples use paths relative to their working directories:
 ```powershell
 Push-Location '.\examples\61_filesystem_read'
 try {
-    & $meoc '.\reader\main.meo'
+    & $meo '.\reader\main.meo'
     if ($LASTEXITCODE -eq 0) { & '.\reader\main.exe' }
 } finally { Pop-Location }
 
 Push-Location '.\examples\62_filesystem_errors'
 try {
-    & $meoc '.\errors\main.meo'
+    & $meo '.\errors\main.meo'
     if ($LASTEXITCODE -eq 0) { & '.\errors\main.exe' }
 } finally { Pop-Location }
 ```
@@ -205,7 +205,7 @@ Example 84 reads its included text file and demonstrates the catchable size-limi
 ```powershell
 Push-Location '.\examples\84_filesystem_text'
 try {
-    & $meoc '.\demo\main.meo'
+    & $meo '.\demo\main.meo'
     if ($LASTEXITCODE -eq 0) { & '.\demo\main.exe' }
 } finally { Pop-Location }
 ```
@@ -215,7 +215,7 @@ Example 85 creates or **overwrites** `meo-write-text-example.txt` in its working
 ```powershell
 Push-Location '.\examples\85_filesystem_write_text'
 try {
-    & $meoc '.\demo\main.meo'
+    & $meo '.\demo\main.meo'
     if ($LASTEXITCODE -eq 0) { & '.\demo\main.exe' }
 } finally { Pop-Location }
 ```
@@ -239,7 +239,7 @@ For arbitrary binary bytes, example 86 creates `meo-binary-example.bin` exclusiv
 ```powershell
 Push-Location '.\examples\86_binary_files'
 try {
-    & $meoc '.\demo\main.meo'
+    & $meo '.\demo\main.meo'
     if ($LASTEXITCODE -eq 0) { & '.\demo\main.exe' }
 } finally { Pop-Location }
 ```
@@ -251,7 +251,7 @@ Example 87 creates or replaces `meo-save-text-example.txt` using a staged save:
 ```powershell
 Push-Location '.\examples\87_filesystem_save_text'
 try {
-    & $meoc '.\demo\main.meo'
+    & $meo '.\demo\main.meo'
     if ($LASTEXITCODE -eq 0) { & '.\demo\main.exe' }
 } finally { Pop-Location }
 ```
@@ -261,7 +261,7 @@ See the [staged save contract](../language/syntax.md#staged-text-saves) for clos
 Example 88 reads a whole UTF-8 file and creates or **replaces** the destination:
 
 ```powershell
-& $meoc '.\examples\88_text_copy\app\main.meo'
+& $meo '.\examples\88_text_copy\app\main.meo'
 if ($LASTEXITCODE -eq 0) {
     & '.\examples\88_text_copy\app\main.exe' '.\examples\84_filesystem_text\message.txt' '.\my-copy.txt'
 }
@@ -274,7 +274,7 @@ Example 65 creates `meo-new-example.bin` in its working directory and fails rath
 ```powershell
 Push-Location '.\examples\65_filesystem_create'
 try {
-    & $meoc '.\create\main.meo'
+    & $meo '.\create\main.meo'
     if ($LASTEXITCODE -eq 0) { & '.\create\main.exe' }
 } finally { Pop-Location }
 ```
@@ -287,7 +287,7 @@ $native = Join-Path (Get-Location) 'examples\63_owned_native_string'
 if ($LASTEXITCODE -ne 0) { throw 'C compilation failed' }
 & $ar.Source rcs "$native\api.a" "$native\api.o"
 if ($LASTEXITCODE -ne 0) { throw 'Native archive failed' }
-& $meoc --c-header "$native\api.h" --native-lib "$native\api.a" "$native\native_demo\main.meo"
+& $meo --c-header "$native\api.h" --native-lib "$native\api.a" "$native\native_demo\main.meo"
 if ($LASTEXITCODE -eq 0) { & "$native\native_demo\main.exe" }
 ```
 

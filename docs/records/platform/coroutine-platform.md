@@ -1261,28 +1261,28 @@ Meo fixtures and headers:
 
 ```powershell
 python -B tests\harness\run_coroutine_platform_probe.py --cc dist\llvm\bin\clang.exe
-python -B tests\harness\run_coroutine_platform_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe
-python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe
-python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe --propagation
-python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe --generated-tasks
-python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe --auto-tasks
-python -B tests\harness\run_coroutine_propagation_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe
-python -B tests\harness\run_coroutine_generated_cleanup_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe
+python -B tests\harness\run_coroutine_platform_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meo.exe
+python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meo.exe
+python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meo.exe --propagation
+python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meo.exe --generated-tasks
+python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meo.exe --auto-tasks
+python -B tests\harness\run_coroutine_propagation_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meo.exe
+python -B tests\harness\run_coroutine_generated_cleanup_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meo.exe
 python -B tests\harness\run_coroutine_blocked_release_probe.py --cc dist\llvm\bin\clang.exe --program C:\path\to\fresh-generated.c
-python -B tests\harness\run_coroutine_state_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meoc.exe
+python -B tests\harness\run_coroutine_state_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\meo.exe
 ```
 
 ```sh
 python3 -B tests/harness/run_coroutine_platform_probe.py --cc /usr/bin/clang --sanitizers
-python3 -B tests/harness/run_coroutine_platform_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --sanitizers
-python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --sanitizers
-python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --propagation --sanitizers
-python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --generated-tasks --sanitizers
-python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --auto-tasks --sanitizers
-python3 -B tests/harness/run_coroutine_propagation_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --sanitizers
-python3 -B tests/harness/run_coroutine_generated_cleanup_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --sanitizers
-python3 -B tests/harness/run_coroutine_blocked_release_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --sanitizers --thread-sanitizer
-python3 -B tests/harness/run_coroutine_state_probe.py --cc /usr/bin/clang --compiler /path/to/meoc --sanitizers
+python3 -B tests/harness/run_coroutine_platform_probe.py --cc /usr/bin/clang --compiler /path/to/meo --sanitizers
+python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/meo --sanitizers
+python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/meo --propagation --sanitizers
+python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/meo --generated-tasks --sanitizers
+python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/meo --auto-tasks --sanitizers
+python3 -B tests/harness/run_coroutine_propagation_probe.py --cc /usr/bin/clang --compiler /path/to/meo --sanitizers
+python3 -B tests/harness/run_coroutine_generated_cleanup_probe.py --cc /usr/bin/clang --compiler /path/to/meo --sanitizers
+python3 -B tests/harness/run_coroutine_blocked_release_probe.py --cc /usr/bin/clang --compiler /path/to/meo --sanitizers --thread-sanitizer
+python3 -B tests/harness/run_coroutine_state_probe.py --cc /usr/bin/clang --compiler /path/to/meo --sanitizers
 ```
 
 The sanitizer option enables LSan on Linux and disables it on macOS.

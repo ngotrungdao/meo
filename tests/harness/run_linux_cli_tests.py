@@ -30,7 +30,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="meo-linux-cli-") as directory:
         root = Path(directory)
-        compiler = root / "meoc"
+        compiler = root / "meo"
         subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py"),
                         "--clang", str(clang), "--output", str(compiler)], check=True)
         env = os.environ.copy()
@@ -60,7 +60,7 @@ def main():
 
         build = [sys.executable, ROOT / "scripts" / "build.py", "--clang", clang]
         run([*build, "--output", clang], status=1, contains="cannot replace Clang")
-        run([*build, "--output", ROOT / "dist" / "meoc-linux"], status=1,
+        run([*build, "--output", ROOT / "dist" / "meo-linux"], status=1,
             contains="outside the Windows dist directory")
 
         app = root / "project with spaces" / "app"

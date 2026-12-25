@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Milestone 4 probe: drive `meoc debug --dap` end to end."""
+"""Milestone 4 probe: drive `meo debug --dap` end to end."""
 
 import argparse
 import json
@@ -122,7 +122,7 @@ def main():
             dap.close()
         debug_help = subprocess.run([str(compiler), "debug", "--help"], cwd=caller,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if debug_help.returncode or b"meoc debug --dap" not in debug_help.stdout:
+        if debug_help.returncode or b"meo debug --dap" not in debug_help.stdout:
             raise RuntimeError("debug help is missing")
         empty = work / "empty"
         empty.mkdir()

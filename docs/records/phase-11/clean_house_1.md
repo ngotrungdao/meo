@@ -349,7 +349,7 @@ their contracts on each supported host. A failed build preserves prior output.
 - [x] 11.16.3 Return structured diagnostics, resolved symbols and types with explicit result lifetimes.
 - [x] 11.16.4 Verify analysis without C output, native compilation, linking, package mutation or program execution.
 - [x] 11.16.5 Compare language diagnostics with ordinary builds. Clearly identify checks that still require target headers or linking.
-- [x] 11.16.6 Review a possible `meoc check` interface separately. Exercise repeated analysis, cancelled queries and project closure.
+- [x] 11.16.6 Review a possible `meo check` interface separately. Exercise repeated analysis, cancelled queries and project closure.
 
 **Exit condition.** Analysis and compilation agree on language legality for
 the conformance corpus. Query results cannot silently survive invalidation.

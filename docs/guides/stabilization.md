@@ -30,11 +30,11 @@ and are listed below.
 Executed on WSL with the actual current source and a fresh candidate build:
 
 ```text
-python3 scripts/build.py --clang /usr/bin/clang --output /tmp/meo-1120-linux/meoc
+python3 scripts/build.py --clang /usr/bin/clang --output /tmp/meo-1120-linux/meo
 python3 -B tests/harness/phase11_baseline.py \
   --source /mnt/c/myFiles/Projects/newlang \
-  --compiler /tmp/meo-1120-linux/meoc \
-  --reference /home/dngo10/meo-baselines/11.1-55811e5/linux/meoc \
+  --compiler /tmp/meo-1120-linux/meo \
+  --reference /home/dngo10/meo-baselines/11.1-55811e5/linux/meo \
   --save /tmp/meo-1120-linux-report
 ```
 

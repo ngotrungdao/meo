@@ -51,7 +51,7 @@ def trace_compiler(root, compiler):
     output = root / "install"
     subprocess.run([sys.executable, root / "scripts/build.py", "--llvm-root", compiler.parent,
                     "--output-dir", output], check=True)
-    return output / "meoc.exe"
+    return output / "meo.exe"
 
 
 def check(root, compiler, trace=False):

@@ -360,7 +360,7 @@ kept the same Meo declarations and ordinary C interop. Each variant used
 the same compiler executable on its host. This was a package build
 experiment, independent of the installed standard package name.
 
-| Input to `meoc build` | Windows | Linux WSL | macOS |
+| Input to `meo build` | Windows | Linux WSL | macOS |
 | --- | --- | --- | --- |
 | Original `source = "native/console.h"` | Pass | Pass | Pass |
 | Single header including two sibling `.inc` files by quoted name | Missing include | Missing include | Missing include |
@@ -937,7 +937,7 @@ outputs and locks byte for byte after these failures.
 Run the fixture against a compiler with its adjacent distribution.
 
 ```sh
-python tests/fixtures/package_independence_tests.py --compiler <meoc> --cc <clang>
+python tests/fixtures/package_independence_tests.py --compiler <meo> --cc <clang>
 ```
 
 Copy the provider under an ordinary module name, preserve its imports

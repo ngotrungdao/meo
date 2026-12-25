@@ -371,7 +371,7 @@ def main():
             " if arg not in (package, image, dylib)])\n",
             encoding="utf-8")
         wrapper.chmod(0o755)
-        probe_compiler = root / "meoc-allocation-probe"
+        probe_compiler = root / "meo-allocation-probe"
         subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py"), "--clang", str(wrapper),
                         "--output", str(probe_compiler)], check=True, capture_output=True, timeout=120)
         result = run("app", "build", executable_compiler=probe_compiler)

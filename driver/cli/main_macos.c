@@ -1024,7 +1024,7 @@ int main(int argc, char **argv) {
     if (command == MEO_CLI_COMMAND_DEBUG)
         return meo_macos_debug_command(argc, argv, build_package_for_debug);
     if (command == MEO_CLI_COMMAND_CHECK) {
-        fprintf(stderr, "meoc %s is not implemented in this developer-command slice\n", argv[1]);
+        fprintf(stderr, "meo %s is not implemented in this developer-command slice\n", argv[1]);
         return 2;
     }
     if (command == MEO_CLI_COMMAND_BUILD || command == MEO_CLI_COMMAND_UPDATE) {
@@ -1048,9 +1048,9 @@ int main(int argc, char **argv) {
             else if (update && !target && argv[i][0] != '-')
                 target = argv[i];
             else {
-                fputs("usage: meoc build [--debug] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys] "
+                fputs("usage: meo build [--debug] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys] "
                       "[--allow-unsafe-macos-native-snapshots] [--require-pinned-native-libraries]\n"
-                      "       meoc update [dependency.path]\n", stderr);
+                      "       meo update [dependency.path]\n", stderr);
                 return 2;
             }
         }
@@ -1165,7 +1165,7 @@ int main(int argc, char **argv) {
         status = 0;
     goto cleanup;
 usage:
-    fputs("usage: meoc [--emit-c] [--target ios-arm64-simulator] [--c-header path] "
+    fputs("usage: meo [--emit-c] [--target ios-arm64-simulator] [--c-header path] "
           "[--native-lib path] [--native-source file.m] [--no-weak-sets] "
           "[--no-weak-map-keys] [--allow-unsafe-macos-native-snapshots] [--require-pinned-native-libraries] "
           "source.meo [more.meo ...] [output.c]\n", stderr);

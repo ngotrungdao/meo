@@ -21,7 +21,7 @@ from test_support import install_windows_clang_probe_config, run_command
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "meoc.exe")
+    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "meo.exe")
     parser.add_argument("--test-case", nargs="*", help="Run only the named runtime cases")
     parser.add_argument("--clang", type=Path, help="Compile runtime cases with this Windows Clang")
     parser.add_argument("--sysroot", type=Path, help="MinGW sysroot for the Windows Clang backend")

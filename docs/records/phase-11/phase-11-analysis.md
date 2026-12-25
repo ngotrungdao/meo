@@ -54,7 +54,7 @@ native compilation, linking, and program execution are not performed. Those
 checks still require the ordinary driver path; the API reports a successful
 analysis as a language decision, not as proof that a native artifact links.
 
-`meoc check` was reviewed separately. This phase exposes the process-local
+`meo check` was reviewed separately. This phase exposes the process-local
 API first; no new command-line subcommand is added because package/target
 selection and the mixed native-check boundary need their own interface
 decision. The existing check-only source path remains the single language

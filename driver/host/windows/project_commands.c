@@ -92,14 +92,14 @@ static int write_new_utf8(const wchar_t *path, const char *text) {
 int driver_windows_create_command(int argc, wchar_t **argv) {
     if ((argc == 3 && !wcscmp(argv[2], L"--help")) ||
         (argc == 4 && !wcscmp(argv[2], L"cli") && !wcscmp(argv[3], L"--help"))) {
-        fputs("usage: meoc create cli <name>\n", stdout);
+        fputs("usage: meo create cli <name>\n", stdout);
         return 0;
     }
     char *name = argc == 4 && !wcscmp(argv[2], L"cli") ? utf8_from_wide(argv[3]) : NULL;
     if (argc != 4 || wcscmp(argv[2], L"cli") || !name ||
         !meo_cli_valid_project_name(name)) {
         free(name);
-        fputs("usage: meoc create cli <name>\n"
+        fputs("usage: meo create cli <name>\n"
               "  <name> must be a valid Meo module name\n", stderr);
         return 2;
     }
@@ -160,7 +160,7 @@ int driver_windows_create_command(int argc, wchar_t **argv) {
         }
         written[kind] = 1;
     }
-    printf("Created %s\nNext: cd %s && meoc run\n", name, name);
+    printf("Created %s\nNext: cd %s && meo run\n", name, name);
     status = 0;
 cleanup:
     for (int kind = MEO_CLI_TEMPLATE_COUNT - 1; kind >= 0; --kind) {
@@ -250,7 +250,7 @@ static int read_manifest(const wchar_t *path, char **text, int *length, char **d
 }
 
 static int run_usage(void) {
-    fputs("usage: meoc run [--] [program arguments...]\n", stderr);
+    fputs("usage: meo run [--] [program arguments...]\n", stderr);
     return 2;
 }
 
@@ -323,7 +323,7 @@ static int command_line_argument(CommandLine *line, const wchar_t *argument) {
 
 int driver_windows_run_command(int argc, wchar_t **argv) {
     if (argc == 3 && !wcscmp(argv[2], L"--help")) {
-        fputs("usage: meoc run [--] [program arguments...]\n", stdout);
+        fputs("usage: meo run [--] [program arguments...]\n", stdout);
         return 0;
     }
     int first_argument = argc;

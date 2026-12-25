@@ -54,7 +54,7 @@ The [frozen fixtures](../../../tests/fixtures/abi_v2/exports.h) were unchanged r
 
 ## Reproduction and limits
 
-Windows, Linux WSL and macOS gave the same eight results. In a temporary `app/main.meo` prepend `module app;` to one row at a time. Run `meoc --emit-c app/main.meo out.c`. For `inout` add `--c-header work.h` before the source. The header contains `#include <stdint.h>` followed on the next line by `int64_t work(uint8_t *, int64_t);`.
+Windows, Linux WSL and macOS gave the same eight results. In a temporary `app/main.meo` prepend `module app;` to one row at a time. Run `meo --emit-c app/main.meo out.c`. For `inout` add `--c-header work.h` before the source. The header contains `#include <stdint.h>` followed on the next line by `int64_t work(uint8_t *, int64_t);`.
 
 | Probe | Body after the module declaration | Observed |
 | --- | --- | --- |

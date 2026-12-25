@@ -175,7 +175,7 @@ dylib; its allocation probe used an archive. Each fixture was invoked with
 `python3 tests/fixtures/<fixture> --compiler <fresh-compiler> --cc <host-cc>`
 (`python` and the bundled Clang on Windows; GCC on Linux; Apple Clang on
 macOS). Builds used `scripts/build.py --llvm-root <bundle> --output-dir <scratch>`
-on Windows and `scripts/build.py --clang /usr/bin/clang --output <scratch>/meoc`
+on Windows and `scripts/build.py --clang /usr/bin/clang --output <scratch>/meo`
 on Linux and macOS. These are focused checks, not full-suite runs, ABI
 certification, or proof of leak freedom.
 
@@ -480,8 +480,8 @@ tar -xf <scratch>/old.tar -C <scratch>/oldsrc
 On Linux or macOS build each compiler separately with that host's Clang:
 
 ```text
-python3 <scratch>/oldsrc/scripts/build.py --clang <clang> --output <scratch>/oldbin/meoc
-python3 scripts/build.py --clang <clang> --output <scratch>/currentbin/meoc
+python3 <scratch>/oldsrc/scripts/build.py --clang <clang> --output <scratch>/oldbin/meo
+python3 scripts/build.py --clang <clang> --output <scratch>/currentbin/meo
 ```
 
 On Windows, point each build at the same installed LLVM/MinGW bundle and use
@@ -498,8 +498,8 @@ Then run:
 python3 tests/fixtures/abi_cross_generation_tests.py \
   --repo <local-repository> \
   --old-revision 4218f7d4e18f711a4690970a803991694fd26f67 \
-  --old-compiler <historical-meoc> \
-  --current-compiler <current-worktree-meoc> --cc <target-clang> \
+  --old-compiler <historical-meo> \
+  --current-compiler <current-worktree-meo> --cc <target-clang> \
   --acknowledge-unverified-provenance
 ```
 
@@ -517,13 +517,13 @@ below identify those artifacts, not their source provenance:
 | Apple Silicon macOS | `9bcafb2ca06dc600e1d9d0696e4a41f1852193267491376247b4caac3a5ed3e5` | `54223c3ed4daf1f2747e45b47ef7849a2f0dcf9b46356153a7246f78bcbb4609` |
 
 The opt-in regression `tests/fixtures/abi_cross_generation_provenance_tests.py`
-takes `--compiler <current-meoc> --cc <target-clang>` (and Windows `--sysroot`),
+takes `--compiler <current-meo> --cc <target-clang>` (and Windows `--sysroot`),
 copies the compiler to private scratch and appends a byte, then verifies that
 the lane requires acknowledgement, rejects identical compiler artifacts, and
 that a successful comparison reports
 unverified origins rather than certifying the impostor's revision.
 Windows copies the compiler's adjacent LLVM/MinGW bundle into that scratch
-directory. This regression passed on Windows using the existing `dist/meoc.exe`,
+directory. This regression passed on Windows using the existing `dist/meo.exe`,
 on WSL with a fresh compiler, and in the final documentation review on the
 authorized Apple Silicon Mac with a fresh compiler built in an isolated local
 Git checkout. On each target, the lane rejected missing acknowledgement and
@@ -544,9 +544,9 @@ The loaded-image assurance fix was also checked with the focused
 the authorized SSH Apple Silicon Mac using an isolated source snapshot and
 own-scratch cleanup. All three passed both clients' original, replacement,
 wrong-search rejection, and restored-deployment runs, plus the version and
-behavior-incompatible controls. Windows used the existing `dist/meoc.exe`;
+behavior-incompatible controls. Windows used the existing `dist/meo.exe`;
 Linux and macOS built fresh compilers. The focused command is
-`python3 -B tests/fixtures/abi_upgrade_tests.py --compiler <meoc> --cc <clang>`;
+`python3 -B tests/fixtures/abi_upgrade_tests.py --compiler <meo> --cc <clang>`;
 on Windows use `python` and add `--sysroot <mingw>`. Its private Windows Clang
 copy/config does not modify the shared toolchain. This rerun was not a rerun of
 the full package harnesses or an independent testing-stage review.
@@ -906,9 +906,9 @@ passed both fixtures using Apple Clang. That validation ran from an isolated
 temporary copy with:
 
 ```sh
-python3 scripts/build.py --clang /usr/bin/clang --output /tmp/meo-cond-owned-ZCJ1cU/meoc
-python3 tests/fixtures/native_owned_out_tests.py --compiler /tmp/meo-cond-owned-ZCJ1cU/meoc --cc /usr/bin/clang
-python3 tests/fixtures/native_transfer_outputs_tests.py --compiler /tmp/meo-cond-owned-ZCJ1cU/meoc --cc /usr/bin/clang
+python3 scripts/build.py --clang /usr/bin/clang --output /tmp/meo-cond-owned-ZCJ1cU/meo
+python3 tests/fixtures/native_owned_out_tests.py --compiler /tmp/meo-cond-owned-ZCJ1cU/meo --cc /usr/bin/clang
+python3 tests/fixtures/native_transfer_outputs_tests.py --compiler /tmp/meo-cond-owned-ZCJ1cU/meo --cc /usr/bin/clang
 ```
 
 The temporary copy and build output were removed after the checks. The macOS
@@ -948,7 +948,7 @@ Silicon Mac used Apple Clang 21.0.0 on macOS 27.2.1. No source or test files
 were edited for these runs.
 
 Build commands were `python scripts/build.py` on Windows and
-`python3 scripts/build.py --clang /usr/bin/clang --output <unique-scratch>/meoc`
+`python3 scripts/build.py --clang /usr/bin/clang --output <unique-scratch>/meo`
 on Linux and macOS. For each of the four C fixtures, run
 `python tests/fixtures/<name>_tests.py --compiler <fresh-compiler> --cc <cc>`
 (use `python3` on Linux/macOS); the declaration fixture takes only

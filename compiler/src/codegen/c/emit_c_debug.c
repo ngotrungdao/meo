@@ -198,7 +198,7 @@ void emit_c_debug_program_begin(EmitCContext *ctx, FILE *debug_stream,
        frees the builder even when a later semantic/emission error unwinds. */
     meo_context->debug_cleanup = emit_c_debug_cleanup;
     meo_context->debug_cleanup_data = debug;
-    if (!meo_debug_map_set_compiler(debug->map, "meoc", "development", MEO_STDLIB_REVISION) ||
+    if (!meo_debug_map_set_compiler(debug->map, "meo", "development", MEO_STDLIB_REVISION) ||
         !meo_debug_map_set_source_root(debug->map, ".", "source-paths-as-compiled"))
         fail("cannot write compiler debug map metadata");
     for (SourceFile *source = meo_context->sources; source; source = source->next) {

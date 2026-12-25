@@ -544,7 +544,7 @@ def main():
         if os.name == "nt":
             isolated = root / "isolated"
             isolated.mkdir()
-            isolated_compiler = isolated / "meoc.exe"
+            isolated_compiler = isolated / "meo.exe"
             shutil.copy2(compiler, isolated_compiler)
             shutil.copytree(compiler.parent / "stdlib", isolated / "stdlib")
             header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);", encoding="utf-8")

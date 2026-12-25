@@ -20,7 +20,7 @@ def snapshot(directory):
 
 
 def check_publish(root):
-    output = root / "meoc.exe"
+    output = root / "meo.exe"
     installed = root / "stdlib"
     installed.mkdir()
     marker = installed / "user.txt"

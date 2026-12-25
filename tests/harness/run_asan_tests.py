@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests" / "fixtures"
 WEAK_LIFETIME = ROOT / "tests" / "runtime" / "weak_lifetime"
-COMPILER = ROOT / "dist" / "meoc.exe"
+COMPILER = ROOT / "dist" / "meo.exe"
 
 CASES = (
     ("weak_lifetime", WEAK_LIFETIME, "10\n10\nnull\ntrue\n99\n10"),

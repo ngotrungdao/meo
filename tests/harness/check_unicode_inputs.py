@@ -22,7 +22,7 @@ def check(root, compiler, cc):
         free(trace);'''), encoding="utf8")
     tools = root / "tools"
     tools.mkdir()
-    probe = tools / ("meoc.exe" if WINDOWS else "meoc")
+    probe = tools / ("meo.exe" if WINDOWS else "meo")
     flags = (["--llvm-root", compiler.parent, "--output-dir", tools] if WINDOWS else
              ["--clang", cc, "--output", probe])
     subprocess.run([sys.executable, root / "scripts/build.py", *flags], check=True)
