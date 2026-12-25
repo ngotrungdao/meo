@@ -9,6 +9,8 @@ typedef struct {
     const char *c_standard;
 } MeoLinuxClangToolchain;
 
+const char *meo_posix_clang_executable(void);
+
 typedef struct {
     char *arguments[12];
 } MeoLinuxClangCommand;

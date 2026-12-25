@@ -21,6 +21,7 @@ precedence, and the implementation status for current platform scope.
 - [Stabilization candidate verification](guides/stabilization.md)
 - [Example catalogue](guides/examples.md)
 - [Contributing and repository workflow](guides/contributing.md)
+- [CI/CD and releases](guides/ci-cd.md)
 - [Roadmap](roadmap.md)
 
 ## Language reference

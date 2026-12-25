@@ -128,6 +128,13 @@ The current compiler supports:
   edits/restarts and WSL/Linux plus macOS package validation are covered by the
   hardening pass.
 
+GitHub Actions CI now runs the quick tier, analysis probes, docs checks and
+(on Windows) the real VS Code extension-host acceptance for pull requests and
+`main` pushes. A tag-driven release workflow builds verified Linux, Windows
+and macOS self-contained archives (all bundling their Clang toolchain) plus
+the VSIX and publishes checksummed GitHub release assets. See
+[CI/CD and releases](ci-cd.md).
+
 The implementation remains a subset of the broader design. Features marked
 planned or deferred in the roadmap, stress-only workloads, live TCP/10.10
 probes, full Android/iOS product support and formal memory-safety proofs

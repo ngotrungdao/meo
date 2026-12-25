@@ -1,0 +1,174 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick-linux:
+    name: Quick (Linux x64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Clang, LLD and GCC probe compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld gcc
+      - name: Build compiler
+        run: |
+          mkdir -p "$RUNNER_TEMP/meo-install"
+          python3 scripts/build.py --clang /usr/bin/clang \
+            --output "$RUNNER_TEMP/meo-install/meo"
+      - name: Verify versioned distribution
+        run: python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
+      - name: Run quick tier
+        run: python3 tests/harness/run_quick.py \
+          --compiler "$RUNNER_TEMP/meo-install/meo" --cc /usr/bin/clang
+      - name: Run analysis probes
+        run: python3 tests/harness/phase11_context.py --save "$RUNNER_TEMP/analysis-context"
+      - name: Check documentation
+        run: python3 scripts/check_docs.py
+
+  quick-windows:
+    name: Quick (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-clang=23.1.8-1
+            mingw-w64-x86_64-lld=23.1.8-1
+            mingw-w64-x86_64-gcc
+      - name: Stage pinned MSYS2 toolchain layout
+        shell: pwsh
+        run: |
+          $msys = "C:\msys64\mingw64"
+          if (-not (Test-Path "$msys\bin\clang.exe") -or
+              -not (Test-Path "$msys\bin\ld.lld.exe")) {
+            throw "Pinned MSYS2 Clang/LLD tools were not installed"
+          }
+          New-Item -ItemType Directory -Force -Path "dist\llvm", "dist\mingw" | Out-Null
+          Copy-Item -LiteralPath "$msys\bin" -Destination "dist\llvm\bin" -Recurse
+          Copy-Item -LiteralPath "$msys\lib" -Destination "dist\llvm\lib" -Recurse
+          Copy-Item -LiteralPath "$msys\include" -Destination "dist\mingw\include" -Recurse
+          Copy-Item -LiteralPath "$msys\lib" -Destination "dist\mingw\lib" -Recurse
+      - name: Build compiler
+        run: |
+          python scripts\build.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify versioned distribution
+        run: python scripts\distribution.py --verify dist --source-root .
+      - name: Run quick tier
+        run: |
+          python tests\harness\run_quick.py `
+            --compiler "$PWD\dist\meo.exe" `
+            --cc "$PWD\dist\llvm\bin\clang.exe"
+      - name: Run analysis probes
+        run: |
+          python tests\harness\phase11_context.py `
+            --save "$env:RUNNER_TEMP\analysis-context" --llvm-root dist
+      - name: Check documentation
+        run: python scripts\check_docs.py
+      - name: Package compiler for extension-host check
+        shell: pwsh
+        run: |
+          $artifact = "$env:RUNNER_TEMP\meo-windows-lsp"
+          New-Item -ItemType Directory -Force -Path $artifact | Out-Null
+          Copy-Item -LiteralPath "$PWD\dist\meo.exe" -Destination $artifact
+          Copy-Item -LiteralPath "$PWD\dist\stdlib" -Destination $artifact -Recurse
+          Compress-Archive -Path "$artifact\meo.exe", "$artifact\stdlib" `
+            -DestinationPath "$env:RUNNER_TEMP\meo-windows-lsp.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meo-windows-lsp
+          path: ${{ runner.temp }}/meo-windows-lsp.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  quick-macos:
+    name: Quick (macOS arm64)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify Apple Silicon runner
+        run: test "$(uname -m)" = "arm64"
+      - name: Build compiler
+        run: |
+          mkdir -p "$RUNNER_TEMP/meo-install"
+          python3 scripts/build.py --clang /usr/bin/clang \
+            --output "$RUNNER_TEMP/meo-install/meo"
+      - name: Verify versioned distribution
+        run: python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
+      - name: Run quick tier
+        run: python3 tests/harness/run_quick.py \
+          --compiler "$RUNNER_TEMP/meo-install/meo" --cc /usr/bin/clang
+      - name: Run analysis probes
+        run: python3 tests/harness/phase11_context.py --save "$RUNNER_TEMP/analysis-context"
+      - name: Check documentation
+        run: python3 scripts/check_docs.py
+
+  vscode-lsp-host:
+    name: VS Code extension host (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    needs: quick-windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: meo-windows-lsp
+          path: ${{ runner.temp }}/compiler-artifact
+      - name: Unpack compiler
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP\compiler-artifact\meo-windows-lsp.zip" `
+            -DestinationPath "$env:RUNNER_TEMP\meo" -Force
+          if (-not (Test-Path "$env:RUNNER_TEMP\meo\meo.exe")) {
+            throw "The LSP extension-host compiler artifact is incomplete"
+          }
+      - name: Install VS Code CLI
+        shell: pwsh
+        run: |
+          choco install vscode --no-progress -y
+          $candidates = @(
+            "$env:ProgramFiles\Microsoft VS Code\bin\code.cmd",
+            "$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin\code.cmd"
+          )
+          $code = $candidates | Where-Object { Test-Path -LiteralPath $_ } |
+            Select-Object -First 1
+          if (-not $code) { throw "VS Code CLI was not installed" }
+          "VSCODE_CLI=$code" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
+      - name: Run VS Code command-provider test
+        run: python tests\harness\check_meo_vscode_commands.py `
+          --compiler "$env:RUNNER_TEMP\meo\meo.exe"
+      - name: Run VS Code LSP extension-host acceptance
+        run: python tests\harness\check_meo_lsp_extension_host.py `
+          --compiler "$env:RUNNER_TEMP\meo\meo.exe" --code "$env:VSCODE_CLI"

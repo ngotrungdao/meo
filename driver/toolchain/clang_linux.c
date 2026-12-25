@@ -1,10 +1,57 @@
+#ifndef __APPLE__
+#define _XOPEN_SOURCE 700
+#endif
 #include "clang_linux.h"
+#include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
+
+static char bundled_clang[PATH_MAX];
+
+const char *meo_posix_clang_executable(void) {
+    const char *configured = getenv("MEO_CLANG");
+    if (configured && *configured)
+        return configured;
+    char *executable = NULL;
+#ifdef __APPLE__
+    uint32_t size = 0;
+    _NSGetExecutablePath(NULL, &size);
+    char *path = malloc(size);
+    if (path && !_NSGetExecutablePath(path, &size))
+        executable = realpath(path, NULL);
+    free(path);
+#else
+    executable = realpath("/proc/self/exe", NULL);
+#endif
+    if (executable) {
+        char *leaf = strrchr(executable, '/');
+        if (leaf) {
+            *leaf = 0;
+            if (snprintf(bundled_clang, sizeof(bundled_clang), "%s/llvm/bin/clang",
+                         executable) < (int)sizeof(bundled_clang) &&
+                access(bundled_clang, X_OK) == 0) {
+                free(executable);
+                return bundled_clang;
+            }
+        }
+        free(executable);
+    }
+    return "clang";
+}
 
 MeoLinuxClangToolchain meo_linux_clang_toolchain(void) {
-    const char *backend = getenv("MEO_CLANG");
-    MeoLinuxClangToolchain toolchain = {backend && *backend ? backend : "clang", "-std=c99"};
+    const char *backend = meo_posix_clang_executable();
+    MeoLinuxClangToolchain toolchain = {backend, "-std=c99"};
     return toolchain;
 }
 

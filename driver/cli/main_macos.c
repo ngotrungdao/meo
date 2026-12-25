@@ -13,6 +13,7 @@
 #include "../common/cli_commands.h"
 #include "../check/check_command.h"
 #include "../lsp/lsp_command.h"
+#include "../toolchain/clang_linux.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <ftw.h>
@@ -484,10 +485,8 @@ cleanup:
 
 static int build_executable(void *context) {
     MacOutput *output = context;
-    const char *backend = getenv("MEO_CLANG");
+    const char *backend = meo_posix_clang_executable();
     const char *sdk = output->ios_simulator ? getenv("MEO_IOS_SIMULATOR_SDK") : NULL;
-    if (!backend || !*backend)
-        backend = "clang";
     int fd = -1, ok = 0, status, created = 0;
     char directory[] = "/tmp/meo-macos-XXXXXX";
     char built[sizeof(directory) + sizeof("/executable")];

@@ -13,9 +13,9 @@ instruction.
 | Target | Current status | Limits |
 | --- | --- | --- |
 | Windows x64 | Primary verified host; source, package, native-library and native-provider paths | Bundled LLVM/MinGW toolchain; provider validation remains an explicit unsafe boundary |
-| WSL/Linux x64 | Experimental source/package and native-library paths | Requires compatible Clang/LLD and host libraries; not general Linux support |
+| WSL/Linux x64 | Experimental source/package and native-library paths | Source builds require compatible Clang/LLD and host libraries; release archives bundle Clang/LLD and an x86_64 sysroot; not general Linux support |
 | Linux arm64 | Experimental target with cross/QEMU and native-runner CI evidence | Requires a matching cross compiler/sysroot for cross builds |
-| macOS arm64 | Experimental source/package and native-header/library paths | Apple Clang; deferred native-library bindings, not full macOS/iOS support |
+| macOS arm64 | Experimental source/package and native-header/library paths | Source builds use Apple Clang; release archives bundle Apple Clang and the macOS SDK; deferred native-library bindings, not full macOS/iOS support |
 | Android x86_64 / arm64 | Feasibility targets through Android NDK Clang and sysroot | Not a general product-support claim; emulator/ARM translation availability varies |
 | iOS simulator / Apple clang smoke | Feasibility smoke path | Limited CI smoke coverage only |
 | Pico 2 / RP2350 | Feasibility experiments only | No validated target support |

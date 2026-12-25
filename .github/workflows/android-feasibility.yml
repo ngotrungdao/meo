@@ -2,20 +2,6 @@ name: Android feasibility
 
 on:
   workflow_dispatch:
-    paths:
-      - .github/workflows/android-feasibility.yml
-      - tests/harness/run_android_feasibility.py
-      - tests/harness/run_android_driver_tests.py
-      - tests/harness/run_android_sandbox_probe.py
-      - tests/fixtures/linux_process_probe.c
-      - tests/fixtures/runtime_context_probe.c
-      - tests/fixtures/runtime_context_threads_probe.c
-      - tests/fixtures/static_members.meo
-      - examples/95_stock_library/**
-      - runtime/**
-      - compiler/src/**
-      - driver/**
-      - scripts/build.py
 
 permissions:
   contents: read

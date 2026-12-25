@@ -1,0 +1,233 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    name: Release Linux x64
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify release tag
+        run: python3 scripts/check_release.py --tag "${{ github.ref_name }}"
+      - name: Install Clang, LLD and GCC probe compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld gcc
+      - name: Build compiler
+        run: |
+          mkdir -p "$RUNNER_TEMP/meo-install"
+          python3 scripts/build.py --clang /usr/bin/clang \
+            --output "$RUNNER_TEMP/meo-install/meo"
+      - name: Verify versioned distribution
+        run: python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
+      - name: Run quick tier
+        run: python3 tests/harness/run_quick.py \
+          --compiler "$RUNNER_TEMP/meo-install/meo" --cc /usr/bin/clang
+      - name: Run analysis probes
+        run: python3 tests/harness/phase11_context.py --save "$RUNNER_TEMP/analysis-context"
+      - name: Check documentation
+        run: python3 scripts/check_docs.py
+      - name: Bundle self-contained Linux Clang toolchain
+        run: |
+          python3 scripts/package_posix_toolchain.py --platform linux \
+            --install "$RUNNER_TEMP/meo-install" \
+            --clang /usr/bin/clang --lld /usr/bin/ld.lld --gcc /usr/bin/gcc
+          python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
+          python3 tests/harness/check_bundled_toolchain.py \
+            --compiler "$RUNNER_TEMP/meo-install/meo"
+      - name: Package release assets
+        run: |
+          mkdir -p release
+          version="${GITHUB_REF_NAME#v}"
+          tar -C "$RUNNER_TEMP/meo-install" \
+            -czf "release/meo-${version}-linux-x64.tar.gz" .
+          python3 scripts/package_vscode_extension.py \
+            --output "release/meo-${version}.vsix"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Release Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify release tag
+        run: python scripts\check_release.py --tag "${{ github.ref_name }}"
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-clang=23.1.8-1
+            mingw-w64-x86_64-lld=23.1.8-1
+            mingw-w64-x86_64-gcc
+      - name: Stage pinned MSYS2 toolchain layout
+        shell: pwsh
+        run: |
+          $msys = "C:\msys64\mingw64"
+          if (-not (Test-Path "$msys\bin\clang.exe") -or
+              -not (Test-Path "$msys\bin\ld.lld.exe")) {
+            throw "Pinned MSYS2 Clang/LLD tools were not installed"
+          }
+          New-Item -ItemType Directory -Force -Path "dist\llvm", "dist\mingw" | Out-Null
+          Copy-Item -LiteralPath "$msys\bin" -Destination "dist\llvm\bin" -Recurse
+          Copy-Item -LiteralPath "$msys\lib" -Destination "dist\llvm\lib" -Recurse
+          Copy-Item -LiteralPath "$msys\include" -Destination "dist\mingw\include" -Recurse
+          Copy-Item -LiteralPath "$msys\lib" -Destination "dist\mingw\lib" -Recurse
+      - name: Build compiler
+        run: |
+          python scripts\build.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify versioned distribution
+        run: python scripts\distribution.py --verify dist --source-root .
+      - name: Run quick tier
+        run: |
+          python tests\harness\run_quick.py `
+            --compiler "$PWD\dist\meo.exe" `
+            --cc "$PWD\dist\llvm\bin\clang.exe"
+      - name: Run analysis probes
+        run: |
+          python tests\harness\phase11_context.py `
+            --save "$env:RUNNER_TEMP\analysis-context" --llvm-root dist
+      - name: Check documentation
+        run: python scripts\check_docs.py
+      - name: Install VS Code CLI
+        shell: pwsh
+        run: |
+          choco install vscode --no-progress -y
+          $candidates = @(
+            "$env:ProgramFiles\Microsoft VS Code\bin\code.cmd",
+            "$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin\code.cmd"
+          )
+          $code = $candidates | Where-Object { Test-Path -LiteralPath $_ } |
+            Select-Object -First 1
+          if (-not $code) { throw "VS Code CLI was not installed" }
+          "VSCODE_CLI=$code" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
+      - name: Run VS Code command-provider test
+        run: python tests\harness\check_meo_vscode_commands.py --compiler "$PWD\dist\meo.exe"
+      - name: Run VS Code LSP extension-host acceptance
+        run: python tests\harness\check_meo_lsp_extension_host.py --compiler "$PWD\dist\meo.exe" --code "$env:VSCODE_CLI"
+      - name: Package release assets
+        shell: pwsh
+        run: |
+          $version = (Get-Content editors\vscode\package.json -Raw | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Compress-Archive -Path "dist\*" `
+            -DestinationPath "release\meo-$version-windows-x64.zip" -CompressionLevel Optimal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: Release macOS arm64
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify release tag
+        run: python3 scripts/check_release.py --tag "${{ github.ref_name }}"
+      - name: Verify Apple Silicon runner
+        run: test "$(uname -m)" = "arm64"
+      - name: Build compiler
+        run: |
+          mkdir -p "$RUNNER_TEMP/meo-install"
+          python3 scripts/build.py --clang /usr/bin/clang \
+            --output "$RUNNER_TEMP/meo-install/meo"
+      - name: Verify versioned distribution
+        run: python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
+      - name: Run quick tier
+        run: python3 tests/harness/run_quick.py \
+          --compiler "$RUNNER_TEMP/meo-install/meo" --cc /usr/bin/clang
+      - name: Run analysis probes
+        run: python3 tests/harness/phase11_context.py --save "$RUNNER_TEMP/analysis-context"
+      - name: Check documentation
+        run: python3 scripts/check_docs.py
+      - name: Bundle self-contained macOS Clang toolchain
+        run: |
+          python3 scripts/package_posix_toolchain.py --platform macos \
+            --install "$RUNNER_TEMP/meo-install" \
+            --clang "$(xcrun --find clang)" --sdk "$(xcrun --show-sdk-path)"
+          python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
+          python3 tests/harness/check_bundled_toolchain.py \
+            --compiler "$RUNNER_TEMP/meo-install/meo"
+      - name: Package release asset
+        run: |
+          mkdir -p release
+          version="${GITHUB_REF_NAME#v}"
+          tar -C "$RUNNER_TEMP/meo-install" \
+            -czf "release/meo-${version}-macos-arm64.tar.gz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: release/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [linux, windows, macos]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify release tag
+        run: python3 scripts/check_release.py --tag "${{ github.ref_name }}"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-linux
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-macos
+          path: release-assets
+      - name: Create checksums
+        run: |
+          cp LICENSE release-assets/LICENSE
+          cd release-assets
+          sha256sum * > SHA256SUMS
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ github.ref_name }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" release-assets/* --clobber
+          else
+            gh release create "$tag" release-assets/* \
+              --title "Meo $tag" --generate-notes --verify-tag
+          fi

@@ -1,3 +1,6 @@
-# The Unicode generators emit LF bytes on every host.
+# Generated files are compared as LF bytes on every host.
+editors/vscode/syntaxes/meo.tmLanguage.json text eol=lf
+runtime/**/*.h text eol=lf
+compiler/src/embedded_basic.h text eol=lf
 stdlib/text/native/unicode/*_data.h text eol=lf
 stdlib/text/native/unicode/combining.h text eol=lf

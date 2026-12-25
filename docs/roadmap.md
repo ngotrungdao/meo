@@ -313,6 +313,9 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
   unsupported targets (Milestone 8 Phase 4).
 - [x] 12.8.5 Package, install and validate the extension end to end
   (Milestone 8 Phase 5).
+- [x] 12.8.6 Add GitHub Actions CI and tag-driven GitHub release assets for
+  quick/analysis checks and packaged host archives plus the VSIX.
+  See [CI/CD and releases](guides/ci-cd.md).
 - [ ] 12.9 Add LSP and later `test` / `fmt` / `doctor` commands. See the
   [language server architecture and implementation plan](architecture/lsp-roadmap.md).
   Phase L0 shared foundation (JSON extraction, analysis service/snapshot and
