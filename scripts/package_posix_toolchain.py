@@ -38,24 +38,74 @@ def artifact_name_ok(name):
     return not any(character in ARTIFACT_UNSAFE for character in name)
 
 
+LINUX_RUNTIME_PREFIXES = (
+    "crt", "Scrt", "Mcrt", "gcrt", "rcrt",
+    "libc.", "libc-", "libc_", "libm.", "libm-", "libmvec",
+    "libdl.", "libpthread.", "libpthread_", "librt.", "libutil.",
+    "libanl.", "libresolv.", "libgcc",
+)
+
+
+def copy_linux_entry(entry, target):
+    if target.exists() or target.is_symlink():
+        return
+    if entry.is_symlink():
+        target.symlink_to(os.readlink(entry))
+    elif entry.is_file():
+        shutil.copy2(entry, target)
+
+
+def linux_linker_script_names(path):
+    """Return library filenames named by a glibc linker script."""
+    resolved = path.resolve() if path.is_symlink() else path
+    if not resolved.is_file():
+        return []
+    data = resolved.read_bytes()
+    if data.startswith(b"\x7fELF") or b"\0" in data[:128]:
+        return []
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return []
+    if "GROUP" not in text and "INPUT" not in text and "ld script" not in text:
+        return []
+    names = []
+    for token in text.replace("(", " ").replace(")", " ").replace(",", " ").split():
+        if token.startswith(("-", "/*", "*/", "*")) or token in {
+            "GROUP", "INPUT", "AS_NEEDED", "OUTPUT_FORMAT", "SEARCH_DIR",
+        }:
+            continue
+        name = Path(token).name
+        if name and artifact_name_ok(name) and name not in {".", ".."}:
+            names.append(name)
+    return names
+
+
 def copy_linux_runtime_libs(source, destination):
     """Copy the CRT, libc and libm files needed to link a Meo program."""
     destination.mkdir(parents=True, exist_ok=True)
-    prefixes = (
-        "crt", "Scrt", "Mcrt", "gcrt", "rcrt",
-        "libc.", "libc-", "libm.", "libm-", "libmvec",
-        "libdl.", "libpthread.", "librt.", "libutil.", "libanl.", "libresolv.",
-        "libgcc",
-    )
+    pending = []
     for entry in source.iterdir():
         if entry.is_dir() or not artifact_name_ok(entry.name):
             continue
-        if entry.name.startswith(prefixes) or entry.name == "ld-linux-x86-64.so.2":
-            target = destination / entry.name
-            if entry.is_symlink():
-                target.symlink_to(os.readlink(entry))
-            else:
-                shutil.copy2(entry, target)
+        if (entry.name.startswith(LINUX_RUNTIME_PREFIXES)
+                or entry.name == "ld-linux-x86-64.so.2"
+                or entry.name.endswith("_nonshared.a")):
+            copy_linux_entry(entry, destination / entry.name)
+            pending.append(entry.name)
+    seen = set()
+    while pending:
+        name = pending.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        copied = destination / name
+        for referenced in linux_linker_script_names(copied):
+            source_entry = source / referenced
+            if not source_entry.exists() and not source_entry.is_symlink():
+                continue
+            copy_linux_entry(source_entry, destination / referenced)
+            pending.append(referenced)
 
 
 def copy_gcc_runtime(source, destination):
