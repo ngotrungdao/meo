@@ -8,6 +8,8 @@
 #include "../host/macos/native_macos_libraries.h"
 #include "../host/macos/native_macos_image.h"
 #include "../host/macos/package_macos.h"
+#include "../host/linux/project_commands_posix.h"
+#include "../common/cli_commands.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <ftw.h>
@@ -853,11 +855,29 @@ static int build_package_library(const char *source, const char *destination, co
     return build_executable(&output);
 }
 
+static int build_package_for_run(void) {
+    return vo4_build_macos_package(0, 0, NULL, 0, 0, build_package_executable,
+                                   build_package_library, 0);
+}
+
 int main(int argc, char **argv) {
     int emit_only = 0, ios_simulator = 0, count = 0, status = 1, allow_unsafe_snapshots = 0;
     int require_pinned_libraries = 0;
     unsigned disabled = 0;
-    if (argc > 1 && (!strcmp(argv[1], "build") || !strcmp(argv[1], "update"))) {
+    Vo4CliCommand command = argc > 1 ? vo4_cli_command_utf8(argv[1]) : VO4_CLI_COMMAND_COMPILE;
+    if (argc > 1 && !strcmp(argv[1], "help")) {
+        vo4_cli_print_help();
+        return 0;
+    }
+    if (command == VO4_CLI_COMMAND_CREATE)
+        return vo4_posix_create_command(argc, argv);
+    if (command == VO4_CLI_COMMAND_RUN)
+        return vo4_posix_run_command(argc, argv, build_package_for_run);
+    if (command == VO4_CLI_COMMAND_DEBUG || command == VO4_CLI_COMMAND_CHECK) {
+        fprintf(stderr, "vo4c %s is not implemented in this developer-command slice\n", argv[1]);
+        return 2;
+    }
+    if (command == VO4_CLI_COMMAND_BUILD || command == VO4_CLI_COMMAND_UPDATE) {
         int update = !strcmp(argv[1], "update"), locked = 0, offline = 0;
         const char *target = NULL;
         for (int i = 2; i < argc; ++i) {
@@ -885,7 +905,7 @@ int main(int argc, char **argv) {
         if (allow_unsafe_snapshots)
             fputs("warning: unsafe native snapshots have been removed; native dylib builds use deferred linking\n", stderr);
         return vo4_build_macos_package(locked, update, target, disabled, require_pinned_libraries,
-                                       build_package_executable, build_package_library);
+                                       build_package_executable, build_package_library, 1);
     }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     const char **headers = calloc((size_t)argc, sizeof(*headers));

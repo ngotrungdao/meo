@@ -8,6 +8,8 @@
 #include "../host/windows/driver_internal.h"
 #include "../common/package_build.h"
 #include "../common/cli_options.h"
+#include "../host/windows/project_commands.h"
+#include "../common/cli_commands.h"
 
 static int compile_file(int argc, wchar_t **argv) {
     int emit_only = 0;
@@ -66,7 +68,18 @@ int main(void) {
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv)
         return 1;
-    if (argc > 1 && (!wcscmp(argv[1], L"build") || !wcscmp(argv[1], L"update"))) {
+    Vo4CliCommand command = argc > 1 ? vo4_cli_command_wide(argv[1]) : VO4_CLI_COMMAND_COMPILE;
+    if (argc > 1 && !wcscmp(argv[1], L"help")) {
+        vo4_cli_print_help();
+        status = 0;
+    } else if (command == VO4_CLI_COMMAND_CREATE) {
+        status = driver_windows_create_command(argc, argv);
+    } else if (command == VO4_CLI_COMMAND_RUN) {
+        status = driver_windows_run_command(argc, argv);
+    } else if (command == VO4_CLI_COMMAND_DEBUG || command == VO4_CLI_COMMAND_CHECK) {
+        fputs("this developer command is not implemented in this slice\n", stderr);
+        status = 2;
+    } else if (command == VO4_CLI_COMMAND_BUILD || command == VO4_CLI_COMMAND_UPDATE) {
         int update = !wcscmp(argv[1], L"update");
         int locked = 0, offline = 0, valid = 1;
         unsigned disabled_features = 0;
@@ -90,7 +103,8 @@ int main(void) {
                   "       vo4c update [dependency.path]\n", stderr);
             status = 2;
         } else {
-            status = vo4_build_package(driver_build_native_package, locked, offline, update, target, disabled_features);
+            status = vo4_build_package(driver_build_native_package, locked, offline, update, target,
+                                       disabled_features, 1);
         }
     } else {
         status = compile_file(argc, argv);

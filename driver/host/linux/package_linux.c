@@ -155,7 +155,8 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
                             int (*backend)(const char *, const char *),
                             int (*native_backend)(const char *, const char *, FILE **,
                                                   LinuxNativeSnapshots **),
-                            int (*validate_native)(void *, FILE *, FILE *, FILE *)) {
+                            int (*validate_native)(void *, FILE *, FILE *, FILE *),
+                            int report) {
     Graph graph = {0};
     NativePaths paths = {0};
     LinuxPackageBuild host = {0};
@@ -225,7 +226,7 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
     if (!package_run_build(&compilation))
         goto cleanup;
     committed = 1;
-    if (printf("%s\n", host.library_build ? host.published : output) < 0 || fflush(stdout)) {
+    if (report && (printf("%s\n", host.library_build ? host.published : output) < 0 || fflush(stdout))) {
         fputs("built package but could not report success\n", stderr);
         goto cleanup;
     }

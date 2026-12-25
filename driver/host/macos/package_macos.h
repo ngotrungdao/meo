@@ -7,6 +7,7 @@ int vo4_build_macos_package(int locked, int update, const char *target, unsigned
                             int require_pinned_libraries,
                             int (*backend)(const char *, const char *, MacNativeValidation *),
                             int (*library_backend)(const char *, const char *, const char *,
-                                                   MacNativeValidation *));
+                                                   MacNativeValidation *),
+                            int report);
 
 #endif

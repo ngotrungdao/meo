@@ -60,7 +60,11 @@ static inline Vo4CliOption vo4_cli_option_wide(const wchar_t *argument) {
 typedef enum {
     VO4_CLI_COMMAND_COMPILE = 0,
     VO4_CLI_COMMAND_BUILD,
-    VO4_CLI_COMMAND_UPDATE
+    VO4_CLI_COMMAND_UPDATE,
+    VO4_CLI_COMMAND_CREATE,
+    VO4_CLI_COMMAND_RUN,
+    VO4_CLI_COMMAND_DEBUG,
+    VO4_CLI_COMMAND_CHECK
 } Vo4CliCommand;
 
 static inline Vo4CliCommand vo4_cli_command_utf8(const char *argument) {
@@ -68,7 +72,33 @@ static inline Vo4CliCommand vo4_cli_command_utf8(const char *argument) {
         return VO4_CLI_COMMAND_BUILD;
     if (argument && !strcmp(argument, "update"))
         return VO4_CLI_COMMAND_UPDATE;
+    if (argument && !strcmp(argument, "create"))
+        return VO4_CLI_COMMAND_CREATE;
+    if (argument && !strcmp(argument, "run"))
+        return VO4_CLI_COMMAND_RUN;
+    if (argument && !strcmp(argument, "debug"))
+        return VO4_CLI_COMMAND_DEBUG;
+    if (argument && !strcmp(argument, "check"))
+        return VO4_CLI_COMMAND_CHECK;
     return VO4_CLI_COMMAND_COMPILE;
 }
+
+#ifdef _WIN32
+static inline Vo4CliCommand vo4_cli_command_wide(const wchar_t *argument) {
+    if (argument && !wcscmp(argument, L"build"))
+        return VO4_CLI_COMMAND_BUILD;
+    if (argument && !wcscmp(argument, L"update"))
+        return VO4_CLI_COMMAND_UPDATE;
+    if (argument && !wcscmp(argument, L"create"))
+        return VO4_CLI_COMMAND_CREATE;
+    if (argument && !wcscmp(argument, L"run"))
+        return VO4_CLI_COMMAND_RUN;
+    if (argument && !wcscmp(argument, L"debug"))
+        return VO4_CLI_COMMAND_DEBUG;
+    if (argument && !wcscmp(argument, L"check"))
+        return VO4_CLI_COMMAND_CHECK;
+    return VO4_CLI_COMMAND_COMPILE;
+}
+#endif
 
 #endif

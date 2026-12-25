@@ -689,3 +689,4 @@ state driver/common/source_build.c prepare_source->vo4_link_units
 state driver/host/linux/unit_arguments.h unit_arguments->vo4_link_units
 state driver/host/windows/clang_backend.c append_c_units->vo4_link_units
 state driver/host/windows/clang_backend.c build_output->vo4_link_units
+call driver/common/cli_commands.c compiler/src/frontend/parser_names.c vo4_cli_valid_project_name->vo4_valid_module_name

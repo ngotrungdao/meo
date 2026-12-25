@@ -39,7 +39,7 @@ ARCHITECTURE = {
 }
 PROPOSED = {
     "docs/architecture/cli-and-project-workflow.md": (
-        "proposed developer tooling design", "driver and CLI"),
+        "partially implemented", "developer tooling design", "driver and CLI"),
 }
 
 
@@ -107,8 +107,7 @@ def main():
                     header += "\n\n" + "\n\n".join(missing)
         else:
             if relative in PROPOSED:
-                authority, owner = PROPOSED[relative]
-                status = "proposed"
+                status, authority, owner = PROPOSED[relative]
             elif relative in CURRENT:
                 authority, owner = CURRENT[relative]
                 status = "current"

@@ -4,16 +4,40 @@
 #include "../host/linux/driver_linux_sources.h"
 #include "../host/linux/native_linux_validation.h"
 #include "../host/linux/package_linux.h"
+#include "../host/linux/project_commands_posix.h"
+#include "../common/cli_commands.h"
 #include "../target/target.h"
 #include <stdio.h>
 #include "../common/cli_options.h"
 #include <stdlib.h>
 #include <string.h>
 
+static int build_package_for_run(void) {
+    return vo4_build_linux_package(0, 0, NULL, 0, driver_linux_build_executable,
+                                   driver_linux_build_native_executable,
+                                   vo4_validate_linux_native_build, 0);
+}
+
+static int command_help(void) {
+    vo4_cli_print_help();
+    return 0;
+}
+
 int main(int argc, char **argv) {
     int emit_only = 0, count = 0, status = 1;
     unsigned disabled = 0;
-    if (argc > 1 && (!strcmp(argv[1], "build") || !strcmp(argv[1], "update"))) {
+    Vo4CliCommand command = argc > 1 ? vo4_cli_command_utf8(argv[1]) : VO4_CLI_COMMAND_COMPILE;
+    if (argc > 1 && !strcmp(argv[1], "help"))
+        return command_help();
+    if (command == VO4_CLI_COMMAND_CREATE)
+        return vo4_posix_create_command(argc, argv);
+    if (command == VO4_CLI_COMMAND_RUN)
+        return vo4_posix_run_command(argc, argv, build_package_for_run);
+    if (command == VO4_CLI_COMMAND_DEBUG || command == VO4_CLI_COMMAND_CHECK) {
+        fprintf(stderr, "vo4c %s is not implemented in this developer-command slice\n", argv[1]);
+        return 2;
+    }
+    if (command == VO4_CLI_COMMAND_BUILD || command == VO4_CLI_COMMAND_UPDATE) {
         int update = !strcmp(argv[1], "update"), locked = 0, offline = 0;
         const char *target = NULL, *platform = NULL;
         for (int i = 2; i < argc; ++i) {
@@ -40,7 +64,8 @@ int main(int argc, char **argv) {
             return 2;
         }
         return vo4_build_linux_package(locked, update, target, disabled, driver_linux_build_executable,
-                                       driver_linux_build_native_executable, vo4_validate_linux_native_build);
+                                       driver_linux_build_native_executable,
+                                       vo4_validate_linux_native_build, 1);
     }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     const char **headers = calloc((size_t)argc, sizeof(*headers));
@@ -60,7 +85,7 @@ int main(int argc, char **argv) {
             disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
         else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_TARGET && !platform && i + 1 < argc && argv[i + 1][0] != '-')
             platform = argv[++i];
-        else if (!strcmp(argv[i], "build") || !strcmp(argv[i], "update")) {
+        else if (vo4_cli_command_utf8(argv[i]) != VO4_CLI_COMMAND_COMPILE || !strcmp(argv[i], "help")) {
             fputs("package commands must be the first argument\n", stderr);
             goto cleanup;
         } else if (vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_C_HEADER) {

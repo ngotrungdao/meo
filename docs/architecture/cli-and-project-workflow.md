@@ -1,6 +1,15 @@
 # CLI, project workflow and debugger integration
 
-> **Status:** proposed · **Authority:** proposed developer tooling design · **Owner:** driver and CLI
+> **Status:** partially implemented · **Authority:** developer tooling design · **Owner:** driver and CLI
+
+## Implementation status
+
+- `vo4c create cli <name>` is implemented.
+- `vo4c run [--] [program arguments...]` is implemented over the existing
+  package build and atomic publication path.
+- Shared command classification and help are implemented.
+- `vo4c debug`, `vo4c check`, build profiles, source locations and LSP remain
+  proposed and are not enabled by this slice.
 
 This document defines the user-facing project commands, build profiles,
 debugger integration contract and implementation boundaries. It builds on the

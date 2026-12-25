@@ -121,7 +121,8 @@ int vo4_build_macos_package(int locked, int update, const char *target, unsigned
                             int require_pinned_libraries,
                             int (*backend)(const char *, const char *, MacNativeValidation *),
                             int (*library_backend)(const char *, const char *, const char *,
-                                                   MacNativeValidation *)) {
+                                                   MacNativeValidation *),
+                            int report) {
     Graph graph = {0};
     NativePaths paths = {0};
     MacPackageBuild host = {0};
@@ -187,7 +188,7 @@ int vo4_build_macos_package(int locked, int update, const char *target, unsigned
     if (!package_run_build(&compilation))
         goto cleanup;
     committed = 1;
-    if (printf("%s\n", host.library_build ? host.published : output) < 0 || fflush(stdout)) {
+    if (report && (printf("%s\n", host.library_build ? host.published : output) < 0 || fflush(stdout))) {
         fputs("built package but could not report success\n", stderr);
         goto cleanup;
     }

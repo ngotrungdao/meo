@@ -8,6 +8,7 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
                             int (*backend)(const char *, const char *),
                             int (*native_backend)(const char *, const char *, FILE **,
                                                   LinuxNativeSnapshots **),
-                            int (*validate_native)(void *, FILE *, FILE *, FILE *));
+                            int (*validate_native)(void *, FILE *, FILE *, FILE *),
+                            int report);
 
 #endif

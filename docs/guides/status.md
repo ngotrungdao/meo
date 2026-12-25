@@ -40,6 +40,9 @@ The current compiler supports:
   preservation;
 - reusable check-only analysis contexts with structured diagnostics and
   resolved symbol/type snapshots.
+- developer entry commands `vo4c create cli <name>` and `vo4c run` over the
+  existing package build and publication path. Debug builds, `debug` and
+  `check` commands and source-location metadata are not implemented yet.
 
 The implementation remains a subset of the broader design. Features marked
 planned or deferred in the roadmap, stress-only workloads, live TCP/10.10

@@ -236,7 +236,25 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
 - [x] 11.20.3 Compare phase timings, memory peaks and artifact sizes on matched hosts and toolchains.
 - [x] 11.20.4 Verify clean installation and rollback. Publish exact revisions, commands, results, exclusions and unresolved risks.
 
-## Next decision
+## Phase 12 — Developer entry commands
 
-No further Phase 11 milestone is scheduled. [Phase 12 deferred work](records/phase-11/clean_house_1.md#deferred-work)
-requires separate approval. Keep builds serialized. Track Windows toolchain provisioning separately.
+**In progress — first slice implemented.** [CLI and project workflow design](architecture/cli-and-project-workflow.md)
+· [Quick command test inventory](../tests/test_inventory.json).
+
+- [x] 12.1 Classify the new developer commands through the shared CLI option and
+  command layer while preserving raw compilation and existing package commands.
+- [x] 12.2 Add `vo4c create cli <name>` with a safe, no-overwrite project
+  template and atomic failure cleanup.
+- [x] 12.3 Add `vo4c run [--] [program arguments...]` with nearest-manifest
+  discovery, direct process launch, argument forwarding, working-directory
+  preservation and exit-status propagation over the existing package pipeline.
+- [ ] 12.4 Add explicit build profiles, debug flags and compiler source-location
+  metadata.
+- [ ] 12.5 Add `vo4c debug --dap` through the bundled LLDB DAP path.
+- [ ] 12.6 Add `vo4c check` over the reusable analysis API.
+- [ ] 12.7 Add LSP, VS Code syntax highlighting and later `test` / `fmt` /
+  `doctor` commands.
+
+The debugger, build-profile and check commands remain disabled rather than
+presenting an undebuggable or incomplete path. Keep builds serialized. Track
+Windows toolchain provisioning separately.

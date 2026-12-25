@@ -253,8 +253,21 @@ static int finish_package_output(PackageBuild *build) {
         }
         destination = final_path;
     }
-    if (!MoveFileExW(host->temp_exe, destination, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        fprintf(stderr, "cannot replace package executable (Windows error %lu)\n", GetLastError());
+    DWORD replace_error = ERROR_SUCCESS;
+    for (int attempt = 0; attempt < 40; ++attempt) {
+        if (MoveFileExW(host->temp_exe, destination, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            replace_error = ERROR_SUCCESS;
+            break;
+        }
+        replace_error = GetLastError();
+        if (replace_error != ERROR_ACCESS_DENIED && replace_error != ERROR_SHARING_VIOLATION)
+            break;
+        /* A just-exited child can keep its image open briefly after wait returns. */
+        if (attempt + 1 < 40)
+            Sleep(25);
+    }
+    if (replace_error != ERROR_SUCCESS) {
+        fprintf(stderr, "cannot replace package executable (Windows error %lu)\n", replace_error);
         return 0;
     }
     host->temp_exe[0] = 0;
@@ -263,7 +276,8 @@ static int finish_package_output(PackageBuild *build) {
 }
 
 int vo4_build_package(Vo4BuildNativePackage build_native,
-                      int locked, int offline, int update, const wchar_t *target, unsigned disabled_features) {
+                      int locked, int offline, int update, const wchar_t *target,
+                      unsigned disabled_features, int report) {
     Graph graph = {0};
     NativePaths native_paths = {0};
     int status = 1;
@@ -358,7 +372,7 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
     compilation.finish = finish_package_output;
     if (!package_run_build(&compilation))
         goto cleanup;
-    if (puts(host.display) == EOF || fflush(stdout)) {
+    if (report && (puts(host.display) == EOF || fflush(stdout))) {
         fputs("built package but could not print its path\n", stderr);
         goto cleanup;
     }

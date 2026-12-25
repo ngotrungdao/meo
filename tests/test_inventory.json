@@ -13,6 +13,17 @@
       "command": ["{python}", "-B", "tests/harness/check_architecture.py"]
     },
     {
+      "id": "driver-commands",
+      "subsystem": "driver CLI",
+      "rules": ["developer entry commands", "process ownership"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "compiler installation", "Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS driver create/run commands",
+      "command": ["{python}", "tests/harness/driver_commands_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+    },
+    {
       "id": "runtime-fragments",
       "subsystem": "runtime generators",
       "rules": ["11.14.5"],
