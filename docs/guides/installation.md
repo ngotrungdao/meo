@@ -56,10 +56,11 @@ python scripts/distribution.py --verify <install-directory> --source-root .
 
 The CI Windows job provisions its toolchain explicitly with
 `msys2/setup-msys2@v2` and pins `mingw-w64-x86_64-clang=23.1.8-1`,
-`mingw-w64-x86_64-lld=23.1.8-1` and `mingw-w64-x86_64-llvm-tools=23.1.8-1`
-plus GCC libraries. See
+`mingw-w64-x86_64-lld=23.1.8-1`, `mingw-w64-x86_64-llvm-tools=23.1.8-1` and
+`mingw-w64-x86_64-compiler-rt=23.1.8-1` plus GCC libraries. See
 [driver-regression.yml](../../.github/workflows/driver-regression.yml). The
-workflow stages the same `llvm/` and `mingw/` layout before running the build.
+workflow stages a trimmed `llvm/` and `mingw/` layout with
+`scripts/package_windows_toolchain.py` before running the build.
 The release workflow stages the Linux apt toolchain and the macOS Xcode
 Clang/SDK into `llvm/` with `scripts/package_posix_toolchain.py` before
 archiving.

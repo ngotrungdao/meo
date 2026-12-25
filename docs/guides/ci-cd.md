@@ -16,17 +16,29 @@ manual runs. A new push to the same ref cancels the older run.
 
 | Job | Runner | Checks |
 | --- | --- | --- |
-| `quick-linux` | `ubuntu-latest` | Build, distribution verification, quick tier, analysis probes, docs |
+| `quick-linux` | `ubuntu-latest` | Build, distribution verification, quick tier, analysis probes, docs, bundled Clang artifact |
 | `quick-windows` | `windows-latest` | Pinned MSYS2 Clang/LLD build, distribution verification, quick tier, analysis probes, docs, compiler artifact |
-| `quick-macos` | `macos-15` (arm64) | Apple Clang build, distribution verification, quick tier, analysis probes, docs |
+| `quick-macos` | `macos-15` (arm64) | Apple Clang build, distribution verification, quick tier, analysis probes, docs, bundled Clang artifact |
 | `vscode-lsp-host` | `windows-latest` | Installs VS Code, runs the command-provider test and the real LSP extension-host acceptance |
 
-The Windows quick job uploads a short-lived `meo-windows-lsp` artifact
-containing `meo.exe`, `stdlib/`, and the bundled `llvm/` and `mingw/`
-toolchain; the extension-host job downloads that artifact instead of
+Each quick job uploads a short-lived zip artifact whose download contains one
+folder:
+
+- `meo-windows-x64/` — `meo.exe`, `stdlib/`, and a trimmed `llvm/` and `mingw/`
+  toolchain with Clang, LLD, the runtime DLLs those tools load, and the MinGW
+  sysroot;
+- `meo-linux-x64/` — `meo`, `stdlib/`, and the bundled `llvm/` Clang/LLD
+  toolchain with its sysroot;
+- `meo-macos-arm64/` — `meo`, `stdlib/`, and the bundled `llvm/` Apple Clang
+  toolchain with the macOS SDK.
+
+The Windows folder is staged by `scripts/package_windows_toolchain.py`, which
+copies the compiler tools and their DLL closure instead of the whole MSYS2
+prefix. The extension-host job downloads `meo-windows-x64` instead of
 rebuilding the compiler. Windows builds look for Clang beside the compiler,
-so the artifact has to include that toolchain. The quick tier already includes
-the scripted LSP protocol/navigation tests and VSIX asset validation. The
+so the artifact has to include that toolchain. GitHub artifact downloads are
+zip files; the uploaded tree is the folder itself. The quick tier already
+includes the scripted LSP protocol/navigation tests and VSIX asset validation. The
 real VS Code job additionally checks inline diagnostics, cross-file
 definition, typed hover, edits, multi-root projects and compiler-path restart.
 Generated grammar, runtime headers and the embedded snapshot are pinned to LF
@@ -73,9 +85,9 @@ on the same tag uploads the assets again with `--clobber`.
 
 The release workflow publishes only GitHub release assets. It does not publish
 to the Visual Studio Marketplace, code-sign binaries or create installers.
-All three host archives are intentionally large because they contain the
-pinned native toolchain required by the current self-contained installation
-contract. The Linux bundle targets Ubuntu-like x86_64 glibc hosts and its
+All three host archives contain the native toolchain required by the current
+self-contained installation contract. The Windows archive uses the same
+trimmed Clang/LLD/MinGW layout as the CI artifact. The Linux bundle targets Ubuntu-like x86_64 glibc hosts and its
 generated programs still use the host dynamic loader; the macOS bundle
 contains Apple's Xcode Clang and macOS SDK from the runner, so review the
 applicable Xcode/SDK redistribution terms before publishing a public release.

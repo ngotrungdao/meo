@@ -18,7 +18,7 @@ jobs:
   quick-linux:
     name: Quick (Linux x64)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -44,6 +44,23 @@ jobs:
         run: python3 tests/harness/phase11_context.py --save "$RUNNER_TEMP/analysis-context"
       - name: Check documentation
         run: python3 scripts/check_docs.py
+      - name: Bundle Clang toolchain and package artifact
+        run: |
+          python3 scripts/package_posix_toolchain.py --platform linux \
+            --install "$RUNNER_TEMP/meo-install" \
+            --clang /usr/bin/clang --lld /usr/bin/ld.lld --gcc /usr/bin/gcc
+          python3 tests/harness/check_bundled_toolchain.py \
+            --compiler "$RUNNER_TEMP/meo-install/meo"
+          mkdir -p "$RUNNER_TEMP/meo-artifacts"
+          cp -a "$RUNNER_TEMP/meo-install" "$RUNNER_TEMP/meo-artifacts/meo-linux-x64"
+          du -sh "$RUNNER_TEMP/meo-artifacts/meo-linux-x64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meo-linux-x64
+          path: ${{ runner.temp }}/meo-artifacts
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
   quick-windows:
     name: Quick (Windows x64)
@@ -63,6 +80,7 @@ jobs:
             mingw-w64-x86_64-clang=23.1.8-1
             mingw-w64-x86_64-lld=23.1.8-1
             mingw-w64-x86_64-llvm-tools=23.1.8-1
+            mingw-w64-x86_64-compiler-rt=23.1.8-1
             mingw-w64-x86_64-gcc
       - name: Stage pinned MSYS2 toolchain layout
         shell: pwsh
@@ -72,17 +90,10 @@ jobs:
           if (-not $env:MSYS2_LOCATION) {
             throw "MSYS2 location was not reported by setup-msys2"
           }
-          $msys = Join-Path $env:MSYS2_LOCATION "mingw64"
-          if (-not (Test-Path "$msys\bin\clang.exe") -or
-              -not (Test-Path "$msys\bin\ld.lld.exe") -or
-              -not (Test-Path "$msys\bin\llvm-objdump.exe")) {
-            throw "Pinned MSYS2 Clang/LLD tools were not installed"
-          }
-          New-Item -ItemType Directory -Force -Path "dist\llvm", "dist\mingw" | Out-Null
-          Copy-Item -LiteralPath "$msys\bin" -Destination "dist\llvm\bin" -Recurse
-          Copy-Item -LiteralPath "$msys\lib" -Destination "dist\llvm\lib" -Recurse
-          Copy-Item -LiteralPath "$msys\include" -Destination "dist\mingw\include" -Recurse
-          Copy-Item -LiteralPath "$msys\lib" -Destination "dist\mingw\lib" -Recurse
+          python scripts\package_windows_toolchain.py `
+            --prefix (Join-Path $env:MSYS2_LOCATION "mingw64") `
+            --output dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build compiler
         run: |
           python scripts\build.py
@@ -100,10 +111,11 @@ jobs:
             --save "$env:RUNNER_TEMP\analysis-context" --llvm-root dist
       - name: Check documentation
         run: python scripts\check_docs.py
-      - name: Package compiler for extension-host check
+      - name: Package compiler artifact
         shell: pwsh
         run: |
-          $artifact = "$env:RUNNER_TEMP\meo-windows-lsp"
+          $root = "$env:RUNNER_TEMP\meo-artifacts"
+          $artifact = "$root\meo-windows-x64"
           New-Item -ItemType Directory -Force -Path $artifact | Out-Null
           Copy-Item -LiteralPath "$PWD\dist\meo.exe" -Destination $artifact
           Copy-Item -LiteralPath "$PWD\dist\stdlib" -Destination $artifact -Recurse
@@ -112,21 +124,23 @@ jobs:
           if (-not (Test-Path "$artifact\llvm\bin\clang.exe") -or
               -not (Test-Path "$artifact\llvm\bin\ld.lld.exe") -or
               -not (Test-Path "$artifact\mingw")) {
-            throw "The extension-host compiler artifact is missing the bundled toolchain"
+            throw "The Windows compiler artifact is missing the bundled toolchain"
           }
-          Compress-Archive -Path "$artifact\*" `
-            -DestinationPath "$env:RUNNER_TEMP\meo-windows-lsp.zip" -Force
+          $bytes = (Get-ChildItem -LiteralPath $artifact -Recurse -File -Force |
+            Measure-Object Length -Sum).Sum
+          "Windows artifact size: $([math]::Round($bytes / 1MB, 1)) MB"
       - uses: actions/upload-artifact@v4
         with:
-          name: meo-windows-lsp
-          path: ${{ runner.temp }}/meo-windows-lsp.zip
+          name: meo-windows-x64
+          path: ${{ runner.temp }}/meo-artifacts
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
 
   quick-macos:
     name: Quick (macOS arm64)
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -150,6 +164,23 @@ jobs:
         run: python3 tests/harness/phase11_context.py --save "$RUNNER_TEMP/analysis-context"
       - name: Check documentation
         run: python3 scripts/check_docs.py
+      - name: Bundle Clang toolchain and package artifact
+        run: |
+          python3 scripts/package_posix_toolchain.py --platform macos \
+            --install "$RUNNER_TEMP/meo-install" \
+            --clang "$(xcrun --find clang)" --sdk "$(xcrun --show-sdk-path)"
+          python3 tests/harness/check_bundled_toolchain.py \
+            --compiler "$RUNNER_TEMP/meo-install/meo"
+          mkdir -p "$RUNNER_TEMP/meo-artifacts"
+          cp -a "$RUNNER_TEMP/meo-install" "$RUNNER_TEMP/meo-artifacts/meo-macos-arm64"
+          du -sh "$RUNNER_TEMP/meo-artifacts/meo-macos-arm64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meo-macos-arm64
+          path: ${{ runner.temp }}/meo-artifacts
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
   vscode-lsp-host:
     name: VS Code extension host (Windows)
@@ -163,19 +194,19 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          name: meo-windows-lsp
+          name: meo-windows-x64
           path: ${{ runner.temp }}/compiler-artifact
-      - name: Unpack compiler
+      - name: Locate compiler
         shell: pwsh
         run: |
-          Expand-Archive -LiteralPath "$env:RUNNER_TEMP\compiler-artifact\meo-windows-lsp.zip" `
-            -DestinationPath "$env:RUNNER_TEMP\meo" -Force
-          if (-not (Test-Path "$env:RUNNER_TEMP\meo\meo.exe") -or
-              -not (Test-Path "$env:RUNNER_TEMP\meo\llvm\bin\clang.exe") -or
-              -not (Test-Path "$env:RUNNER_TEMP\meo\llvm\bin\ld.lld.exe") -or
-              -not (Test-Path "$env:RUNNER_TEMP\meo\mingw")) {
+          $compiler = "$env:RUNNER_TEMP\compiler-artifact\meo-windows-x64"
+          if (-not (Test-Path "$compiler\meo.exe") -or
+              -not (Test-Path "$compiler\llvm\bin\clang.exe") -or
+              -not (Test-Path "$compiler\llvm\bin\ld.lld.exe") -or
+              -not (Test-Path "$compiler\mingw")) {
             throw "The LSP extension-host compiler artifact is incomplete"
           }
+          "MEO_COMPILER=$compiler\meo.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
       - name: Install VS Code CLI
         shell: pwsh
         run: |
@@ -191,8 +222,8 @@ jobs:
       - name: Run VS Code command-provider test
         run: |
           python tests\harness\check_meo_vscode_commands.py `
-            --compiler "$env:RUNNER_TEMP\meo\meo.exe"
+            --compiler "$env:MEO_COMPILER"
       - name: Run VS Code LSP extension-host acceptance
         run: |
           python tests\harness\check_meo_lsp_extension_host.py `
-            --compiler "$env:RUNNER_TEMP\meo\meo.exe" --code "$env:VSCODE_CLI"
+            --compiler "$env:MEO_COMPILER" --code "$env:VSCODE_CLI"
