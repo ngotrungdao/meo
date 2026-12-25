@@ -25,10 +25,79 @@ def resolve_executable(value):
     return path
 
 
+ARTIFACT_UNSAFE = set(':"<>|*?\r\n')
+
+
 def copy_tree(source, destination):
     if destination.exists():
         shutil.rmtree(destination)
     shutil.copytree(source, destination, symlinks=True)
+
+
+def artifact_name_ok(name):
+    return not any(character in ARTIFACT_UNSAFE for character in name)
+
+
+def copy_linux_runtime_libs(source, destination):
+    """Copy the CRT, libc and libm files needed to link a Meo program."""
+    destination.mkdir(parents=True, exist_ok=True)
+    prefixes = (
+        "crt", "Scrt", "Mcrt", "gcrt", "rcrt",
+        "libc.", "libc-", "libm.", "libm-", "libmvec",
+        "libdl.", "libpthread.", "librt.", "libutil.", "libanl.", "libresolv.",
+        "libgcc",
+    )
+    for entry in source.iterdir():
+        if entry.is_dir() or not artifact_name_ok(entry.name):
+            continue
+        if entry.name.startswith(prefixes) or entry.name == "ld-linux-x86-64.so.2":
+            target = destination / entry.name
+            if entry.is_symlink():
+                target.symlink_to(os.readlink(entry))
+            else:
+                shutil.copy2(entry, target)
+
+
+def copy_gcc_runtime(source, destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    for root, dirs, files in os.walk(source):
+        dirs[:] = [name for name in dirs if artifact_name_ok(name)]
+        relative = Path(root).relative_to(source)
+        target_root = destination / relative
+        target_root.mkdir(parents=True, exist_ok=True)
+        for name in files:
+            if not artifact_name_ok(name):
+                continue
+            if not (name.startswith(("crt", "libgcc")) or name.endswith(".h")):
+                continue
+            entry = Path(root) / name
+            target = target_root / name
+            if entry.is_symlink():
+                target.symlink_to(os.readlink(entry))
+            else:
+                shutil.copy2(entry, target)
+
+
+def copy_macos_sdk(source, destination):
+    """Copy SDK headers, libraries and frameworks, omitting docs and illegal names."""
+    if destination.exists():
+        shutil.rmtree(destination)
+    skip_dirs = {"share", "man", "doc", "docs"}
+    for root, dirs, files in os.walk(source, followlinks=False):
+        relative = Path(root).relative_to(source)
+        dirs[:] = [name for name in dirs
+                   if artifact_name_ok(name) and name not in skip_dirs]
+        target_root = destination / relative
+        target_root.mkdir(parents=True, exist_ok=True)
+        for name in files:
+            if not artifact_name_ok(name):
+                continue
+            entry = Path(root) / name
+            target = target_root / name
+            if entry.is_symlink():
+                target.symlink_to(os.readlink(entry))
+            elif entry.is_file():
+                shutil.copy2(entry, target)
 
 
 def write_wrapper(path, content):
@@ -118,9 +187,9 @@ exec "$dir/clang.real" --sysroot="$root/sysroot" --gcc-toolchain="$root/sysroot/
 """)
     sysroot = llvm / "sysroot"
     copy_tree(Path("/usr/include"), sysroot / "usr" / "include")
-    copy_tree(Path("/usr/lib/gcc"), sysroot / "usr" / "lib" / "gcc")
-    copy_tree(Path("/usr/lib/x86_64-linux-gnu"),
-              sysroot / "usr" / "lib" / "x86_64-linux-gnu")
+    copy_gcc_runtime(Path("/usr/lib/gcc"), sysroot / "usr" / "lib" / "gcc")
+    copy_linux_runtime_libs(Path("/usr/lib/x86_64-linux-gnu"),
+                            sysroot / "usr" / "lib" / "x86_64-linux-gnu")
     loader = Path("/lib64/ld-linux-x86-64.so.2")
     if loader.exists():
         destination = sysroot / "lib64" / "ld-linux-x86-64.so.2"
@@ -170,7 +239,7 @@ def package_macos(install, clang_argument, sdk_argument):
     collect_macos_dependencies(
         tools, (llvm_root / "lib", Path("/Library/Developer/CommandLineTools/usr/lib")),
         library_dir)
-    copy_tree(sdk, llvm / "sysroot" / "MacOSX.sdk")
+    copy_macos_sdk(sdk, llvm / "sysroot" / "MacOSX.sdk")
     write_wrapper(binary_dir / "clang", """#!/bin/sh
 case "$0" in */*) dir=${0%/*};; *) dir=.;; esac
 root=$(CDPATH= cd -- "$dir/.." && pwd)

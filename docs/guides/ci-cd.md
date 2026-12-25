@@ -28,9 +28,9 @@ folder:
   toolchain with Clang, LLD, the runtime DLLs those tools load, and the MinGW
   sysroot;
 - `meo-linux-x64/` — `meo`, `stdlib/`, and the bundled `llvm/` Clang/LLD
-  toolchain with its sysroot;
+  toolchain with the C headers and link libraries needed to build a program;
 - `meo-macos-arm64/` — `meo`, `stdlib/`, and the bundled `llvm/` Apple Clang
-  toolchain with the macOS SDK.
+  toolchain with the macOS SDK headers, libraries and frameworks.
 
 The Windows folder is staged by `scripts/package_windows_toolchain.py`, which
 copies the compiler tools and their DLL closure instead of the whole MSYS2
