@@ -8,13 +8,33 @@ Vo4LinuxClangToolchain vo4_linux_clang_toolchain(void) {
     return toolchain;
 }
 
+Vo4LinuxClangCommand vo4_linux_clang_executable_command_profile(const Vo4LinuxClangToolchain *toolchain,
+                                                                const char *source, const char *output,
+                                                                Vo4BuildProfile profile) {
+    /* execvp does not modify argument strings despite its char-pointer API. */
+    Vo4LinuxClangCommand command = {{0}};
+    if (profile != VO4_BUILD_PROFILE_NORMAL && profile != VO4_BUILD_PROFILE_DEBUG)
+        return command;
+    size_t n = 0;
+    command.arguments[n++] = (char *)toolchain->executable;
+    command.arguments[n++] = "-fuse-ld=lld";
+    if (profile == VO4_BUILD_PROFILE_DEBUG) {
+        command.arguments[n++] = "-g";
+        command.arguments[n++] = "-O0";
+    }
+    command.arguments[n++] = (char *)toolchain->c_standard;
+    command.arguments[n++] = "-o";
+    command.arguments[n++] = (char *)output;
+    command.arguments[n++] = (char *)source;
+    command.arguments[n++] = "-lm";
+    command.arguments[n] = NULL;
+    return command;
+}
+
 Vo4LinuxClangCommand vo4_linux_clang_executable_command(const Vo4LinuxClangToolchain *toolchain,
                                                         const char *source, const char *output) {
-    /* execvp does not modify argument strings despite its char-pointer API. */
-    Vo4LinuxClangCommand command = {{(char *)toolchain->executable, "-fuse-ld=lld",
-                                     (char *)toolchain->c_standard, "-o", (char *)output,
-                                     (char *)source, "-lm", NULL}};
-    return command;
+    return vo4_linux_clang_executable_command_profile(toolchain, source, output,
+                                                      VO4_BUILD_PROFILE_NORMAL);
 }
 
 Vo4LinuxClangCommand vo4_linux_clang_header_command(const Vo4LinuxClangToolchain *toolchain,
@@ -53,11 +73,17 @@ int vo4_linux_clang_native_shared_option(char *output, size_t capacity, const ch
     return written >= 0 && (size_t)written < capacity;
 }
 
-int vo4_linux_clang_native_compile_command(const Vo4LinuxClangToolchain *toolchain, char **arguments,
-                                           size_t capacity, const char *source, const char *output,
-                                           char *const *defines, size_t define_count) {
+int vo4_linux_clang_native_compile_command_profile(const Vo4LinuxClangToolchain *toolchain,
+                                                    char **arguments, size_t capacity,
+                                                    const char *source, const char *output,
+                                                    char *const *defines, size_t define_count,
+                                                    Vo4BuildProfile profile) {
+    if (profile != VO4_BUILD_PROFILE_NORMAL && profile != VO4_BUILD_PROFILE_DEBUG)
+        return 0;
     size_t n = 0;
     if (!append(arguments, capacity, &n, toolchain->executable) ||
+        (profile == VO4_BUILD_PROFILE_DEBUG &&
+         (!append(arguments, capacity, &n, "-g") || !append(arguments, capacity, &n, "-O0"))) ||
         !append(arguments, capacity, &n, toolchain->c_standard) ||
         !append(arguments, capacity, &n, "-fno-builtin"))
         return 0;
@@ -69,6 +95,14 @@ int vo4_linux_clang_native_compile_command(const Vo4LinuxClangToolchain *toolcha
            append(arguments, capacity, &n, output) &&
            append(arguments, capacity, &n, source) &&
            append(arguments, capacity, &n, NULL);
+}
+
+int vo4_linux_clang_native_compile_command(const Vo4LinuxClangToolchain *toolchain, char **arguments,
+                                           size_t capacity, const char *source, const char *output,
+                                           char *const *defines, size_t define_count) {
+    return vo4_linux_clang_native_compile_command_profile(toolchain, arguments, capacity,
+                                                          source, output, defines, define_count,
+                                                          VO4_BUILD_PROFILE_NORMAL);
 }
 
 Vo4LinuxClangCommand vo4_linux_clang_native_probe_command(const Vo4LinuxClangToolchain *toolchain,

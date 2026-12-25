@@ -1,0 +1,78 @@
+module m3_matrix;
+
+alias Transform<T : value> = T Function(T);
+
+class Counter {
+    int64 v_value;
+    constructor(int64 v_start) {
+        this.v_value = v_start;
+    }
+    int64 bump(int64 v_by) {
+        this?.v_value = this?.v_value + v_by;
+        return this?.v_value;
+    }
+}
+
+T identity<T : value>(T v_input) {
+    T v_copy = v_input;
+    return v_copy;
+}
+
+exception Bad {
+    int64 v_code;
+}
+
+int64 classify(int64 v_n) {
+    int64 v_result = 0;
+    switch (v_n) {
+        case 0:
+            v_result = 10;
+            break;
+        case 1:
+            v_result = 20;
+            break;
+        default:
+            v_result = 30;
+            break;
+    }
+    return v_result;
+}
+
+int64 guarded(int64 v_n) {
+    int64 v_total = 0;
+    try {
+        if (v_n < 0) {
+            throw Bad(v_n);
+        }
+        v_total = v_n + 1;
+    } catch (Bad v_error) {
+        v_total = v_error.v_code;
+    } finally {
+        v_total = v_total + 1;
+    }
+    return v_total;
+}
+
+int64 loops(int64 v_limit) {
+    int64 v_total = 0;
+    int64 v_i = 0;
+    while (v_i < v_limit) {
+        v_total = v_total + v_i;
+        v_i = v_i + 1;
+    }
+    return v_total;
+}
+
+void main() {
+    Counter s_counter = new Counter(3);
+    int64 v_bumped = s_counter.bump(4);
+    int64 v_identity = identity<int64>(v_bumped);
+    int64 v_class = classify(v_identity);
+    int64 v_guarded = guarded(v_class);
+    int64 v_loop = loops(v_class);
+    Transform<int64> s_add = (int64 v_arg) { return v_arg + 1; };
+    int64 v_callback = s_add(v_bumped);
+    if (v_guarded + v_loop + v_callback == -1) {
+        return;
+    }
+}

@@ -115,7 +115,11 @@ def build(llvm_root, destination):
         ("native", "archive", "native_archive.c"), ("native", "elf64", "native_elf_object.c"),
         ("native", "pe-x64", "native_pe.c"),
         ("host", "windows", "native_snapshots.c"), ("common", "package_manifest.c"),
-        ("common", "cli_commands.c"), ("host", "windows", "project_commands.c"),
+        ("common", "cli_commands.c"), ("common", "debug_plan.c"),
+        ("debug", "dap_message.c"), ("debug", "dap_json.c"), ("debug", "dap_forward.c"),
+        ("debug", "dap_server.c"), ("debug", "debug_view.c"),
+        ("host", "windows", "debug_session.c"), ("toolchain", "lldb_windows.c"),
+        ("host", "windows", "project_commands.c"),
         ("host", "windows", "package_build.c"), ("common", "package_graph.c"),
         ("common", "package_compile.c"), ("common", "package_plan.c"),
         ("host", "windows", "package_sources.c"), ("common", "package_lock.c"),
@@ -175,7 +179,11 @@ def build_linux(clang, output):
         ("native", "elf64", "native_linux_origin.c"), ("host", "linux", "native_linux_link.c"),
         ("common", "package_graph.c"), ("common", "package_compile.c"), ("common", "package_plan.c"),
         ("common", "package_manifest.c"), ("common", "package_lock.c"),
-        ("common", "cli_commands.c"), ("host", "linux", "project_commands_posix.c"),
+        ("common", "cli_commands.c"), ("common", "debug_plan.c"),
+        ("debug", "dap_message.c"), ("debug", "dap_json.c"), ("debug", "dap_forward.c"),
+        ("debug", "dap_server.c"), ("debug", "debug_view.c"),
+        ("host", "linux", "debug_session.c"), ("toolchain", "lldb_posix.c"),
+        ("host", "linux", "project_commands_posix.c"),
         ("host", "linux", "package_linux_lock.c"),
         ("common", "package_native.c"), ("host", "linux", "package_linux.c"),
         ("host", "linux", "package_linux_paths.c"), ("host", "linux", "package_linux_sources.c"),
@@ -185,7 +193,8 @@ def build_linux(clang, output):
                 ROOT / "third_party" / "tomlc17"]
     with tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as directory:
         built = Path(directory) / "vo4c"
-        command = [str(clang), "-fuse-ld=lld", "-std=c99", "-O2", "-Wall", "-o", str(built)]
+        command = [str(clang), "-fuse-ld=lld", "-std=c99", "-O2", "-Wall", "-pthread",
+                   "-o", str(built)]
         for include in includes:
             command.extend(["-I", str(include)])
         command.extend(str(unit) for unit in units)
@@ -219,7 +228,12 @@ def build_macos(clang, output):
         ("host", "macos", "native_macos_static.c"),
         ("host", "macos", "native_macos_stream.c"),
         ("host", "macos", "package_macos.c"),
-        ("common", "cli_commands.c"), ("host", "linux", "project_commands_posix.c"),
+        ("common", "cli_commands.c"), ("common", "debug_plan.c"),
+        ("debug", "dap_message.c"), ("debug", "dap_json.c"), ("debug", "dap_forward.c"),
+        ("debug", "dap_server.c"), ("debug", "debug_view.c"),
+        ("host", "macos", "debug_session.c"), ("toolchain", "lldb_macos.c"),
+        ("toolchain", "lldb_posix.c"),
+        ("host", "linux", "project_commands_posix.c"),
         ("host", "linux", "native_linux_headers.c"), ("host", "linux", "driver_linux_sources.c"),
         ("host", "linux", "driver_linux_temp.c"),
         ("common", "package_graph.c"), ("common", "package_compile.c"), ("common", "package_plan.c"),
@@ -233,7 +247,7 @@ def build_macos(clang, output):
     with tempfile.TemporaryDirectory(prefix="vo4-build-", dir="/tmp") as directory, \
             tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as stage:
         built = Path(directory) / "vo4c"
-        command = [str(clang), "-std=c99", "-O2", "-Wall", "-o", str(built)]
+        command = [str(clang), "-std=c99", "-O2", "-Wall", "-pthread", "-o", str(built)]
         for include in includes:
             command.extend(["-I", str(include)])
         command.extend(str(unit) for unit in units)

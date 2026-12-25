@@ -4,6 +4,7 @@
 #include "compiler.h"
 #include "native_libraries.h"
 #include "native_headers.h"
+#include "../../common/package_plan.h"
 
 typedef struct LoadedModule {
     Vo4Source *files;
@@ -53,6 +54,7 @@ int driver_validate_native_output(void *context, FILE *generated, FILE *declarat
 int driver_build_native_package(const wchar_t *c_path, const wchar_t *exe_path,
                                 FILE *generated, FILE *declarations, FILE *symbols,
                                 const wchar_t **headers, size_t header_count,
-                                const wchar_t **libraries, size_t library_count);
+                                const wchar_t **libraries, size_t library_count,
+                                Vo4BuildProfile profile);
 
 #endif

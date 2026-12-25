@@ -1,35 +1,119 @@
-# Active working instructions
+# Vo4 working guide
 
-- Test on Linux through WSL and on macOS at `daongo@192.168.1.27`; keep
-  Windows, Linux and macOS test runs sequential. Do not run stress tests, live
-  TCP tests or the 10.10 rerun.
-- From now on, every user-facing change or bug fix must add or update a
-  regression test that creates a real project with `vo4c create cli <name>`,
-  builds and runs it through `vo4c run`, and checks its arguments, working
-  directory, output or exit status as applicable. Do not rely only on raw
-  single-file `vo4c file.vo4` or `--emit-c` fixtures. Low-level
-  compiler/runtime tests remain required when the raw interface is the
-  subject, but an end-to-end test through a created CLI project is mandatory
-  for CLI-affected work; extend
-  [driver_commands_tests.py](tests/harness/driver_commands_tests.py) or add a
-  focused harness that follows the same project-created-through-`create cli`
-  rule.
-- Respect the current language design and the
-  [V1 rule hierarchy](docs/language/specification.md#which-rule-governs).
-  Compare against the documented rule, current source and tests before changing
-  either design or implementation. Keep the public compiler API and ownership
-  and ABI contracts stable unless the work order explicitly changes them.
-- Never hide or tolerate a memory leak. Keep compilation serialized. Require
-  zero live tracked allocations after success and rejection, preserve an
-  existing executable/library after a failed build, and retain the first failure
-  and cleanup evidence. Keep the Windows package guard single and stop on an
-  alarm.
-- Update the [roadmap](docs/roadmap.md)
-- Put invocation state in
-  [CompilerContext](compiler/src/core/context/compiler_context.h); never retain
-  a callback, source or graph pointer across compilations. Restore borrowed
+## Language design philosophy
+
+Vo4 is an experimental, statically typed systems language with these goals:
+
+- **No GC, no managed memory leaks.** Managed values have explicit ownership.
+  Cleanup is deterministic on success, rejection, allocation failure and
+  exceptional exits.
+- **Ownership stays visible.** Strong, weak and embedded roles use the
+  `v_` / `s_` / `w_` / `e_` conventions. Do not hide ownership, lifetime or
+  copies behind implicit behavior.
+- **Familiar to current developers.** Prefer ordinary C-family syntax and
+  clear rules over novel notation. New syntax needs a strong reason and an
+  explicit design decision.
+- **Correctness before convenience.** Checked arithmetic, explicit conversions,
+  checked indexing and explicit unsafe boundaries are part of the language.
+  Debug and release builds must have identical observable arithmetic and
+  floating-point semantics.
+- **Design first.** The
+  [V1 rule hierarchy](docs/language/specification.md#which-rule-governs)
+  governs conflicts. Compare the documented rule, implementation and tests
+  before changing either design or behavior. Do not silently invent syntax or
+  change ownership, concurrency or ABI rules.
+- **Make the language usable.** A good compiler also needs a small toolchain,
+  good diagnostics, developer commands, debugger, LSP and editor integration.
+  Prefer finishing an end-to-end user workflow over adding another isolated
+  language feature.
+- **Clang/LLD is the approved backend for the current MVP.** Alternative C
+  backends, interpreters or bootstrap compilers require separate evaluation
+  and approval. Keep the driver boundary clear enough to add them later.
+
+## Core requirements when writing code
+
+- **Preserve the memory contract.** Never hide or tolerate a memory leak or
+  skipped cleanup. Tests that cover success and rejection must finish with zero
+  live tracked allocations. Failed builds must preserve the previous
+  executable or library and report the first error without losing cleanup
+  evidence.
+- **Keep compilation serialized.** Keep package locking and the existing single
+  Windows package guard. Stop on an alarm.
+- **Use the right lifetime.** Invocation state belongs in
+  [CompilerContext](compiler/src/core/context/compiler_context.h). Do not retain
+  callbacks, sources or graph pointers across compilations. Restore borrowed
   state before freeing scratch or arena storage.
-- For current setup use the [installation guide](docs/guides/installation.md), not
-  commands copied from historical phase records. Current implementation and
-  platform scope are in [status](docs/guides/status.md) and the
+- **Keep public contracts stable.** Do not change the public compiler API,
+  ownership rules or ABI unless an approved work order explicitly requires it.
+- **Keep the layering honest.**
+  - shared command, policy and planning code belongs under `driver/common`;
+  - host code owns only filesystem, process, path, pipe, signal and console
+    behavior;
+  - compiler analysis/ownership decisions stay independent of the C writer;
+  - runtime code must remain readable source fragments, not generated-only
+    edits.
+- **Use one pipeline.** Project commands such as `run` and `debug` must reuse
+  the package plan, lock, compile and atomic publication path. Do not create a
+  second build path or duplicate command grammars in host files.
+- **Follow the approved debugger layout.** Put new source-map code under
+  `compiler/src/debug` and `compiler/src/codegen/c`, DAP logic under
+  `driver/debug`, host process control under the matching `driver/host/*`
+  directory, and editor integration under `editors/vscode`. Update
+  `scripts/architecture.edges` only for reviewed edges.
+- **Generated files are not sources.** Edit generated C's readable sources and
+  runtime `.inc` fragments, then regenerate; never hand-edit generated headers
+  or snapshots.
+- **Diagnostics are part of correctness.** Include the source path, line/span
+  and the first real failure. Do not add fallback behavior that masks an error
+  or silently changes semantics.
+- **Update the [roadmap](docs/roadmap.md)** when a milestone changes. Keep
+  current architecture/design documents consistent with what actually shipped;
+  historical records stay historical.
+
+## Testing and verification
+
+- Test on **Windows x64 and Linux through WSL**. Run those test groups
+  sequentially, not concurrently. If a change affects both platforms, a change
+  is not validated until both pass. For a platform-specific change, run the
+  affected host tests and the applicable portable tests on the other host; state
+  any unrun platform explicitly.
+- macOS arm64 is currently experimental. When changing a macOS-only path, test
+  it on the remote macOS host (daongo@192.168.1.27) when available and report the result separately.
+- Do not run stress tests, live TCP tests or the 10.10 rerun unless explicitly
+  requested.
+- Start ordinary changes with the lightweight tier:
+  ```text
+  python tests/harness/run_quick.py --compiler dist/vo4c.exe --cc dist/llvm/bin/clang.exe
+  ```
+  The tier definitions and prerequisites live in the
+  [test inventory](tests/test_inventory.json) and
+  [verification guide](docs/guides/verification.md). Use the current
+  [installation guide](docs/guides/installation.md) for setup commands, never a
+  historical phase record.
+- **Required new regression path:** every user-facing change or bug fix must
+  add or update a regression test that creates a real project with
+  `vo4c create cli <name>`, builds it, and exercises it through `vo4c run` or
+  the relevant CLI path. Check arguments, working directory, output or exit
+  status as applicable. Do not rely only on a raw single-file
+  `vo4c file.vo4` or `--emit-c` fixture. Extend
+  [driver_commands_tests.py](tests/harness/driver_commands_tests.py) or add a
+  focused harness following the same rule. Low-level compiler/runtime tests
+  remain required when the raw interface is the subject.
+- Dependency or boundary changes require:
+  ```text
+  python -B tests/harness/check_architecture.py
+  ```
+  Review and add policy edges individually; never regenerate the policy from
+  an unreviewed report.
+- Documentation changes must keep this passing:
+  ```text
+  python scripts/check_docs.py
+  ```
+  Current docs and historical records use their own metadata/banner rules.
+- Distribution, package or build-profile changes also run the relevant
+  distribution verification and quick tier. Report passed, failed, skipped and
+  unsupported checks separately.
+- Current implementation scope and platform claims are in
+  [status](docs/guides/status.md) and the
   [platform matrix](docs/architecture/platform-support.md#current-platform-matrix).
+  Do not claim broad platform support from a successful host build.

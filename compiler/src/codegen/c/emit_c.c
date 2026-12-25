@@ -2,6 +2,7 @@
 #include "../../../../driver/common/source_build.h"
 #include "emit_c_callable.h"
 #include "emit_c_class.h"
+#include "emit_c_debug.h"
 #include "emit_c_dispatch.h"
 #include "emit_c_functions.h"
 #include "emit_c_lowering.h"
@@ -168,8 +169,13 @@ static const char *select_functions(EmitCContext *ctx, Vo4SourceBuild *build) {
     return late_source;
 }
 
-static void copy_range(FILE *bodies, FILE *output, long begin, long end) {
+static void copy_range(EmitCContext *ctx, FILE *bodies, FILE *output, long begin, long end) {
     if (begin == end) return;
+    if (ctx->debug) {
+        if (!emit_c_debug_copy_range(ctx, bodies, output, begin, end))
+            fail("could not translate compiler debug locations");
+        return;
+    }
     if (begin > end || fseek(bodies, begin, SEEK_SET))
         fail("could not read temporary C output");
     char buffer[8192];
@@ -231,6 +237,7 @@ static int needs_native_paths(const void *owner) {
 void emit_program(Vo4SourceBuild *build) {
     EmitCContext context = {0};
     EmitCContext *ctx = &context;
+    emit_c_debug_program_begin(ctx, build->debug_map, build->generated_source_path);
     /* Lowering discovers closure classes and callback adapters
        needed by the declaration section. */
     FILE *bodies;
@@ -257,6 +264,7 @@ void emit_program(Vo4SourceBuild *build) {
     build->needs_units = needs_native_units;
     if (build->prepare && !build->prepare(build, build->prepare_context))
         fail("cannot prepare native build inputs");
+    emit_c_debug_set_generated_path(ctx, build->generated_source_path);
     FILE *destination = build->generated, *external_declarations = build->declarations;
     FILE *external_symbols = build->symbols, *library_header = build->library_header;
     int string_depth = 0, string_vectors = 0;
@@ -550,17 +558,18 @@ void emit_program(Vo4SourceBuild *build) {
         }
     }
     fputc('\n', ctx->output);
+    emit_c_debug_prepare_copy(ctx, destination);
     for (EmitBody *b = ctx->bodies; b != functions_start; b = b->next)
-        if (b->function->reachable) copy_range(bodies, destination, b->begin, b->end);
+        if (b->function->reachable) copy_range(ctx, bodies, destination, b->begin, b->end);
     /* Bound method wrappers can call virtual dispatchers. */
     emit_c_callable_wrappers(ctx->output, ctx->callable_wrappers);
     long start = 0;
     for (EmitBody *b = functions_start; b; b = b->next)
         if (!b->function->reachable) {
-            copy_range(bodies, destination, start, b->begin);
+            copy_range(ctx, bodies, destination, start, b->begin);
             start = b->end;
         }
-    copy_range(bodies, destination, start, body_size);
+    copy_range(ctx, bodies, destination, start, body_size);
     if (tasks) {
         fputs("static void vo_main_body(VoObject *env, void *out) { *(int *)out = vo_task_main(); }\n", destination);
         fputs("#ifdef VO4_PROCESS_ARGV\n"
@@ -576,4 +585,5 @@ void emit_program(Vo4SourceBuild *build) {
 
     if (fflush(ctx->output) || ferror(ctx->output))
         fail("could not write generated C");
+    emit_c_debug_program_finish(ctx, build->debug_map);
 }

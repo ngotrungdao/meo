@@ -35,6 +35,7 @@ typedef struct {
     const wchar_t *c_path, *exe_path;
     NativePaths *paths;
     Vo4ClangStage *clang_stage;
+    Vo4BuildProfile profile;
 } PackageNativeBuild;
 
 static int validate_and_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
@@ -44,7 +45,8 @@ static int validate_and_build(void *context, FILE *generated, FILE *declarations
                                    build->paths->libraries, build->paths->library_count, 0, NULL, NULL, 0, 0};
         int ok = driver_validate_native_output(&native, generated, declarations, symbols);
         if (ok)
-            ok = vo4_clang_build_executable_in_stage(generated, build->clang_stage);
+            ok = vo4_clang_build_executable_in_stage_profile(generated, build->clang_stage,
+                                                             build->profile);
         if (!vo4_release_native_snapshots(native.snapshots))
             ok = 0;
         if (!vo4_release_native_header_guard(native.header_guard))
@@ -53,18 +55,21 @@ static int validate_and_build(void *context, FILE *generated, FILE *declarations
     }
     return build->build(build->c_path, build->exe_path, generated, declarations, symbols,
                         build->paths->headers, build->paths->header_count,
-                        build->paths->libraries, build->paths->library_count);
+                        build->paths->libraries, build->paths->library_count, build->profile);
 }
 
 typedef struct {
     const wchar_t *directory, *output;
     wchar_t temp_c[MAX_PATH], temp_exe[32768], temp_declarations[MAX_PATH], temp_symbols[MAX_PATH];
+    wchar_t debug_map_temp[MAX_PATH], debug_map_path[32768];
+    char *generated_source_path;
     PackageNativeBuild native;
     WindowsClangSourceFiles clang_files;
     NativeValidation library_native;
     char *display;
     wchar_t stage[MAX_PATH], *header, *library, *published;
     int committed, library_build, stage_created, stage_reserved, clang_app;
+    Vo4BuildProfile profile;
 } WindowsPackageBuild;
 
 static int prepare_package_output(PackageBuild *build) {
@@ -149,6 +154,15 @@ static int prepare_package_output(PackageBuild *build) {
     }
     host->native.exe_path = host->temp_exe;
     host->native.paths = build->paths;
+    if (host->profile == VO4_BUILD_PROFILE_DEBUG && !host->library_build) {
+        host->generated_source_path = package_utf8(host->clang_app
+                                                   ? host->clang_files.paths[0] : host->temp_c);
+        if (!host->generated_source_path) {
+            fputs("cannot allocate compiler debug generated path\n", stderr);
+            return 0;
+        }
+        build->generated_source_path = host->generated_source_path;
+    }
     if (host->library_build) {
         host->library_native.generated = host->library_build ? host->clang_files.paths[0] : host->temp_c;
         host->library_native.headers = build->paths->headers;
@@ -271,22 +285,31 @@ static int finish_package_output(PackageBuild *build) {
         return 0;
     }
     host->temp_exe[0] = 0;
+    if (host->debug_map_temp[0]) {
+        if (!MoveFileExW(host->debug_map_temp, host->debug_map_path,
+                         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            fprintf(stderr, "cannot publish compiler debug map (Windows error %lu)\n", GetLastError());
+            return 0;
+        }
+        host->debug_map_temp[0] = 0;
+    }
     host->committed = 1;
     return 1;
 }
 
 int vo4_build_package(Vo4BuildNativePackage build_native,
                       int locked, int offline, int update, const wchar_t *target,
-                      unsigned disabled_features, int report) {
+                      unsigned disabled_features, int report, Vo4BuildProfile profile) {
     Graph graph = {0};
     NativePaths native_paths = {0};
     int status = 1;
     wchar_t cwd[32768];
     wchar_t *root = NULL, *build = NULL, *lock_path = NULL, *output = NULL, *name = NULL;
+    wchar_t *output_dir = NULL;
     HANDLE lock = INVALID_HANDLE_VALUE;
     WindowsPackageBuild host = {0};
     PackageBuild compilation = {0};
-    Vo4PackageRequest request = {locked, offline, update, disabled_features};
+    Vo4PackageRequest request = {locked, offline, update, disabled_features, profile};
     Vo4PackagePlan plan = {0};
     (void)offline;
     DWORD n = GetCurrentDirectoryW(32768, cwd);
@@ -317,7 +340,28 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
         status = 0;
         goto cleanup;
     }
+    if (plan.profile == VO4_BUILD_PROFILE_DEBUG && plan.library_build) {
+        fputs("debug profile requires an application package\n", stderr);
+        goto cleanup;
+    }
+    output_dir = plan.profile == VO4_BUILD_PROFILE_DEBUG ? package_join(build, L"debug") : build;
+    if (!output_dir) {
+        fputs("cannot prepare debug build directory\n", stderr);
+        goto cleanup;
+    }
+    if (plan.profile == VO4_BUILD_PROFILE_DEBUG) {
+        if (!CreateDirectoryW(output_dir, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) {
+            fprintf(stderr, "cannot create debug build directory (Windows error %lu)\n", GetLastError());
+            goto cleanup;
+        }
+        DWORD attributes = GetFileAttributesW(output_dir);
+        if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+            fputs("debug build path must be a directory\n", stderr);
+            goto cleanup;
+        }
+    }
     host.library_build = plan.library_build;
+    host.profile = plan.profile;
     name = package_wide(plan.output_name);
     if (!name || reserved_output_name(name)) {
         fprintf(stderr, "%s: package name cannot be used as an executable name on Windows\n",
@@ -332,13 +376,29 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
     if (exe_name) {
         wcscpy(exe_name, name);
         wcscat(exe_name, suffix);
-        output = package_join(build, exe_name);
+        output = package_join(output_dir, exe_name);
     }
     free(exe_name);
     free(suffix);
     if (!output) {
         fputs("cannot prepare executable path\n", stderr);
         goto cleanup;
+    }
+    if (plan.profile == VO4_BUILD_PROFILE_DEBUG) {
+        wchar_t map_base[32768];
+        if (vo4_wide_format(map_base, 32768, L"%ls", output) < 0) {
+            fputs("cannot resolve compiler debug map path\n", stderr);
+            goto cleanup;
+        }
+        size_t map_base_length = wcslen(map_base);
+        if (map_base_length > 4 && !_wcsicmp(map_base + map_base_length - 4, L".exe"))
+            map_base[map_base_length - 4] = 0;
+        if (vo4_wide_format(host.debug_map_path, 32768, L"%ls.vo4dbg.json", map_base) < 0 ||
+            !GetTempFileNameW(output_dir, L"vom", 0, host.debug_map_temp) ||
+            !(compilation.debug_map = _wfopen(host.debug_map_temp, L"w+b"))) {
+            fputs("cannot create compiler debug map\n", stderr);
+            goto cleanup;
+        }
     }
     WIN32_FIND_DATAW existing;
     if (!host.library_build) {
@@ -359,9 +419,10 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
             goto cleanup;
         }
     }
-    host.directory = build;
+    host.directory = output_dir;
     host.output = output;
     host.native.build = build_native;
+    host.native.profile = plan.profile;
     graph.target = "windows-x86_64";
     compilation.graph = &graph;
     compilation.package = p;
@@ -405,6 +466,10 @@ cleanup:
     if (compilation.library_header && fclose(compilation.library_header)) {
         fputs("cannot close generated library header\n", stderr);
         status = 1;
+    }
+    if (compilation.debug_map) {
+        fclose(compilation.debug_map);
+        compilation.debug_map = NULL;
     }
     if (host.stage_created) {
         if (host.library && !DeleteFileW(host.library) && GetLastError() != ERROR_FILE_NOT_FOUND) {
@@ -454,6 +519,11 @@ cleanup:
         fprintf(stderr, "cannot remove temporary executable (Windows error %lu)\n", GetLastError());
         status = 1;
     }
+    if (host.debug_map_temp[0] && !DeleteFileW(host.debug_map_temp) &&
+        GetLastError() != ERROR_FILE_NOT_FOUND) {
+        fprintf(stderr, "cannot remove temporary compiler debug map (Windows error %lu)\n", GetLastError());
+        status = 1;
+    }
     if (!vo4_clang_stage_release(host.native.clang_stage))
         status = 1;
     if (status && !host.committed && host.library_build) {
@@ -471,8 +541,11 @@ cleanup:
     free(host.header);
     free(host.library);
     free(host.published);
+    free(host.generated_source_path);
     free(name);
     free(output);
+    if (output_dir != build)
+        free(output_dir);
     free(lock_path);
     free(build);
     free(root);

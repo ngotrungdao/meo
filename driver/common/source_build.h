@@ -54,6 +54,10 @@ struct Vo4SourceBuild {
     int (*load_source)(void *, const void *, const char *, const char **, Vo4MarkLinked, void *, Vo4UsesSymbol);
     /* Optional default method declaration, borrowed from the build graph. */
     int (*load_default_binding)(void *, const char *, const char *, Vo4Source *, const void **);
+    /* Debug-profile outputs. The map stream is optional; when present the
+       compiler writes the versioned sidecar and emits source-line directives. */
+    FILE *debug_map;
+    const char *generated_source_path;
 };
 
 int compiler_generate_source_build(const Vo4SourceBuild *build, Vo4ResolvePackage resolve,

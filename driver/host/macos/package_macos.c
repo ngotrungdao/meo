@@ -17,9 +17,11 @@ typedef struct {
     const char *directory, *output;
     char *temporary;
     int fd, created;
-    int (*backend)(const char *, const char *, MacNativeValidation *);
+    int (*backend)(const char *, const char *, MacNativeValidation *, Vo4BuildProfile);
     int (*library_backend)(const char *, const char *, const char *, MacNativeValidation *);
+    Vo4BuildProfile profile;
     char *stage, *header, *library, *published;
+    char *debug_map_path, *debug_map_temporary;
     int library_build, committed, stage_created;
 } MacPackageBuild;
 
@@ -77,6 +79,8 @@ static int prepare_package_output(PackageBuild *build) {
         return 0;
     }
     host->fd = -1;
+    if (host->profile == VO4_BUILD_PROFILE_DEBUG)
+        build->generated_source_path = host->temporary;
     build->declarations = tmpfile();
     build->symbols = tmpfile();
     if (!build->declarations || !build->symbols ||
@@ -114,23 +118,33 @@ static int finish_package_output(PackageBuild *build) {
         host->committed = 1;
         return 1;
     }
-    return host->backend(host->temporary, host->output, &host->native);
+    if (!host->backend(host->temporary, host->output, &host->native, host->profile))
+        return 0;
+    if (host->debug_map_temporary && *host->debug_map_temporary) {
+        if (rename(host->debug_map_temporary, host->debug_map_path)) {
+            fprintf(stderr, "cannot publish compiler debug map: %s\n", strerror(errno));
+            return 0;
+        }
+        host->debug_map_temporary[0] = '\0';
+    }
+    return 1;
 }
 
 int vo4_build_macos_package(int locked, int update, const char *target, unsigned disabled_features,
                             int require_pinned_libraries,
-                            int (*backend)(const char *, const char *, MacNativeValidation *),
+                            int (*backend)(const char *, const char *, MacNativeValidation *,
+                                           Vo4BuildProfile),
                             int (*library_backend)(const char *, const char *, const char *,
                                                    MacNativeValidation *),
-                            int report) {
+                            int report, Vo4BuildProfile profile) {
     Graph graph = {0};
     NativePaths paths = {0};
     MacPackageBuild host = {0};
     PackageBuild compilation = {0};
-    Vo4PackageRequest request = {locked, 0, update, disabled_features};
+    Vo4PackageRequest request = {locked, 0, update, disabled_features, profile};
     Vo4PackagePlan plan = {0};
     PackagePath *root = NULL;
-    char *cwd = NULL, *build = NULL, *output = NULL, *lock_path = NULL;
+    char *cwd = NULL, *build = NULL, *output = NULL, *lock_path = NULL, *output_dir = NULL;
     int lock = -1, status = 1, committed = 0;
     host.fd = -1;
     host.native.require_pinned_libraries = require_pinned_libraries;
@@ -167,16 +181,54 @@ int vo4_build_macos_package(int locked, int update, const char *target, unsigned
         status = 0;
         goto cleanup;
     }
-    output = package_join_utf8(build, plan.output_name);
+    if (plan.profile == VO4_BUILD_PROFILE_DEBUG && plan.library_build) {
+        fputs("debug profile requires an application package\n", stderr);
+        goto cleanup;
+    }
+    output_dir = plan.profile == VO4_BUILD_PROFILE_DEBUG ? package_join_utf8(build, "debug") : build;
+    if (!output_dir) {
+        fputs("cannot prepare debug build directory\n", stderr);
+        goto cleanup;
+    }
+    if (plan.profile == VO4_BUILD_PROFILE_DEBUG && mkdir(output_dir, 0777) && errno != EEXIST) {
+        fprintf(stderr, "cannot prepare debug build directory: %s\n", strerror(errno));
+        goto cleanup;
+    }
+    if (stat(output_dir, &info) || !S_ISDIR(info.st_mode)) {
+        fputs("debug build path must be a directory\n", stderr);
+        goto cleanup;
+    }
+    output = package_join_utf8(output_dir, plan.output_name);
     if (!output) {
         fputs("cannot prepare executable path\n", stderr);
         goto cleanup;
     }
-    host.directory = build;
+    host.directory = output_dir;
     host.output = output;
     host.backend = backend;
     host.library_backend = library_backend;
+    host.profile = plan.profile;
     host.library_build = plan.library_build;
+    if (plan.profile == VO4_BUILD_PROFILE_DEBUG) {
+        if (asprintf(&host.debug_map_path, "%s.vo4dbg.json", output) < 0 ||
+            asprintf(&host.debug_map_temporary, "%s/.vo4dbg-XXXXXX.json", output_dir) < 0) {
+            fputs("cannot prepare compiler debug map path\n", stderr);
+            goto cleanup;
+        }
+        int map_fd = mkstemps(host.debug_map_temporary, 5);
+        if (map_fd < 0 || fcntl(map_fd, F_SETFD, FD_CLOEXEC) || fchmod(map_fd, 0644)) {
+            if (map_fd >= 0)
+                close(map_fd);
+            fputs("cannot create compiler debug map\n", stderr);
+            goto cleanup;
+        }
+        compilation.debug_map = fdopen(map_fd, "w+b");
+        if (!compilation.debug_map) {
+            close(map_fd);
+            fputs("cannot open compiler debug map stream\n", stderr);
+            goto cleanup;
+        }
+    }
     graph.target = "macos-arm64";
     compilation.graph = &graph;
     compilation.package = package;
@@ -234,6 +286,15 @@ cleanup:
         fprintf(stderr, "cannot remove temporary build file: %s\n", strerror(errno));
         status = 1;
     }
+    if (compilation.debug_map) {
+        fclose(compilation.debug_map);
+        compilation.debug_map = NULL;
+    }
+    if (host.debug_map_temporary && *host.debug_map_temporary &&
+        unlink(host.debug_map_temporary) && errno != ENOENT) {
+        fprintf(stderr, "cannot remove temporary compiler debug map: %s\n", strerror(errno));
+        status = 1;
+    }
     if (lock >= 0 && close(lock)) {
         fputs("cannot close package lock\n", stderr);
         status = 1;
@@ -248,8 +309,12 @@ cleanup:
     free(host.header);
     free(host.library);
     free(host.published);
+    free(host.debug_map_temporary);
+    free(host.debug_map_path);
     free(lock_path);
     free(output);
+    if (output_dir != build)
+        free(output_dir);
     free(build);
     free(root);
     free(cwd);

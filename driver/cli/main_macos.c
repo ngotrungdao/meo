@@ -8,6 +8,7 @@
 #include "../host/macos/native_macos_libraries.h"
 #include "../host/macos/native_macos_image.h"
 #include "../host/macos/package_macos.h"
+#include "../host/macos/debug_session.h"
 #include "../host/linux/project_commands_posix.h"
 #include "../common/cli_commands.h"
 #include <errno.h>
@@ -31,6 +32,7 @@ typedef struct {
     int retain_generated;
     int ios_simulator;
     const char *library_header;
+    Vo4BuildProfile profile;
 } MacOutput;
 
 static char *with_extension(const char *path, const char *extension) {
@@ -487,16 +489,20 @@ static int build_executable(void *context) {
     int fd = -1, ok = 0, status, created = 0;
     char directory[] = "/tmp/vo4-macos-XXXXXX";
     char built[sizeof(directory) + sizeof("/executable")];
+    char debug_bundle[sizeof(built) + sizeof(".dSYM")];
     char host_source[sizeof(directory) + sizeof("/ios_app_host.m")];
     char export_list[sizeof(directory) + sizeof("/exports")];
     char import_anchors[sizeof(directory) + sizeof("/native_imports.s")];
     char *path = NULL;
     char *install_name = NULL;
+    char *debug_destination = NULL, *debug_stage_dir = NULL;
+    char *debug_stage = NULL, *debug_backup = NULL;
     char **arguments = NULL;
     char **deferred_symbols = NULL;
     FILE *input = NULL, *destination = NULL;
     NativeSymbol *exports = NULL;
     int host_created = 0, exports_created = 0, anchors_created = 0;
+    int debug_stage_dir_created = 0, debug_backup_moved = 0, debug_published = 0;
     int library = output->library_header != NULL;
     size_t snapshot_count = vo4_macos_snapshot_count(output->native->snapshots);
     int deferred = snapshot_count != 0;
@@ -538,6 +544,7 @@ static int build_executable(void *context) {
         goto cleanup;
     created = 1;
     snprintf(built, sizeof(built), "%s/executable", directory);
+    snprintf(debug_bundle, sizeof(debug_bundle), "%s.dSYM", built);
     if (called_count) {
         snprintf(import_anchors, sizeof(import_anchors), "%s/native_imports.s", directory);
         int anchor_fd = open(import_anchors, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
@@ -630,6 +637,10 @@ static int build_executable(void *context) {
     size_t n = 0;
     arguments[n++] = (char *)backend;
     arguments[n++] = "-std=c99";
+    if (output->profile == VO4_BUILD_PROFILE_DEBUG) {
+        arguments[n++] = "-g";
+        arguments[n++] = "-O0";
+    }
     if (library) {
         arguments[n++] = "-dynamiclib";
         arguments[n++] = "-DVO4_LIBRARY_RUNTIME";
@@ -769,7 +780,76 @@ static int build_executable(void *context) {
         goto cleanup;
     }
     input = NULL;
+    if (output->profile == VO4_BUILD_PROFILE_DEBUG && !library && !output->ios_simulator) {
+        size_t target_length = strlen(output->executable);
+        if (target_length > SIZE_MAX - sizeof(".dSYM") ||
+            target_length > SIZE_MAX - sizeof(".vo4-dsym-XXXXXX") ||
+            !(debug_destination = malloc(target_length + sizeof(".dSYM"))) ||
+            !(debug_stage_dir = malloc(target_length + sizeof(".vo4-dsym-XXXXXX")))) {
+            fputs("could not allocate macOS debug-symbol paths\n", stderr);
+            goto cleanup;
+        }
+        sprintf(debug_destination, "%s.dSYM", output->executable);
+        sprintf(debug_stage_dir, "%s.vo4-dsym-XXXXXX", output->executable);
+        if (!mkdtemp(debug_stage_dir)) {
+            fprintf(stderr, "could not create macOS debug-symbol staging directory: %s\n",
+                    strerror(errno));
+            goto cleanup;
+        }
+        debug_stage_dir_created = 1;
+        const char *debug_base = strrchr(output->executable, '/');
+        debug_base = debug_base ? debug_base + 1 : output->executable;
+        if (asprintf(&debug_stage, "%s/%s.dSYM", debug_stage_dir, debug_base) < 0) {
+            debug_stage = NULL;
+            fputs("could not allocate staged macOS dSYM path\n", stderr);
+            goto cleanup;
+        }
+        if (rename(debug_bundle, debug_stage)) {
+            if (errno != EXDEV) {
+                fprintf(stderr, "could not stage the macOS debug-symbol bundle: %s\n",
+                        strerror(errno));
+                goto cleanup;
+            }
+            pid_t copy_child = fork();
+            if (copy_child < 0) {
+                fputs("could not start copying the macOS debug-symbol bundle\n", stderr);
+                goto cleanup;
+            }
+            if (!copy_child) {
+                execl("/bin/cp", "cp", "-R", debug_bundle, debug_stage, (char *)NULL);
+                fprintf(stderr, "could not start macOS dSYM copy: %s\n", strerror(errno));
+                _exit(127);
+            }
+            do {
+                waited = waitpid(copy_child, &status, 0);
+            } while (waited < 0 && errno == EINTR);
+            if (waited != copy_child || !WIFEXITED(status) || WEXITSTATUS(status)) {
+                fputs("could not copy the macOS debug-symbol bundle\n", stderr);
+                goto cleanup;
+            }
+        }
+        if (strcmp(debug_base, "executable")) {
+            char *member_old = NULL, *member_new = NULL;
+            if (asprintf(&member_old, "%s/Contents/Resources/DWARF/executable", debug_stage) < 0 ||
+                asprintf(&member_new, "%s/Contents/Resources/DWARF/%s", debug_stage, debug_base) < 0) {
+                free(member_old);
+                free(member_new);
+                fputs("could not allocate macOS dSYM member paths\n", stderr);
+                goto cleanup;
+            }
+            if (rename(member_old, member_new)) {
+                fprintf(stderr, "could not name the macOS dSYM member: %s\n", strerror(errno));
+                free(member_old);
+                free(member_new);
+                goto cleanup;
+            }
+            free(member_old);
+            free(member_new);
+        }
+    }
     if (!remove_temporary(built))
+        goto cleanup;
+    if (!remove_tree(debug_bundle))
         goto cleanup;
     if (host_created) {
         if (!remove_temporary(host_source))
@@ -796,14 +876,58 @@ static int build_executable(void *context) {
         goto cleanup;
     }
     output->native->snapshots = NULL;
+    if (debug_stage) {
+        struct stat previous;
+        if (!lstat(debug_destination, &previous)) {
+            if (asprintf(&debug_backup, "%s/previous.dSYM", debug_stage_dir) < 0) {
+                debug_backup = NULL;
+                fputs("could not allocate macOS dSYM backup path\n", stderr);
+                goto cleanup;
+            }
+            if (rename(debug_destination, debug_backup)) {
+                fprintf(stderr, "could not stage the previous macOS dSYM: %s\n", strerror(errno));
+                goto cleanup;
+            }
+            debug_backup_moved = 1;
+        } else if (errno != ENOENT) {
+            fprintf(stderr, "could not inspect the previous macOS dSYM: %s\n", strerror(errno));
+            goto cleanup;
+        }
+        if (rename(debug_stage, debug_destination)) {
+            fprintf(stderr, "could not publish the macOS dSYM: %s\n", strerror(errno));
+            goto cleanup;
+        }
+        debug_published = 1;
+    }
     if (output->ios_simulator) {
         if (!publish_ios_app(path, output->executable, output->source) ||
             !remove_temporary(path))
             goto cleanup;
         free(path);
         path = NULL;
-    } else if (rename(path, output->executable))
+    } else if (rename(path, output->executable)) {
+        if (debug_published) {
+            if (!remove_tree(debug_destination))
+                fputs("could not remove unpublished macOS dSYM\n", stderr);
+            debug_published = 0;
+            if (debug_backup_moved) {
+                if (rename(debug_backup, debug_destination)) {
+                    fprintf(stderr, "could not restore the previous macOS dSYM: %s\n",
+                            strerror(errno));
+                    ok = 0;
+                } else {
+                    debug_backup_moved = 0;
+                }
+            }
+        }
         goto cleanup;
+    }
+    if (debug_stage_dir_created) {
+        if (!remove_tree(debug_stage_dir))
+            ok = 0;
+        debug_stage_dir_created = 0;
+        debug_backup_moved = 0;
+    }
     ok = 1;
 cleanup:
     if (destination && fclose(destination))
@@ -820,6 +944,8 @@ cleanup:
     if (created) {
         if (!remove_temporary(built))
             ok = 0;
+        if (!remove_tree(debug_bundle))
+            ok = 0;
         if (host_created && !remove_temporary(host_source))
             ok = 0;
         if (exports_created && !remove_temporary(export_list))
@@ -831,12 +957,27 @@ cleanup:
             ok = 0;
         }
     }
+    if (debug_backup_moved && !debug_published) {
+        if (rename(debug_backup, debug_destination)) {
+            fprintf(stderr, "could not restore the previous macOS dSYM: %s\n",
+                    strerror(errno));
+            ok = 0;
+        } else {
+            debug_backup_moved = 0;
+        }
+    }
+    if (debug_stage_dir_created && !remove_tree(debug_stage_dir))
+        ok = 0;
     for (size_t i = 0; i < allocated_symbols; ++i)
         free(deferred_symbols[i]);
     free(deferred_symbols);
     free(arguments);
     native_free_symbols(exports);
     free(install_name);
+    free(debug_stage);
+    free(debug_backup);
+    free(debug_stage_dir);
+    free(debug_destination);
     if (!ok)
         fputs(library ? "Clang failed to build the library\n" : output->retain_generated ?
               "Clang failed to build the executable; generated C was retained\n" :
@@ -844,8 +985,9 @@ cleanup:
     return ok;
 }
 
-static int build_package_executable(const char *source, const char *destination, MacNativeValidation *native) {
-    MacOutput output = {source, destination, source, NULL, 0, native, 0, 0, NULL};
+static int build_package_executable(const char *source, const char *destination,
+                                    MacNativeValidation *native, Vo4BuildProfile profile) {
+    MacOutput output = {source, destination, source, NULL, 0, native, 0, 0, NULL, profile};
     return build_executable(&output);
 }
 
@@ -857,7 +999,12 @@ static int build_package_library(const char *source, const char *destination, co
 
 static int build_package_for_run(void) {
     return vo4_build_macos_package(0, 0, NULL, 0, 0, build_package_executable,
-                                   build_package_library, 0);
+                                   build_package_library, 0, VO4_BUILD_PROFILE_NORMAL);
+}
+
+static int build_package_for_debug(void) {
+    return vo4_build_macos_package(0, 0, NULL, 0, 0, build_package_executable,
+                                   build_package_library, 0, VO4_BUILD_PROFILE_DEBUG);
 }
 
 int main(int argc, char **argv) {
@@ -873,16 +1020,20 @@ int main(int argc, char **argv) {
         return vo4_posix_create_command(argc, argv);
     if (command == VO4_CLI_COMMAND_RUN)
         return vo4_posix_run_command(argc, argv, build_package_for_run);
-    if (command == VO4_CLI_COMMAND_DEBUG || command == VO4_CLI_COMMAND_CHECK) {
+    if (command == VO4_CLI_COMMAND_DEBUG)
+        return vo4_macos_debug_command(argc, argv, build_package_for_debug);
+    if (command == VO4_CLI_COMMAND_CHECK) {
         fprintf(stderr, "vo4c %s is not implemented in this developer-command slice\n", argv[1]);
         return 2;
     }
     if (command == VO4_CLI_COMMAND_BUILD || command == VO4_CLI_COMMAND_UPDATE) {
-        int update = !strcmp(argv[1], "update"), locked = 0, offline = 0;
+        int update = !strcmp(argv[1], "update"), locked = 0, offline = 0, debug = 0;
         const char *target = NULL;
         for (int i = 2; i < argc; ++i) {
             if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_LOCKED && !locked)
                 locked = 1;
+            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_DEBUG && !debug)
+                debug = 1;
             else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_OFFLINE && !offline)
                 offline = 1;
             else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_SETS && !(disabled & VO4_DISABLE_WEAK_SETS))
@@ -896,7 +1047,7 @@ int main(int argc, char **argv) {
             else if (update && !target && argv[i][0] != '-')
                 target = argv[i];
             else {
-                fputs("usage: vo4c build [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys] "
+                fputs("usage: vo4c build [--debug] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys] "
                       "[--allow-unsafe-macos-native-snapshots] [--require-pinned-native-libraries]\n"
                       "       vo4c update [dependency.path]\n", stderr);
                 return 2;
@@ -905,7 +1056,8 @@ int main(int argc, char **argv) {
         if (allow_unsafe_snapshots)
             fputs("warning: unsafe native snapshots have been removed; native dylib builds use deferred linking\n", stderr);
         return vo4_build_macos_package(locked, update, target, disabled, require_pinned_libraries,
-                                       build_package_executable, build_package_library, 1);
+                                       build_package_executable, build_package_library, 1,
+                                       debug ? VO4_BUILD_PROFILE_DEBUG : VO4_BUILD_PROFILE_NORMAL);
     }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     const char **headers = calloc((size_t)argc, sizeof(*headers));

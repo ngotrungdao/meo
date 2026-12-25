@@ -24,6 +24,17 @@
       "command": ["{python}", "tests/harness/driver_commands_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
     },
     {
+      "id": "debug-map-contract",
+      "subsystem": "compiler debug map",
+      "rules": ["debugger debug-location contract"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS debug-map contract",
+      "command": ["{python}", "tests/harness/debug_map_tests.py", "--cc", "{cc}"]
+    },
+    {
       "id": "runtime-fragments",
       "subsystem": "runtime generators",
       "rules": ["11.14.5"],

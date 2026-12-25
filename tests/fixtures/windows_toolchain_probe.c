@@ -83,6 +83,20 @@ int main(int argc, char **argv) {
         return 1;
     }
     expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "
+               L"--sysroot=\"C:\\tool chain\\mingw\" -g -O0 -std=c99 -DVO4_LIBRARY_RUNTIME "
+               L"-c -x c \"input.c\" -o \"output.o\"";
+    length = wcslen(expected);
+    if (!vo4_windows_clang_generated_command_profile(&clang, command, length + 1, L"input.c",
+                                                     L"output.o", 1, VO4_BUILD_PROFILE_DEBUG) ||
+        wcscmp(command, expected) ||
+        vo4_windows_clang_generated_command_profile(&clang, command, length, L"input.c",
+                                                    L"output.o", 1, VO4_BUILD_PROFILE_DEBUG) ||
+        vo4_windows_clang_generated_command_profile(&clang, command, length + 1, L"input.c",
+                                                    L"output.o", 1, (Vo4BuildProfile)2)) {
+        fputs("Clang debug generated-object command failed\n", stderr);
+        return 1;
+    }
+    expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "
                L"--sysroot=\"C:\\tool chain\\mingw\" --ld-path=\"C:\\tool chain\\ld.lld.exe\" "
                L"-rtlib=libgcc -static -std=c99 -Wl,--dynamicbase -o \"out.exe\" -x c \"in.c\"";
     length = wcslen(expected);
@@ -91,6 +105,19 @@ int main(int argc, char **argv) {
         vo4_windows_clang_executable_command(&clang, command, length, L"in.c", L"out.exe") ||
         vo4_windows_clang_executable_command(&clang, command, 0, L"in.c", L"out.exe")) {
         fputs("Clang executable command or length check failed\n", stderr);
+        return 1;
+    }
+    expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "
+               L"--sysroot=\"C:\\tool chain\\mingw\" --ld-path=\"C:\\tool chain\\ld.lld.exe\" "
+               L"-rtlib=libgcc -static -g -O0 -std=c99 -Wl,--dynamicbase "
+               L"-o \"out.exe\" -x c \"in.c\"";
+    length = wcslen(expected);
+    if (!vo4_windows_clang_executable_command_profile(&clang, command, length + 1, L"in.c",
+                                                      L"out.exe", VO4_BUILD_PROFILE_DEBUG) ||
+        wcscmp(command, expected) ||
+        vo4_windows_clang_executable_command_profile(&clang, command, length, L"in.c",
+                                                     L"out.exe", VO4_BUILD_PROFILE_DEBUG)) {
+        fputs("Clang debug executable command failed\n", stderr);
         return 1;
     }
     expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "

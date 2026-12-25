@@ -223,6 +223,8 @@ int compiler_with_context(int (*action)(void *), void *input) {
     int ok = run_protected(&resources, action, input);
     /* Unpublish all borrowed graph pointers and callbacks before freeing
        anything. Nested embedding calls resume the surrounding build. */
+    if (context.debug_cleanup)
+        context.debug_cleanup(context.debug_cleanup_data);
     vo4_context = previous;
     if (resources.function_output && fclose(resources.function_output))
         ok = 0;

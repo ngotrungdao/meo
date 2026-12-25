@@ -1,0 +1,13 @@
+module m6_fault_matrix;
+
+int64 divide(int64 v_a, int64 v_b) {
+    return v_a / v_b;
+}
+
+void main() {
+    try {
+        int64 v_value = divide(10, 0);
+    } finally {
+        int64 v_clean = 1;
+    }
+}

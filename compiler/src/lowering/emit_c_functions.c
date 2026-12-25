@@ -3,6 +3,7 @@
 #include "../codegen/c/emit_c_literals.h"
 #include <string.h>
 #include "../codegen/c/emit_c_dispatch.h"
+#include "../codegen/c/emit_c_debug.h"
 #include "../codegen/c/emit_c_names.h"
 #include "../codegen/c/emit_c_statements.h"
 #include "../codegen/c/emit_c_statics.h"
@@ -279,6 +280,7 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     } else
         emit_c_signature(ctx->output, function);
     fputs(" {\n", ctx->output);
+    emit_c_debug_function_begin(ctx, function);
     fputs("#ifdef VO4_TASKS\n    vo_task_check_stack();\n#endif\n", ctx->output);
     /* The mutable value must live in the caller, not in an automatic object
        of the function containing the try/setjmp.  Even nested catches may
@@ -439,6 +441,7 @@ static void lower_body(EmitCContext *ctx, Function *function) {
         fprintf(ctx->output, "    %s *%s = vo_this_arg;\n",
                 emit_c_symbol("vo_class_", function->owner->name), slot);
     }
+    emit_c_debug_locals_sync(ctx, NULL);
     returned = emit_c_lower_statements(ctx, function, body);
     ctx->last_body->resource_body = body;
     if (!returned && function->type != VOID)
@@ -490,6 +493,7 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     unsigned saved = ctx->features;
     ctx->features = 0;
     lower_body(ctx, function);
+    emit_c_debug_function_end(ctx);
     body->features = ctx->features;
     ctx->features = saved;
     body->end = ftell(ctx->output);
@@ -553,4 +557,3 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
     vo4_context->current_struct = NULL;
     ctx->current_function = NULL;
 }
-

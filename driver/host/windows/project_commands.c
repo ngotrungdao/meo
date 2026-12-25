@@ -383,7 +383,8 @@ int driver_windows_run_command(int argc, wchar_t **argv) {
         fprintf(stderr, "cannot enter project directory (Windows error %lu)\n", GetLastError());
         goto cleanup;
     }
-    status = vo4_build_package(driver_build_native_package, 0, 0, 0, NULL, 0, 0);
+    status = vo4_build_package(driver_build_native_package, 0, 0, 0, NULL, 0, 0,
+                               VO4_BUILD_PROFILE_NORMAL);
     restored = SetCurrentDirectoryW(cwd);
     if (!restored) {
         fprintf(stderr, "cannot restore working directory (Windows error %lu)\n", GetLastError());

@@ -37,6 +37,8 @@ typedef struct CompilerContext {
     SourceFile *sources;
     SourceRange location;
     DiagnosticReport *report;
+    void (*debug_cleanup)(void *);
+    void *debug_cleanup_data;
 
     Module *entry_module, *modules;
     SourceUnit *units;

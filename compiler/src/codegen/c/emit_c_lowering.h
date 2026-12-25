@@ -34,6 +34,7 @@ typedef struct EmitCContext {
     struct ExceptionContext *active_exception_context;
     unsigned catch_depth, finally_depth, atomic_depth;
     int static_initializer;
+    struct EmitCDebug *debug;
 } EmitCContext;
 
 static inline void emit_c_use_helper(EmitCContext *ctx, NativeUse **uses, const char *symbol) {

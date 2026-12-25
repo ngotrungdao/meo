@@ -102,12 +102,13 @@ int driver_validate_native_output(void *context, FILE *generated, FILE *declarat
 int driver_build_native_package(const wchar_t *c_path, const wchar_t *exe_path,
                                 FILE *generated, FILE *declarations, FILE *symbols,
                                 const wchar_t **headers, size_t header_count,
-                                const wchar_t **libraries, size_t library_count) {
+                                const wchar_t **libraries, size_t library_count,
+                                Vo4BuildProfile profile) {
     NativeValidation native = {c_path, headers, header_count, libraries, library_count, 0, NULL, NULL, 0, 0};
     int ok = driver_validate_native_output(&native, generated, declarations, symbols);
     int built = ok && (native.snapshots ?
-        vo4_clang_build_native_executable(generated, exe_path, native.snapshots) :
-        vo4_clang_build_executable(generated, exe_path));
+        vo4_clang_build_native_executable_profile(generated, exe_path, native.snapshots, profile) :
+        vo4_clang_build_executable_profile(generated, exe_path, profile));
     if (ok && !built) {
         fputs("backend failed to build package\n", stderr);
         ok = 0;

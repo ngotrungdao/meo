@@ -11,6 +11,7 @@
    decide which posted options they accept and how their values apply. */
 #define VO4_CLI_OPTIONS(X) \
     X(EMIT_C, "emit-c") \
+    X(DEBUG, "debug") \
     X(LOCKED, "locked") \
     X(OFFLINE, "offline") \
     X(NO_WEAK_SETS, "no-weak-sets") \
@@ -20,7 +21,8 @@
     X(NATIVE_SOURCE, "native-source") \
     X(TARGET, "target") \
     X(ALLOW_UNSAFE_MACOS_NATIVE_SNAPSHOTS, "allow-unsafe-macos-native-snapshots") \
-    X(REQUIRE_PINNED_NATIVE_LIBRARIES, "require-pinned-native-libraries")
+    X(REQUIRE_PINNED_NATIVE_LIBRARIES, "require-pinned-native-libraries") \
+    X(DAP, "dap")
 
 typedef enum {
     VO4_CLI_OPTION_NONE = 0,

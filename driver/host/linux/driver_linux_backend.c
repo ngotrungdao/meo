@@ -208,8 +208,10 @@ int driver_linux_link_source_output(void *context) {
     LinuxSourceOutput *output = context;
     return output->native->snapshots
         ? driver_linux_build_native_executable(output->destination, output->executable,
-                                              output->symbols, &output->native->snapshots)
-        : driver_linux_build_executable(output->destination, output->executable);
+                                              output->symbols, &output->native->snapshots,
+                                              VO4_BUILD_PROFILE_NORMAL)
+        : driver_linux_build_executable(output->destination, output->executable,
+                                        VO4_BUILD_PROFILE_NORMAL);
 }
 
 int driver_linux_save_generated(FILE *generated, const char *destination) {
@@ -245,12 +247,14 @@ cleanup:
     return ok;
 }
 
-int driver_linux_build_executable(const char *source, const char *destination) {
+int driver_linux_build_executable(const char *source, const char *destination,
+                                  Vo4BuildProfile profile) {
     int fd = -1, status, ok = 0;
     char *path = temporary_path(destination, &fd);
     Vo4LinuxClangToolchain toolchain = vo4_linux_clang_toolchain();
     const char *backend = toolchain.executable;
-    Vo4LinuxClangCommand command = vo4_linux_clang_executable_command(&toolchain, source, path);
+    Vo4LinuxClangCommand command = vo4_linux_clang_executable_command_profile(&toolchain, source,
+                                                                              path, profile);
     if (!path)
         goto cleanup;
     if (fchmod(fd, output_mode(0777))) {
@@ -302,7 +306,7 @@ cleanup:
 }
 
 int driver_linux_build_native_executable(const char *source, const char *destination, FILE **symbols,
-                                          LinuxNativeSnapshots **snapshots) {
+                                          LinuxNativeSnapshots **snapshots, Vo4BuildProfile profile) {
     int fd = -1, ok = 0;
     char *path = temporary_path(destination, &fd);
     if (!path)
@@ -314,7 +318,7 @@ int driver_linux_build_native_executable(const char *source, const char *destina
         goto cleanup;
     }
     fd = -1;
-    if (!vo4_link_linux_native(source, path, *symbols, *snapshots))
+    if (!vo4_link_linux_native_profile(source, path, *symbols, *snapshots, profile))
         goto cleanup;
     const Vo4Target *target = vo4_current_target();
     if (target->os == VO4_TARGET_ANDROID && !matches_target_executable(path, target)) {
@@ -352,4 +356,3 @@ cleanup:
         fputs("native executable build failed\n", stderr);
     return ok;
 }
-

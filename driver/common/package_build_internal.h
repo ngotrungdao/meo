@@ -79,6 +79,8 @@ struct PackageBuild {
     Package *package;
     NativePaths *paths;
     FILE *generated, *declarations, *symbols, *library_header;
+    FILE *debug_map;
+    const char *generated_source_path;
     Vo4ValidateNative validate_native;
     void *native_context;
     unsigned disabled_features;

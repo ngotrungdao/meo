@@ -9,7 +9,13 @@
 #include "../common/package_build.h"
 #include "../common/cli_options.h"
 #include "../host/windows/project_commands.h"
+#include "../host/windows/debug_session.h"
 #include "../common/cli_commands.h"
+
+static int build_package_for_debug(void) {
+    return vo4_build_package(driver_build_native_package, 0, 0, 0, NULL, 0, 0,
+                             VO4_BUILD_PROFILE_DEBUG);
+}
 
 static int compile_file(int argc, wchar_t **argv) {
     int emit_only = 0;
@@ -76,17 +82,21 @@ int main(void) {
         status = driver_windows_create_command(argc, argv);
     } else if (command == VO4_CLI_COMMAND_RUN) {
         status = driver_windows_run_command(argc, argv);
-    } else if (command == VO4_CLI_COMMAND_DEBUG || command == VO4_CLI_COMMAND_CHECK) {
+    } else if (command == VO4_CLI_COMMAND_DEBUG) {
+        status = vo4_windows_debug_command(argc, argv, build_package_for_debug);
+    } else if (command == VO4_CLI_COMMAND_CHECK) {
         fputs("this developer command is not implemented in this slice\n", stderr);
         status = 2;
     } else if (command == VO4_CLI_COMMAND_BUILD || command == VO4_CLI_COMMAND_UPDATE) {
         int update = !wcscmp(argv[1], L"update");
-        int locked = 0, offline = 0, valid = 1;
+        int locked = 0, offline = 0, debug = 0, valid = 1;
         unsigned disabled_features = 0;
         const wchar_t *target = NULL;
         for (int i = 2; i < argc; i++) {
             if (!update && vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_LOCKED && !locked)
                 locked = 1;
+            else if (!update && vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_DEBUG && !debug)
+                debug = 1;
             else if (!update && vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_OFFLINE && !offline)
                 offline = 1;
             else if (!update && vo4_cli_option_wide(argv[i]) == VO4_CLI_OPTION_NO_WEAK_SETS && !(disabled_features & VO4_DISABLE_WEAK_SETS))
@@ -99,12 +109,13 @@ int main(void) {
                 valid = 0;
         }
         if (!valid) {
-            fputs("usage: vo4c build [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
+            fputs("usage: vo4c build [--debug] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
                   "       vo4c update [dependency.path]\n", stderr);
             status = 2;
         } else {
             status = vo4_build_package(driver_build_native_package, locked, offline, update, target,
-                                       disabled_features, 1);
+                                       disabled_features, 1,
+                                       debug ? VO4_BUILD_PROFILE_DEBUG : VO4_BUILD_PROFILE_NORMAL);
         }
     } else {
         status = compile_file(argc, argv);

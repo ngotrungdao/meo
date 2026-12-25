@@ -19,6 +19,10 @@ int main(void) {
     char *defines[] = {"-Done=two", "-Dthree=four"};
     const char *compile[] = {"clang", "-std=c99", "-fno-builtin", "-Done=two", "-Dthree=four",
                              "-c", "-o", "out.o", "in.c"};
+    const char *compile_debug[] = {"clang", "-g", "-O0", "-std=c99", "-fno-builtin",
+                                   "-Done=two", "-Dthree=four", "-c", "-o", "out.o", "in.c"};
+    const char *executable_debug[] = {"clang", "-fuse-ld=lld", "-g", "-O0", "-std=c99",
+                                      "-o", "out", "in.c", "-lm"};
     const char *partial[] = {"clang", "-fuse-ld=lld", "-r", "-o", "partial.o", "-x", "none", "in.o",
                              "-x", "assembler", "anchor.s", "-x", "none", "static.a", "-x", "none"};
     const char *final[] = {"clang", "-fuse-ld=lld", "-o", "out", "-x", "none", "marked.o",
@@ -37,6 +41,12 @@ int main(void) {
         !vo4_linux_clang_native_compile_command(&toolchain, arguments, 10, "in.c", "out.o", defines, 2) ||
         !matches(arguments, compile, 9) ||
         vo4_linux_clang_native_compile_command(&toolchain, arguments, 9, "in.c", "out.o", defines, 2) ||
+        !vo4_linux_clang_native_compile_command_profile(&toolchain, arguments, 12, "in.c", "out.o",
+                                                          defines, 2, VO4_BUILD_PROFILE_DEBUG) ||
+        !matches(arguments, compile_debug, 11) ||
+        !matches(vo4_linux_clang_executable_command_profile(&toolchain, "in.c", "out",
+                                                            VO4_BUILD_PROFILE_DEBUG).arguments,
+                 executable_debug, 9) ||
         !vo4_linux_clang_native_partial_command(&toolchain, arguments, 17, "partial.o",
                                                 "in.o", "anchor.s", inputs, 3) ||
         !matches(arguments, partial, 16) ||

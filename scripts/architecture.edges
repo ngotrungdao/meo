@@ -690,3 +690,28 @@ state driver/host/linux/unit_arguments.h unit_arguments->vo4_link_units
 state driver/host/windows/clang_backend.c append_c_units->vo4_link_units
 state driver/host/windows/clang_backend.c build_output->vo4_link_units
 call driver/common/cli_commands.c compiler/src/frontend/parser_names.c vo4_cli_valid_project_name->vo4_valid_module_name
+call compiler/src/codegen/c/emit_c_debug.c compiler/src/core/compiler_modules.c debug_qualified_name->token_module
+context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_begin->debug_cleanup
+context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_begin->debug_cleanup_data
+context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_begin->sources
+context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_finish->debug_cleanup
+context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_finish->debug_cleanup_data
+state compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_finish->vo4_context
+context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_locals_sync->locals
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function->vo4_debug_map_function_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function->vo4_debug_map_functions
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_local->vo4_debug_map_local_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_local->vo4_debug_map_locals
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c translate_stack_trace->vo4_debug_map_functions
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c vo4_debug_view_destroy->vo4_debug_map_destroy
+call driver/debug/debug_view.c compiler/src/debug/debug_map_reader.c vo4_debug_view_create->vo4_debug_map_read
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c frame_is_source_visible->vo4_debug_map_source_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c frame_is_source_visible->vo4_debug_map_sources
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c frame_is_source_visible->vo4_debug_map_statement_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c frame_is_source_visible->vo4_debug_map_statements
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c function_has_user_statement->vo4_debug_map_statement_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c function_has_user_statement->vo4_debug_map_statements
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->vo4_debug_map_handler_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->vo4_debug_map_handlers
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->vo4_debug_map_source_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->vo4_debug_map_sources

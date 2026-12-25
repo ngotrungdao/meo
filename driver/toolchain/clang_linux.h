@@ -2,6 +2,7 @@
 #define VO4_CLANG_LINUX_H
 
 #include <stddef.h>
+#include "../common/package_plan.h"
 
 typedef struct {
     const char *executable;
@@ -21,6 +22,9 @@ typedef struct {
 Vo4LinuxClangToolchain vo4_linux_clang_toolchain(void);
 Vo4LinuxClangCommand vo4_linux_clang_executable_command(const Vo4LinuxClangToolchain *toolchain,
                                                         const char *source, const char *output);
+Vo4LinuxClangCommand vo4_linux_clang_executable_command_profile(const Vo4LinuxClangToolchain *toolchain,
+                                                                const char *source, const char *output,
+                                                                Vo4BuildProfile profile);
 Vo4LinuxClangCommand vo4_linux_clang_header_command(const Vo4LinuxClangToolchain *toolchain,
                                                     const char *source, const char *output, int strict);
 int vo4_linux_clang_native_builtin_define(char *output, size_t capacity, const char *name,
@@ -29,6 +33,11 @@ int vo4_linux_clang_native_shared_option(char *output, size_t capacity, const ch
 int vo4_linux_clang_native_compile_command(const Vo4LinuxClangToolchain *toolchain, char **arguments,
                                            size_t capacity, const char *source, const char *output,
                                            char *const *defines, size_t define_count);
+int vo4_linux_clang_native_compile_command_profile(const Vo4LinuxClangToolchain *toolchain,
+                                                    char **arguments, size_t capacity,
+                                                    const char *source, const char *output,
+                                                    char *const *defines, size_t define_count,
+                                                    Vo4BuildProfile profile);
 Vo4LinuxClangCommand vo4_linux_clang_native_probe_command(const Vo4LinuxClangToolchain *toolchain,
                                                           const char *output, const char *object);
 int vo4_linux_clang_native_partial_command(const Vo4LinuxClangToolchain *toolchain, char **arguments,

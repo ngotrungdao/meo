@@ -262,7 +262,8 @@ static int shared_link_needs_strict_probe(const Vo4LinuxClangToolchain *toolchai
 }
 
 static int link_linux_native(const char *source, const char *output, FILE *symbol_file,
-                             const LinuxNativeSnapshots *snapshots, const char *soname) {
+                             const LinuxNativeSnapshots *snapshots, const char *soname,
+                             Vo4BuildProfile profile) {
     Vo4LinuxClangToolchain toolchain = vo4_linux_clang_toolchain();
     const Vo4Target *target = vo4_current_target();
     if (!target->mark_static_providers || !target->verify_static_providers ||
@@ -389,8 +390,9 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         }
         ++define_count;
     }
-    if (!vo4_linux_clang_native_compile_command(&toolchain, compile, symbol_count + 10, source, object,
-                                                 defines, define_count)) {
+    if (!vo4_linux_clang_native_compile_command_profile(&toolchain, compile, symbol_count + 10,
+                                                         source, object, defines, define_count,
+                                                         profile)) {
         fputs("could not construct native compilation command\n", stderr);
         goto cleanup;
     }
@@ -667,10 +669,17 @@ cleanup:
 
 int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_file,
                           const LinuxNativeSnapshots *snapshots) {
-    return link_linux_native(source, output, symbol_file, snapshots, NULL);
+    return link_linux_native(source, output, symbol_file, snapshots, NULL,
+                             VO4_BUILD_PROFILE_NORMAL);
+}
+
+int vo4_link_linux_native_profile(const char *source, const char *output, FILE *symbol_file,
+                                  const LinuxNativeSnapshots *snapshots, Vo4BuildProfile profile) {
+    return link_linux_native(source, output, symbol_file, snapshots, NULL, profile);
 }
 
 int vo4_link_linux_native_library(const char *source, const char *output, FILE *symbol_file,
                                   const LinuxNativeSnapshots *snapshots, const char *soname) {
-    return link_linux_native(source, output, symbol_file, snapshots, soname);
+    return link_linux_native(source, output, symbol_file, snapshots, soname,
+                             VO4_BUILD_PROFILE_NORMAL);
 }

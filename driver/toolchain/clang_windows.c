@@ -191,30 +191,51 @@ int vo4_windows_clang_dependencies_command(const Vo4WindowsClang *toolchain, wch
         toolchain->executable, toolchain->sysroot, dependencies, source) >= 0;
 }
 
-int vo4_windows_clang_generated_command(const Vo4WindowsClang *toolchain, wchar_t *command,
-                                         size_t capacity, const wchar_t *source,
-                                         const wchar_t *object, int library) {
+int vo4_windows_clang_generated_command_profile(const Vo4WindowsClang *toolchain, wchar_t *command,
+                                                size_t capacity, const wchar_t *source,
+                                                const wchar_t *object, int library,
+                                                Vo4BuildProfile profile) {
     if (!toolchain || !toolchain->executable || !toolchain->sysroot ||
-        !command || !capacity || !source || !object)
+        !command || !capacity || !source || !object ||
+        (profile != VO4_BUILD_PROFILE_NORMAL && profile != VO4_BUILD_PROFILE_DEBUG))
         return 0;
     return vo4_wide_format(command, capacity,
         L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
-        L"-std=c99 %ls-c -x c \"%ls\" -o \"%ls\"",
-        toolchain->executable, toolchain->sysroot, library ? L"-DVO4_LIBRARY_RUNTIME " : L"",
+        L"%ls-std=c99 %ls-c -x c \"%ls\" -o \"%ls\"",
+        toolchain->executable, toolchain->sysroot,
+        profile == VO4_BUILD_PROFILE_DEBUG ? L"-g -O0 " : L"",
+        library ? L"-DVO4_LIBRARY_RUNTIME " : L"",
         source, object) >= 0;
+}
+
+int vo4_windows_clang_generated_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+                                         size_t capacity, const wchar_t *source,
+                                         const wchar_t *object, int library) {
+    return vo4_windows_clang_generated_command_profile(toolchain, command, capacity, source,
+                                                       object, library,
+                                                       VO4_BUILD_PROFILE_NORMAL);
+}
+
+int vo4_windows_clang_executable_command_profile(const Vo4WindowsClang *toolchain, wchar_t *command,
+                                                 size_t capacity, const wchar_t *source,
+                                                 const wchar_t *output, Vo4BuildProfile profile) {
+    if (!toolchain || !toolchain->executable || !toolchain->linker || !toolchain->sysroot ||
+        !command || !capacity || !source || !output ||
+        (profile != VO4_BUILD_PROFILE_NORMAL && profile != VO4_BUILD_PROFILE_DEBUG))
+        return 0;
+    return vo4_wide_format(command, capacity,
+        L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
+        L"--ld-path=\"%ls\" -rtlib=libgcc -static %ls-std=c99 -Wl,--dynamicbase "
+        L"-o \"%ls\" -x c \"%ls\"",
+        toolchain->executable, toolchain->sysroot, toolchain->linker,
+        profile == VO4_BUILD_PROFILE_DEBUG ? L"-g -O0 " : L"", output, source) >= 0;
 }
 
 int vo4_windows_clang_executable_command(const Vo4WindowsClang *toolchain, wchar_t *command,
                                           size_t capacity, const wchar_t *source,
                                           const wchar_t *output) {
-    if (!toolchain || !toolchain->executable || !toolchain->linker || !toolchain->sysroot ||
-        !command || !capacity || !source || !output)
-        return 0;
-    return vo4_wide_format(command, capacity,
-        L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
-        L"--ld-path=\"%ls\" -rtlib=libgcc -static -std=c99 -Wl,--dynamicbase "
-        L"-o \"%ls\" -x c \"%ls\"",
-        toolchain->executable, toolchain->sysroot, toolchain->linker, output, source) >= 0;
+    return vo4_windows_clang_executable_command_profile(toolchain, command, capacity, source,
+                                                        output, VO4_BUILD_PROFILE_NORMAL);
 }
 
 int vo4_windows_clang_native_command(const Vo4WindowsClang *toolchain, wchar_t *command,

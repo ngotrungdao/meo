@@ -5,6 +5,7 @@
 #include "../host/linux/native_linux_validation.h"
 #include "../host/linux/package_linux.h"
 #include "../host/linux/project_commands_posix.h"
+#include "../host/linux/debug_session.h"
 #include "../common/cli_commands.h"
 #include "../target/target.h"
 #include <stdio.h>
@@ -15,7 +16,15 @@
 static int build_package_for_run(void) {
     return vo4_build_linux_package(0, 0, NULL, 0, driver_linux_build_executable,
                                    driver_linux_build_native_executable,
-                                   vo4_validate_linux_native_build, 0);
+                                   vo4_validate_linux_native_build, 0,
+                                   VO4_BUILD_PROFILE_NORMAL);
+}
+
+static int build_package_for_debug(void) {
+    return vo4_build_linux_package(0, 0, NULL, 0, driver_linux_build_executable,
+                                   driver_linux_build_native_executable,
+                                   vo4_validate_linux_native_build, 0,
+                                   VO4_BUILD_PROFILE_DEBUG);
 }
 
 static int command_help(void) {
@@ -33,16 +42,20 @@ int main(int argc, char **argv) {
         return vo4_posix_create_command(argc, argv);
     if (command == VO4_CLI_COMMAND_RUN)
         return vo4_posix_run_command(argc, argv, build_package_for_run);
-    if (command == VO4_CLI_COMMAND_DEBUG || command == VO4_CLI_COMMAND_CHECK) {
+    if (command == VO4_CLI_COMMAND_DEBUG)
+        return vo4_linux_debug_command(argc, argv, build_package_for_debug);
+    if (command == VO4_CLI_COMMAND_CHECK) {
         fprintf(stderr, "vo4c %s is not implemented in this developer-command slice\n", argv[1]);
         return 2;
     }
     if (command == VO4_CLI_COMMAND_BUILD || command == VO4_CLI_COMMAND_UPDATE) {
-        int update = !strcmp(argv[1], "update"), locked = 0, offline = 0;
+        int update = !strcmp(argv[1], "update"), locked = 0, offline = 0, debug = 0;
         const char *target = NULL, *platform = NULL;
         for (int i = 2; i < argc; ++i) {
             if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_LOCKED && !locked)
                 locked = 1;
+            else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_DEBUG && !debug)
+                debug = 1;
             else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_OFFLINE && !offline)
                 offline = 1;
             else if (!update && vo4_cli_option_utf8(argv[i]) == VO4_CLI_OPTION_NO_WEAK_SETS && !(disabled & VO4_DISABLE_WEAK_SETS))
@@ -54,7 +67,7 @@ int main(int argc, char **argv) {
             else if (update && !target && argv[i][0] != '-')
                 target = argv[i];
             else {
-                fputs("usage: vo4c build [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
+                fputs("usage: vo4c build [--debug] [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
                       "       vo4c update [dependency.path]\n", stderr);
                 return 2;
             }
@@ -65,7 +78,8 @@ int main(int argc, char **argv) {
         }
         return vo4_build_linux_package(locked, update, target, disabled, driver_linux_build_executable,
                                        driver_linux_build_native_executable,
-                                       vo4_validate_linux_native_build, 1);
+                                       vo4_validate_linux_native_build, 1,
+                                       debug ? VO4_BUILD_PROFILE_DEBUG : VO4_BUILD_PROFILE_NORMAL);
     }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     const char **headers = calloc((size_t)argc, sizeof(*headers));

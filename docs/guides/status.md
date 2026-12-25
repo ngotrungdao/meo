@@ -41,8 +41,42 @@ The current compiler supports:
 - reusable check-only analysis contexts with structured diagnostics and
   resolved symbol/type snapshots.
 - developer entry commands `vo4c create cli <name>` and `vo4c run` over the
-  existing package build and publication path. Debug builds, `debug` and
-  `check` commands and source-location metadata are not implemented yet.
+  existing package build and publication path;
+- an explicit debug build profile via `vo4c build --debug`, with `-g -O0`
+  Clang flags and a separate `build/debug/` artifact;
+- a versioned, validated debug-map contract with a deterministic JSON writer
+  and reader. Debug builds emit function/statement/local records, per-line
+  native `#line` mappings and a published sidecar. Line-table and LLDB source
+  breakpoint coverage includes locals, calls, branches, loops, switch,
+  exceptions and closures on Windows and WSL/Linux. On experimental macOS arm64,
+  debug builds also publish the matching `.dSYM` beside the executable and
+  pass the same source breakpoint probe with ad-hoc get-task-allow signing on
+  noninteractive SSH. `vo4c debug --dap` now runs scripted DAP sessions on
+  Windows, WSL/Linux and experimental macOS arm64, forwarding the built
+  program, caller cwd, arguments and exit status. The macOS debug command
+  ad-hoc signs its debug executable with `get-task-allow` before launching the
+  adapter; normal builds are unchanged. `vo4c check` remains unimplemented.
+  The first debugger-presentation slice now shows qualified Vo4 frame names,
+  hides unmapped helper frames/temporaries and presents scalar arguments,
+  locals, booleans and typed enum/flags numbers from sidecar metadata,
+  including Locals for a selected non-top frame. Nullable primitive values and
+  encoding-safe, length-bounded string values use internal DAP child/readMemory
+  queries; simple sidecar-backed struct fields are presented on expansion;
+  synthetic helper frames without user statements are hidden by default while
+  closure bodies remain visible for stepping. Statement-level synthetic
+  markers for generated cleanup remain deferred.
+  `VO4_DEBUG_RAW_C=1` returns raw C details. Milestone 5 is complete.
+  The first Milestone 6 stepping slice now skips generated validation/cleanup
+  stops in `next`, `stepIn` and `stepOut`, returning to source-visible lines;
+  the matrix covers methods, generics, closures, switch, try/finally, loops,
+  short-circuit expressions, for-in, interface dispatch and stepping from
+  catch-handler/finally/outer-catch code. Stepping directly over a
+  same-function throw/rethrow now uses temporary handler breakpoints from
+  sidecar metadata, including caller-frame propagation in the same source
+  file, and restores user breakpoints. Arithmetic faults reach `finally`
+  cleanup and exit 1 with their diagnostic. Cross-source handler files,
+  switch fallthrough and loop `break`/`continue` are documented unsupported;
+  Milestone 6 is complete for the current matrix.
 
 The implementation remains a subset of the broader design. Features marked
 planned or deferred in the roadmap, stress-only workloads, live TCP/10.10

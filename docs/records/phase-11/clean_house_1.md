@@ -445,7 +445,7 @@ decisions outside the stabilization work.
 
 Current pointer: the approved first Phase 12 developer-command slice
 (`create`, `run` and shared command classification) is tracked in the
-[roadmap](../../roadmap.md#phase-12--developer-entry-commands) and the
+[roadmap](../../roadmap.md#phase-12--developer-cli-and-debugger) and the
 [CLI design](../../architecture/cli-and-project-workflow.md). This historical
 phase record remains closed; debugger and source-location work are not yet
 approved by this pointer.

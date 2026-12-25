@@ -56,6 +56,7 @@ precedence, and the implementation status for current platform scope.
 - [Platform support](architecture/platform-support.md)
 - [Filesystem adapters](architecture/filesystem-adapters.md)
 - [CLI, project workflow and debugger integration](architecture/cli-and-project-workflow.md) — implemented create/run commands and debugger design
+- [Source debugger roadmap](architecture/debugger-roadmap.md) — proposed LLDB DAP and source-location implementation sequence
 
 ## Verification
 

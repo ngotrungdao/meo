@@ -26,7 +26,7 @@ GROUPS = {
         "effects/sema_effects.c", "effects/sema_initialization.c", "effects/sema_program.c",
     ),
     "codegen": (
-        "codegen/c/emit_c.c", "codegen/c/emit_c_class.c", "codegen/c/emit_c_dispatch.c",
+        "codegen/c/emit_c.c", "codegen/c/emit_c_class.c", "codegen/c/emit_c_debug.c", "codegen/c/emit_c_dispatch.c",
         "codegen/c/emit_c_library.c", "codegen/c/emit_c_names.c", "codegen/c/emit_c_runtime.c",
         "codegen/c/emit_c_statics.c", "codegen/c/emit_c_struct.c", "codegen/c/emit_c_types.c",
         "lowering/emit_c_assignment.c", "lowering/emit_c_builtin_receiver.c",
@@ -39,6 +39,7 @@ GROUPS = {
         "lowering/emit_c_statement_jumps.c", "lowering/emit_c_statements.c",
         "lowering/emit_c_strings.c", "lowering/emit_c_suspension.c", "lowering/emit_c_switch.c",
         "lowering/emit_c_values.c",
+        "debug/debug_map.c", "debug/debug_map_writer.c", "debug/debug_map_reader.c",
     ),
 }
 COMPILER = ROOT / "compiler" / "src"

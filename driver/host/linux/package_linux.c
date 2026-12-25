@@ -20,10 +20,13 @@ typedef struct {
     const char *directory, *output;
     char *temporary;
     int fd, created;
-    int (*backend)(const char *, const char *);
-    int (*native_backend)(const char *, const char *, FILE **, LinuxNativeSnapshots **);
+    int (*backend)(const char *, const char *, Vo4BuildProfile);
+    int (*native_backend)(const char *, const char *, FILE **, LinuxNativeSnapshots **,
+                          Vo4BuildProfile);
+    Vo4BuildProfile profile;
     Vo4ValidateNative validate_native;
     char *stage, *header, *library, *published;
+    char *debug_map_path, *debug_map_temporary;
     int library_build, committed, stage_created;
 } LinuxPackageBuild;
 
@@ -82,6 +85,8 @@ static int prepare_package_output(PackageBuild *build) {
         return 0;
     }
     host->fd = -1;
+    if (host->profile == VO4_BUILD_PROFILE_DEBUG)
+        build->generated_source_path = host->temporary;
     if (!vo4_write_linux_target_preamble(build->generated)) {
         fputs("cannot write target preamble\n", stderr);
         return 0;
@@ -139,32 +144,51 @@ static int finish_package_output(PackageBuild *build) {
         host->committed = 1;
         return 1;
     }
-    if (host->native.snapshots)
-        return host->native_backend(host->temporary, host->output,
-                                    &build->symbols, &host->native.snapshots);
+    if (host->native.snapshots) {
+        if (!host->native_backend(host->temporary, host->output,
+                                  &build->symbols, &host->native.snapshots, host->profile))
+            return 0;
+        if (host->debug_map_temporary && *host->debug_map_temporary) {
+            if (rename(host->debug_map_temporary, host->debug_map_path)) {
+                fprintf(stderr, "cannot publish compiler debug map: %s\n", strerror(errno));
+                return 0;
+            }
+            host->debug_map_temporary[0] = '\0';
+        }
+        return 1;
+    }
     int closed = fclose(build->symbols);
     build->symbols = NULL;
     if (closed) {
         fputs("cannot finish temporary symbol file\n", stderr);
         return 0;
     }
-    return host->backend(host->temporary, host->output);
+    if (!host->backend(host->temporary, host->output, host->profile))
+        return 0;
+    if (host->debug_map_temporary && *host->debug_map_temporary) {
+        if (rename(host->debug_map_temporary, host->debug_map_path)) {
+            fprintf(stderr, "cannot publish compiler debug map: %s\n", strerror(errno));
+            return 0;
+        }
+        host->debug_map_temporary[0] = '\0';
+    }
+    return 1;
 }
 
 int vo4_build_linux_package(int locked, int update, const char *target, unsigned disabled_features,
-                            int (*backend)(const char *, const char *),
+                            int (*backend)(const char *, const char *, Vo4BuildProfile),
                             int (*native_backend)(const char *, const char *, FILE **,
-                                                  LinuxNativeSnapshots **),
+                                                  LinuxNativeSnapshots **, Vo4BuildProfile),
                             int (*validate_native)(void *, FILE *, FILE *, FILE *),
-                            int report) {
+                            int report, Vo4BuildProfile profile) {
     Graph graph = {0};
     NativePaths paths = {0};
     LinuxPackageBuild host = {0};
     PackageBuild compilation = {0};
-    Vo4PackageRequest request = {locked, 0, update, disabled_features};
+    Vo4PackageRequest request = {locked, 0, update, disabled_features, profile};
     Vo4PackagePlan plan = {0};
     PackagePath *root = NULL;
-    char *cwd = NULL, *build = NULL, *output = NULL, *lock_path = NULL;
+    char *cwd = NULL, *build = NULL, *output = NULL, *lock_path = NULL, *output_dir = NULL;
     int lock = -1, status = 1, committed = 0;
     host.fd = -1;
     cwd = getcwd(NULL, 0);
@@ -202,17 +226,55 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
         status = 0;
         goto cleanup;
     }
+    if (plan.profile == VO4_BUILD_PROFILE_DEBUG && plan.library_build) {
+        fputs("debug profile requires an application package\n", stderr);
+        goto cleanup;
+    }
+    output_dir = plan.profile == VO4_BUILD_PROFILE_DEBUG ? package_join_utf8(build, "debug") : build;
+    if (!output_dir) {
+        fputs("cannot prepare debug build directory\n", stderr);
+        goto cleanup;
+    }
+    if (plan.profile == VO4_BUILD_PROFILE_DEBUG && mkdir(output_dir, 0777) && errno != EEXIST) {
+        fprintf(stderr, "cannot prepare debug build directory: %s\n", strerror(errno));
+        goto cleanup;
+    }
+    if (stat(output_dir, &info) || !S_ISDIR(info.st_mode)) {
+        fputs("debug build path must be a directory\n", stderr);
+        goto cleanup;
+    }
     PackagePath *name = package_path_from_utf8(plan.output_name);
-    output = name ? package_join(build, name) : NULL;
+    output = name ? package_join(output_dir, name) : NULL;
     free(name);
     if (!output) {
         fputs("cannot prepare executable path\n", stderr);
         goto cleanup;
     }
-    host.directory = build;
+    if (plan.profile == VO4_BUILD_PROFILE_DEBUG) {
+        if (asprintf(&host.debug_map_path, "%s.vo4dbg.json", output) < 0 ||
+            asprintf(&host.debug_map_temporary, "%s/.vo4dbg-XXXXXX.json", output_dir) < 0) {
+            fputs("cannot prepare compiler debug map path\n", stderr);
+            goto cleanup;
+        }
+        int map_fd = mkstemps(host.debug_map_temporary, 5);
+        if (map_fd < 0 || fcntl(map_fd, F_SETFD, FD_CLOEXEC) || fchmod(map_fd, 0644)) {
+            if (map_fd >= 0)
+                close(map_fd);
+            fputs("cannot create compiler debug map\n", stderr);
+            goto cleanup;
+        }
+        compilation.debug_map = fdopen(map_fd, "w+b");
+        if (!compilation.debug_map) {
+            close(map_fd);
+            fputs("cannot open compiler debug map stream\n", stderr);
+            goto cleanup;
+        }
+    }
+    host.directory = output_dir;
     host.output = output;
     host.backend = backend;
     host.native_backend = native_backend;
+    host.profile = plan.profile;
     host.validate_native = validate_native;
     host.library_build = plan.library_build;
     graph.target = vo4_adapter_target();
@@ -272,6 +334,15 @@ cleanup:
         fprintf(stderr, "cannot remove temporary build file: %s\n", strerror(errno));
         status = 1;
     }
+    if (compilation.debug_map) {
+        fclose(compilation.debug_map);
+        compilation.debug_map = NULL;
+    }
+    if (host.debug_map_temporary && *host.debug_map_temporary &&
+        unlink(host.debug_map_temporary) && errno != ENOENT) {
+        fprintf(stderr, "cannot remove temporary compiler debug map: %s\n", strerror(errno));
+        status = 1;
+    }
     if (lock >= 0 && close(lock)) {
         fputs("cannot close package lock\n", stderr);
         status = 1;
@@ -286,8 +357,12 @@ cleanup:
     free(host.header);
     free(host.library);
     free(host.published);
+    free(host.debug_map_temporary);
+    free(host.debug_map_path);
     free(lock_path);
     free(output);
+    if (output_dir != build)
+        free(output_dir);
     free(build);
     free(root);
     free(cwd);

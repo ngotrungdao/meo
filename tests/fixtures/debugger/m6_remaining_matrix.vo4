@@ -1,0 +1,112 @@
+module m6_remaining;
+
+exception Bad {
+    int64 v_code;
+}
+
+interface Speaker {
+    int64 speak(int64 v_value);
+}
+
+class Plain implements Speaker {
+    int64 speak(int64 v_value) {
+        return v_value + 1;
+    }
+}
+
+int64 add(int64 v_a, int64 v_b) {
+    return v_a + v_b;
+}
+
+int64 shortCircuit(int64 v_n) {
+    int64 v_result = 0;
+    if (v_n == 0 && add(v_n, 1) == 1) {
+        v_result = 1;
+    } else {
+        v_result = 2;
+    }
+    if (v_n == 9 || add(v_n, 2) == 5) {
+        v_result = v_result + 3;
+    }
+    return v_result;
+}
+
+int64 collectionLoop() {
+    List<int64> s_items = new List<int64>();
+    s_items.add(1);
+    s_items.add(2);
+    int64 v_sum = 0;
+    for (int64 v_item in s_items) {
+        v_sum = v_sum + v_item;
+    }
+    return v_sum;
+}
+
+int64 catches(int64 v_n) {
+    int64 v_result = 0;
+    try {
+        if (v_n < 0) {
+            throw Bad(v_n);
+        }
+        v_result = 10;
+    } catch (Bad v_error) {
+        v_result = v_error.v_code;
+    } finally {
+        v_result = v_result + 1;
+    }
+    return v_result;
+}
+
+int64 rethrows(int64 v_n) {
+    int64 v_result = 0;
+    try {
+        try {
+            if (v_n < 0) {
+                throw Bad(v_n);
+            }
+            v_result = 10;
+        } catch (Bad v_inner) {
+            v_result = v_inner.v_code;
+            rethrow;
+        }
+    } catch (Bad v_outer) {
+        v_result = v_outer.v_code + 1;
+    }
+    return v_result;
+}
+
+int64 talk(Speaker w_speaker, int64 v_value) {
+    return w_speaker?.speak(v_value) ?? 0;
+}
+
+int64 dispatch(int64 v_n) {
+    Plain s_plain = new Plain();
+    Speaker w_speaker = s_plain;
+    int64 v_result = talk(w_speaker, v_n);
+    return v_result;
+}
+
+void main() {
+    int64 v_short = shortCircuit(0);
+    int64 v_loop = collectionLoop();
+    int64 v_caught = catches(-2);
+    int64 v_rethrown = rethrows(-3);
+    int64 v_dispatched = dispatch(4);
+    int64 v_cross = propagates(-4);
+    if (v_short + v_loop + v_caught + v_rethrown + v_dispatched == -1) {
+        return;
+    }
+}
+
+int64 failWith(int64 v_n) {
+    throw Bad(v_n);
+}
+
+int64 propagates(int64 v_n) {
+    try {
+        int64 v_value = failWith(v_n);
+        return v_value;
+    } catch (Bad v_error) {
+        return v_error.v_code + 20;
+    }
+}

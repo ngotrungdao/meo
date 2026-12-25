@@ -1,5 +1,6 @@
 #include "../codegen/c/emit_c_statement_internal.h"
 #include "../codegen/c/emit_c_assignment.h"
+#include "../codegen/c/emit_c_debug.h"
 #include "../codegen/c/emit_c_exceptions.h"
 #include "../codegen/c/emit_c_strings.h"
 
@@ -16,6 +17,7 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
     for (Statement *s = body; s; s = s->next) {
         ctx->current_statement = s;
         locate(s->token);
+        emit_c_debug_statement_begin(ctx, s);
         if (s->kind != WHILE && s->token.line > 0)
             fprintf(ctx->output, "    vo_source_line = %d;\n", s->token.line);
         fputs("#ifdef VO4_TASKS\n    vo_task_checkpoint();\n#endif\n", ctx->output);
@@ -127,6 +129,8 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
             break;
         }
         }
+        emit_c_debug_statement_end(ctx);
+        emit_c_debug_locals_sync(ctx, s);
         routes = flow_append(routes, kind, nested);
         fputs("#ifdef VO4_TASKS\n    vo_co_checkpoint();\n#endif\n"
               "#ifdef VO4_RUNTIME_VALIDATE\n"

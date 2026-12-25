@@ -63,6 +63,8 @@ def owner(path):
             return "model" if path.endswith(".h") else "sema"
         if parts[2] == "lowering":
             return "backend"
+        if parts[2] == "debug":
+            return "backend"
         if len(parts) == 3 and parts[2] == "standard_packages.h":
             return "model" if path.endswith(".h") else "core"
         if parts[2] in ("frontend", "sema", "driver"):

@@ -40,6 +40,8 @@ ARCHITECTURE = {
 PROPOSED = {
     "docs/architecture/cli-and-project-workflow.md": (
         "partially implemented", "developer tooling design", "driver and CLI"),
+    "docs/architecture/debugger-roadmap.md": (
+        "proposed", "debugger architecture roadmap", "developer tooling"),
 }
 
 

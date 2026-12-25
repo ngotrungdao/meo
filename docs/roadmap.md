@@ -236,11 +236,14 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
 - [x] 11.20.3 Compare phase timings, memory peaks and artifact sizes on matched hosts and toolchains.
 - [x] 11.20.4 Verify clean installation and rollback. Publish exact revisions, commands, results, exclusions and unresolved risks.
 
-## Phase 12 — Developer entry commands
+## Phase 12 — Developer CLI and debugger
 
-**In progress — first slice implemented.** [CLI and project workflow design](architecture/cli-and-project-workflow.md)
+**In progress — CLI slice and debugger engine spike complete.** [CLI and project workflow design](architecture/cli-and-project-workflow.md)
+· [Debugger roadmap](architecture/debugger-roadmap.md)
 · [Quick command test inventory](../tests/test_inventory.json).
 
+- [x] 12.0 Validate the native debugger engine on generated C and decide LLDB
+  provisioning. [Milestone 0 results](architecture/debugger-roadmap.md#milestone-0--retire-the-engine-and-packaging-risks-complete).
 - [x] 12.1 Classify the new developer commands through the shared CLI option and
   command layer while preserving raw compilation and existing package commands.
 - [x] 12.2 Add `vo4c create cli <name>` with a safe, no-overwrite project
@@ -248,13 +251,33 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
 - [x] 12.3 Add `vo4c run [--] [program arguments...]` with nearest-manifest
   discovery, direct process launch, argument forwarding, working-directory
   preservation and exit-status propagation over the existing package pipeline.
-- [ ] 12.4 Add explicit build profiles, debug flags and compiler source-location
-  metadata.
-- [ ] 12.5 Add `vo4c debug --dap` through the bundled LLDB DAP path.
-- [ ] 12.6 Add `vo4c check` over the reusable analysis API.
-- [ ] 12.7 Add LSP, VS Code syntax highlighting and later `test` / `fmt` /
+- [x] 12.4 Add explicit normal/debug build profiles, `-g -O0` debug flags,
+  separate `build/debug` artifacts and created-project regression coverage.
+- [x] 12.5 Define and validate the versioned compiler-owned debug-map contract,
+  deterministic writer and validated reader (Milestone 2).
+- [x] 12.5.1 Emit compiler-owned function/statement/local records and native
+  `#line` mappings into debug builds and validate LLDB source breakpoints,
+  including the control-flow/closure/generic matrix (Milestone 3).
+- [x] 12.6 Add `vo4c debug --dap` through the provisioned LLDB DAP path on
+  Windows, WSL/Linux and experimental macOS arm64, including headless
+  breakpoint/exit and error paths.
+- [x] 12.6.1 Present sidecar-backed Vo4 frame names, synthetic helper filtering,
+  scalars, booleans, enum/flags, nullable primitives, encoding-safe strings
+  and simple struct fields through the DAP response view; the raw-C switch
+  bypasses presentation. Validated on all three hosts (Milestone 5).
+- [x] 12.6.2 Define and enforce source-visible `next`/`stepIn`/`stepOut`
+  through the DAP view, skipping generated validation/cleanup stops and
+  checking method, generic, closure, switch, try/finally, loop, short-circuit,
+  for-in, interface dispatch and catch-handler cleanup paths. Passes on
+  Windows, WSL/Linux and macOS arm64; direct and same-source cross-function
+  throw/rethrow stepping uses published catch/finally handler metadata and
+  restores user breakpoints. Constructor and runtime-fault cleanup paths are
+  covered; cross-source handlers, switch fallthrough and loop
+  `break`/`continue` remain documented unsupported (Milestone 6 complete).
+- [ ] 12.7 Add `vo4c check` over the reusable analysis API.
+- [ ] 12.8 Add LSP, VS Code syntax highlighting and later `test` / `fmt` /
   `doctor` commands.
 
-The debugger, build-profile and check commands remain disabled rather than
-presenting an undebuggable or incomplete path. Keep builds serialized. Track
-Windows toolchain provisioning separately.
+The `check` command remains disabled rather than presenting an unfinished
+path. Keep builds serialized. Track Windows toolchain provisioning
+separately.

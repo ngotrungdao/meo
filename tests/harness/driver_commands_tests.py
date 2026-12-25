@@ -2,11 +2,42 @@
 """Verify the create/run developer commands without a shell or hidden build path."""
 
 import argparse
+import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
+
+
+def debug_section_sizes(executable, cc):
+    """Return .debug_info/.debug_line sizes when an objdump is available."""
+    if sys.platform == "darwin":
+        return None
+    candidates = []
+    if os.name == "nt":
+        candidates.append(cc.parent / "llvm-objdump.exe")
+    else:
+        candidates += [cc.parent / "llvm-objdump", Path(shutil.which("llvm-objdump") or ""),
+                       Path(shutil.which("objdump") or "")]
+    for tool in candidates:
+        if not tool or not tool.is_file():
+            continue
+        result = subprocess.run([str(tool), "-h", str(executable)], stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True)
+        if result.returncode:
+            continue
+        sizes = {}
+        for line in result.stdout.splitlines():
+            for section in (".debug_info", ".debug_line"):
+                match = re.search(rf"{section}\s+([0-9a-fA-F]+)", line)
+                if match:
+                    sizes[section] = int(match.group(1), 16)
+        if sizes.get(".debug_info"):
+            return sizes
+    return None
 
 
 def main():
@@ -88,6 +119,34 @@ def main():
         if status != 1 or stdout or "cannot find vo4.toml" not in stderr:
             raise RuntimeError("run outside a project did not fail clearly")
 
+        executable_name = "cli_app.exe" if os.name == "nt" else "cli_app"
+        normal = project / "build" / executable_name
+        debug = project / "build" / "debug" / executable_name
+        status, stdout, stderr = run(["build"], cwd=project)
+        if status or stderr or Path(stdout.strip()).resolve() != normal.resolve():
+            raise RuntimeError(f"normal package build changed: {(status, stdout, stderr)!r}")
+        normal_hash = hashlib.sha256(normal.read_bytes()).hexdigest()
+        status, stdout, stderr = run(["build", "--debug"], cwd=project)
+        if status or stderr or Path(stdout.strip()).resolve() != debug.resolve() or not debug.is_file():
+            raise RuntimeError(f"debug package build failed: {(status, stdout, stderr)!r}")
+        if hashlib.sha256(normal.read_bytes()).hexdigest() != normal_hash:
+            raise RuntimeError("debug build changed the normal artifact")
+        normal_profile = debug_section_sizes(normal, args.cc)
+        debug_profile = debug_section_sizes(debug, args.cc)
+        if not debug_profile and (sys.platform.startswith("linux") or os.name == "nt"):
+            raise RuntimeError("no objdump available to verify debug sections")
+        if normal_profile and debug_profile:
+            if debug_profile.get(".debug_info", 0) <= normal_profile.get(".debug_info", 0) or \
+                    debug_profile.get(".debug_line", 0) <= normal_profile.get(".debug_line", 0):
+                raise RuntimeError("debug artifact did not contain expanded DWARF sections")
+
+        debug_run = subprocess.run([str(debug), "Debug"], cwd=project,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if debug_run.returncode or debug_run.stderr or \
+                debug_run.stdout.decode("utf-8", "replace").replace("\r\n", "\n") != "Hello, Debug!\n":
+            raise RuntimeError(f"debug artifact behavior changed: {debug_run}")
+        debug_hash = hashlib.sha256(debug.read_bytes()).hexdigest()
+
         source = project / "src" / "cli_app" / "main.vo4"
         source.write_text(
             "module cli_app;\n"
@@ -113,6 +172,11 @@ def main():
         status, stdout, stderr = run(["run"], cwd=project)
         if status == 0 or stdout or not stderr:
             raise RuntimeError("run executed or hid a failed build")
+        status, stdout, stderr = run(["build", "--debug"], cwd=project)
+        if status == 0 or stdout or not stderr:
+            raise RuntimeError("failed debug build was not reported")
+        if hashlib.sha256(debug.read_bytes()).hexdigest() != debug_hash:
+            raise RuntimeError("failed debug build replaced the previous debug executable")
 
         library = root / "lib_app"
         (library / "src" / "lib_app").mkdir(parents=True)
@@ -121,6 +185,9 @@ def main():
         status, stdout, stderr = run(["run"], cwd=library)
         if status == 0 or stdout or "requires an application package" not in stderr:
             raise RuntimeError("run accepted a library package")
+        status, stdout, stderr = run(["build", "--debug"], cwd=library)
+        if status == 0 or stdout or "debug profile requires an application package" not in stderr:
+            raise RuntimeError("debug profile accepted a library package")
         print("PASS driver create/run commands", flush=True)
     finally:
         shutil.rmtree(root, ignore_errors=True)

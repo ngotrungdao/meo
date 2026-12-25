@@ -8,9 +8,13 @@ int vo4_package_plan_init(Vo4PackagePlan *plan, const Vo4PackageRequest *request
     if (request->update && (request->locked || request->offline ||
                             request->disabled_features))
         return 0;
+    if (request->profile != VO4_BUILD_PROFILE_NORMAL &&
+        request->profile != VO4_BUILD_PROFILE_DEBUG)
+        return 0;
     *plan = (Vo4PackagePlan){
         request->locked, request->offline, request->update,
-        request->disabled_features, name, !strcmp(kind, "library")
+        request->disabled_features, name, !strcmp(kind, "library"),
+        request->profile
     };
     return 1;
 }

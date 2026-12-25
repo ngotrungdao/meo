@@ -13,7 +13,8 @@ void vo4_cli_print_help(void) {
     fputs("usage: vo4c <command> [options]\n"
           "       vo4c create cli <name>\n"
           "       vo4c run [--] [program arguments...]\n"
-          "       vo4c build [package options]\n"
+          "       vo4c debug --dap [-- program arguments...]\n"
+          "       vo4c build [--debug] [package options]\n"
           "       vo4c update [dependency.path]\n"
           "       vo4c [compiler options] source.vo4 [more.vo4 ...]\n", stdout);
 }

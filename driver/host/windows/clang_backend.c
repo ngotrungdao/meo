@@ -11,11 +11,13 @@
 #include "../../native/pe-x64/native_pe.h"
 #include "../../toolchain/clang_windows.h"
 
-static int append_c_units(wchar_t *command, size_t capacity) {
+static int append_c_units(wchar_t *command, size_t capacity, Vo4BuildProfile profile) {
     size_t used = wcslen(command);
     for (size_t i = 0; i < vo4_link_units.count; ++i) {
         int n = vo4_wide_format(command + used, capacity - used,
-                                 L" -std=c99 -x c \"%ls\"", vo4_link_units.files[i]);
+                                 L" %ls-std=c99 -x c \"%ls\"",
+                                 profile == VO4_BUILD_PROFILE_DEBUG ? L"-g -O0 " : L"",
+                                 vo4_link_units.files[i]);
         if (n < 0) return 0;
         used += (size_t)n;
     }
@@ -139,7 +141,7 @@ static int needs_winsock(const wchar_t *sysroot, wchar_t *path,
 
 static int build_output(FILE *source, FILE *header, const wchar_t *destination,
                         Vo4ClangStage *provided_stage, const wchar_t *library_name,
-                        Vo4NativeSnapshots *snapshots) {
+                        Vo4NativeSnapshots *snapshots, Vo4BuildProfile profile) {
     enum { CAPACITY = 32768, BUFFER_COUNT = 12 };
     wchar_t *buffers = calloc((size_t)CAPACITY * BUFFER_COUNT, sizeof(*buffers));
     if (!source || (!destination && !provided_stage) || !buffers) {
@@ -217,7 +219,8 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
         fputs("could not snapshot generated C for Clang\n", stderr);
         goto cleanup;
     }
-    if (!vo4_windows_clang_generated_command(&toolchain, command, 32768, input, object, library) ||
+    if (!vo4_windows_clang_generated_command_profile(&toolchain, command, 32768, input, object,
+                                                      library, profile) ||
         !vo4_windows_clang_run(clang_path, command, root, &status) || status) {
         fputs("Clang failed to compile generated C\n", stderr);
         goto cleanup;
@@ -248,7 +251,7 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
     size_t native_argument_count = snapshots ? vo4_snapshot_count(snapshots) : 0;
     if (!vo4_windows_clang_native_command(&toolchain, command, 32768, object, witness_argument,
                                            native_arguments, native_argument_count, binary, library, winsock) ||
-        !append_c_units(command, 32768) ||
+        !append_c_units(command, 32768, profile) ||
         !vo4_windows_clang_run(clang_path, command, root, &status) || status) {
         fputs("Clang failed to link generated output\n", stderr);
         goto cleanup;
@@ -309,12 +312,25 @@ cleanup:
 }
 
 int vo4_clang_build_executable(FILE *source, const wchar_t *destination) {
-    return build_output(source, NULL, destination, NULL, NULL, NULL);
+    return build_output(source, NULL, destination, NULL, NULL, NULL,
+                        VO4_BUILD_PROFILE_NORMAL);
+}
+
+int vo4_clang_build_executable_profile(FILE *source, const wchar_t *destination,
+                                      Vo4BuildProfile profile) {
+    return build_output(source, NULL, destination, NULL, NULL, NULL, profile);
 }
 
 int vo4_clang_build_native_executable(FILE *source, const wchar_t *destination,
                                       Vo4NativeSnapshots *snapshots) {
-    return build_output(source, NULL, destination, NULL, NULL, snapshots);
+    return build_output(source, NULL, destination, NULL, NULL, snapshots,
+                        VO4_BUILD_PROFILE_NORMAL);
+}
+
+int vo4_clang_build_native_executable_profile(FILE *source, const wchar_t *destination,
+                                             Vo4NativeSnapshots *snapshots,
+                                             Vo4BuildProfile profile) {
+    return build_output(source, NULL, destination, NULL, NULL, snapshots, profile);
 }
 
 int vo4_clang_build_executable_in_stage(FILE *source, Vo4ClangStage *destination_stage) {
@@ -322,7 +338,17 @@ int vo4_clang_build_executable_in_stage(FILE *source, Vo4ClangStage *destination
         fputs("missing private executable destination\n", stderr);
         return 0;
     }
-    return build_output(source, NULL, NULL, destination_stage, NULL, NULL);
+    return build_output(source, NULL, NULL, destination_stage, NULL, NULL,
+                        VO4_BUILD_PROFILE_NORMAL);
+}
+
+int vo4_clang_build_executable_in_stage_profile(FILE *source, Vo4ClangStage *destination_stage,
+                                               Vo4BuildProfile profile) {
+    if (!destination_stage) {
+        fputs("missing private executable destination\n", stderr);
+        return 0;
+    }
+    return build_output(source, NULL, NULL, destination_stage, NULL, NULL, profile);
 }
 
 int vo4_clang_build_library_in_stage(FILE *source, FILE *header, Vo4ClangStage *destination_stage,
@@ -338,5 +364,6 @@ int vo4_clang_build_library_in_stage(FILE *source, FILE *header, Vo4ClangStage *
             return 0;
         }
     }
-    return build_output(source, header, NULL, destination_stage, library_name, snapshots);
+    return build_output(source, header, NULL, destination_stage, library_name, snapshots,
+                        VO4_BUILD_PROFILE_NORMAL);
 }

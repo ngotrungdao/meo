@@ -1,6 +1,7 @@
 #ifndef VO4_CLANG_WINDOWS_H
 #define VO4_CLANG_WINDOWS_H
 
+#include "../common/package_plan.h"
 #include <stddef.h>
 #include <wchar.h>
 
@@ -28,9 +29,16 @@ int vo4_windows_clang_dependencies_command(const Vo4WindowsClang *toolchain, wch
 int vo4_windows_clang_generated_command(const Vo4WindowsClang *toolchain, wchar_t *command,
                                          size_t capacity, const wchar_t *source,
                                          const wchar_t *object, int library);
+int vo4_windows_clang_generated_command_profile(const Vo4WindowsClang *toolchain, wchar_t *command,
+                                                size_t capacity, const wchar_t *source,
+                                                const wchar_t *object, int library,
+                                                Vo4BuildProfile profile);
 int vo4_windows_clang_executable_command(const Vo4WindowsClang *toolchain, wchar_t *command,
                                           size_t capacity, const wchar_t *source,
                                           const wchar_t *output);
+int vo4_windows_clang_executable_command_profile(const Vo4WindowsClang *toolchain, wchar_t *command,
+                                                 size_t capacity, const wchar_t *source,
+                                                 const wchar_t *output, Vo4BuildProfile profile);
 int vo4_windows_clang_native_command(const Vo4WindowsClang *toolchain, wchar_t *command,
                                      size_t capacity, const wchar_t *object, const wchar_t *witness,
                                      const wchar_t *const *libraries, size_t count,
