@@ -18,6 +18,7 @@ void meo_cli_print_help(void) {
           "       meo update [dependency.path]\n"
           "       meo check [path]\n"
           "       meo lsp --stdio\n"
+          "       meo test [path]\n"
           "       meo [compiler options] source.meo [more.meo ...]\n", stdout);
 }
 

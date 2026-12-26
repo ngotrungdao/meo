@@ -693,3 +693,11 @@ Shutdown checks pending operations, waits, outstanding charges and queues.
 The count covers the measured trace. Network scheduling can change the
 number of readiness retries between runs. No test enumerates every possible
 interleaving or forces an uncooperative native provider to return.
+
+The non-network quick smoke
+[`async_smoke_tests.py`](../../tests/harness/async_smoke_tests.py) runs task,
+channel, atomic, async operation/backend and async file fixtures in the CI
+quick tier without allocation-fault sweeps. It also covers expected secondary
+`OutOfMemoryException` diagnostics from allocation failures inside `finally`
+and the shutdown-stage diagnostic that precedes a delayed backend
+acknowledgement.

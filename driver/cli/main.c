@@ -13,10 +13,11 @@
 #include "../common/cli_commands.h"
 #include "../check/check_command.h"
 #include "../lsp/lsp_command.h"
+#include "../test/test_command.h"
 
 static int build_package_for_debug(void) {
     return meo_build_package(driver_build_native_package, 0, 0, 0, NULL, 0, 0,
-                             MEO_BUILD_PROFILE_DEBUG);
+                             MEO_BUILD_PROFILE_DEBUG, NULL);
 }
 
 static int compile_file(int argc, wchar_t **argv) {
@@ -90,6 +91,8 @@ int main(void) {
         status = meo_check_command_wide(argc, argv);
     } else if (command == MEO_CLI_COMMAND_LSP) {
         status = meo_lsp_command_wide(argc, argv);
+    } else if (command == MEO_CLI_COMMAND_TEST) {
+        status = meo_test_command_wide(argc, argv);
     } else if (command == MEO_CLI_COMMAND_BUILD || command == MEO_CLI_COMMAND_UPDATE) {
         int update = !wcscmp(argv[1], L"update");
         int locked = 0, offline = 0, debug = 0, valid = 1;
@@ -118,7 +121,8 @@ int main(void) {
         } else {
             status = meo_build_package(driver_build_native_package, locked, offline, update, target,
                                        disabled_features, 1,
-                                       debug ? MEO_BUILD_PROFILE_DEBUG : MEO_BUILD_PROFILE_NORMAL);
+                                       debug ? MEO_BUILD_PROFILE_DEBUG : MEO_BUILD_PROFILE_NORMAL,
+                                       NULL);
         }
     } else {
         status = compile_file(argc, argv);

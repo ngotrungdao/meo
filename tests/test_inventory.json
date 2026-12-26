@@ -35,6 +35,28 @@
       "command": ["{python}", "tests/harness/check_command_tests.py", "--compiler", "{compiler}"]
     },
     {
+      "id": "test-command",
+      "subsystem": "driver CLI",
+      "rules": ["developer entry commands", "meo test"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "compiler installation", "Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS meo test discovery, runner, failure reports and path handling",
+      "command": ["{python}", "tests/harness/test_command_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "async-smoke",
+      "subsystem": "language runtime",
+      "rules": ["async runtime", "CI smoke"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "compiler installation", "Clang"],
+      "cost": "tens of seconds",
+      "tier": "quick",
+      "expected": "PASS non-network async runtime smoke",
+      "command": ["{python}", "tests/harness/async_smoke_tests.py", "--compiler", "{compiler}", "--cc", "{cc}", "--scratch", "{scratch}/async-smoke"]
+    },
+    {
       "id": "lsp-server-core",
       "subsystem": "language server",
       "rules": ["LSP Phase L3"],

@@ -15,6 +15,7 @@ experimental; Android and embedded targets have feasibility evidence only.
 - [Example catalogue](docs/guides/examples.md)
 - [Contributing and repository workflow](docs/guides/contributing.md)
 - [CI/CD and releases](docs/guides/ci-cd.md)
+- [Testing Meo projects](docs/guides/testing.md)
 - [Language specification](docs/language/specification.md)
 - [Verification tiers and test inventory](docs/guides/verification.md)
 

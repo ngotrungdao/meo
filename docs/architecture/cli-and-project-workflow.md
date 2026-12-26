@@ -54,6 +54,7 @@ meo build [--debug]
 meo update [dependency.path]
 meo check [path]
 meo lsp --stdio
+meo test [path]
 ```
 
 The existing forms remain:
@@ -65,7 +66,7 @@ meo build [existing package options]
 meo update [dependency.path]
 ```
 
-`create`, `run`, `debug` and `check` are reserved only as the first argument
+`create`, `run`, `debug`, `check`, `test` and `lsp` are reserved only as the first argument
 of a command. A normal filename argument is still handled by the existing
 compile path. `--` ends command-option parsing; everything after it is passed
 to the program without shell interpretation.
@@ -98,6 +99,7 @@ The initial contract is:
 | `create` | Creates a new directory; no existing manifest required |
 | `run` | Must resolve an application package |
 | `debug` | Must resolve an application package and a debug-capable backend |
+| `test` | Must resolve an application package; test modules live in `src/*_test/` |
 | `build` | Uses existing package behavior; optional debug profile |
 | `update` | Uses existing dependency lockfile behavior |
 | `check` | Project or explicit source path; never compiles or runs |
@@ -337,6 +339,24 @@ native compiler/linker or execute a program.
 hidden native build check. Target-header and linking failures remain in
 `build/run/debug`, as required by the 11.16 boundary.
 
+## Test
+
+`meo test [path]` uses the same project discovery and package build pipeline as
+`build` and `run`. Test modules are ordinary application modules under
+`src/<name>_test/`; the generated runner calls top-level
+`bool test_*()` functions discovered from the analysis snapshot and prints
+`PASS <module>::<function>` or `FAIL <module>::<function>`.
+
+The command publishes `build/__meo_test_<module>` (`.exe` on Windows) through
+the existing host backend and lock, leaving the normal application artifact
+untouched. Exit status is 0 for passing tests, 1 for a test/build failure and
+2 for invalid arguments. Test analysis and compilation use a scoped
+`allow_non_entry_main` option so an application module may keep its normal
+`main` when imported by a test module; only the true entry module is emitted
+as the C entry point. The first slice is limited to `bool` tests and has no
+filtering, per-test process isolation or `std.test` package. See the
+[testing guide](../guides/testing.md) for the user-facing contract.
+
 ## Architecture and file placement
 
 ### Shared command policy
@@ -405,6 +425,8 @@ New tests should live under:
   continue/terminate behavior;
 - `tests/harness/check_command_tests.py` — no-emission, no-link, no-execution
   and diagnostic parity.
+- `tests/harness/test_command_tests.py` — test discovery, generated runner,
+  failure reports, path handling and normal build isolation.
 
 Every new command must retain first-failure/cleanup evidence through the
 existing verification conventions.

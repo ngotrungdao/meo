@@ -281,6 +281,7 @@ static int generate_source(void *data) {
         fail("no input files");
     context->source_path = build.sources[0].path;
     context->disabled_features = build.disabled_features;
+    context->allow_non_entry_main = build.allow_non_entry_main;
     context->package_resolver = request->resolve;
     context->package_context = graph;
     context->use_installed_providers = build.load_source != NULL;

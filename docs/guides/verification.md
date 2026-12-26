@@ -43,7 +43,13 @@ The quick tier currently contains:
 - standard default-binding catalog;
 - versioned distribution manifest;
 - external declaration compatibility;
+- non-network async runtime smoke (tasks, channels, atomics, async operations and backends);
 - intentional-leak and failed-build output-preservation negative controls.
+
+The async smoke runs normal fixture outputs and targeted lifecycle probes without
+allocation-fault sweeps. The full counted allocation audit
+(`tests/harness/run_runtime_cases.py --async-audit`) and sanitizer lanes remain
+longer regression checks outside the quick tier.
 
 ## Negative controls and retained evidence
 

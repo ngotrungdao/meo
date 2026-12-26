@@ -156,23 +156,17 @@ const char *meo_analysis_project_root(const MeoAnalysisProject *project) {
     return project ? project->root_utf8 : NULL;
 }
 
-int meo_analysis_service_analyze_project(MeoAnalysisService *service,
-                                         MeoAnalysisProject *project,
-                                         MeoAnalysisSnapshot **snapshot_out,
-                                         char *error, size_t error_capacity) {
+static int analyze_project_sources(MeoAnalysisService *service,
+                                   MeoAnalysisProject *project,
+                                   const MeoSource *entry, size_t entry_count,
+                                   MeoAnalysisSnapshot **snapshot_out,
+                                   char *error, size_t error_capacity,
+                                   int allow_non_entry_main) {
     if (!snapshot_out)
         return 0;
     *snapshot_out = NULL;
     if (!service || !project) {
         set_error(error, error_capacity, "analysis project is not open");
-        return 0;
-    }
-    const MeoSource *entry = NULL;
-    size_t entry_count = 0;
-    if (!package_entry_sources(&project->graph, project->package,
-                               &entry, &entry_count)) {
-        set_error(error, error_capacity,
-                  "cannot load project entry sources");
         return 0;
     }
     ProjectQuery query = {
@@ -197,6 +191,7 @@ int meo_analysis_service_analyze_project(MeoAnalysisService *service,
         .inline_provider = project_inline_provider,
         .load_source = project_load_source,
         .load_default_binding = project_load_default_binding,
+        .allow_non_entry_main = allow_non_entry_main,
     };
     MeoAnalysisResult result = {0};
     int decided = meo_analysis_analyze_query(
@@ -215,4 +210,43 @@ int meo_analysis_service_analyze_project(MeoAnalysisService *service,
     }
     *snapshot_out = snapshot;
     return 1;
+}
+
+int meo_analysis_service_analyze_project(MeoAnalysisService *service,
+                                         MeoAnalysisProject *project,
+                                         MeoAnalysisSnapshot **snapshot_out,
+                                         char *error, size_t error_capacity) {
+    if (!snapshot_out)
+        return 0;
+    *snapshot_out = NULL;
+    if (!service || !project) {
+        set_error(error, error_capacity, "analysis project is not open");
+        return 0;
+    }
+    const MeoSource *entry = NULL;
+    size_t entry_count = 0;
+    if (!package_entry_sources(&project->graph, project->package,
+                               &entry, &entry_count)) {
+        set_error(error, error_capacity,
+                  "cannot load project entry sources");
+        return 0;
+    }
+    return analyze_project_sources(service, project, entry, entry_count,
+                                   snapshot_out, error, error_capacity, 0);
+}
+
+int meo_analysis_project_analyze_sources(MeoAnalysisService *service,
+                                         MeoAnalysisProject *project,
+                                         const MeoSource *sources, size_t count,
+                                         MeoAnalysisSnapshot **snapshot_out,
+                                         char *error, size_t error_capacity,
+                                         int allow_non_entry_main) {
+    if (!sources && count) {
+        if (snapshot_out) *snapshot_out = NULL;
+        set_error(error, error_capacity, "analysis sources are missing");
+        return 0;
+    }
+    return analyze_project_sources(service, project, sources, count,
+                                   snapshot_out, error, error_capacity,
+                                   allow_non_entry_main);
 }

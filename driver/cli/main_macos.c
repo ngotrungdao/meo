@@ -13,6 +13,7 @@
 #include "../common/cli_commands.h"
 #include "../check/check_command.h"
 #include "../lsp/lsp_command.h"
+#include "../test/test_command.h"
 #include "../toolchain/clang_linux.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -1001,12 +1002,18 @@ static int build_package_library(const char *source, const char *destination, co
 
 static int build_package_for_run(void) {
     return meo_build_macos_package(0, 0, NULL, 0, 0, build_package_executable,
-                                   build_package_library, 0, MEO_BUILD_PROFILE_NORMAL);
+                                   build_package_library, 0, MEO_BUILD_PROFILE_NORMAL, NULL);
 }
 
 static int build_package_for_debug(void) {
     return meo_build_macos_package(0, 0, NULL, 0, 0, build_package_executable,
-                                   build_package_library, 0, MEO_BUILD_PROFILE_DEBUG);
+                                   build_package_library, 0, MEO_BUILD_PROFILE_DEBUG, NULL);
+}
+
+int meo_macos_test_build(const MeoPackageBuildOverride *override) {
+    return meo_build_macos_package(0, 0, NULL, 0, 0, build_package_executable,
+                                   build_package_library, 0,
+                                   MEO_BUILD_PROFILE_NORMAL, override);
 }
 
 int main(int argc, char **argv) {
@@ -1029,6 +1036,8 @@ int main(int argc, char **argv) {
     }
     if (command == MEO_CLI_COMMAND_LSP)
         return meo_lsp_command(argc, argv);
+    if (command == MEO_CLI_COMMAND_TEST)
+        return meo_test_command(argc, argv);
     if (command == MEO_CLI_COMMAND_BUILD || command == MEO_CLI_COMMAND_UPDATE) {
         int update = !strcmp(argv[1], "update"), locked = 0, offline = 0, debug = 0;
         const char *target = NULL;
@@ -1060,7 +1069,8 @@ int main(int argc, char **argv) {
             fputs("warning: unsafe native snapshots have been removed; native dylib builds use deferred linking\n", stderr);
         return meo_build_macos_package(locked, update, target, disabled, require_pinned_libraries,
                                        build_package_executable, build_package_library, 1,
-                                       debug ? MEO_BUILD_PROFILE_DEBUG : MEO_BUILD_PROFILE_NORMAL);
+                                       debug ? MEO_BUILD_PROFILE_DEBUG : MEO_BUILD_PROFILE_NORMAL,
+                                       NULL);
     }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     const char **headers = calloc((size_t)argc, sizeof(*headers));

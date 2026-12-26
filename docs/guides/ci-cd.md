@@ -42,7 +42,8 @@ prefix. The extension-host job downloads `meo-windows-x64` instead of
 rebuilding the compiler. Windows builds look for Clang beside the compiler,
 so the artifact has to include that toolchain. GitHub artifact downloads are
 zip files; the uploaded tree is the folder itself. The quick tier already
-includes the scripted LSP protocol/navigation tests and VSIX asset validation. The
+includes the scripted LSP protocol/navigation tests, the non-network async
+runtime smoke and VSIX asset validation. The
 real VS Code job additionally checks inline diagnostics, cross-file
 definition, typed hover, edits, multi-root projects and compiler-path restart.
 Generated grammar, runtime headers and the embedded snapshot are pinned to LF

@@ -494,7 +494,8 @@ void validate_functions(int require_main) {
                                   parameter_count(function));
         }
         if (equal(function->name.text, "main")) {
-            if (token_module(function->name) != meo_context->entry_module)
+            if (!meo_context->allow_non_entry_main &&
+                token_module(function->name) != meo_context->entry_module)
                 fail("main may only be declared in the entry module");
             if (function->type != VOID || function->parameters)
                 fail("entry point must be void main()");

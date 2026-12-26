@@ -134,6 +134,7 @@ typedef struct {
     int (*load_default_binding)(void *, const char *, const char *,
                                 MeoSource *, const void **);
     unsigned disabled_features;
+    int allow_non_entry_main;
 } MeoAnalysisQuery;
 
 MeoAnalysisContext *meo_analysis_create(void);

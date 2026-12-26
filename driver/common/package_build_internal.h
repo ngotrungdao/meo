@@ -74,6 +74,13 @@ static inline void package_select_native_paths(Graph *graph, const MeoSourceBuil
 }
 
 typedef struct PackageBuild PackageBuild;
+struct MeoPackageBuildOverride {
+    const char *entry;
+    const MeoSource *extra_sources;
+    size_t extra_source_count;
+    const char *output_name;
+    int allow_non_entry_main;
+};
 struct PackageBuild {
     Graph *graph;
     Package *package;
@@ -84,6 +91,9 @@ struct PackageBuild {
     MeoValidateNative validate_native;
     void *native_context;
     unsigned disabled_features;
+    int allow_non_entry_main;
+    const MeoSource *extra_sources;
+    size_t extra_source_count;
     void *host;
     int (*prepare)(PackageBuild *);
     int (*finish)(PackageBuild *);

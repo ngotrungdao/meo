@@ -34,6 +34,7 @@ typedef struct CompilerContext {
     const char *source_path;
     int line;
     unsigned disabled_features;
+    int allow_non_entry_main;
     SourceFile *sources;
     SourceRange location;
     DiagnosticReport *report;

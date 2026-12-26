@@ -299,7 +299,8 @@ static int finish_package_output(PackageBuild *build) {
 
 int meo_build_package(MeoBuildNativePackage build_native,
                       int locked, int offline, int update, const wchar_t *target,
-                      unsigned disabled_features, int report, MeoBuildProfile profile) {
+                      unsigned disabled_features, int report, MeoBuildProfile profile,
+                      const MeoPackageBuildOverride *override) {
     Graph graph = {0};
     NativePaths native_paths = {0};
     int status = 1;
@@ -332,9 +333,19 @@ int meo_build_package(MeoBuildNativePackage build_native,
     Package *p = package_prepare_build(&graph, root, update, target != NULL, locked);
     if (!p)
         goto cleanup;
+    if (override && override->entry)
+        p->manifest.entry = override->entry;
+    if (override && strcmp(p->manifest.kind, "application")) {
+        fputs("meo test requires an application package\n", stderr);
+        goto cleanup;
+    }
     if (!meo_package_plan_init(&plan, &request, p->manifest.kind, p->manifest.name)) {
         fputs("cannot prepare package build plan\n", stderr);
         goto cleanup;
+    }
+    if (override) {
+        if (override->output_name) plan.output_name = override->output_name;
+        plan.library_build = 0;
     }
     if (plan.update) {
         status = 0;
@@ -426,8 +437,11 @@ int meo_build_package(MeoBuildNativePackage build_native,
     graph.target = "windows-x86_64";
     compilation.graph = &graph;
     compilation.package = p;
+    compilation.extra_sources = override ? override->extra_sources : NULL;
+    compilation.extra_source_count = override ? override->extra_source_count : 0;
     compilation.paths = &native_paths;
     compilation.disabled_features = plan.disabled_features;
+    compilation.allow_non_entry_main = override ? override->allow_non_entry_main : 0;
     compilation.host = &host;
     compilation.prepare = prepare_package_output;
     compilation.finish = finish_package_output;
@@ -552,4 +566,9 @@ cleanup:
     package_free_native_paths(&native_paths);
     package_free_graph(&graph);
     return status;
+}
+
+int meo_windows_test_build(const MeoPackageBuildOverride *override) {
+    return meo_build_package(driver_build_native_package, 0, 0, 0, NULL, 0, 0,
+                             MEO_BUILD_PROFILE_NORMAL, override);
 }

@@ -480,6 +480,7 @@
         "Name": "channel_lifetime",
         "Workers": 1,
         "Output": "true\nunchanged\ntrue\ntrue\ntrue\ntrue\nsender cleanup\nabcde\nx\ntrue\ntrue\nuntouched",
+        "AllocationLimit": 512,
         "Status": 0,
         "SweepFaults": true,
         "RuntimeValidation": true
@@ -868,7 +869,7 @@
         "Output": "main\nwork\nfirst\nsecond\n21\n21\n42\nhello world\nhello world\nfailed finally\nhello failure\nhello failure\ntrue\ncancelled finally\nwait cancelled\ntrue",
         "Status": 0,
         "RuntimeValidation": true,
-        "AllocationLimit": 128
+        "AllocationLimit": 512
     },
     {
         "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",

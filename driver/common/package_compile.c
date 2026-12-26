@@ -1,4 +1,6 @@
 #include "package_build_internal.h"
+#include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int validate_library_native(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
@@ -52,6 +54,7 @@ int package_run_build(PackageBuild *build) {
     MeoSourceBuild source = {0};
     source.entry_package = build->package;
     source.emit_only = !strcmp(build->package->manifest.kind, "library");
+    source.allow_non_entry_main = build->allow_non_entry_main;
     source.disabled_features = build->disabled_features;
     source.readiness = package_readiness;
     source.inline_provider = package_inline_provider;
@@ -62,9 +65,31 @@ int package_run_build(PackageBuild *build) {
     source.debug_map = build->debug_map;
     NativeUnits saved = meo_link_units;
     meo_link_units = (NativeUnits){0};
-    int ok = package_entry_sources(build->graph, build->package, &source.sources, &source.count) &&
-             compiler_generate_source_build(&source, package_resolve_module, package_load_module,
-                                            build->graph);
+    const MeoSource *base_sources = NULL;
+    size_t base_count = 0;
+    MeoSource *combined = NULL;
+    int ok = 0;
+    if (!package_entry_sources(build->graph, build->package, &base_sources, &base_count))
+        goto done;
+    const MeoSource *sources = base_sources;
+    size_t count = base_count;
+    if (build->extra_source_count) {
+        if (base_count > SIZE_MAX - build->extra_source_count ||
+            !(combined = calloc(base_count + build->extra_source_count, sizeof(*combined))))
+            goto done;
+        for (size_t i = 0; i < base_count; ++i)
+            combined[i] = base_sources[i];
+        for (size_t i = 0; i < build->extra_source_count; ++i)
+            combined[base_count + i] = build->extra_sources[i];
+        sources = combined;
+        count = base_count + build->extra_source_count;
+    }
+    source.sources = sources;
+    source.count = count;
+    source.emit_only = !strcmp(build->package->manifest.kind, "library");
+    ok = compiler_generate_source_build(&source, package_resolve_module, package_load_module,
+                                        build->graph);
+    free(combined);
     if (ok)
         ok = finish_stream(&build->generated, "generated C file") &&
              finish_stream(&build->declarations, "temporary declaration file") &&
@@ -79,6 +104,7 @@ int package_run_build(PackageBuild *build) {
     }
     if (ok)
         ok = build->finish(build);
+done:
     meo_link_units = saved;
     return ok;
 }

@@ -384,7 +384,7 @@ int driver_windows_run_command(int argc, wchar_t **argv) {
         goto cleanup;
     }
     status = meo_build_package(driver_build_native_package, 0, 0, 0, NULL, 0, 0,
-                               MEO_BUILD_PROFILE_NORMAL);
+                               MEO_BUILD_PROFILE_NORMAL, NULL);
     restored = SetCurrentDirectoryW(cwd);
     if (!restored) {
         fprintf(stderr, "cannot restore working directory (Windows error %lu)\n", GetLastError());

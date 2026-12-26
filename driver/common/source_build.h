@@ -54,6 +54,7 @@ struct MeoSourceBuild {
        compiler writes the versioned sidecar and emits source-line directives. */
     FILE *debug_map;
     const char *generated_source_path;
+    int allow_non_entry_main;
 };
 
 int compiler_generate_source_build(const MeoSourceBuild *build, MeoResolvePackage resolve,

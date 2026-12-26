@@ -742,10 +742,13 @@ call driver/analysis/analysis_service.c compiler/src/core/analysis.c meo_analysi
 call driver/analysis/analysis_service.c compiler/src/core/analysis.c meo_analysis_service_override_source->meo_analysis_override_source
 call driver/analysis/analysis_service.c compiler/src/core/analysis.c meo_analysis_service_reset_overrides->meo_analysis_reset
 call driver/analysis/analysis_snapshot.c compiler/src/core/analysis.c meo_analysis_snapshot_destroy->meo_analysis_result_destroy
-call driver/analysis/analysis_project.c compiler/src/core/analysis.c meo_analysis_service_analyze_project->meo_analysis_analyze_query
-call driver/analysis/analysis_project.c compiler/src/core/analysis.c meo_analysis_service_analyze_project->meo_analysis_result_destroy
+call driver/analysis/analysis_project.c compiler/src/core/analysis.c analyze_project_sources->meo_analysis_analyze_query
+call driver/analysis/analysis_project.c compiler/src/core/analysis.c analyze_project_sources->meo_analysis_result_destroy
 call driver/analysis/analysis_project.c compiler/src/core/analysis.c wrap_sources->meo_analysis_override_text
 state compiler/src/core/compiler_internal.h semantic_observe->meo_context
+call compiler/src/codegen/c/emit_c_dispatch.c compiler/src/core/compiler_modules.c emit_c_is_entry->token_module
+context compiler/src/codegen/c/emit_c_dispatch.c emit_c_is_entry->entry_module
+context compiler/src/sema/sema.c validate_functions->allow_non_entry_main
 context compiler/src/core/compiler_internal.h semantic_observe->semantic_observer
 context compiler/src/sema/sema_specialization.c visit_function->semantic_function
 context compiler/src/symbols/sema_lookup.c bind_parameter->semantic_function

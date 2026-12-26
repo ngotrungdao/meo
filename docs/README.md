@@ -22,6 +22,7 @@ precedence, and the implementation status for current platform scope.
 - [Example catalogue](guides/examples.md)
 - [Contributing and repository workflow](guides/contributing.md)
 - [CI/CD and releases](guides/ci-cd.md)
+- [Testing Meo projects](guides/testing.md)
 - [Roadmap](roadmap.md)
 
 ## Language reference

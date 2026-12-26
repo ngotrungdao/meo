@@ -11,7 +11,9 @@ int emit_c_direct_struct_receiver(Function *function) {
 }
 
 int emit_c_is_entry(Function *function) {
-    return !function->owner && !function->struct_owner && equal(function->name.text, "main");
+    return !function->owner && !function->struct_owner &&
+           equal(function->name.text, "main") &&
+           token_module(function->name) == meo_context->entry_module;
 }
 
 const char *emit_c_entry_return(void) {
@@ -267,4 +269,3 @@ void emit_c_interface_casts(FILE *output, InterfaceCast *casts) {
         fputs("    return 0;\n}\n", output);
     }
 }
-

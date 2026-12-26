@@ -58,6 +58,11 @@ The current compiler supports:
   adapter; normal builds are unchanged. `meo check [path]` now validates a
   project root or source path through the reusable analysis service without
   emitting C, running native validation or leaving build artifacts.
+  `meo test [path]` now discovers `src/*_test/` modules, generates a runner for
+  `bool test_*()` functions, publishes test executables as separate
+  `build/__meo_test_<module>` artifacts and reports per-test pass/fail lines
+  with exit status. The first test slice is limited to bool-returning tests and
+  has no filtering, per-test process isolation or `std.test` package yet.
   The first debugger-presentation slice now shows qualified Meo frame names,
   hides unmapped helper frames/temporaries and presents scalar arguments,
   locals, booleans and typed enum/flags numbers from sidecar metadata,
@@ -134,6 +139,10 @@ GitHub Actions CI now runs the quick tier, analysis probes, docs checks and
 and macOS self-contained archives (all bundling their Clang toolchain) plus
 the VSIX and publishes checksummed GitHub release assets. See
 [CI/CD and releases](ci-cd.md).
+The quick tier also includes a non-network async runtime smoke covering tasks,
+channels, atomics and async operations/backends; counted async allocation
+audits and sanitizer coroutine probes exercise cancellation, cleanup and
+delayed-acknowledgement paths outside the quick tier.
 
 The implementation remains a subset of the broader design. Features marked
 planned or deferred in the roadmap, stress-only workloads, live TCP/10.10

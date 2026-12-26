@@ -316,6 +316,9 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
 - [x] 12.8.6 Add GitHub Actions CI and tag-driven GitHub release assets for
   quick/analysis checks and packaged host archives plus the VSIX.
   See [CI/CD and releases](guides/ci-cd.md).
+- [x] 12.9.1 Add the first `meo test` slice: `src/*_test/` discovery,
+  bool-returning test functions, a generated runner, separate test artifacts
+  and a real-project quick regression. See [Testing Meo projects](guides/testing.md).
 - [ ] 12.9 Add LSP and later `test` / `fmt` / `doctor` commands. See the
   [language server architecture and implementation plan](architecture/lsp-roadmap.md).
   Phase L0 shared foundation (JSON extraction, analysis service/snapshot and
@@ -323,7 +326,7 @@ The actual current WSL candidate was compared with retained 11.1: accepted outpu
   parameters, fields, members, types, resolved references and shadowing) are
   complete; Phase L2 (`meo check` and shared analysis service) is complete;
   LSP Phases L0 through L6 are complete, including the VS Code client and the
-  hardening/documentation pass. Later `test` / `fmt` / `doctor` commands remain
-  pending.
+  hardening/documentation pass. The first `meo test` slice is complete; further
+  test features and `fmt` / `doctor` commands remain pending.
 
 Keep builds serialized. Track Windows toolchain provisioning separately.

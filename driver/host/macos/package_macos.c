@@ -136,7 +136,8 @@ int meo_build_macos_package(int locked, int update, const char *target, unsigned
                                            MeoBuildProfile),
                             int (*library_backend)(const char *, const char *, const char *,
                                                    MacNativeValidation *),
-                            int report, MeoBuildProfile profile) {
+                            int report, MeoBuildProfile profile,
+                            const MeoPackageBuildOverride *override) {
     Graph graph = {0};
     NativePaths paths = {0};
     MacPackageBuild host = {0};
@@ -173,9 +174,19 @@ int meo_build_macos_package(int locked, int update, const char *target, unsigned
     Package *package = package_prepare_build(&graph, root, update, target != NULL, locked);
     if (!package)
         goto cleanup;
+    if (override && override->entry)
+        package->manifest.entry = override->entry;
+    if (override && strcmp(package->manifest.kind, "application")) {
+        fputs("meo test requires an application package\n", stderr);
+        goto cleanup;
+    }
     if (!meo_package_plan_init(&plan, &request, package->manifest.kind, package->manifest.name)) {
         fputs("cannot prepare package build plan\n", stderr);
         goto cleanup;
+    }
+    if (override) {
+        if (override->output_name) plan.output_name = override->output_name;
+        plan.library_build = 0;
     }
     if (plan.update) {
         status = 0;
@@ -232,8 +243,11 @@ int meo_build_macos_package(int locked, int update, const char *target, unsigned
     graph.target = "macos-arm64";
     compilation.graph = &graph;
     compilation.package = package;
+    compilation.extra_sources = override ? override->extra_sources : NULL;
+    compilation.extra_source_count = override ? override->extra_source_count : 0;
     compilation.paths = &paths;
     compilation.disabled_features = plan.disabled_features;
+    compilation.allow_non_entry_main = override ? override->allow_non_entry_main : 0;
     compilation.host = &host;
     compilation.prepare = prepare_package_output;
     compilation.finish = finish_package_output;
