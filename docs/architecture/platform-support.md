@@ -20,6 +20,12 @@ instruction.
 | iOS simulator / Apple clang smoke | Feasibility smoke path | Limited CI smoke coverage only |
 | Pico 2 / RP2350 | Feasibility experiments only | No validated target support |
 
+[Installed tooling verification](../guides/installation.md#tests) has separate
+CLI/LSP, native LLDB DAP and desktop VS Code results. Windows uses the
+full bundled debugger. Linux and experimental macOS require a host adapter.
+A WSLg run exercises native Linux VS Code, without testing Remote WSL or
+changing the supported targets.
+
 Cross-target builds require a separately configured matching C compiler and
 sysroot; the target selector does not install a toolchain. Allocation-failure
 and sanitizer evidence is regression evidence for the exercised paths, not a

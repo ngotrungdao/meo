@@ -47,6 +47,9 @@ CallArgument *bind_call_arguments(Expression *argument, Function *function, unsi
             locate(argument->token);
             fail("duplicate argument '%s' to '%s'", parameter->name, function->name.text);
         }
+        if (argument->argument_label_token)
+            semantic_observe(MEO_SEMANTIC_LOCAL_REFERENCE, argument->argument_label_token,
+                             parameter->type, parameter, function);
         seen[index] = 1;
         bound[order] = (CallArgument){argument, parameter, index};
     }

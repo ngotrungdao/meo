@@ -7,58 +7,6 @@
 #define MEO_LSP_MAX_HEADER_LINE 8192u
 #define MEO_LSP_MAX_MESSAGE (64u * 1024u * 1024u)
 
-void meo_lsp_transport_init(MeoLspTransport *transport, FILE *input, FILE *output) {
-    if (transport) {
-        transport->input = input;
-        transport->output = output;
-    }
-}
-
-static int read_line(FILE *input, char **line, size_t *length) {
-    char *buffer = NULL;
-    size_t used = 0, capacity = 0;
-    for (;;) {
-        int c = fgetc(input);
-        if (c == EOF) {
-            if (!used && ferror(input))
-                return -1;
-            if (!used)
-                return 0;
-            break;
-        }
-        if (c == '\n')
-            break;
-        if (used + 1 > MEO_LSP_MAX_HEADER_LINE) {
-            free(buffer);
-            return -1;
-        }
-        if (used == capacity) {
-            size_t next = capacity ? capacity * 2 : 128;
-            if (next > MEO_LSP_MAX_HEADER_LINE)
-                next = MEO_LSP_MAX_HEADER_LINE + 1;
-            char *grown = realloc(buffer, next);
-            if (!grown) {
-                free(buffer);
-                return -1;
-            }
-            buffer = grown;
-            capacity = next;
-        }
-        buffer[used++] = (char)c;
-    }
-    if (!buffer) {
-        buffer = malloc(1);
-        if (!buffer)
-            return -1;
-    }
-    if (used && buffer[used - 1] == '\r')
-        --used;
-    buffer[used] = '\0';
-    *line = buffer;
-    *length = used;
-    return 1;
-}
-
 static int header_name_matches(const char *line, size_t length, const char *name) {
     size_t name_length = strlen(name);
     if (length < name_length + 1 || line[name_length] != ':')
@@ -69,75 +17,73 @@ static int header_name_matches(const char *line, size_t length, const char *name
     return 1;
 }
 
-int meo_lsp_transport_read(MeoLspTransport *transport, char **body, size_t *length) {
-    if (!transport || !transport->input || !body || !length)
-        return -1;
-    *body = NULL;
-    *length = 0;
-    int found_length = 0;
-    size_t content_length = 0;
+/* Keep partial headers and bodies between polls. Never wait for a
+   subsequent frame while a complete request is ready to dispatch. */
+int meo_lsp_transport_read(MeoLspTransport *t, char **body, size_t *length, int wait) {
     for (;;) {
-        char *line = NULL;
-        size_t line_length = 0;
-        int read = read_line(transport->input, &line, &line_length);
-        if (read <= 0) {
-            if (read == 0 && !found_length)
-                return 0;
-            fputs("meo lsp: malformed or truncated message header\n", stderr);
-            return -1;
+        if (t->cursor == t->end) {
+            int n = t->read_input(t->buffer, sizeof(t->buffer), wait);
+            if (n == -2)
+                return -2;
+            if (n <= 0)
+                return n || t->body || t->used || t->have_length ? -1 : 0;
+            t->cursor = 0;
+            t->end = (size_t)n;
         }
-        if (!line_length) {
-            free(line);
-            if (!found_length) {
-                fputs("meo lsp: message is missing Content-Length\n", stderr);
-                return -1;
+        if (t->body) {
+            size_t n = t->end - t->cursor;
+            if (n > t->length - t->received)
+                n = t->length - t->received;
+            memcpy(t->body + t->received, t->buffer + t->cursor, n);
+            t->cursor += n;
+            t->received += n;
+            if (t->received < t->length)
+                continue;
+        } else {
+            char c = t->buffer[t->cursor++];
+            if (c != '\n') {
+                if (t->used == MEO_LSP_MAX_HEADER_LINE || !c)
+                    return -1;
+                t->line[t->used++] = c;
+                continue;
             }
-            break;
+            size_t n = t->used;
+            t->used = 0;
+            if (n && t->line[n - 1] == '\r')
+                --n;
+            t->line[n] = 0;
+            if (n) {
+                if (!header_name_matches(t->line, n, "Content-Length"))
+                    continue;
+                char *value = t->line + sizeof("Content-Length");
+                while (*value == ' ' || *value == '\t') ++value;
+                if (t->have_length || !isdigit((unsigned char)*value))
+                    return -1;
+                errno = 0;
+                char *end;
+                unsigned long long parsed = strtoull(value, &end, 10);
+                while (*end == ' ' || *end == '\t') ++end;
+                if (errno || *end || parsed > MEO_LSP_MAX_MESSAGE)
+                    return -1;
+                t->length = (size_t)parsed;
+                t->have_length = 1;
+                continue;
+            }
+            if (!t->have_length)
+                return -1;
+            t->body = malloc(t->length + 1);
+            if (!t->body)
+                return -1;
+            if (t->length)
+                continue;
         }
-        if (header_name_matches(line, line_length, "Content-Length")) {
-            const char *value = line + strlen("Content-Length") + 1;
-            while (*value == ' ' || *value == '\t')
-                ++value;
-            if (!*value) {
-                free(line);
-                fputs("meo lsp: empty Content-Length header\n", stderr);
-                return -1;
-            }
-            errno = 0;
-            char *end = NULL;
-            unsigned long long parsed = strtoull(value, &end, 10);
-            while (end && (*end == ' ' || *end == '\t'))
-                ++end;
-            if (errno || !end || *end || parsed > MEO_LSP_MAX_MESSAGE) {
-                free(line);
-                fputs("meo lsp: invalid Content-Length header\n", stderr);
-                return -1;
-            }
-            if (found_length) {
-                free(line);
-                fputs("meo lsp: duplicate Content-Length header\n", stderr);
-                return -1;
-            }
-            content_length = (size_t)parsed;
-            found_length = 1;
-        }
-        free(line);
+        *length = t->length;
+        *body = t->body;
+        (*body)[t->length] = 0;
+        t->body = NULL;
+        t->received = t->length = t->have_length = 0;
+        return 1;
     }
-    char *message = malloc(content_length + 1);
-    if (!message) {
-        fputs("meo lsp: out of memory reading message\n", stderr);
-        return -1;
-    }
-    if (content_length &&
-        fread(message, 1, content_length, transport->input) != content_length) {
-        free(message);
-        fputs("meo lsp: truncated message body\n", stderr);
-        return -1;
-    }
-    message[content_length] = '\0';
-    *body = message;
-    *length = content_length;
-    return 1;
 }
 
 int meo_lsp_transport_write(MeoLspTransport *transport, const MeoJson *message) {

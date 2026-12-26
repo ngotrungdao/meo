@@ -8,16 +8,22 @@
     "vscode": "^1.80.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Testing"
   ],
   "activationEvents": [
     "onLanguage:meo",
+    "workspaceContains:**/meo.toml",
     "onCommand:meo.createProject",
     "onCommand:meo.build",
     "onCommand:meo.run",
     "onCommand:meo.debug",
     "onDebug:meo",
-    "onDebugResolve:meo"
+    "onDebugResolve:meo",
+    "onCommand:meo.check",
+    "onCommand:meo.test",
+    "onCommand:meo.showLspLog",
+    "onCommand:meo.restartLsp"
   ],
   "main": "./extension.js",
   "contributes": {
@@ -57,6 +63,22 @@
       {
         "command": "meo.debug",
         "title": "Meo: Debug Current Project"
+      },
+      {
+        "command": "meo.check",
+        "title": "Meo: Check Project"
+      },
+      {
+        "command": "meo.test",
+        "title": "Meo: Run Tests"
+      },
+      {
+        "command": "meo.showLspLog",
+        "title": "Meo: Show Language Server Log"
+      },
+      {
+        "command": "meo.restartLsp",
+        "title": "Meo: Restart Language Server"
       }
     ],
     "configuration": {
@@ -66,6 +88,20 @@
           "type": "string",
           "default": "meo",
           "description": "Path to the meo compiler executable."
+        },
+        "meo.debugTasks": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show a bounded, read-only Meo tasks scope at source stops. Adds debug instrumentation to task programs."
+        },
+        "meo.programArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Program arguments passed after --.",
+          "default": [],
+          "scope": "resource"
         }
       }
     },
@@ -91,6 +127,13 @@
                 "type": "string",
                 "default": "${workspaceFolder}",
                 "description": "Project working directory."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Program arguments passed after --."
               }
             }
           }

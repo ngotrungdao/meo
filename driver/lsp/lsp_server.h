@@ -3,6 +3,6 @@
 
 #include <stdio.h>
 
-int meo_lsp_server_run(FILE *input, FILE *output);
+int meo_lsp_server_run(int (*read_input)(char *, int, int), FILE *output);
 
 #endif

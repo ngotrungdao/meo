@@ -35,7 +35,16 @@ typedef struct EmitCContext {
     unsigned catch_depth, finally_depth, atomic_depth;
     int static_initializer;
     struct EmitCDebug *debug;
+    int source_debug_locals;
+    int debug_tasks;
 } EmitCContext;
+
+/* LLDB enumerates every local before the adapter can filter it. Omit only
+   compiler bookkeeping from Clang debug info, never a source binding,
+   exception storage, receiver or ownership snapshot. */
+static inline const char *emit_c_internal_local(const EmitCContext *ctx) {
+    return ctx->source_debug_locals ? "__attribute__((nodebug)) " : "";
+}
 
 static inline void emit_c_use_helper(EmitCContext *ctx, NativeUse **uses, const char *symbol) {
     /* Static initializers live outside prunable function bodies. */

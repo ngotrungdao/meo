@@ -57,6 +57,7 @@ Type parser_current_type(Parser *p);
 unsigned parser_inference_parameter_index(Parser *p);
 TypePattern *parser_type_pattern(Parser *p, int object_qualifier);
 int parser_skip_type(Parser *p);
+int parser_deferred_type(Parser *p);
 int parser_skip_type_list(Parser *p);
 void parser_check_disabled_collection(Parser *p);
 int parser_starts_collection(Parser *p);

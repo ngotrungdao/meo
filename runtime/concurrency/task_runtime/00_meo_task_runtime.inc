@@ -50,8 +50,18 @@ typedef struct {
 typedef struct MeoTask MeoTask;
 typedef struct { MeoObject header; MeoTask *task; } MeoTaskHandle;
 typedef void (*MeoTaskBody)(MeoObject *, void *);
+#ifdef MEO_DEBUG_TASKS
+typedef struct {
+    uint64_t words[8]; /* first member, addressed by links in the descriptor */
+    uint64_t *previous;
+} MeoTaskLink;
+#endif
 struct MeoTask {
     MeoCoroutineState co;
+#ifdef MEO_DEBUG_TASKS
+    uint64_t debug_id, debug_isolate, debug_parent;
+    MeoTaskLink debug_link;
+#endif
     MeoStack stack;
     uintptr_t stack_floor;
     size_t charge_kib;
@@ -256,7 +266,55 @@ static void meo_stack_switch(MeoStack *from, MeoStack *to, int final) {
     __sanitizer_finish_switch_fiber(from->fake, NULL, NULL);
 #endif
 }
+#ifdef MEO_DEBUG_TASKS
+/* Zero is unavailable. Never recycle an identity, even across isolates. */
+static uint64_t meo_debug_task_sequence;
+static uint64_t meo_debug_task_id(void) {
+    uint64_t id = __atomic_load_n(&meo_debug_task_sequence, __ATOMIC_RELAXED);
+    while (id != UINT64_MAX)
+        if (__atomic_compare_exchange_n(&meo_debug_task_sequence, &id, id + 1, 0,
+                                        __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return id + 1;
+    return 0;
+}
+/* Intrusive, non-owning index. Only the owning scheduler mutates it.
+   Row order is task, isolate, parent, state, wait, flags, frame, link. */
+static void meo_debug_link_task(MeoTask *task, unsigned state) {
+    uint64_t *header = meo_active_runtime->debug_tasks;
+    header[0] = 0;
+    uint64_t *row = task->debug_link.words;
+    row[0] = task->debug_id;
+    row[1] = task->debug_isolate;
+    row[2] = task->debug_parent;
+    row[3] = state;
+    row[7] = header[3];
+    task->debug_link.previous = &header[3];
+    if (row[7]) ((MeoTaskLink *)(uintptr_t)row[7])->previous = &row[7];
+    header[3] = (uintptr_t)row;
+    ++header[16];
+}
+static void meo_debug_task_finish(MeoTask *task) {
+    meo_active_runtime->debug_tasks[0] = 0;
+    if (task->debug_link.previous) {
+        uint64_t next = task->debug_link.words[7];
+        *task->debug_link.previous = next;
+        if (next) ((MeoTaskLink *)(uintptr_t)next)->previous = task->debug_link.previous;
+        task->debug_link.previous = NULL;
+        --meo_active_runtime->debug_tasks[16];
+    }
+    uint64_t *end = meo_active_runtime->debug_tasks + 4;
+    end[0] = task->debug_id;
+    end[1] = task->debug_isolate;
+    end[2] = task->debug_parent;
+    end[3] = task->co.outcome == MEO_CO_CANCELLED || task->co.cancel_requested ? 8 : 7;
+}
+#endif
 static void meo_task_queue(MeoTask *task, int priority) {
+#ifdef MEO_DEBUG_TASKS
+    task->debug_link.words[3] = 5;
+    task->debug_link.words[4] = 0;
+    task->debug_link.words[5] = task->co.cancel_requested || task->cancelled_wait;
+    if (task->debug_link.words[5]) task->debug_link.words[6] = 0;
+#endif
     if (task->queued) {
         if (!priority || meo_ready == task) return;
         MeoTask *prev = meo_ready;
@@ -310,6 +368,9 @@ static void meo_task_release(void *slot) {
 }
 static void meo_task_cancel(MeoTask *task) {
     if (task->finished || task->co.cancel_requested) return;
+#ifdef MEO_DEBUG_TASKS
+    meo_active_runtime->debug_tasks[0] = 0;
+#endif
 #ifdef MEO_ISOLATES
     if (task->child) { meo_isolate_cancel(task); return; }
 #endif
@@ -362,6 +423,12 @@ static void meo_task_launch(MeoTaskHandle *handle, MeoOwner *environment, MeoTas
         free(task->result); free(task); meo_cleanup_and_exit();
     }
     if (!meo_co_init(&task->co)) abort();
+#ifdef MEO_DEBUG_TASKS
+    task->debug_id = meo_debug_task_id();
+    task->debug_parent = meo_current->debug_id;
+    task->debug_isolate = meo_current->debug_isolate;
+    meo_debug_link_task(task, 5);
+#endif
     task->co.retain_error = 1;
     task->body = body; task->drop = drop;
     meo_task_publish(task, handle, environment);
@@ -405,6 +472,19 @@ static void meo_task_prepare_wait(void) {
 static void meo_task_park(void) {
     MeoTask *self = meo_current;
     if (!meo_co_park(&self->co)) abort();
+#ifdef MEO_DEBUG_TASKS
+    uint64_t *row = self->debug_link.words;
+    row[3] = self->queued ? 5 : 9;
+    if (self->waiting) { row[3] = 2; row[4] = self->waiting->debug_id; }
+#ifdef MEO_CHANNELS
+    else if (self->channel_wait) row[3] = 3;
+#endif
+#ifdef MEO_ASYNC_OPERATIONS
+    else if (self->io_wait) row[3] = 4;
+#endif
+    row[6] = (uintptr_t)meo_debug_caller(self->co.frames);
+    meo_active_runtime->debug_tasks[0] = 0;
+#endif
     meo_stack_switch(&self->stack, &meo_scheduler_stack, 0);
     meo_co_checkpoint();
 }
@@ -592,12 +672,21 @@ done:
 #endif
 static void meo_task_dispatch(MeoTask *root_task) {
     MeoTask *task = meo_current = meo_ready;
+#ifdef MEO_DEBUG_TASKS
+    if (task == root_task && !task->debug_id)
+        task->debug_id = task->debug_isolate = meo_debug_task_id();
+    if (!task->debug_link.previous) meo_debug_link_task(task, 5);
+    task->debug_link.words[6] = 0;
+#endif
     meo_ready = task->next;
     if (!meo_ready) meo_tail = NULL;
     task->queued = 0; task->next = NULL;
     meo_ticks = 0; meo_turn = clock();
     if (!meo_co_enter(&task->co)) abort();
     meo_stack_switch(&meo_scheduler_stack, &task->stack, 0);
+#ifdef MEO_DEBUG_TASKS
+    meo_active_runtime->debug_tasks[0] = 0;
+#endif
     meo_current = NULL;
     if (task->co.phase == MEO_CO_SUSPENDED) return;
     if (!meo_co_finish(&task->co) || !meo_co_retire(&task->co)) abort();
@@ -611,6 +700,9 @@ static void meo_task_dispatch(MeoTask *root_task) {
 #endif
     meo_stack_refund(task);
     task->finished = 1;
+#ifdef MEO_DEBUG_TASKS
+    meo_debug_task_finish(task);
+#endif
     meo_task_wake(task, task->co.outcome != MEO_CO_NORMAL);
     if (task == root_task || meo_active_runtime->coroutine_fatal) {
         for (MeoCoroutineState *co = meo_active_runtime->coroutines; co; co = co->next)

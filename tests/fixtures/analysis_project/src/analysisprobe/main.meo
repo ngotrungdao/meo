@@ -1,4 +1,5 @@
 module analysisprobe;
+import support as util;
 
 int64 add(int64 v_a, int64 v_b) {
     int64 v_sum = v_a + v_b;
@@ -6,6 +7,6 @@ int64 add(int64 v_a, int64 v_b) {
 }
 
 void main() {
-    int64 v_value = add(1, 2);
+    int64 v_value = add(util.supply(), 2);
     if (v_value == 0) { return; }
 }

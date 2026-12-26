@@ -1,5 +1,8 @@
 # Generated files are compared as LF bytes on every host.
-editors/vscode/syntaxes/meo.tmLanguage.json text eol=lf
+editors/vscode/** text eol=lf
+LICENSE text eol=lf
+third_party/tomlc17/LICENSE text eol=lf
+third_party/tomlc17/UPSTREAM text eol=lf
 runtime/**/*.h text eol=lf
 compiler/src/embedded_basic.h text eol=lf
 stdlib/text/native/unicode/*_data.h text eol=lf

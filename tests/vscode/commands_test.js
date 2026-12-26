@@ -11,6 +11,7 @@ const extension = require("../../editors/vscode/extension.js");
 
 class Uri {
   constructor(fsPath) {
+    this.scheme = "file";
     this.fsPath = path.resolve(fsPath);
   }
   static file(fsPath) {
@@ -45,12 +46,14 @@ function fakeVscode(compiler, workspace) {
   const vscode = {
     Uri,
     DebugAdapterExecutable,
+    ProgressLocation: { Notification: 1 },
     workspace: {
       workspaceFolders: [{ uri: Uri.file(workspace), name: "test" }],
       getConfiguration(section) {
         assert.strictEqual(section, "meo");
         return {
           get(key, fallback) {
+            if (key === "programArgs") return state.args || [];
             return key === "compilerPath" ? compiler : fallback;
           },
         };
@@ -62,6 +65,17 @@ function fakeVscode(compiler, workspace) {
     },
     window: {
       activeTextEditor: undefined,
+      withProgress(_, task) { return task(null, state.token); },
+      showWarningMessage() { return Promise.resolve(state.choice); },
+      createTerminal(options) {
+        state.terminal = options;
+        return { show() {
+          const result = childProcess.spawnSync(options.shellPath, options.shellArgs,
+            { cwd: options.cwd, input: "from stdin\n", encoding: "utf8" });
+          assert.strictEqual(result.status, 0, result.stderr);
+          state.output += result.stdout.replace(/\r\n/gu, "\n");
+        } };
+      },
       createOutputChannel(name) {
         assert.strictEqual(name, "Meo");
         return {
@@ -154,7 +168,51 @@ async function main() {
   await state.commands.get("meo.run")();
   assert.deepStrictEqual(state.errors, []);
   assert.ok(state.output.includes("Hello, world!"), state.output);
-  assert.ok(state.output.includes("Meo run completed successfully."), state.output);
+  assert.strictEqual(state.terminal.cwd, project);
+  assert.deepStrictEqual(state.terminal.shellArgs, ["run"]);
+  assert.ok(await state.commands.get("meo.check")());
+  const testDir = path.join(project, "src", "editor_probe_test");
+  fs.mkdirSync(testDir);
+  fs.writeFileSync(path.join(testDir, "main.meo"),
+    "module editor_probe_test;\npublic bool test_ok() { return true; }\n");
+  assert.ok(await state.commands.get("meo.test")(), state.output);
+  assert.ok(state.output.includes("PASS editor_probe_test::test_ok"));
+  const original = fs.readFileSync(source);
+  fs.writeFileSync(source, [
+    "module editor_probe;", "import std.console as io;", "import std.process as p;",
+    "void main() {", "    try {",
+    "        io.print(p.argumentAt(0) ?? \"missing\");",
+    "        io.print(p.argumentAt(1) ?? \"missing\");",
+    "        io.print(p.argumentAt(2) ?? \"missing\");",
+    "        io.print(io.readLine() ?? \"EOF\");",
+    "    } catch (p.ProcessError v_error) { p.setExitCode(1); }", "}",
+  ].join("\n"));
+  state.args = ["two words", "B\u00ecnh", ""];
+  await state.commands.get("meo.run")();
+  assert.deepStrictEqual(state.terminal.shellArgs, ["run", "--", ...state.args]);
+  assert.ok(state.output.includes("two words\nB\u00ecnh\n\nfrom stdin"), state.output);
+  fs.writeFileSync(source, original);
+  const dirty = { uri: Uri.file(source), isDirty: true, save: async () => false };
+  const other = path.join(work, "other");
+  fs.mkdirSync(other);
+  fs.writeFileSync(path.join(other, "meo.toml"), "");
+  fake.vscode.workspace.textDocuments = [dirty, {
+    uri: Uri.file(path.join(other, "file.meo")), isDirty: true,
+    save() { throw new Error("unrelated save"); },
+  }];
+  const before = state.output;
+  for (const command of ["check", "build", "run", "test", "debug"])
+    assert.strictEqual(await state.commands.get("meo." + command)(), false);
+  assert.strictEqual(state.output, before);
+  state.choice = "Save";
+  assert.strictEqual(await state.commands.get("meo.build")(), false);
+  assert.ok(state.errors.pop().includes("saving failed"));
+  dirty.save = async () => { dirty.isDirty = false; return true; };
+  assert.ok(await state.commands.get("meo.check")());
+  state.token = { isCancellationRequested: true };
+  assert.strictEqual(await state.commands.get("meo.test")(), false);
+  assert.ok(state.output.includes("Meo test cancelled."));
+  state.token = undefined;
 
   await state.commands.get("meo.debug")();
   assert.strictEqual(state.started.length, 1, "debug command did not start a session");
@@ -165,16 +223,20 @@ async function main() {
   assert.strictEqual(path.resolve(started.config.sourceFile), path.resolve(source));
   assert.ok(state.provider, "debug configuration provider not registered");
   assert.ok(state.adapterFactory, "debug adapter descriptor factory not registered");
-  const resolved = state.provider.resolveDebugConfiguration(started.folder, started.config);
+  const resolved = await state.provider.resolveDebugConfiguration(started.folder, started.config);
   assert.strictEqual(path.resolve(resolved.projectRoot), path.resolve(project));
   const descriptor = state.adapterFactory.createDebugAdapterDescriptor({
     configuration: resolved,
   });
   assert.strictEqual(path.resolve(descriptor.command), path.resolve(compiler));
-  assert.deepStrictEqual(descriptor.args, ["debug", "--dap"]);
+  assert.deepStrictEqual(descriptor.args, ["debug", "--dap", "--", ...state.args]);
+  const override = state.adapterFactory.createDebugAdapterDescriptor({
+    configuration: { ...resolved, args: [] },
+  });
+  assert.deepStrictEqual(override.args, ["debug", "--dap"]);
   assert.strictEqual(path.resolve(descriptor.options.cwd), path.resolve(project));
 
-  const fromProgram = state.provider.resolveDebugConfiguration(
+  const fromProgram = await state.provider.resolveDebugConfiguration(
     fake.vscode.workspace.workspaceFolders[0], {
       type: "meo", request: "launch", name: "from program",
       program: source, cwd: work,
@@ -208,7 +270,7 @@ async function main() {
   missing.state.errorActions.length = 0;
   missing.state.shown = false;
   await missing.state.commands.get("meo.build")();
-  assert.ok(missing.state.errors.at(-1).includes("cannot start compiler"));
+  assert.ok(missing.state.errors.at(-1).includes("cannot find compiler"));
   assert.ok(missing.state.errorActions.at(-1).includes("Open Settings"));
   assert.strictEqual(missing.state.shown, true);
 
@@ -234,6 +296,20 @@ async function main() {
     else process.env.MEO_LLDB_DAP = savedLldb;
   }
 
+  const adapterPath = childProcess.execFileSync(compiler, ["debug", "--adapter-path"],
+    { cwd: project, encoding: "utf8" }).trim();
+  assert.strictEqual(descriptor.options.env.MEO_LLDB_DAP, adapterPath);
+  try {
+    process.env.MEO_LLDB_DAP = compiler;
+    assert.strictEqual(state.adapterFactory.createDebugAdapterDescriptor({
+      configuration: resolved,
+    }), undefined);
+    assert.ok(state.errors.pop().includes("incompatible LLDB DAP"));
+  } finally {
+    if (savedLldb === undefined) delete process.env.MEO_LLDB_DAP;
+    else process.env.MEO_LLDB_DAP = savedLldb;
+  }
+
   const missingLldb = childProcess.spawnSync(compiler, ["debug", "--dap"], {
     cwd: project,
     env: { ...process.env, MEO_LLDB_DAP: path.join(work, "missing-lldb-dap") },
@@ -250,6 +326,15 @@ async function main() {
   state.errorActions.length = 0;
   state.shown = false;
   const channel = fake.vscode.window.createOutputChannel("Meo");
+  let disposed = false;
+  const stop = await commands.runCompiler(fake.vscode, channel, process.execPath,
+    ["-e", "setTimeout(() => {}, 5000)"], project, {
+      onCancellationRequested(cancel) {
+        const timer = setTimeout(cancel, 80);
+        return { dispose() { clearTimeout(timer); disposed = true; } };
+      },
+    });
+  assert.ok(stop.cancelled && disposed, JSON.stringify(stop));
   commands.reportResult(fake.vscode, channel, "build", compiler,
     { code: 2, stderr: "unsupported target 'not-a-target'\n" });
   assert.ok(state.errors.at(-1).includes("unsupported target"));

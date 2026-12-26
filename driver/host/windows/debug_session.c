@@ -7,6 +7,7 @@
 #include <string.h>
 #include <wchar.h>
 #include "../../common/debug_plan.h"
+#include "../../test/test_command.h"
 #include "../../common/package_manifest.h"
 #include "../../debug/dap_message.h"
 #include "../../debug/dap_server.h"
@@ -15,6 +16,7 @@
 #include "../../toolchain/lldb_windows.h"
 #include "driver_internal.h"
 #include "debug_session.h"
+#include "debug_files.h"
 
 typedef struct {
     FILE *file;
@@ -26,13 +28,12 @@ typedef struct {
     const MeoDebugPlan *plan;
     MeoDebugView *view;
     WindowsAdapterWriter *writer;
-    volatile LONG input_closed;
 } WindowsDapPump;
 
 static int adapter_write(void *data, const char *body, size_t length) {
     WindowsAdapterWriter *writer = data;
     EnterCriticalSection(writer->lock);
-    int ok = meo_dap_write_message(writer->file, body, length);
+    int ok = writer->file && meo_dap_write_message(writer->file, body, length);
     LeaveCriticalSection(writer->lock);
     return ok;
 }
@@ -44,8 +45,10 @@ static DWORD WINAPI pump_thread(LPVOID parameter) {
                                  error, sizeof(error));
     if (!ok)
         fprintf(stderr, "meo debug: %s\n", error[0] ? error : "DAP forwarding failed\n");
+    EnterCriticalSection(pump->writer->lock);
+    pump->writer->file = NULL;
     fclose(pump->adapter_input);
-    InterlockedExchange(&pump->input_closed, 1);
+    LeaveCriticalSection(pump->writer->lock);
     return 0;
 }
 
@@ -64,16 +67,6 @@ static wchar_t *join_wide(const wchar_t *a, const wchar_t *b) {
     }
     wcscat(path, b);
     return path;
-}
-
-static wchar_t *wide_from_utf8(const char *text) {
-    int length = MultiByteToWideChar(CP_UTF8, 0, text, -1, NULL, 0);
-    wchar_t *result = length > 0 ? malloc((size_t)length * sizeof(*result)) : NULL;
-    if (result && MultiByteToWideChar(CP_UTF8, 0, text, -1, result, length) <= 0) {
-        free(result);
-        result = NULL;
-    }
-    return result;
 }
 
 static wchar_t *current_directory(void) {
@@ -110,7 +103,7 @@ static char *read_manifest_wide(const wchar_t *path, int *length) {
         return NULL;
     }
     size_t got = fread(text, 1, (size_t)end, file);
-    if (got != (size_t)end || fclose(file)) {
+    if (fclose(file) || got != (size_t)end) {
         free(text);
         return NULL;
     }
@@ -145,7 +138,14 @@ static wchar_t *discover_root(const wchar_t *start) {
 }
 
 static void debug_usage(FILE *stream) {
-    fputs("usage: meo debug --dap [-- program arguments...]\n", stream);
+    fputs("usage: meo debug --adapter-path\n       meo debug --dap [--test module::test_name | -- program arguments...]\n", stream);
+}
+
+static int find_adapter(wchar_t **path) {
+    if (meo_windows_lldb_dap_find(path))
+        return 1;
+    fputs("meo debug: LLDB DAP not found; install the full Windows bundle or set MEO_LLDB_DAP to an executable path\n", stderr);
+    return 0;
 }
 
 int meo_windows_debug_command(int argc, wchar_t **argv, MeoWindowsDebugBuild build) {
@@ -155,7 +155,18 @@ int meo_windows_debug_command(int argc, wchar_t **argv, MeoWindowsDebugBuild bui
         return 0;
     }
     size_t first_argument = 0;
-    if (!meo_debug_parse_wide(argc, argv, &first_argument)) {
+    int mode = meo_debug_parse_wide(argc, argv, &first_argument);
+    if (mode == MEO_DEBUG_ADAPTER_PATH) {
+        wchar_t *selected = NULL;
+        if (!find_adapter(&selected)) return 1;
+        char *display = driver_utf8_path(selected);
+        free(selected);
+        if (!display) return 1;
+        puts(display);
+        free(display);
+        return 0;
+    }
+    if (mode == MEO_DEBUG_INVALID) {
         debug_usage(stderr);
         return 2;
     }
@@ -194,7 +205,28 @@ int meo_windows_debug_command(int argc, wchar_t **argv, MeoWindowsDebugBuild bui
                 manifest_display ? manifest_display : "<manifest>");
         goto cleanup;
     }
-    name = wide_from_utf8(manifest.name);
+    if (!find_adapter(&adapter)) {
+        goto cleanup;
+    }
+    if (!SetCurrentDirectoryW(root)) {
+        fprintf(stderr, "meo debug: cannot enter project directory (Windows error %lu)\n",
+                GetLastError());
+        goto cleanup;
+    }
+    char *test_name = NULL;
+    char *selector = mode == MEO_DEBUG_TEST ? driver_utf8_path(argv[4]) : NULL;
+    int build_status = mode == MEO_DEBUG_TEST
+        ? (!selector || meo_test_debug_build(selector, &test_name)) : build();
+    free(selector);
+    name = !build_status ? wide_from_utf8(test_name ? test_name : manifest.name) : NULL;
+    free(test_name);
+    if (!SetCurrentDirectoryW(cwd)) {
+        fprintf(stderr, "meo debug: cannot restore working directory (Windows error %lu)\n",
+                GetLastError());
+        build_status = 1;
+    }
+    if (build_status)
+        goto cleanup;
     build_dir = join_wide(root, L"build");
     debug_dir = build_dir ? join_wide(build_dir, L"debug") : NULL;
     const char *suffix = meo_current_target()->executable_suffix;
@@ -217,24 +249,6 @@ int meo_windows_debug_command(int argc, wchar_t **argv, MeoWindowsDebugBuild bui
         fputs("meo debug: cannot prepare debug artifact paths\n", stderr);
         goto cleanup;
     }
-    if (!meo_windows_lldb_dap_find(&adapter)) {
-        fputs("meo debug: LLDB DAP not found; install it with the compiler or set MEO_LLDB_DAP\n",
-              stderr);
-        goto cleanup;
-    }
-    if (!SetCurrentDirectoryW(root)) {
-        fprintf(stderr, "meo debug: cannot enter project directory (Windows error %lu)\n",
-                GetLastError());
-        goto cleanup;
-    }
-    int build_status = build();
-    if (!SetCurrentDirectoryW(cwd)) {
-        fprintf(stderr, "meo debug: cannot restore working directory (Windows error %lu)\n",
-                GetLastError());
-        build_status = 1;
-    }
-    if (build_status)
-        goto cleanup;
     DWORD executable_attributes = GetFileAttributesW(executable);
     DWORD map_attributes = GetFileAttributesW(map_path);
     if (executable_attributes == INVALID_FILE_ATTRIBUTES ||
@@ -258,6 +272,8 @@ int meo_windows_debug_command(int argc, wchar_t **argv, MeoWindowsDebugBuild bui
         goto cleanup;
     }
     free(map_utf8);
+    if (mode == MEO_DEBUG_TEST)
+        meo_debug_view_hide_runner(view);
     program = driver_utf8_path(executable);
     cwd_utf8 = driver_utf8_path(cwd);
     adapter_utf8 = driver_utf8_path(adapter);
@@ -316,9 +332,20 @@ int meo_windows_debug_command(int argc, wchar_t **argv, MeoWindowsDebugBuild bui
     SetHandleInformation(launch.hStdError, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
     PROCESS_INFORMATION child = {0};
     fflush(stdout);
-    if (!CreateProcessW(adapter, command_line, NULL, NULL, TRUE, CREATE_NO_WINDOW,
-                        NULL, NULL, &launch, &child)) {
-        fprintf(stderr, "meo debug: cannot start LLDB DAP (Windows error %lu)\n", GetLastError());
+    /* LLDB 23's server can acknowledge detach and then kill the debuggee.
+       Default to the native Windows plugin. Keep an explicit caller setting
+       and restore the environment before starting either DAP pump. */
+    const wchar_t *plugin_key = L"LLDB_USE_LLDB_SERVER";
+    int use_native = !GetEnvironmentVariableW(plugin_key, NULL, 0) &&
+                     GetLastError() == ERROR_ENVVAR_NOT_FOUND;
+    BOOL started = (!use_native || SetEnvironmentVariableW(plugin_key, L"0")) &&
+                   CreateProcessW(adapter, command_line, NULL, NULL, TRUE, CREATE_NO_WINDOW,
+                                  NULL, NULL, &launch, &child);
+    DWORD launch_error = GetLastError();
+    if (use_native)
+        SetEnvironmentVariableW(plugin_key, NULL);
+    if (!started) {
+        fprintf(stderr, "meo debug: cannot start LLDB DAP '%s' (Windows error %lu); check MEO_LLDB_DAP and runtime DLLs\n", adapter_utf8, launch_error);
         free(command_line);
         CloseHandle(input_read);
         CloseHandle(input_write);
@@ -365,7 +392,7 @@ int meo_windows_debug_command(int argc, wchar_t **argv, MeoWindowsDebugBuild bui
     InitializeCriticalSection(&adapter_write_lock);
     WindowsAdapterWriter adapter_writer = {adapter_input, &adapter_write_lock};
     meo_debug_view_set_writer(view, adapter_write, &adapter_writer);
-    WindowsDapPump pump = {adapter_input, &plan, view, &adapter_writer, 0};
+    WindowsDapPump pump = {adapter_input, &plan, view, &adapter_writer};
     HANDLE thread = CreateThread(NULL, 0, pump_thread, &pump, 0, NULL);
     if (!thread) {
         TerminateProcess(child.hProcess, 1);
@@ -374,6 +401,7 @@ int meo_windows_debug_command(int argc, wchar_t **argv, MeoWindowsDebugBuild bui
         fclose(adapter_output);
         CloseHandle(child.hThread);
         CloseHandle(child.hProcess);
+        DeleteCriticalSection(&adapter_write_lock);
         fputs("meo debug: cannot start DAP request forwarding\n", stderr);
         goto cleanup;
     }
@@ -427,16 +455,11 @@ int meo_windows_debug_command(int argc, wchar_t **argv, MeoWindowsDebugBuild bui
         exit_code = 1;
     }
     if (exit_code)
-        fprintf(stderr, "meo debug: LLDB DAP exited with status %lu\n", (unsigned long)exit_code);
-    DWORD thread_result = WaitForSingleObject(thread, 300);
-    if (thread_result == WAIT_TIMEOUT) {
-        TerminateThread(thread, 1);
-        WaitForSingleObject(thread, INFINITE);
-        if (!InterlockedCompareExchange(&pump.input_closed, 0, 0))
-            fclose(adapter_input);
-    } else if (!InterlockedCompareExchange(&pump.input_closed, 0, 0)) {
-        fclose(adapter_input);
-    }
+        fprintf(stderr, "meo debug: LLDB DAP %s exited with status %lu; check adapter compatibility and DLLs\n", adapter_utf8, (unsigned long)exit_code);
+    /* Interrupt a pending client read without abandoning CRT locks. */
+    while (WaitForSingleObject(thread, 100) == WAIT_TIMEOUT)
+        CancelSynchronousIo(thread);
+    DeleteCriticalSection(&adapter_write_lock);
     CloseHandle(thread);
     CloseHandle(child.hThread);
     CloseHandle(child.hProcess);

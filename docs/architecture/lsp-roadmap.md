@@ -157,7 +157,7 @@ document text because it is simpler and cannot drift from edit ranges.
 
 Completion, signature help, find-all-references, document highlights, rename,
 code actions, formatting, semantic tokens, inlay hints and workspace-wide
-indexing are not first-slice features.
+indexing were outside the first slice. See the [current LSP implementation](lsp.md) for shipped features through 13.12.
 
 ## Analysis API plan
 

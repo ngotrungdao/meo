@@ -1031,7 +1031,7 @@ int main(int argc, char **argv) {
         return meo_posix_run_command(argc, argv, build_package_for_run);
     if (command == MEO_CLI_COMMAND_DEBUG)
         return meo_macos_debug_command(argc, argv, build_package_for_debug);
-    if (command == MEO_CLI_COMMAND_CHECK) {
+    if (command == MEO_CLI_COMMAND_CHECK || command == MEO_CLI_COMMAND_FMT) {
         return meo_check_command(argc, argv);
     }
     if (command == MEO_CLI_COMMAND_LSP)

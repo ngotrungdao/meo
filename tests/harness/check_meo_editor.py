@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -41,7 +42,8 @@ def main():
     if "onLanguage:meo" not in package.get("activationEvents", []):
         raise RuntimeError("extension is not activated when a Meo file opens")
     command_ids = {item.get("command") for item in contributes.get("commands", [])}
-    required_commands = {"meo.createProject", "meo.build", "meo.run", "meo.debug"}
+    required_commands = {"meo.createProject", "meo.build", "meo.run", "meo.debug",
+                         "meo.check", "meo.test", "meo.showLspLog", "meo.restartLsp"}
     if not required_commands <= command_ids:
         raise RuntimeError("extension commands are incomplete: " +
                            repr(sorted(required_commands - command_ids)))
@@ -90,6 +92,17 @@ def main():
         if name not in syntax.get("repository", {}):
             raise RuntimeError("grammar repository is missing " + name)
 
+    declaration, jump = syntax["repository"]["loop-labels"]["patterns"]
+    assert declaration["name"] == jump["captures"]["2"]["name"] == "entity.name.label.meo"
+    assert jump["captures"]["1"]["name"] == "keyword.control.meo"
+    for text in ("outer: while (true)", "vòng : for (int64 v_x in s_list)"):
+        assert re.match(declaration["match"], text)
+    for text in ("case 1:", "v_x: int64", "default:", "continue;"):
+        assert not re.match(declaration["match"], text)
+    for keyword in ("break", "continue"):
+        assert re.match(jump["match"], keyword + " vòng;").groups() == (keyword, "vòng")
+        assert not re.match(jump["match"], keyword + ";")
+
     with tempfile.TemporaryDirectory(prefix="meo-editor-project-") as directory:
         result = subprocess.run([str(compiler), "create", "cli", "editor_probe"],
                                 cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -113,7 +126,8 @@ def main():
         with zipfile.ZipFile(vsix) as archive:
             names = set(archive.namelist())
             for required in ("[Content_Types].xml", "extension.vsixmanifest",
-                             "extension/package.json", "extension/extension.js"):
+                             "extension/package.json", "extension/extension.js", "extension/LICENSE.md",
+                             "extension/src/tests.js"):
                 if required not in names:
                     raise RuntimeError("VSIX is missing " + required)
             manifest = archive.read("extension.vsixmanifest").decode("utf-8")
@@ -128,6 +142,18 @@ def main():
                 if required not in names:
                     raise RuntimeError("VSIX is missing extension source " + required)
 
+            for omit in (True, False):
+                stale = Path(directory) / "stale.vsix"
+                with zipfile.ZipFile(stale, "w") as broken:
+                    for name in archive.namelist():
+                        if omit and name.startswith("extension/src/lsp/"):
+                            continue
+                        broken.writestr(name, b"stale" if name == "extension/src/lsp/client.js"
+                                        else archive.read(name))
+                check = subprocess.run([sys.executable, ROOT / "scripts/package_vscode_extension.py",
+                                        "--verify", stale], capture_output=True)
+                if not check.returncode or b"VSIX" not in check.stderr:
+                    raise RuntimeError("VSIX verification missed a stale language client")
     print("PASS Meo VS Code editor assets")
 
 

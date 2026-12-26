@@ -1,5 +1,6 @@
 #include "../../../driver/common/source_build.h"
 #include "compiler_core_internal.h"
+#include "frontend/parser_generic_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,7 +12,12 @@ typedef struct AnalysisSourceOverride {
 
 struct MeoAnalysisContext {
     AnalysisSourceOverride *overrides;
+    MeoCursorQuery *cursor;
 };
+
+void compiler_cursor_query(MeoAnalysisContext *context, MeoCursorQuery *query) {
+    context->cursor = query;
+}
 
 static char *copy_text(const char *text) {
     if (!text) return NULL;
@@ -92,7 +98,9 @@ typedef enum {
     ANALYSIS_TARGET_FUNCTION,
     ANALYSIS_TARGET_CLASS,
     ANALYSIS_TARGET_STRUCT,
-    ANALYSIS_TARGET_ENUM_MEMBER
+    ANALYSIS_TARGET_ENUM_MEMBER,
+    ANALYSIS_TARGET_ALIAS,
+    ANALYSIS_TARGET_LABEL
 } AnalysisTargetKind;
 
 typedef struct {
@@ -110,6 +118,7 @@ typedef struct {
 } EventCapture;
 
 typedef struct {
+    MeoCursorQuery *cursor;
     SymbolCapture symbols;
     EventCapture events;
     MeoAnalysisResult *result;
@@ -213,6 +222,8 @@ static size_t source_id_for_path(const MeoSource *sources, size_t count,
 
 static int event_target_kind(int kind) {
     switch (kind) {
+    case MEO_SEMANTIC_LABEL_REFERENCE: return ANALYSIS_TARGET_LABEL;
+    case MEO_SEMANTIC_ALIAS_REFERENCE: return ANALYSIS_TARGET_ALIAS;
     case MEO_SEMANTIC_LOCAL_REFERENCE: return ANALYSIS_TARGET_LOCAL;
     case MEO_SEMANTIC_FIELD_REFERENCE: return ANALYSIS_TARGET_FIELD;
     case MEO_SEMANTIC_FUNCTION_REFERENCE: return ANALYSIS_TARGET_FUNCTION;
@@ -357,6 +368,156 @@ failed:
     return 0;
 }
 
+static const char *cursor_type(Type type, Class *owner) {
+    if (!owner) return type_name(type);
+    const char *role = type == WEAK ? "weak" : type == EMBEDDED ? "embed" : "strong";
+    size_t n = strlen(owner->name.text) + strlen(role) + 2;
+    char *label = allocate(n);
+    snprintf(label, n, "%s %s", role, owner->name.text);
+    return label;
+}
+
+static const char *cursor_parameter(TypeParameter *list, unsigned index) {
+    while (list && index > 1) {
+        list = list->next;
+        --index;
+    }
+    return list && index ? list->name.text : NULL;
+}
+
+static void cursor_callable(MeoCursorQuery *q, const char *name, const char *kind,
+                            Function *fn, Binding *fields, GenericFunction *generic) {
+    MeoCursorItem item = {.name = name, .kind = kind, .type = name};
+    TypeParameter *types = generic ? generic->parameters : NULL;
+    for (TypeParameter *p = types; p; p = p->next) {
+        if (item.generic_count == MEO_CURSOR_PARAMS) return;
+        item.type_names[item.generic_count++] = p->name.text;
+    }
+    if (fn && !fields && strcmp(kind, "constructor")) {
+        const char *result = generic ? cursor_parameter(types, generic->signature.result_parameter) : NULL;
+        item.type = result ? result : cursor_type(fn->type, fn->result_class);
+    }
+    for (Binding *p = fn ? fn->parameters : fields; p; p = p->next) {
+        if (item.count == MEO_CURSOR_PARAMS) return;
+        const char *type = cursor_parameter(types, p->type_parameter);
+        item.parameters[item.count++] = (MeoCursorParameter){
+            p->name, type ? type : cursor_type(p->type, p->class_type), p->named_parameter};
+    }
+    q->emit(q->context, &item);
+}
+
+static void cursor_value(MeoCursorQuery *q, const char *name, const char *kind, const char *type) {
+    MeoCursorItem item = {.name = name, .kind = kind, .type = type};
+    q->emit(q->context, &item);
+}
+
+static int cursor_visible(Token at, Token name, int exported) {
+    if (!name.unit || !name.text || !*name.text) return 0;
+    Module *owner = token_module(name);
+    if (at.qualified) return exported && owner == at.qualified;
+    return owner == token_module(at) ||
+        (exported && selective_module(at.unit, name.text) == owner);
+}
+
+static void cursor_scope(MeoCursorQuery *q, Token at) {
+    if (!at.qualified) {
+        for (Binding *b = meo_context->locals; b; b = b->next)
+            cursor_value(q, b->name, "local", cursor_type(b->type, b->class_type));
+        for (ModuleImport *m = at.unit->imports; m; m = m->next)
+            if (m->qualifier) cursor_value(q, m->qualifier, "module", m->name.text);
+    }
+    for (Function *f = meo_context->functions; f; f = f->next)
+        if (!f->owner && !f->struct_owner && !f->generic_instance && !f->closure_invoke &&
+            cursor_visible(at, f->name, f->exported))
+            cursor_callable(q, f->name.text, "function", f, NULL, NULL);
+    for (GenericFunction *g = meo_context->generics; g; g = g->next) {
+        Function *f = &g->signature.function;
+        if (!f->owner && !f->struct_owner && cursor_visible(at, g->name, g->exported))
+            cursor_callable(q, g->name.text, "function", f, NULL, g);
+    }
+    for (Class *c = meo_context->classes; c; c = c->next) {
+        if (c->generated_closure || c->generic_instance || !cursor_visible(at, c->name, c->exported)) continue;
+        if (c->interface_type || c->abstract_class)
+            cursor_value(q, c->name.text, "type", c->name.text);
+        else cursor_callable(q, c->name.text, "constructor", c->constructor, NULL, NULL);
+    }
+    for (StructType *s = meo_context->structs; s; s = s->next) {
+        if (s->generic_instance || !cursor_visible(at, s->name, s->exported)) continue;
+        if (s->enum_type || s->callable_type || s->native_opaque)
+            cursor_value(q, s->name.text, "type", s->name.text);
+        else cursor_callable(q, s->name.text, "constructor", s->constructor, s->fields, NULL);
+    }
+    for (GenericClass *g = meo_context->generic_classes; g; g = g->next)
+        if (cursor_visible(at, g->name, g->exported))
+            cursor_value(q, g->name.text, "type", g->name.text);
+    for (GenericStruct *g = meo_context->generic_structs; g; g = g->next)
+        if (cursor_visible(at, g->name, g->exported))
+            cursor_value(q, g->name.text, "type", g->name.text);
+}
+
+static int cursor_access(Class *owner, StructType *structure, const char *name, int restricted) {
+    if (*name == '_') return structure ? access_struct() == structure : access_class() == owner;
+    return !restricted || (owner && access_class() && is_subclass(access_class(), owner));
+}
+
+static void cursor_members(MeoCursorQuery *q, Expression *call) {
+    Expression *left = call->left;
+    Class *owner = NULL;
+    StructType *structure = NULL;
+    int constructor_this = 0;
+    int is_static = left->kind == VARIABLE && !find_local(left->token.text);
+    if (is_static) {
+        if (call->weak_access) return;
+        owner = find_class(left->token);
+        structure = owner ? NULL : find_struct(left->token);
+        if (left->token.qualified && !(owner ? owner->exported : structure && structure->exported)) return;
+    } else {
+        Binding *b = lookup_binding(left);
+        Type type = b ? b->type : hint(left);
+        if (type == INVALID || has_nullable_storage(type) || (type == WEAK) != call->weak_access) return;
+        if (b) {
+            owner = b->class_type;
+            constructor_this = type == OBJECT && b->name && !strcmp(b->name, "this");
+        }
+        structure = struct_for_type(type);
+        if (!owner && !structure) compiler_cursor_defaults(q, type);
+    }
+    if (q->constructor) {
+        if (owner && !owner->abstract_class && !owner->interface_type && owner->generic_instance)
+            cursor_callable(q, owner->generic_instance->name.text, "constructor", owner->constructor, NULL, NULL);
+        if (structure && structure->generic_instance)
+            cursor_callable(q, structure->generic_instance->name.text, "constructor",
+                            structure->constructor, structure->fields, NULL);
+        return;
+    }
+    for (; owner || structure; owner = owner ? owner->base : NULL) {
+        Binding *fields = structure ? (is_static ? NULL : structure->fields) :
+                          is_static ? owner->static_fields : owner->fields;
+        for (Binding *b = fields; b; b = b->next)
+            if (cursor_access(b->declaring_class ? b->declaring_class : owner, structure,
+                              b->name, b->protected_member))
+                cursor_value(q, b->name, "field", cursor_type(b->type, b->class_type));
+        for (Function *f = structure ? structure->methods : owner->methods; f; f = f->next)
+            if (!constructor_this && !!f->static_method == is_static &&
+                cursor_access(owner, structure, f->name.text, f->protected_member)) {
+                GenericFunction *g = meo_context->generics;
+                while (g && &g->signature.function != f) g = g->next;
+                cursor_callable(q, f->name.text, "method", f, NULL, g);
+            }
+        if (structure) break;
+    }
+}
+
+static void capture_cursor(void *data, Expression *call) {
+    MeoCursorQuery *q = ((AnalysisCapture *)data)->cursor;
+    Token at = call->token;
+    if (q->reached || !at.unit || !at.path || at.range.begin != q->offset ||
+        strcmp(at.path, q->path) || strcmp(at.text, "meoEditorCursor")) return;
+    q->reached = 1;
+    if (call->kind == METHOD) cursor_members(q, call);
+    else cursor_scope(q, at);
+}
+
 static int capture_symbols(void *data) {
     AnalysisCapture *capture = data;
     SymbolCapture *symbols = &capture->symbols;
@@ -414,6 +575,19 @@ static int capture_symbols(void *data) {
     }
     for (size_t i = 0; i < capture->events.count; ++i) {
         const AnalysisEvent *event = &capture->events.items[i];
+        if (event->kind == MEO_SEMANTIC_LABEL_DECLARATION) {
+            if (!symbol_add(symbols, "loop_label", event->token.text, "loop label",
+                            "", event->token, event->target, ANALYSIS_TARGET_LABEL))
+                return 0;
+            continue;
+        }
+        if (event->kind == MEO_SEMANTIC_ALIAS_DECLARATION) {
+            const ModuleImport *entry = event->target;
+            if (!symbol_add(symbols, "module_alias", event->token.text, entry->name.text,
+                            "", event->token, entry, ANALYSIS_TARGET_ALIAS))
+                return 0;
+            continue;
+        }
         if (event->kind != MEO_SEMANTIC_LOCAL_DECLARATION &&
             event->kind != MEO_SEMANTIC_PARAMETER_DECLARATION)
             continue;
@@ -426,6 +600,12 @@ static int capture_symbols(void *data) {
                         ANALYSIS_TARGET_LOCAL))
             return 0;
     }
+#ifdef MEO_LSP_TEST
+    if (symbols->count && getenv("MEO_LSP_FAIL_CAPTURE")) {
+        symbols->failed = 1;
+        return 0;
+    }
+#endif
     if (symbols->count > 1)
         qsort(symbols->items, symbols->count, sizeof(*symbols->items), symbol_order);
     if (!build_occurrences(capture, capture->result))
@@ -448,22 +628,25 @@ static int capture_symbols(void *data) {
     return !symbols->failed && !capture->events.failed;
 }
 
+static void release_symbol_fields(MeoAnalysisSymbol *symbol) {
+    free(symbol->kind);
+    free(symbol->name);
+    free(symbol->type);
+    free(symbol->owner);
+    free(symbol->path);
+}
+
 static void release_symbols(MeoAnalysisSymbol *symbols, size_t count) {
     if (!symbols) return;
-    for (size_t i = 0; i < count; ++i) {
-        free(symbols[i].kind);
-        free(symbols[i].name);
-        free(symbols[i].type);
-        free(symbols[i].owner);
-        free(symbols[i].path);
-    }
+    for (size_t i = 0; i < count; ++i)
+        release_symbol_fields(&symbols[i]);
     free(symbols);
 }
 
 static void release_captured_symbols(SymbolCapture *capture) {
     if (capture->items) {
         for (size_t i = 0; i < capture->count; ++i)
-            release_symbols(&capture->items[i].symbol, 1);
+            release_symbol_fields(&capture->items[i].symbol);
         free(capture->items);
     }
     capture->items = NULL;
@@ -555,6 +738,12 @@ const char *meo_analysis_override_text(const MeoAnalysisContext *context,
 int meo_analysis_analyze_query(MeoAnalysisContext *context,
                                const MeoAnalysisQuery *query,
                                MeoAnalysisResult *result) {
+    return compiler_analyze_project_query(context, query, result, 0);
+}
+
+int compiler_analyze_project_query(MeoAnalysisContext *context,
+                               const MeoAnalysisQuery *query,
+                               MeoAnalysisResult *result, int library) {
     const MeoSource *sources = query ? query->sources : NULL;
     size_t count = query ? query->count : 0;
     if (!context || !result || (count && !sources)) return 0;
@@ -577,9 +766,12 @@ int meo_analysis_analyze_query(MeoAnalysisContext *context,
     capture.result = result;
     capture.sources = sources;
     capture.source_count = count;
-    SemanticObserver observer = {.context = &capture, .event = event_record};
+    capture.cursor = context->cursor;
+    SemanticObserver observer = {.context = &capture, .event = event_record,
+                                 .cursor = context->cursor ? capture_cursor : NULL};
     MeoSourceBuild build = {
         .sources = merged,
+        .emit_only = library,
         .count = count,
         .disabled_features = query ? query->disabled_features : 0,
         .allow_non_entry_main = query ? query->allow_non_entry_main : 0,

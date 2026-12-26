@@ -8,11 +8,16 @@ void parser_arguments(Parser *p, Expression *call, int depth) {
     if (!take(p, ")")) {
         for (;;) {
             const char *label = NULL;
+            Token *label_token = NULL;
             if (p->token.kind == NAME) {
                 Parser next = *p;
                 advance(&next);
                 if (equal(next.token.text, "=")) {
                     label = p->token.text;
+                    if (meo_context->semantic_observer) {
+                        label_token = allocate(sizeof(*label_token));
+                        *label_token = p->token;
+                    }
                     *p = next;
                     advance(p);
                 } else {
@@ -21,6 +26,7 @@ void parser_arguments(Parser *p, Expression *call, int depth) {
             }
             *tail = parse_expression(p, 1, depth + 1);
             (*tail)->argument_label = label;
+            (*tail)->argument_label_token = label_token;
             tail = &(*tail)->next;
             if (take(p, ")"))
                 break;
@@ -216,7 +222,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                 Module *module = NULL;
                 /* A qualified member cannot start another file-level import lookup. */
                 if (!field->weak_access && expression->kind == VARIABLE && !expression->token.qualified)
-                    module = imported_module(expression->token.unit, expression->token.text);
+                    module = resolve_import_qualifier(expression->token.unit, expression->token);
                 if (adjacent_type_arguments && module && parser_starts_generic_type_receiver(p)) {
                     field->kind = VARIABLE;
                     field->token.qualified = module;

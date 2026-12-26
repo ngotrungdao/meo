@@ -5,11 +5,19 @@
 #include "../codegen/c/emit_c_strings.h"
 
 FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statement *body, LoopBoundary *loop_boundary) {
+    Statement *last = body;
+    if (ctx->debug && body) {
+        while (last->next)
+            last = last->next;
+        emit_c_debug_locals_sync(ctx, body, last, 1);
+    }
     FlowRoutes routes = FLOW_NEXT;
     int is_main = emit_c_is_entry(function);
     Binding *outer = meo_context->locals;
     Statement *outer_statement = ctx->current_statement;
     const char *block_scope = emit_c_lowering_cleanup_mark(ctx);
+    if (ctx->debug_tasks)
+        fputs("#ifdef MEO_DEBUG_TASKS\n    meo_function_exception.debug_frame[2] = 0;\n#endif\n", ctx->output);
     if (!meo_context->current_this_live)
         fputs("#ifdef MEO_TASKS\n    meo_task_poll();\n#endif\n", ctx->output);
     else
@@ -130,7 +138,7 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
         }
         }
         emit_c_debug_statement_end(ctx);
-        emit_c_debug_locals_sync(ctx, s);
+        emit_c_debug_locals_sync(ctx, s, last, 0);
         routes = flow_append(routes, kind, nested);
         fputs("#ifdef MEO_TASKS\n    meo_co_checkpoint();\n#endif\n"
               "#ifdef MEO_RUNTIME_VALIDATE\n"

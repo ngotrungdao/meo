@@ -63,8 +63,19 @@ int main(int argc, char **argv) {
             snprintf(path, sizeof(path), "%s", result->symbols[i].path);
             break;
         }
+    size_t declarations = 0, references = 0, binding = result->symbol_count;
+    for (size_t i = 0; i < result->occurrence_count; ++i) {
+        const MeoAnalysisOccurrence *use = &result->occurrences[i];
+        if (use->symbol_index >= result->symbol_count) continue;
+        const MeoAnalysisSymbol *symbol = &result->symbols[use->symbol_index];
+        if (strcmp(symbol->kind, "module_alias") || strcmp(symbol->name, "util")) continue;
+        if (binding == result->symbol_count) binding = use->symbol_index;
+        if (binding != use->symbol_index || strcmp(path, use->path)) continue;
+        declarations += use->role == MEO_ANALYSIS_OCCURRENCE_DECLARATION;
+        references += use->role == MEO_ANALYSIS_OCCURRENCE_REFERENCE;
+    }
     meo_analysis_snapshot_destroy(snapshot);
-    if (!path[0] ||
+    if (!path[0] || declarations != 1 || references != 1 ||
         !meo_analysis_service_override_source(
             service, path, "module analysisprobe;\nvoid main() { missing(); }\n") ||
         !analyze_ok(service, project, 0, "overridden project")) {

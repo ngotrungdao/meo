@@ -6,8 +6,9 @@ This document records the implemented shared foundation for the Meo language
 server. The delivery plan and remaining phases are in the
 [LSP roadmap](lsp-roadmap.md).
 
-The language server is a read-only consumer of compiler analysis. It does not
-parse, resolve or type-check source independently, and it never emits C,
+The language server is a read-only consumer of compiler analysis. It scans
+editor text to locate incomplete cursor expressions. The compiler parses
+source, resolves symbols and checks types. The server never emits C,
 launches the linker or runs the program.
 
 ## Implemented foundation (Phases L0–L1)
@@ -63,11 +64,10 @@ The symbol snapshot includes functions, methods, constructors, classes,
 structs, enums, flags, enum members, fields and source locals/parameters. Field
 and local symbols use their declaration spans, not the enclosing type span.
 
-Reference targets are recorded at the compiler's resolution points rather than
-by matching source text: local lookup, field resolution, function/method call
-resolution and class/struct type resolution. This covers direct references,
-method receivers, field paths, type uses, local references and same-scope
-shadowing. `this` is not emitted as a local symbol/reference; it remains the
+The compiler records reference targets during local lookup, field resolution,
+call binding, selective import checking and class/struct type resolution.
+A named argument label points to its declared parameter. A selective import
+can refer to several overloads at the same byte range. `this` is not emitted as a local symbol/reference; it remains the
 receiver type of its function.
 
 Builtin or synthetic symbols without a source path are not emitted as
@@ -116,17 +116,36 @@ Diagnostics are converted from compiler byte spans to LSP line/UTF-16 positions
 using the open document text. The compiler's 16-entry diagnostic bound is
 preserved and truncation is surfaced explicitly. Related declaration/origin
 spans are emitted as `relatedInformation` when their source text is available.
-Diagnostic publication is guarded by the analyzed document version, so a stale
-result cannot replace a newer document version. Incremental text changes and
-navigation features remain later phases.
+The server checks the triggering version and publishes one snapshot's
+diagnostics to each open document in the same analysis context, using each
+document's own version. An empty list clears repaired errors. Standalone
+sources are isolated. A diagnostic in a closed source is shown at the start
+of the affected open buffer with the original location as related information
+when readable. Analysis and manifest failures produce explicit diagnostics.
+The server retries the package loader on open, save, close and
+`workspace/didChangeWatchedFiles`. It swaps in a successfully loaded graph
+before releasing the previous one. A failed refresh blocks stale navigation
+until a later refresh succeeds. Open buffers take precedence over disk text.
 
-`driver/lsp` and the VS Code client are in place; the remaining work is
-Phase L6 hardening and documentation.
+The server checks each open module once per update, including tests that
+depend on changed application sources. The application entry follows the
+manifest. Library and unimported modules use check-only library mode through
+an internal compiler entry point. The public query still requires a runnable
+entry by default. Test modules share discovery and in-memory entry preparation
+with `meo test`. Opening a test never builds or executes its runner.
+
+The VS Code client watches `.meo`, `meo.toml` and `meo.lock` under each project.
+It opts into dependency notifications with
+`initializationOptions.dependencyRoots = "watch"`. The server sends
+`meo/dependencyRoots` with an array of local package directories after graph
+refresh. The client reconciles its watchers on receipt and disposes them on
+shutdown. File moves produce delete and create events. Unsaved editor text
+survives an external deletion while the document is dirty.
 
 ## Navigation features (Phase L4)
 
-`driver/lsp` now advertises and serves `definitionProvider`, `hoverProvider`
-and `documentSymbolProvider`. LSP UTF-16 positions are converted to compiler
+`driver/lsp` now advertises and serves `definitionProvider`, `hoverProvider`, `documentSymbolProvider`, `referencesProvider`,
+`documentHighlightProvider` and `workspaceSymbolProvider`. LSP UTF-16 positions are converted to compiler
 byte offsets using the open document text, so CRLF input and non-ASCII
 identifiers resolve correctly.
 
@@ -139,12 +158,217 @@ identifiers resolve correctly.
 - `textDocument/documentSymbol` returns flat `SymbolInformation` records for
   declarations in the requested file, with mapped LSP symbol kinds and
   container names.
-- `$/cancelRequest` is accepted as a notification; the synchronous server
-  keeps the latest document state authoritative and still guards diagnostic
-  publication by document version.
+- `$/cancelRequest` matches numeric or string request IDs. The serialized
+  dispatcher checks for cancellation before navigation and again before
+  sending a result. It returns `-32800` for cancellation or `-32801` for a
+  superseded revision. Compiler calls finish normally, including cleanup.
 
-The server still does not implement completions, find-references, rename or
-workspace-wide indexing; those remain later work.
+## Snapshot reuse and cancellation (13.3)
+
+Each initialized server owns one root and up to eight immutable snapshots,
+indexed by copied module name or standalone URI. Every accepted document or
+watched-file update starts a new project revision by clearing all slots.
+Readers borrow only during dispatch. Round-robin eviction, revision changes
+and teardown destroy both key and snapshot. Compiler arenas and project
+graph pointers never enter the cache. A failed insertion frees the candidate
+and reports the error. A later query can retry.
+
+The host reads available pipe bytes without waiting for a complete next
+frame. Lookahead stops at 32 messages or after crossing 1 MiB of payload,
+with the existing 64 MiB limit per frame. Edits apply in order, skipping
+redundant analyses when a newer update is already queued. Version numbers
+are per open document and can restart after close. The editor checks client
+identity, root revision and document version, forwards cancellation tokens,
+and ignores late responses after removing pending requests.
+
+The [Python harness](../../tests/harness/lsp_reuse_tests.py) creates and
+builds a two-file `lsp_features` CLI project. It opens the main file, then
+performs four full-text edits, each followed by three hovers, one definition
+and one symbol query. `MEO_LSP_TRACE_ANALYSIS` counts calls on stderr.
+These are single-run medians in milliseconds before and after reuse. RSS
+samples in KiB show the server working set before close and after shutdown
+acknowledgement, before process exit.
+
+| Host and Clang | Calls | Diagnostics | Hover | RSS before (open / closed) | RSS after (open / closed) |
+| --- | --- | --- | --- | --- | --- |
+| Windows x64 23.1.5 | 25 to 5 | 2.639 to 2.646 | 3.043 to 0.232 | 7300 / 7260 | 8196 / 8040 |
+| WSL Linux x64 21.1.8 | 25 to 5 | 2.282 to 2.476 | 2.302 to 0.195 | 4820 / 4820 | 4860 / 4860 |
+
+Keep full-text sync for this workload. Navigation improved while edit times
+remained around 2 to 3 ms. Measure larger files before deciding on incremental
+sync. Windows retained a higher working set after close. RSS includes allocator
+and OS pages, so verify lifetime separately. Build with `-DMEO_LSP_TEST`
+and `-fsanitize=leak` on Linux and pass `--fail-key` to the reuse harness
+to exercise allocation failure and deterministic in-flight checkpoints.
+The production build omits those hooks.
+
+## References, highlights and workspace symbols (13.6)
+
+One server owns one root. The first search in a revision walks the package
+module list, including closed files, unimported modules and tests. It reuses
+cached analysis where possible and destroys temporary snapshots after copying
+their rows. Raw mode covers open files. Each module contributes only its own
+source occurrences. Dependencies can resolve a target but external files and
+synthetic test runners are outside the searchable project.
+
+The compiler resolves locals, parameters, fields, methods, functions and types
+before the server indexes them. A snapshot index is valid only in that
+snapshot. Cross-module matching uses the resolved declaration path, byte span,
+kind and name within the same revision. This keeps private declarations and
+same-named members separate, including the V1 field/parameter overlap via
+`this`. V1 forbids redeclaring a local within the same function. Generic calls
+sharing a declaration share results. Implicit module qualifiers, implicit receivers, generated operations and
+source-free builtins have no independent results. A call through a module
+alias still resolves to the callee.
+
+- `textDocument/references` honors `context.includeDeclaration`.
+  `textDocument/documentHighlight` includes declarations and uses in just
+  the requested document. Highlights are neutral because the compiler does
+  not classify reads and writes. Results are sorted by path and span,
+  deduplicated and converted to UTF-16 against open overrides or disk text.
+- `workspace/symbol` matches case-sensitive substrings, including an empty
+  query, and excludes locals and parameters. Private declarations remain
+  discoverable without changing visibility. VS Code combines project roots
+  for this query only. Folder removal retires the corresponding servers.
+- The index holds up to 16,384 rows and 4 MiB of copied strings per root.
+  Replies contain at most 1,024 items per server. Incomplete analysis,
+  unavailable sources and limits produce a `window/logMessage` warning
+  surfaced in VS Code's status bar and language server log.
+- Open, edit, save, close and watched changes discard the index with the
+  snapshot cache. Search checks for cancellation between module analyses,
+  while collecting results and before replying. A cancelled build discards
+  its temporary index. Shutdown releases the remaining index.
+
+## Completion and signature help (13.7)
+
+[Cursor queries](../../driver/lsp/lsp_cursor.c) require an open document and
+a UTF-16 position. The server masks comments and literals without moving byte
+offsets. It finds the identifier or innermost unfinished argument list and
+replaces the current statement in a **private override** with a probe call.
+The probe retains the receiver path and earlier declarations. A second
+attempt can close unfinished scopes or probe an explicit generic constructor.
+Import selections use a temporary qualified import. An unrecoverable prefix,
+an unresolved receiver or a cursor inside a literal or comment can yield an
+empty result. Recovery has no effect on ordinary rejection or source ranges.
+
+The [compiler observer](../../compiler/src/core/analysis.c) matches the probe
+by path, byte offset and name. At that expression it reads live bindings,
+module visibility, actual receiver types, ownership, member access and
+callable declarations. The compiler enumerates standard modules and methods
+from its generated package catalog. A synchronous callback copies candidate
+data into response JSON. The driver clears the callback before destroying
+scratch data, resets overrides and destroys the temporary snapshot. The
+ordinary snapshot cache, reference index and published diagnostics remain
+unchanged. The private query leaves the public analysis ABI unchanged.
+
+- `textDocument/completion` returns a `CompletionList` with UTF-16 edits
+  replacing the whole identifier, including any suffix after the cursor.
+  The dot triggers member completion. Suggestions insert names only. The
+  developer supplies ownership prefixes, arguments, copies and conversions.
+- `textDocument/signatureHelp` triggers on `(`, `,` and `=`. It tracks nested
+  calls, skips punctuation inside comments and strings, uses V1 overload
+  arity, maps named arguments to declaration slots and shows simple explicit
+  generic substitutions. The shortest applicable signature is active while
+  the call is incomplete. An incomplete signature is advisory. Full type
+  inference, constraints and argument validation still run on the real call.
+- Both requests share the navigation cancellation checks and the VS Code
+  revision guard. Each query uses at most two serialized check-only probes.
+  Cursor-specific limits are 256 candidates, 256 open parentheses, 48
+  parameters, 127 bytes per explicit type argument and a 4095-byte signature
+  label. These limits do not change accepted Meo programs.
+
+[Real-project tests](../../tests/harness/lsp_cursor_tests.py) cover the
+providers, changed scopes, weak access, private members, module aliases,
+standard calls and preserved output after a rejected build. With
+`MEO_LSP_TEST` enabled, the reuse harness also injects a symbol capture
+failure before adoption to exercise partial-result cleanup.
+
+## Safe rename (13.8)
+
+`textDocument/prepareRename` and `textDocument/rename` share the
+[rename planner](../../driver/lsp/lsp_rename.c). Each request requires a
+complete, current project index. The planner uses the full occurrence set,
+independent of the search reply limit. The selected declaration and all
+its references must be editable source spans inside this project. It rejects
+external, source-free, ambiguous and overlapping locations, the entry point,
+unresolved projects and partial or truncated results. A selector shared by overloads is ambiguous.
+
+With `import helpers as lib;` and `lib.add()`, selecting `add` renames the
+function across the project. Selecting either `lib` renames the explicit
+alias and its uses in this file only (13.8A). The compiler identifies the
+binding by its import entry, so two aliases for one module and identical
+aliases in different files remain independent. The module path and the
+implicit qualifier of `import helpers;` have no rename target.
+
+The parser records qualified expressions and types, including deferred
+generic signatures and bodies. While skipping a body it checks tokens for
+a leading qualifier followed by a dot and scans template expressions with
+the lexer. Comments, literal text and member names after a dot are excluded.
+Speculative type lookahead records no uses. Alias definitions, references
+and highlights share this identity. Workspace symbol search omits these
+file-local bindings.
+
+Loop labels (13.9A.7) use the declaration token selected by the compiler
+when it resolves the enclosing loop. The parser records the jump token
+before replacing it with the target. Analysis copies both source spans into
+the snapshot. Definition, references, highlights and rename use this identity
+so sibling loops and similarly named variables remain independent. The
+server excludes labels from workspace symbol search. Missing targets and
+duplicate active labels use compiler diagnostics. A rename that would create
+a duplicate active label fails trial analysis.
+
+Preparation performs a trial rename with a temporary identifier that retains
+any required prefix. It returns a UTF-16 range and placeholder only on success. The
+requested name goes through the compiler's UTF-8, identifier, reserved-word
+and bare-prefix checks. The leading privacy marker and `v_`, `s_`, `w_` or
+`e_` role must remain unchanged for declarations with those conventions.
+Loop labels have no visibility or ownership role. A change to the workspace after preparation
+invalidates the pending rename.
+
+The server reloads the project and compares module membership and source
+bytes with the indexed project before and after validation. It copies the
+current unsaved buffers into an isolated analysis service. Each affected file
+receives a temporary override with its edits in source order. Validation
+reanalyzes every module, including tests, without reusing pre-edit snapshots.
+It compares every occurrence and declaration after translating old byte
+offsets through the edits. A newly captured reference fails this check even
+when the compiler accepts the candidate. Cancellation and revision checks
+also run before returning the result.
+
+The server returns a `WorkspaceEdit` with `documentChanges`. Open files carry
+their document versions and closed files use `null`. The VS Code provider
+checks versions and requests confirmation using edit metadata. The editor
+owns application and undo. The server writes no files. Closed files have no
+editor version, so clients must still handle disk changes after delivery.
+Temporary project state, snapshots, replacement buffers, index and JSON
+are request-owned and released on rejection, cancellation or completion.
+
+[Project tests](../../tests/harness/lsp_rename_tests.py) exercise UTF-16 edits,
+closed files, named arguments, aliases, collisions, stale sources and rebuilds.
+With `MEO_LSP_TEST` enabled, `--inject` also tests index truncation and failed
+verification allocation. The installed extension test previews a multi-file
+rename across a single root and applies and undoes a local rename.
+
+## Semantic highlighting, hints and edits (13.12)
+
+Full-document tokens and range-scoped type hints use resolved compiler
+occurrences. The server sorts exact source matches, drops overlaps and
+encodes UTF-16 positions. Failed or incomplete snapshots return no
+semantic overlay, leaving TextMate available. Hints annotate local and
+parameter references.
+
+For unknown callable diagnostic `2771956789` the server checks the selected
+range, diagnostic and document version. It tries explicit named imports
+from project modules and `std.console.print` after a first-line module
+declaration. Each candidate gets a fresh compiler check with open buffers.
+Ambiguity, cancellation or exceeding 32 trials suppresses the action.
+Only a unique successful candidate gets a versioned edit for preview.
+The action adds no conversions or ownership changes.
+
+Document formatting shares the [CLI formatter](../guides/verification.md#source-formatting-contract).
+The server checks the proposed source and returns a whole-document edit
+only for a changed buffer. The client discards stale replies. Applying
+edits and undo remain editor operations.
 
 ## Hardening (Phase L6)
 
@@ -171,16 +395,25 @@ The extension launches `meo lsp --stdio` with the resolved
 - `editors/vscode/src/lsp/providers.js` converts LSP locations, hover contents
   and diagnostics to VS Code APIs;
 - `editors/vscode/src/lsp/client.js` owns document synchronization, diagnostic
-  collection updates, definition/hover providers and restart/disposal;
+  collection updates, navigation, completion, signature help and restart/disposal;
 - `onLanguage:meo` activates the extension when a Meo document is opened.
 
-Full document text is sent on `didOpen`/`didChange`/`didSave`/`didClose`.
+Opening, changing and saving send full text. Closing sends the URI.
 Published diagnostics are version-checked on both server and client, so stale
 messages cannot overwrite a newer document state. Changing
 `meo.compilerPath` stops active servers, clears diagnostics and restarts for
 open Meo documents. Missing compilers and server-start failures are reported
-through the existing Meo output channel/actions. The VSIX packager includes
+through the Meo Language Server output channel and status bar. The VSIX packager includes
 every `src/**/*.js` file.
+
+The document-symbol provider maps one-based LSP kinds to zero-based VS Code
+kinds and preserves owner names and UTF-16 declaration ranges. Providers
+register once per activation. On unexpected exit the manager removes that
+root's diagnostics and watchers, rejects pending requests and retries once.
+Manual restart resets the retry allowance for the active root. Compiler-path
+changes restart all roots. Clean closed tabs are excluded from replay even
+when VS Code retains their document models. Closing the last document retires
+its client. Deactivation waits for outstanding server shutdowns.
 
 ## Dependency direction
 
@@ -218,5 +451,8 @@ parameter, member, cross-file function and type navigation, typed hover,
 document symbols, CRLF plus non-ASCII identifiers, cancellation notifications
 and diagnostics after invalid/restored edits.
 `tests/harness/check_meo_lsp_extension_host.py` installs the VSIX in a real
-Windows VS Code extension host and verifies inline diagnostics, cross-file
+desktop VS Code extension host on Windows, Linux or experimental macOS and verifies inline diagnostics, cross-file
 definition, typed hover, edit clearing and compiler-path restart recovery.
+The [installed workflow](../guides/installation.md#tests) also checks
+rename, formatting, terminal input, tests and preservation of the previous
+build on rejection. It uses the supplied VSIX and extracted compiler.

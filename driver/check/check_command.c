@@ -1,4 +1,6 @@
 #include "check_command.h"
+#include "../common/source_format.h"
+#include "../common/cli_options.h"
 #include "../analysis/analysis_project.h"
 #include "../analysis/analysis_service.h"
 #include "../common/package_build_internal.h"
@@ -7,6 +9,8 @@
 #include <string.h>
 #ifdef _WIN32
 #include <windows.h>
+#include <io.h>
+#include <fcntl.h>
 #else
 #include <unistd.h>
 #endif
@@ -149,7 +153,71 @@ static int check_source(const char *path_utf8, const PackagePath *file) {
     return finish_analysis(service, snapshot);
 }
 
-static int check_utf8(const char *path_utf8, const char *cwd_utf8) {
+static int format_valid(MeoAnalysisProject *project, const char *path, const char *text) {
+    MeoAnalysisService *service = meo_analysis_service_create();
+    MeoAnalysisSnapshot *snapshot = NULL;
+    MeoSource source = {path, text};
+    char error[256] = {0};
+    const char *module = project ? meo_analysis_document_module(project, path) : NULL;
+    int ok = service && (project ?
+        module && meo_analysis_service_override_source(service, path, text) &&
+        meo_analysis_module_entry(service, project, module, &snapshot, error, sizeof(error)) :
+        meo_analysis_service_analyze(service, &source, 1, &snapshot));
+    const MeoAnalysisResult *result = snapshot ? meo_analysis_snapshot_result(snapshot) : NULL;
+    ok = ok && result && result->success;
+    if (!ok) {
+        if (result && result->diagnostic_count) print_diagnostics(result);
+        else fprintf(stderr, "meo fmt: %s: %s\n", path, *error ? error : "cannot analyze source");
+    }
+    meo_analysis_snapshot_destroy(snapshot);
+    meo_analysis_service_destroy(service);
+    return ok;
+}
+
+static int format_file(const PackagePath *file, const PackagePath *root, const char *mode) {
+    char *path = file ? package_path_to_utf8(file) : NULL;
+    char *base = root ? package_path_to_utf8(root) : NULL;
+    char error[256] = {0};
+    MeoAnalysisProject *project = base ? meo_analysis_project_open(base, error, sizeof(error)) : NULL;
+    char *before = file ? package_read_file(file, NULL) : NULL;
+    char *after = NULL;
+    int status = 1;
+    if (!path || strlen(path) < 5 || strcmp(path+strlen(path)-4, ".meo") ||
+        !before || (root && !project)) {
+        fprintf(stderr, "meo fmt: %s: %s\n", path ? path : "input",
+                *error ? error : "expected a readable .meo source file");
+        goto done;
+    }
+    if (!format_valid(project, path, before)) goto done;
+    after = meo_format_source(before);
+    if (!after) {
+        fprintf(stderr, "meo fmt: cannot format %s\n", path);
+        goto done;
+    }
+    int changed = strcmp(before, after) != 0;
+    if (changed && !format_valid(project, path, after)) goto done;
+    if (!strcmp(mode, "--check")) {
+        status = changed;
+        if (changed) fprintf(stderr, "%s: needs formatting\n", path);
+    } else if (!strcmp(mode, "--write")) {
+        status = changed && !package_replace_source(file, before, after);
+        if (status) fprintf(stderr, "meo fmt: cannot safely replace %s\n", path);
+    } else {
+#ifdef _WIN32
+        _setmode(_fileno(stdout), _O_BINARY);
+#endif
+        status = fputs(after, stdout) == EOF || fflush(stdout) != 0;
+    }
+done:
+    free(before);
+    free(after);
+    free(path);
+    free(base);
+    meo_analysis_project_destroy(project);
+    return status;
+}
+
+static int check_utf8(const char *path_utf8, const char *cwd_utf8, const char *mode) {
     PackagePath *argument = path_utf8 ?
         package_path_from_utf8(path_utf8) : NULL;
     if (path_utf8 && !argument)
@@ -178,7 +246,8 @@ static int check_utf8(const char *path_utf8, const char *cwd_utf8) {
     }
     PackagePath *root = start ? find_project_root(start) : NULL;
     int status = 1;
-    if (root) {
+    if (mode) status = format_file(file, root, mode);
+    else if (root) {
         char *root_utf8 = package_path_to_utf8(root);
         if (root_utf8) {
             status = check_project(root_utf8);
@@ -200,8 +269,27 @@ static int check_utf8(const char *path_utf8, const char *cwd_utf8) {
     return status;
 }
 
+static int fmt_command(int argc, const char *first, const char *second) {
+    int help = argc == 3 && first && (!strcmp(first, "--help") || !strcmp(first, "-h"));
+    const char *file = argc == 3 ? first : second;
+    if (!first || !file || *file == '-' || (argc != 3 && (argc != 4 ||
+        (strcmp(first, "--check") && strcmp(first, "--write"))))) {
+        fputs("usage: meo fmt [--check|--write] file.meo\n", help ? stdout : stderr);
+        return help ? 0 : 2;
+    }
+    return check_utf8(file, NULL, argc == 3 ? "" : first);
+}
+
 #ifdef _WIN32
 int meo_check_command_wide(int argc, wchar_t **argv) {
+    if (meo_cli_command_wide(argv[1]) == MEO_CLI_COMMAND_FMT) {
+        char *first = argc > 2 ? package_utf8(argv[2]) : NULL;
+        char *second = argc > 3 ? package_utf8(argv[3]) : NULL;
+        int status = fmt_command(argc, first, second);
+        free(first);
+        free(second);
+        return status;
+    }
     if (argc > 2 &&
         (!wcscmp(argv[2], L"--help") || !wcscmp(argv[2], L"-h"))) {
         check_usage(stdout);
@@ -224,13 +312,15 @@ int meo_check_command_wide(int argc, wchar_t **argv) {
             cwd = package_utf8(wide);
         free(wide);
     }
-    int status = check_utf8(path, cwd);
+    int status = check_utf8(path, cwd, NULL);
     free(path);
     free(cwd);
     return status;
 }
 #else
 int meo_check_command(int argc, char **argv) {
+    if (meo_cli_command_utf8(argv[1]) == MEO_CLI_COMMAND_FMT)
+        return fmt_command(argc, argc > 2 ? argv[2] : NULL, argc > 3 ? argv[3] : NULL);
     if (argc > 2 &&
         (!strcmp(argv[2], "--help") || !strcmp(argv[2], "-h"))) {
         check_usage(stdout);
@@ -253,7 +343,7 @@ int meo_check_command(int argc, char **argv) {
         }
         cwd = buffer;
     }
-    int status = check_utf8(argc == 3 ? argv[2] : NULL, cwd);
+    int status = check_utf8(argc == 3 ? argv[2] : NULL, cwd, NULL);
     free(cwd);
     return status;
 }

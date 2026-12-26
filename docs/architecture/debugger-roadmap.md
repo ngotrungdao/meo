@@ -77,8 +77,8 @@ evaluation and ownership-graph inspection are later milestones.
   `setjmp`/`longjmp` exception frames and generated state transitions.
 - Stackful tasks have their own stacks and are switched by the runtime;
   isolates have separate execution state.
-- Exception and await traces capture logical sites at failure time. There is
-  no general paused-state logical stack yet.
+- Exception and await traces capture logical sites at failure time.
+  [Live task views](#async-tasks-and-isolates) are collected separately.
 
 ### Driver and build pipeline
 
@@ -160,6 +160,7 @@ driver/
     dap_message.h/.c                   Content-Length JSON-RPC framing
     dap_forward.h/.c                   LLDB DAP forwarding and lifecycle
     debug_view.h/.c                    Meo names, frames and locals presentation
+    task_snapshot.h                    logical task validation and Variables presentation
   host/
     windows/debug_session.h/.c         [new] wide-path launch, pipes and child lifetime
     linux/debug_session.h/.c           [new] POSIX launch, pipes and child lifetime
@@ -170,10 +171,10 @@ driver/
     lldb_*.c/.h                        [new] debugger discovery/version validation
 
 runtime/
-  debug/                               [new, later milestones]
-    debug_runtime.h                    generated from readable fragments
-    debug_runtime/
-      00_meo_debug_runtime.inc         read-only task/ownership queries
+  memory/object_runtime/
+    01_meo_object_runtime.inc          validation registries and ownership export
+  concurrency/task_runtime/
+    01_meo_debug_task_runtime.inc      isolate-local task descriptor
 
 editors/
   vscode/                              [new]
@@ -215,7 +216,8 @@ docs/
 .github/workflows/driver-regression.yml [modified] debugger test prerequisites
 ```
 
-The compiler and adapter share only the public debug-map API. Host files never
+The adapter reads the public debug-map records and the internal source stamp
+accessor in [source_stamp.h](../../compiler/src/debug/source_stamp.h). Host files never
 interpret Meo types; they only spawn processes and own pipes/signals.
 `driver/debug/` owns DAP presentation policy. Runtime introspection is added
 only in the later ownership/logical-stack milestones, not as a first-MVP
@@ -284,10 +286,8 @@ The probe also established three integration facts:
   `mingw-w64-x86_64-lldb` package is a direct addition to the current Clang/LLD
   bundle (12.78 MB compressed, 37.08 MB installed at the reviewed version
   23.1.8-2), with most large LLVM dependencies already present. The local
-  development bundle used 23.1.5 and passed. Add the LLDB package to the
-  Windows CI/toolchain install and stage its files beside `clang.exe`; update
-  the distribution measurement and license inventory when that implementation
-  slice is approved.
+  development bundle used 23.1.5 and passed. Phase 13.5 separately verified
+  the pinned package beside `clang.exe` in an extracted full archive.
 - **Linux/WSL:** do not bundle LLDB by default. Discover a host `lldb-dap`
   matching the selected Clang where possible, and report it as a debugger
   prerequisite. The probe used extracted Ubuntu LLDB 21.1.8 packages without a
@@ -298,8 +298,22 @@ The probe also established three integration facts:
   unsigned/headless debug artifacts it must apply the debug entitlement or
   report the developer-mode requirement clearly.
 
-No CI or system package installation was changed by Milestone 0. The Windows
-CI install list still needs LLDB when the provisioning slice is implemented.
+Phase 13.5 implements this decision. The Windows full package stages the
+pinned adapter, LLDB server, transitive DLLs and notices. The compiler-only
+profile excludes LLDB. VS Code asks `meo debug --adapter-path` for the
+selected executable. See [installation](../guides/installation.md#debugger-prerequisites)
+and the [archive checks](../roadmap.md#135--make-the-debugger-available-after-installation).
+
+Phase 13.15 tests the packaged adapter. The Windows driver defaults to the
+native process plugin (`LLDB_USE_LLDB_SERVER=0`) when spawning LLDB DAP,
+leaves an explicit setting intact and restores its environment before
+starting the pumps. The pinned adapter's server path acknowledged detach
+but terminated a stopped program before cleanup. The
+[detach regression](../../tests/harness/debug_tasks_tests.py) now holds
+a query and synchronization handle across disconnect on Windows, checks
+the child's exit code and releases the handle even on failure. Every host
+requires the program's ordered cancellation and zero-allocation receipt.
+No ownership or target ABI changes are involved.
 
 **Gate passed:** the same trivial generated program was breakpointed and
 inspected with a scripted DAP session on Windows, WSL/Linux and macOS, and the
@@ -524,10 +538,14 @@ stderr while adapter responses inherit stdout directly.
 
 Linux uses host `lldb-dap` discovery from `PATH` (with `MEO_LLDB_DAP` override);
 Windows discovers the bundled `llvm/bin/lldb-dap.exe` similarly, and macOS
-falls back to the active Xcode toolchain via `xcrun --find lldb-dap`. Missing
+checks active Xcode via `xcrun --find lldb-dap` before `PATH`. Missing
 project, library package, missing debugger, and failed debug build produce
 clear nonzero failures with clean stdout. The adapter and forwarding worker
-are reaped after normal adapter exit.
+are reaped after normal adapter exit. After forwarding a disconnect request,
+the bridge closes the adapter input and drains its response before cleanup.
+macOS resolves editor path aliases against the source map. The bridge hides
+location events for the exact breakpoint ID returned by its internal
+exception-hook request.
 
 [debug_dap_tests.py](../../tests/harness/debug_dap_tests.py) creates a real
 `meo create cli` project, launches `meo debug --dap`, and drives initialize,
@@ -577,14 +595,25 @@ matching its mapped C names receive their original Meo names and types.
 Generated temporaries and LLVM runtime frames are hidden. Primitive scalars
 and booleans display as Meo values. Enum and flags locals display a typed
 numeric value (for example `Color(2)` or `Permission(3)`) using the sidecar
-type. `MEO_DEBUG_RAW_C=1` bypasses translation for raw C names and temporaries.
-Client `scopes` requests are observed by the request thread; selecting a
-non-top stack frame changes the sidecar function used to present that frame's
-Locals. Nullable primitive locals and strings trigger internal DAP `variables`
+type.
+
+LLDB enumerates native locals before the adapter can filter them.
+During a mapped debug build, [lowering](../../compiler/src/codegen/c/emit_c_lowering.h)
+uses Clang's `nodebug` attribute on generated expression temporaries,
+cleanup marks, weak cleanup records and strong owner records. This leaves
+the declarations and cleanup operations in the program. Source bindings,
+receivers, exception storage and the ownership snapshot keep their debug
+information. Set `MEO_DEBUG_RAW_C=1` before `meo debug` to keep the
+generated locals in debug information and bypass Meo translation.
+Release code generation is unchanged.
+
+Each `scopes` request binds its Locals handle to the selected frame and
+source offset. Concurrent requests retain their own frame association.
+Nullable primitive locals and strings trigger internal DAP `variables`
 queries for the adapter's child values; the view now presents `null` or the
 inner primitive value. String presentation uses an internal DAP `readMemory`
-query for the declared byte length instead of a NUL-terminated C preview:
-valid UTF-8 is shown with explicit byte length and invalid/non-printable bytes
+query bounded by the declared byte length and a 4,096-byte preview limit.
+Valid UTF-8 is shown with explicit byte length and invalid/non-printable bytes
 fall back to escaped byte form. The internal request writes are serialized
 with client request writes. Simple struct fields are emitted in each local
 record as sidecar metadata (`name`, generated `c_name`, type and ownership);
@@ -623,7 +652,7 @@ Define the policy:
   exceptions.
 
 Build a fixture matrix rather than patching observed mismatches ad hoc:
-if/else, while, for-in, switch fallthrough, break/continue, short-circuit
+if/else, while, for-in, switch arm boundaries, break/continue, short-circuit
 conditions, try/catch/finally, throw/rethrow, nested calls, constructors,
 closures, methods/interfaces, generic specializations and cleanup after
 errors. For each, record expected stop lines and stack names.
@@ -648,25 +677,44 @@ second fixture is
 [m6_remaining_matrix.meo](../../tests/fixtures/debugger/m6_remaining_matrix.meo).
 The sidecar now publishes top-level `handlers` records (`function_id`,
 `source_id`, `kind`, protected `try` range and handler body range) for every
-catch and finally body. The stepping harness asserts the emitted catch/finally
-destination lines, giving the future throw-step implementation authoritative
-landing sites without decoding generated C.
-Stepping over a `throw`/`rethrow` now detects the current source line, places
-temporary handler breakpoints for all enclosing try ranges, continues to the
-catch/finally body, restores the user's original breakpoint set and returns a
-normal step stop. Direct throw → catch/finally and rethrow → outer catch paths
-are now verified, including that no temporary finally breakpoint remains.
-Caller-frame locations from the raw stack are consulted too, so a throw in a
-callee can land in the caller's catch handler in the same source file.
-Constructors are verified step-in/step-out targets. A checked arithmetic fault
-still reaches the user `finally` cleanup line before the process exits with
-status 1 and the `MEO integer arithmetic error` diagnostic; continuing from
-that cleanup does not expose generated stops. Caught exception stops therefore
-remain observably distinct from this uncatchable runtime-fault exit.
+catch and finally body. The [stepping harness](../../tests/harness/debug_stepping_tests.py) checks
+the emitted ranges against real projects and expected source stops.
 
-Not yet exercised by the matrix and therefore documented as unsupported for
-the current slice: cross-source-file handler breakpoint sets, switch
-fallthrough, and loop `break`/`continue` paths.
+### Synchronous stepping (13.9)
+
+The adapter matches a compiled throw or rethrow against the visible source
+location. For each mapped frame in the returned stack, it selects handlers
+by function, file and protected range. It merges the landing lines with
+each file’s saved user breakpoints. A redirected step waits for verified
+breakpoints before continuing. The adapter restores the saved sets before
+reporting a stop or a rejected resume. A pause keeps its reason. When LLDB
+supplies breakpoint IDs, an unrelated breakpoint keeps its reason too.
+Disconnect sends restoration requests before forwarding disconnect. Delivery
+cannot be guaranteed after a transport failure.
+
+The sidecar’s optional `stamp` records a 64-bit fingerprint of each source’s
+compiled bytes. It detects ordinary edits, including line ending changes.
+It does not authenticate artifacts. Missing or mismatched stamps require a
+rebuild for source locations. When different statements in a frame start
+on one line, the adapter reports the exact location as unavailable. Separate
+the statements onto different lines for line breakpoints. The Meo adapter
+declines source breakpoint conditions, hit counts and logpoints. It never
+passes these expressions to LLDB for evaluation.
+
+The three-file regression follows a throw through a caller’s catch and a
+rethrow through the outer catch and finally. It checks nested loop exits,
+switch arms without fallthrough, a callback’s captured integer and the
+cleanup trace against `meo run`. A checked arithmetic fault reaches the
+user `finally` before exiting with status 1 and the integer arithmetic
+diagnostic. Constructors and specialized generics have source frames.
+Generated cleanup stays hidden. V1 forbids user destructors, general
+operator overloading is deferred. Labeled jumps use the same compiled source
+spans and stepping policy as ordinary loop exits. The headless debugger
+test steps through a switch inside a labeled `while` and through a nested
+loop inside a labeled `for-in`. It compares both finalizer executions and
+the final output with an uninterrupted run and waits for adapter shutdown.
+The installed Windows VS Code test steps from a named break in the inner
+loop to the first statement after the outer loop.
 
 ## Milestone 7 — Exception debugging (complete)
 
@@ -718,7 +766,7 @@ probe. A lifetime-gate probe stops at a caught throw, continues, and verifies
 the catch/finally message runs exactly once with exit 0, so the pause neither
 skips nor duplicates user cleanup. On awaited task failure the runtime
 delivery hook records the logical await origin; `exceptionInfo` carries it in
-`details.stackTrace` as `awaited by main (...:10)` alongside the original task
+`details.stackTrace` as `awaited by main (...:11)` alongside the original task
 throw frame and message. Debug-profile project builds now enable the
 `MEO_RUNTIME_VALIDATE` allocation ledger; the lifetime probe allocates a
 managed `List<int64>` before a throw pause and still reports exactly-once
@@ -795,76 +843,58 @@ records its boundaries, scope and delivery order.
 breakpoint in the editor, launch the debugger and stop on a Meo line without
 editing generated C.
 
-**Gate passed on Windows.** The VSIX installed as `meo-lang.meo@0.1.0`; a
-real VS Code extension host set a `.meo` source breakpoint, stopped on
-`editor_host.touch:4`, continued and terminated the session. WSL/Linux and
-macOS package checks and the CLI/DAP contract paths pass; a real extension
-host UI run on those hosts was not available.
+**Debugger host acceptance passed on all three hosts in 13.11A.**
+The installed `meo-lang.meo@0.1.0` VSIX stopped in `editor_host.touch`,
+showed exception-frame values and weak state above 32 controls, read
+`w_badge?.v_number` in Watch and hover, stepped and terminated.
+The hosts were Windows x64, native Linux VS Code under WSLg x64 and
+experimental macOS arm64.
 
 ## Later milestones
 
-### Read-only debugger hover and watch (first slice complete)
+### Read-only debugger hover and watch
 
-This is a DAP/debugger feature, not an LSP feature. Normal editor hover shows
-static information from the language server. While execution is paused, VS
-Code sends a DAP `evaluate` request with a `frameId` and context such as
-`hover` or `watch`; that path must read the selected paused frame without
-changing program state.
+Editor hover uses static LSP information. While paused, Variables, Watch
+and debug hover use the selected DAP frame and the same Meo value renderer.
+[The view](../../driver/debug/debug_view.c) issues session-unique handles
+for each pause. A resume, invalidation, new stop or disconnect invalidates
+them. Responses are matched by request sequence and generation, including
+the child and memory reads used for previews. A new stack trace is required
+after invalidation. A local becomes visible after its declaration through
+the end of the enclosing statement sequence. Parameters and captures are
+available at entry. The adapter uses the mapped source line and rejects
+unresolved locations.
 
-The first slice is implemented in
-`driver/debug/debug_evaluate.c/.h`. DAP `evaluate` requests with `frameId` and
-`context: hover` or `watch` go through a restricted path parser, are matched
-against the selected frame's debug-map local/field records, and only resolved
-generated-C read paths are sent to LLDB. Values are returned with Meo types.
+[The path parser](../../driver/debug/debug_evaluate.c) validates a local or
+parameter and up to six fields against the compiler's bounded field table.
+Nested names are relative to the local. For a member of an erased embedded
+object the sidecar records the concrete generated C tag before the generated
+member name, separated by `:`. The adapter checks both identifiers, then
+checks each pointer parent for null before continuing. Only compiler-derived
+accesses reach LLDB. Calls, getters, assignments, operators, pointer syntax
+and arbitrary expressions remain unavailable. See [ownership inspection](#ownership-aware-inspection)
+for optional and weak paths. A missing read does not establish expiration.
 
-Supported in this slice:
+- Scalars, enums, flags, nullable primitives, strings and nullable strings
+  share the Variables presentation. UTF-8 previews show the original byte
+  count and mark truncation at a scalar boundary within 4,096 bytes.
+- Expandable aggregates expose mapped fields. The adapter limits each
+  result to 128 children and concurrent preview batches to 32. Input paths
+  are limited to 512 bytes after trimming. References share the adapter's
+  [pause budget](#read-budgets-and-invalidation).
+- `s_items[1]` reads a strong local `List<int64>` only. Decimal indices are
+  limited to 0–4095. The reader checks element width, count, capacity,
+  storage and address arithmetic before reading one eight-byte element.
+  Reserved slots are inaccessible. Other collection layouts are deferred.
 
-- primitive scalar locals and parameters;
-- enum and flags locals;
-- one simple `.field` access on a value or strong local when the field is a
-  primitive scalar;
-- `this.field` only when `this` metadata is a strong local (for example a
-  constructor);
-- stale-frame, missing-local and unsupported-expression errors without target
-  execution.
-
-Explicitly rejected in this slice:
-
-- function calls, getters, assignments, operators, literals and arbitrary
-  expressions;
-- string or aggregate local values and aggregate member paths;
-- weak `this` member access, `?.`, nested field paths and container access.
-
-Hover and watch are the first consumers; a limited read-only debug-console
-expression path can reuse the same evaluator later.
-
-Difficulty by scope:
-
-| Scope | Difficulty | Notes |
-| --- | --- | --- |
-| Local, parameter or `this` | Medium-low | Debug-map local records already exist. |
-| Simple member path | Medium | Debug-map field metadata already exists; needs path and ownership checks. |
-| Container/object summaries | High | Needs bounded container layout inspection. |
-| Arbitrary expressions or calls | Very high; not recommended | Must never execute user code while paused. |
-
-Safety and test requirements:
-
-- Evaluation must not allocate, retain or release managed objects, invoke
-  getters/destructors, promote weak references or write target memory.
-- The scripted DAP probe covers a local, `this.field`, a value/strong member
-  path, an enum, a bool, a watch-context request, an invalid expression, a
-  stale frame and a missing local name.
-- The side-effect control rejects a mutating call and an assignment; the
-  program still prints `COUNTER=11`, proving the counter did not change.
-- The real Windows VS Code extension-host test verifies the paused `evaluate`
-  path for debug hover; the scripted probe passes on Windows and WSL.
-- The regression starts from `meo create cli evaluate_probe`; no generated-C
-  editing is needed in the user path.
-
-**First-slice gate passed:** while paused at a normal breakpoint, `evaluate`
-for a local returns its current value with the Meo type (for example
-`int64 v_sum = 3`), primitive value/strong field paths return their values,
-and unsupported expressions are rejected without changing target state.
+[The project regression](../../tests/harness/debug_evaluate_tests.py)
+compares Variables, Watch and hover, rejects stale and mutating requests,
+and uses a test-only native allocator ledger around each stop. The program
+must print `COUNTER=11` and exit with no outstanding allocations.
+[The tracked adapter probe](../../tests/fixtures/debug_handlers_probe.c)
+interrupts reads and verifies cleanup on disconnect and short responses.
+[The installed extension test](../../tests/vscode/extension_host_test.js)
+compares simultaneous hover and Watch responses with Variables.
 
 ### Advanced synchronous constructs
 
@@ -875,24 +905,185 @@ concrete type arguments.
 
 ### Async tasks and isolates
 
-This requires runtime support, not only DAP logic. Extend the existing
-exception/await trace model with an opt-in, read-only enumeration of suspended
-task state and logical parents. Pause/resume across stacks must be designed
-explicitly. Do not claim native debugger stacks represent task graphs before
-that work is done.
+Set `meo.debugTasks` in VS Code or start `meo debug --dap` with
+`MEO_DEBUG_TASKS=1`. Launch a new session and stop at a Meo source
+breakpoint. Expand **Variables → Meo tasks**. Native threads and the
+ordinary Call Stack retain their usual meaning. The new scope cannot
+select a task for execution or evaluate an expression on a parked stack.
+Raw C mode bypasses it.
+
+The [runtime](../../runtime/concurrency/task_runtime/01_meo_debug_task_runtime.inc)
+uses the [observation rules](../language/async-runtime.md#debugger-observation).
+It samples at existing statement boundaries in instrumented task programs.
+Each root task's process-unique ID identifies its isolate. Other rows show
+their spawning parent, wait target or wait kind, readiness and cancellation
+state. A child isolate is represented by a parent-owned proxy until collection.
+Select a source stop in the child to see its local tasks. No child stack
+or remote heap is traversed. Native pauses may affect wall-clock timing.
+
+Expand **[more]** to request another page of tasks, frames, locals,
+fields or collection entries. The page size is 16. A stop on the child
+isolate is required to read its parked frames. Mapped frames of the running
+task can also expose live slots in this scope. Ordinary Locals and Watch
+keep their separate mappings and expression limits. A completed or cancelled
+task exposes no saved stack. The last terminal notice retains only IDs
+and state.
+
+#### Parked storage and lifetime
+
+The opt-in [runtime index](../../runtime/concurrency/task_runtime/00_meo_task_runtime.inc)
+links existing tasks without allocating a second set of owners. Queue,
+park, resume, cancellation and retirement update the affected row. The
+current statement publishes a versioned 21-word descriptor. Four words
+locate the two immutable graph tables and specify their record counts.
+Exception frames link to callers by depth, skipping internal handlers.
+An existing implicit poll can precede the next mapped statement.
+Unproven storage stays unavailable.
+
+[Compiler instrumentation](../../compiler/src/codegen/c/emit_c_debug.c)
+emits a four-word slot record per binding. It names the source-map local,
+its address, the preceding live slot and a one-based graph node ID. The C
+compiler computes storage sizes and field offsets. A mapped statement
+selects the head for the current lexical scope. Loop tests restore their
+own head on re-entry. These records use debug-only stack space. They
+neither own nor copy the referenced values. The public ABI is unchanged.
+
+The [adapter](../../driver/debug/task_snapshot.h) reads live slots only
+while paused. It checks source stamps, frame depth,
+local IDs, scope and storage representation. It can display numbers,
+booleans, character codes, enums, nullable values, strings and structs.
+Expand a long string to continue at the displayed byte offset. Each page
+reads at most 4,096 bytes and advances by the number actually rendered, so
+a UTF-8 scalar spanning two reads appears exactly once. Invalid bytes are
+escaped. Managed values require a validated ownership registry from
+the same pause and isolate. Strong roots, weak
+controls and embedded parent links are checked before expanding fields.
+An expired weak control shows `<expired>`. A missing proof shows
+`<unavailable>`. Enabling task inspection enables registry validation in
+instrumented task programs even when ordinary ownership display is off.
+
+#### Task type graph
+
+The [compiler](../../compiler/src/codegen/c/emit_c_task_graph.h) registers
+a shape before visiting its children. Recursive fields can refer to that
+same shape. The [private record format](../../compiler/src/debug/task_layout.h)
+uses seven words per node and eight per edge. Shapes describe storage,
+nullable payloads, concrete type tags and ranges of children. Each child
+records its name, type, ownership and target-computed offset. A page
+follows only the requested edges. The six-level and 128-field limits of
+the legacy expression sidecar do not apply to this graph.
+
+- Lists check their count, capacity, storage stride and weak entry links.
+  Nested collections use the same child lookup as scalar elements.
+- Maps and sets use the live insertion-order array. A map row expands into
+  `key` and `value`. Sets show each element directly. The adapter checks
+  the concrete map descriptor, entry size, index, construction state,
+  embedded parent and weak back-links. It never hashes or compares keys.
+- A callable's control must resolve to a live target. A matching generated
+  environment tag is required to expand captures. Embedded callables must
+  also match the owner's environment slot. Free functions and ordinary
+  bound methods expose no capture storage. Inspection never invokes them.
+- A validated `NativeResource` shows its open or closed state, ownership,
+  parent and provider IDs, dependent count and view epoch. A provider must
+  be a live sibling resource. The debugger never follows or displays the
+  native handle, calls a release operation or reads foreign storage.
+  Borrowed native arguments and unrecognized layouts remain unavailable.
+
+#### Read budgets and invalidation
+
+The adapter keeps up to eight native-frame descriptors per pause. It
+issues at most 128 memory requests per task page, retaining up to 128 KiB
+of task read data. Adjacent records share a 512-byte window, or 4 KiB
+for frames. An unreadable window can be retried at the exact requested
+range. Partial or inconsistent records fail the request. Source text and
+read windows expire with the page. Large ownership registries use the
+separate [ownership path](#ownership-aware-inspection).
+
+The [adapter](../../driver/debug/debug_view.c) indexes repeated handles
+by their paused storage and path. IDs resolve directly within the current
+pause. Handle and index capacity grows in powers of two within 32 MiB.
+The adapter rejects an expansion when it cannot allocate the next block
+or represent another DAP ID. An incomplete page rolls back unpublished
+IDs and index entries. A published ID is never rebound to new storage.
+Continue, a new stop, invalidation, exit and detach discard references.
+These budgets leave task admission, scheduling and ownership unchanged.
+
+Run [the lifecycle regression](../../tests/harness/debug_tasks_tests.py)
+and [the page regression](../../tests/harness/debug_task_pages_tests.py)
+with `--compiler` and optionally `--lldb-dap`. The first also accepts
+`--profile` or `--compare` with an earlier 13.14 executable.
 
 ### Ownership-aware inspection
 
-Add explicit read-only runtime queries for:
+Set `MEO_DEBUG_OWNERSHIP=1` in the environment that starts the debugger
+and target. Leave it unset for ordinary debugging. This is an inspection
+option, with no change to [Meo ownership rules](../language/ownership.md).
+`MEO_DEBUG_RAW_C` bypasses Meo presentation.
 
-- ownership role and validity of locals/fields;
-- weak-handle live/expired state;
-- object allocation type, owner relationships and task ownership;
-- per-isolate allocation counts/peaks already tracked by validation modes.
+The [runtime](../../runtime/memory/object_runtime/01_meo_object_runtime.inc)
+uses its validation registries. Each isolate reserves 196 native-endian
+64-bit words in validation builds. Before mapped statements the runtime
+refreshes the export when enabled. Changes to registration, parent links or
+subtree validity invalidate it. The target does no extra heap allocation for
+the snapshot. The debugger never calls a target function, acquires a weak
+control or stores a managed reference in the target.
 
-Do not walk arbitrary generated memory layouts from the adapter. Queries must
-respect moved objects, weak control blocks, suspended owners and isolate
-boundaries without altering lifetime.
+The first four words contain a version tag and counts of live objects,
+weak controls and weak collection entries. These are live counts, not
+byte totals or peaks. Through 32 objects and 32 controls the export
+contains the rows inline. Above either threshold the same export
+describes the isolate's existing validation lists and native field offsets.
+
+On a stack request the [adapter](../../driver/debug/debug_view.c) reads
+the export from the first mapped frame. Small registries are validated
+inline. For larger ones it retains a 120-byte descriptor including counts
+and registry offsets. A stack, scope summary or scalar read does not walk
+either list. Variables containing managed references, Watch and hover can
+each trigger the first full walk, even before the user opens Locals.
+An editor that opens Locals automatically may trigger the walk immediately.
+
+The debugger defers the original response. Each in-flight walk can use
+four 1 KiB aligned windows in a FIFO cache (4,136 bytes including metadata
+on these hosts). Only validated registry links select records. Records
+crossing a window boundary use an exact read. If LLDB reports an unreadable
+window the adapter retries the record alone. If cache allocation fails,
+the adapter uses exact reads throughout. Short, mismatched and malformed
+replies never populate the cache. Raw window contents stay inside the
+adapter and are discarded when the walk ends. The target allocates nothing
+for the cache. Sparse heaps can require more bytes than exact reads.
+
+The [adapter table](../../driver/debug/ownership_snapshot.h) checks lengths,
+reverse links, pending state, termination, duplicate identities, parent
+chains and both directions of weak links. It never follows a parent
+address into target memory. Incomplete tables cannot authorize traversal
+or establish expiry. Later lookups use binary search on the validated
+table. Up to eight frame tables are cached per pause. Cancellation stops
+a pending detail walk on reply. Resume, invalidation and disconnect retire
+the generation and prevent stale replies from publishing. Outstanding
+buffers are released on reply or session teardown.
+
+The compiler records the actual `meo_frame_` member for parameters and
+locals moved to exception storage. Locals requests fetch children of
+`meo_exception_state` and filter by function and source scope. Evaluation
+uses the same member mapping without evaluating user code. Missing
+native debug information still prevents inspection.
+
+Variables includes an `[isolate]` summary. DAP `meoOwnership` reports the
+compiler role and `meoIsolate` on Locals carries the counts. A copied child
+has a separate identity and parent. Native resources are opaque. Watch
+and hover accept paths such as `this?.v_x` and `w_leaf?.v_x` after checking
+the control and reverse link. An absent handle shows `null`. A registered
+control whose target has been cleared shows `<expired>` and cannot be
+traversed. Missing, foreign or incomplete records yield `<unavailable>`.
+IDs are local to an isolate and a registration, never durable handles.
+
+[The regression](../../tests/harness/debug_ownership_tests.py) runs a real
+CLI project twice, comparing weak expiry, resource release order, allocator
+events and the shutdown ledger with inspection disabled and enabled.
+[The adapter probe](../../tests/fixtures/debug_handlers_probe.c) covers
+malformed relationships, interrupted reads and allocation failure. The
+paired project keeps 34 extra objects and weak controls live through an
+exception and checks both ends of the registry.
 
 ### Postmortem/tracing fallback
 
@@ -913,8 +1104,11 @@ backend workstream, not a requirement for the Clang/LLDB MVP.
 | 6 | Stepping policy across control flow | Stepping fixture matrix |
 | 7 | Exception stops and trace agreement | Caught/uncaught tests |
 | 8 | VS Code extension and syntax grammar | Editor breakpoint workflow |
-| 9 (first slice complete) | Read-only hover/watch evaluation (scalar locals, enum/flags, one primitive field) | Scripted and extension-host paused-value tests |
-| later | Tasks/isolates, ownership view, other backends | Scoped design and tests |
+| 9 (13.10) | Read-only hover/watch evaluation of scoped values, nested fields and checked list indices | Scripted and extension-host paused-value tests |
+| 13.11 | Opt-in ownership and weak inspection | Paired project runs and registry validation |
+| 13.11A | Larger registries and exception-frame locals | Paired runs and installed VSIX |
+| 13.11B | Lazy registry reads and bounded caching | Five-stop profile, fault probes and installed VSIX |
+| later | Tasks/isolates, other backends | Scoped design and tests |
 
 ## Verification principles
 

@@ -282,6 +282,20 @@ static void parse_switch_statement(Parser *p, Statement *node, int depth) {
 Statement *parser_statement(Parser *p, int depth) {
     Statement *node = allocate(sizeof(*node));
     SourceRange range = p->token.range;
+    if (p->token.kind == NAME) {
+        Parser probe = *p;
+        advance(&probe);
+        locate(p->token);
+        if (equal(probe.token.text, ":")) {
+            node->loop_label = allocate(sizeof(Token));
+            *node->loop_label = parser_name(p, 0);
+            require(p, ":");
+            if (!equal(p->token.text, "while") && !equal(p->token.text, "for")) {
+                locate(*node->loop_label);
+                fail("a label must name a while or for-in loop");
+            }
+        }
+    }
     node->token = p->token;
     if (take(p, "atomic")) {
         node->kind = BLOCK;
@@ -397,6 +411,10 @@ Statement *parser_statement(Parser *p, int depth) {
             node->value = parse_expression(p, 1, 0);
         }
     }
+    if ((node->kind == BREAK || node->kind == CONTINUE) && p->token.kind == NAME) {
+        node->loop_label = allocate(sizeof(Token));
+        *node->loop_label = parser_name(p, 0);
+    }
     if (node->kind != BLOCK && node->kind != IF && node->kind != WHILE &&
         node->kind != FOR_IN && node->kind != TRY && node->kind != SWITCH)
         require(p, ";");
@@ -445,17 +463,61 @@ static Statement *checked_block(Parser *p, int depth, DiagnosticReport *report) 
     return body;
 }
 
+typedef struct LoopName {
+    Token *name;
+    const struct LoopName *outer;
+} LoopName;
+
+/* Each function, including a lambda, parses its own depth-zero block.
+   Resolve even unreachable jumps before analysis or iterator expansion. */
+static void resolve_loop_names(Statement *s, const LoopName *outer) {
+    for (; s; s = s->next) {
+        LoopName loop = {s->loop_label, outer};
+        const LoopName *scope = outer;
+        if (s->loop_label) {
+            const LoopName *match = outer;
+            while (match && !equal(match->name->text, s->loop_label->text))
+                match = match->outer;
+            if (s->kind == BREAK || s->kind == CONTINUE) {
+                if (!match) {
+                    locate(*s->loop_label);
+                    fail("no enclosing loop labeled '%s' in this jump scope", s->loop_label->text);
+                }
+                semantic_observe(MEO_SEMANTIC_LABEL_REFERENCE, s->loop_label,
+                                 INVALID, match->name, NULL);
+                s->loop_label = match->name;
+            } else {
+                if (match) {
+                    locate(*s->loop_label);
+                    fail("duplicate active loop label '%s'", s->loop_label->text);
+                }
+                semantic_observe(MEO_SEMANTIC_LABEL_DECLARATION, s->loop_label,
+                                 INVALID, s->loop_label, NULL);
+                scope = &loop;
+            }
+        }
+        resolve_loop_names(s->body, scope);
+        resolve_loop_names(s->alternative, outer);
+        for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next)
+            resolve_loop_names(arm->body, outer);
+        for (CatchClause *c = s->catches; c; c = c->next)
+            resolve_loop_names(c->body, outer);
+        resolve_loop_names(s->finally_body, NULL);
+    }
+}
+
 Statement *parser_block(Parser *p, int depth) {
     Statement *body = NULL;
     Statement **statement = &body;
     if (depth > 256)
         fail("block nesting limit exceeded");
     require(p, "{");
-    if (meo_context->report) return checked_block(p, depth, meo_context->report);
-    while (!take(p, "}")) {
+    if (meo_context->report) body = checked_block(p, depth, meo_context->report);
+    else while (!take(p, "}")) {
         *statement = parser_statement(p, depth + 1);
         statement = &(*statement)->next;
     }
+    if (!depth) resolve_loop_names(body, NULL);
     return body;
 }
 

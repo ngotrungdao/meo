@@ -61,8 +61,9 @@ The current compiler supports:
   `meo test [path]` now discovers `src/*_test/` modules, generates a runner for
   `bool test_*()` functions, publishes test executables as separate
   `build/__meo_test_<module>` artifacts and reports per-test pass/fail lines
-  with exit status. The first test slice is limited to bool-returning tests and
-  has no filtering, per-test process isolation or `std.test` package yet.
+  with exit status. [Test Explorer](testing.md#vs-code-test-explorer)
+  uses execution-free discovery, exact selection, per-case JSON results and
+  selected-test debugging. Application packages and bool tests are supported.
   The first debugger-presentation slice now shows qualified Meo frame names,
   hides unmapped helper frames/temporaries and presents scalar arguments,
   locals, booleans and typed enum/flags numbers from sidecar metadata,
@@ -77,13 +78,13 @@ The current compiler supports:
   stops in `next`, `stepIn` and `stepOut`, returning to source-visible lines;
   the matrix covers methods, generics, closures, switch, try/finally, loops,
   short-circuit expressions, for-in, interface dispatch and stepping from
-  catch-handler/finally/outer-catch code. Stepping directly over a
-  same-function throw/rethrow now uses temporary handler breakpoints from
-  sidecar metadata, including caller-frame propagation in the same source
-  file, and restores user breakpoints. Arithmetic faults reach `finally`
-  cleanup and exit 1 with their diagnostic. Cross-source handler files,
-  switch fallthrough and loop `break`/`continue` are documented unsupported;
-  Milestone 6 is complete for the current matrix.
+  catch-handler/finally/outer-catch code. [Synchronous stepping](../architecture/debugger-roadmap.md#synchronous-stepping-139)
+  follows throw and rethrow across source files, restores user breakpoints
+  and covers nested loop exits and switch arms without fallthrough on
+  Windows and WSL. Arithmetic faults reach `finally` cleanup and exit 1.
+  Stepping covers labeled `break` and `continue` through `finally`. Put one statement per line and rebuild
+  after editing a source. Conditional breakpoints, hit counts and logpoints
+  are unsupported in the Meo adapter.
   Milestone 7 is complete for synchronous ordinary exceptions: throw/rethrow
   statement site metadata is emitted,
   the DAP `meo-throw` filter adds throw-site breakpoints, and the uncaught
@@ -105,21 +106,33 @@ The current compiler supports:
   pause without a ledger failure. The runtime `MeoThrowTrace` is exposed
   separately in `exceptionInfo` (`details.runtimeTrace`) even when it differs
   from the native frame chain.
+  [Live task inspection](../architecture/debugger-roadmap.md#async-tasks-and-isolates)
+  is opt-in through `meo.debugTasks` or `MEO_DEBUG_TASKS=1`. It presents
+  paged logical frames, wait and cancellation state, live parked locals,
+  checked object relationships, recursive fields, nested lists, maps,
+  sets, string pages, verified closure captures and native resource
+  status for the selected isolate in a separate Variables scope.
   Milestone 8 is complete for the editor extension: `.meo` highlighting and
   language configuration are generated from the lexer vocabulary; VS Code
-  create/build/run/debug commands use the `meo` CLI; the `meo` launch type
+  create/check/build/test/run/debug commands use the `meo` CLI; the `meo` launch type
   starts `meo debug --dap`; error/status actions cover missing compiler,
   LLDB, outside-project files and unsupported targets. The installable VSIX
-  and a real Windows VS Code extension-host breakpoint/continue acceptance
-  were verified. Linux/WSL and macOS extension-host UI runs remain unverified;
-  their package and CLI/DAP paths are covered separately.
-  The first read-only debugger evaluate slice now answers DAP `evaluate` for
-  primitive locals/parameters, enum/flags values and one primitive field on a
-  value or strong local (including strong `this` fields). Unsupported calls,
-  assignments and expressions are rejected without changing target state.
-  String/aggregate values, weak `this` member access and nested/optional paths
-  remain deferred. Verified on Windows and WSL, plus the real Windows VS Code
-  extension-host paused-value path.
+  passed the [installed workflows](../roadmap.md#1315--verify-the-shipped-developer-workflow)
+  on Windows x64, native Linux
+  VS Code under WSLg x64 and experimental macOS arm64. The Mac screen
+  was locked. The editor verified changes and restoration there, with native
+  Undo excluded. The Windows full
+  ZIP includes LLDB DAP and its DLLs. Linux and macOS use
+  [host debugger tools](installation.md#debugger-prerequisites).
+  [Paused inspection](../architecture/debugger-roadmap.md#read-only-debugger-hover-and-watch)
+  shares scoped values between Variables, Watch and debug hover. Supported
+  reads include nullable strings, bounded Unicode previews, aggregate fields,
+  nested value, strong and embedded paths, and literal indices into strong
+  local `List<int64>` values. Calls, assignments and stale references are
+  rejected. Set `MEO_DEBUG_OWNERSHIP=1` for [ownership summaries](../architecture/debugger-roadmap.md#ownership-aware-inspection),
+  live isolate counts and validated weak paths such as `this?.v_x`.
+  Larger registries defer detailed reads until managed values are requested. Compiler mappings also
+  expose scoped local and parameter values held in exception storage.
   LSP Phases L0 through L6 are complete: generic JSON is shared under
   `driver/common`, the immutable `driver/analysis` service/snapshot boundary is
   implemented, and `MeoAnalysisResult` exposes locals, parameters, fields,
@@ -127,18 +140,28 @@ The current compiler supports:
   resolved types. `meo check [path]` and the shared project/source loader with
   in-memory overrides are implemented. The Phase L3 LSP server core now serves
   stdio JSON-RPC with full-document sync, versioned diagnostics, definition,
-  typed hover and document symbols. The dependency-free VS Code LSP client now
+  typed hover, document symbols, references, document highlights and workspace
+  symbols. [Completion and signature help](../architecture/lsp.md#completion-and-signature-help-137)
+  use compiler-backed cursor probes. [Project rename](../architecture/lsp.md#safe-rename-138)
+  verifies bindings in an isolated analysis before returning edits.
+  Renaming an explicit module alias updates only its declaring file.
+  A loop label supports definition, references, highlights and rename within
+  its jump scope. The Meo grammar highlights label declarations and uses.
+  [Semantic highlighting and edits](../architecture/lsp.md#semantic-highlighting-hints-and-edits-1312)
+  include optional type hints, checked import suggestions and document
+  formatting shared with `meo fmt`.
+  The dependency-free VS Code LSP client now
   spawns `meo lsp --stdio`, publishes inline diagnostics and serves definition
-  and hover providers. Dynamic snapshot paths, multi-root clients, repeated
+  and hover providers, Outline, Find All References, document highlights and
+  symbol search within a file or workspace. The client
+  retries a crashed root once and supports manual restart. Dynamic snapshot paths, multi-root clients, repeated
   edits/restarts and WSL/Linux plus macOS package validation are covered by the
   hardening pass.
 
-GitHub Actions CI now runs the quick tier, analysis probes, docs checks and
-(on Windows) the real VS Code extension-host acceptance for pull requests and
-`main` pushes. A tag-driven release workflow builds verified Linux, Windows
-and macOS self-contained archives (all bundling their Clang toolchain) plus
-the VSIX and publishes checksummed GitHub release assets. See
-[CI/CD and releases](ci-cd.md).
+[CI and release](ci-cd.md) stage each archive once and use one VSIX.
+The installed checks exercise CLI rollback and LSP reuse, native debugger
+sessions and the LSP and debugger in separate desktop editor profiles.
+The release job requires all three hosts before publication.
 The quick tier also includes a non-network async runtime smoke covering tasks,
 channels, atomics and async operations/backends; counted async allocation
 audits and sanitizer coroutine probes exercise cancellation, cleanup and

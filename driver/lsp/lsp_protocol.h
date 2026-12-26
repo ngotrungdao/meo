@@ -6,13 +6,16 @@
 #include <stdio.h>
 
 typedef struct {
-    FILE *input;
+    int (*read_input)(char *, int, int);
+    char buffer[16384], line[8193];
+    size_t cursor, end, used, length, received;
+    int have_length;
+    char *body;
     FILE *output;
 } MeoLspTransport;
 
-void meo_lsp_transport_init(MeoLspTransport *transport, FILE *input, FILE *output);
-/* Returns 1 for a message, 0 for clean EOF, -1 for a framing/read error. */
-int meo_lsp_transport_read(MeoLspTransport *transport, char **body, size_t *length);
+/* 1 frame, 0 EOF, -1 failure, -2 incomplete nonblocking read. */
+int meo_lsp_transport_read(MeoLspTransport *transport, char **body, size_t *length, int wait);
 int meo_lsp_transport_write(MeoLspTransport *transport, const MeoJson *message);
 
 /* JSON-RPC envelope helpers. id may be NULL for notifications. */

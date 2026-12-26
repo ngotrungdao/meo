@@ -58,7 +58,7 @@ TypePattern *parser_type_pattern(Parser *p, int object_qualifier) {
     pattern->name = p->token;
     advance(p);
     if (take(p, ".")) {
-        Module *module = imported_module(p->unit, pattern->name.text);
+        Module *module = resolve_import_qualifier(p->unit, pattern->name);
         if (!module) {
             locate(pattern->name);
             fail("module '%s' is not imported in this file", pattern->name.text);
@@ -104,7 +104,7 @@ static Token reference_name(Parser *p, RuntimeType *runtime) {
              p->token.text);
     name = parser_symbol(p);
     if (take(p, ".")) {
-        Module *module = imported_module(p->unit, name.text);
+        Module *module = resolve_import_qualifier(p->unit, name);
         if (!module) {
             locate(name);
             fail("module '%s' is not imported in this file", name.text);
@@ -365,36 +365,42 @@ void parser_check_disabled_collection(Parser *p) {
 }
 
 /* Probe a type's token shape without looking it up. */
-int parser_skip_type(Parser *p);
+static int skip_type(Parser *p, int observe);
 
-int parser_skip_type_list(Parser *p) {
+static int skip_type_list(Parser *p, int observe) {
     if (++p->type_depth > 128)
         fail("generic type nesting limit exceeded");
     int valid;
     do {
         if (!take(p, "weak")) take(p, "embed");
-        valid = parser_skip_type(p);
+        valid = skip_type(p, observe);
     } while (valid && take(p, ","));
     valid = valid && take(p, ">");
     p->type_depth--;
     return valid;
 }
 
-int parser_skip_type(Parser *p) {
+static int skip_type(Parser *p, int observe) {
     if (p->token.kind != NAME)
         return 0;
     parser_check_disabled_collection(p);
+    Token qualifier = p->token;
     advance(p);
     if (take(p, ".")) {
+        if (observe) resolve_import_qualifier(p->unit, qualifier);
         if (p->token.kind != NAME)
             return 0;
         advance(p);
     }
-    if (take(p, "<") && !parser_skip_type_list(p))
+    if (take(p, "<") && !skip_type_list(p, observe))
         return 0;
     take(p, "?");
     return 1;
 }
+
+int parser_skip_type(Parser *p) { return skip_type(p, 0); }
+int parser_skip_type_list(Parser *p) { return skip_type_list(p, 0); }
+int parser_deferred_type(Parser *p) { return skip_type(p, 1); }
 
 int parser_starts_type_arguments(Parser *p) {
     Parser probe = *p;

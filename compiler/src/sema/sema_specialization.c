@@ -319,6 +319,7 @@ static int builtin_arguments(Expression *e) {
 
 static void discover(Expression *e, Type expected, Class *weak) {
     if (!needs_visit(e)) return;
+    semantic_cursor(e);
     locate(e->token);
     Function *target = NULL;
     StructType *callable = NULL;

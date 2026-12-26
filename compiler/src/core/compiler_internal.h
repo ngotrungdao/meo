@@ -53,6 +53,7 @@ typedef struct ModuleImport {
     const char *qualifier;
     ImportSelection *selections;
     struct ModuleImport *next;
+    int explicit_alias;
 } ModuleImport;
 typedef struct FieldWrite {
     struct Expression *target;
@@ -315,6 +316,7 @@ typedef struct Expression {
     Token token;
     struct Expression *left, *right, *arguments, *next;
     const char *argument_label;
+    const Token *argument_label_token;
     const char *interpolation_end;
     SwitchArm *switch_arms;
     TypeArgument *type_arguments;
@@ -537,6 +539,7 @@ typedef struct {
 
 typedef struct Statement {
     StatementKind kind;
+    Token *loop_label; /* Shared by the loop and its resolved named jumps. */
     Token token;
     Type type;
     Expression *value;
@@ -681,6 +684,7 @@ Module *module_standard(Token name, int legacy);
 RuntimeType runtime_type_named(const char *name, Module *module);
 ReferenceTraits runtime_traits(RuntimeType type);
 Module *imported_module(SourceUnit *unit, const char *name);
+Module *resolve_import_qualifier(SourceUnit *unit, Token qualifier);
 Module *selective_module(SourceUnit *unit, const char *name);
 Module *token_module(Token token);
 static inline int string_sink_result(Function *fn) {
@@ -733,6 +737,7 @@ static inline int snapshot_value(Type type) {
     return base == TEXT || is_primitive_scalar(base);
 }
 int has_nullable_storage(Type type);
+Binding *lookup_binding(Expression *e);
 Binding *find_local(const char *name);
 Binding *find_local_declaration(BindingId id);
 void bind_declaration(Statement *s, Type type, Class *owner);
@@ -863,6 +868,8 @@ Type hint(Expression *e);
 Type primitive_method_result(Expression *call, Type source);
 int callable_may_skip(Expression *call, Binding *binding);
 const ResolvedDefaultCall *resolve_default_call(Expression *call, Type receiver);
+struct MeoCursorQuery;
+void compiler_cursor_defaults(struct MeoCursorQuery *, Type);
 Function *compiler_default_binding(Type receiver, Token method);
 int has_fractional_literal(Expression *e);
 typedef enum { RESOURCE_NAMED, RESOURCE_FACTORY, RESOURCE_CLOSED } ResourceContractKind;
@@ -966,15 +973,26 @@ typedef enum {
     MEO_SEMANTIC_FUNCTION_REFERENCE,
     MEO_SEMANTIC_CLASS_REFERENCE,
     MEO_SEMANTIC_STRUCT_REFERENCE,
-    MEO_SEMANTIC_ENUM_MEMBER_REFERENCE
+    MEO_SEMANTIC_ENUM_MEMBER_REFERENCE,
+    MEO_SEMANTIC_ALIAS_DECLARATION,
+    MEO_SEMANTIC_ALIAS_REFERENCE,
+    MEO_SEMANTIC_LABEL_DECLARATION,
+    MEO_SEMANTIC_LABEL_REFERENCE
 } MeoSemanticEventKind;
 typedef struct SemanticObserver {
+    void (*cursor)(void *, Expression *);
     void *context;
     int (*event)(void *context, int kind, const Token *token, Type type,
                  const void *target, const void *owner);
 } SemanticObserver;
 
 #include "context/compiler_context.h"
+
+static inline void semantic_cursor(Expression *expression) {
+    SemanticObserver *observer = meo_context->semantic_observer;
+    if (observer && observer->cursor && (expression->kind == CALL || expression->kind == METHOD))
+        observer->cursor(observer->context, expression);
+}
 
 static inline void semantic_observe(int kind, const Token *token, Type type,
                                     const void *target, const void *owner) {

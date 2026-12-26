@@ -26,4 +26,7 @@ int meo_analysis_project_analyze_sources(MeoAnalysisService *service,
                                          char *error, size_t error_capacity,
                                          int allow_non_entry_main);
 
+int meo_analysis_module_entry(MeoAnalysisService *service, MeoAnalysisProject *project,
+                            const char *module, MeoAnalysisSnapshot **snapshot,
+                            char *error, size_t error_capacity);
 #endif

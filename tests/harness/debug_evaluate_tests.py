@@ -13,18 +13,65 @@ import time
 from debug_engine_probe import Dap
 
 
+# Test package only. Count runtime allocator transitions across each pause,
+# including balanced allocate/free pairs, and verify shutdown independently.
+LEDGER = r"""
+#include <stdlib.h>
+#include <stdint.h>
+static int64_t events, outstanding, snapshot;
+static void checkExit(void) {
+    if (outstanding || !events) abort();
+}
+static void checkpoint(void) {
+    static int installed;
+    if (!installed && atexit(checkExit)) abort();
+    installed = 1;
+    snapshot = events;
+}
+static void verifyPause(void) {
+    if (events != snapshot) abort();
+}
+static void *recordNew(void *ptr) {
+    ++events;
+    if (ptr) ++outstanding;
+    return ptr;
+}
+static void *recordResize(void *old, size_t n) {
+    ++events;
+    int fresh = !old;
+    void *ptr = realloc(old, n);
+    if (fresh && ptr) ++outstanding;
+    return ptr;
+}
+static void recordDrop(void *ptr) {
+    if (ptr) { ++events; --outstanding; }
+    free(ptr);
+}
+#define malloc(n) recordNew(malloc(n))
+#define calloc(n,w) recordNew(calloc(n,w))
+#define realloc(p,n) recordResize(p,n)
+#define free(p) recordDrop(p)
+"""
+
 SOURCE = """module evaluate_probe;
 
 import std.console { print };
+extern "C" void checkpoint();
+extern "C" void verifyPause();
 
 struct Pair { int64 v_x; int64 v_y; }
 enum Color : uint8 { Red = 1, Green = 2 }
 
+struct Box { Pair v_pair; }
+class Child { int64 v_number; }
 class Counter {
+    Child e_child;
     int64 v_value;
     constructor(int64 v_start) {
         this.v_value = v_start;
+        unsafe { checkpoint(); }
         int64 v_marker = 0;
+        unsafe { verifyPause(); }
     }
     int64 bump(int64 v_by) {
         this?.v_value = this?.v_value + v_by;
@@ -34,23 +81,41 @@ class Counter {
 
 int64 inspect(int64 v_a, int64 v_b) {
     Pair v_pair = Pair(11, 12);
+    Box v_box = Box(v_pair);
+    string v_text = "héllo🌍";
+    string v_empty = "";
+    string? v_none = null;
+    string? v_some = "雪";
+    string v_long = "LONG_TEXT";
+    if (v_a < v_b) {
+        int64 v_gone = 13;
+    }
     bool v_ok = v_a < v_b;
     Color v_color = Color.Green;
     int64 v_sum = v_a + v_b;
-    return v_sum;
+    unsafe { checkpoint(); }
+    int64 v_checked = v_sum;
+    unsafe { verifyPause(); }
+    return v_checked;
 }
 
 void main() {
     int64 v_value = inspect(1, 2);
     Counter s_counter = new Counter(10);
+    s_counter.e_child = new Child();
+    List<int64> s_items = new List<int64>();
+    s_items.add(17);
+    s_items.add(31);
     int64 v_result = s_counter.bump(1);
+    unsafe { checkpoint(); }
     int64 v_before = s_counter.v_value;
+    unsafe { verifyPause(); }
     print(`COUNTER=${s_counter.v_value}`);
     if (v_value + v_result == 999) {
         return;
     }
 }
-"""
+""".replace("LONG_TEXT", "a" * 4095 + "🌍")
 
 
 INITIALIZE = {
@@ -105,10 +170,13 @@ def main():
             raise RuntimeError("create failed: " + result.stderr)
         project = work / "evaluate_probe"
         source = project / "src" / "evaluate_probe" / "main.meo"
+        with (project / "meo.toml").open("a", encoding="utf-8") as manifest:
+            manifest.write('\n[native]\nsource="ledger.h"\n')
+        (project / "ledger.h").write_text(LEDGER, encoding="utf-8")
         source.write_text(SOURCE, encoding="utf-8")
         lines = SOURCE.splitlines()
         inspect_line = next(i for i, line in enumerate(lines, 1)
-                            if "return v_sum;" in line)
+                            if "int64 v_checked =" in line)
         constructor_line = next(i for i, line in enumerate(lines, 1)
                                 if "int64 v_marker" in line)
         main_line = next(i for i, line in enumerate(lines, 1)
@@ -146,6 +214,35 @@ def main():
                 raise RuntimeError("evaluate probe did not stop in inspect: " +
                                    repr(stack))
             frame = stack[0]["id"]
+            old_frame = frame
+            scopes = dap.response(dap.send("scopes", {"frameId": frame}))["body"]["scopes"]
+            ref = next(x["variablesReference"] for x in scopes if x["name"] == "Locals")
+            values = dap.response(dap.send("variables", {"variablesReference": ref}))["body"]["variables"]
+            locals_by_name = {v["name"]: v for v in values}
+            if "v_gone" in locals_by_name:
+                raise RuntimeError("out-of-scope local visible")
+            expect_rejected(dap, frame, "v_gone", "out of scope")
+            for name, expected in {
+                "v_text": '"héllo🌍" [10 bytes]', "v_empty": '"" [0 bytes]',
+                "v_none": "null", "v_some": '"雪" [3 bytes]',
+                "v_long": '"' + "a" * 4095 + '" [4099 bytes, truncated]',
+                "v_pair": "Pair", "v_box": "Box",
+            }.items():
+                local = locals_by_name[name]
+                if local["value"] != expected:
+                    raise RuntimeError(f"wrong {name} preview {local['value'][-65:]!r}")
+                for context in ("hover", "watch"):
+                    expect_value(dap, frame, name, expected, local["type"], context)
+            box = evaluate(dap, frame, "v_box", "watch")["body"]
+            for child, value in (("v_pair", "Pair"), ("v_y", "12")):
+                fields = dap.response(dap.send("variables", {
+                    "variablesReference": box["variablesReference"],
+                }))["body"]["variables"]
+                box = next(field for field in fields if field["name"] == child)
+                if box["value"] != value:
+                    raise RuntimeError("aggregate expansion mismatch: " + repr(box))
+            expect_value(dap, frame, "v_box.v_pair.v_y", "12", "int64")
+            expect_rejected(dap, frame, "v_pair[0]", "index")
             expect_value(dap, frame, "v_a", "1", "int64")
             expect_value(dap, frame, "v_b", "2", "int64", "watch")
             expect_value(dap, frame, "v_sum", "3", "int64")
@@ -153,6 +250,12 @@ def main():
             expect_value(dap, frame, "v_color", "Color(2)", "Color")
             expect_value(dap, frame, "v_pair.v_y", "12", "int64")
             expect_rejected(dap, frame, "v_a + 1", "field paths")
+            for bad in ("*v_a", "&v_a", "v_pair->v_x", "v_a = 2", "v_a++", "v_" + "a" * 512):
+                expect_rejected(dap, frame, bad, "field paths")
+            for bad in ("v_box.missing.v_y", "v_box.v_pair.v_y()", "v_box.v_pair.v_y.extra"):
+                expect_rejected(dap, frame, bad, "unavailable")
+            if dap.response(dap.send("readMemory", {"memoryReference": "0x0", "count": 1})).get("success"):
+                raise RuntimeError("client memory request accepted")
             expect_rejected(dap, frame, "v_missing", "not a local")
             stale = evaluate(dap, 999999, "v_a")
             if stale.get("success") or "no longer available" not in \
@@ -167,6 +270,12 @@ def main():
             if not stack or stack[0].get("name") != "evaluate_probe.Counter.constructor":
                 raise RuntimeError("constructor stop was not reached: " + repr(stack))
             frame = stack[0]["id"]
+            expect_rejected(dap, old_frame, "v_a", "no longer available")
+            if dap.response(dap.send("variables", {"variablesReference": ref})).get("success"):
+                raise RuntimeError("stale variable reference accepted")
+            expect_rejected(dap, frame, "v_marker", "out of scope")
+            expect_rejected(dap, frame, "this.e_child.v_number", "null parent")
+            expect_value(dap, frame, "this.e_child", "null", "Child")
             expect_value(dap, frame, "this.v_value", "10", "int64")
             expect_value(dap, frame, "v_start", "10", "int64")
 
@@ -179,6 +288,16 @@ def main():
                 raise RuntimeError("main print stop was not reached: " + repr(stack))
             frame = stack[0]["id"]
             expect_value(dap, frame, "s_counter.v_value", "11", "int64")
+            expect_value(dap, frame, "s_counter.e_child.v_number", "0", "int64", "watch")
+            main_ref = dap.response(dap.send("scopes", {"frameId": frame}))["body"]["scopes"][0]["variablesReference"]
+            main_vars = dap.response(dap.send("variables", {"variablesReference": main_ref}))["body"]["variables"]
+            if not any(v["name"] == "s_items" and v["type"] == "List<int64>" for v in main_vars):
+                raise RuntimeError("missing concrete list type")
+            expect_value(dap, frame, "s_counter.e_child.v_number", "0", "int64")
+            expect_value(dap, frame, "s_items[1]", "31", "int64")
+            expect_rejected(dap, frame, "s_items[2]", "bounds")
+            for index in ("-1", "4096", "1+1", "v_result", "999999999999999999999"):
+                expect_rejected(dap, frame, f"s_items[{index}]", "index")
             expect_value(dap, frame, "v_result", "11", "int64")
             expect_rejected(dap, frame, "s_counter.bump(5)", "field access")
             expect_rejected(dap, frame, "s_counter.v_value = 99", "field access")
@@ -209,10 +328,14 @@ def main():
             if exit_code != 0 or "COUNTER=11" not in text or "COUNTER=16" in text:
                 raise RuntimeError("rejected evaluation changed the counter: exit=" +
                                    repr(exit_code) + " output=" + repr(text))
+            reply = dap.response(dap.send("disconnect", {}), timeout=30)
+            if not reply.get("success") or dap.process.wait(timeout=30):
+                raise RuntimeError("debugger failed to disconnect after evaluation")
         finally:
             dap.close()
     print("PASS Meo debugger read-only evaluate")
     print("locals, parameters, enums, this and value/strong field paths show paused values")
+    print("allocator ledger unchanged at all stops, zero outstanding at exit")
     print("calls and assignments are rejected without changing the counter")
 
 

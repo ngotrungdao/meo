@@ -52,18 +52,23 @@ jobs:
           python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
           python3 tests/harness/check_bundled_toolchain.py \
             --compiler "$RUNNER_TEMP/meo-install/meo"
-      - name: Package release assets
-        run: |
-          mkdir -p release
-          version="${GITHUB_REF_NAME#v}"
-          tar -C "$RUNNER_TEMP/meo-install" \
-            -czf "release/meo-${version}-linux-x64.tar.gz" .
-          python3 scripts/package_vscode_extension.py \
-            --output "release/meo-${version}.vsix"
+      - name: Stage versioned linux-x64 archive
+        run: python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release
       - uses: actions/upload-artifact@v4
         with:
-          name: release-linux
-          path: release/*
+          name: meo-linux-x64
+          path: release/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Stage the shared extension
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("editors/vscode/package.json"))["version"])')
+          python3 scripts/package_vscode_extension.py --output "release/meo-$version.vsix"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meo-vscode
+          path: release/*.vsix
           if-no-files-found: error
           retention-days: 7
 
@@ -86,6 +91,7 @@ jobs:
           install: >-
             mingw-w64-x86_64-clang=23.1.8-1
             mingw-w64-x86_64-lld=23.1.8-1
+            mingw-w64-x86_64-lldb=23.1.8-2
             mingw-w64-x86_64-llvm-tools=23.1.8-1
             mingw-w64-x86_64-compiler-rt=23.1.8-1
             mingw-w64-x86_64-gcc
@@ -118,32 +124,13 @@ jobs:
             --save "$env:RUNNER_TEMP\analysis-context" --llvm-root dist
       - name: Check documentation
         run: python scripts\check_docs.py
-      - name: Install VS Code CLI
-        shell: pwsh
-        run: |
-          choco install vscode --no-progress -y
-          $candidates = @(
-            "$env:ProgramFiles\Microsoft VS Code\bin\code.cmd",
-            "$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin\code.cmd"
-          )
-          $code = $candidates | Where-Object { Test-Path -LiteralPath $_ } |
-            Select-Object -First 1
-          if (-not $code) { throw "VS Code CLI was not installed" }
-          "VSCODE_CLI=$code" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
-      - name: Run VS Code command-provider test
-        run: python tests\harness\check_meo_vscode_commands.py --compiler "$PWD\dist\meo.exe"
-      - name: Run VS Code LSP extension-host acceptance
-        run: python tests\harness\check_meo_lsp_extension_host.py --compiler "$PWD\dist\meo.exe" --code "$env:VSCODE_CLI"
-      - name: Package release assets
-        shell: pwsh
-        run: |
-          $version = (Get-Content editors\vscode\package.json -Raw | ConvertFrom-Json).version
-          New-Item -ItemType Directory -Force -Path release | Out-Null
-          Compress-Archive -Path "dist\*" `
-            -DestinationPath "release\meo-$version-windows-x64.zip" -CompressionLevel Optimal
+      - name: Check VS Code command provider
+        run: python tests/harness/check_meo_vscode_commands.py --compiler dist/meo.exe
+      - name: Stage versioned windows-x64 archive
+        run: python scripts/release_archive.py --install dist --output release
       - uses: actions/upload-artifact@v4
         with:
-          name: release-windows
+          name: meo-windows-x64
           path: release/*.zip
           if-no-files-found: error
           retention-days: 7
@@ -185,24 +172,24 @@ jobs:
           python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
           python3 tests/harness/check_bundled_toolchain.py \
             --compiler "$RUNNER_TEMP/meo-install/meo"
-      - name: Package release asset
-        run: |
-          mkdir -p release
-          version="${GITHUB_REF_NAME#v}"
-          tar -C "$RUNNER_TEMP/meo-install" \
-            -czf "release/meo-${version}-macos-arm64.tar.gz" .
+      - name: Stage versioned macos-arm64 archive
+        run: python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release
       - uses: actions/upload-artifact@v4
         with:
-          name: release-macos
+          name: meo-macos-arm64
           path: release/*.tar.gz
           if-no-files-found: error
           retention-days: 7
+
+  candidate:
+    needs: [linux, windows, macos]
+    uses: ./.github/workflows/candidate.yml
 
   publish:
     name: Publish GitHub release
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [linux, windows, macos]
+    needs: candidate
     permissions:
       contents: write
     steps:
@@ -211,16 +198,22 @@ jobs:
         run: python3 scripts/check_release.py --tag "${{ github.ref_name }}"
       - uses: actions/download-artifact@v4
         with:
-          name: release-linux
+          name: meo-linux-x64
           path: release-assets
       - uses: actions/download-artifact@v4
         with:
-          name: release-windows
+          name: meo-windows-x64
           path: release-assets
       - uses: actions/download-artifact@v4
         with:
-          name: release-macos
+          name: meo-macos-arm64
           path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: meo-vscode
+          path: release-assets
+      - name: Verify archives and VSIX against tagged sources
+        run: python3 scripts/check_release.py --assets release-assets
       - name: Create checksums
         run: |
           cp LICENSE release-assets/LICENSE

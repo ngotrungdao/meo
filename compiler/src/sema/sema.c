@@ -38,6 +38,10 @@ void validate_selective_imports(SourceUnit *units) {
                     if (same_declaration_name(function->name, name)) {
                         found = 1;
                         exported |= function->exported;
+                        /* Shared overload selectors must remain ambiguous. */
+                        if (function->exported)
+                            semantic_observe(MEO_SEMANTIC_FUNCTION_REFERENCE, &name,
+                                             INVALID, function, NULL);
                     }
                 }
                 int generic_struct = generic_struct_export(name);
@@ -54,6 +58,10 @@ void validate_selective_imports(SourceUnit *units) {
                     fail("module '%s' has no declaration '%s'", entry->module->name, name.text);
                 }
                 require_visible(name, exported);
+                if (class_type)
+                    semantic_observe(MEO_SEMANTIC_CLASS_REFERENCE, &name, INVALID, class_type, NULL);
+                if (structure)
+                    semantic_observe(MEO_SEMANTIC_STRUCT_REFERENCE, &name, INVALID, structure, NULL);
             }
         }
     }

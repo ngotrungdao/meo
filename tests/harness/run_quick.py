@@ -25,8 +25,12 @@ def main():
     parser.add_argument("--cc", type=Path, default=ROOT / "dist" / "llvm" / "bin" / "clang.exe")
     parser.add_argument("--evidence", type=Path,
                         default=Path(tempfile.gettempdir()) / "meo-test-evidence")
+    parser.add_argument("--vsix", type=Path)
+    parser.add_argument("--code", type=Path)
     args = parser.parse_args()
     entries = [entry for entry in load_entries() if entry["tier"] == args.tier]
+    if not entries:
+        parser.error("unknown or empty tier: " + args.tier)
     if args.list:
         for entry in entries:
             print(f"{entry['id']} | {entry['cost']} | {entry['subsystem']} | {entry['expected']}")
@@ -40,6 +44,13 @@ def main():
         "stdlib": str(args.compiler.resolve().parent / "stdlib"), "dist": str(ROOT / "dist"),
         "scratch": str(scratch),
     }
+    if args.tier == "engine":
+        values["lldb"] = subprocess.check_output(
+            [values["compiler"], "debug", "--adapter-path"], text=True).strip()
+    if args.tier == "editor":
+        if not args.code or not args.vsix:
+            parser.error("editor tier needs --code and --vsix")
+        values.update(code=str(args.code.resolve()), vsix=str(args.vsix.resolve()))
     for entry in entries:
         command = [argument.format(**values) for argument in entry["command"]]
         result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)

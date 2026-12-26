@@ -351,7 +351,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         if (!class_type->constructor && !class_type->base)
             s->local_class = class_type;
     }
-    fprintf(ctx->output, "    MeoOwner %s;\n", owner_name);
+    fprintf(ctx->output, "    %sMeoOwner %s;\n", emit_c_internal_local(ctx), owner_name);
     if (weak_copy) {
         const char *value_name = emit_c_name("meo_v_", name);
         const char *target = emit_c_format("meo_copy_target_%u", ++ctx->temporary_id);
@@ -467,4 +467,5 @@ void emit_c_statement_declare(EmitCContext *ctx, Statement *s) {
     }
     emit_c_lowering_cleanup_to(ctx, boundary);
     bind_token(&s->token, s->type);
+    meo_context->locals->exception_frame_storage = s->exception_frame_storage;
 }

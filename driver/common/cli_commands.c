@@ -13,12 +13,14 @@ void meo_cli_print_help(void) {
     fputs("usage: meo <command> [options]\n"
           "       meo create cli <name>\n"
           "       meo run [--] [program arguments...]\n"
-          "       meo debug --dap [-- program arguments...]\n"
+          "       meo debug --adapter-path\n"
+          "       meo debug --dap [--test module::test_name | -- program arguments...]\n"
           "       meo build [--debug] [package options]\n"
           "       meo update [dependency.path]\n"
+          "       meo fmt [--check|--write] file.meo\n"
           "       meo check [path]\n"
           "       meo lsp --stdio\n"
-          "       meo test [path]\n"
+          "       meo test [path] [--list] [--json] [--module name | --test module::test_name]\n"
           "       meo [compiler options] source.meo [more.meo ...]\n", stdout);
 }
 

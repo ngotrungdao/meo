@@ -1,3 +1,4 @@
+#include "../codegen/c/emit_c_debug.h"
 #include "../codegen/c/emit_c_statement_internal.h"
 #include "../codegen/c/emit_c_map.h"
 #include "../codegen/c/emit_c_names.h"
@@ -21,19 +22,41 @@ FlowRoutes emit_c_statement_if(EmitCContext *ctx, Function *function, Statement 
     return flow_end_if(branch, yes, no);
 }
 
+static LoopBoundary loop_target(EmitCContext *ctx, Statement *s,
+                                const char *owner, LoopBoundary *parent) {
+    LoopBoundary loop = {owner, ctx->active_exception_context, parent, 1, NULL,
+                         s->loop_label, NULL};
+    if (s->loop_label) {
+        /* A finally body can be emitted more than once in the same function. */
+        unsigned id = (unsigned)++ctx->temporary_id;
+        loop.break_label = emit_c_format("meo_loop_end_%u", id);
+        loop.continue_label = emit_c_format("meo_loop_next_%u", id);
+    }
+    return loop;
+}
+
+static void close_loop(FILE *output, const LoopBoundary *loop) {
+    /* Named jumps have already unwound to the iteration mark. Continuing
+       goes through the C loop increment, breaking still runs outer cleanup. */
+    if (loop->continue_label) fprintf(output, "%s: ;\n", loop->continue_label);
+    fputs("    }\n", output);
+    if (loop->break_label) fprintf(output, "%s: ;\n", loop->break_label);
+}
+
 FlowRoutes emit_c_statement_while(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
     Value condition;
     FlowPlan plan = flow_plan_control(s);
     fputs("    for (;;) {\n", ctx->output);
+    emit_c_debug_loop_test(ctx);
     fprintf(ctx->output, "    meo_source_line = %d;\n", s->token.line);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     condition = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, s->value, BOOL));
     emit_c_lowering_cleanup_to(ctx, boundary);
     fprintf(ctx->output, "    if (!(%s)) break;\n", condition.code);
-    LoopBoundary loop = {boundary, ctx->active_exception_context, loop_boundary, 1, NULL};
+    LoopBoundary loop = loop_target(ctx, s, boundary, loop_boundary);
     flow_enter_region(plan.body);
     emit_c_lower_block(ctx, function, s->body, &loop);
-    fputs("    }\n", ctx->output);
+    close_loop(ctx->output, &loop);
     return flow_finish_control(plan);
 }
 
@@ -140,12 +163,12 @@ FlowRoutes emit_c_statement_for(EmitCContext *ctx, Function *function, Statement
                                                     : begin_collection_iteration(ctx, s);
     bind_iteration(s);
     flow_enter_region(plan.body);
-    LoopBoundary loop = {scope.step, ctx->active_exception_context, loop_boundary, 1, NULL};
+    LoopBoundary loop = loop_target(ctx, s, scope.step, loop_boundary);
     emit_c_lower_block(ctx, function, s->body, &loop);
     flow_pop_locals(outer);
     if (!s->iteration->enumeration)
         emit_c_lowering_cleanup_to(ctx, scope.step);
-    fputs("    }\n", ctx->output);
+    close_loop(ctx->output, &loop);
     emit_c_lowering_cleanup_to(ctx, scope.outer);
     fputs("    }\n", ctx->output);
     return flow_finish_control(plan);

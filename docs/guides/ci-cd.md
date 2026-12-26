@@ -19,36 +19,25 @@ manual runs. A new push to the same ref cancels the older run.
 | `quick-linux` | `ubuntu-latest` | Build, distribution verification, quick tier, analysis probes, docs, bundled Clang artifact |
 | `quick-windows` | `windows-latest` | Pinned MSYS2 Clang/LLD build, distribution verification, quick tier, analysis probes, docs, compiler artifact |
 | `quick-macos` | `macos-15` (arm64) | Apple Clang build, distribution verification, quick tier, analysis probes, docs, bundled Clang artifact |
-| `vscode-lsp-host` | `windows-latest` | Installs VS Code, runs the command-provider test and the real LSP extension-host acceptance, then uploads the VSIX |
+| `installed` | Windows, Linux and experimental macOS, one at a time | Verify clean extraction, rollback, LSP and native DAP, then both installed VS Code suites |
 
-Each quick job uploads a short-lived zip artifact whose download contains one
-folder:
+The quick jobs upload the versioned archives listed below. Linux also builds
+one `meo-vscode` artifact. Windows checks the command provider with Node.
+These CI artifacts expire after one day. The shared
+[installed workflow](../../.github/workflows/candidate.yml) downloads the
+host archive and that same VSIX in each job. The engine and editor checks
+have separate step results. A missing debugger or editor fails its step. The CI jobs require native
+Undo. The optional locked-Mac check is only for a local run with an
+explicitly recorded exclusion.
 
-- `meo-windows-x64/` — `meo.exe`, `stdlib/`, and a trimmed `llvm/` and `mingw/`
-  toolchain with Clang, LLD, the runtime DLLs those tools load, and the MinGW
-  sysroot;
-- `meo-linux-x64/` — `meo`, `stdlib/`, and the bundled `llvm/` Clang/LLD
-  toolchain with the C headers and link libraries needed to build a program;
-- `meo-macos-arm64/` — `meo`, `stdlib/`, and the bundled `llvm/` Apple Clang
-  toolchain with the macOS SDK headers, libraries and frameworks.
-
-After the extension-host checks pass, `vscode-lsp-host` uploads `meo-vscode/`,
-which contains the installable `meo-<version>.vsix` built by
-`scripts/package_vscode_extension.py`. These CI artifacts expire after one day.
-
-The Windows folder is staged by `scripts/package_windows_toolchain.py`, which
-copies the compiler tools and their DLL closure instead of the whole MSYS2
-prefix. The extension-host job downloads `meo-windows-x64` instead of
-rebuilding the compiler. Windows builds look for Clang beside the compiler,
-so the artifact has to include that toolchain. GitHub artifact downloads are
-zip files; the uploaded tree is the folder itself. The quick tier already
-includes the scripted LSP protocol/navigation tests, the non-network async
-runtime smoke and VSIX asset validation. The
-real VS Code job additionally checks inline diagnostics, cross-file
-definition, typed hover, edits, multi-root projects and compiler-path restart.
-Generated grammar, runtime headers and the embedded snapshot are pinned to LF
-in `.gitattributes` so Windows checkouts pass the same byte-level freshness
-checks as Linux and macOS.
+Each archive includes `release.json` with the host, version, compiler and
+library set digest and a digest covering every payload file and link.
+The verifier also checks the source notices, installed standard library,
+toolchain files and Windows LLDB pins. Each native run uses a fresh tree
+outside the checkout. The CLI smoke removes developer tools from PATH,
+checks failure diagnostics and compares the previous executable, debug
+binary and source map byte for byte. The editor tests use clean profiles.
+See the [local commands](installation.md#tests).
 
 Deep host/package regressions (`Driver regressions`,
 `macOS Clang regression`, `Android feasibility`) remain explicit
@@ -73,20 +62,18 @@ The `Release` workflow builds and verifies all three host platforms, packages:
 - `meo-<version>-linux-x64.tar.gz` — Linux x64 compiler, `stdlib/`, and the
   bundled `llvm/` Clang/LLD toolchain with its include/library sysroot;
 - `meo-<version>-windows-x64.zip` — Windows x64 compiler, `stdlib/`, and the
-  bundled `llvm/` and `mingw/` toolchain;
+  bundled `llvm/` and `mingw/` toolchain including LLDB DAP and notices;
 - `meo-<version>-macos-arm64.tar.gz` — macOS arm64 compiler, `stdlib/`, and
   the bundled `llvm/` Apple Clang toolchain with the macOS SDK;
 - `meo-<version>.vsix` — VS Code extension;
-- `LICENSE` and `SHA256SUMS`.
+- `artifacts.json`, `LICENSE` and `SHA256SUMS`.
 
-The Linux and macOS release jobs stage their host toolchain into `llvm/`,
-then run `tests/harness/check_bundled_toolchain.py` with `PATH` emptied and
-`MEO_CLANG` unset to prove the archive builds and runs a project from the
-bundled compiler. The build jobs also run the distribution check, quick tier,
-analysis probes, docs check and (on Windows) the real VS Code extension-host
-acceptance before uploading assets. The `publish` job then creates the GitHub
-release with generated notes and attaches the files. Re-running the workflow
-on the same tag uploads the assets again with `--clobber`.
+Linux and macOS also run `tests/harness/check_bundled_toolchain.py` on the
+staged toolchain. Both CI and release use `scripts/release_archive.py` and
+run the same installed workflow. Publication waits for all three hosts,
+downloads the four original files and runs `scripts/check_release.py --assets`
+before generating checksums. The report includes the tagged revision, sizes,
+versions and hashes. Re-running a tag uses `--clobber` on GitHub.
 
 The release workflow publishes only GitHub release assets. It does not publish
 to the Visual Studio Marketplace, code-sign binaries or create installers.
@@ -111,13 +98,18 @@ python scripts/check_release.py --tag v0.1.0
 ```
 
 On a Unix host use the current [installation guide](installation.md) paths for
-the compiler and host C compiler. The real VS Code acceptance remains
-Windows-desktop specific:
+the compiler and host C compiler. To reproduce the packaged checks locally,
+start with a full installation and a fresh output directory. Use the same
+VSIX on all three machines.
 
 ```text
-python tests/harness/check_meo_vscode_commands.py --compiler dist/meo.exe
-python tests/harness/check_meo_lsp_extension_host.py --compiler dist/meo.exe
+python scripts/release_archive.py --install dist --output release
+python scripts/package_vscode_extension.py --output release/meo-0.1.0.vsix
 ```
+
+Run the [candidate checks](installation.md#tests) against each matching host.
+After collecting all four outputs, run
+`python scripts/check_release.py --tag v0.1.0 --assets release`.
 
 Workflow YAML changes should be reviewed together with these commands; a
 local checkout cannot execute GitHub-hosted runner provisioning.

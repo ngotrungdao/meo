@@ -10,6 +10,7 @@ import tempfile
 import time
 
 from debug_engine_probe import Dap
+from debug_evaluate_tests import expect_value
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +33,9 @@ class StepSession:
         reply = self.dap.response(self.dap.send("initialize", INITIALIZE))
         if not reply.get("success"):
             raise RuntimeError("initialize failed")
+        for feature in ("supportsConditionalBreakpoints", "supportsHitConditionalBreakpoints",
+                        "supportsLogPoints"):
+            assert reply["body"].get(feature) is False, reply
         self.launch = self.dap.send("launch", {})
         self.dap.event("initialized", timeout=120)
         reply = self.dap.response(self.dap.send("setBreakpoints", {
@@ -70,6 +74,202 @@ def expect(actual, expected, label):
         raise RuntimeError(f"{label}: expected {expected!r}, got {actual!r}")
 
 
+MAIN = """module routes;
+import std.console { print };
+alias Transform = int64 Function(int64);
+void main() {
+    try {
+        relay();
+    } catch (Bad v_outer) {
+        print(v_outer.v_code);
+    } finally {
+        print(20);
+    }
+    int64 v_i = 0;
+    rounds: while (v_i < 3) {
+        v_i = v_i + 1;
+        try {
+            switch (v_i) {
+                case 1:
+                    continue rounds;
+                case 2:
+                    print(22);
+                default:
+                    print(33);
+            }
+            while (true) {
+                break;
+            }
+            if (v_i == 3) {
+                break rounds;
+            }
+        } finally {
+            print(v_i);
+        }
+    }
+    int64 v_offset = 40;
+    Transform s_callback = (int64 v_n) {
+        int64 v_sum = v_offset + v_n;
+        return v_sum;
+    };
+    int64 v_answer = s_callback(2);
+    print(v_answer);
+    print(50); print(51);
+}
+"""
+RELAY = """module routes;
+import std.console { print };
+void relay() {
+    try {
+        raiseBad();
+    } catch (Bad v_inner) {
+        print(11);
+        rethrow;
+    }
+}
+"""
+LEAF = """module routes;
+exception Bad { int64 v_code; }
+void raiseBad() {
+    throw Bad(12);
+}
+"""
+
+
+def labeled_iteration(compiler, work):
+    subprocess.run([compiler, "create", "cli", "jumps"], cwd=work, check=True)
+    project = work / "jumps"
+    source = project / "src/jumps/main.meo"
+    source.write_text("""module jumps;
+import std.console { print };
+void main() {
+    List<int64> s_items = new List<int64>();
+    s_items.add(1);
+    s_items.add(2);
+    passes: for (int64 v_item in s_items) {
+        while (true) {
+            try {
+                if (v_item == 1) {
+                    continue passes;
+                }
+                break passes;
+            } finally {
+                print(v_item);
+            }
+        }
+    }
+    print(3);
+}
+""", encoding="utf8")
+    normal = subprocess.run([compiler, "run"], cwd=project, capture_output=True,
+                            text=True, check=True)
+    expect(normal.stdout.splitlines(), ["1", "2", "3"], "iteration trace")
+    session = StepSession(compiler, project, source, 11)
+    dap = session.dap
+    try:
+        expect(session.frames[0]["line"], 11, "continue breakpoint")
+        for line in (15, 7, 8, 9, 10, 13, 15, 19):
+            expect(session.step("next")[0], ("jumps.main", line), "labeled for-in")
+            expect(session.last_reason, "step", "labeled step reason")
+        dap.response(dap.send("continue", {"threadId": session.thread}))
+        expect(dap.event("exited")["body"]["exitCode"], 0, "labeled exit")
+        output = "".join(m["body"]["output"] for m in dap.history if m.get("event") == "output"
+                         and m["body"].get("category") == "stdout")
+        expect(output.splitlines(), normal.stdout.splitlines(), "labeled cleanup")
+        dap.response(dap.send("disconnect", {}))
+        expect(dap.process.wait(timeout=30), 0, "adapter shutdown")
+    finally:
+        session.close()
+    print("PASS labeled for-in stepping, finalizers, output and disconnect")
+
+
+def routes(compiler, work):
+    subprocess.run([compiler, "create", "cli", "routes"], cwd=work, check=True)
+    project = work / "routes"
+    source = project / "src/routes/main.meo"
+    relay = source.with_name("relay.meo")
+    leaf = source.with_name("leaf.meo")
+    for file, content in [(source, MAIN), (relay, RELAY), (leaf, LEAF)]:
+        file.write_bytes(content.encode())
+    run = subprocess.run([compiler, "run"], cwd=project, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    expect(run.stdout.splitlines(), ["11", "12", "20", "1", "22", "2", "33", "3", "42", "50", "51"],
+           "uninterrupted cleanup, switch and callback")
+    session = StepSession(compiler, project, leaf, 4)
+    dap = session.dap
+    try:
+        def points(file, *rows):
+            return dap.response(dap.send("setBreakpoints", {
+                "source": {"path": str(file)}, "breakpoints": list(rows)}))
+
+        def stop(command, file, line):
+            name, actual = session.step(command)[0]
+            expect((Path(session.frames[0]["source"]["path"]).name, actual),
+                   (file.name, line), command + " " + name)
+
+        installed = points(source, {"line": 12}, {"line": 39})
+        assert installed["success"], installed
+        call_point = installed["body"]["breakpoints"][1]
+        for field in ("condition", "hitCondition", "logMessage"):
+            rejected = points(source, {"line": 12, field: "2"})
+            assert not rejected["success"] and "logpoints" in rejected["message"], rejected
+        ambiguous = points(source, {"line": 41})
+        assert not ambiguous["success"] and "Multiple statements" in ambiguous["message"], ambiguous
+        stop("next", relay, 7)
+        stop("next", relay, 8)
+        stop("stepIn", source, 8)
+        stop("next", source, 10)
+        stop("continue", source, 12)
+        expect(session.last_reason, "breakpoint", "outer user point restored")
+        for line in (13, 14, 15, 16, 18, 31):
+            stop("next", source, line)
+        for line in (13, 14, 15, 16, 20, 16, 24, 25, 27, 31,
+                     13, 14, 15, 16, 22, 16, 24, 25, 27, 28, 31, 34, 35, 39):
+            stop("next", source, line)
+        # Apple LLDB can finish "next" just before reaching the installed
+        # call-site breakpoint on the same source line. Honor that specific
+        # breakpoint once, then require the same closure entry on every host.
+        prior = session.last_reason
+        session.step("stepIn")
+        if prior == "step" and session.last_reason == "breakpoint" and session.frames[0]["line"] == 39:
+            event = next(m for m in reversed(dap.history) if m.get("event") == "stopped")
+            assert call_point["id"] in event["body"]["hitBreakpointIds"], event
+            expect(session.frames[0]["name"], "routes.main", "callback breakpoint")
+            session.step("stepIn")
+        expect((Path(session.frames[0]["source"]["path"]).name, session.frames[0]["line"]),
+               (source.name, 36), "callback stepIn")
+        assert "closure" in session.frames[0]["name"]
+        expect_value(dap, session.frames[0]["id"], "v_offset", "40", "int64")
+        stop("next", source, 37)
+        expect_value(dap, session.frames[0]["id"], "v_sum", "42", "int64")
+        stop("stepOut", source, 40)
+        source.write_bytes(MAIN.replace("40;", "41;").encode())
+        stale = session.top()[0]
+        assert not stale.get("source") and stale["line"] == 0 and "changed" in stale["name"], stale
+        assert not points(source, {"line": 12})["success"]
+        source.write_bytes(MAIN.encode())
+        dap.response(dap.send("continue", {"threadId": session.thread}))
+        expect(dap.event("exited")["body"]["exitCode"], 0, "debug exit")
+        output = "".join(m["body"]["output"] for m in dap.history if m.get("event") == "output"
+                         and m["body"].get("category") == "stdout")
+        expect(output.splitlines(), run.stdout.splitlines(), "debug versus uninterrupted output")
+    finally:
+        session.close()
+    # Neither user destructors nor custom operator declarations exist in V1.
+    for invalid in ("while (true) { break outer; }",
+                    "while (true) { continue outer; }"):
+        source.write_text("module routes;\nvoid main() { " + invalid + " }\n", encoding="utf8")
+        check = subprocess.run([compiler, "check"], cwd=project, capture_output=True)
+        assert check.returncode and b"main.meo" in check.stderr + check.stdout, check
+    for invalid in ("class Item { destructor() {} }",
+                    "int64 operator +(int64 v_x, int64 v_y) { return v_x; }"):
+        source.write_text(MAIN + invalid + "\n", encoding="utf8")
+        check = subprocess.run([compiler, "check"], cwd=project, capture_output=True)
+        assert check.returncode and b"main.meo" in check.stderr + check.stdout, check
+    source.write_bytes(MAIN.encode())
+    print("PASS cross-file handlers, user points, source freshness, loop cleanup and callback")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
@@ -81,6 +281,8 @@ def main():
     temp = tempfile.TemporaryDirectory(prefix="meo-m6-step-")
     work = Path(temp.name)
     try:
+        labeled_iteration(compiler, work)
+        routes(compiler, work)
         source_text = FIXTURE.read_text(encoding="utf-8").replace(
             "module m3_matrix;", "module m6_matrix;", 1)
         result = subprocess.run([str(compiler), "create", "cli", "m6_matrix"],
@@ -272,6 +474,34 @@ def main():
             expect(lines, [46, 47, 48, 49, 53, 55, 57], "direct throw step path")
         finally:
             session_.close()
+
+        original = FIXTURE_REMAINING.read_text(encoding="utf-8")
+        for condition in ("if (v_n < 0) { // might throw",
+                          'if ("throw" == "throw") {', "if (v_throw < 0) {"):
+            variant = original.splitlines(keepends=True)
+            if "v_throw" in condition:
+                variant[44] = variant[44].replace("v_n", "v_throw")
+                variant[48] = variant[48].replace("v_n", "v_throw")
+            variant[47] = "        " + condition + "\n"
+            remaining_source.write_text("".join(variant), encoding="utf-8")
+            session_ = remaining(92)
+            try:
+                dap = session_.dap
+                reply = dap.response(dap.send("setBreakpoints", {
+                    "source": {"path": str(remaining_source.resolve())},
+                    "breakpoints": [{"line": 93}],
+                }))
+                expect(reply["body"]["breakpoints"][0]["verified"], True, "user breakpoint")
+                stops = [session_.step("stepIn")[0][1]]
+                stops.extend(session_.step("next")[0][1] for _ in range(4))
+                expect(stops, [46, 47, 48, 49, 53], condition)
+                dap.response(dap.send("continue", {"threadId": session_.thread}))
+                stop = dap.event("stopped", timeout=30)
+                expect(stop["body"]["reason"], "breakpoint", "restored breakpoint")
+                expect(session_.top()[0]["line"], 93, "restored user breakpoint")
+            finally:
+                session_.close()
+        remaining_source.write_text(original, encoding="utf-8")
 
         session_ = remaining(93)
         try:

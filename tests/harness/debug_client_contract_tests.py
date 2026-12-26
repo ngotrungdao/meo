@@ -184,7 +184,13 @@ def main():
         finally:
             dap.close()
 
-        dap, thread = run_session(compiler, project, source, source.parent,
+        client_source = source
+        if sys.platform == "darwin":
+            # Exercise a real alias even if TMPDIR already uses /private/var.
+            alias = work / "editor-link"
+            alias.symlink_to(source.parent, target_is_directory=True)
+            client_source = alias / source.name
+        dap, thread = run_session(compiler, project, client_source, source.parent,
                                   "source.log", lowercase_path=True)
         try:
             reply = dap.response(dap.send("disconnect", {

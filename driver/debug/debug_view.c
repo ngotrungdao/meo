@@ -6,7 +6,13 @@
 #endif
 #endif
 #include "debug_view.h"
+#ifdef _WIN32
+#include "../host/windows/debug_files.h"
+#endif
+#include "../../compiler/src/debug/source_stamp.h"
 #include "debug_evaluate.h"
+#include "ownership_snapshot.h"
+#include "../common/debug_plan.h"
 #include "../common/json.h"
 #include "../../compiler/include/meo_debug_map.h"
 #include <stdarg.h>
@@ -14,25 +20,53 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* LLDB recycles handles. Only publish pause-local capabilities to clients. */
 typedef struct {
-    unsigned long long sequence;
-    uint64_t reference;
-    int kind;
-    unsigned long long length;
-    char *fallback;
+    unsigned id, chain;
+    unsigned long long raw;
+    uint64_t offset;
+    uint32_t function;
+    int frame;
     const MeoDebugLocal *local;
-} MeoPendingQuery;
+    const MeoDebugField *parent;
+    unsigned owner_frame, task_node;
+    uint64_t task_cursor, task_layout, task_index, task_limit;
+} DebugHandle;
+
+/* Adapter-owned and valid only for the current pause. */
+typedef struct {
+    uint64_t *words;
+    unsigned frame;
+} OwnerSnapshot;
 
 typedef struct {
+    unsigned long long sequence, generation;
+    DebugHandle handle;
+    int cancelled;
+} PendingRead;
+
+struct TaskPage;
+static void free_task_page(struct TaskPage *);
+
+typedef struct PendingValues {
+    struct PendingValues *next;
     MeoJson *root;
-    MeoPendingQuery *queries;
-    size_t count;
+    MeoJson *target;
+    unsigned long long sequence, generation, length;
+    size_t cursor;
+    unsigned index_plus_one;
+    int evaluation, reading_bytes, inner_string;
+    unsigned owner_frame;
+    RegistryRead registry;
+    OwnerCache *cache;
+    uint64_t read_address;
+    size_t read_size;
+    unsigned long long deferred_seq;
+    int details, task_query;
+    struct TaskPage *page;
+    size_t owner_reads, owner_bytes, cache_hits, cache_bytes;
+    DebugHandle exception_scope;
 } MeoPendingPrefetch;
-
-typedef struct {
-    uint64_t reference;
-    const MeoDebugLocal *local;
-} MeoStructRef;
 
 typedef struct {
     unsigned long long sequence;
@@ -40,6 +74,14 @@ typedef struct {
     const MeoDebugField *field;
     char *source_expression;
     char *rejection;
+    const char *rejected_command;
+    unsigned long long generation;
+    unsigned index_plus_one;
+    DebugHandle frame;
+    unsigned checked;
+    int checking_parent;
+    int cancelled;
+    unsigned long long original_sequence;
 } MeoEvaluatePending;
 
 typedef struct {
@@ -50,7 +92,27 @@ typedef struct {
 typedef struct {
     char *path;
     unsigned long long line;
+    uint32_t function_id;
 } MeoFrameLocation;
+
+typedef struct HandlerSet {
+    const char *path;
+    char *install, *restore;
+    size_t user_count, count;
+    unsigned long long *ids;
+    struct HandlerSet *next;
+} HandlerSet;
+
+static void release_handlers(HandlerSet *set) {
+    while (set) {
+        HandlerSet *next = set->next;
+        free(set->ids);
+        free(set->install);
+        free(set->restore);
+        free(set);
+        set = next;
+    }
+}
 
 enum {
     MEO_STEP_NONE = 0,
@@ -61,22 +123,33 @@ enum {
 
 struct MeoDebugView {
     MeoDebugMap *map;
-    int raw_c;
+    int raw_c, hide_runner;
     volatile uint32_t current_function_id;
     volatile int have_current_function;
-    uint64_t *frame_ids;
+    OwnerSnapshot owners[8], tasks[8];
+    int show_tasks;
+    int inspect, profile;
+    DebugHandle *handles;
+    unsigned *handle_index;
+    size_t handle_capacity;
+    size_t handle_count;
+    unsigned next_handle;
+    _Atomic unsigned long long generation;
+    unsigned char table_lock;
+    PendingRead reads[128];
+    size_t read_count;
+    DebugHandle selected;
     uint32_t *frame_functions;
     size_t frame_count, frame_capacity;
     MeoDebugViewWriter writer;
     void *writer_context;
+    char *(*resolve_path)(const char *);
+    unsigned long long exception_breakpoint_id;
+    int have_exception_breakpoint;
     MeoPendingPrefetch *pending;
-    unsigned long long next_sequence;
-    MeoStructRef *struct_refs;
-    size_t struct_ref_count, struct_ref_capacity;
+    _Atomic unsigned long long next_sequence;
     MeoEvaluatePending *evaluations;
     size_t evaluation_count, evaluation_capacity;
-    volatile unsigned long long active_variables_reference;
-    volatile int have_active_reference;
     volatile int step_request_kind;
     unsigned long long step_thread_id;
     int step_filtering;
@@ -94,8 +167,11 @@ struct MeoDebugView {
     unsigned long long throw_wait_sequence;
     char *throw_event;
     size_t throw_event_length;
-    char *throw_source_path;
-    char *throw_restore_args;
+    HandlerSet *handlers, *installing;
+    char *resume;
+    unsigned long long resume_seq;
+    const char *resume_command;
+    int restore_failed;
     MeoFrameLocation *last_frames;
     size_t last_frame_count, last_frame_capacity;
     int stop_on_throw;
@@ -134,14 +210,18 @@ static void view_error(char *error, size_t capacity, const char *format, ...) {
 }
 
 static int json_unsigned(const MeoJson *value, unsigned long long *number);
-static char *read_source_file(const char *path, size_t *length);
+static char *checked_source(MeoDebugView *, size_t, size_t *);
 static unsigned long long line_at_offset(const char *text, size_t length,
                                          unsigned long long offset);
 static int source_paths_equal(const char *left, const char *right);
 static const char *canonical_source_path(MeoDebugView *view, const char *path);
 
-static char *read_map_file(const char *path, size_t *length) {
+static char *read_source_file(const char *path, size_t *length) {
+#ifdef _WIN32
+    FILE *file = meo_debug_open_utf8(path);
+#else
     FILE *file = fopen(path, "rb");
+#endif
     if (!file)
         return NULL;
     if (fseek(file, 0, SEEK_END)) {
@@ -159,7 +239,7 @@ static char *read_map_file(const char *path, size_t *length) {
         return NULL;
     }
     size_t got = fread(text, 1, (size_t)end, file);
-    if (got != (size_t)end || fclose(file)) {
+    if (fclose(file) || got != (size_t)end) {
         free(text);
         return NULL;
     }
@@ -174,12 +254,16 @@ MeoDebugView *meo_debug_view_create(const char *map_path, char *error, size_t er
     MeoDebugView *view = calloc(1, sizeof(*view));
     if (!view)
         return NULL;
-    const char *raw = getenv("MEO_DEBUG_RAW_C");
-    view->raw_c = raw && *raw && strcmp(raw, "0");
+    const char *inspect = getenv("MEO_DEBUG_OWNERSHIP");
+    view->show_tasks = meo_debug_tasks_enabled();
+    view->inspect = inspect && !strcmp(inspect, "1");
+    const char *profile = getenv("MEO_DEBUG_OWNERSHIP_PROFILE");
+    view->profile = view->inspect && profile && !strcmp(profile, "1");
+    view->raw_c = meo_debug_raw_c_enabled();
     if (view->raw_c)
         return view;
     size_t length = 0;
-    char *text = map_path ? read_map_file(map_path, &length) : NULL;
+    char *text = map_path ? read_source_file(map_path, &length) : NULL;
     if (!text) {
         view_error(error, error_capacity, "cannot read debug map");
         free(view);
@@ -194,18 +278,21 @@ MeoDebugView *meo_debug_view_create(const char *map_path, char *error, size_t er
     return view;
 }
 
+void meo_debug_view_hide_runner(MeoDebugView *view) {
+    view->hide_runner = 1;
+}
+
 void meo_debug_view_destroy(MeoDebugView *view) {
     if (!view)
         return;
     meo_debug_map_destroy(view->map);
-    free(view->frame_ids);
+
     free(view->frame_functions);
     for (size_t i = 0; i < view->evaluation_count; ++i) {
         free(view->evaluations[i].source_expression);
         free(view->evaluations[i].rejection);
     }
     free(view->evaluations);
-    free(view->struct_refs);
     free(view->step_event);
     free(view->last_visible_source);
     free(view->last_caller_source);
@@ -215,8 +302,8 @@ void meo_debug_view_destroy(MeoDebugView *view) {
     }
     free(view->breakpoint_sets);
     free(view->throw_event);
-    free(view->throw_source_path);
-    free(view->throw_restore_args);
+    release_handlers(view->handlers);
+    free(view->resume);
     for (size_t i = 0; i < view->last_frame_count; ++i)
         free(view->last_frames[i].path);
     free(view->last_frames);
@@ -233,14 +320,26 @@ void meo_debug_view_destroy(MeoDebugView *view) {
     free(view->pending_exception_awaits);
     free(view->pending_exception_runtime_trace);
     free(view->debug_output_buffer);
-    if (view->pending) {
-        meo_json_free(view->pending->root);
-        for (size_t i = 0; i < view->pending->count; ++i)
-            free(view->pending->queries[i].fallback);
-        free(view->pending->queries);
-        free(view->pending);
+    free(view->handle_index);
+    free(view->handles);
+    while (view->pending) {
+        MeoPendingPrefetch *p = view->pending;
+        view->pending = p->next;
+        free(p->cache);
+        free(p->registry.rows);
+        free_task_page(p->page);
+        meo_json_free(p->root);
+        free(p);
+    }
+    for (size_t i = 0; i < 8; ++i) {
+        free(view->owners[i].words);
+        free(view->tasks[i].words);
     }
     free(view);
+}
+
+void meo_debug_view_set_resolver(MeoDebugView *view, char *(*resolve)(const char *)) {
+    view->resolve_path = resolve;
 }
 
 void meo_debug_view_set_writer(MeoDebugView *view, MeoDebugViewWriter writer,
@@ -255,6 +354,8 @@ void meo_debug_view_set_writer(MeoDebugView *view, MeoDebugViewWriter writer,
 static const MeoDebugFunction *find_frame_function(const MeoDebugMap *map, const char *name) {
     if (!map || !name)
         return NULL;
+    /* MEO_ENTRY is renamed when the native main runs the scheduler. */
+    if (!strcmp(name, "meo_task_main")) name = "main";
     for (size_t i = 0; i < meo_debug_map_function_count(map); ++i) {
         const MeoDebugFunction *function = &meo_debug_map_functions(map)[i];
         if (function->c_symbol && !strcmp(function->c_symbol, name))
@@ -317,7 +418,7 @@ static const MeoDebugFunction *find_frame_function_at_location(
     if (source_id == (size_t)-1)
         return NULL;
     size_t length = 0;
-    char *text = read_source_file(path->u.text, &length);
+    char *text = checked_source(view, source_id, &length);
     if (!text)
         return NULL;
     const MeoDebugFunction *found = NULL;
@@ -345,6 +446,147 @@ static int function_has_user_statement(const MeoDebugView *view, uint32_t functi
     return 0;
 }
 
+static char *checked_source(MeoDebugView *view, size_t id, size_t *length) {
+    const char *path = meo_debug_map_sources(view->map)[id].path;
+    char *text = read_source_file(path, length);
+    if (text && meo_map_source_stamp(view->map, id) != meo_source_stamp(text, *length)) {
+        free(text);
+        return NULL;
+    }
+    return text;
+}
+
+/* LLDB line records do not identify a particular statement on a shared line. */
+static const char *location_problem(MeoDebugView *view, size_t id, uint32_t function,
+                                    unsigned long long line) {
+    size_t size = 0;
+    char *text = checked_source(view, id, &size);
+    if (!text) return "Source unavailable or changed since compilation. Rebuild to debug.";
+    uint64_t first = UINT64_MAX;
+    const char *problem = NULL;
+    size_t start = 0;
+    for (unsigned long long n = 1; n < line && start < size; ++n) {
+        const char *newline = strchr(text + start, '\n');
+        start = newline ? (size_t)(newline - text) + 1 : size;
+    }
+    size_t end = start + strcspn(text + start, "\n");
+    for (size_t i = 0; i < meo_debug_map_statement_count(view->map); ++i) {
+        const MeoDebugStatement *st = &meo_debug_map_statements(view->map)[i];
+        if (st->source_id != id || st->synthetic || st->begin < start || st->begin >= end ||
+            (function != UINT32_MAX && function != st->function_id)) continue;
+        if (first != UINT64_MAX && first != st->begin) {
+            problem = "Multiple statements on this line. Exact location unavailable.";
+            break;
+        }
+        first = st->begin;
+    }
+    free(text);
+    return problem;
+}
+
+/* Request and response pumps run on separate threads. Do not hold
+   this lock across adapter writes or reads. */
+static void lock_tables(MeoDebugView *view) {
+    while (__atomic_test_and_set(&view->table_lock, __ATOMIC_ACQUIRE)) {}
+}
+
+static void unlock_tables(MeoDebugView *view) {
+    __atomic_clear(&view->table_lock, __ATOMIC_RELEASE);
+}
+
+static void invalidate_handles(MeoDebugView *view) {
+    lock_tables(view);
+    ++view->generation;
+    view->handle_count = view->handle_capacity = 0;
+    free(view->handle_index);
+    free(view->handles);
+    view->handle_index = NULL;
+    view->handles = NULL;
+    for (size_t i = 0; i < 8; ++i) {
+        free(view->owners[i].words);
+        free(view->tasks[i].words);
+    }
+    memset(view->owners, 0, sizeof(view->owners));
+    memset(view->tasks, 0, sizeof(view->tasks));
+    unlock_tables(view);
+}
+
+/* Stable DAP IDs for a pause. A separate index interns repeated paths
+   (including cycles). Publication is append-only, so a failed page can
+   unwind the bucket heads in reverse order without an allocation. */
+static size_t handle_bucket(DebugHandle h, size_t capacity) {
+    uint64_t key = h.raw ^ (h.task_cursor + h.task_index*31) ^ (h.task_layout*131) ^
+                   h.task_limit*7 ^ h.offset ^ (uintptr_t)h.local ^ (uintptr_t)h.parent ^
+                   (h.frame ? 0 : h.owner_frame);
+    key = (key ^ (key >> 31)) * UINT64_C(0x9e3779b97f4a7c15);
+    return (key ^ (key >> 32)) & (capacity-1);
+}
+
+static int grow_handles(MeoDebugView *v) {
+    size_t capacity = v->handle_capacity ? 2*v->handle_capacity : 64;
+    if (capacity > 32*1024*1024 / (sizeof(DebugHandle) + sizeof(unsigned))) return 0;
+    unsigned *index = calloc(capacity, sizeof(*index));
+    if (!index) return 0;
+    DebugHandle *items = realloc(v->handles, capacity*sizeof(*items));
+    if (!items) { free(index); return 0; }
+    for (size_t i = 0; i < v->handle_count; ++i) {
+        size_t b = handle_bucket(items[i], capacity);
+        items[i].chain = index[b];
+        index[b] = (unsigned)i+1;
+    }
+    free(v->handle_index);
+    v->handle_index = index;
+    v->handles = items;
+    v->handle_capacity = capacity;
+    return 1;
+}
+
+static void rollback_handles(MeoDebugView *v, size_t saved) {
+    while (v->handle_count > saved) {
+        DebugHandle h = v->handles[--v->handle_count];
+        v->handle_index[handle_bucket(h, v->handle_capacity)] = h.chain;
+        --v->next_handle;
+    }
+}
+
+static unsigned publish_handle(MeoDebugView *view, DebugHandle h) {
+    if (!view->handle_capacity && !grow_handles(view)) return 0;
+    size_t bucket = handle_bucket(h, view->handle_capacity);
+    for (unsigned i = view->handle_index[bucket]; i; i = view->handles[i-1].chain) {
+        DebugHandle *old = &view->handles[i-1];
+        if (old->task_node == h.task_node && old->task_cursor == h.task_cursor &&
+            old->task_layout == h.task_layout && old->task_index == h.task_index &&
+            old->task_limit == h.task_limit && old->raw == h.raw && old->frame == h.frame && old->function == h.function &&
+            (h.frame || old->owner_frame == h.owner_frame) && old->offset == h.offset && old->local == h.local && old->parent == h.parent)
+            return old->id;
+    }
+    if (view->next_handle == 0x7fffffff) return 0;
+    if (view->handle_count == view->handle_capacity) {
+        if (!grow_handles(view)) return 0;
+        bucket = handle_bucket(h, view->handle_capacity);
+    }
+    h.chain = view->handle_index[bucket];
+    view->handle_index[bucket] = (unsigned)view->handle_count+1;
+    h.id = ++view->next_handle;
+    if (h.frame) h.owner_frame = h.id;
+    view->handles[view->handle_count++] = h;
+    return h.id;
+}
+
+static DebugHandle lookup_handle(MeoDebugView *view, unsigned long long id, int frame) {
+    if (id && id <= view->next_handle && view->next_handle-id < view->handle_count) {
+        DebugHandle h = view->handles[view->handle_count-1-(view->next_handle-id)];
+        if (h.id == id && h.frame == frame) return h;
+    }
+    return (DebugHandle){0};
+}
+
+static void fail_read(MeoJson *root, const char *message) {
+    meo_json_remove(root, "body");
+    meo_json_set(root, "success", meo_json_new_bool(0));
+    meo_json_set(root, "message", meo_json_new_string(message));
+}
+
 static int translate_stack_trace(MeoDebugView *view, MeoJson *root) {
     MeoJson *body = meo_json_member(root, "body");
     MeoJson *frames = meo_json_member(body, "stackFrames");
@@ -359,7 +601,17 @@ static int translate_stack_trace(MeoDebugView *view, MeoJson *root) {
             ? find_frame_function(view->map, name->u.text) : NULL;
         if (!function)
             function = find_frame_function_at_location(view, frame);
-        if (!function || (function->synthetic &&
+        /* The test profile's entry has no source file on disk. Imported
+           application mains never serve as the entry in this profile. */
+        const char *source = function && view->hide_runner
+            ? meo_debug_map_sources(view->map)[function->source_id].path : NULL;
+        const char *leaf = source ? strrchr(source, '/') : NULL;
+        const char *back = source ? strrchr(source, '\\') : NULL;
+        if (back && (!leaf || back > leaf))
+            leaf = back;
+        if (!function || (leaf && !strcmp(leaf + 1, "__meo_test_runner.meo") &&
+                          !strcmp(function->name, "main")) ||
+            (function->synthetic &&
                           !function_has_user_statement(
                               view, (uint32_t)(function - meo_debug_map_functions(view->map))))) {
             meo_json_array_remove(frames, i);
@@ -379,22 +631,49 @@ static int translate_stack_trace(MeoDebugView *view, MeoJson *root) {
                 break;
             }
         uint32_t function_id = (uint32_t)(function - meo_debug_map_functions(view->map));
+        unsigned long long mapped_line = 0;
+        MeoJson *mapped_path = meo_json_member(meo_json_member(frame, "source"), "path");
+        if (mapped_path && mapped_path->kind == MEO_JSON_STRING &&
+            json_unsigned(meo_json_member(frame, "line"), &mapped_line)) {
+            const char *problem = source_paths_equal(mapped_path->u.text,
+                    meo_debug_map_sources(view->map)[function->source_id].path)
+                ? location_problem(view, function->source_id, function_id, mapped_line)
+                : "Source does not match compiled frame. Location unavailable.";
+            if (problem) {
+                meo_json_remove(frame, "source");
+                meo_json_set(frame, "line", meo_json_new_number_unsigned(0));
+                meo_json_set(frame, "column", meo_json_new_number_unsigned(0));
+                meo_json_set(frame, "name", meo_json_new_string(problem));
+            }
+        }
         uint64_t frame_id = 0;
         MeoJson *id = meo_json_member(frame, "id");
         if (id && id->kind == MEO_JSON_NUMBER)
             frame_id = strtoull(id->u.text, NULL, 10);
         if (kept == view->frame_capacity) {
             size_t next = view->frame_capacity ? view->frame_capacity * 2 : 16;
-            uint64_t *ids = realloc(view->frame_ids, next * sizeof(*ids));
             uint32_t *functions = realloc(view->frame_functions, next * sizeof(*functions));
-            if (ids && functions) {
-                view->frame_ids = ids;
-                view->frame_functions = functions;
-                view->frame_capacity = next;
-            }
+            if (functions) view->frame_functions = functions;
+            if (functions) view->frame_capacity = next;
         }
         if (kept < view->frame_capacity) {
-            view->frame_ids[kept] = frame_id;
+            unsigned token = 0;
+            if (mapped_line && meo_json_member(frame, "source")) {
+                size_t length;
+                char *text = checked_source(view, function->source_id, &length);
+                if (text) {
+                    size_t offset = 0;
+                    for (unsigned long long line = 1; line < mapped_line && offset < length;)
+                        line += text[offset++] == '\n';
+                    while (offset < length && (text[offset] == ' ' || text[offset] == '\t'))
+                        ++offset;
+                    if (offset < length)
+                        token = publish_handle(view, (DebugHandle){.raw=frame_id, .offset=offset,
+                                                                 .function=function_id, .frame=1});
+                    free(text);
+                }
+            }
+            meo_json_set(frame, "id", meo_json_new_number_unsigned(token));
             view->frame_functions[kept] = function_id;
         }
         if (!kept) {
@@ -406,6 +685,9 @@ static int translate_stack_trace(MeoDebugView *view, MeoJson *root) {
     }
     view->frame_count = kept < view->frame_capacity ? kept : view->frame_capacity;
     meo_json_set(body, "totalFrames", meo_json_new_number_unsigned(kept));
+    free(view->last_visible_source);
+    free(view->last_caller_source);
+    view->last_visible_source = view->last_caller_source = NULL;
     if (kept && frames->kind == MEO_JSON_ARRAY && frames->u.array.count) {
         MeoJson *top = frames->u.array.items[0];
         MeoJson *line = meo_json_member(top, "line");
@@ -462,12 +744,12 @@ static int translate_stack_trace(MeoDebugView *view, MeoJson *root) {
         if (!copy)
             break;
         view->last_frames[view->last_frame_count++] =
-            (MeoFrameLocation){copy, number};
+            (MeoFrameLocation){copy, number, i < view->frame_count ? view->frame_functions[i] : UINT32_MAX};
     }
     return 1;
 }
 
-void meo_debug_view_observe_request(MeoDebugView *view, const char *body, size_t length) {
+static void observe_request(MeoDebugView *view, const char *body, size_t length, int validated) {
     if (!view || view->raw_c || !body)
         return;
     char error[256];
@@ -478,35 +760,21 @@ void meo_debug_view_observe_request(MeoDebugView *view, const char *body, size_t
     MeoJson *command = meo_json_member(root, "command");
     MeoJson *arguments = meo_json_member(root, "arguments");
     if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "request") &&
-        command && command->kind == MEO_JSON_STRING && !strcmp(command->u.text, "scopes") &&
-        arguments && arguments->kind == MEO_JSON_OBJECT) {
-        MeoJson *id = meo_json_member(arguments, "frameId");
-        if (id && id->kind == MEO_JSON_NUMBER) {
-            uint64_t frame_id = strtoull(id->u.text, NULL, 10);
-            for (size_t i = 0; i < view->frame_count; ++i)
-                if (view->frame_ids[i] == frame_id) {
-                    view->current_function_id = view->frame_functions[i];
-                    view->have_current_function = 1;
-                    break;
-                }
-        }
-    }
-    if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "request") &&
-        command && command->kind == MEO_JSON_STRING && !strcmp(command->u.text, "variables") &&
-        arguments && arguments->kind == MEO_JSON_OBJECT) {
-        MeoJson *reference = meo_json_member(arguments, "variablesReference");
-        if (reference && (reference->kind == MEO_JSON_NUMBER ||
-                          reference->kind == MEO_JSON_STRING)) {
-            char *end = NULL;
-            unsigned long long number = strtoull(reference->u.text, &end, 10);
-            if (end != reference->u.text && !*end) {
-                view->active_variables_reference = number;
-                view->have_active_reference = 1;
-            }
-        }
-    }
-    if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "request") &&
         command && command->kind == MEO_JSON_STRING) {
+        const char *verb = command->u.text;
+        if (!strcmp(verb, "continue") || !strcmp(verb, "next") ||
+            !strcmp(verb, "stepIn") || !strcmp(verb, "stepOut") ||
+            !strcmp(verb, "disconnect") || !strcmp(verb, "terminate"))
+            invalidate_handles(view);
+        unsigned long long cancelled;
+        if (!strcmp(verb, "cancel") && json_unsigned(meo_json_member(arguments, "requestId"), &cancelled)) {
+            lock_tables(view);
+            for (size_t i = 0; i < view->read_count; ++i)
+                if (view->reads[i].sequence == cancelled) view->reads[i].cancelled = 1;
+            for (size_t i = 0; i < view->evaluation_count; ++i)
+                if (view->evaluations[i].original_sequence == cancelled) view->evaluations[i].cancelled = 1;
+            unlock_tables(view);
+        }
         int step_kind = 0;
         if (!strcmp(command->u.text, "next"))
             step_kind = MEO_STEP_NEXT;
@@ -530,7 +798,7 @@ void meo_debug_view_observe_request(MeoDebugView *view, const char *body, size_t
     }
     if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "request") &&
         command && command->kind == MEO_JSON_STRING &&
-        !strcmp(command->u.text, "setBreakpoints") && arguments &&
+        validated && !strcmp(command->u.text, "setBreakpoints") && arguments &&
         arguments->kind == MEO_JSON_OBJECT) {
         MeoJson *source = meo_json_member(arguments, "source");
         MeoJson *path = meo_json_member(source, "path");
@@ -607,6 +875,10 @@ void meo_debug_view_observe_request(MeoDebugView *view, const char *body, size_t
     meo_json_free(root);
 }
 
+void meo_debug_view_observe_request(MeoDebugView *view, const char *body, size_t length) {
+    observe_request(view, body, length, 0);
+}
+
 int meo_debug_view_sync_exception_hook(MeoDebugView *view, char *error,
                                        size_t error_capacity) {
     if (!view || !view->exception_hook_dirty)
@@ -630,39 +902,18 @@ int meo_debug_view_sync_exception_hook(MeoDebugView *view, char *error,
     return 1;
 }
 
-static const MeoDebugLocal *find_local(const MeoDebugView *view, const char *c_name) {
-    if (!view->map || !view->have_current_function || !c_name)
+static const MeoDebugLocal *find_local(const MeoDebugView *view, DebugHandle scope, const char *c_name) {
+    if (!view->map || !c_name)
         return NULL;
     for (size_t i = 0; i < meo_debug_map_local_count(view->map); ++i) {
         const MeoDebugLocal *local = &meo_debug_map_locals(view->map)[i];
-        if (local->function_id == view->current_function_id && local->c_name &&
+        if (local->function_id == scope.function && local->c_name &&
+            (!local->has_scope || (scope.offset >= local->scope_begin &&
+                                   scope.offset < local->scope_end)) &&
             !strcmp(local->c_name, c_name))
             return local;
     }
     return NULL;
-}
-
-static void remember_struct_ref(MeoDebugView *view, uint64_t reference,
-                                const MeoDebugLocal *local) {
-    if (!reference || !local || !local->field_count)
-        return;
-    for (size_t i = 0; i < view->struct_ref_count; ++i)
-        if (view->struct_refs[i].reference == reference)
-            return;
-    if (view->struct_ref_count == view->struct_ref_capacity) {
-        size_t capacity = view->struct_ref_capacity ? view->struct_ref_capacity * 2 : 8;
-        MeoStructRef *refs = realloc(view->struct_refs, capacity * sizeof(*refs));
-        if (!refs)
-            return;
-        view->struct_refs = refs;
-        view->struct_ref_capacity = capacity;
-    }
-    view->struct_refs[view->struct_ref_count++] =
-        (MeoStructRef){reference, local};
-}
-
-static int local_is_boolean(const MeoDebugLocal *local) {
-    return local->type && !strcmp(local->type, "bool");
 }
 
 static int primitive_local_type(const char *type) {
@@ -710,7 +961,7 @@ static int json_unsigned(const MeoJson *value, unsigned long long *number) {
         return 0;
     const char *text = value->kind == MEO_JSON_NUMBER || value->kind == MEO_JSON_STRING
         ? value->u.text : NULL;
-    if (!text || !*text)
+    if (!text || *text < '0' || *text > '9')
         return 0;
     char *end = NULL;
     unsigned long long parsed = strtoull(text, &end, 10);
@@ -723,12 +974,12 @@ static int json_unsigned(const MeoJson *value, unsigned long long *number) {
 static int variable_needs_prefetch(const char *type) {
     if (!type)
         return 0;
-    if (!strcmp(type, "string"))
+    if (!strcmp(type, "string") || !strcmp(type, "string?"))
         return 1;
     if (strchr(type, '?')) {
         char base[128];
         size_t length = strlen(type);
-        if (length < sizeof(base)) {
+        if (length && length < sizeof(base) && type[length - 1] == '?') {
             memcpy(base, type, length + 1);
             base[length - 1] = '\0';
             return primitive_local_type(base);
@@ -737,85 +988,199 @@ static int variable_needs_prefetch(const char *type) {
     return 0;
 }
 
-static int translate_variables(MeoDebugView *view, MeoJson *root, int *is_locals_out) {
-    if (!view->map || !view->have_current_function)
-        return 0;
-    MeoJson *body = meo_json_member(root, "body");
-    MeoJson *variables = meo_json_member(body, "variables");
-    if (!variables || variables->kind != MEO_JSON_ARRAY)
-        return 0;
-    int is_locals = 0;
-    for (size_t i = 0; i < variables->u.array.count; ++i) {
-        MeoJson *name = meo_json_member(variables->u.array.items[i], "name");
-        if (name && name->kind == MEO_JSON_STRING && find_local(view, name->u.text)) {
-            is_locals = 1;
-            break;
-        }
-    }
-    if (!is_locals)
-        return 0;
-    if (is_locals_out)
-        *is_locals_out = 1;
-    view->struct_ref_count = 0;
-    for (size_t i = 0; i < variables->u.array.count;) {
-        MeoJson *variable = variables->u.array.items[i];
-        MeoJson *name = meo_json_member(variable, "name");
-        const MeoDebugLocal *local = name && name->kind == MEO_JSON_STRING
-            ? find_local(view, name->u.text) : NULL;
-        if (!local) {
-            meo_json_array_remove(variables, i);
-            continue;
-        }
-        MeoJson *reference_value = meo_json_member(variable, "variablesReference");
-        unsigned long long reference = 0;
-        if (local->field_count && reference_value &&
-            json_unsigned(reference_value, &reference) && reference)
-            remember_struct_ref(view, reference, local);
-        MeoJson *raw_type = meo_json_member(variable, "type");
-        int enum_value = raw_type && raw_type->kind == MEO_JSON_STRING &&
-                         !strncmp(raw_type->u.text, "meo_enum_", 8);
-        meo_json_set(variable, "name", meo_json_new_string(local->name));
-        if (local->type)
-            meo_json_set(variable, "type", meo_json_new_string(local->type));
-        if (local_is_boolean(local)) {
-            MeoJson *value = meo_json_member(variable, "value");
-            const char *text = value && value->kind == MEO_JSON_STRING ? value->u.text : "";
-            int truth = !strcmp(text, "true") || !strcmp(text, "1") ||
-                        !strcmp(text, "'\\x01'") || !strcmp(text, "yes");
-            meo_json_set(variable, "value", meo_json_new_string(truth ? "true" : "false"));
-            meo_json_set(variable, "variablesReference", meo_json_new_number_unsigned(0));
-        } else if (enum_value && local->type) {
-            MeoJson *value = meo_json_member(variable, "value");
-            long long number = 0;
-            if (value && value->kind == MEO_JSON_STRING &&
-                enum_literal_number(value->u.text, &number)) {
-                char text[128];
-                snprintf(text, sizeof(text), "%s(%lld)", local->type, number);
-                meo_json_set(variable, "value", meo_json_new_string(text));
-            }
-            meo_json_set(variable, "variablesReference", meo_json_new_number_unsigned(0));
-        } else if (local->type && primitive_local_type(local->type)) {
-            meo_json_set(variable, "variablesReference", meo_json_new_number_unsigned(0));
-        } else if (local->field_count && local->type) {
-            meo_json_set(variable, "value", meo_json_new_string(local->type));
-        }
-        ++i;
-    }
-    return 1;
+static int child_is_true(const char *text);
+
+static const char *string_member(MeoJson *object, const char *key) {
+    MeoJson *value = meo_json_member(object, key);
+    return value && value->kind == MEO_JSON_STRING ? value->u.text : "";
 }
 
-static int find_frame_function_for_id(const MeoDebugView *view,
-                                      unsigned long long frame_id,
-                                      uint32_t *function_id) {
-    for (size_t i = 0; i < view->frame_count; ++i)
-        if (view->frame_ids[i] == frame_id) {
-            if (function_id)
-                *function_id = view->frame_functions[i];
-            return 1;
-        }
+static const char *direct_child(const MeoDebugField *parent, const MeoDebugField *field) {
+    const char *name = field->name;
+    if (parent) {
+        size_t n = strlen(parent->name);
+        if (strncmp(name, parent->name, n) || name[n] != '.')
+            return NULL;
+        name += n + 1;
+    }
+    return strchr(name, '.') ? NULL : name;
+}
+
+static const uint64_t *ownership(MeoDebugView *view, unsigned frame) {
+    for (size_t i = 0; frame && i < 8; ++i)
+        if (view->owners[i].frame == frame)
+            return view->owners[i].words;
+    return NULL;
+}
+
+static const char *owner_summary(MeoDebugView *view, DebugHandle h, MeoDebugOwnership role,
+                                 const char *type, const char *raw, char *out, size_t size) {
+    const uint64_t *words = ownership(view, h.owner_frame);
+    if (!words || strncmp(raw, "0x", 2))
+        return "<unavailable>";
+    char *end;
+    uint64_t address = strtoull(raw, &end, 16);
+    if (*end && *end != ' ')
+        return "<unavailable>";
+    if (!address)
+        return "null";
+    int expired = 0;
+    const uint64_t *row = role == MEO_DEBUG_OWNERSHIP_WEAK ?
+        weak_row(words, address, &expired) : object_row(words, address);
+    if (!row)
+        return expired ? "<expired>" : "<unavailable>";
+    const uint64_t *parent = object_row(words, row[1]);
+    const char *kind = role == MEO_DEBUG_OWNERSHIP_WEAK ? "weak live" :
+                       role == MEO_DEBUG_OWNERSHIP_EMBEDDED ? "embedded" : "strong";
+    snprintf(out, size, "%s #%llu (%s", type, (unsigned long long)row[3], kind);
+    size_t n = strlen(out);
+    if (parent)
+        snprintf(out+n, size-n, ", parent #%llu)", (unsigned long long)parent[3]);
+    else
+        snprintf(out+n, size-n, ", root)");
+    return out;
+}
+
+static int set_owned_member(MeoJson *object, const char *key, MeoJson *value) {
+    if (value && meo_json_set(object, key, value))
+        return 1;
+    meo_json_free(value);
     return 0;
 }
 
+static void present_value(MeoDebugView *view, MeoJson *value, const char *key,
+                          DebugHandle h, unsigned index_plus_one) {
+    const MeoDebugLocal *local = h.local;
+    const MeoDebugField *field = h.parent;
+    const char *type = field ? field->type : local->type;
+    MeoDebugOwnership role = field ? field->ownership : local->ownership;
+    const char *text = string_member(value, key);
+    static const char *const roles[] = {
+        "value", "strong", "weak", "embedded", "borrowed", "native", "unknown"
+    };
+    if (view->inspect && (unsigned)role < sizeof(roles)/sizeof(*roles))
+        set_owned_member(value, "meoOwnership", meo_json_new_string(roles[role]));
+    int enumeration = !strncmp(string_member(value, "type"), "meo_enum_", 9);
+    meo_json_remove(value, "memoryReference");
+    meo_json_remove(value, "evaluateName");
+    meo_json_remove(value, "declarationLocationReference");
+    meo_json_remove(value, "namedVariables");
+    meo_json_remove(value, "indexedVariables");
+    meo_json_set(value, "type", meo_json_new_string(type));
+    h.frame = 0;
+    h.raw = 0;
+    json_unsigned(meo_json_member(value, "variablesReference"), &h.raw);
+    if ((role == MEO_DEBUG_OWNERSHIP_VALUE || role == MEO_DEBUG_OWNERSHIP_STRONG) &&
+        (variable_needs_prefetch(type) || index_plus_one)) {
+        meo_json_set(value, key, meo_json_new_string("<unavailable>"));
+        return;
+    }
+    unsigned id = 0;
+    long long number;
+    char buffer[160];
+    const char *display = NULL;
+    if (view->inspect && role == MEO_DEBUG_OWNERSHIP_NATIVE)
+        display = "<native resource>";
+    else if (view->inspect && role >= MEO_DEBUG_OWNERSHIP_STRONG &&
+             role <= MEO_DEBUG_OWNERSHIP_EMBEDDED) {
+        display = owner_summary(view, h, role, type, text, buffer, sizeof(buffer));
+        if (display == buffer && role == MEO_DEBUG_OWNERSHIP_STRONG && h.raw && local->field_count)
+            id = publish_handle(view, h);
+    } else if (role == MEO_DEBUG_OWNERSHIP_WEAK || role >= MEO_DEBUG_OWNERSHIP_BORROWED)
+        display = "<unavailable>";
+    else if (!strcmp(type, "bool"))
+        display = child_is_true(text) ? "true" : "false";
+    else if (enumeration && enum_literal_number(text, &number)) {
+        snprintf(buffer, sizeof(buffer), "%s(%lld)", type, number);
+        display = buffer;
+    } else if (!primitive_local_type(type)) {
+        display = type;
+        if (role != MEO_DEBUG_OWNERSHIP_VALUE && !strncmp(text, "0x", 2) &&
+            !strtoull(text, NULL, 16))
+            display = "null";
+        else if (h.raw)
+            for (size_t i = 0; i < local->field_count; ++i)
+                if (direct_child(field, &local->fields[i])) {
+                    id = publish_handle(view, h);
+                    break;
+                }
+    }
+    if (display)
+        meo_json_set(value, key, meo_json_new_string(display));
+    meo_json_set(value, "variablesReference", meo_json_new_number_unsigned(id));
+}
+
+static int debug_value_utf8(const unsigned char *, size_t);
+static size_t string_boundary(const unsigned char *data, size_t count, uint64_t length) {
+    if (count < length) {
+        size_t boundary = count;
+        while (boundary && count - boundary < 3 && !debug_value_utf8(data, boundary))
+            --boundary;
+        if (debug_value_utf8(data, boundary)) return boundary;
+    }
+    return count;
+}
+static char *render_string_bytes(const unsigned char *, size_t, unsigned long long);
+#include "task_snapshot.h"
+
+static void describe_counts(const uint64_t *words, char *buffer, size_t capacity) {
+    snprintf(buffer, capacity, "%llu objects, %llu weak controls, %llu weak entries",
+             (unsigned long long)words[1], (unsigned long long)words[2],
+             (unsigned long long)words[3]);
+}
+
+static int translate_variables(MeoDebugView *view, MeoJson *root, int *locals, DebugHandle *storage) {
+    MeoJson *variables = meo_json_member(meo_json_member(root, "body"), "variables");
+    if (!variables || variables->kind != MEO_JSON_ARRAY)
+        return 0;
+    *locals = 1;
+    size_t native_count = variables->u.array.count;
+    for (size_t i = 0; i < variables->u.array.count;) {
+        MeoJson *value = variables->u.array.items[i];
+        const char *raw = string_member(value, "name");
+        const char *name = NULL;
+        DebugHandle h = view->selected;
+        if (!h.local) {
+            if (!strcmp(raw, "meo_exception_state")) {
+                *storage = h;
+                storage->raw = 0;
+                json_unsigned(meo_json_member(value, "variablesReference"), &storage->raw);
+            }
+            h.local = find_local(view, h, raw);
+            if (h.local)
+                name = h.local->name;
+        } else {
+            for (size_t j = 0; j < h.local->field_count; ++j) {
+                const MeoDebugField *f = &h.local->fields[j];
+                if (!strcmp(f->c_name, raw) && (name = direct_child(h.parent, f))) {
+                    h.parent = f;
+                    break;
+                }
+            }
+        }
+        if (!name || i >= 128) {
+            meo_json_array_remove(variables, i);
+            continue;
+        }
+        meo_json_set(value, "name", meo_json_new_string(name));
+        present_value(view, value, "value", h, 0);
+        ++i;
+    }
+    if (view->profile && !view->selected.local)
+        fprintf(stderr, "locals native=%zu mapped=%zu\n", native_count, variables->u.array.count);
+    const uint64_t *words = ownership(view, view->selected.owner_frame);
+    if (words && !view->selected.local && variables->u.array.count < 128) {
+        char counts[160];
+        describe_counts(words, counts, sizeof(counts));
+        MeoJson *item = meo_json_new_object();
+        if (!item || !set_owned_member(item, "name", meo_json_new_string("[isolate]")) ||
+            !set_owned_member(item, "value", meo_json_new_string(counts)) ||
+            !set_owned_member(item, "variablesReference", meo_json_new_number_unsigned(0)) ||
+            !meo_json_append(variables, item))
+            meo_json_free(item);
+    }
+    return 1;
+}
 
 static int append_evaluate_pending(MeoDebugView *view,
                                    unsigned long long sequence,
@@ -823,6 +1188,8 @@ static int append_evaluate_pending(MeoDebugView *view,
                                    const MeoDebugField *field,
                                    const char *source_expression,
                                    const char *rejection) {
+    if (view->evaluation_count >= 128)
+        return 0;
     if (view->evaluation_count == view->evaluation_capacity) {
         size_t capacity = view->evaluation_capacity ?
             view->evaluation_capacity * 2 : 4;
@@ -833,8 +1200,10 @@ static int append_evaluate_pending(MeoDebugView *view,
         view->evaluations = evaluations;
         view->evaluation_capacity = capacity;
     }
-    MeoEvaluatePending pending = {sequence, local, field, NULL, NULL};
-    pending.source_expression = strdup(source_expression ? source_expression : "");
+    MeoEvaluatePending pending = {sequence, local, field, NULL, NULL, NULL};
+    pending.generation = view->generation;
+    pending.original_sequence = sequence;
+    pending.source_expression = strdup(!rejection && source_expression ? source_expression : "");
     pending.rejection = rejection ? strdup(rejection) : NULL;
     if (!pending.source_expression || (rejection && !pending.rejection)) {
         free(pending.source_expression);
@@ -856,7 +1225,7 @@ static void discard_last_evaluate_pending(MeoDebugView *view) {
 }
 
 
-int meo_debug_view_rewrite_evaluate_request(
+static int rewrite_read(
     MeoDebugView *view, const char *body, size_t length, char **rewritten,
     size_t *rewritten_length, char *error, size_t error_capacity) {
     *rewritten = NULL;
@@ -866,9 +1235,52 @@ int meo_debug_view_rewrite_evaluate_request(
     char parse_error[128];
     MeoJson *root = meo_json_parse(body, length, parse_error, sizeof(parse_error));
     if (!root)
-        return 0;
+        return -1;
     MeoJson *type = meo_json_member(root, "type");
     MeoJson *command = meo_json_member(root, "command");
+    if (command && command->kind == MEO_JSON_STRING &&
+        (!strcmp(command->u.text, "scopes") || !strcmp(command->u.text, "variables") ||
+         !strcmp(command->u.text, "stackTrace") || !strcmp(command->u.text, "readMemory"))) {
+        int scopes = !strcmp(command->u.text, "scopes");
+        int stack = !strcmp(command->u.text, "stackTrace");
+        const char *key = scopes ? "frameId" : "variablesReference";
+        MeoJson *args = meo_json_member(root, "arguments");
+        unsigned long long seq, id = 0;
+        json_unsigned(meo_json_member(args, key), &id);
+        DebugHandle h = lookup_handle(view, id, scopes);
+        if (!json_unsigned(meo_json_member(root, "seq"), &seq) || view->read_count >= 128) {
+            meo_json_free(root);
+            return -1;
+        }
+        if ((!h.id && !stack) || !strcmp(command->u.text, "readMemory")) {
+            if (!append_evaluate_pending(view, seq, NULL, NULL, "", "Stale or unavailable debugger reference.")) {
+                meo_json_free(root);
+                return -1;
+            }
+            view->evaluations[view->evaluation_count-1].rejected_command =
+                scopes ? "scopes" : !strcmp(command->u.text, "variables") ? "variables" : "readMemory";
+            meo_json_remove(root, "arguments");
+            meo_json_set(root, "command", meo_json_new_string("threads"));
+        } else {
+            view->reads[view->read_count++] = (PendingRead){seq, view->generation, h};
+            if (stack) {
+                meo_json_free(root);
+                return 0;
+            }
+            if (h.task_node) {
+                /* A harmless sequencing reply, never a target frame or expression. */
+                meo_json_remove(root, "arguments");
+                if (!set_owned_member(root, "command", meo_json_new_string("threads"))) {
+                    --view->read_count;
+                    meo_json_free(root);
+                    return -1;
+                }
+            } else meo_json_set(args, key, meo_json_new_number_unsigned(h.raw));
+        }
+        int ok = meo_json_serialize(root, rewritten, rewritten_length);
+        meo_json_free(root);
+        return ok ? 1 : -1;
+    }
     if (!type || type->kind != MEO_JSON_STRING || strcmp(type->u.text, "request") ||
         !command || command->kind != MEO_JSON_STRING ||
         strcmp(command->u.text, "evaluate")) {
@@ -885,21 +1297,22 @@ int meo_debug_view_rewrite_evaluate_request(
     if (!json_unsigned(sequence_value, &sequence) ||
         !expression || expression->kind != MEO_JSON_STRING) {
         meo_json_free(root);
-        return 0;
+        return -1;
     }
     const char *rejection = NULL;
     char evaluation_error[256] = {0};
     MeoDebugEvaluation evaluation = {0};
     unsigned long long frame_id = 0;
+    DebugHandle selected = {0};
     if (!json_unsigned(frame_value, &frame_id)) {
         rejection = "Meo debug hover: selected frame is no longer available.";
     } else {
-        uint32_t function_id = 0;
-        if (!find_frame_function_for_id(view, frame_id, &function_id)) {
+        selected = lookup_handle(view, frame_id, 1);
+        if (!selected.id) {
             rejection = "Meo debug hover: selected frame is no longer available.";
         } else {
-            int prepared = meo_debug_evaluate_prepare(view->map, function_id,
-                expression->u.text, &evaluation, evaluation_error,
+            int prepared = meo_debug_evaluate_prepare(view->map, selected.function, selected.offset,
+                expression->u.text, 0, &evaluation, evaluation_error,
                 sizeof(evaluation_error));
             if (prepared < 0) {
                 meo_debug_evaluate_dispose(&evaluation);
@@ -907,6 +1320,10 @@ int meo_debug_view_rewrite_evaluate_request(
                 view_error(error, error_capacity, "cannot allocate debugger evaluation");
                 return -1;
             }
+            if (prepared && (evaluation.checking_parent == 2 ||
+                (evaluation.field ? evaluation.field->ownership : evaluation.local->ownership) == MEO_DEBUG_OWNERSHIP_WEAK)
+                && !ownership(view, selected.id))
+                rejection = "Weak inspection unavailable for this frame.";
             if (!prepared) {
                 rejection = evaluation_error[0] ? evaluation_error :
                     "Meo debug hover: expression is not supported while paused.";
@@ -920,10 +1337,17 @@ int meo_debug_view_rewrite_evaluate_request(
         view_error(error, error_capacity, "cannot allocate debugger evaluation");
         return -1;
     }
-    const char *replacement = rejection ? "meo_debug_evaluate_rejected" :
-        evaluation.expression;
-    if (!meo_json_set(arguments, "expression",
-                      meo_json_new_string(replacement))) {
+    MeoEvaluatePending *pending = &view->evaluations[view->evaluation_count-1];
+    pending->index_plus_one = evaluation.index_plus_one;
+    pending->frame = selected;
+    pending->checking_parent = evaluation.checking_parent;
+    if (rejection) {
+        pending->rejected_command = "evaluate";
+        meo_json_remove(root, "arguments");
+        meo_json_set(root, "command", meo_json_new_string("threads"));
+    } else if (!meo_json_set(arguments, "context", meo_json_new_string("watch")) ||
+               !meo_json_set(arguments, "frameId", meo_json_new_number_unsigned(selected.raw)) ||
+               !meo_json_set(arguments, "expression", meo_json_new_string(evaluation.expression))) {
         discard_last_evaluate_pending(view);
         meo_debug_evaluate_dispose(&evaluation);
         meo_json_free(root);
@@ -942,7 +1366,19 @@ int meo_debug_view_rewrite_evaluate_request(
 }
 
 
-static int translate_evaluate_response(MeoDebugView *view, MeoJson *root) {
+int meo_debug_view_rewrite_evaluate_request(
+    MeoDebugView *view, const char *body, size_t length, char **rewritten,
+    size_t *rewritten_length, char *error, size_t error_capacity) {
+    if (!view)
+        return 0;
+    lock_tables(view);
+    int result = rewrite_read(view, body, length, rewritten, rewritten_length, error, error_capacity);
+    unlock_tables(view);
+    return result;
+}
+
+static int translate_evaluate_response(MeoDebugView *view, MeoJson *root, unsigned *index_out,
+                                       char *follow, size_t capacity) {
     MeoJson *type = meo_json_member(root, "type");
     MeoJson *sequence_value = meo_json_member(root, "request_seq");
     unsigned long long sequence = 0;
@@ -959,14 +1395,12 @@ static int translate_evaluate_response(MeoDebugView *view, MeoJson *root) {
     for (size_t i = index + 1; i < view->evaluation_count; ++i)
         view->evaluations[i - 1] = view->evaluations[i];
     --view->evaluation_count;
-    if (pending.rejection) {
-        char parse_error[32];
-        MeoJson *failure = meo_json_parse("false", 5, parse_error,
-                                          sizeof(parse_error));
-        if (failure)
-            meo_json_set(root, "success", failure);
-        meo_json_set(root, "message", meo_json_new_string(pending.rejection));
-        meo_json_remove(root, "body");
+    if (pending.sequence != pending.original_sequence)
+        meo_json_set(root, "request_seq", meo_json_new_number_unsigned(pending.original_sequence));
+    if (pending.rejection || pending.cancelled) {
+        if (pending.rejected_command)
+            meo_json_set(root, "command", meo_json_new_string(pending.rejected_command));
+        fail_read(root, pending.cancelled ? "Paused read cancelled." : pending.rejection);
         free(pending.source_expression);
         free(pending.rejection);
         return 1;
@@ -975,34 +1409,55 @@ static int translate_evaluate_response(MeoDebugView *view, MeoJson *root) {
     MeoJson *success = meo_json_member(root, "success");
     if (success && success->kind == MEO_JSON_BOOL && success->u.boolean && body &&
         body->kind == MEO_JSON_OBJECT) {
-        const char *display_type = pending.field ? pending.field->type :
-            pending.local ? pending.local->type : NULL;
-        MeoJson *raw_type = meo_json_member(body, "type");
-        int raw_enum = raw_type && raw_type->kind == MEO_JSON_STRING &&
-            !strncmp(raw_type->u.text, "meo_enum_", 9);
-        MeoJson *result = meo_json_member(body, "result");
-        if (display_type)
-            meo_json_set(body, "type", meo_json_new_string(display_type));
-        if (result && result->kind == MEO_JSON_STRING && display_type) {
-            if (!strcmp(display_type, "bool")) {
-                int truth = !strcmp(result->u.text, "true") ||
-                    !strcmp(result->u.text, "1") ||
-                    !strcmp(result->u.text, "'\\x01'") ||
-                    !strcmp(result->u.text, "yes");
-                meo_json_set(body, "result",
-                    meo_json_new_string(truth ? "true" : "false"));
-            } else if (raw_enum) {
-                long long number = 0;
-                if (enum_literal_number(result->u.text, &number)) {
-                    char text[160];
-                    snprintf(text, sizeof(text), "%s(%lld)", display_type, number);
-                    meo_json_set(body, "result", meo_json_new_string(text));
+        if (pending.generation != view->generation)
+            fail_read(root, "Paused read interrupted.");
+        else if (pending.checking_parent) {
+            const char *text = string_member(body, "result");
+            char *end;
+            unsigned long long address = strtoull(text, &end, 16);
+            int expired = 0;
+            const uint64_t *words = ownership(view, pending.frame.id);
+            if (strncmp(text, "0x", 2) || (*end && *end != ' ') || address == UINT64_MAX)
+                fail_read(root, "Parent unavailable.");
+            else if (!address && pending.checking_parent > 1) {
+                meo_json_set(body, "result", meo_json_new_string("null"));
+                meo_json_set(body, "type", meo_json_new_string("null"));
+                meo_json_set(body, "variablesReference", meo_json_new_number_unsigned(0));
+                meo_json_remove(body, "memoryReference");
+            } else if (!address)
+                fail_read(root, "Cannot read a field of a null parent.");
+            else if (pending.checking_parent == 2 && !weak_row(words, address, &expired))
+                fail_read(root, expired ? "Weak target expired." : "Weak target unavailable.");
+            else if (pending.checking_parent != 2 && view->inspect && !object_row(words, address))
+                fail_read(root, "Object unavailable in the selected isolate.");
+            else {
+                MeoDebugEvaluation part = {0};
+                char why[128];
+                int ready = meo_debug_evaluate_prepare(view->map, pending.frame.function,
+                    pending.frame.offset, pending.source_expression, ++pending.checked,
+                    &part, why, sizeof(why));
+                if (ready == 1) {
+                    pending.sequence = view->next_sequence++;
+                    pending.checking_parent = part.checking_parent;
+                    /* The parser admits only generated identifiers and fixed C punctuation. */
+                    int n = snprintf(follow, capacity,
+                        "{\"type\":\"request\",\"seq\":%llu,\"command\":\"evaluate\","
+                        "\"arguments\":{\"frameId\":%llu,\"context\":\"watch\",\"expression\":\"%s\"}}",
+                        pending.sequence, pending.frame.raw, part.expression);
+                    meo_debug_evaluate_dispose(&part);
+                    if (n > 0 && (size_t)n < capacity) {
+                        view->evaluations[view->evaluation_count++] = pending;
+                        return 2;
+                    }
                 }
+                fail_read(root, "Field unavailable.");
             }
-        }
-        if (!pending.field) {
-            meo_json_set(body, "variablesReference",
-                         meo_json_new_number_unsigned(0));
+        } else {
+            DebugHandle h = pending.frame;
+            h.local = pending.local;
+            h.parent = pending.field;
+            *index_out = pending.index_plus_one;
+            present_value(view, body, "result", h, *index_out);
         }
     } else if (pending.source_expression) {
         char message[384];
@@ -1018,172 +1473,12 @@ static int translate_evaluate_response(MeoDebugView *view, MeoJson *root) {
 }
 
 
-static MeoJson *find_variable_by_reference(MeoJson *root, unsigned long long reference) {
-    MeoJson *body = meo_json_member(root, "body");
-    MeoJson *variables = meo_json_member(body, "variables");
-    if (!variables || variables->kind != MEO_JSON_ARRAY)
-        return NULL;
-    for (size_t i = 0; i < variables->u.array.count; ++i) {
-        MeoJson *variable = variables->u.array.items[i];
-        MeoJson *reference_value = meo_json_member(variable, "variablesReference");
-        unsigned long long value;
-        if (reference_value && json_unsigned(reference_value, &value) && value == reference)
-            return variable;
-    }
-    return NULL;
-}
-
 static int child_is_true(const char *text) {
     return !strcmp(text, "true") || !strcmp(text, "1") || !strcmp(text, "yes") ||
            !strcmp(text, "'\\x01'") || !strcmp(text, "'\\1'");
 }
 
-static int enrich_prefetched_variable(MeoJson *target, MeoJson *child_root) {
-    MeoJson *type = meo_json_member(target, "type");
-    MeoJson *target_value = meo_json_member(target, "value");
-    MeoJson *body = meo_json_member(child_root, "body");
-    MeoJson *children = meo_json_member(body, "variables");
-    if (!type || type->kind != MEO_JSON_STRING || !children ||
-        children->kind != MEO_JSON_ARRAY)
-        return 0;
-    const char *type_name = type->u.text;
-    if (!strcmp(type_name, "string")) {
-        const char *preview = NULL, *length = NULL;
-        for (size_t i = 0; i < children->u.array.count; ++i) {
-            MeoJson *child = children->u.array.items[i];
-            MeoJson *name = meo_json_member(child, "name");
-            MeoJson *value = meo_json_member(child, "value");
-            if (!name || name->kind != MEO_JSON_STRING || !value ||
-                value->kind != MEO_JSON_STRING)
-                continue;
-            if (!strcmp(name->u.text, "bytes"))
-                preview = value->u.text;
-            else if (!strcmp(name->u.text, "length"))
-                length = value->u.text;
-        }
-        if (!preview)
-            return 0;
-        const char *first = strchr(preview, '"');
-        const char *last = strrchr(preview, '"');
-        char *quoted = NULL;
-        if (first && last && last > first) {
-            size_t quoted_length = (size_t)(last - first + 1);
-            quoted = malloc(quoted_length + 1);
-            if (quoted) {
-                memcpy(quoted, first, quoted_length);
-                quoted[quoted_length] = '\0';
-            }
-        } else {
-            quoted = strdup(preview);
-        }
-        if (!quoted)
-            return 0;
-        char *display = NULL;
-        if (length) {
-            size_t display_length = strlen(quoted) + strlen(length) + 12;
-            display = malloc(display_length);
-            if (display)
-                snprintf(display, display_length, "%s [%s bytes]", quoted, length);
-        } else {
-            display = strdup(quoted);
-        }
-        free(quoted);
-        if (!display)
-            return 0;
-        meo_json_set(target, "value", meo_json_new_string(display));
-        free(display);
-        meo_json_set(target, "variablesReference", meo_json_new_number_unsigned(0));
-        return 1;
-    }
-    if (strchr(type_name, '?')) {
-        int present = 0, have_present = 0;
-        const char *present_value = NULL;
-        const char *inner_value = NULL;
-        for (size_t i = 0; i < children->u.array.count; ++i) {
-            MeoJson *child = children->u.array.items[i];
-            MeoJson *name = meo_json_member(child, "name");
-            MeoJson *value = meo_json_member(child, "value");
-            if (!name || name->kind != MEO_JSON_STRING || !value ||
-                value->kind != MEO_JSON_STRING)
-                continue;
-            if (!strcmp(name->u.text, "present")) {
-                present_value = value->u.text;
-                present = child_is_true(present_value);
-                have_present = 1;
-            } else if (!strcmp(name->u.text, "value")) {
-                inner_value = value->u.text;
-            }
-        }
-        if (!have_present)
-            return 0;
-        meo_json_set(target, "value",
-                     meo_json_new_string(present ? (inner_value ? inner_value : "") : "null"));
-        meo_json_set(target, "variablesReference", meo_json_new_number_unsigned(0));
-        (void)target_value;
-        return 1;
-    }
-    return 0;
-}
-
-static char *quoted_preview_display(const char *preview, const char *length) {
-    const char *first = strchr(preview, '"');
-    const char *last = strrchr(preview, '"');
-    char *quoted = NULL;
-    if (first && last && last > first) {
-        size_t quoted_length = (size_t)(last - first + 1);
-        quoted = malloc(quoted_length + 1);
-        if (quoted) {
-            memcpy(quoted, first, quoted_length);
-            quoted[quoted_length] = '\0';
-        }
-    } else {
-        quoted = strdup(preview);
-    }
-    if (!quoted)
-        return NULL;
-    char *display = NULL;
-    if (length) {
-        size_t display_length = strlen(quoted) + strlen(length) + 12;
-        display = malloc(display_length);
-        if (display)
-            snprintf(display, display_length, "%s [%s bytes]", quoted, length);
-    } else {
-        display = strdup(quoted);
-    }
-    free(quoted);
-    return display;
-}
-
-static int parse_string_children(MeoJson *children, unsigned long long *length,
-                                 unsigned long long *pointer, char **fallback) {
-    const char *preview = NULL, *length_text = NULL;
-    for (size_t i = 0; i < children->u.array.count; ++i) {
-        MeoJson *child = children->u.array.items[i];
-        MeoJson *name = meo_json_member(child, "name");
-        MeoJson *value = meo_json_member(child, "value");
-        if (!name || name->kind != MEO_JSON_STRING || !value ||
-            value->kind != MEO_JSON_STRING)
-            continue;
-        if (!strcmp(name->u.text, "bytes"))
-            preview = value->u.text;
-        else if (!strcmp(name->u.text, "length"))
-            length_text = value->u.text;
-    }
-    if (!preview || !length_text)
-        return 0;
-    char *end = NULL;
-    *length = strtoull(length_text, &end, 10);
-    if (end == length_text || *end)
-        return 0;
-    end = NULL;
-    *pointer = strtoull(preview, &end, 0);
-    if (end == preview)
-        *pointer = 0;
-    *fallback = quoted_preview_display(preview, length_text);
-    return *fallback != NULL;
-}
-
-static int valid_utf8(const unsigned char *text, size_t length) {
+static int debug_value_utf8(const unsigned char *text, size_t length) {
     size_t i = 0;
     while (i < length) {
         unsigned char c = text[i++];
@@ -1217,7 +1512,8 @@ static int valid_utf8(const unsigned char *text, size_t length) {
 
 static char *render_string_bytes(const unsigned char *data, size_t count,
                                  unsigned long long full_length) {
-    int utf8 = valid_utf8(data, count);
+    count = string_boundary(data, count, full_length);
+    int utf8 = debug_value_utf8(data, count);
     size_t capacity = count * 4 + 80;
     char *result = malloc(capacity);
     if (!result)
@@ -1249,14 +1545,16 @@ static char *render_string_bytes(const unsigned char *data, size_t count,
                 return NULL;
             }
             int written = snprintf(result + used, capacity - used, "\\x%02x", c);
-            if (written < 0)
+            if (written < 0) {
+                free(result);
                 return NULL;
+            }
             used += (size_t)written;
         }
     }
     result[used++] = '"';
     snprintf(result + used, capacity - used, " [%llu bytes%s]", full_length,
-             utf8 ? "" : ", escaped");
+             count < full_length ? ", truncated" : utf8 ? "" : ", escaped");
     return result;
 }
 
@@ -1287,6 +1585,9 @@ static unsigned char *decode_base64(const char *text, size_t *output_length) {
             if (values[j] == -2 && j < 2)
                 goto fail;
         }
+        if ((values[2] < 0 && (values[3] >= 0 || (values[1] & 15))) ||
+            (values[3] < 0 && (i+4 != length || (values[2] >= 0 && (values[2] & 3)))))
+            goto fail;
         unsigned triple = ((unsigned)values[0] << 18) | ((unsigned)values[1] << 12);
         if (values[2] >= 0) triple |= (unsigned)values[2] << 6;
         if (values[3] >= 0) triple |= (unsigned)values[3];
@@ -1301,211 +1602,595 @@ fail:
     return NULL;
 }
 
-static int enrich_struct_variable(MeoJson *child_root, const MeoDebugLocal *local) {
-    MeoJson *body = meo_json_member(child_root, "body");
-    MeoJson *children = meo_json_member(body, "variables");
-    if (!children || children->kind != MEO_JSON_ARRAY)
+enum { PREVIEW_BYTES = 4096, MAX_PENDING_VALUES = 32 };
+
+static MeoJson *child_named(MeoJson *children, const char *name) {
+    if (children && children->kind == MEO_JSON_ARRAY && children->u.array.count <= 128)
+        for (size_t i = 0; i < children->u.array.count; ++i)
+            if (!strcmp(string_member(children->u.array.items[i], "name"), name))
+                return children->u.array.items[i];
+    return NULL;
+}
+
+static int child_size(MeoJson *children, const char *name, unsigned long long *out) {
+    MeoJson *child = child_named(children, name);
+    const char *value = string_member(child, "value");
+    return *value >= '0' && *value <= '9' && json_unsigned(meo_json_member(child, "value"), out);
+}
+
+static int query_value(MeoDebugView *view, MeoPendingPrefetch *p,
+                       unsigned long long reference, unsigned long long count) {
+    char message[320];
+    p->sequence = view->next_sequence++;
+    p->reading_bytes = count != 0;
+    if (p->owner_frame && count) {
+        p->read_address = reference;
+        p->read_size = (size_t)count;
+        ++p->owner_reads;
+        p->owner_bytes += count;
+    }
+    int n = snprintf(message, sizeof(message), count ?
+        "{\"seq\":%llu,\"type\":\"request\",\"command\":\"readMemory\","
+        "\"arguments\":{\"memoryReference\":\"0x%llx\",\"count\":%llu}}" :
+        "{\"seq\":%llu,\"type\":\"request\",\"command\":\"variables\","
+        "\"arguments\":{\"variablesReference\":%llu,\"count\":128}}",
+        p->sequence, reference, count);
+    return n > 0 && (size_t)n < sizeof(message) && view->writer &&
+           view->writer(view->writer_context, message, (size_t)n) ? 1 : -1;
+}
+
+static int next_value(MeoDebugView *view, MeoPendingPrefetch *p) {
+    if (p->generation != view->generation) {
+        fail_read(p->root, "Paused read interrupted.");
         return 0;
-    for (size_t i = 0; i < children->u.array.count;) {
-        MeoJson *child = children->u.array.items[i];
-        MeoJson *name = meo_json_member(child, "name");
-        const MeoDebugField *field = NULL;
-        if (name && name->kind == MEO_JSON_STRING) {
-            for (size_t j = 0; j < local->field_count; ++j)
-                if (local->fields[j].c_name &&
-                    !strcmp(local->fields[j].c_name, name->u.text)) {
-                    field = &local->fields[j];
-                    break;
-                }
-        }
-        if (!field) {
-            meo_json_array_remove(children, i);
+    }
+    MeoJson *body = meo_json_member(p->root, "body");
+    MeoJson *values = meo_json_member(body, "variables");
+    size_t count = p->evaluation ? 1 : values && values->kind == MEO_JSON_ARRAY ? values->u.array.count : 0;
+    while (p->cursor < count) {
+        MeoJson *target = p->evaluation ? body : values->u.array.items[p->cursor];
+        ++p->cursor;
+        if (!p->index_plus_one && !variable_needs_prefetch(string_member(target, "type")))
+            continue;
+        unsigned long long ref = 0;
+        json_unsigned(meo_json_member(target, "variablesReference"), &ref);
+        meo_json_set(target, "variablesReference", meo_json_new_number_unsigned(0));
+        if (!ref) {
+            if (p->evaluation)
+                fail_read(p->root, "Value unavailable.");
             continue;
         }
-        meo_json_set(child, "name", meo_json_new_string(field->name));
-        meo_json_set(child, "type", meo_json_new_string(field->type));
-        if (primitive_local_type(field->type))
-            meo_json_set(child, "variablesReference", meo_json_new_number_unsigned(0));
-        ++i;
+        p->target = target;
+        p->inner_string = 0;
+        return query_value(view, p, ref, 0);
     }
+    return 0;
+}
+
+static int start_prefetch(MeoDebugView *view, MeoJson *root, DebugHandle storage, int evaluation,
+                          unsigned index, unsigned long long generation, char *error, size_t capacity) {
+    size_t count = 0;
+    for (MeoPendingPrefetch *item = view->pending; item; item = item->next)
+        ++count;
+    if (count >= MAX_PENDING_VALUES) {
+        fail_read(root, "Too many pending paused reads.");
+        return 0;
+    }
+    MeoPendingPrefetch *p = calloc(1, sizeof(*p));
+    if (!p) {
+        view_error(error, capacity, "cannot allocate paused value reader");
+        return -1;
+    }
+    p->root = root;
+    p->generation = generation;
+    p->evaluation = evaluation;
+    p->index_plus_one = index;
+    p->exception_scope = storage;
+    int started = storage.raw ? query_value(view, p, storage.raw, 0) : next_value(view, p);
+    if (started == 1) {
+        p->next = view->pending;
+        view->pending = p;
+    } else {
+        free(p);
+        if (started < 0)
+            view_error(error, capacity, "cannot query debugger child values");
+    }
+    return started;
+}
+
+static int read_value(MeoDebugView *view, MeoPendingPrefetch *p, MeoJson *root) {
+    MeoJson *body = meo_json_member(root, "body");
+    MeoJson *children = meo_json_member(body, "variables");
+    if (p->exception_scope.raw) {
+        /* LLDB returns the fields of the compiler's heap frame. Expose
+           only mapped, in-scope locals, never its cleanup owner. */
+        MeoJson *values = meo_json_member(meo_json_member(p->root, "body"), "variables");
+        DebugHandle h = p->exception_scope;
+        p->exception_scope.raw = 0;
+        lock_tables(view);
+        for (size_t i = 0; p->generation == view->generation &&
+             children && children->kind == MEO_JSON_ARRAY && i < children->u.array.count &&
+             values && values->kind == MEO_JSON_ARRAY && values->u.array.count < 128; ++i) {
+            MeoJson *child = children->u.array.items[i];
+            const char *name = string_member(child, "name");
+            if (strncmp(name, "meo_frame_", 10) || !(h.local = find_local(view, h, name))) continue;
+            if (!set_owned_member(child, "name", meo_json_new_string(h.local->name)) ||
+                !meo_json_append(values, child)) break;
+            children->u.array.items[i] = NULL;
+            present_value(view, child, "value", h, 0);
+        }
+        unlock_tables(view);
+        return next_value(view, p);
+    }
+    const char *type = string_member(p->target, "type");
+    const char *key = p->evaluation ? "result" : "value";
+    const char *display = NULL;
+    const char *failure = "Value unavailable.";
+    char number[48];
+    char *owned = NULL;
+    if (!body)
+        goto finish;
+    if (p->reading_bytes) {
+        const char *data = string_member(body, "data");
+        size_t expected = p->length > PREVIEW_BYTES ? PREVIEW_BYTES : (size_t)p->length;
+        size_t size = 0;
+        unsigned char *bytes = strlen(data) == (expected + 2) / 3 * 4 ?
+            decode_base64(data, &size) : NULL;
+        if (bytes && size == expected) {
+            if (p->index_plus_one) {
+                int64_t value;
+                memcpy(&value, bytes, sizeof(value));
+                snprintf(number, sizeof(number), "%lld", (long long)value);
+                display = number;
+                meo_json_set(p->target, "type", meo_json_new_string("int64"));
+            } else {
+                owned = render_string_bytes(bytes, size, p->length);
+                display = owned;
+            }
+        }
+        free(bytes);
+    } else if (!p->inner_string && strchr(type, '?')) {
+        const char *present = string_member(child_named(children, "present"), "value");
+        MeoJson *inner = child_named(children, "value");
+        if (child_is_true(present)) {
+            if (!strcmp(type, "string?")) {
+                unsigned long long ref;
+                if (json_unsigned(meo_json_member(inner, "variablesReference"), &ref) && ref) {
+                    p->inner_string = 1;
+                    return query_value(view, p, ref, 0);
+                }
+            } else if (inner)
+                display = string_member(inner, "value");
+        } else if (!strcmp(present, "false") || !strcmp(present, "0") ||
+                   !strcmp(present, "'\\0'") || !strcmp(present, "'\\x00'"))
+            display = "null";
+    } else {
+        const char *address = string_member(child_named(children, p->index_plus_one ? "storage" : "bytes"), "value");
+        unsigned long long offset = 0;
+        if (p->index_plus_one) {
+            unsigned long long count, capacity, width;
+            if (!child_size(children, "count", &count) || !child_size(children, "capacity", &capacity) ||
+                !child_size(children, "element_size", &width) || width != sizeof(int64_t) ||
+                count > capacity || capacity > SIZE_MAX / width)
+                goto finish;
+            if (p->index_plus_one > count) {
+                failure = "List index out of bounds.";
+                goto finish;
+            }
+            offset = (p->index_plus_one - 1) * width;
+            p->length = width;
+        } else if (!child_size(children, "length", &p->length))
+            goto finish;
+        if (!p->length)
+            display = "\"\" [0 bytes]";
+        else {
+            char *end;
+            unsigned long long ptr = strtoull(address, &end, 16);
+            unsigned long long count = p->length > PREVIEW_BYTES ? PREVIEW_BYTES : p->length;
+            if (!strncmp(address, "0x", 2) && ptr && (!*end || *end == ' ') &&
+                ptr <= UINT64_MAX - offset - count)
+                return query_value(view, p, ptr + offset, count);
+        }
+    }
+finish:
+    if (display)
+        meo_json_set(p->target, key, meo_json_new_string(display));
+    else if (p->evaluation)
+        fail_read(p->root, failure);
+    free(owned);
+    return next_value(view, p);
+}
+
+/* Hold the stack response until the selected frame's runtime export is
+   copied. The pointer is compiler-generated and never comes from a client. */
+static int start_snapshot(MeoDebugView *view, MeoJson *root, unsigned long long generation,
+                          int tasks) {
+    MeoJson *frames = meo_json_member(meo_json_member(root, "body"), "stackFrames");
+    unsigned long long id;
+    if (!view->writer) return 0;
+    DebugHandle h = {0};
+    if (tasks) {
+        if (!meo_json_member(meo_json_member(root, "body"), "scopes") ||
+            !json_unsigned(meo_json_member(root, "request_seq"), &id)) return 0;
+        lock_tables(view);
+        for (size_t i = 0; i < view->read_count; ++i) {
+            PendingRead *r = &view->reads[i];
+            if (r->sequence == id && r->handle.frame && !r->cancelled &&
+                r->generation == generation) h = r->handle;
+        }
+    } else {
+        if ((!view->inspect && !view->show_tasks) || !frames || frames->kind != MEO_JSON_ARRAY ||
+            !frames->u.array.count || !json_unsigned(meo_json_member(frames->u.array.items[0], "id"), &id))
+            return 0;
+        lock_tables(view);
+        h = lookup_handle(view, id, 1);
+    }
+    int needed = h.id && generation == view->generation &&
+        !(tasks ? task_snapshot(view, h.id) : ownership(view, h.id));
+    unlock_tables(view);
+    if (!needed) return 0;
+    size_t count = 0;
+    for (MeoPendingPrefetch *item = view->pending; item; item = item->next)
+        if (++count >= MAX_PENDING_VALUES) return 0;
+    MeoPendingPrefetch *p = calloc(1, sizeof(*p));
+    if (!p) return -1;
+    p->root = root;
+    p->generation = generation;
+    p->owner_frame = h.id;
+    p->task_query = tasks;
+    if (tasks) p->deferred_seq = id;
+    p->sequence = view->next_sequence++;
+    char request[256];
+    int n = snprintf(request, sizeof(request),
+        "{\"seq\":%llu,\"type\":\"request\",\"command\":\"evaluate\","
+        "\"arguments\":{\"frameId\":%llu,\"context\":\"hover\",\"expression\":\"%s\"}}",
+        p->sequence, h.raw, tasks ? "meo_debug_tasks" : "meo_debug_snapshot");
+    if (n < 0 || (size_t)n >= sizeof(request) ||
+        !view->writer(view->writer_context, request, (size_t)n)) {
+        free(p);
+        return -1;
+    }
+    p->next = view->pending;
+    view->pending = p;
     return 1;
 }
 
-static int start_prefetch(MeoDebugView *view, MeoJson *root, char *error,
-                          size_t error_capacity) {
-    if (!view->writer || view->pending)
-        return 0;
-    MeoJson *body = meo_json_member(root, "body");
-    MeoJson *variables = meo_json_member(body, "variables");
-    if (!variables || variables->kind != MEO_JSON_ARRAY)
-        return 0;
-    size_t needed = 0;
-    for (size_t i = 0; i < variables->u.array.count; ++i) {
-        MeoJson *variable = variables->u.array.items[i];
-        MeoJson *type = meo_json_member(variable, "type");
-        MeoJson *reference = meo_json_member(variable, "variablesReference");
-        unsigned long long number;
-        if (type && type->kind == MEO_JSON_STRING &&
-            variable_needs_prefetch(type->u.text) && reference &&
-            json_unsigned(reference, &number) && number)
-            ++needed;
-    }
-    if (!needed)
-        return 0;
-    MeoPendingPrefetch *pending = calloc(1, sizeof(*pending));
-    if (!pending)
-        return -1;
-    pending->queries = calloc(needed, sizeof(*pending->queries));
-    if (!pending->queries) {
-        free(pending);
-        return -1;
-    }
-    pending->root = root;
-    view->pending = pending;
-    for (size_t i = 0; i < variables->u.array.count; ++i) {
-        MeoJson *variable = variables->u.array.items[i];
-        MeoJson *type = meo_json_member(variable, "type");
-        MeoJson *reference = meo_json_member(variable, "variablesReference");
-        unsigned long long number;
-        if (!type || type->kind != MEO_JSON_STRING ||
-            !variable_needs_prefetch(type->u.text) || !reference ||
-            !json_unsigned(reference, &number) || !number)
-            continue;
-        unsigned long long sequence = view->next_sequence++;
-        pending->queries[pending->count++] = (MeoPendingQuery){sequence, number};
-        char request[256];
-        int length = snprintf(request, sizeof(request),
-                              "{\"seq\":%llu,\"type\":\"request\",\"command\":\"variables\","
-                              "\"arguments\":{\"variablesReference\":%llu}}",
-                              sequence, number);
-        if (length < 0 || (size_t)length >= sizeof(request) ||
-            !view->writer(view->writer_context, request, (size_t)length)) {
-            view_error(error, error_capacity, "cannot query debugger child values");
-            view->pending = NULL;
-            pending->root = NULL;
-            free(pending->queries);
-            free(pending);
-            return -1;
+/* Keep the original Variables/evaluate response until its frame's complete
+   table has been checked. Matching reads stay in their normal tables so
+   cancellation, generation checks and field traversal still use one path. */
+static int managed_value(MeoDebugOwnership role) {
+    return role >= MEO_DEBUG_OWNERSHIP_STRONG && role <= MEO_DEBUG_OWNERSHIP_EMBEDDED;
+}
+
+static int variables_need_owners(MeoDebugView *v, DebugHandle h, MeoJson *body) {
+    MeoJson *items = meo_json_member(body, "variables");
+    if (!items || items->kind != MEO_JSON_ARRAY) return 0;
+    for (size_t i = 0; i < items->u.array.count; ++i) {
+        const char *name = string_member(items->u.array.items[i], "name");
+        if (!h.local) {
+            const MeoDebugLocal *local = find_local(v, h, name);
+            if (local && managed_value(local->ownership)) return 1;
+        } else {
+            for (size_t j = 0; j < h.local->field_count; ++j) {
+                const MeoDebugField *f = &h.local->fields[j];
+                if (managed_value(f->ownership) && !strcmp(f->c_name, name) &&
+                    direct_child(h.parent, f)) return 1;
+            }
         }
     }
+    return 0;
+}
+
+/* Called under the table lock. A scalar read needs no registry walk. */
+static unsigned detail_frame(MeoDebugView *v, unsigned long long seq, MeoJson *body) {
+    for (size_t i = 0; i < v->read_count; ++i) {
+        PendingRead *r = &v->reads[i];
+        if (r->sequence != seq || r->cancelled || r->generation != v->generation ||
+            !r->handle.id || r->handle.frame) continue;
+        const uint64_t *w = ownership(v, r->handle.owner_frame);
+        return w && w[0] == MEO_REGISTRY && (r->handle.task_node >= TASK_LOCALS || variables_need_owners(v, r->handle, body))
+            ? r->handle.owner_frame : 0;
+    }
+    for (size_t i = 0; i < v->evaluation_count; ++i) {
+        MeoEvaluatePending *e = &v->evaluations[i];
+        if (e->sequence != seq || e->cancelled || e->generation != v->generation ||
+            e->rejection || !e->local) continue;
+        if (e->checking_parent || (!e->index_plus_one &&
+            managed_value(e->field ? e->field->ownership : e->local->ownership)))
+            return e->frame.id;
+    }
+    return 0;
+}
+
+static int detail_active(MeoDebugView *v, MeoPendingPrefetch *p) {
+    if (v->generation != p->generation) return 0;
+    if (p->task_query || p->page) {
+        for (size_t i = 0; i < v->read_count; ++i) {
+            PendingRead *r = &v->reads[i];
+            if (r->sequence == p->deferred_seq && r->handle.owner_frame == p->owner_frame)
+                return !r->cancelled && r->generation == p->generation;
+        }
+        return 0;
+    }
+    if (!p->details) return 1;
+    const uint64_t *w = ownership(v, p->owner_frame);
+    if (!w || w[0] != MEO_REGISTRY) return 0;
+    for (size_t i = 0; i < v->read_count; ++i)
+        if (v->reads[i].sequence == p->deferred_seq) return !v->reads[i].cancelled;
+    for (size_t i = 0; i < v->evaluation_count; ++i)
+        if (v->evaluations[i].sequence == p->deferred_seq) return !v->evaluations[i].cancelled;
+    return 0;
+}
+
+static int request_record(MeoDebugView *v, MeoPendingPrefetch *p) {
+    RegistryRead *r = &p->registry;
+    uint64_t base = p->cache ? registry_window(r) : 0;
+    return base ? query_value(v, p, base, OWNER_WINDOW) : query_value(v, p, r->address, r->bytes);
+}
+
+static int start_details(MeoDebugView *v, MeoJson *root) {
+    unsigned long long seq;
+    MeoJson *success = meo_json_member(root, "success");
+    if ((!v->inspect && !v->show_tasks) || !v->writer || !success || success->kind != MEO_JSON_BOOL ||
+        !success->u.boolean || !json_unsigned(meo_json_member(root, "request_seq"), &seq)) return 0;
+    uint64_t header[MEO_DESCRIPTOR_WORDS];
+    lock_tables(v);
+    unsigned frame = detail_frame(v, seq, meo_json_member(root, "body"));
+    const uint64_t *w = ownership(v, frame);
+    unsigned long long generation = v->generation;
+    if (!w || w[0] != MEO_REGISTRY) frame = 0;
+    else memcpy(header, w, sizeof(header));
+    unlock_tables(v);
+    if (!frame) return 0;
+
+    size_t pending = 0;
+    for (MeoPendingPrefetch *item = v->pending; item; item = item->next)
+        if (++pending >= MAX_PENDING_VALUES) return 0;
+    MeoPendingPrefetch *p = calloc(1, sizeof(*p));
+    if (!p) return 0;
+    p->owner_frame = frame;
+    p->details = 1;
+    p->deferred_seq = seq;
+    p->generation = generation;
+    p->root = root;
+    if (registry_record(&p->registry, header) != 1) {
+        free(p->registry.rows);
+        free(p);
+        return 0;
+    }
+    p->cache = calloc(1, sizeof(*p->cache));
+    if (p->cache) p->cache_bytes = sizeof(*p->cache);
+    int sent = request_record(v, p);
+    if (sent != 1) {
+        free(p->registry.rows);
+        free(p->cache);
+        free(p);
+        return sent;
+    }
+    p->next = v->pending;
+    v->pending = p;
     return 1;
+}
+
+static void publish_ownership(MeoDebugView *v, MeoPendingPrefetch *p, uint64_t *words) {
+    lock_tables(v);
+    if (detail_active(v, p) && (p->details || !ownership(v, p->owner_frame)))
+        for (size_t i = 0; i < 8; ++i) {
+            OwnerSnapshot *slot = &v->owners[i];
+            if (slot->frame == (p->details ? p->owner_frame : 0)) {
+                free(slot->words);
+                *slot = (OwnerSnapshot){words, p->owner_frame};
+                words = NULL;
+                break;
+            }
+        }
+    unlock_tables(v);
+    free(words);
+}
+
+static int advance_task_page(MeoDebugView *v, MeoPendingPrefetch *p) {
+    TaskPage *page = p->page;
+    page->need = 0;
+    lock_tables(v);
+    size_t saved = v->handle_count;
+    page->complete = detail_active(v, p) && task_variables(v, p->root, page);
+    if (!page->complete) {
+        rollback_handles(v, saved);
+        meo_json_remove(p->root, "body");
+    }
+    unlock_tables(v);
+    size_t window = page->handle.task_node == TASK_FRAMES ? 4096 : TASK_WINDOW;
+    if (page->complete || !page->need || p->owner_reads >= TASK_READS ||
+        page->bytes + page->need + window > 128*1024) return 0;
+    uint64_t base = page->address & ~(uint64_t)(window-1);
+    if (base && base <= UINT64_MAX-window && page->need <= window-(page->address-base))
+        return query_value(v, p, base, window);
+    return query_value(v, p, page->address, page->need);
+}
+
+static int start_task_page(MeoDebugView *v, MeoJson *root) {
+    unsigned long long seq;
+    if (!json_unsigned(meo_json_member(root, "request_seq"), &seq)) return 0;
+    DebugHandle h = {0};
+    lock_tables(v);
+    unsigned long long generation = v->generation;
+    for (size_t i = 0; i < v->read_count; ++i) {
+        PendingRead *r = &v->reads[i];
+        if (r->sequence == seq && r->generation == generation && !r->cancelled)
+            h = r->handle;
+    }
+    unlock_tables(v);
+    if (!h.task_node) return 0;
+    if (!set_owned_member(root, "command", meo_json_new_string("variables"))) return -1;
+    meo_json_remove(root, "body");
+    size_t count = 0;
+    for (MeoPendingPrefetch *it = v->pending; it; it = it->next) ++count;
+    MeoPendingPrefetch *p = count < MAX_PENDING_VALUES ? calloc(1, sizeof(*p)) : NULL;
+    if (!p || !(p->page = calloc(1, sizeof(*p->page)))) {
+        free(p);
+        fail_read(root, "Cannot allocate debugger task page.");
+        return 0;
+    }
+    p->root = root;
+    p->generation = generation;
+    p->owner_frame = h.owner_frame;
+    p->deferred_seq = seq;
+    p->page->handle = h;
+    int status = advance_task_page(v, p);
+    if (status <= 0) {
+        if (!p->page->complete) fail_read(root, "Task data unavailable.");
+        free_task_page(p->page);
+        free(p);
+        return status;
+    }
+    p->next = v->pending;
+    v->pending = p;
+    return 1;
+}
+
+static int read_ownership(MeoDebugView *view, MeoPendingPrefetch *p, MeoJson *root) {
+    MeoJson *body = meo_json_member(root, "body");
+    MeoJson *success = meo_json_member(root, "success");
+    int ok = success && success->kind == MEO_JSON_BOOL && success->u.boolean;
+    RegistryRead *r = &p->registry;
+    if (p->task_query || p->page) {
+        lock_tables(view);
+        int active = detail_active(view, p);
+        unlock_tables(view);
+        if (!active) return 0;
+    }
+    if (!p->reading_bytes) {
+        if (!ok) return 0;
+        const char *text = string_member(body, "result");
+        char *end;
+        unsigned long long address = strtoull(text, &end, 16);
+        size_t bytes = (p->task_query ? TASK_WORDS : MEO_SNAPSHOT_WORDS)*sizeof(uint64_t);
+        if (strncmp(text, "0x", 2) || !address || address > UINT64_MAX-bytes ||
+            (*end && *end != ' ')) return 0;
+        return query_value(view, p, address, bytes);
+    }
+    if (p->details) {
+        lock_tables(view);
+        int active = detail_active(view, p);
+        unlock_tables(view);
+        if (!active) return 0;
+    }
+    /* Never trust partial pages. An unreadable surrounding window may
+       still contain a readable record, so retry only that exact range. */
+    unsigned long long missing = 0;
+    MeoJson *unreadable = meo_json_member(body, "unreadableBytes");
+    if (unreadable && !json_unsigned(unreadable, &missing)) return 0;
+    if ((!ok || missing) && p->page && p->owner_reads < TASK_READS &&
+        p->page->need < p->read_size)
+        return query_value(view, p, p->page->address, p->page->need);
+    if (!ok || missing)
+        return p->details && p->read_size == OWNER_WINDOW
+            ? query_value(view, p, r->address, r->bytes) : 0;
+    char *end;
+    const char *address = string_member(body, "address");
+    if (*address < '0' || *address > '9' ||
+        strtoull(address, &end, 0) != p->read_address || *end) return 0;
+    const char *data = string_member(body, "data");
+    size_t length = 0;
+    if (strlen(data) != (p->read_size+2)/3*4) return 0;
+    unsigned char *copy = decode_base64(data, &length);
+    if (!copy || length != p->read_size) { free(copy); return 0; }
+    if (p->page) {
+        task_cache_add(p->page, p->read_address, length, copy);
+        return advance_task_page(view, p);
+    }
+    if (p->task_query) {
+        uint64_t *words = (uint64_t *)copy;
+        lock_tables(view);
+        if (detail_active(view, p) && !task_snapshot(view, p->owner_frame) &&
+            valid_tasks(view, words)) {
+            for (size_t i = 0; i < 8; ++i) {
+                if (view->tasks[i].frame) continue;
+                view->tasks[i] = (OwnerSnapshot){words, p->owner_frame};
+                words = NULL;
+                break;
+            }
+        }
+        unlock_tables(view);
+        free(words);
+        return 0;
+    }
+    if (!p->details) {
+        uint64_t *words = (uint64_t *)copy;
+        if (registry_layout(words)) {
+            /* The remaining inline slots carry no information for a list. */
+            size_t size = MEO_DESCRIPTOR_WORDS*sizeof(uint64_t);
+            uint64_t *summary = malloc(size);
+            if (summary) {
+                memcpy(summary, words, size);
+                publish_ownership(view, p, summary);
+            }
+            free(copy);
+        } else if (words[0] == MEO_INLINE && valid_snapshot(words)) {
+            publish_ownership(view, p, words);
+        } else free(copy);
+        return 0;
+    }
+
+    int status;
+    if (p->read_size == OWNER_WINDOW) {
+        cache_window(p->cache, p->read_address, copy);
+        const uint64_t *record = cached_record(p->cache, r);
+        status = record ? registry_record(r, record) : 0;
+    } else status = registry_record(r, (uint64_t *)copy);
+    free(copy);
+    while (status == 1 && view->generation == p->generation) {
+        const uint64_t *record = cached_record(p->cache, r);
+        if (!record) return request_record(view, p);
+        ++p->cache_hits;
+        status = registry_record(r, record);
+    }
+    if (status == 2 && valid_snapshot(r->rows)) {
+        publish_ownership(view, p, r->rows);
+        r->rows = NULL;
+    }
+    return 0;
 }
 
 static int consume_prefetch(MeoDebugView *view, MeoJson *root, MeoJson **completed,
-                            char *error, size_t error_capacity) {
-    if (!view->pending)
+                            char *error, size_t capacity) {
+    unsigned long long seq;
+    if (!json_unsigned(meo_json_member(root, "request_seq"), &seq))
         return 0;
-    MeoJson *request_seq = meo_json_member(root, "request_seq");
-    unsigned long long sequence;
-    if (!json_unsigned(request_seq, &sequence))
+    MeoPendingPrefetch **slot = &view->pending;
+    while (*slot && (*slot)->sequence != seq)
+        slot = &(*slot)->next;
+    MeoPendingPrefetch *p = *slot;
+    if (!p)
         return 0;
-    size_t index = 0;
-    while (index < view->pending->count &&
-           view->pending->queries[index].sequence != sequence)
-        ++index;
-    if (index == view->pending->count)
-        return 0;
-    MeoPendingQuery *query = &view->pending->queries[index];
-    MeoJson *target = find_variable_by_reference(view->pending->root, query->reference);
-    if (!target) {
-        view_error(error, error_capacity, "missing debugger variable for child query");
-        return -1;
-    }
-    int resolved = 0;
-    if (query->kind == 2) {
-        if (!query->local || !enrich_struct_variable(root, query->local)) {
-            view_error(error, error_capacity, "unsupported debugger aggregate layout");
-            return -1;
-        }
-        resolved = 1;
-    } else if (query->kind == 0) {
-        MeoJson *type = meo_json_member(target, "type");
-        MeoJson *body = meo_json_member(root, "body");
-        MeoJson *children = meo_json_member(body, "variables");
-        if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "string") &&
-            children && children->kind == MEO_JSON_ARRAY) {
-            unsigned long long length = 0, pointer = 0;
-            char *fallback = NULL;
-            if (parse_string_children(children, &length, &pointer, &fallback)) {
-                unsigned long long read_count = length > 65536 ? 65536 : length;
-                if (length == 0) {
-                    meo_json_set(target, "value", meo_json_new_string("\"\" [0 bytes]"));
-                    meo_json_set(target, "variablesReference", meo_json_new_number_unsigned(0));
-                    free(fallback);
-                    resolved = 1;
-                } else if (pointer && read_count) {
-                    unsigned long long next = view->next_sequence++;
-                    query->kind = 1;
-                    query->sequence = next;
-                    query->length = length;
-                    query->fallback = fallback;
-                    char request[320];
-                    int written = snprintf(request, sizeof(request),
-                        "{\"seq\":%llu,\"type\":\"request\",\"command\":\"readMemory\","
-                        "\"arguments\":{\"memoryReference\":\"0x%llx\",\"count\":%llu}}",
-                        next, pointer, read_count);
-                    if (written < 0 || (size_t)written >= sizeof(request) ||
-                        !view->writer(view->writer_context, request, (size_t)written)) {
-                        view_error(error, error_capacity, "cannot query debugger string bytes");
-                        return -1;
-                    }
-                    return 1;
-                } else {
-                    meo_json_set(target, "value", meo_json_new_string(fallback));
-                    meo_json_set(target, "variablesReference", meo_json_new_number_unsigned(0));
-                    free(fallback);
-                    resolved = 1;
-                }
-            }
-        }
-        if (!resolved) {
-            if (!enrich_prefetched_variable(target, root)) {
-                view_error(error, error_capacity, "unsupported debugger child value layout");
-                return -1;
-            }
-            resolved = 1;
-        }
+    if (p->generation != view->generation) {
+        /* Deferred replies still have their original request entry. The
+           ordinary handler will reject it using the saved generation. */
+        if (!p->details && !p->task_query && !p->page) fail_read(p->root, "Paused read interrupted.");
     } else {
-        const char *data = NULL;
-        MeoJson *success = meo_json_member(root, "success");
-        MeoJson *body = meo_json_member(root, "body");
-        MeoJson *bytes_json = meo_json_member(body, "data");
-        unsigned long long expected = query->length > 65536 ? 65536 : query->length;
-        unsigned char *decoded = NULL;
-        size_t decoded_length = 0;
-        if ((!success || success->kind != MEO_JSON_BOOL || success->u.boolean) &&
-            bytes_json && bytes_json->kind == MEO_JSON_STRING) {
-            data = bytes_json->u.text;
-            decoded = decode_base64(data, &decoded_length);
-        }
-        char *display = NULL;
-        if (decoded && decoded_length == expected)
-            display = render_string_bytes(decoded, decoded_length, query->length);
-        else if (query->fallback)
-            display = strdup(query->fallback);
-        free(decoded);
-        if (!display) {
-            view_error(error, error_capacity, "could not decode debugger string bytes");
-            return -1;
-        }
-        meo_json_set(target, "value", meo_json_new_string(display));
-        meo_json_set(target, "variablesReference", meo_json_new_number_unsigned(0));
-        free(display);
-        resolved = 1;
+        int status = p->owner_frame ? read_ownership(view, p, root) : read_value(view, p, root);
+        if (status < 0)
+            view_error(error, capacity, "cannot query debugger value");
+        if (status)
+            return status;
     }
-    if (resolved) {
-        free(query->fallback);
-        for (size_t i = index + 1; i < view->pending->count; ++i)
-            view->pending->queries[i - 1] = view->pending->queries[i];
-        --view->pending->count;
-    }
-    if (view->pending->count)
-        return 1;
-    *completed = view->pending->root;
-    free(view->pending->queries);
-    free(view->pending);
-    view->pending = NULL;
-    return 2;
+    if (p->page && !p->page->complete)
+        fail_read(p->root, "Task data unavailable.");
+    if (view->profile && (p->task_query || p->page))
+        fprintf(stderr, "tasks %s reads=%zu bytes=%zu\n",
+                string_member(p->root, "command"), p->owner_reads, p->owner_bytes);
+    if (view->profile && p->owner_frame && !p->task_query && !p->page)
+        fprintf(stderr, "ownership %s reads=%zu bytes=%zu records=%zu hits=%zu cache=%zu\n",
+                string_member(p->root, "command"), p->owner_reads, p->owner_bytes,
+                p->registry.record, p->cache_hits, p->cache_bytes);
+    *completed = p->root;
+    *slot = p->next;
+    int result = p->details || p->task_query || p->page ? 3 : 2;
+    free_task_page(p->page);
+    free(p->cache);
+    free(p->registry.rows);
+    free(p);
+    return result;
 }
 
 static int source_paths_equal(const char *left, const char *right) {
@@ -1524,7 +2209,7 @@ static int source_paths_equal(const char *left, const char *right) {
     return *left == '\0' && *right == '\0';
 }
 
-static const char *canonical_source_path(MeoDebugView *view, const char *path) {
+static const char *mapped_source_path(MeoDebugView *view, const char *path) {
     if (!view || !path)
         return NULL;
     for (size_t i = 0; i < meo_debug_map_source_count(view->map); ++i)
@@ -1532,6 +2217,29 @@ static const char *canonical_source_path(MeoDebugView *view, const char *path) {
             source_paths_equal(meo_debug_map_sources(view->map)[i].path, path))
             return meo_debug_map_sources(view->map)[i].path;
     return NULL;
+}
+
+static const char *canonical_source_path(MeoDebugView *view, const char *path) {
+    const char *mapped = mapped_source_path(view, path);
+    if (mapped || !view || !path || !view->resolve_path)
+        return mapped;
+    char *resolved = view->resolve_path(path);
+    mapped = mapped_source_path(view, resolved);
+    free(resolved);
+    return mapped;
+}
+
+/* Ask for a harmless response on the adapter output stream. Never pass
+   an unsupported expression to the native debugger or change user points. */
+static int reject_points(MeoDebugView *view, MeoJson *root, const char *reason,
+                         char **out, size_t *length) {
+    unsigned long long seq;
+    if (!json_unsigned(meo_json_member(root, "seq"), &seq) ||
+        !append_evaluate_pending(view, seq, NULL, NULL, "", reason)) return -1;
+    view->evaluations[view->evaluation_count-1].rejected_command = "setBreakpoints";
+    meo_json_remove(root, "arguments");
+    meo_json_set(root, "command", meo_json_new_string("threads"));
+    return meo_json_serialize(root, out, length) ? 1 : -1;
 }
 
 int meo_debug_view_rewrite_set_breakpoints_path(
@@ -1558,6 +2266,34 @@ int meo_debug_view_rewrite_set_breakpoints_path(
         return 0;
     }
     const char *canonical = canonical_source_path(view, path->u.text);
+    MeoJson *points = meo_json_member(arguments, "breakpoints");
+    const char *problem = view->throw_state ? "Handler step in progress." : NULL;
+    if (!problem && !points && meo_json_member(arguments, "lines"))
+        problem = "Use source breakpoints instead of the obsolete lines array.";
+    for (size_t i = 0; !problem && points && points->kind == MEO_JSON_ARRAY &&
+         i < points->u.array.count; ++i) {
+        MeoJson *point = points->u.array.items[i];
+        if (meo_json_member(point, "condition") || meo_json_member(point, "hitCondition") ||
+            meo_json_member(point, "logMessage")) {
+            problem = "Meo does not support conditions, hit counts or logpoints.";
+            break;
+        }
+        unsigned long long line;
+        if (!json_unsigned(meo_json_member(point, "line"), &line)) continue;
+        for (size_t j = 0; j < meo_debug_map_source_count(view->map); ++j)
+            if (canonical && source_paths_equal(meo_debug_map_sources(view->map)[j].path, canonical)) {
+                problem = location_problem(view, j, UINT32_MAX, line);
+                break;
+            }
+    }
+    if (problem) {
+        lock_tables(view);
+        int result = reject_points(view, root, problem, rewritten, rewritten_length);
+        unlock_tables(view);
+        meo_json_free(root);
+        return result;
+    }
+    observe_request(view, body, length, 1);
     if (!canonical || !strcmp(canonical, path->u.text)) {
         meo_json_free(root);
         return 0;
@@ -1594,23 +2330,9 @@ static int frame_is_source_visible(MeoDebugView *view, MeoJson *frame) {
         }
     if (source_id == (size_t)-1)
         return 0;
-    FILE *file = fopen(path->u.text, "rb");
-    if (!file)
-        return 1;
-    fseek(file, 0, SEEK_END);
-    long size = ftell(file);
-    fseek(file, 0, SEEK_SET);
-    if (size < 0) {
-        fclose(file);
-        return 1;
-    }
-    char *text = malloc((size_t)size + 1);
-    if (!text || fread(text, 1, (size_t)size, file) != (size_t)size) {
-        free(text);
-        fclose(file);
-        return 1;
-    }
-    fclose(file);
+    size_t size = 0;
+    char *text = checked_source(view, source_id, &size);
+    if (!text) return 1; /* Stop and report the unavailable location. */
     int visible = 0;
     for (size_t i = 0; i < meo_debug_map_statement_count(view->map); ++i) {
         const MeoDebugStatement *statement = &meo_debug_map_statements(view->map)[i];
@@ -1649,29 +2371,6 @@ static int frame_same_as_previous_origin(MeoDebugView *view, MeoJson *frame) {
            source_paths_equal(source_path, path->u.text);
 }
 
-static char *read_source_file(const char *path, size_t *length) {
-    FILE *file = fopen(path, "rb");
-    if (!file)
-        return NULL;
-    fseek(file, 0, SEEK_END);
-    long size = ftell(file);
-    fseek(file, 0, SEEK_SET);
-    if (size < 0) {
-        fclose(file);
-        return NULL;
-    }
-    char *text = malloc((size_t)size + 1);
-    if (!text || fread(text, 1, (size_t)size, file) != (size_t)size) {
-        free(text);
-        fclose(file);
-        return NULL;
-    }
-    fclose(file);
-    text[size] = '\0';
-    *length = (size_t)size;
-    return text;
-}
-
 static unsigned long long line_at_offset(const char *text, size_t length,
                                          unsigned long long offset) {
     if (offset > length)
@@ -1682,91 +2381,36 @@ static unsigned long long line_at_offset(const char *text, size_t length,
     return line;
 }
 
-static int view_current_line_is_throw(MeoDebugView *view) {
-    if (!view->last_visible_source || !view->last_visible_line)
-        return 0;
-    size_t length = 0;
-    char *text = read_source_file(view->last_visible_source, &length);
-    if (!text)
-        return 0;
-    size_t start = 0;
-    unsigned long long line = 1;
-    while (line < view->last_visible_line && start < length) {
-        if (text[start++] == '\n')
-            ++line;
-    }
-    size_t end = start;
-    while (end < length && text[end] != '\n')
-        ++end;
-    int is_throw = 0;
-    for (size_t i = start; i + 5 <= end; ++i)
-        if (!memcmp(text + i, "throw", 5)) {
-            is_throw = 1;
-            break;
-        }
-    free(text);
-    return is_throw;
-}
-
-static int collect_throw_handler_lines(MeoDebugView *view, unsigned long long **lines_out) {
-    if (!view->last_visible_source)
-        return 0;
+static const MeoDebugThrowSite *throw_site_at_line(MeoDebugView *view,
+                                                   const char *path,
+                                                   unsigned long long line) {
+    if (!path || !line)
+        return NULL;
     size_t source_id = (size_t)-1;
     for (size_t i = 0; i < meo_debug_map_source_count(view->map); ++i)
         if (meo_debug_map_sources(view->map)[i].path &&
             source_paths_equal(meo_debug_map_sources(view->map)[i].path,
-                               view->last_visible_source)) {
+                               path)) {
             source_id = i;
             break;
         }
     if (source_id == (size_t)-1)
-        return 0;
+        return NULL;
     size_t length = 0;
-    char *text = read_source_file(view->last_visible_source, &length);
+    char *text = checked_source(view, source_id, &length);
     if (!text)
-        return 0;
-    unsigned long long *lines = calloc(meo_debug_map_handler_count(view->map), sizeof(*lines));
-    if (!lines) {
-        free(text);
-        return 0;
-    }
-    size_t count = 0;
-    for (size_t i = 0; i < meo_debug_map_handler_count(view->map); ++i) {
-        const MeoDebugHandler *handler = &meo_debug_map_handlers(view->map)[i];
-        if (handler->source_id != source_id)
-            continue;
-        unsigned long long try_begin = line_at_offset(text, length, handler->try_begin);
-        unsigned long long try_end = line_at_offset(text, length, handler->try_end);
-        int enclosed = 0;
-        for (size_t f = 0; f < view->last_frame_count; ++f) {
-            if (!source_paths_equal(view->last_visible_source,
-                                    view->last_frames[f].path))
-                continue;
-            if (view->last_frames[f].line >= try_begin &&
-                view->last_frames[f].line <= try_end) {
-                enclosed = 1;
-                break;
-            }
+        return NULL;
+    const MeoDebugThrowSite *found = NULL;
+    for (size_t i = 0; i < meo_debug_map_throw_site_count(view->map); ++i) {
+        const MeoDebugThrowSite *site = &meo_debug_map_throw_sites(view->map)[i];
+        if (site->source_id == source_id &&
+            line_at_offset(text, length, site->begin) == line) {
+            found = site;
+            break;
         }
-        if (!enclosed)
-            continue;
-        unsigned long long begin = line_at_offset(text, length, handler->begin);
-        if (!begin)
-            continue;
-        int duplicate = 0;
-        for (size_t j = 0; j < count; ++j)
-            if (lines[j] == begin)
-                duplicate = 1;
-        if (!duplicate)
-            lines[count++] = begin;
     }
     free(text);
-    if (!count) {
-        free(lines);
-        return 0;
-    }
-    *lines_out = lines;
-    return (int)count;
+    return found;
 }
 
 static MeoBreakpointSet *find_breakpoint_set(MeoDebugView *view, const char *path) {
@@ -1776,164 +2420,183 @@ static MeoBreakpointSet *find_breakpoint_set(MeoDebugView *view, const char *pat
     return NULL;
 }
 
-static int send_set_breakpoints(MeoDebugView *view, const char *path,
-                                const char *breakpoints, int replace_user_set,
-                                unsigned long long *sequence_out,
-                                char *error, size_t error_capacity) {
-    char request[2048];
-    int length;
-    unsigned long long sequence = view->next_sequence++;
-    if (replace_user_set) {
-        length = snprintf(request, sizeof(request),
-            "{\"seq\":%llu,\"type\":\"request\",\"command\":\"setBreakpoints\","
-            "\"arguments\":%s}", sequence, breakpoints);
-    } else {
-        MeoJson *path_value = meo_json_new_string(path);
-        char *path_json = NULL;
-        size_t path_length = 0;
-        int ok = path_value && meo_json_serialize(path_value, &path_json, &path_length);
-        meo_json_free(path_value);
-        if (!ok || path_length + strlen(breakpoints) + 200 >= sizeof(request)) {
-            free(path_json);
-            view_error(error, error_capacity, "cannot build temporary breakpoint request");
-            return 0;
+/* Prepare every replacement and undo before touching the adapter. LLDB
+   replaces the complete set for one source in each request. */
+static int collect_throw_handler_lines(MeoDebugView *v, size_t id) {
+    const char *path = meo_debug_map_sources(v->map)[id].path;
+    size_t length = 0;
+    char *text = NULL;
+    HandlerSet *set = NULL;
+    MeoJson *args = NULL, *points = NULL;
+    for (size_t f = 0; f < v->last_frame_count; ++f) {
+        MeoFrameLocation *frame = &v->last_frames[f];
+        if (!source_paths_equal(frame->path, path)) continue;
+        if (!text && !(text = checked_source(v, id, &length))) goto fail;
+        for (size_t i = 0; i < meo_debug_map_handler_count(v->map); ++i) {
+            const MeoDebugHandler *h = &meo_debug_map_handlers(v->map)[i];
+            if (h->source_id != id || h->function_id != frame->function_id ||
+                frame->line < line_at_offset(text, length, h->try_begin) ||
+                frame->line > line_at_offset(text, length, h->try_end)) continue;
+            if (!set) {
+                set = calloc(1, sizeof(*set));
+                if (!set) goto fail;
+                set->path = path;
+                MeoBreakpointSet *stored = find_breakpoint_set(v, path);
+                char error[128];
+                args = stored ? meo_json_parse(stored->arguments, strlen(stored->arguments),
+                                               error, sizeof(error)) : meo_json_new_object();
+                points = meo_json_member(args, "breakpoints");
+                if (!points) {
+                    points = meo_json_new_array();
+                    if (!points || !meo_json_set(args, "breakpoints", points)) {
+                        meo_json_free(points);
+                        goto fail;
+                    }
+                }
+                if (points->kind != MEO_JSON_ARRAY) goto fail;
+                set->user_count = points->u.array.count;
+                size_t ignored;
+                if (!meo_json_serialize(points, &set->restore, &ignored)) goto fail;
+            }
+            unsigned long long line = line_at_offset(text, length, h->begin);
+            if (location_problem(v, id, h->function_id, line)) goto fail;
+            size_t j = 0;
+            for (; j < points->u.array.count; ++j) {
+                unsigned long long existing;
+                if (json_unsigned(meo_json_member(points->u.array.items[j], "line"), &existing)
+                    && existing == line) break;
+            }
+            if (j < points->u.array.count) continue;
+            MeoJson *point = meo_json_new_object();
+            if (!point || !meo_json_append(points, point)) {
+                meo_json_free(point);
+                goto fail;
+            }
+            MeoJson *value = meo_json_new_number_unsigned(line);
+            if (!value || !meo_json_set(point, "line", value)) {
+                meo_json_free(value);
+                goto fail;
+            }
         }
-        length = snprintf(request, sizeof(request),
-            "{\"seq\":%llu,\"type\":\"request\",\"command\":\"setBreakpoints\","
-            "\"arguments\":{\"source\":{\"path\":%s},\"breakpoints\":%s}}",
-            sequence, path_json, breakpoints);
-        free(path_json);
     }
-    if (length < 0 || (size_t)length >= sizeof(request) ||
-        !view->writer(view->writer_context, request, (size_t)length)) {
-        view_error(error, error_capacity, "cannot send temporary breakpoint request");
+    if (set) {
+        size_t ignored;
+        set->count = points->u.array.count;
+        set->ids = calloc(set->count, sizeof(*set->ids));
+        if (!set->ids || !meo_json_serialize(points, &set->install, &ignored)) goto fail;
+        set->next = v->handlers;
+        v->handlers = set;
+    }
+    free(text);
+    meo_json_free(args);
+    return 1;
+fail:
+    release_handlers(set);
+    free(text);
+    meo_json_free(args);
+    return 0;
+}
+
+static int send_handler_set(MeoDebugView *v, HandlerSet *set, int restore) {
+    MeoJson *path = meo_json_new_string(set->path);
+    char *quoted = NULL;
+    size_t size;
+    int ok = path && meo_json_serialize(path, &quoted, &size);
+    meo_json_free(path);
+    if (!ok) return 0;
+    const char *points = restore ? set->restore : set->install;
+    size_t capacity = size + strlen(points) + 180;
+    char *request = malloc(capacity);
+    v->throw_wait_sequence = v->next_sequence++;
+    int n = request ? snprintf(request, capacity,
+        "{\"seq\":%llu,\"type\":\"request\",\"command\":\"setBreakpoints\","
+        "\"arguments\":{\"source\":{\"path\":%s},\"breakpoints\":%s}}",
+        v->throw_wait_sequence, quoted, points) : -1;
+    free(quoted);
+    ok = n > 0 && (size_t)n < capacity && v->writer(v->writer_context, request, (size_t)n);
+    free(request);
+    return ok;
+}
+
+static int verify_handlers(HandlerSet *set, MeoJson *reply) {
+    MeoJson *points = meo_json_member(meo_json_member(reply, "body"), "breakpoints");
+    if (!points || points->kind != MEO_JSON_ARRAY || points->u.array.count != set->count)
         return 0;
+    for (size_t i = set->user_count; i < set->count; ++i) {
+        MeoJson *point = points->u.array.items[i];
+        MeoJson *verified = meo_json_member(point, "verified");
+        if (!verified || verified->kind != MEO_JSON_BOOL || !verified->u.boolean) return 0;
+        json_unsigned(meo_json_member(point, "id"), &set->ids[i]);
     }
-    *sequence_out = sequence;
     return 1;
 }
 
-int meo_debug_view_redirect_step_request(MeoDebugView *view, const char *body,
+static int temporary_hit(MeoDebugView *view, MeoJson *stop) {
+    MeoJson *hits = meo_json_member(stop, "hitBreakpointIds");
+    if (!hits || hits->kind != MEO_JSON_ARRAY || !hits->u.array.count)
+        return 1; /* Older LLDB versions omit IDs. */
+    for (size_t i = 0; i < hits->u.array.count; ++i) {
+        unsigned long long id;
+        if (!json_unsigned(hits->u.array.items[i], &id)) return 0;
+        int matched = 0;
+        for (HandlerSet *set = view->handlers; set; set = set->next)
+            for (size_t j = set->user_count; j < set->count; ++j)
+                if (id && id == set->ids[j]) matched = 1;
+        if (!matched) return 0;
+    }
+    return 1;
+}
+
+static int restore_handlers(MeoDebugView *v, MeoJson *held) {
+    free(v->throw_event);
+    v->throw_event = NULL;
+    v->throw_state = 3;
+    v->restore_failed = 0;
+    return meo_json_serialize(held, &v->throw_event, &v->throw_event_length) &&
+           send_handler_set(v, v->handlers, 1);
+}
+
+int meo_debug_view_redirect_step_request(MeoDebugView *v, const char *body,
                                          size_t length, char **rewritten,
                                          size_t *rewritten_length,
                                          char *error, size_t error_capacity) {
     *rewritten = NULL;
     *rewritten_length = 0;
-    if (!view || view->raw_c || view->throw_state || !body)
-        return 0;
-    char parse_error[128];
-    MeoJson *root = meo_json_parse(body, length, parse_error, sizeof(parse_error));
-    if (!root)
-        return 0;
+    if (!v || v->raw_c || !body) return 0;
+    MeoJson *root = meo_json_parse(body, length, error, error_capacity);
     MeoJson *command = meo_json_member(root, "command");
-    int is_step = command && command->kind == MEO_JSON_STRING &&
-        (!strcmp(command->u.text, "next") || !strcmp(command->u.text, "stepIn") ||
-         !strcmp(command->u.text, "stepOut"));
-    if (!is_step || !view_current_line_is_throw(view)) {
-        meo_json_free(root);
-        return 0;
-    }
-    unsigned long long *handlers = NULL;
-    int handler_count = collect_throw_handler_lines(view, &handlers);
-    if (!handler_count) {
-        meo_json_free(root);
-        return 0;
-    }
-    MeoBreakpointSet *stored = find_breakpoint_set(view, view->last_visible_source);
-    char *original_breakpoints = NULL;
-    char *stored_path_json = NULL;
-    if (stored) {
-        MeoJson *args = meo_json_parse(stored->arguments, strlen(stored->arguments),
-                                       parse_error, sizeof(parse_error));
-        MeoJson *points = args ? meo_json_member(args, "breakpoints") : NULL;
-        if (points) {
-            size_t ignored = 0;
-            meo_json_serialize(points, &original_breakpoints, &ignored);
+    const char *cmd = command && command->kind == MEO_JSON_STRING ? command->u.text : "";
+    int result = 0;
+    if (v->throw_state) {
+        if (!strcmp(cmd, "disconnect") || !strcmp(cmd, "terminate")) {
+            v->throw_state = 0;
+            for (HandlerSet *set = v->handlers; set; set = set->next)
+                if (!send_handler_set(v, set, 1)) break;
+            v->throw_wait_sequence = 0;
         }
-        if (!original_breakpoints)
-            original_breakpoints = strdup("[]");
-        meo_json_free(args);
-    } else {
-        original_breakpoints = strdup("[]");
+        goto done;
     }
-    if (!original_breakpoints) {
-        free(handlers);
-        meo_json_free(root);
-        return -1;
-    }
-    size_t base_length = strlen(original_breakpoints);
-    if (base_length < 2 || original_breakpoints[base_length - 1] != ']') {
-        free(original_breakpoints);
-        free(handlers);
-        meo_json_free(root);
-        return -1;
-    }
-    int had_original = 0;
-    for (size_t i = 1; i + 1 < base_length; ++i)
-        if (original_breakpoints[i] != ' ' && original_breakpoints[i] != '\t' &&
-            original_breakpoints[i] != '\n' && original_breakpoints[i] != '\r') {
-            had_original = 1;
-            break;
-        }
-    size_t merged_capacity = base_length + (size_t)handler_count * 48 + 16;
-    char *merged = malloc(merged_capacity);
-    if (!merged) {
-        free(original_breakpoints);
-        free(handlers);
-        meo_json_free(root);
-        return -1;
-    }
-    memcpy(merged, original_breakpoints, base_length - 1);
-    size_t used = base_length - 1;
-    if (had_original)
-        merged[used++] = ',';
-    for (int i = 0; i < handler_count; ++i) {
-        int written = snprintf(merged + used, merged_capacity - used,
-                               "%s{\"line\":%llu}", i ? "," : "", handlers[i]);
-        if (written < 0 || (size_t)written >= merged_capacity - used) {
-            free(merged);
-            free(original_breakpoints);
-            free(handlers);
-            meo_json_free(root);
-            return -1;
-        }
-        used += (size_t)written;
-    }
-    merged[used++] = ']';
-    merged[used] = '\0';
-    free(original_breakpoints);
-    free(handlers);
-    const char *breakpoint_path = stored ? stored->path : view->last_visible_source;
-    (void)stored_path_json;
-    unsigned long long sequence = 0;
-    if (!send_set_breakpoints(view, breakpoint_path, merged, 0,
-                              &sequence, error, error_capacity)) {
-        free(merged);
-        meo_json_free(root);
-        return -1;
-    }
-    free(merged);
-    free(view->throw_source_path);
-    free(view->throw_restore_args);
-    view->throw_source_path = strdup(breakpoint_path);
-    view->throw_restore_args = stored ? strdup(stored->arguments) : NULL;
-    if (!view->throw_source_path) {
-        meo_json_free(root);
-        return -1;
-    }
-    view->throw_wait_sequence = sequence;
-    view->throw_state = 1;
-    meo_json_set(root, "command", meo_json_new_string("continue"));
-    char *continue_text = NULL;
-    size_t continue_length = 0;
-    if (!meo_json_serialize(root, &continue_text, &continue_length)) {
-        meo_json_free(root);
-        return -1;
-    }
+    if ((strcmp(cmd, "next") && strcmp(cmd, "stepIn") && strcmp(cmd, "stepOut")) ||
+        !throw_site_at_line(v, v->last_visible_source, v->last_visible_line)) goto done;
+    for (size_t id = 0; id < meo_debug_map_source_count(v->map); ++id)
+        if (!collect_throw_handler_lines(v, id)) goto fail;
+    if (!v->handlers) goto done;
+    v->resume_command = !strcmp(cmd, "next") ? "next" : !strcmp(cmd, "stepIn") ? "stepIn" : "stepOut";
+    size_t ignored;
+    if (!json_unsigned(meo_json_member(root, "seq"), &v->resume_seq) ||
+        !meo_json_set(root, "command", meo_json_new_string("continue")) ||
+        !meo_json_serialize(root, &v->resume, &ignored)) goto fail;
+    v->throw_state = 1;
+    v->installing = v->handlers;
+    if (!send_handler_set(v, v->installing, 0)) goto fail;
+    result = 2; /* Resume only after all per-source requests succeed. */
+    goto done;
+fail:
+    view_error(error, error_capacity, "cannot prepare handler breakpoints");
+    result = -1;
+done:
     meo_json_free(root);
-    *rewritten = continue_text;
-    *rewritten_length = continue_length;
-    return 1;
+    return result;
 }
 
 int meo_debug_view_rewrite_set_breakpoints(MeoDebugView *view, const char *body,
@@ -2190,6 +2853,9 @@ static int translate_initialize_response(MeoJson *root) {
                                       error, sizeof(error));
     if (!filters)
         return 0;
+    meo_json_set(body, "supportsConditionalBreakpoints", meo_json_new_bool(0));
+    meo_json_set(body, "supportsHitConditionalBreakpoints", meo_json_new_bool(0));
+    meo_json_set(body, "supportsLogPoints", meo_json_new_bool(0));
     return meo_json_set(body, "exceptionBreakpointFilters", filters) ? 1 : 0;
 }
 
@@ -2368,31 +3034,7 @@ static const MeoDebugThrowSite *throw_site_for_frame(MeoDebugView *view,
     if (!path || path->kind != MEO_JSON_STRING || !line_value ||
         !json_unsigned(line_value, &line))
         return NULL;
-    size_t source_id = (size_t)-1;
-    for (size_t i = 0; i < meo_debug_map_source_count(view->map); ++i)
-        if (meo_debug_map_sources(view->map)[i].path &&
-            source_paths_equal(meo_debug_map_sources(view->map)[i].path,
-                               path->u.text)) {
-            source_id = i;
-            break;
-        }
-    if (source_id == (size_t)-1)
-        return NULL;
-    size_t length = 0;
-    char *text = read_source_file(path->u.text, &length);
-    if (!text)
-        return NULL;
-    const MeoDebugThrowSite *found = NULL;
-    for (size_t i = 0; i < meo_debug_map_throw_site_count(view->map); ++i) {
-        const MeoDebugThrowSite *site = &meo_debug_map_throw_sites(view->map)[i];
-        if (site->source_id == source_id &&
-            line_at_offset(text, length, site->begin) == line) {
-            found = site;
-            break;
-        }
-    }
-    free(text);
-    return found;
+    return throw_site_at_line(view, path->u.text, line);
 }
 
 static int frames_have_handler(MeoDebugView *view, MeoJson *frames) {
@@ -2418,7 +3060,7 @@ static int frames_have_handler(MeoDebugView *view, MeoJson *frames) {
         if (source_id == (size_t)-1)
             continue;
         size_t length = 0;
-        char *text = read_source_file(path->u.text, &length);
+        char *text = checked_source(view, source_id, &length);
         if (!text)
             continue;
         for (size_t i = 0; i < meo_debug_map_handler_count(view->map); ++i) {
@@ -2451,7 +3093,143 @@ int meo_debug_view_translate(MeoDebugView *view, const char *body, size_t length
     MeoJson *root = meo_json_parse(body, length, error, error_capacity);
     if (!root)
         return -1;
-    if (translate_evaluate_response(view, root)) {
+    int resumed = 0;
+    if (view->pending) {
+        MeoJson *completed = NULL;
+        int consumed = consume_prefetch(view, root, &completed, error, error_capacity);
+        if (consumed < 0) {
+            meo_json_free(root);
+            return -1;
+        }
+        if (consumed == 1) {
+            meo_json_free(root);
+            return 2;
+        }
+        if (consumed == 3) {
+            /* Resume the original response through its ordinary handler.
+               Do not retry a failed or incomplete registry. */
+            meo_json_free(root);
+            root = completed;
+            resumed = 1;
+        } else if (consumed == 2) {
+            meo_json_free(root);
+            char *text = NULL;
+            size_t text_length = 0;
+            int serialized = meo_json_serialize(completed, &text, &text_length);
+            meo_json_free(completed);
+            if (!serialized) {
+                view_error(error, error_capacity, "cannot serialize translated DAP response");
+                return -1;
+            }
+            *rewritten = text;
+            *rewritten_length = text_length;
+            return 1;
+        }
+    }
+    if (!resumed && view->show_tasks && !strcmp(string_member(root, "command"), "scopes")) {
+        int deferred = start_snapshot(view, root, view->generation, 1);
+        if (deferred < 0) {
+            meo_json_free(root);
+            view_error(error, error_capacity, "cannot query task snapshot");
+            return -1;
+        }
+        if (deferred) return 2;
+    }
+    if (!resumed && (view->inspect || view->show_tasks)) {
+        int deferred = start_details(view, root);
+        if (deferred < 0) {
+            meo_json_free(root);
+            view_error(error, error_capacity, "cannot read ownership registry");
+            return -1;
+        }
+        if (deferred) return 2;
+    }
+    if (view->show_tasks && !strcmp(string_member(root, "command"), "threads")) {
+        int status = start_task_page(view, root);
+        if (status < 0) { meo_json_free(root); return -1; }
+        if (status) return 2;
+    }
+    MeoJson *event_name = meo_json_member(root, "event");
+    if (event_name && event_name->kind == MEO_JSON_STRING &&
+        (!strcmp(event_name->u.text, "continued") || !strcmp(event_name->u.text, "invalidated") ||
+         !strcmp(event_name->u.text, "stopped") || !strcmp(event_name->u.text, "exited") ||
+         !strcmp(event_name->u.text, "terminated")))
+        invalidate_handles(view);
+    unsigned long long request;
+    int handled = 0;
+    lock_tables(view);
+    if (json_unsigned(meo_json_member(root, "request_seq"), &request)) {
+        for (size_t i = 0; i < view->read_count; ++i) {
+            PendingRead read = view->reads[i];
+            if (read.sequence != request)
+                continue;
+            view->reads[i] = view->reads[--view->read_count];
+            if (read.handle.task_node)
+                set_owned_member(root, "command", meo_json_new_string("variables"));
+            if (read.cancelled || read.generation != view->generation) {
+                fail_read(root, read.cancelled ? "Paused read cancelled." : "Paused read interrupted.");
+                handled = 1;
+            } else if (read.handle.task_node) {
+                if (meo_json_member(root, "body") && !meo_json_member(meo_json_member(root, "body"), "variables"))
+                    fail_read(root, "Task data unavailable.");
+                handled = 1;
+            } else if (read.handle.id) {
+                view->selected = read.handle;
+                view->current_function_id = read.handle.function;
+                view->have_current_function = 1;
+                if (read.handle.frame) {
+                    MeoJson *scopes = meo_json_member(meo_json_member(root, "body"), "scopes");
+                    for (size_t j = 0; scopes && scopes->kind == MEO_JSON_ARRAY && j < scopes->u.array.count;) {
+                        MeoJson *scope = scopes->u.array.items[j];
+                        MeoJson *name = meo_json_member(scope, "name");
+                        DebugHandle h = read.handle;
+                        h.frame = 0;
+                        if (!name || name->kind != MEO_JSON_STRING || strcmp(name->u.text, "Locals") ||
+                            !json_unsigned(meo_json_member(scope, "variablesReference"), &h.raw)) {
+                            meo_json_array_remove(scopes, j);
+                            continue;
+                        }
+                        const uint64_t *words = ownership(view, h.owner_frame);
+                        if (words) {
+                            char counts[160];
+                            describe_counts(words, counts, sizeof(counts));
+                            set_owned_member(scope, "meoIsolate", meo_json_new_string(counts));
+                        }
+                        meo_json_set(scope, "variablesReference", meo_json_new_number_unsigned(publish_handle(view, h)));
+                        ++j;
+                    }
+                    if (scopes && scopes->kind == MEO_JSON_ARRAY &&
+                        task_snapshot(view, read.handle.id) && !task_scope(view, scopes, read.handle))
+                        fail_read(root, "Cannot present task scope.");
+                    handled = 1;
+                }
+            }
+            break;
+        }
+    }
+    unsigned index_plus_one = 0;
+    char follow[4608];
+    int evaluated = handled ? 0 : translate_evaluate_response(view, root, &index_plus_one,
+                                                              follow, sizeof(follow));
+    unsigned long long response_generation = view->generation;
+    unlock_tables(view);
+    if (evaluated == 2) {
+        meo_json_free(root);
+        if (!view->writer || !view->writer(view->writer_context, follow, strlen(follow))) {
+            view_error(error, error_capacity, "cannot query debugger field");
+            return -1;
+        }
+        return 2;
+    }
+    if (handled || evaluated) {
+        if (!handled && meo_json_member(root, "body")) {
+            int started = start_prefetch(view, root, (DebugHandle){0}, 1, index_plus_one, response_generation, error, error_capacity);
+            if (started) {
+                if (started < 0)
+                    meo_json_free(root);
+                return started < 0 ? -1 : 2;
+            }
+        }
         char *text = NULL;
         size_t text_length = 0;
         int serialized = meo_json_serialize(root, &text, &text_length);
@@ -2465,36 +3243,65 @@ int meo_debug_view_translate(MeoDebugView *view, const char *body, size_t length
         *rewritten_length = text_length;
         return 1;
     }
-    if (view->throw_wait_sequence) {
-        MeoJson *request_seq = meo_json_member(root, "request_seq");
-        unsigned long long sequence;
-        if (request_seq && json_unsigned(request_seq, &sequence) &&
-            sequence == view->throw_wait_sequence) {
-            view->throw_wait_sequence = 0;
-            int stage = view->throw_state;
-            if (stage == 1) {
-                view->throw_state = 2;
-                meo_json_free(root);
-                return 2;
+    unsigned long long response_seq = 0;
+    json_unsigned(meo_json_member(root, "request_seq"), &response_seq);
+    if (view->throw_wait_sequence && response_seq == view->throw_wait_sequence) {
+        view->throw_wait_sequence = 0;
+        MeoJson *success = meo_json_member(root, "success");
+        int ok = success && success->kind == MEO_JSON_BOOL && success->u.boolean;
+        int sent = 1;
+        if (view->throw_state == 1) {
+            if (ok && !verify_handlers(view->installing, root)) {
+                ok = 0;
+                meo_json_set(root, "success", meo_json_new_bool(0));
+                meo_json_set(root, "message", meo_json_new_string("Handler breakpoint unavailable."));
+                meo_json_remove(root, "body");
             }
-            if (stage == 3) {
+            if (!ok) {
+                meo_json_set(root, "request_seq", meo_json_new_number_unsigned(view->resume_seq));
+                meo_json_set(root, "command", meo_json_new_string(view->resume_command));
+                sent = restore_handlers(view, root);
+            } else if ((view->installing = view->installing->next)) {
+                sent = send_handler_set(view, view->installing, 0);
+            } else {
+                view->throw_state = 2;
+                sent = view->writer(view->writer_context, view->resume, strlen(view->resume));
+            }
+        } else if (view->throw_state == 3) {
+            if (!ok) view->restore_failed = 1;
+            HandlerSet *old = view->handlers;
+            view->handlers = old->next;
+            old->next = NULL;
+            release_handlers(old);
+            if (view->handlers) sent = send_handler_set(view, view->handlers, 1);
+            else {
+                free(view->resume);
+                view->resume = NULL;
                 view->throw_state = 0;
                 view->step_request_kind = MEO_STEP_NONE;
                 view->step_filtering = 0;
-                char *event_text = view->throw_event;
-                size_t event_length = view->throw_event_length;
-                view->throw_event = NULL;
-                view->throw_event_length = 0;
                 meo_json_free(root);
-                if (!event_text) {
-                    view_error(error, error_capacity, "missing throw handler stop event");
+                if (view->restore_failed) {
+                    view_error(error, error_capacity, "cannot restore user breakpoints");
                     return -1;
                 }
-                *rewritten = event_text;
-                *rewritten_length = event_length;
+                *rewritten = view->throw_event;
+                *rewritten_length = view->throw_event_length;
+                view->throw_event = NULL;
                 return 1;
             }
         }
+        meo_json_free(root);
+        return sent ? 2 : -1;
+    }
+    if (view->throw_state == 2 && response_seq && response_seq == view->resume_seq) {
+        meo_json_set(root, "command", meo_json_new_string(view->resume_command));
+        MeoJson *success = meo_json_member(root, "success");
+        int ok = success && success->kind == MEO_JSON_BOOL && success->u.boolean;
+        int sent = ok ? meo_json_serialize(root, rewritten, rewritten_length)
+                      : restore_handlers(view, root);
+        meo_json_free(root);
+        return sent ? (ok ? 1 : 2) : -1;
     }
     if (view->exception_info_request_seq) {
         MeoJson *request_seq = meo_json_member(root, "request_seq");
@@ -2802,35 +3609,22 @@ int meo_debug_view_translate(MeoDebugView *view, const char *body, size_t length
             }
         }
     }
-    if (view->pending) {
-        MeoJson *completed = NULL;
-        int consumed = consume_prefetch(view, root, &completed, error, error_capacity);
-        if (consumed < 0) {
-            meo_json_free(root);
-            return -1;
-        }
-        if (consumed == 1) {
-            meo_json_free(root);
-            return 2;
-        }
-        if (consumed == 2) {
-            meo_json_free(root);
-            char *text = NULL;
-            size_t text_length = 0;
-            int serialized = meo_json_serialize(completed, &text, &text_length);
-            meo_json_free(completed);
-            if (!serialized) {
-                view_error(error, error_capacity, "cannot serialize translated DAP response");
-                return -1;
-            }
-            *rewritten = text;
-            *rewritten_length = text_length;
-            return 1;
-        }
-    }
     MeoJson *type = meo_json_member(root, "type");
     MeoJson *command = meo_json_member(root, "command");
     MeoJson *event = meo_json_member(root, "event");
+    /* Xcode reports location changes for the private exception hook.
+       Match only the ID returned by our own setFunctionBreakpoints. */
+    if (view->have_exception_breakpoint && type && type->kind == MEO_JSON_STRING &&
+        !strcmp(type->u.text, "event") && event && event->kind == MEO_JSON_STRING &&
+        !strcmp(event->u.text, "breakpoint")) {
+        MeoJson *point = meo_json_member(meo_json_member(root, "body"), "breakpoint");
+        unsigned long long id;
+        if (json_unsigned(meo_json_member(point, "id"), &id) &&
+            id == view->exception_breakpoint_id) {
+            meo_json_free(root);
+            return 2;
+        }
+    }
     if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "event") &&
         event && event->kind == MEO_JSON_STRING && !strcmp(event->u.text, "output")) {
         MeoJson *event_body = meo_json_member(root, "body");
@@ -2915,31 +3709,17 @@ int meo_debug_view_translate(MeoDebugView *view, const char *body, size_t length
     if (type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "event") &&
         event && event->kind == MEO_JSON_STRING && !strcmp(event->u.text, "stopped") &&
         view->throw_state == 2) {
-        MeoJson *body = meo_json_member(root, "body");
-        meo_json_set(body, "reason", meo_json_new_string("step"));
-        char *event_text = NULL;
-        size_t event_length = 0;
-        if (!meo_json_serialize(root, &event_text, &event_length)) {
-            view_error(error, error_capacity, "cannot hold throw handler stop event");
+        MeoJson *stop = meo_json_member(root, "body");
+        MeoJson *reason = meo_json_member(stop, "reason");
+        if (reason && reason->kind == MEO_JSON_STRING && !strcmp(reason->u.text, "breakpoint") &&
+            temporary_hit(view, stop)) {
+            meo_json_set(stop, "reason", meo_json_new_string("step"));
+            meo_json_remove(stop, "hitBreakpointIds");
+        }
+        if (!restore_handlers(view, root)) {
             meo_json_free(root);
             return -1;
         }
-        free(view->throw_event);
-        view->throw_event = event_text;
-        view->throw_event_length = event_length;
-        unsigned long long restore_sequence = 0;
-        int sent = view->throw_restore_args
-            ? send_set_breakpoints(view, view->throw_source_path,
-                                   view->throw_restore_args, 1, &restore_sequence,
-                                   error, error_capacity)
-            : send_set_breakpoints(view, view->throw_source_path, "[]", 0,
-                                   &restore_sequence, error, error_capacity);
-        if (!sent) {
-            meo_json_free(root);
-            return -1;
-        }
-        view->throw_state = 3;
-        view->throw_wait_sequence = restore_sequence;
         meo_json_free(root);
         return 2;
     }
@@ -2979,20 +3759,8 @@ int meo_debug_view_translate(MeoDebugView *view, const char *body, size_t length
         view->step_filtering = 0;
     }
     int changed = 0;
-    if (view->have_active_reference && type && type->kind == MEO_JSON_STRING &&
-        !strcmp(type->u.text, "response") && command &&
-        command->kind == MEO_JSON_STRING && !strcmp(command->u.text, "variables")) {
-        const MeoDebugLocal *struct_local = NULL;
-        for (size_t i = 0; i < view->struct_ref_count; ++i)
-            if (view->struct_refs[i].reference == view->active_variables_reference) {
-                struct_local = view->struct_refs[i].local;
-                break;
-            }
-        view->have_active_reference = 0;
-        if (struct_local && enrich_struct_variable(root, struct_local))
-            changed = 1;
-    }
     int locals = 0;
+    DebugHandle storage = {0};
     if (!changed && type && type->kind == MEO_JSON_STRING && !strcmp(type->u.text, "response") &&
         command && command->kind == MEO_JSON_STRING) {
         if (!strcmp(command->u.text, "stackTrace")) {
@@ -3012,15 +3780,37 @@ int meo_debug_view_translate(MeoDebugView *view, const char *body, size_t length
                     meo_json_free(cached);
                 }
             }
-            changed = translate_stack_trace(view, root);
+            lock_tables(view);
+            if (response_generation == view->generation)
+                changed = translate_stack_trace(view, root);
+            else {
+                fail_read(root, "Paused read interrupted.");
+                changed = 1;
+            }
+            unlock_tables(view);
+            int pending = start_snapshot(view, root, response_generation, 0);
+            if (pending < 0) {
+                meo_json_free(root);
+                view_error(error, error_capacity, "cannot query runtime ownership");
+                return -1;
+            }
+            if (pending) return 2;
         }
         else if (!strcmp(command->u.text, "initialize"))
             changed = translate_initialize_response(root);
-        else if (!strcmp(command->u.text, "variables"))
-            changed = translate_variables(view, root, &locals);
+        else if (!strcmp(command->u.text, "variables")) {
+            lock_tables(view);
+            if (response_generation == view->generation)
+                changed = translate_variables(view, root, &locals, &storage);
+            else {
+                fail_read(root, "Paused read interrupted.");
+                changed = 1;
+            }
+            unlock_tables(view);
+        }
     }
     if (changed && locals) {
-        int prefetched = start_prefetch(view, root, error, error_capacity);
+        int prefetched = start_prefetch(view, root, storage, 0, 0, response_generation, error, error_capacity);
         if (prefetched < 0) {
             meo_json_free(root);
             return -1;
@@ -3038,8 +3828,16 @@ int meo_debug_view_translate(MeoDebugView *view, const char *body, size_t length
             !strcmp(response_type->u.text, "response") &&
             response_command && response_command->kind == MEO_JSON_STRING &&
             json_unsigned(response_seq, &internal_sequence) &&
-            internal_sequence >= 0x40000000ULL)
+            internal_sequence >= 0x40000000ULL) {
             internal_response = 1;
+            if (!strcmp(response_command->u.text, "setFunctionBreakpoints")) {
+                MeoJson *points = meo_json_member(meo_json_member(root, "body"), "breakpoints");
+                view->have_exception_breakpoint = points && points->kind == MEO_JSON_ARRAY &&
+                    points->u.array.count == 1 &&
+                    json_unsigned(meo_json_member(points->u.array.items[0], "id"),
+                                  &view->exception_breakpoint_id);
+            }
+        }
         meo_json_free(root);
         return internal_response ? 2 : 0;
     }

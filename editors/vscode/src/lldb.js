@@ -18,51 +18,29 @@ function existsExecutable(candidate) {
 }
 
 
-function pathDirectories() {
-  return (process.env.PATH || "").split(path.delimiter).filter(Boolean);
-}
-
-
-function findOnPath(names) {
-  for (const directory of pathDirectories()) {
-    for (const name of names) {
-      const candidate = path.join(directory, name);
-      if (existsExecutable(candidate)) return candidate;
-    }
-  }
-  return undefined;
-}
-
-
-function findLldbDap(compiler, root) {
-  const override = process.env.MEO_LLDB_DAP;
-  if (override && override.trim()) {
-    return existsExecutable(override.trim()) ? override.trim() : undefined;
-  }
-  if (process.platform === "win32") {
-    const executable = resolveCompilerPath(compiler, root);
-    if (executable) {
-      for (const leaf of ["llvm\\bin\\lldb-dap.exe", "lldb-dap.exe"]) {
-        const candidate = path.join(path.dirname(executable), leaf);
-        if (existsExecutable(candidate)) return candidate;
-      }
-    }
-    return findOnPath(["lldb-dap.exe"]);
-  }
-  const names = ["lldb-dap", "lldb-dap-21", "lldb-dap-20",
-    "lldb-dap-19", "lldb-dap-18"];
-  const found = findOnPath(names);
-  if (found || process.platform !== "darwin") return found;
-  try {
-    const result = childProcess.spawnSync("/usr/bin/xcrun",
-      ["--find", "lldb-dap"], { encoding: "utf8" });
-    const candidate = (result.stdout || "").trim();
-    return result.status === 0 && candidate && existsExecutable(candidate)
-      ? candidate : undefined;
-  } catch (_error) {
+// Keep selection in the compiler. In particular, a relative override belongs
+// to the project, not to the process that happened to start VS Code.
+function findLldbDap(compiler, root, channel) {
+  const executable = resolveCompilerPath(compiler, root);
+  if (!executable) return undefined;
+  const options = { cwd: root, encoding: "utf8", windowsHide: true, timeout: 5000 };
+  const query = childProcess.spawnSync(executable, ["debug", "--adapter-path"], options);
+  const adapter = (query.stdout || "").replace(/\r?\n$/u, "");
+  if (query.status !== 0 || !path.isAbsolute(adapter) || !existsExecutable(adapter)) {
+    channel?.appendLine(executable + ": " + (query.stderr?.trim() ||
+      query.error?.message || "Update Meo to a compiler supporting debug --adapter-path."));
     return undefined;
   }
+  channel?.appendLine("Meo compiler: " + executable + "\nLLDB DAP: " + adapter);
+  return adapter;
 }
 
+function supportsAdapter(adapter, root) {
+  // LLVM 21 accepts the launch switch but omits it from the help listing.
+  const help = childProcess.spawnSync(adapter, ["--no-lldbinit", "--help"], {
+    cwd: root, encoding: "utf8", windowsHide: true, timeout: 5000,
+  });
+  return help.status === 0 && /lldb[- ]dap/iu.test(help.stdout + help.stderr);
+}
 
-module.exports = { findLldbDap };
+module.exports = { findLldbDap, supportsAdapter };

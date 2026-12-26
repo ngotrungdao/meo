@@ -1,7 +1,32 @@
 #include "package_build_internal.h"
+#include "debug_plan.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+int package_test_plan(MeoPackagePlan *plan, const struct MeoPackageBuildOverride *override) {
+    if (!override)
+        return 1;
+    if (plan->library_build || !override->output_name) {
+        fputs("meo test requires an application package\n", stderr);
+        return 0;
+    }
+    /* Test basenames use two leading underscores, or one if the locked
+       application name already starts with two. This also prevents
+       case-folded aliases on Windows and macOS. */
+    if ((!strncmp(plan->output_name, "__", 2)) ==
+        (!strncmp(override->output_name, "__", 2))) {
+        fputs("meo test: runner conflicts with application output\n", stderr);
+        return 0;
+    }
+    if (override->profile != MEO_BUILD_PROFILE_NORMAL && override->profile != MEO_BUILD_PROFILE_DEBUG) {
+        fputs("meo test: invalid build profile\n", stderr);
+        return 0;
+    }
+    plan->profile = override->profile;
+    plan->output_name = override->output_name;
+    return 1;
+}
 
 static int validate_library_native(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     PackageBuild *build = context;
@@ -63,6 +88,8 @@ int package_run_build(PackageBuild *build) {
     source.prepare = prepare_output;
     source.prepare_context = build;
     source.debug_map = build->debug_map;
+    source.source_debug_locals = build->debug_map && !meo_debug_raw_c_enabled();
+    source.debug_tasks = source.source_debug_locals && meo_debug_tasks_enabled();
     NativeUnits saved = meo_link_units;
     meo_link_units = (NativeUnits){0};
     const MeoSource *base_sources = NULL;

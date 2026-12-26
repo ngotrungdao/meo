@@ -237,6 +237,10 @@ static void alias_scope(FlowAnalysis *a, FlowPath s, Statement *body, FlowExits 
         if (expires && inner.path[i]) memset(inner.path[i], OTHER, env->width);
         flow_join(a, &out->path[i], inner.path[i]);
     }
+    for (FlowJump *j = inner.jumps; j; j = j->next) {
+        if (expires) memset(j->path, OTHER, env->width);
+        flow_jump(a, out, j->target, j->route, j->path);
+    }
 }
 
 static void analyze_aliases(Proof *proof, Statement *body, Summary *call) {

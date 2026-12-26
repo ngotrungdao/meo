@@ -4,7 +4,9 @@
 #include "../common/debug_plan.h"
 #include <stddef.h>
 
-/* Rewrite only a client launch request. Returns 1 when rewritten output was
+enum { MEO_DAP_DISCONNECT = 2 };
+
+/* Return MEO_DAP_DISCONNECT for the final request. Rewrite only a client launch request. Returns 1 when rewritten output was
    produced, 0 for a message that passes through unchanged, and -1 on invalid
    JSON. The caller frees rewritten. */
 int meo_dap_forward_rewrite_launch(const MeoDebugPlan *plan,

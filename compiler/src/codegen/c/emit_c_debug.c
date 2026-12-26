@@ -1,4 +1,8 @@
+#include "../../debug/source_stamp.h"
 #include "emit_c_debug.h"
+#include "../../debug/task_layout.h"
+#include "emit_c_literals.h"
+#include "emit_c_map.h"
 #include "emit_c_names.h"
 #include "emit_c_dispatch.h"
 #include "emit_c_types.h"
@@ -15,6 +19,8 @@ typedef struct {
 typedef struct EmitCDebug EmitCDebug;
 struct EmitCDebug {
     MeoDebugMap *map;
+    struct DebugTaskType *task_types, *task_tail;
+    size_t task_type_count, task_edge_count;
     char *generated_path;
     SourceFile **source_files;
     uint32_t *source_ids;
@@ -205,6 +211,7 @@ void emit_c_debug_program_begin(EmitCContext *ctx, FILE *debug_stream,
         uint32_t id = meo_debug_map_add_source(debug->map, source->path ? source->path : "<unknown>",
                                                "utf-8");
         if (id == MEO_DEBUG_MAP_NO_ID ||
+            !meo_map_stamp_source(debug->map, id, meo_source_stamp(source->text, source->length)) ||
             !reserve_items((void **)&debug->source_files, &debug->source_capacity,
                            debug->source_count + 1, sizeof(*debug->source_files)) ||
             !reserve_items((void **)&debug->source_ids, &debug->source_id_capacity,
@@ -269,6 +276,36 @@ static void debug_body_range(Statement *body, uint64_t *begin, uint64_t *end) {
 }
 
 static MeoDebugOwnership debug_binding_ownership(Binding *binding);
+
+/* Slot declarations follow binding declarations. Select the newest slot
+   still in lexical scope, including on loop re-entry and after a catch. */
+static size_t debug_task_head(EmitCDebug *debug) {
+    const MeoDebugLocal *locals = meo_debug_map_locals(debug->map);
+    for (size_t i = debug->binding_count; i; --i) {
+        if (locals[i-1].function_id != debug->current_function_id) break;
+        for (Binding *b = meo_context->locals; b; b = b->next)
+            if (b->id == debug->binding_ids[i-1]) return i;
+    }
+    return 0;
+}
+
+static void debug_task_site(EmitCContext *ctx, uint32_t id) {
+    size_t head = debug_task_head(ctx->debug);
+    fprintf(ctx->output, "#ifdef MEO_DEBUG_TASKS\n"
+            "    meo_function_exception.debug_frame[0] = %u;\n"
+            "    meo_function_exception.debug_frame[2] = %s;\n"
+            "    meo_debug_task_refresh(meo_debug_graph);\n#endif\n", id + 1,
+            head ? emit_c_format("(uintptr_t)meo_debug_slot_%zu", head) : "0");
+}
+
+void emit_c_debug_loop_test(EmitCContext *ctx) {
+    EmitCDebug *debug = ctx->debug;
+    if (!ctx->debug_tasks || !debug || !debug->statement_depth) return;
+    /* A condition can suspend again after continue. Never carry storage
+       from the previous iteration into that call. */
+    uint32_t id = debug->statement_stack[debug->statement_depth-1];
+    if (id != MEO_DEBUG_MAP_NO_ID) debug_task_site(ctx, id);
+}
 
 void emit_c_debug_statement_begin(EmitCContext *ctx, Statement *statement) {
     if (!ctx->debug)
@@ -408,6 +445,8 @@ void emit_c_debug_statement_begin(EmitCContext *ctx, Statement *statement) {
                 if (throw_id == MEO_DEBUG_MAP_NO_ID)
                     fail("cannot add compiler debug throw site record");
             }
+            fputs("#ifdef MEO_RUNTIME_VALIDATE\n    meo_debug_refresh();\n#endif\n", ctx->output);
+            if (ctx->debug_tasks) debug_task_site(ctx, id);
             debug_marker(ctx, 'B', id, (unsigned)statement->token.line, path);
         }
     }
@@ -440,20 +479,81 @@ static Binding *debug_parameter_for(Function *function, BindingId id) {
 }
 
 static MeoDebugOwnership debug_binding_ownership(Binding *binding) {
+    if (binding->runtime_type == RT_NATIVE_RESOURCE || binding->type == NATIVE_RESOURCE_ARG)
+        return MEO_DEBUG_OWNERSHIP_NATIVE;
     if (binding->type == WEAK)
         return MEO_DEBUG_OWNERSHIP_WEAK;
     if (binding->type == EMBEDDED)
         return MEO_DEBUG_OWNERSHIP_EMBEDDED;
-    if (binding->type == OBJECT || binding->type == TEXT || binding->type == NULL_TEXT ||
+    if (binding->type == OBJECT ||
         binding->class_type || binding->list_type)
         return MEO_DEBUG_OWNERSHIP_STRONG;
     if (binding->type == NATIVE_PTR || binding->type == CSTRING ||
         binding->type == NATIVE_BUFFER_ARG || binding->type == NATIVE_CONST_BUFFER_ARG)
         return MEO_DEBUG_OWNERSHIP_NATIVE;
+    StructType *st = struct_for_type(binding->type);
+    if (st && (st->native_struct || st->callable_type))
+        return MEO_DEBUG_OWNERSHIP_UNKNOWN;
     return MEO_DEBUG_OWNERSHIP_VALUE;
 }
 
-void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope) {
+/* Private, read-only layout words. Let the target C compiler determine
+   offsets and padding. No user operation or conversion is emitted. */
+static unsigned debug_scalar_kind(Type type) {
+    if (type >= INTEGER && type <= TYPE_INT32) return MEO_TASK_SIGNED;
+    if ((type >= TYPE_UINT8 && type <= TYPE_UINT64) || type == CHAR4) return MEO_TASK_UNSIGNED;
+    if (type == BOOL) return MEO_TASK_BOOL;
+    if (type == FLOAT || type == FLOAT32) return MEO_TASK_FLOAT;
+    if (type == TEXT) return MEO_TASK_STRING;
+    StructType *st = struct_for_type(type);
+    if (!st || st->native_struct || st->callable_type || st->exception_type) return MEO_TASK_OPAQUE;
+    if (st->enum_type) return emit_c_enum_backing_unsigned(st->enum_backing) ?
+        MEO_TASK_UNSIGNED_ENUM : MEO_TASK_ENUM;
+    return MEO_TASK_STRUCT;
+}
+
+#include "emit_c_task_graph.h"
+
+/* Store bounded paths in the existing field table. Embedded members
+   use MeoObject *, so a nested access also needs its concrete C tag. */
+static void debug_fields_for(Binding *owner, const char *prefix, unsigned depth,
+                             MeoDebugField *rows, size_t *count, int tasks) {
+    if (depth == 6 || *count >= 128)
+        return;
+    Binding *fields = NULL;
+    Type storage = owner->type;
+    if (tasks) {
+        if (owner->list_type && value_list(owner->list_type))
+            storage = list_element_type(owner->list_type);
+        storage = base_value_type(storage);
+    }
+    if (owner->class_type)
+        fields = owner->class_type->fields;
+    else {
+        StructType *st = struct_for_type(storage);
+        if (st && !st->native_struct && !st->enum_type && !st->flags_type && !st->callable_type)
+            fields = st->fields;
+    }
+    size_t start = *count;
+    for (Binding *f = fields; f && *count < 128; f = f->next) {
+        if (!f->name || !*f->name)
+            continue;
+        MeoDebugField *row = &rows[(*count)++];
+        row->name = prefix ? emit_c_format("%s.%s", prefix, f->name) : f->name;
+        row->c_name = emit_c_name("meo_field_", f->name);
+        if (owner->class_type && (owner->type == WEAK || (prefix && owner->type == EMBEDDED)))
+            row->c_name = emit_c_format("%s:%s", emit_c_symbol("meo_class_", owner->class_type->name), row->c_name);
+        row->type = f->class_type || f->list_type
+            ? emit_c_lowering_reference_type_name(f->class_type, f->list_type)
+            : type_name(f->type);
+        row->ownership = debug_binding_ownership(f);
+    }
+    for (Binding *f = fields; f && *count < 128; f = f->next)
+        if (f->name && *f->name)
+            debug_fields_for(f, rows[start++].name, depth + 1, rows, count, tasks);
+}
+
+void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope, Statement *last, int entering) {
     EmitCDebug *debug = ctx->debug;
     Function *function = ctx->current_function;
     if (!debug || !function || !debug->in_function)
@@ -468,39 +568,26 @@ void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope) {
             debug_binding_seen(debug, binding->id))
             continue;
         Binding *parameter = debug_parameter_for(function, binding->id);
-        const char *type_text = binding->class_type
+        const char *type_text = binding->class_type || binding->list_type
             ? emit_c_lowering_reference_type_name(binding->class_type, binding->list_type)
             : type_name(binding->type);
-        Binding *field_bindings = NULL;
-        if (binding->class_type) {
-            field_bindings = binding->class_type->fields;
-        } else {
-            StructType *structure = struct_for_type(binding->type);
-            if (structure && !structure->native_struct && !structure->enum_type &&
-                !structure->flags_type && !structure->callable_type)
-                field_bindings = structure->fields;
-        }
+        MeoDebugField debug_fields[128];
         size_t field_count = 0;
-        for (Binding *field = field_bindings; field; field = field->next)
-            if (field->name && *field->name)
-                ++field_count;
-        MeoDebugField *debug_fields = NULL;
-        if (field_count) {
-            debug_fields = calloc(field_count, sizeof(*debug_fields));
-            if (!debug_fields)
-                fail("cannot allocate compiler debug field records");
-            size_t index = 0;
-            for (Binding *field = field_bindings; field; field = field->next) {
-                if (!field->name || !*field->name)
-                    continue;
-                debug_fields[index].name = field->name;
-                debug_fields[index].c_name = emit_c_name("meo_field_", field->name);
-                debug_fields[index].type = field->class_type
-                    ? emit_c_lowering_reference_type_name(field->class_type, field->list_type)
-                    : type_name(field->type);
-                debug_fields[index].ownership = debug_binding_ownership(field);
-                ++index;
-            }
+        size_t number = debug->binding_count + 1;
+        debug_fields_for(binding, NULL, 0, debug_fields, &field_count, ctx->debug_tasks);
+        if (ctx->debug_tasks) {
+            size_t type_id = debug_task_type(debug, binding);
+            size_t head = debug_task_head(debug);
+            int named = (!strncmp(binding->name, "v_", 2) || !strncmp(binding->name, "s_", 2) ||
+                         !strncmp(binding->name, "w_", 2) ||
+                         (!strcmp(binding->name, "this") && binding->type == WEAK)) &&
+                         !binding->native_pointer &&
+                         !binding->static_member && !binding->exception_value;
+            fprintf(ctx->output, "#ifdef MEO_DEBUG_TASKS\n"
+                    "    const uint64_t meo_debug_slot_%zu[4] __attribute__((nodebug)) = "
+                    "{%zu, %s, %s, %zu};\n#endif\n",
+                    number, number, named ? emit_c_format("(uintptr_t)&%s", emit_c_name("meo_v_", binding->name)) : "0",
+                    head ? emit_c_format("(uintptr_t)meo_debug_slot_%zu", head) : "0", type_id);
         }
         MeoDebugLocal local = {0};
         local.function_id = debug->current_function_id;
@@ -508,6 +595,8 @@ void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope) {
         local.name = binding->name;
         local.c_name = parameter ? emit_c_parameter_name(parameter)
                                  : emit_c_name("meo_v_", binding->name);
+        if (parameter ? parameter->exception_frame_storage : binding->exception_frame_storage)
+            local.c_name = emit_c_name("meo_frame_", binding->name);
         local.type = type_text;
         local.ownership = debug_binding_ownership(binding);
         local.parameter = parameter != NULL;
@@ -515,11 +604,11 @@ void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope) {
         local.fields = debug_fields;
         if (scope && scope->range.begin <= scope->range.end) {
             local.has_scope = 1;
-            local.scope_begin = scope->range.begin;
-            local.scope_end = scope->range.end;
+            local.scope_begin = entering ? scope->range.begin : scope->range.end;
+            local.scope_end = last->range.end > local.scope_begin ? last->range.end : local.scope_begin;
         }
         uint32_t local_id = meo_debug_map_add_local(debug->map, &local);
-        free(debug_fields);
+
         if (local_id == MEO_DEBUG_MAP_NO_ID)
             fail("cannot add compiler debug local record");
         if (!reserve_items((void **)&debug->binding_ids, &debug->binding_capacity,
@@ -548,6 +637,7 @@ static int count_newlines(FILE *file, uint64_t *lines) {
 void emit_c_debug_prepare_copy(EmitCContext *ctx, FILE *destination) {
     if (!ctx->debug || ctx->debug->generated_line_initialized)
         return;
+    if (ctx->debug_tasks) debug_task_graph(ctx->debug, destination);
     if (!count_newlines(destination, &ctx->debug->generated_line))
         fail("cannot count generated C lines for the debug map");
     ctx->debug->generated_line_initialized = 1;

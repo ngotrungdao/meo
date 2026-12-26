@@ -111,16 +111,17 @@ int main(void) {
         "    int64 v_shadow = v_shadow();\n"
         "    return v_shadow;\n"
         "}\n"
-        "int64 use_shadow(int64 v_sum) {\n"
+        "int64 use_shadow({int64 v_sum}) {\n"
         "    int64 v_outer = v_sum;\n"
         "    return v_outer + v_sum;\n"
         "}\n"
         "void main() {\n"
+        "    outer: while (true) { while (true) { break outer; } }\n"
         "    Point v_point = Point(4, 5);\n"
         "    Counter s_counter = new Counter(10);\n"
         "    int64 v_value = add(v_point.v_x, v_point.v_y);\n"
         "    int64 v_bumped = s_counter.bump(v_value);\n"
-        "    int64 v_checked = use_shadow(3);\n"
+        "    int64 v_checked = use_shadow(v_sum = 3);\n"
         "    int64 v_local = local_shadow();\n"
         "    Mode v_mode = Mode.High;\n"
         "    if (v_bumped + v_checked + v_local == 0) { return; }\n"
@@ -180,14 +181,18 @@ int main(void) {
         meo_analysis_destroy(context);
         return 3;
     }
-    if (!reference_at(&result, add, AP, text_offset(app_source, "add(v_point.v_x"), "int64") ||
+    size_t loop = find_symbol(&result, "loop_label", "outer", AP, "", "loop label");
+    if (loop == (size_t)-1 ||
+        !reference_at(&result, loop, AP, text_offset(app_source, "outer;"), NULL) ||
+        !reference_at(&result, add, AP, text_offset(app_source, "add(v_point.v_x"), "int64") ||
         !reference_at(&result, bump, AP, text_offset(app_source, "bump(v_value"), "int64") ||
         !reference_at(&result, field_x, AP,
                       text_offset(app_source, "v_point.v_x") + strlen("v_point."), "int64") ||
         !reference_at(&result, point, AP, text_offset(app_source, "Point v_point"), "Point") ||
         !reference_at(&result, counter, AP,
                       text_offset(app_source, "Counter(10)"), "Counter") ||
-        !reference_at(&result, use_shadow, AP, text_offset(app_source, "use_shadow(3)"), "int64") ||
+        !reference_at(&result, use_shadow, AP, text_offset(app_source, "use_shadow(v_sum = 3)"), "int64") ||
+        !reference_at(&result, outer_param, AP, text_offset(app_source, "v_sum = 3)"), "int64") ||
         !reference_at(&result, high, AP,
                       text_offset(app_source, "Mode.High") + strlen("Mode."), "Mode") ||
         !reference_at(&result, main_value, AP,

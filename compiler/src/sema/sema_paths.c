@@ -14,18 +14,21 @@ typedef struct FlowScratch {
     struct FlowScratch *child;
 } FlowScratch;
 
-FlowPath flow_copy(FlowAnalysis *a, FlowPath from) {
-    if (!from) return NULL;
+static void *flow_storage(FlowAnalysis *a, size_t size) {
     FlowScratch *pool = a->scratch;
-    if (!pool) return memcpy(allocate(a->width), from, a->width);
+    if (!pool) return allocate(size);
     FlowSlot *slot = *pool->cursor;
     if (!slot) {
         slot = allocate(sizeof(*slot));
-        slot->data = allocate(a->width);
+        slot->data = allocate(a->width > sizeof(FlowJump) ? a->width : sizeof(FlowJump));
         *pool->cursor = slot;
     }
     pool->cursor = &slot->next;
-    return memcpy(slot->data, from, a->width);
+    return slot->data;
+}
+
+FlowPath flow_copy(FlowAnalysis *a, FlowPath from) {
+    return from ? memcpy(flow_storage(a, a->width), from, a->width) : NULL;
 }
 
 int flow_join(FlowAnalysis *a, FlowPath *to, FlowPath from) {
@@ -35,9 +38,27 @@ int flow_join(FlowAnalysis *a, FlowPath *to, FlowPath from) {
     return 1;
 }
 
+void flow_jump(FlowAnalysis *a, FlowExits *out, Token *target, int route, FlowPath path) {
+    if (!path) return;
+    if (!target) {
+        flow_join(a, &out->path[route], path);
+        return;
+    }
+    FlowJump *j = out->jumps;
+    while (j && (j->target != target || j->route != route)) j = j->next;
+    if (!j) {
+        j = flow_storage(a, sizeof(*j));
+        *j = (FlowJump){target, route, NULL, out->jumps};
+        out->jumps = j;
+    }
+    flow_join(a, &j->path, path);
+}
+
 static FlowPath forward(FlowAnalysis *a, FlowExits *out, FlowExits *inner) {
     for (int i = 0; i < FLOW_EXIT_COUNT; ++i)
         if (i != FLOW_NORMAL) flow_join(a, &out->path[i], inner->path[i]);
+    for (FlowJump *j = inner->jumps; j; j = j->next)
+        flow_jump(a, out, j->target, j->route, j->path);
     return inner->path[FLOW_NORMAL];
 }
 
@@ -137,7 +158,15 @@ FlowPath flow_loop(FlowAnalysis *a, FlowPath head, Statement *stmt, FlowExits *o
         iteration_error(a, t.yes, &body, effect);
         scoped_block(a, t.yes, stmt->body, &body,
                      (FlowScope){.iteration = stmt->kind == FOR_IN ? stmt : NULL});
+        /* Copy escaping paths into the parent pool before this loop's
+           scratch is reused. Only a matching label feeds this header. */
+        for (FlowJump *j = body.jumps; j; j = j->next)
+            if (j->target == stmt->loop_label)
+                flow_join(a, &body.path[j->route], j->path);
         a->scratch = parent;
+        for (FlowJump *j = body.jumps; j; j = j->next)
+            if (j->target != stmt->loop_label)
+                flow_jump(a, out, j->target, j->route, j->path);
         flow_join(a, &after, t.no);
         flow_join(a, &after, body.path[FLOW_BREAK]);
         flow_join(a, &out->path[FLOW_RETURN], body.path[FLOW_RETURN]);
@@ -173,6 +202,12 @@ FlowPath flow_protected(FlowAnalysis *a, FlowPath entry, Statement *stmt,
             flow_join(a, &out->path[FLOW_THROW], cleanup.path[FLOW_THROW]);
             paths.path[i] = cleanup.path[FLOW_NORMAL];
         }
+        for (FlowJump *j = paths.jumps; j; j = j->next) {
+            FlowExits cleanup = {0};
+            flow_block(a, j->path, stmt->finally_body, &cleanup);
+            flow_join(a, &out->path[FLOW_THROW], cleanup.path[FLOW_THROW]);
+            j->path = cleanup.path[FLOW_NORMAL];
+        }
     }
     return forward(a, out, &paths);
 }
@@ -205,7 +240,7 @@ void flow_sequence(FlowAnalysis *a, FlowPath s, Statement *stmt, FlowExits *out)
             s = flow_protected(a, s, stmt, out);
             break;
         case BREAK: case CONTINUE:
-            flow_join(a, &out->path[stmt->kind == BREAK ? FLOW_BREAK : FLOW_CONTINUE], s);
+            flow_jump(a, out, stmt->loop_label, stmt->kind == BREAK ? FLOW_BREAK : FLOW_CONTINUE, s);
             return;
         case THROW: case RETHROW: case RETURN:
             if (stmt->kind != RETURN && a->raise) {

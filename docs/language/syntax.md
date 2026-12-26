@@ -346,6 +346,20 @@ Parenthesize an integer literal before calling a method, for example `(42).toFlo
 
 `break;` exits the nearest enclosing loop or switch. `continue;` advances the nearest enclosing loop. Locals declared in a body are visible within that body and its nested blocks. Local names are unique within a function.
 
+An identifier followed by `:` may label a `while` or `for-in` loop.
+`break outer;` exits the enclosing loop labeled `outer`. `continue outer;`
+advances that loop, even inside another loop or a switch. Labels occupy a
+separate namespace and cannot repeat while active. Sibling loops may reuse
+the same label. A jump cannot leave a function, closure, task body or
+`finally` body. A loop declared inside a `finally` can still be targeted
+within that body. No other statement may be labeled.
+
+Each jump runs the usual scope cleanup and intervening `finally` bodies.
+Continuing a collection loop releases the current item and preserves the
+iteration state. Breaking also ends that iteration. If cleanup throws,
+the pending jump does not resume.
+
+
 The supported comparisons are `==`, `!=`, `<`, `<=`, `>`, and `>=`. Numeric comparisons use matching operand types, with numeric literals typed by context. Boolean and `char4` operands support equality and inequality only, not ordering. The prefix operator `!` inverts a non-null `bool` and binds at unary precedence. Write `!(w_pet is Dog)` to negate a type test. It evaluates the operand once. Postfix `!` is invalid. The operators `&&` and `||` require boolean operands and evaluate their right operand only when needed. See the [operator table](#operators) for grouping.
 
 ```meo

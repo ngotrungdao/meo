@@ -53,10 +53,38 @@ struct MeoSourceBuild {
     /* Debug-profile outputs. The map stream is optional; when present the
        compiler writes the versioned sidecar and emits source-line directives. */
     FILE *debug_map;
+    int source_debug_locals;
+    int debug_tasks;
     const char *generated_source_path;
     int allow_non_entry_main;
 };
 
+/* Private synchronous editor query. All candidate pointers expire on return. */
+enum { MEO_CURSOR_PARAMS = 48 };
+typedef struct {
+    const char *name, *type;
+    int named;
+} MeoCursorParameter;
+typedef struct {
+    const char *name, *kind, *type;
+    unsigned count, generic_count;
+    const char *type_names[MEO_CURSOR_PARAMS];
+    MeoCursorParameter parameters[MEO_CURSOR_PARAMS];
+} MeoCursorItem;
+typedef struct MeoCursorQuery {
+    const char *path;
+    size_t offset;
+    int reached, constructor;
+    void *context;
+    void (*emit)(void *, const MeoCursorItem *);
+} MeoCursorQuery;
+void compiler_cursor_query(MeoAnalysisContext *, MeoCursorQuery *);
+void compiler_cursor_modules(MeoCursorQuery *);
+
+/* Internal project mode keeps the public query ABI unchanged. */
+int compiler_analyze_project_query(MeoAnalysisContext *context,
+                               const MeoAnalysisQuery *query,
+                               MeoAnalysisResult *result, int library);
 int compiler_generate_source_build(const MeoSourceBuild *build, MeoResolvePackage resolve,
                                    MeoLoadScopedModule load, void *graph);
 int driver_run_source_build(const MeoSourceBuild *build);

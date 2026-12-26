@@ -19,7 +19,7 @@ int meo_windows_lldb_dap_find(wchar_t **result) {
     if (override && *override) {
         if (!existing_file(override))
             return 0;
-        *result = _wcsdup(override);
+        *result = _wfullpath(NULL, override, 0);
         return *result != NULL;
     }
     wchar_t module[32768];
@@ -48,7 +48,9 @@ int meo_windows_lldb_dap_find(wchar_t **result) {
         }
     }
     wchar_t discovered[MAX_PATH];
-    DWORD found = SearchPathW(NULL, L"lldb-dap.exe", NULL,
+    const wchar_t *path = _wgetenv(L"PATH");
+    if (!path || !*path) return 0;
+    DWORD found = SearchPathW(path, L"lldb-dap.exe", NULL,
                               (DWORD)(sizeof(discovered) / sizeof(*discovered)),
                               discovered, NULL);
     if (found && found < sizeof(discovered) / sizeof(*discovered) && existing_file(discovered)) {

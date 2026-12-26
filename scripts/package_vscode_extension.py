@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import hashlib
 from pathlib import Path
 import zipfile
 
@@ -51,7 +52,14 @@ CONTENT_TYPES = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
+def extension_bytes(name):
+    if name == "LICENSE.md":
+        return (ROOT / "LICENSE").read_bytes()
+    return (EXTENSION / name).read_bytes()
+
+
 def extension_files():
+    yield "LICENSE.md"
     yield "package.json"
     yield "README.md"
     yield "extension.js"
@@ -61,6 +69,22 @@ def extension_files():
         yield source.relative_to(EXTENSION).as_posix()
 
 
+def verify(output):
+    # Validate copied bytes against this checkout, including every nested client.
+    expected = {"extension/" + name: extension_bytes(name)
+                for name in extension_files()}
+    expected["extension.vsixmanifest"] = manifest(read_package()).encode()
+    expected["[Content_Types].xml"] = CONTENT_TYPES.encode()
+    with zipfile.ZipFile(output) as archive:
+        if sorted(archive.namelist()) != sorted(expected):
+            raise RuntimeError("missing, duplicate or unexpected VSIX files")
+        for name, content in expected.items():
+            if archive.read(name) != content:
+                raise RuntimeError(f"stale VSIX entry: {name}")
+    print(f"PASS VSIX {read_package()['version']} "
+          f"sha256={hashlib.sha256(output.read_bytes()).hexdigest()}")
+
+
 def build(output):
     package = read_package()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -68,17 +92,20 @@ def build(output):
         archive.writestr("[Content_Types].xml", CONTENT_TYPES)
         archive.writestr("extension.vsixmanifest", manifest(package))
         for relative in extension_files():
-            source = EXTENSION / relative
-            if not source.is_file():
-                raise FileNotFoundError(source)
-            archive.write(source, "extension/" + relative)
+            archive.writestr("extension/" + relative, extension_bytes(relative))
+    verify(output)
     return output
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path)
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--output", type=Path)
+    action.add_argument("--verify", type=Path, help="reject an archive differing from this checkout")
     args = parser.parse_args()
+    if args.verify:
+        verify(args.verify)
+        return 0
     package = read_package()
     output = args.output or ROOT / "dist" / (
         f"{package['name']}-{package['version']}.vsix")

@@ -450,6 +450,7 @@ static void expand_iteration(Statement *loop, Class *contract, unsigned id) {
     Expression *test = expr(BINARY, at(site, "&&"), source_test(source, "!="), advance);
     test = expr(BINARY, at(site, "&&"), test, source_test(source, "!="));
     Statement *step = statement(WHILE, site, test);
+    step->loop_label = loop->loop_label;
     own->next = step;
     Class *cursor_type = require_class(contract->iterator_name);
     if (!paired) advance->iterator_cursor = cursor_type;

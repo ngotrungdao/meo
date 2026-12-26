@@ -441,7 +441,15 @@ static void lower_body(EmitCContext *ctx, Function *function) {
         fprintf(ctx->output, "    %s *%s = meo_this_arg;\n",
                 emit_c_symbol("meo_class_", function->owner->name), slot);
     }
-    emit_c_debug_locals_sync(ctx, NULL);
+    if (ctx->debug)
+        fputs("#ifdef MEO_RUNTIME_VALIDATE\n"
+              "    const uint64_t *volatile meo_debug_snapshot = meo_debug_inspect();\n"
+              "#endif\n", ctx->output);
+    if (ctx->debug_tasks)
+        fputs("#ifdef MEO_DEBUG_TASKS\n"
+              "    const uint64_t *volatile meo_debug_tasks = meo_active_runtime->debug_tasks;\n"
+              "#endif\n", ctx->output);
+    emit_c_debug_locals_sync(ctx, NULL, NULL, 1);
     returned = emit_c_lower_statements(ctx, function, body);
     ctx->last_body->resource_body = body;
     if (!returned && function->type != VOID)

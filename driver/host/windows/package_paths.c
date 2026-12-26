@@ -163,3 +163,24 @@ int package_relative_path(const wchar_t *p) {
     return *p && *p != L'\\' && *p != L'/' && !wcschr(p, L':');
 }
 
+
+int package_replace_source(const wchar_t *path, const char *before, const char *after) {
+    size_t cap = wcslen(path)+48;
+    wchar_t *tmp = malloc(cap * sizeof(*tmp));
+    if (!tmp) return 0;
+    swprintf(tmp, cap, L"%ls.fmt.%lu.tmp", path, (unsigned long)GetCurrentProcessId());
+    HANDLE file = CreateFileW(tmp, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) { free(tmp); return 0; }
+    size_t length = strlen(after);
+    DWORD written = 0;
+    int ok = length <= MAXDWORD && WriteFile(file, after, (DWORD)length, &written, NULL) &&
+             written == length && FlushFileBuffers(file);
+    if (!CloseHandle(file)) ok = 0;
+    char *current = ok ? package_read_file(path, NULL) : NULL;
+    ok = current && !strcmp(current, before) &&
+         MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    if (!ok) DeleteFileW(tmp);
+    free(current);
+    free(tmp);
+    return ok;
+}

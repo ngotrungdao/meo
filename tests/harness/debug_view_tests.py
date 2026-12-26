@@ -32,7 +32,8 @@ int64 add(int64 v_a, int64 v_b) {
 }
 
 void main() {
-    int64 v_value = add(1, 2);
+    int64 v_ready = 1;
+    int64 v_value = add(v_ready, 2);
     if (v_value == 999) {
         return;
     }
@@ -170,15 +171,15 @@ def main():
         if any(name.startswith("meo_") for name in variables):
             raise RuntimeError("generated temporaries leaked into presented locals")
         outer_variables = {item["name"]: item for item in outer_variables}
-        if set(outer_variables) != {"v_value"} or \
-                outer_variables["v_value"].get("type") != "int64":
+        if set(outer_variables) != {"v_ready"} or \
+                outer_variables["v_ready"].get("type") != "int64":
             raise RuntimeError("selected non-top frame did not use its own sidecar locals: " +
                                json.dumps(outer_variables))
         raw_frames, raw_variables, _, _ = drive(compiler, source.parent, source, raw_c=True)
         if raw_frames[0].get("name") == "m5_probe.add":
             raise RuntimeError("raw C switch still translated frame names")
-        if not any(name.startswith("meo_") for name in (item["name"] for item in raw_variables)):
-            raise RuntimeError("raw C switch did not expose generated locals")
+        if not any(item["name"].startswith("meo_mark_") for item in raw_variables):
+            raise RuntimeError("raw C switch did not expose generated cleanup marks")
         print("PASS debug frame/local presentation")
         print("frames: " + ", ".join(names))
         print("locals: " + ", ".join(f"{key}={variables[key]['value']}:{variables[key]['type']}"

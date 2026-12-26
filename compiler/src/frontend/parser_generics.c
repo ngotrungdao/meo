@@ -70,14 +70,14 @@ void parser_callable_alias(Parser *p, int exported) {
         generic->next = meo_context->generic_structs;
         meo_context->generic_structs = generic;
         take(p, "weak");
-        if (!parser_skip_type(p))
+        if (!parser_deferred_type(p))
             fail("expected callable result type");
         require(p, "Function");
         require(p, "(");
         if (!take(p, ")")) {
             do {
                 take(p, "weak");
-                if (!parser_skip_type(p))
+                if (!parser_deferred_type(p))
                     fail("expected callable parameter type");
             } while (take(p, ","));
             require(p, ")");
@@ -120,19 +120,59 @@ int parser_starts_generic(Parser *p) {
     return result && equal(probe.token.text, "<");
 }
 
-static void skip_balanced(Parser *p, const char *open, const char *close) {
-    require(p, open);
+/* Generic bodies may never be instantiated. Follow file qualifiers while
+   consuming their tokens, without treating member names or prose as uses. */
+static void skip_contents(Parser *p, const char *open, const char *close);
+
+static void observe_template(Parser *p) {
+    Token token = p->token;
+    const char *cursor = token.text + 1;
+    while (*cursor) {
+        if (*cursor == '\\' && cursor[1]) {
+            cursor += 2;
+        } else if (cursor[0] == '$' && cursor[1] == '{') {
+            Parser embedded = *p;
+            if (++embedded.interpolation_depth > 256)
+                fail("interpolation nesting limit exceeded");
+            embedded.rest = cursor + 2;
+            embedded.base = token.text;
+            embedded.base_offset = token.range.begin;
+            embedded.file = token.range.file;
+            embedded.line = token.line;
+            advance(&embedded);
+            skip_contents(&embedded, "{", "}");
+            cursor = embedded.rest;
+        } else {
+            cursor++;
+        }
+    }
+    locate(token);
+}
+
+static void skip_contents(Parser *p, const char *open, const char *close) {
+    int after_dot = 0;
     unsigned depth = 1;
     while (depth) {
-        if (p->token.kind == END)
+        Token token = p->token;
+        if (token.kind == END)
             fail("expected '%s' in generic function", close);
         parser_check_disabled_collection(p);
-        if (equal(p->token.text, open))
-            depth++;
-        if (equal(p->token.text, close))
-            depth--;
+        if (equal(token.text, open)) depth++;
+        if (equal(token.text, close) && !--depth) return;
+        if (meo_context->semantic_observer && token.kind == TEMPLATE)
+            observe_template(p);
+        int candidate = !after_dot && token.kind == NAME;
+        after_dot = equal(token.text, ".") || equal(token.text, "?.");
         advance(p);
+        if (candidate && equal(p->token.text, "."))
+            resolve_import_qualifier(p->unit, token);
     }
+}
+
+static void skip_balanced(Parser *p, const char *open, const char *close) {
+    require(p, open);
+    skip_contents(p, open, close);
+    advance(p);
 }
 
 static TypeParameter *parse_type_parameters(Parser *p, Constraint required, int iterable) {
@@ -167,7 +207,7 @@ static TypeParameter *parse_type_parameters(Parser *p, Constraint required, int 
                 constraint->constraint = take_builtin_constraint(p);
             }
             if (!constraint->constraint) {
-                if (!parser_skip_type(p))
+                if (!parser_deferred_type(p))
                     fail("expected a class or interface constraint");
                 constraint->constraint = OBJECT_CONSTRAINT;
                 constraint->named_bound = 1;
@@ -238,15 +278,15 @@ void parser_generic_class(Parser *p, Token name, int exported, int interface_typ
     generic->body = *p;
     generic->next = meo_context->generic_classes;
     meo_context->generic_classes = generic;
-    if (!interface_type && take(p, "extends") && !parser_skip_type(p))
+    if (!interface_type && take(p, "extends") && !parser_deferred_type(p))
         fail("expected a base class type");
     if (!interface_type && take(p, "implements")) {
         do {
-            if (!parser_skip_type(p))
+            if (!parser_deferred_type(p))
                 fail("expected an interface type");
         } while (take(p, ","));
     }
-    if (take(p, "iterates") && !parser_skip_type(p))
+    if (take(p, "iterates") && !parser_deferred_type(p))
         fail("expected an iterator class");
     take(p, "indexed");
     skip_balanced(p, "{", "}");
@@ -293,7 +333,7 @@ static void scan_generic_struct_body(Parser *p, GenericStruct *generic) {
             skip_balanced(p, "{", "}");
         } else if (parser_starts_generic(p)) {
             take(p, "weak");
-            parser_skip_type(p);
+            parser_deferred_type(p);
             parser_name(p, 0);
             TypeParameter *parameters = parse_type_parameters(p, ANY_CONSTRAINT, 1);
             for (TypeParameter *parameter = parameters; parameter; parameter = parameter->next)
@@ -307,7 +347,7 @@ static void scan_generic_struct_body(Parser *p, GenericStruct *generic) {
             skip_balanced(p, "{", "}");
         } else if (parser_starts_method(p)) {
             take(p, "weak");
-            parser_skip_type(p);
+            parser_deferred_type(p);
             parser_name(p, 0);
             skip_balanced(p, "(", ")");
             skip_balanced(p, "{", "}");
@@ -450,7 +490,7 @@ Function *parser_generic(Parser *p, int exported, Class *owner, StructType *stru
     int previous_signature_probe = p->generic_signature_probe;
     generic->result = *p;
     take(p, "weak");
-    parser_skip_type(p);
+    parser_deferred_type(p);
     generic->name = parser_name(p, 0);
     if (!owner && !structure)
         require_visible(generic->name, exported);

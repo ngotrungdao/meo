@@ -39,12 +39,12 @@ def run(command, cwd, label):
     return result
 
 
-def objdump_path():
+def objdump_path(compiler):
     if sys.platform == "darwin":
         # Apple's objdump does not implement GNU --dwarf=decodedline.
         return None
     if os.name == "nt":
-        candidate = ROOT / "dist" / "mingw" / "x86_64-w64-mingw32" / "bin" / "objdump.exe"
+        candidate = compiler.parent / "mingw" / "x86_64-w64-mingw32" / "bin" / "objdump.exe"
         return candidate if candidate.is_file() else None
     return shutil.which("objdump")
 
@@ -81,6 +81,13 @@ def main():
         run([str(compiler), "build", "--debug"], project, "second debug build")
         if hashlib.sha256(sidecar.read_bytes()).hexdigest() != first_hash:
             raise RuntimeError("repeated debug build changed the debug map bytes")
+        if sys.platform == "darwin" and not args.codesign:
+            # This low-level probe launches LLDB directly, bypassing the
+            # ad-hoc signing step in meo debug. Sign only our throwaway target.
+            import plistlib
+            args.codesign = Path("/usr/bin/codesign")
+            args.entitlements = project / "probe.plist"
+            args.entitlements.write_bytes(plistlib.dumps({"com.apple.security.get-task-allow": True}))
         if args.codesign:
             if not args.entitlements:
                 raise RuntimeError("--codesign requires --entitlements")
@@ -122,7 +129,7 @@ def main():
                 not locals_by_name.get("v_a", {}).get("parameter") or
                 not locals_by_name.get("v_b", {}).get("parameter")):
             raise RuntimeError("sidecar is missing local/parameter metadata")
-        tool = objdump_path()
+        tool = objdump_path(compiler)
         if tool:
             decoded = subprocess.run([str(tool), "--dwarf=decodedline", str(executable)],
                                      cwd=project, stdout=subprocess.PIPE,
@@ -146,6 +153,9 @@ def main():
                 raise RuntimeError("initialize failed: " + json.dumps(reply))
             launch = dap.send("launch", {"program": str(executable)})
             dap.event("initialized", timeout=60)
+            for pending in dap.pending:
+                if pending.get("request_seq") == launch and not pending.get("success"):
+                    raise RuntimeError("launch failed: " + json.dumps(pending))
             reply = dap.response(dap.send("setBreakpoints", {
                 "source": {"path": source_path}, "breakpoints": [{"line": 5}],
             }))

@@ -1,3 +1,4 @@
+#include <stddef.h>
 typedef struct MeoObject MeoObject;
 typedef struct MeoString MeoString;
 typedef struct MeoWeakControl MeoWeakControl;
@@ -37,6 +38,7 @@ union MeoAllocation {
         #ifdef MEO_RUNTIME_VALIDATE
         MeoAllocation *debug_previous, *debug_next;
         int debug_owned;
+        uint64_t debug_identity;
         #endif
     } links;
     long double alignment;
@@ -138,6 +140,13 @@ typedef struct MeoRuntimeState {
     MeoWeakControl *debug_weak_controls;
     MeoWeakEntry *debug_weak_entries;
     size_t debug_live_allocations, debug_live_weak_controls, debug_live_weak_entries;
+    int debug_inspection;
+    uint64_t debug_serial, debug_snapshot[196];
+#endif
+#ifdef MEO_DEBUG_TASKS
+    /* Descriptor, last terminal notice and current row. The remaining
+       records live in the tasks and frames that own their storage. */
+    uint64_t debug_tasks[21];
 #endif
 } MeoRuntimeState;
 static MeoRuntimeState meo_default_runtime;
@@ -380,7 +389,71 @@ static void meo_debug_count_weak_reference(MeoWeakControl *block) {
         meo_debug_fail("weak reference census overflow");
     ++block->debug_reference_count;
 }
+/* Inspection. Only scalar copies, never additional ownership roots.
+   Header, 32 (payload, parent, control, identity) rows, 32 (control, target)
+   rows. Publish the version last. An incomplete registry is unavailable. */
+static void meo_debug_refresh(void) {
+    uint64_t *words = meo_active_runtime->debug_snapshot;
+    if (meo_active_runtime->debug_inspection != 1) return;
+    words[0] = 0;
+    if (meo_invalidating_subtree || meo_pending_expirations) return;
+    words[1] = meo_debug_live_allocations;
+    words[2] = meo_debug_live_weak_controls;
+    words[3] = meo_debug_live_weak_entries;
+    for (size_t i = 4; i < 196; ++i) words[i] = 0;
+    if (words[1] > 32 || words[2] > 32) {
+        /* Large registry: describe the existing validation lists. Only the
+           adapter allocates a table, and only while the isolate is paused.
+           Offsets are in native pointer words on supported 64-bit hosts. */
+        words[4] = (uintptr_t)meo_debug_allocations;
+        words[5] = (uintptr_t)meo_debug_weak_controls;
+        words[6] = sizeof(MeoAllocation) / 8;
+        words[7] = offsetof(MeoAllocation, links.debug_next) / 8;
+        words[8] = offsetof(MeoAllocation, links.debug_identity) / 8;
+        words[9] = offsetof(MeoWeakControl, debug_next) / 8;
+        words[10] = offsetof(MeoWeakControl, debug_previous) / 8;
+        words[11] = offsetof(MeoAllocation, links.debug_previous) / 8;
+        words[12] = offsetof(MeoAllocation, links.pending);
+        words[13] = offsetof(MeoWeakControl, debug_invalidating);
+        words[14] = offsetof(MeoWeakControl, weak_count);
+        words[0] = 0x4d454f03;
+        return;
+    }
+    size_t n = 0;
+    for (MeoAllocation *a = meo_debug_allocations; a; a = a->links.debug_next) {
+        if (n >= words[1] || a->links.pending || !a->links.debug_identity) return;
+        uint64_t *row = words + 4 + 4 * n++;
+        row[0] = (uintptr_t)meo_payload(a);
+        row[1] = a->links.parent ? (uintptr_t)meo_payload(a->links.parent) : 0;
+        row[2] = (uintptr_t)meo_payload(a)->weak_block;
+        row[3] = a->links.debug_identity;
+    }
+    if (n != words[1]) return;
+    n = 0;
+    for (MeoWeakControl *w = meo_debug_weak_controls; w; w = w->debug_next) {
+        if (n >= words[2] || w->debug_invalidating || !w->weak_count) return;
+        uint64_t *row = words + 132 + 2 * n++;
+        row[0] = (uintptr_t)w;
+        row[1] = (uintptr_t)w->object;
+    }
+    if (n == words[2]) words[0] = 0x4d454f01;
+}
+
+static const uint64_t *meo_debug_inspect(void) {
+    if (!meo_active_runtime->debug_inspection) {
+#ifdef MEO_DEBUG_TASKS
+        meo_active_runtime->debug_inspection = 1;
+#else
+        const char *flag = getenv("MEO_DEBUG_OWNERSHIP");
+        meo_active_runtime->debug_inspection = flag && flag[0] == '1' && !flag[1] ? 1 : -1;
+#endif
+    }
+    return meo_active_runtime->debug_inspection == 1 ? meo_active_runtime->debug_snapshot : NULL;
+}
+
 static void meo_debug_register_allocation(MeoAllocation *node) {
+    meo_active_runtime->debug_snapshot[0] = 0;
+    node->links.debug_identity = ++meo_active_runtime->debug_serial;
     node->links.debug_previous = NULL;
     node->links.debug_next = meo_debug_allocations;
     if (meo_debug_allocations)
@@ -389,6 +462,7 @@ static void meo_debug_register_allocation(MeoAllocation *node) {
     ++meo_debug_live_allocations;
 }
 static void meo_debug_unregister_allocation(MeoAllocation *node) {
+    meo_active_runtime->debug_snapshot[0] = 0;
     if (node->links.debug_previous)
         node->links.debug_previous->links.debug_next = node->links.debug_next;
     else if (meo_debug_allocations == node)
@@ -402,6 +476,7 @@ static void meo_debug_unregister_allocation(MeoAllocation *node) {
     --meo_debug_live_allocations;
 }
 static void meo_debug_register_weak_control(MeoWeakControl *block) {
+    meo_active_runtime->debug_snapshot[0] = 0;
     block->debug_invalidating = 0;
     block->debug_previous = NULL;
     block->debug_next = meo_debug_weak_controls;
@@ -411,6 +486,7 @@ static void meo_debug_register_weak_control(MeoWeakControl *block) {
     ++meo_debug_live_weak_controls;
 }
 static void meo_debug_unregister_weak_control(MeoWeakControl *block) {
+    meo_active_runtime->debug_snapshot[0] = 0;
     if (block->debug_previous)
         block->debug_previous->debug_next = block->debug_next;
     else if (meo_debug_weak_controls == block)
@@ -454,12 +530,22 @@ typedef struct MeoExceptionFrame {
     struct MeoExceptionFrame *previous;
     const MeoTraceFunction *function;
     const volatile int *line;
+#ifdef MEO_DEBUG_TASKS
+    volatile uint64_t debug_frame[4]; /* site, caller, live local slots, depth */
+#endif
 #ifdef MEO_LIBRARY_RUNTIME
     int catches_oom;
 #endif
     MeoOwner *cleanup_boundary;
     MeoCatchContext *catch_context;
 } MeoExceptionFrame;
+#ifdef MEO_DEBUG_TASKS
+/* Skip internal exception handlers without walking the chain at each stop. */
+static volatile uint64_t *meo_debug_caller(MeoExceptionFrame *frame) {
+    if (!frame) return NULL;
+    return frame->function ? frame->debug_frame : (volatile uint64_t *)(uintptr_t)frame->debug_frame[1];
+}
+#endif
 
 static void meo_weak_release(MeoWeakControl *block);
 
@@ -498,6 +584,9 @@ static MeoObject *meo_allocate_object(const MeoTypeInfo *type) {
 static void meo_link_child(MeoObject *parent, MeoObject *child) {
     MeoAllocation *owner = meo_allocation(parent);
     MeoAllocation *node = meo_allocation(child);
+#ifdef MEO_RUNTIME_VALIDATE
+    meo_active_runtime->debug_snapshot[0] = 0;
+#endif
     node->links.parent = owner;
     node->links.next = owner->links.first_child;
     if (node->links.next)
@@ -512,6 +601,9 @@ static void meo_unlink(MeoAllocation *node) {
         node->links.parent->links.first_child = node->links.next;
     if (node->links.next)
         node->links.next->links.previous = node->links.previous;
+#ifdef MEO_RUNTIME_VALIDATE
+    meo_active_runtime->debug_snapshot[0] = 0;
+#endif
     node->links.parent = node->links.previous = node->links.next = NULL;
 }
 
@@ -527,6 +619,9 @@ static void meo_schedule_expired_subtree(MeoObject *object) {
 
 static void meo_invalidate_subtree_nodes(MeoAllocation *root) {
     MeoAllocation *node = root;
+#ifdef MEO_RUNTIME_VALIDATE
+    meo_active_runtime->debug_snapshot[0] = 0;
+#endif
     meo_invalidating_subtree = 1;
     for (;;) {
         MeoObject *object = meo_payload(node);
@@ -773,6 +868,12 @@ static void meo_exception_frame_push(MeoExceptionFrame *frame, MeoOwner *boundar
     frame->finally_depth = meo_finally_depth;
     frame->trace_only = 0;
     frame->function = NULL;
+#ifdef MEO_DEBUG_TASKS
+    frame->debug_frame[0] = frame->debug_frame[2] = 0;
+    volatile uint64_t *caller = meo_debug_caller(meo_exception_frames);
+    frame->debug_frame[1] = (uintptr_t)caller;
+    frame->debug_frame[3] = caller ? caller[3] + 1 : 1;
+#endif
     frame->line = NULL;
 #ifdef MEO_LIBRARY_RUNTIME
     frame->catches_oom = 0;

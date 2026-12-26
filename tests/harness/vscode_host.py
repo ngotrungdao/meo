@@ -1,0 +1,90 @@
+"""Shared isolated profile for the two real VS Code acceptance suites."""
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def default_code():
+    if os.name == "nt":
+        candidate = (Path(os.environ.get("LOCALAPPDATA", "")) /
+                     "Programs/Microsoft VS Code/bin/code.cmd")
+        return candidate if candidate.is_file() else None
+    found = shutil.which("code")
+    return Path(found) if found else None
+
+
+def run_code(code, args, timeout=120):
+    if os.name == "nt" and code.suffix.lower() in (".cmd", ".bat"):
+        command = ["cmd", "/c", str(code), *args]
+    else:
+        command = [str(code), *args]
+    return subprocess.run(command, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=timeout)
+
+
+def install_profile(code, work, candidate):
+    # A release test must fail on a missing/stale VSIX, never rebuild it.
+    vsix = candidate.resolve() if candidate else work / "meo.vsix"
+    subprocess.run([sys.executable, "-B", ROOT / "scripts/package_vscode_extension.py",
+                    "--verify" if candidate else "--output", vsix], cwd=work, check=True)
+    with zipfile.ZipFile(vsix) as archive:
+        manifest = json.loads(archive.read("extension/package.json"))
+        key = manifest["publisher"] + "." + manifest["name"]
+        version = manifest["version"]
+        profile = ["--extensions-dir", str(work / "extensions"),
+                   "--user-data-dir", str(work / "userdata")]
+        install = run_code(code, ["--install-extension", str(vsix), *profile, "--force"])
+        if install.returncode:
+            raise RuntimeError("VSIX install failed: " + install.stdout + install.stderr)
+        listed = run_code(code, ["--list-extensions", "--show-versions", *profile])
+        if listed.returncode or key+"@"+version not in listed.stdout.splitlines():
+            raise RuntimeError("wrong installation: " + listed.stdout + listed.stderr)
+        extension = work / "extensions" / (key+"-"+version)
+        for name in archive.namelist():
+            if not name.startswith("extension/"):
+                continue
+            path = extension / name[len("extension/"):]
+            data = path.read_bytes()
+            if name == "extension/package.json":
+                # VS Code records installation metadata in some releases.
+                installed = json.loads(data)
+                installed.pop("__metadata", None)
+                if installed != manifest:
+                    raise RuntimeError("installed extension manifest differs")
+            elif data != archive.read(name):
+                raise RuntimeError("installed module differs: " + name)
+        print(f"PASS installed {key}@{version} from {vsix}", flush=True)
+        return ["--extensionDevelopmentPath", str(extension), *profile]
+
+
+def run_host(code, args, env, report, timeout):
+    cmd = [str(code), *args]
+    if os.name == "nt" and code.suffix.lower() in (".cmd", ".bat"):
+        cmd = ["cmd", "/c", *cmd]
+    # Drain both pipes while the CLI waits for the isolated window to exit.
+    host = subprocess.Popen(cmd, cwd=report.parent, env=env, start_new_session=os.name != "nt",
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, encoding="utf-8", errors="replace")
+    try:
+        out, err = host.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(host.pid)], capture_output=True)
+        else:
+            try:
+                os.killpg(host.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        host.wait(timeout=10)
+        raise
+    result = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else {}
+    if host.returncode or not result.get("ok"):
+        raise RuntimeError(f"VS Code exited {host.returncode}: {json.dumps(result, indent=2)}\n{out}{err}")
+    return result

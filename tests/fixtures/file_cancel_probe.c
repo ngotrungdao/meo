@@ -5,6 +5,11 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <errno.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <sys/stat.h>
+#endif
 
 #ifdef __APPLE__
 #include <aio.h>
@@ -117,7 +122,15 @@ static void cancel_pending(const char *path) {
 
 int main(void) {
     const char *path = "meo-r31-probe.bin";
+#ifdef _WIN32
+    /* MSVCRT lacks the C11 x mode. Keep the exclusive-create check. */
+    int fd = _open(path, _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
+    assert(fd >= 0);
+    FILE *f = _fdopen(fd, "wb");
+    if (!f) _close(fd);
+#else
     FILE *f = fopen(path, "wbx");
+#endif
     assert(f);
     for (int i = 0; i < 8193; ++i) assert(fputc(i & 255, f) != EOF);
     assert(!fclose(f));

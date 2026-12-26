@@ -298,6 +298,7 @@ static int command_line_argument(CommandLine *line, const wchar_t *argument) {
     for (;;) {
         if (*at == L'\\') {
             ++backslashes;
+            ++at;
         } else if (*at == L'"') {
             if (!command_line_repeat(line, L'\\', backslashes * 2 + 1) ||
                 !command_line_append(line, L'"'))

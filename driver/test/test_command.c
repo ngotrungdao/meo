@@ -4,6 +4,9 @@
 #define _DARWIN_C_SOURCE 1
 #endif
 #include "test_command.h"
+#include "test_process.h"
+#include "../common/cli_options.h"
+#include "../common/json.h"
 #include "../analysis/analysis_project.h"
 #include "../analysis/analysis_service.h"
 #include "../common/package_build_internal.h"
@@ -16,11 +19,8 @@
 #else
 #include "../host/linux/package_linux.h"
 #endif
-#include <sys/types.h>
-#include <sys/wait.h>
 #include <unistd.h>
 #endif
-#include <errno.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -28,7 +28,7 @@
 #include <string.h>
 
 static void test_usage(FILE *stream) {
-    fputs("usage: meo test [path]\n", stream);
+    fputs("usage: meo test [path] [--list] [--json] [--module name | --test module::test_name]\n", stream);
 }
 
 static int build_test_sources(const MeoPackageBuildOverride *override) {
@@ -39,11 +39,6 @@ static int build_test_sources(const MeoPackageBuildOverride *override) {
 #else
     return meo_linux_test_build(override);
 #endif
-}
-
-static int has_suffix(const char *text, const char *suffix) {
-    size_t length = strlen(text), suffix_length = strlen(suffix);
-    return length >= suffix_length && !strcmp(text + length - suffix_length, suffix);
 }
 
 static PackagePath *parent_path(const PackagePath *path) {
@@ -140,10 +135,6 @@ static int append_format(char **buffer, size_t *length, size_t *capacity,
     return 1;
 }
 
-static int compare_names(const void *left, const void *right) {
-    return strcmp(*(const char *const *)left, *(const char *const *)right);
-}
-
 static int name_in_sources(const char *name, const MeoSource *sources, size_t count) {
     for (size_t i = 0; i < count; ++i)
         if (sources[i].path && !strcmp(name, sources[i].path))
@@ -151,88 +142,322 @@ static int name_in_sources(const char *name, const MeoSource *sources, size_t co
     return 0;
 }
 
-static char *runner_path_for(const char *source_path) {
-    const char *slash = strrchr(source_path, '/');
-    const char *backslash = strrchr(source_path, '\\');
-    const char *separator = slash;
-    if (backslash && (!separator || backslash > separator))
-        separator = backslash;
-    size_t prefix = separator ? (size_t)(separator - source_path) + 1 : 0;
-    static const char leaf[] = "__meo_test_runner.meo";
-    char *path = malloc(prefix + sizeof(leaf));
-    if (!path)
-        return NULL;
-    memcpy(path, source_path, prefix);
-    memcpy(path + prefix, leaf, sizeof(leaf));
-    return path;
+
+typedef struct {
+    const char *path, *module, *function;
+    int list, json, overlays, cancellable, cancelled, write_error;
+    char **debug_name;
+} TestOptions;
+
+static int put(MeoJson *object, const char *key, MeoJson *value) {
+    if (value && meo_json_set(object, key, value))
+        return 1;
+    meo_json_free(value);
+    return 0;
 }
 
-static int run_test_executable(const char *path) {
-#ifdef _WIN32
-    wchar_t *wide = package_wide(path);
-    if (!wide) {
-        fputs("meo test: cannot represent test executable path\n", stderr);
-        return -1;
+/* Only the driver writes JSON. Never parse test output as a result. */
+static int event(TestOptions *options, const char *kind, const char *module,
+                 const MeoAnalysisSymbol *test, const char *status, const char *root) {
+    if (!options->json)
+        return 1;
+    if (options->write_error)
+        return 0;
+    MeoJson *row = meo_json_new_object();
+    char *text = NULL;
+    size_t length = 0;
+    int ok = row && put(row, "version", meo_json_new_number_unsigned(1)) &&
+        put(row, "event", meo_json_new_string(kind)) &&
+        (!root || put(row, "project", meo_json_new_string(root))) &&
+        (!module || put(row, "module", meo_json_new_string(module))) &&
+        (!status || put(row, "status", meo_json_new_string(status))) &&
+        (!test || (put(row, "name", meo_json_new_string(test->name)) &&
+                   put(row, "path", meo_json_new_string(test->path)) &&
+                   put(row, "begin", meo_json_new_number_unsigned(test->begin)) &&
+                   put(row, "end", meo_json_new_number_unsigned(test->end)))) &&
+        meo_json_serialize(row, &text, &length) &&
+        fwrite(text, 1, length, stdout) == length && fputc('\n', stdout) != EOF &&
+        !fflush(stdout);
+    free(text);
+    meo_json_free(row);
+    if (!ok) {
+        fputs("meo test: cannot write test event\n", stderr);
+        options->write_error = 1;
     }
-    size_t length = wcslen(wide);
-    wchar_t *command = malloc((length + 3) * sizeof(*command));
-    if (!command) {
-        free(wide);
-        fputs("meo test: cannot allocate test command line\n", stderr);
-        return -1;
+    return ok;
+}
+
+static int read_overlays(MeoAnalysisService *service) {
+    char *buffer = NULL, error[256] = {0};
+    size_t length = 0, capacity = 0;
+    int ok = 0;
+    MeoJson *items = NULL;
+    for (;;) {
+        if (length == capacity) {
+            if (capacity > SIZE_MAX / 2)
+                goto done;
+            size_t next = capacity ? capacity * 2 : 4096;
+            char *grown = realloc(buffer, next);
+            if (!grown)
+                goto done;
+            capacity = next;
+            buffer = grown;
+        }
+        size_t got = fread(buffer + length, 1, capacity - length, stdin);
+        if (!got)
+            break;
+        length += got;
     }
-    command[0] = L'"';
-    wmemcpy(command + 1, wide, length);
-    command[length + 1] = L'"';
-    command[length + 2] = 0;
-    STARTUPINFOW startup = {0};
-    PROCESS_INFORMATION child = {0};
-    startup.cb = sizeof(startup);
-    BOOL launched = CreateProcessW(wide, command, NULL, NULL, TRUE, 0, NULL, NULL,
-                                   &startup, &child);
-    DWORD error = GetLastError();
-    free(command);
-    free(wide);
-    if (!launched) {
-        fprintf(stderr, "meo test: cannot start test executable '%s' (Windows error %lu)\n",
-                path, error);
-        return -1;
+    if (ferror(stdin))
+        goto done;
+    items = meo_json_parse(buffer, length, error, sizeof(error));
+    if (!items || items->kind != MEO_JSON_ARRAY)
+        goto done;
+    for (size_t i = 0; i < items->u.array.count; ++i) {
+        MeoJson *item = items->u.array.items[i];
+        MeoJson *path = meo_json_member(item, "path"), *text = meo_json_member(item, "text");
+        if (!path || path->kind != MEO_JSON_STRING || !text || text->kind != MEO_JSON_STRING)
+            goto done;
+        PackagePath *input = package_path_from_utf8(path->u.text);
+        PackagePath *canonical = input ? package_canonical(input, 0) : NULL;
+        char *source = canonical ? package_path_to_utf8(canonical) : NULL;
+        int applied = source && meo_analysis_service_override_source(service, source, text->u.text);
+        free(input);
+        free(canonical);
+        free(source);
+        if (!applied)
+            goto done;
     }
-    WaitForSingleObject(child.hProcess, INFINITE);
-    DWORD exit_code = 1;
-    if (!GetExitCodeProcess(child.hProcess, &exit_code))
-        exit_code = 1;
-    CloseHandle(child.hThread);
-    CloseHandle(child.hProcess);
-    return (int)exit_code;
-#else
-    pid_t child = fork();
-    if (child < 0) {
-        fprintf(stderr, "meo test: cannot start test executable: %s\n", strerror(errno));
-        return -1;
+    ok = 1;
+done:
+    if (!ok)
+        fprintf(stderr, "meo test: cannot load discovery overlays %s\n", error);
+    meo_json_free(items);
+    free(buffer);
+    return ok;
+}
+
+static int compare_tests(const void *left, const void *right) {
+    const MeoAnalysisSymbol *a = *(const MeoAnalysisSymbol *const *)left;
+    const MeoAnalysisSymbol *b = *(const MeoAnalysisSymbol *const *)right;
+    return strcmp(a->name, b->name);
+}
+
+static int stopped(TestOptions *options) {
+    if (options->cancellable && meo_test_cancel_requested())
+        options->cancelled = 1;
+    return options->cancelled || options->write_error;
+}
+
+static int execute(TestOptions *options, const char *executable, const char *module,
+                   const MeoAnalysisSymbol **tests, size_t count) {
+    if (!options->json)
+        return meo_test_run(executable, NULL, 0, &options->cancelled) == 0;
+    int ok = 1, skip = 0;
+    for (size_t i = 0; i < count && !options->write_error; ++i) {
+        const char *result = "skipped";
+        if (!skip && !stopped(options)) {
+            char index[32];
+            snprintf(index, sizeof(index), "%zu", i);
+            if (!event(options, "started", module, tests[i], NULL, NULL))
+                return 0;
+            int code = meo_test_run(executable, index, options->cancellable, &options->cancelled);
+            if (options->cancelled)
+                result = "cancelled";
+            else if (code == 0)
+                result = "passed";
+            else if (code == 97)
+                result = "failed";
+            else {
+                result = code < 0 ? "error" : "crashed";
+                fprintf(stderr, "meo test: %s::%s exited with status %d\n",
+                        module, tests[i]->name, code);
+                skip = 1;
+            }
+        }
+        if (strcmp(result, "passed"))
+            ok = 0;
+        event(options, "result", module, tests[i], result, NULL);
     }
-    if (!child) {
-        char *arguments[2] = {(char *)path, NULL};
-        execv(path, arguments);
-        fprintf(stderr, "meo test: cannot execute '%s': %s\n", path, strerror(errno));
-        _exit(127);
+    return ok && !options->write_error;
+}
+
+/* The snapshot owns the selected symbols. Release it after the synchronous
+   build, before advancing to the next module. */
+static int test_module(TestOptions *options, const char *root, MeoAnalysisProject *project,
+                       MeoAnalysisService *service, const char *module,
+                       const MeoSource *files, size_t file_count) {
+    int ok = 0;
+    const char *status = "error";
+    char error[256] = {0};
+    MeoAnalysisSnapshot *snapshot = NULL, *checked = NULL;
+    const MeoAnalysisSymbol **tests = NULL;
+    char *runner = NULL, *runner_path = NULL, *entry = NULL, *output = NULL, *executable = NULL;
+    size_t length = 0, capacity = 0, count = 0;
+    if (!files || !file_count ||
+        !meo_analysis_module_entry(service, project, module, &snapshot, error, sizeof(error))) {
+        fprintf(stderr, "meo test: %s: %s\n", module, *error ? error : "cannot load test module");
+        goto done;
     }
-    int child_status = 0;
-    while (waitpid(child, &child_status, 0) < 0) {
-        if (errno == EINTR)
+    const MeoAnalysisResult *result = meo_analysis_snapshot_result(snapshot);
+    print_diagnostics(result);
+    if (!result->success)
+        goto done;
+    if (result->symbol_count && !(tests = calloc(result->symbol_count, sizeof(*tests))))
+        goto allocation;
+    for (size_t i = 0; i < result->symbol_count; ++i) {
+        const MeoAnalysisSymbol *symbol = &result->symbols[i];
+        if (strncmp(symbol->name, "test_", 5) || strcmp(symbol->kind, "function") ||
+            (symbol->owner && symbol->owner[0]) || !name_in_sources(symbol->path, files, file_count) ||
+            (options->function && strcmp(options->function, symbol->name)))
             continue;
-        fprintf(stderr, "meo test: cannot wait for test executable: %s\n", strerror(errno));
-        return -1;
+        if (strcmp(symbol->type, "bool")) {
+            fprintf(stderr, "%s:%zu: meo test: test function '%s' must return bool\n",
+                    symbol->path, symbol->line, symbol->name);
+            goto done;
+        }
+        tests[count++] = symbol;
     }
-    if (WIFEXITED(child_status))
-        return WEXITSTATUS(child_status);
-    if (WIFSIGNALED(child_status))
-        return 128 + WTERMSIG(child_status);
-    return -1;
+    if (!count) {
+        if (options->function)
+            fprintf(stderr, "meo test: unknown test %s::%s\n", module, options->function);
+        else
+            fprintf(stderr, "meo test: %s: no test_* functions returning bool found\n", module);
+        goto done;
+    }
+    qsort(tests, count, sizeof(*tests), compare_tests);
+    size_t unique = 0;
+    for (size_t i = 0; i < count; ++i)
+        if (!unique || strcmp(tests[i]->name, tests[unique - 1]->name))
+            tests[unique++] = tests[i];
+    count = unique;
+    int machine = options->json && !options->list;
+    if (!append_format(&runner, &length, &capacity,
+            "module %s;\n\nimport std.console as __meo_test_console;\n"
+            "import std.process as __meo_test_process;\n\nvoid main() {\n", module))
+        goto allocation;
+    if (machine && !append_format(&runner, &length, &capacity,
+            "    string v_index = __meo_test_process.argumentAt(0) ?? \"\";\n"))
+        goto allocation;
+    for (size_t i = 0; i < count; ++i) {
+        const char *name = tests[i]->name;
+        if (machine) {
+            if (!append_format(&runner, &length, &capacity,
+                    "    if (v_index == \"%zu\") {\n"
+                    "        if (!%s()) { __meo_test_process.setExitCode(97); }\n"
+                    "        return;\n    }\n", i, name))
+                goto allocation;
+        } else if (!append_format(&runner, &length, &capacity,
+                "    if (%s()) {\n"
+                "        __meo_test_console.print(\"PASS %s::%s\");\n"
+                "    } else {\n"
+                "        __meo_test_console.print(\"FAIL %s::%s\");\n"
+                "        __meo_test_process.setExitCode(%d);\n"
+                "    }\n", name, module, name, module, name, options->debug_name ? 97 : 1))
+            goto allocation;
+    }
+    if (!append_format(&runner, &length, &capacity,
+            machine ? "    __meo_test_process.setExitCode(98);\n}\n" : "}\n"))
+        goto allocation;
+    runner_path = meo_analysis_test_runner_path(files[0].path);
+    if (!runner_path)
+        goto allocation;
+    if (name_in_sources(runner_path, files, file_count)) {
+        fprintf(stderr, "meo test: generated entry conflicts with %s\n", runner_path);
+        goto done;
+    }
+    MeoSource extra = {runner_path, runner};
+    if (options->list) {
+        /* Validate actual no-argument calls, including generic/overload
+           resolution, without invoking code generation or linking. */
+        MeoSource *sources = calloc(file_count + 1, sizeof(*sources));
+        if (!sources)
+            goto allocation;
+        memcpy(sources, files, file_count * sizeof(*sources));
+        sources[file_count] = extra;
+        int analyzed = meo_analysis_project_analyze_sources(service, project, sources,
+            file_count + 1, &checked, error, sizeof(error), 1);
+        free(sources);
+        if (!analyzed) {
+            fprintf(stderr, "meo test: %s: %s\n", module, error);
+            goto done;
+        }
+        result = meo_analysis_snapshot_result(checked);
+        print_diagnostics(result);
+        if (!result->success)
+            goto done;
+        for (size_t i = 0; i < count; ++i) {
+            if (options->json)
+                event(options, "test", module, tests[i], NULL, NULL);
+            else
+                printf("%s::%s\n", module, tests[i]->name);
+        }
+        ok = !options->write_error;
+        goto done;
+    }
+    const char *leaf = strrchr(files[0].path, '/');
+    const char *backslash = strrchr(files[0].path, '\\');
+    if (backslash && (!leaf || backslash > leaf))
+        leaf = backslash;
+    leaf = leaf ? leaf + 1 : files[0].path;
+    size_t entry_size = strlen(module) + strlen(leaf) + sizeof("src//");
+    size_t output_size = strlen(module) + sizeof("__meo_test_");
+    entry = malloc(entry_size);
+    output = malloc(output_size);
+    if (!entry || !output)
+        goto allocation;
+    snprintf(entry, entry_size, "src/%s/%s", module, leaf);
+    const char *prefix = !strncmp(meo_analysis_application_name(project), "__", 2)
+        ? "_meo_test_" : "__meo_test_";
+    snprintf(output, output_size, "%s%s", prefix, module);
+    MeoPackageBuildOverride override = {
+        entry, &extra, 1, output, 1,
+        options->debug_name ? MEO_BUILD_PROFILE_DEBUG : MEO_BUILD_PROFILE_NORMAL
+    };
+    if (stopped(options) || build_test_sources(&override))
+        goto done;
+    if (options->debug_name) {
+        *options->debug_name = output;
+        output = NULL;
+        ok = 1;
+        goto done;
+    }
+#ifdef _WIN32
+    const char *suffix = ".exe";
+#else
+    const char *suffix = "";
 #endif
+    size_t size = strlen(root) + sizeof("/build/") + strlen(output) + strlen(suffix);
+    executable = malloc(size);
+    if (!executable)
+        goto allocation;
+    snprintf(executable, size, "%s/build/%s%s", root, output, suffix);
+    ok = execute(options, executable, module, tests, count);
+    status = "failed";
+    goto done;
+allocation:
+    fputs("meo test: cannot allocate runner data\n", stderr);
+done:
+    if (!ok && !options->list && !strcmp(status, "error"))
+        for (size_t i = 0; i < count; ++i)
+            event(options, "result", module, tests[i], "skipped", NULL);
+    event(options, "module", module, NULL, options->cancelled ? "cancelled" :
+          ok ? (options->list ? "listed" : "passed") : status, NULL);
+    if (!options->json && !options->list && !options->debug_name)
+        printf("%s %s\n", ok ? "PASS" : "FAIL", module);
+    free(executable);
+    free(output);
+    free(entry);
+    free(runner_path);
+    free(runner);
+    free(tests);
+    meo_analysis_snapshot_destroy(checked);
+    meo_analysis_snapshot_destroy(snapshot);
+    return ok;
 }
 
-static int test_utf8(const char *path, const char *cwd) {
+static int test_utf8(TestOptions *options) {
+    const char *path = options->path;
     PackagePath *argument = path ? package_path_from_utf8(path) : NULL;
     if (path && !argument)
         return 1;
@@ -240,14 +465,14 @@ static int test_utf8(const char *path, const char *cwd) {
     PackagePath *file = NULL;
     if (argument && !directory)
         file = package_canonical(argument, 0);
-    if (!path && cwd) {
-        PackagePath *cwd_path = package_path_from_utf8(cwd);
+    if (!path) {
+        PackagePath *cwd_path = package_path_from_utf8(".");
         directory = cwd_path ? package_canonical(cwd_path, 1) : NULL;
         free(cwd_path);
     }
     if (!directory && !file) {
         fprintf(stderr, "meo test: cannot access path '%s'\n",
-                path ? path : (cwd ? cwd : ""));
+                path ? path : ".");
         free(argument);
         return 1;
     }
@@ -304,220 +529,39 @@ static int test_utf8(const char *path, const char *cwd) {
         goto done;
     }
 #endif
-    PackagePath *tests_path = package_join_utf8(root, "src");
-    PackagePath *tests_root = tests_path ? package_canonical(tests_path, 1) : NULL;
-    free(tests_path);
-    Graph tests_graph = {0};
-    Package *tests = calloc(1, sizeof(*tests));
-    if (!tests || !tests_root) {
-        fputs("meo test: no source directory in this project\n", stderr);
-        free(tests_root);
-        free(tests);
-        goto restore;
-    }
-    tests->src = tests_root;
-    tests_graph.packages = tests;
-    if (!package_discover_modules(tests)) {
-        fputs("meo test: cannot discover modules under src/\n", stderr);
-        package_free_graph(&tests_graph);
-        goto restore;
-    }
     size_t passed = 0, failed = 0;
-    for (ModuleDir *module = tests->modules; module; module = module->next) {
-        if (!has_suffix(module->name, "_test"))
-            continue;
-        const MeoSource *files = NULL;
-        size_t file_count = 0;
-        if (!package_load_module(&tests_graph, tests, module->name, &files, &file_count) ||
-            !file_count) {
-            fprintf(stderr, "meo test: cannot load test module '%s'\n", module->name);
-            printf("FAIL %s\n", module->name);
-            ++failed;
-            continue;
-        }
-        MeoAnalysisSnapshot *snapshot = NULL;
-        char *analysis_main_path = runner_path_for(files[0].path);
-        size_t analysis_main_length = strlen(module->name) + sizeof("module ;\nvoid main() {}\n");
-        char *analysis_main_text = malloc(analysis_main_length);
-        MeoSource *analysis_sources = calloc(file_count + 1, sizeof(*analysis_sources));
-        int analyzed = 0;
-        if (analysis_main_path && analysis_main_text && analysis_sources) {
-            snprintf(analysis_main_text, analysis_main_length,
-                     "module %s;\nvoid main() {}\n", module->name);
-            for (size_t i = 0; i < file_count; ++i)
-                analysis_sources[i] = files[i];
-            analysis_sources[file_count].path = analysis_main_path;
-            analysis_sources[file_count].text = analysis_main_text;
-            analyzed = meo_analysis_project_analyze_sources(
-                service, project, analysis_sources, file_count + 1,
-                &snapshot, error, sizeof(error), 1);
-        }
-        free(analysis_sources);
-        free(analysis_main_text);
-        free(analysis_main_path);
-        if (!analyzed) {
-            if (error[0])
-                fprintf(stderr, "meo test: %s\n", error);
-            printf("FAIL %s\n", module->name);
-            ++failed;
-            continue;
-        }
-        const MeoAnalysisResult *result = meo_analysis_snapshot_result(snapshot);
-        print_diagnostics(result);
-        if (!result->success) {
-            printf("FAIL %s\n", module->name);
-            ++failed;
-            meo_analysis_snapshot_destroy(snapshot);
-            continue;
-        }
-        char **test_names = NULL;
-        size_t test_count = 0, test_capacity = 0;
-        int valid = 1;
-        for (size_t i = 0; i < result->symbol_count; ++i) {
-            const MeoAnalysisSymbol *symbol = &result->symbols[i];
-            if (strncmp(symbol->name, "test_", 5) || strcmp(symbol->kind, "function") ||
-                (symbol->owner && symbol->owner[0]) ||
-                !name_in_sources(symbol->path, files, file_count))
-                continue;
-            if (strcmp(symbol->type, "bool")) {
-                fprintf(stderr, "meo test: %s: test function '%s' must return bool\n",
-                        module->name, symbol->name);
-                valid = 0;
-                break;
-            }
-            int duplicate = 0;
-            for (size_t j = 0; j < test_count; ++j)
-                if (!strcmp(test_names[j], symbol->name)) {
-                    duplicate = 1;
-                    break;
-                }
-            if (duplicate)
-                continue;
-            if (test_count == test_capacity) {
-                size_t grown = test_capacity ? test_capacity * 2 : 8;
-                char **names = realloc(test_names, grown * sizeof(*names));
-                if (!names) {
-                    valid = 0;
-                    break;
-                }
-                test_names = names;
-                test_capacity = grown;
-            }
-            test_names[test_count] = strdup(symbol->name);
-            if (!test_names[test_count]) {
-                valid = 0;
-                break;
-            }
-            ++test_count;
-        }
-        meo_analysis_snapshot_destroy(snapshot);
-        if (!valid || !test_count) {
-            if (valid)
-                fprintf(stderr, "meo test: %s: no test_* functions returning bool found\n",
-                        module->name);
-            for (size_t i = 0; i < test_count; ++i)
-                free(test_names[i]);
-            free(test_names);
-            printf("FAIL %s\n", module->name);
-            ++failed;
-            continue;
-        }
-        qsort(test_names, test_count, sizeof(*test_names), compare_names);
-        char *runner = NULL;
-        size_t runner_length = 0, runner_capacity = 0;
-        int generated = append_format(
-            &runner, &runner_length, &runner_capacity,
-            "module %s;\n\nimport std.console as __meo_test_console;\n"
-            "import std.process as __meo_test_process;\n\nvoid main() {\n",
-            module->name);
-        for (size_t i = 0; generated && i < test_count; ++i)
-            generated = append_format(
-                &runner, &runner_length, &runner_capacity,
-                "    if (%s()) {\n"
-                "        __meo_test_console.print(\"PASS %s::%s\");\n"
-                "    } else {\n"
-                "        __meo_test_console.print(\"FAIL %s::%s\");\n"
-                "        __meo_test_process.setExitCode(1);\n"
-                "    }\n",
-                test_names[i], module->name, test_names[i],
-                module->name, test_names[i]);
-        if (generated)
-            generated = append_format(&runner, &runner_length, &runner_capacity, "}\n");
-        char *runner_path = generated ? runner_path_for(files[0].path) : NULL;
-        const char *prefix = "__meo_test_";
-        size_t output_length = strlen(prefix) + strlen(module->name) + 1;
-        char *output_name = generated && runner_path ? malloc(output_length) : NULL;
-        if (output_name)
-            snprintf(output_name, output_length, "%s%s", prefix, module->name);
-        char *entry = NULL;
-        if (output_name) {
-            const char *leaf = strrchr(files[0].path, '/');
-            const char *backslash = strrchr(files[0].path, '\\');
-            if (backslash && (!leaf || backslash > leaf))
-                leaf = backslash;
-            leaf = leaf ? leaf + 1 : files[0].path;
-            size_t entry_length = strlen("src/") + strlen(module->name) + 1 +
-                                  strlen(leaf) + 1;
-            entry = malloc(entry_length);
-            if (entry)
-                snprintf(entry, entry_length, "src/%s/%s", module->name, leaf);
-        }
-        if (!generated || !runner_path || !output_name || !entry) {
-            fputs("meo test: cannot generate test runner\n", stderr);
-            printf("FAIL %s\n", module->name);
-            ++failed;
-            free(entry);
-        } else {
-            MeoSource runner_source = {runner_path, runner};
-            MeoPackageBuildOverride override = {
-                entry, &runner_source, 1, output_name, 1,
-            };
-            int built = build_test_sources(&override);
-            if (built) {
-                printf("FAIL %s\n", module->name);
-                ++failed;
-            } else {
-                char *executable = NULL;
-#ifdef _WIN32
-                const char *suffix = ".exe";
-#else
-                const char *suffix = "";
-#endif
-                size_t executable_length = strlen(root_utf8) +
-                    strlen("/build/") + strlen(output_name) + strlen(suffix) + 1;
-                executable = malloc(executable_length);
-                if (executable)
-                    snprintf(executable, executable_length, "%s/build/%s%s",
-                             root_utf8, output_name, suffix ? suffix : "");
-                int executed = executable ? run_test_executable(executable) : -1;
-                if (executed == 0) {
-                    printf("PASS %s\n", module->name);
-                    ++passed;
-                } else {
-                    if (executable && executed < 0)
-                        fprintf(stderr, "meo test: %s: test executable failed to run\n",
-                                module->name);
-                    printf("FAIL %s\n", module->name);
-                    ++failed;
-                }
-                free(executable);
-            }
-            free(entry);
-        }
-        free(output_name);
-        free(runner_path);
-        free(runner);
-        for (size_t i = 0; i < test_count; ++i)
-            free(test_names[i]);
-        free(test_names);
+    const char *module = NULL;
+    const MeoSource *files = NULL;
+    size_t file_count = 0;
+    if (!event(options, "project", NULL, NULL, NULL, root_utf8))
+        goto restore;
+    if (!meo_analysis_application_name(project)) {
+        fputs("meo test requires an application package\n", stderr);
+        goto restore;
     }
-    package_free_graph(&tests_graph);
-    printf("meo test: %zu passed, %zu failed\n", passed, failed);
-    if (passed + failed == 0) {
-        fputs("meo test: no tests found under src/*_test/\n", stderr);
-        failed = 1;
+    if (options->overlays && !read_overlays(service))
+        goto restore;
+    while (!stopped(options) &&
+           (module = meo_analysis_next_test(project, module, options->module, &files, &file_count))) {
+        if (options->module && strcmp(options->module, module))
+            continue;
+        if (test_module(options, root_utf8, project, service, module, files, file_count))
+            ++passed;
+        else
+            ++failed;
+        if (options->module)
+            break;
     }
-    status = failed ? 1 : 0;
+    if (!options->json && !options->list && !options->debug_name)
+        printf("meo test: %zu passed, %zu failed\n", passed, failed);
+    if (!passed && !failed && !stopped(options)) {
+        if (options->module)
+            fprintf(stderr, "meo test: unknown test module '%s'\n", options->module);
+        else if (!options->list)
+            fputs("meo test: no tests found under src/*_test/\n", stderr);
+        failed = options->module || !options->list;
+    }
+    status = failed || stopped(options);
 restore:
 #ifdef _WIN32
     if (!SetCurrentDirectoryW(old_directory))
@@ -540,50 +584,84 @@ done:
     return status;
 }
 
+static int select_test(TestOptions *options, char *selector) {
+    char *separator = strstr(selector, "::");
+    if (!separator || separator == selector || strncmp(separator + 2, "test_", 5) ||
+        strchr(separator + 2, ':'))
+        return 0;
+    *separator = '\0';
+    options->module = selector;
+    options->function = separator + 2;
+    return 1;
+}
+
+int meo_test_debug_build(const char *selector, char **name) {
+    TestOptions options = {.debug_name = name};
+    char *copy = strdup(selector);
+    int status = 1;
+    if (!copy || !select_test(&options, copy))
+        fputs("meo debug: expected --test module::test_name\n", stderr);
+    else
+        status = test_utf8(&options);
+    free(copy);
+    return status;
+}
+
+static int command(int argc, char **argv) {
+    TestOptions options = {0};
+    for (int i = 2; i < argc; ++i) {
+        if (i == 2 && (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h"))) {
+            test_usage(stdout);
+            return 0;
+        }
+        MeoCliOption option = meo_cli_option_utf8(argv[i]);
+        if (option == MEO_CLI_OPTION_LIST && !options.list)
+            options.list = 1;
+        else if (option == MEO_CLI_OPTION_JSON && !options.json)
+            options.json = 1;
+        else if (option == MEO_CLI_OPTION_OVERLAYS && !options.overlays)
+            options.overlays = 1;
+        else if (option == MEO_CLI_OPTION_CANCEL_STDIN && !options.cancellable)
+            options.cancellable = 1;
+        else if (option == MEO_CLI_OPTION_MODULE && !options.module &&
+                 i + 1 < argc && argv[i+1][0] && argv[i+1][0] != '-')
+            options.module = argv[++i];
+        else if (option == MEO_CLI_OPTION_TEST && !options.module &&
+                 i + 1 < argc && argv[i+1][0] != '-' && select_test(&options, argv[i+1]))
+            ++i;
+        else if (!options.path && argv[i][0] != '-')
+            options.path = argv[i];
+        else
+            goto invalid;
+    }
+    if ((options.overlays && (!options.list || !options.json)) ||
+        (options.cancellable && (options.list || !options.json)))
+        goto invalid;
+    int status = test_utf8(&options);
+    event(&options, "complete", NULL, NULL, options.cancelled ? "cancelled" :
+          status ? "failed" : "ok", NULL);
+    return status || options.write_error;
+invalid:
+    test_usage(stderr);
+    return 2;
+}
+
 #ifdef _WIN32
 int meo_test_command_wide(int argc, wchar_t **argv) {
-    if (argc > 2 && (!wcscmp(argv[2], L"--help") || !wcscmp(argv[2], L"-h"))) {
-        test_usage(stdout);
-        return 0;
-    }
-    if (argc > 3 || (argc == 3 && argv[2][0] == L'-')) {
-        test_usage(stderr);
-        return 2;
-    }
-    char *path = argc == 3 ? package_utf8(argv[2]) : NULL;
-    char *cwd = NULL;
-    if (!path) {
-        DWORD length = GetCurrentDirectoryW(0, NULL);
-        wchar_t *wide = length ? malloc((size_t)length * sizeof(*wide)) : NULL;
-        if (wide && GetCurrentDirectoryW(length, wide))
-            cwd = package_utf8(wide);
-        free(wide);
-    }
-    int status = test_utf8(path, cwd);
-    free(path);
-    free(cwd);
+    char **args = calloc((size_t)argc, sizeof(*args));
+    if (!args)
+        return 1;
+    int count = 2;
+    while (count < argc && (args[count] = package_utf8(argv[count])))
+        ++count;
+    int status = count == argc ? command(argc, args) : 1;
+    for (int i = 2; i < count; ++i)
+        free(args[i]);
+    free(args);
     return status;
 }
 #else
 int meo_test_command(int argc, char **argv) {
-    if (argc > 2 && (!strcmp(argv[2], "--help") || !strcmp(argv[2], "-h"))) {
-        test_usage(stdout);
-        return 0;
-    }
-    if (argc > 3 || (argc == 3 && argv[2][0] == '-')) {
-        test_usage(stderr);
-        return 2;
-    }
-    char *cwd = NULL;
-    if (argc == 2) {
-        cwd = getcwd(NULL, 0);
-        if (!cwd) {
-            fputs("meo test: cannot determine current directory\n", stderr);
-            return 1;
-        }
-    }
-    int status = test_utf8(argc == 3 ? argv[2] : NULL, cwd);
-    free(cwd);
-    return status;
+    return command(argc, argv);
 }
 #endif

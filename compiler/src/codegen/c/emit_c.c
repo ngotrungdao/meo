@@ -238,6 +238,8 @@ void emit_program(MeoSourceBuild *build) {
     EmitCContext context = {0};
     EmitCContext *ctx = &context;
     emit_c_debug_program_begin(ctx, build->debug_map, build->generated_source_path);
+    ctx->source_debug_locals = build->source_debug_locals;
+    ctx->debug_tasks = build->debug_tasks;
     /* Lowering discovers closure classes and callback adapters
        needed by the declaration section. */
     FILE *bodies;
@@ -408,6 +410,8 @@ void emit_program(MeoSourceBuild *build) {
         fputs("#define MEO_ISOLATES 1\n", destination);
     fputs("#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)\n#define _DARWIN_C_SOURCE 1\n#endif\n", destination);
     if (tasks) {
+        if (ctx->debug_tasks)
+            fputs("#define MEO_DEBUG_TASKS 1\n", destination);
         if (library_header)
             fail("tasks require an executable scheduler");
         fputs("#define MEO_TASKS 1\n#define MEO_INTERNAL_COROUTINE_STATE 1\n"
@@ -478,6 +482,8 @@ void emit_program(MeoSourceBuild *build) {
     }
     if (channels)
         fputs(meo_channel_runtime, ctx->output);
+    if (tasks && ctx->debug_tasks)
+        fputs(meo_debug_task_runtime, ctx->output);
     fputs(tasks ? "#define MEO_ENTRY meo_task_main\n" : "#define MEO_ENTRY main\n", ctx->output);
     for (Function *function = meo_context->functions; function; function = function->next) {
         if (!function->reachable || function->abstract_method)

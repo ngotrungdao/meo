@@ -19,6 +19,8 @@ typedef struct LoopBoundary {
     const struct LoopBoundary *parent;
     int is_loop;
     const char *break_label;
+    const Token *loop_label;
+    const char *continue_label;
 } LoopBoundary;
 
 FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statement *body, LoopBoundary *loop_boundary);

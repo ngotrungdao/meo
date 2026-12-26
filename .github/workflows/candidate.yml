@@ -1,0 +1,89 @@
+name: Installed developer workflow
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  installed:
+    name: Installed (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - target: windows-x64
+            runner: windows-latest
+          - target: linux-x64
+            runner: ubuntu-latest
+          - target: macos-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: meo-${{ matrix.target }}
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: meo-vscode
+          path: candidate
+      - name: Locate staged files
+        shell: pwsh
+        run: |
+          $vsix = @(Get-ChildItem candidate -Filter *.vsix -File)
+          $archive = @(Get-ChildItem candidate -File | Where-Object { $_.Name -match '\.(zip|tar\.gz)$' })
+          if ($archive.Count -ne 1 -or $vsix.Count -ne 1) { throw "Expected one archive and one VSIX" }
+          "ARCHIVE=$($archive[0].FullName)" >> $env:GITHUB_ENV
+          "VSIX=$($vsix[0].FullName)" >> $env:GITHUB_ENV
+      - name: Install Linux debugger and desktop prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lldb xvfb libasound2t64 libgtk-3-0t64 libnss3
+          adapter=$(find /usr/lib/llvm-*/bin -name lldb-dap | sort -V | tail -1)
+          test -x "$adapter"
+          echo "ADAPTER=$adapter" >> "$GITHUB_ENV"
+      - name: Clean installation, rollback and native DAP
+        shell: pwsh
+        run: |
+          $extra = @()
+          if ($env:ADAPTER) { $extra = @("--lldb-dap", $env:ADAPTER) }
+          python tests/harness/check_release_candidate.py --archive "$env:ARCHIVE" --vsix "$env:VSIX" --engine @extra
+      - name: Install VS Code on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install vscode --no-progress -y
+          $candidates = @(
+            "$env:ProgramFiles\Microsoft VS Code\bin\code.cmd",
+            "$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin\code.cmd"
+          )
+          $code = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $code) { throw "VS Code CLI was not installed" }
+          "VSCODE_CLI=$code" >> $env:GITHUB_ENV
+      - name: Install VS Code on macOS
+        if: runner.os == 'macOS'
+        run: |
+          cli="/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"
+          test -x "$cli" || brew install --cask visual-studio-code
+          echo "VSCODE_CLI=$cli" >> "$GITHUB_ENV"
+      - name: Run both installed editor hosts
+        if: runner.os != 'Linux'
+        shell: pwsh
+        run: |
+          python tests/harness/check_release_candidate.py --archive "$env:ARCHIVE" --vsix "$env:VSIX" --editor --code "$env:VSCODE_CLI"
+      - name: Run both installed editor hosts under Xvfb
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSL --retry 2 https://update.code.visualstudio.com/latest/linux-x64/stable -o "$RUNNER_TEMP/code.tar.gz"
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/code.tar.gz"
+          xvfb-run -a python3 tests/harness/check_release_candidate.py --archive "$ARCHIVE" --vsix "$VSIX" \
+            --editor --code "$RUNNER_TEMP/VSCode-linux-x64/bin/code" --lldb-dap "$ADAPTER"

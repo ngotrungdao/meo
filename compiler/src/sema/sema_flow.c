@@ -599,6 +599,14 @@ static void proof_scope(FlowAnalysis *a, FlowPath entry, Statement *body, FlowEx
         if (out->path[i]) flow_join(a, &out->path[i], p);
         else out->path[i] = p;
     }
+    for (FlowJump *j = exits.jumps; j; j = j->next) {
+        ProofPath *p = j->path;
+        meo_context->locals = inner;
+        meo_context->current_flow = p->state;
+        flow_pop_locals(outer.locals);
+        p->state = meo_context->current_flow;
+        flow_jump(a, out, j->target, j->route, p);
+    }
     restore_scope(outer);
 }
 

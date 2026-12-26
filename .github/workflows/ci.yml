@@ -51,14 +51,23 @@ jobs:
             --clang /usr/bin/clang --lld /usr/bin/ld.lld --gcc /usr/bin/gcc
           python3 tests/harness/check_bundled_toolchain.py \
             --compiler "$RUNNER_TEMP/meo-install/meo"
-          mkdir -p "$RUNNER_TEMP/meo-artifacts"
-          cp -a "$RUNNER_TEMP/meo-install" "$RUNNER_TEMP/meo-artifacts/meo-linux-x64"
-          du -sh "$RUNNER_TEMP/meo-artifacts/meo-linux-x64"
+      - name: Stage versioned linux-x64 archive
+        run: python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release
       - uses: actions/upload-artifact@v4
         with:
           name: meo-linux-x64
-          path: ${{ runner.temp }}/meo-artifacts
-          include-hidden-files: true
+          path: release/*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Stage the shared extension
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("editors/vscode/package.json"))["version"])')
+          python3 scripts/package_vscode_extension.py --output "release/meo-$version.vsix"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meo-vscode
+          path: release/*.vsix
           if-no-files-found: error
           retention-days: 1
 
@@ -79,6 +88,7 @@ jobs:
           install: >-
             mingw-w64-x86_64-clang=23.1.8-1
             mingw-w64-x86_64-lld=23.1.8-1
+            mingw-w64-x86_64-lldb=23.1.8-2
             mingw-w64-x86_64-llvm-tools=23.1.8-1
             mingw-w64-x86_64-compiler-rt=23.1.8-1
             mingw-w64-x86_64-gcc
@@ -111,29 +121,14 @@ jobs:
             --save "$env:RUNNER_TEMP\analysis-context" --llvm-root dist
       - name: Check documentation
         run: python scripts\check_docs.py
-      - name: Package compiler artifact
-        shell: pwsh
-        run: |
-          $root = "$env:RUNNER_TEMP\meo-artifacts"
-          $artifact = "$root\meo-windows-x64"
-          New-Item -ItemType Directory -Force -Path $artifact | Out-Null
-          Copy-Item -LiteralPath "$PWD\dist\meo.exe" -Destination $artifact
-          Copy-Item -LiteralPath "$PWD\dist\stdlib" -Destination $artifact -Recurse
-          Copy-Item -LiteralPath "$PWD\dist\llvm" -Destination $artifact -Recurse
-          Copy-Item -LiteralPath "$PWD\dist\mingw" -Destination $artifact -Recurse
-          if (-not (Test-Path "$artifact\llvm\bin\clang.exe") -or
-              -not (Test-Path "$artifact\llvm\bin\ld.lld.exe") -or
-              -not (Test-Path "$artifact\mingw")) {
-            throw "The Windows compiler artifact is missing the bundled toolchain"
-          }
-          $bytes = (Get-ChildItem -LiteralPath $artifact -Recurse -File -Force |
-            Measure-Object Length -Sum).Sum
-          "Windows artifact size: $([math]::Round($bytes / 1MB, 1)) MB"
+      - name: Check VS Code command provider
+        run: python tests/harness/check_meo_vscode_commands.py --compiler dist/meo.exe
+      - name: Stage versioned windows-x64 archive
+        run: python scripts/release_archive.py --install dist --output release
       - uses: actions/upload-artifact@v4
         with:
           name: meo-windows-x64
-          path: ${{ runner.temp }}/meo-artifacts
-          include-hidden-files: true
+          path: release/*.zip
           if-no-files-found: error
           retention-days: 1
 
@@ -171,77 +166,15 @@ jobs:
             --clang "$(xcrun --find clang)" --sdk "$(xcrun --show-sdk-path)"
           python3 tests/harness/check_bundled_toolchain.py \
             --compiler "$RUNNER_TEMP/meo-install/meo"
-          mkdir -p "$RUNNER_TEMP/meo-artifacts"
-          cp -a "$RUNNER_TEMP/meo-install" "$RUNNER_TEMP/meo-artifacts/meo-macos-arm64"
-          du -sh "$RUNNER_TEMP/meo-artifacts/meo-macos-arm64"
+      - name: Stage versioned macos-arm64 archive
+        run: python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release
       - uses: actions/upload-artifact@v4
         with:
           name: meo-macos-arm64
-          path: ${{ runner.temp }}/meo-artifacts
-          include-hidden-files: true
+          path: release/*.tar.gz
           if-no-files-found: error
           retention-days: 1
 
-  vscode-lsp-host:
-    name: VS Code extension host (Windows)
-    runs-on: windows-latest
-    timeout-minutes: 30
-    needs: quick-windows
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/download-artifact@v4
-        with:
-          name: meo-windows-x64
-          path: ${{ runner.temp }}/compiler-artifact
-      - name: Locate compiler
-        shell: pwsh
-        run: |
-          $compiler = "$env:RUNNER_TEMP\compiler-artifact\meo-windows-x64"
-          if (-not (Test-Path "$compiler\meo.exe") -or
-              -not (Test-Path "$compiler\llvm\bin\clang.exe") -or
-              -not (Test-Path "$compiler\llvm\bin\ld.lld.exe") -or
-              -not (Test-Path "$compiler\mingw")) {
-            throw "The LSP extension-host compiler artifact is incomplete"
-          }
-          "MEO_COMPILER=$compiler\meo.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
-      - name: Install VS Code CLI
-        shell: pwsh
-        run: |
-          choco install vscode --no-progress -y
-          $candidates = @(
-            "$env:ProgramFiles\Microsoft VS Code\bin\code.cmd",
-            "$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin\code.cmd"
-          )
-          $code = $candidates | Where-Object { Test-Path -LiteralPath $_ } |
-            Select-Object -First 1
-          if (-not $code) { throw "VS Code CLI was not installed" }
-          "VSCODE_CLI=$code" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
-      - name: Run VS Code command-provider test
-        run: |
-          python tests\harness\check_meo_vscode_commands.py `
-            --compiler "$env:MEO_COMPILER"
-      - name: Run VS Code LSP extension-host acceptance
-        run: |
-          python tests\harness\check_meo_lsp_extension_host.py `
-            --compiler "$env:MEO_COMPILER" --code "$env:VSCODE_CLI"
-      - name: Package VS Code extension
-        shell: pwsh
-        run: |
-          $version = (Get-Content editors\vscode\package.json -Raw | ConvertFrom-Json).version
-          $folder = "$env:RUNNER_TEMP\meo-vscode-artifact\meo-vscode"
-          New-Item -ItemType Directory -Force -Path $folder | Out-Null
-          $vsix = Join-Path $folder "meo-$version.vsix"
-          python scripts\package_vscode_extension.py --output $vsix
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path -LiteralPath $vsix)) {
-            throw "The VS Code extension package was not created"
-          }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: meo-vscode
-          path: ${{ runner.temp }}/meo-vscode-artifact
-          if-no-files-found: error
-          retention-days: 1
+  candidate:
+    needs: [quick-linux, quick-windows, quick-macos]
+    uses: ./.github/workflows/candidate.yml

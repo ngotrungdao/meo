@@ -64,6 +64,10 @@ MOVED = "NativeResource 's_r' was transferred"
 FIELD = "NativeResource 's_a.e_r' is closed"
 
 REJECT = [
+    ("outer: while (true) { while (true) { try { break outer; } finally { s_r.close(); } } "
+     "refill(s_r); } read_byte(s_r);", CLOSED),
+    ("outer: while (s_r.isOpen()) { while (true) { s_r.close(); continue outer; } } "
+     "read_byte(s_r);", CLOSED),
     ("s_a.e_r = transfer s_r; s_a.e_r = transfer s_a.e_r;", "cannot transfer a NativeResource to itself"),
     ("refill_pair(s_a.e_r, s_a.e_r);", "owned output owner cannot appear more than once"),
     ("mix(s_a.e_r, s_a.e_r);", "owned output owner cannot appear more than once"),
@@ -173,6 +177,7 @@ REJECT = [
 ]
 
 ACCEPT = [
+    "outer: while (true) { while (true) { break outer; } s_r.close(); } read_byte(s_r);",
     "refill_pair(s_a.e_r, s_b.e_r);",
     "refill_pair(s_a.e_r, s_a.e_other);",
     "s_a.e_r = transfer s_r; s_b.e_r = transfer s_a.e_r;",

@@ -87,7 +87,7 @@ int main(void) {
         status = driver_windows_run_command(argc, argv);
     } else if (command == MEO_CLI_COMMAND_DEBUG) {
         status = meo_windows_debug_command(argc, argv, build_package_for_debug);
-    } else if (command == MEO_CLI_COMMAND_CHECK) {
+    } else if (command == MEO_CLI_COMMAND_CHECK || command == MEO_CLI_COMMAND_FMT) {
         status = meo_check_command_wide(argc, argv);
     } else if (command == MEO_CLI_COMMAND_LSP) {
         status = meo_lsp_command_wide(argc, argv);

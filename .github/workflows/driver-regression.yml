@@ -32,6 +32,7 @@ jobs:
           install: >-
             mingw-w64-x86_64-clang=23.1.8-1
             mingw-w64-x86_64-lld=23.1.8-1
+            mingw-w64-x86_64-lldb=23.1.8-2
             mingw-w64-x86_64-llvm-tools=23.1.8-1
             mingw-w64-x86_64-compiler-rt=23.1.8-1
             mingw-w64-x86_64-gcc

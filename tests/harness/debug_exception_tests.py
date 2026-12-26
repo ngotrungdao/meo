@@ -65,7 +65,9 @@ exception Failure {
 void main() {
     Task<void> s_origin = async { throw Failure("async-failure"); };
     Task<void> w_origin = s_origin;
-    try { await w_origin; }
+    try {
+        await w_origin;
+    }
     catch (Failure v_error) {
         int64 v_code = 1;
     }
@@ -134,7 +136,7 @@ def stop_at_main(dap, launch, source):
         "breakpoints": [{"line": 12}],
     }))
     if not reply.get("body", {}).get("breakpoints", [{}])[0].get("verified"):
-        raise RuntimeError("main breakpoint was not verified")
+        raise RuntimeError("main breakpoint was not verified: " + repr(reply))
     dap.response(dap.send("configurationDone", {}))
     dap.response(launch, timeout=120)
     stopped = dap.event("stopped", timeout=120)
@@ -176,7 +178,7 @@ def main():
                 "breakpoints": [{"line": 12}],
             }))
             if not reply.get("body", {}).get("breakpoints", [{}])[0].get("verified"):
-                raise RuntimeError("main breakpoint was not verified")
+                raise RuntimeError("main breakpoint was not verified: " + repr(reply))
             dap.response(dap.send("configurationDone", {}))
             dap.response(launch, timeout=120)
             thread = dap.event("stopped", timeout=120)["body"]["threadId"]
@@ -242,7 +244,7 @@ def main():
                 "breakpoints": [{"line": 12}],
             }))
             if not reply.get("body", {}).get("breakpoints", [{}])[0].get("verified"):
-                raise RuntimeError("message-program main breakpoint was not verified")
+                raise RuntimeError("message-program main breakpoint was not verified: " + repr(reply))
             dap.response(dap.send("configurationDone", {}))
             dap.response(launch, timeout=120)
             thread = dap.event("stopped", timeout=120)["body"]["threadId"]
@@ -280,7 +282,7 @@ def main():
                 "breakpoints": [{"line": 13}],
             }))
             if not reply.get("body", {}).get("breakpoints", [{}])[0].get("verified"):
-                raise RuntimeError("dynamic-program main breakpoint was not verified")
+                raise RuntimeError("dynamic-program main breakpoint was not verified: " + repr(reply))
             dap.response(dap.send("configurationDone", {}))
             dap.response(launch, timeout=120)
             thread = dap.event("stopped", timeout=120)["body"]["threadId"]
@@ -321,7 +323,7 @@ def main():
                 "breakpoints": [{"line": 13}],
             }))
             if not reply.get("body", {}).get("breakpoints", [{}])[0].get("verified"):
-                raise RuntimeError("dynamic throw-stop main breakpoint was not verified")
+                raise RuntimeError("dynamic throw-stop main breakpoint was not verified: " + repr(reply))
             dap.response(dap.send("configurationDone", {}))
             dap.response(launch, timeout=120)
             thread = dap.event("stopped", timeout=120)["body"]["threadId"]
@@ -360,7 +362,7 @@ def main():
                 "breakpoints": [{"line": 12}],
             }))
             if not reply.get("body", {}).get("breakpoints", [{}])[0].get("verified"):
-                raise RuntimeError("main breakpoint was not verified")
+                raise RuntimeError("main breakpoint was not verified: " + repr(reply))
             dap.response(dap.send("configurationDone", {}))
             dap.response(launch, timeout=120)
             thread = dap.event("stopped", timeout=120)["body"]["threadId"]
@@ -400,7 +402,7 @@ def main():
                 "breakpoints": [{"line": 13}],
             }))
             if not reply.get("body", {}).get("breakpoints", [{}])[0].get("verified"):
-                raise RuntimeError("caught-program main breakpoint was not verified")
+                raise RuntimeError("caught-program main breakpoint was not verified: " + repr(reply))
             dap.response(dap.send("configurationDone", {}))
             dap.response(launch, timeout=120)
             thread = dap.event("stopped", timeout=120)["body"]["threadId"]
@@ -442,7 +444,7 @@ def main():
                 "breakpoints": [{"line": 13}],
             }))
             if not reply.get("body", {}).get("breakpoints", [{}])[0].get("verified"):
-                raise RuntimeError("caught all-throws main breakpoint was not verified")
+                raise RuntimeError("caught all-throws main breakpoint was not verified: " + repr(reply))
             dap.response(dap.send("configurationDone", {}))
             dap.response(launch, timeout=120)
             thread = dap.event("stopped", timeout=120)["body"]["threadId"]
@@ -530,10 +532,10 @@ def main():
             }))
             reply = dap.response(dap.send("setBreakpoints", {
                 "source": {"path": str(await_source.resolve())},
-                "breakpoints": [{"line": 10}],
+                "breakpoints": [{"line": 11}],
             }))
             if not reply.get("body", {}).get("breakpoints", [{}])[0].get("verified"):
-                raise RuntimeError("await-program main breakpoint was not verified")
+                raise RuntimeError("await-program main breakpoint was not verified: " + repr(reply))
             dap.response(dap.send("configurationDone", {}))
             dap.response(launch, timeout=120)
             thread = dap.event("stopped", timeout=120)["body"]["threadId"]
@@ -558,7 +560,7 @@ def main():
                 raise RuntimeError("original task throw missing origin/message: " +
                                    repr(exception_traces[0]))
             if "awaited by main" not in exception_traces[1][1] or \
-                    "main.meo:10" not in exception_traces[1][1] or \
+                    "main.meo:11" not in exception_traces[1][1] or \
                     "async-failure" not in exception_traces[1][0]:
                 raise RuntimeError("delivery stop missing logical await origin: " +
                                    repr(exception_traces[1]))
@@ -592,7 +594,7 @@ def main():
                 "breakpoints": [{"line": 16}],
             }))
             if not reply.get("body", {}).get("breakpoints", [{}])[0].get("verified"):
-                raise RuntimeError("lifetime-program main breakpoint was not verified")
+                raise RuntimeError("lifetime-program main breakpoint was not verified: " + repr(reply))
             dap.response(dap.send("configurationDone", {}))
             dap.response(launch, timeout=120)
             thread = dap.event("stopped", timeout=120)["body"]["threadId"]

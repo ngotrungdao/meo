@@ -79,6 +79,61 @@
       "command": ["{python}", "tests/harness/lsp_feature_tests.py", "--compiler", "{compiler}"]
     },
     {
+      "id": "lsp-cursor",
+      "subsystem": "language server",
+      "rules": ["13.7"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "compiler installation"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS compiler-backed completion and signature help",
+      "command": ["{python}", "tests/harness/lsp_cursor_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "lsp-presentation",
+      "subsystem": "language server",
+      "rules": ["13.12"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "compiler installation", "Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS semantic tokens, hints, import checks and source formatting",
+      "command": ["{python}", "tests/harness/lsp_presentation_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+    },
+    {
+      "id": "lsp-rename",
+      "subsystem": "language server",
+      "rules": ["13.8"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "compiler installation"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS semantic rename, rejection, preview and undo",
+      "command": ["{python}", "tests/harness/lsp_rename_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "lsp-reuse",
+      "subsystem": "language server",
+      "rules": ["13.3"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "compiler installation"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS LSP reuse and cancellation",
+      "command": ["{python}", "tests/harness/lsp_reuse_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "labeled-loops",
+      "subsystem": "control flow",
+      "rules": ["13.9A.1–13.9A.6"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "compiler installation", "Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS labeled loop cleanup",
+      "command": ["{python}", "tests/harness/labeled_loop_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+    },
+    {
       "id": "debug-map-contract",
       "subsystem": "compiler debug map",
       "rules": ["debugger debug-location contract"],
@@ -165,6 +220,149 @@
       "tier": "quick",
       "expected": "PASS intentional leak detection and failed-build output preservation",
       "command": ["{python}", "tests/harness/check_negative_controls.py", "--compiler", "{compiler}", "--cc", "{cc}", "--sysroot", "{install}/mingw"]
+    },
+    {
+      "id": "debug-locations",
+      "subsystem": "debugger",
+      "rules": ["13.1"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler installation", "LLDB DAP"],
+      "cost": "seconds",
+      "tier": "engine",
+      "expected": "Source ranges, native lines, rejected builds and matrix locations",
+      "command": ["{python}", "-B", "tests/harness/debug_locations_tests.py", "--compiler", "{compiler}", "--lldb-dap", "{lldb}"]
+    },
+    {
+      "id": "debug-client-contract",
+      "subsystem": "debugger",
+      "rules": ["13.1"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler installation", "LLDB DAP"],
+      "cost": "seconds",
+      "tier": "engine",
+      "expected": "Editor-shaped DAP traffic, root selection and shutdown",
+      "command": ["{python}", "-B", "tests/harness/debug_client_contract_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "debug-dap",
+      "subsystem": "debugger",
+      "rules": ["13.5"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler installation", "LLDB DAP"],
+      "cost": "seconds",
+      "tier": "engine",
+      "expected": "Adapter selection, launch, exit and error paths",
+      "command": ["{python}", "-B", "tests/harness/debug_dap_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "debug-stepping",
+      "subsystem": "debugger",
+      "rules": ["13.1"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler installation", "LLDB DAP"],
+      "cost": "minutes",
+      "tier": "engine",
+      "expected": "Source stepping, handlers, labeled loops and cleanup",
+      "command": ["{python}", "-B", "tests/harness/debug_stepping_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "debug-evaluate",
+      "subsystem": "debugger",
+      "rules": ["13.10"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler installation", "LLDB DAP"],
+      "cost": "seconds",
+      "tier": "engine",
+      "expected": "Read-only evaluation and unchanged allocator ledger",
+      "command": ["{python}", "-B", "tests/harness/debug_evaluate_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "debug-view",
+      "subsystem": "debugger",
+      "rules": ["13.11"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler installation", "LLDB DAP"],
+      "cost": "seconds",
+      "tier": "engine",
+      "expected": "Meo frames, mapped locals and scalar values",
+      "command": ["{python}", "-B", "tests/harness/debug_view_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "debug-ownership",
+      "subsystem": "debugger",
+      "rules": ["13.11B"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler installation", "LLDB DAP"],
+      "cost": "seconds",
+      "tier": "engine",
+      "expected": "Registry validation, weak expiry and release order",
+      "command": ["{python}", "-B", "tests/harness/debug_ownership_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "debug-exception",
+      "subsystem": "debugger",
+      "rules": ["13.12"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler installation", "LLDB DAP"],
+      "cost": "seconds",
+      "tier": "engine",
+      "expected": "Caught, uncaught and filtered exception stops",
+      "command": ["{python}", "-B", "tests/harness/debug_exception_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "debug-tasks",
+      "subsystem": "debugger",
+      "rules": ["13.14"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler installation", "LLDB DAP"],
+      "cost": "seconds",
+      "tier": "engine",
+      "expected": "Task waits, cancellation, isolate separation and shutdown",
+      "command": ["{python}", "-B", "tests/harness/debug_tasks_tests.py", "--compiler", "{compiler}", "--profile"]
+    },
+    {
+      "id": "debug-task-pages",
+      "subsystem": "debugger",
+      "rules": ["13.14B"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler installation", "LLDB DAP"],
+      "cost": "seconds",
+      "tier": "engine",
+      "expected": "Paged type graph, live captures, native resource order and heap counters",
+      "command": ["{python}", "-B", "tests/harness/debug_task_pages_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "vscode-lsp-host",
+      "subsystem": "editor",
+      "rules": ["13.15.3"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler installation", "staged VSIX", "VS Code desktop"],
+      "cost": "minutes",
+      "tier": "editor",
+      "expected": "Installed language client, commands, terminal and server recovery",
+      "command": ["{python}", "-B", "tests/harness/check_meo_lsp_extension_host.py", "--compiler", "{compiler}", "--vsix", "{vsix}", "--code", "{code}"]
+    },
+    {
+      "id": "vscode-debug-host",
+      "subsystem": "editor",
+      "rules": ["13.15.4"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler installation", "staged VSIX", "VS Code desktop", "LLDB DAP"],
+      "cost": "minutes",
+      "tier": "editor",
+      "expected": "Installed breakpoint, step, watch, tasks and Test Explorer",
+      "command": ["{python}", "-B", "tests/harness/check_meo_extension_host.py", "--compiler", "{compiler}", "--vsix", "{vsix}", "--code", "{code}"]
+    },
+    {
+      "id": "test-explorer",
+      "subsystem": "test runner and debugger",
+      "rules": ["13.13"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "compiler installation", "LLDB DAP"],
+      "cost": "minutes",
+      "tier": "engine",
+      "expected": "PASS Test Explorer discovery, overlays, selection, outcomes, cancellation, DAP and application preservation",
+      "command": ["{python}", "-B", "tests/harness/debug_test_explorer_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "context-leaks",

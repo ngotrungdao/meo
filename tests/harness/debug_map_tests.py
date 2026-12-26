@@ -18,8 +18,8 @@ def main():
     args = parser.parse_args()
     cc = args.cc.resolve()
     extra = list(args.cc_arg)
-    if os.name == "nt":
-        dist = ROOT / "dist"
+    if os.name == "nt" and len(cc.parents) >= 3:
+        dist = cc.parents[2]
         clang = dist / "llvm" / "bin" / "clang.exe"
         if cc == clang.resolve() and (dist / "mingw").is_dir():
             extra = ["--no-default-config", "--target=x86_64-w64-windows-gnu",
@@ -46,6 +46,16 @@ def main():
                                result.stdout.decode("utf-8", "replace") +
                                result.stderr.decode("utf-8", "replace"))
         print("PASS debug-map contract", flush=True)
+        command[command.index(str(ROOT / "tests/fixtures/debug_map_probe.c"))] = str(
+            ROOT / "tests/fixtures/debug_handlers_probe.c")
+        command.extend(["-include", str(ROOT / "tests/fixtures/debug_allocations.h")])
+        # The graph probe includes debug_view.c to test private invariants.
+        command.append(str(ROOT / "tests/fixtures/debug_task_graph_probe.c"))
+        command.extend(str(ROOT / "driver" / name) for name in
+                       ("debug/debug_evaluate.c", "common/json.c"))
+        subprocess.run(command, cwd=root, check=True)
+        clean_env = dict(os.environ, MEO_DEBUG_TASKS="0", MEO_DEBUG_OWNERSHIP="0", MEO_DEBUG_RAW_C="0")
+        subprocess.run([executable], cwd=root, check=True, env=clean_env)
 
 
 if __name__ == "__main__":

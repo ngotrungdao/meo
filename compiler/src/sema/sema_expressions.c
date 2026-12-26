@@ -207,6 +207,7 @@ BuiltinMethod builtin_method_signature(Expression *e, Binding *receiver, Referen
 }
 
 static Type expression_type(Expression *e, int exact) {
+    semantic_cursor(e);
     Binding *local;
     Function *function;
     switch (e->kind) {

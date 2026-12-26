@@ -77,6 +77,7 @@ void meo_debug_map_destroy(MeoDebugMap *map) {
         meo_debug_map_release_function(&map->functions[i]);
     for (size_t i = 0; i < map->local_count; ++i)
         meo_debug_map_release_local(&map->locals[i]);
+    free(map->stamps);
     free(map->sources);
     free(map->functions);
     free(map->statements);
@@ -397,4 +398,19 @@ uint64_t meo_debug_map_stdlib_revision(const MeoDebugMap *map) { return map ? ma
 const char *meo_debug_map_source_root(const MeoDebugMap *map) { return map ? map->source_root : NULL; }
 const char *meo_debug_map_source_root_convention(const MeoDebugMap *map) {
     return map ? map->source_root_convention : NULL;
+}
+
+int meo_map_stamp_source(MeoDebugMap *map, size_t id, uint64_t stamp) {
+    uint64_t empty = 0;
+    if (id >= map->source_count || !stamp) return 0;
+    while (map->stamp_count <= id)
+        if (!meo_debug_map_append((void **)&map->stamps, &map->stamp_count,
+                                  &map->stamp_capacity, sizeof(empty), &empty))
+            return 0;
+    map->stamps[id] = stamp;
+    return 1;
+}
+
+uint64_t meo_map_source_stamp(const MeoDebugMap *map, size_t id) {
+    return id < map->stamp_count ? map->stamps[id] : 0;
 }

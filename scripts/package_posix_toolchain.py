@@ -157,7 +157,7 @@ def write_wrapper(path, content):
 
 def collect_ldd_dependencies(binaries, destination):
     """Copy non-glibc runtime libraries so clang/LLD run without SDK packages."""
-    seen = set()
+    seen = {}
     skipped = {"libc.so.6", "libm.so.6"}
     for binary in binaries:
         output = subprocess.run(["ldd", str(binary)], check=True,
@@ -170,13 +170,41 @@ def collect_ldd_dependencies(binaries, destination):
             if not library.startswith("/"):
                 continue
             source = Path(library).resolve()
-            name = source.name
+            # Preserve the requested SONAME. The resolved file can have a
+            # more specific version than the name used by the ELF loader.
+            name = parts[0].strip()
             if name in skipped or name.startswith("ld-linux"):
                 continue
+            if Path(name).name != name:
+                raise RuntimeError("non-relocatable tool dependency " + name)
             if name in seen:
+                if seen[name] != source:
+                    raise RuntimeError("ambiguous tool dependency " + name)
                 continue
-            seen.add(name)
+            seen[name] = source
             shutil.copy2(source, destination / name)
+    return list(seen.values())
+
+
+def copy_linux_notices(llvm, tools):
+    # Debian-family release builders provide installed notices for the
+    # compiler, linker, development libraries and shared dependencies.
+    if not shutil.which("dpkg-query"):
+        return
+    packages = {"libc6-dev", "libgcc-s1", "linux-libc-dev"}
+    for tool in tools:
+        found = subprocess.run(["dpkg-query", "-S", str(tool)], text=True,
+                               capture_output=True)
+        for line in found.stdout.splitlines():
+            package = line.split(":")[0]
+            if package and Path(package).name == package:
+                packages.add(package)
+    notices = llvm / "licenses"
+    notices.mkdir()
+    for package in sorted(packages):
+        source = Path("/usr/share/doc") / package / "copyright"
+        if source.is_file():
+            shutil.copyfile(source, notices / (package + ".txt"))
 
 
 def collect_macos_dependencies(binaries, search_dirs, destination):
@@ -225,7 +253,8 @@ def package_linux(install, clang_argument, lld_argument, gcc_argument):
     shutil.copy2(clang, binary_dir / "clang.real")
     shutil.copy2(lld, binary_dir / "ld.lld")
     copy_tree(resource_dir, library_dir / "clang")
-    collect_ldd_dependencies((clang, lld), library_dir)
+    shared = collect_ldd_dependencies((clang, lld), library_dir)
+    copy_linux_notices(llvm, [clang, lld, gcc, *shared])
     write_wrapper(binary_dir / "clang", """#!/bin/sh
 case "$0" in */*) dir=${0%/*};; *) dir=.;; esac
 root=$(CDPATH= cd -- "$dir/.." && pwd)
@@ -276,7 +305,7 @@ def package_macos(install, clang_argument, sdk_argument):
     lto = llvm_root / "lib" / "libLTO.dylib"
     if lto.is_file():
         shutil.copy2(lto, library_dir / "libLTO.dylib")
-    tools = []
+    tools = [binary_dir / "clang.real"]
     for tool in ("ld", "dsymutil", "lipo", "ar", "ranlib", "install_name_tool"):
         found = subprocess.run(["xcrun", "--find", tool],
                                capture_output=True, text=True)
@@ -290,6 +319,10 @@ def package_macos(install, clang_argument, sdk_argument):
         tools, (llvm_root / "lib", Path("/Library/Developer/CommandLineTools/usr/lib")),
         library_dir)
     copy_macos_sdk(sdk, llvm / "sysroot" / "MacOSX.sdk")
+    for notice in (llvm_root / "LICENSE.txt", sdk / "SDKSettings.json"):
+        if notice.is_file():
+            (llvm / "licenses").mkdir(exist_ok=True)
+            shutil.copyfile(notice, llvm / "licenses" / notice.name)
     write_wrapper(binary_dir / "clang", """#!/bin/sh
 case "$0" in */*) dir=${0%/*};; *) dir=.;; esac
 root=$(CDPATH= cd -- "$dir/.." && pwd)

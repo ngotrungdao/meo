@@ -133,6 +133,9 @@ int meo_debug_map_write(const MeoDebugMap *map, FILE *output) {
         fputs(", \"encoding\": ", output);
         if (!json_string(output, source->encoding))
             return 0;
+        uint64_t stamp = meo_map_source_stamp(map, i);
+        if (stamp)
+            fprintf(output, ", \"stamp\": %llu", (unsigned long long)stamp);
         fputc('}', output);
     }
     if (map->source_count)

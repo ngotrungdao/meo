@@ -21,7 +21,11 @@ void emit_c_statement_loop_jump(EmitCContext *ctx, Statement *s, LoopBoundary *l
     const char *name = s->token.text;
     {
         const LoopBoundary *target = loop_boundary;
-        if (s->kind == CONTINUE)
+        if (s->loop_label) {
+            while (target && target->loop_label != s->loop_label)
+                target = target->parent;
+            if (!target) fail("missing resolved loop target for %s", name);
+        } else if (s->kind == CONTINUE)
             while (target && !target->is_loop)
                 target = target->parent;
         /* Each finally body starts with a fresh loop/switch boundary chain. */
@@ -32,8 +36,8 @@ void emit_c_statement_loop_jump(EmitCContext *ctx, Statement *s, LoopBoundary *l
                  s->kind == CONTINUE ? "loop" : "loop or switch");
         emit_c_exception_unwind_until(ctx, target->exception_context, NULL, VOID);
         emit_c_lowering_cleanup_to(ctx, target->owner);
-        if (s->kind == BREAK && !target->is_loop) {
-            fprintf(ctx->output, "    goto %s;\n", target->break_label);
+        if (s->loop_label || (s->kind == BREAK && !target->is_loop)) {
+            fprintf(ctx->output, "    goto %s;\n", s->kind == BREAK ? target->break_label : target->continue_label);
             return;
         }
     }

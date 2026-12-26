@@ -32,6 +32,10 @@ int meo_dap_server_pump(FILE *client_input, MeoDebugViewWriter send,
             meo_dap_message_dispose(&message);
             return 0;
         }
+        if (redirected == 2) {
+            meo_dap_message_dispose(&message);
+            continue;
+        }
         if (redirected) {
             int written = send(send_context, rewritten, rewritten_length);
             free(rewritten);
@@ -117,8 +121,11 @@ int meo_dap_server_pump(FILE *client_input, MeoDebugViewWriter send,
             meo_dap_message_dispose(&message);
             return 0;
         }
-        const char *body = changed ? rewritten : message.body;
-        size_t length = changed ? rewritten_length : message.length;
+        /* LLDB can wait for EOF after acknowledging disconnect. Finish
+           the request stream while the response reader drains the reply. */
+        int disconnect = changed == MEO_DAP_DISCONNECT;
+        const char *body = changed == 1 ? rewritten : message.body;
+        size_t length = changed == 1 ? rewritten_length : message.length;
         int written = send(send_context, body, length);
         free(rewritten);
         meo_dap_message_dispose(&message);
@@ -127,5 +134,6 @@ int meo_dap_server_pump(FILE *client_input, MeoDebugViewWriter send,
                 snprintf(error, error_capacity, "could not forward a DAP message to the adapter");
             return 0;
         }
+        if (disconnect) return 1;
     }
 }

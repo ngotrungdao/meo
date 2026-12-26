@@ -17,6 +17,27 @@ static const char embedded_binding_owner;
 
 /* Source bytes live for one build. The arena owns the checked names. */
 enum { DEFAULT_COUNT = sizeof embedded_default_bindings / sizeof *embedded_default_bindings };
+void compiler_cursor_modules(MeoCursorQuery *query) {
+    for (size_t i = 0; i < sizeof embedded_providers / sizeof *embedded_providers; ++i) {
+        const char *name = embedded_providers[i].name;
+        char module[256];
+        if (snprintf(module, sizeof(module), "std.%s", name) >= (int)sizeof(module)) continue;
+        MeoCursorItem item = {.name = module, .kind = "module", .type = "standard module"};
+        query->emit(query->context, &item);
+    }
+}
+
+void compiler_cursor_defaults(MeoCursorQuery *query, Type type) {
+    for (size_t i = 0; i < DEFAULT_COUNT; ++i) {
+        const EmbeddedDefaultBinding *b = &embedded_default_bindings[i];
+        if (b->receiver != type || type == VOID || type == EMBEDDED) continue;
+        MeoCursorItem item = {.name = b->name, .kind = "method", .type = type_name(b->result)};
+        for (unsigned j = 1; j < b->parameter_count; ++j)
+            item.parameters[item.count++] = (MeoCursorParameter){"", type_name(b->parameters[j]), 0};
+        query->emit(query->context, &item);
+    }
+}
+
 typedef struct SinkUnit {
     const char *text;
     const char *symbols[DEFAULT_COUNT];
@@ -598,11 +619,24 @@ static void discover_readiness(Parser p) {
     }
 }
 
-Module *imported_module(SourceUnit *unit, const char *name) {
+static ModuleImport *qualifier_binding(SourceUnit *unit, const char *name) {
     for (ModuleImport *entry = unit ? unit->imports : NULL; entry; entry = entry->next)
         if (entry->qualifier && equal(entry->qualifier, name))
-            return entry->module;
+            return entry;
     return NULL;
+}
+
+/* Lookahead and duplicate checks must not create occurrences. */
+Module *imported_module(SourceUnit *unit, const char *name) {
+    ModuleImport *entry = qualifier_binding(unit, name);
+    return entry ? entry->module : NULL;
+}
+
+Module *resolve_import_qualifier(SourceUnit *unit, Token qualifier) {
+    ModuleImport *entry = qualifier_binding(unit, qualifier.text);
+    if (entry && entry->explicit_alias)
+        semantic_observe(MEO_SEMANTIC_ALIAS_REFERENCE, &qualifier, INVALID, entry, NULL);
+    return entry ? entry->module : NULL;
 }
 
 Module *selective_module(SourceUnit *unit, const char *name) {

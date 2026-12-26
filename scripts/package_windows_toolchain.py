@@ -2,16 +2,32 @@
 """Stage a relocatable Windows Clang/LLD/MinGW toolchain from an MSYS2 prefix."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
 import struct
 import sys
+import subprocess
+from distribution import file_digest
 
 
 REQUIRED_TOOLS = ("clang.exe", "ld.lld.exe", "llvm-objdump.exe")
+DEBUG_TOOLS = ("lldb-dap.exe", "lldb-server.exe")
+LLDB_PACKAGE = "mingw-w64-x86_64-lldb=23.1.8-2"
+# Runtime and notice from the pinned MSYS2 x64 package. The LLVM version
+# alone does not distinguish package revisions.
+LLDB_DIGESTS = {
+    "bin/lldb-dap.exe": "35a84d3acc977f4ae125f7544e42430456532353763c9e423e3251d886795ab9",
+    "bin/lldb-server.exe": "b5072eb9e07d50b739ca15d5cd2f7849e8ef9fef687bd219611c0694bd73f107",
+    "bin/liblldb.dll": "09949c6b647191e3987b97356e9fc79e166ebd5f39e458e5531c93aba2b4723e",
+    "licenses/lldb/LICENSE": "76be4deddeef87f6fa9940f4992a9506c7bb222af60eb3b2a47cf65719528bbe",
+}
+NOTICES = ("clang", "clang-libs", "compiler-rt", "crt", "gcc", "headers", "lld",
+           "llvm-libs", "llvm-tools", "libffi", "libgcc", "libiconv", "libstdc++",
+           "libwinpthread", "libxml2", "winpthreads", "zlib", "zstd")
 SKIP_INCLUDE_DIRS = {
-    "c++", "clang", "clang-c", "lld", "llvm", "llvm-c",
+    "c++", "clang", "clang-c", "lld", "lldb", "llvm", "llvm-c",
 }
 SKIP_LIB_DIRS = {"cmake", "clang"}
 SKIP_LIB_PREFIXES = ("python",)
@@ -117,12 +133,12 @@ def find_bin_file(bin_dir, name):
     return None
 
 
-def copy_runtime_closure(prefix, destination):
+def copy_runtime_closure(prefix, destination, tools):
     bin_dir = prefix / "bin"
     destination.mkdir(parents=True, exist_ok=True)
     pending = []
     copied = set()
-    for tool in REQUIRED_TOOLS:
+    for tool in tools:
         source = find_bin_file(bin_dir, tool)
         if source is None:
             raise RuntimeError(f"missing required tool {tool} in {bin_dir}")
@@ -189,7 +205,43 @@ def copy_lib_tree(source, destination):
             shutil.copy2(Path(root) / name, target_root / name)
 
 
-def package_windows(prefix, output):
+def inventory(llvm, debug):
+    notices = NOTICES + (("lldb", "xz") if debug else ())
+    for name in notices:
+        folder = llvm / "licenses" / name
+        if not any(p.is_file() and p.stat().st_size for p in folder.rglob("*")):
+            raise RuntimeError(f"missing toolchain notice: {name}")
+    tools = REQUIRED_TOOLS + (DEBUG_TOOLS if debug else ())
+    for name in tools:
+        if not (llvm / "bin" / name).is_file():
+            raise RuntimeError(f"missing toolchain binary: {name}")
+    files = {}
+    for folder in ("bin", "licenses"):
+        for path in (llvm / folder).rglob("*"):
+            if path.is_file():
+                files[path.relative_to(llvm).as_posix()] = file_digest(path)
+    for name, digest in LLDB_DIGESTS.items():
+        if files.get(name) != (digest if debug else None):
+            raise RuntimeError(f"unexpected {name} for selected profile and {LLDB_PACKAGE}")
+    return {"profile": "full" if debug else "compiler-only",
+            "lldb_package": LLDB_PACKAGE if debug else None, "sha256": files}
+
+
+def verify_toolchain(output, debug=True):
+    llvm = output / "llvm"
+    manifest = json.loads((llvm / "toolchain.json").read_text(encoding="utf-8"))
+    if inventory(llvm, debug) != manifest:
+        raise RuntimeError("toolchain binaries or notices differ from manifest")
+    if debug:
+        probe = subprocess.run([llvm / "bin/lldb-dap.exe", "--version"], timeout=20,
+                               check=True, capture_output=True, text=True)
+        version = LLDB_PACKAGE.split("=")[1].split("-")[0]
+        if "lldb version " + version not in probe.stdout:
+            raise RuntimeError("incompatible LLDB package: " + probe.stdout)
+
+
+def package_windows(prefix, output, debug=True):
+    tools = REQUIRED_TOOLS + (DEBUG_TOOLS if debug else ())
     prefix = prefix.resolve()
     output = output.resolve()
     resource_dir = prefix / "lib" / "clang"
@@ -206,7 +258,13 @@ def package_windows(prefix, output):
     for path in (output / "llvm", mingw):
         if path.exists():
             shutil.rmtree(path)
-    copied = copy_runtime_closure(prefix, llvm_bin)
+    copied = copy_runtime_closure(prefix, llvm_bin, tools)
+    for name in NOTICES + (("lldb", "xz") if debug else ()):
+        shutil.copytree(prefix / "share/licenses" / name, output / "llvm/licenses" / name)
+    manifest = inventory(output / "llvm", debug)
+    (output / "llvm/toolchain.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    verify_toolchain(output, debug)
     shutil.copytree(resource_dir, llvm_lib / "clang")
     copy_include_tree(include_dir, mingw / "include")
     copy_lib_tree(lib_dir, mingw / "lib")
@@ -216,7 +274,7 @@ def package_windows(prefix, output):
     if (target_root / "lib").is_dir():
         copy_lib_tree(target_root / "lib", mingw / "x86_64-w64-mingw32" / "lib")
 
-    for tool in REQUIRED_TOOLS:
+    for tool in tools:
         if not (llvm_bin / tool).is_file():
             raise RuntimeError(f"staged toolchain is missing {tool}")
     if not (mingw / "include").is_dir() or not (mingw / "lib").is_dir():
@@ -238,9 +296,11 @@ def main():
                         help="MSYS2 MinGW prefix, usually <msys2>/mingw64")
     parser.add_argument("--output", type=Path, required=True,
                         help="installation directory that will receive llvm/ and mingw/")
+    parser.add_argument("--compiler-only", action="store_true",
+                        help="omit LLDB and its runtime dependencies")
     args = parser.parse_args()
     try:
-        package_windows(args.prefix, args.output)
+        package_windows(args.prefix, args.output, not args.compiler_only)
     except RuntimeError as error:
         print(error, file=sys.stderr)
         return 1

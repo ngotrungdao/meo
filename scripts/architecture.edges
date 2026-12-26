@@ -75,7 +75,7 @@ call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_exception->base_value_type
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_exception->find_struct
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_exception->intern_struct
-call compiler/src/frontend/parser_expressions.c compiler/src/core/compiler_modules.c parse_expression->imported_module
+call compiler/src/frontend/parser_expressions.c compiler/src/core/compiler_modules.c parse_expression->resolve_import_qualifier
 call compiler/src/frontend/parser_expressions.c compiler/src/core/compiler_modules.c parse_expression->selective_module
 call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c parse_external_type->intern_struct
 call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c parse_external_type->type_of
@@ -148,9 +148,9 @@ call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c p
 call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parser_statement->struct_for_type
 call compiler/src/frontend/parser_switch.c compiler/src/core/compiler_modules.c starts_struct_pattern->imported_module
 call compiler/src/frontend/parser_switch.c compiler/src/types/sema_types.c starts_struct_pattern->find_struct
-call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parser_type_pattern->imported_module
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parser_type_pattern->resolve_import_qualifier
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parser_type_pattern->selective_module
-call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c reference_name->imported_module
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c reference_name->resolve_import_qualifier
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c reference_name->runtime_type_named
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c reference_name->selective_module
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c reference_name->token_module
@@ -299,6 +299,7 @@ context compiler/src/lowering/emit_c_operators.c emit_c_lower_operator->current_
 context compiler/src/codegen/c/emit_c_runtime.c emit_c_runtime_after_types->map_types
 context compiler/src/codegen/c/emit_c_runtime.c emit_c_runtime_prefix->disabled_features
 context compiler/src/codegen/c/emit_c_runtime.c emit_c_runtime_prefix->functions
+context compiler/src/lowering/emit_c_statement_bindings.c emit_c_statement_declare->locals
 context compiler/src/lowering/emit_c_statement_bindings.c emit_c_statement_own->locals
 context compiler/src/lowering/emit_c_statement_bindings.c emit_callback_local->locals
 context compiler/src/lowering/emit_c_statement_bindings.c emit_resource_local->locals
@@ -310,6 +311,16 @@ context compiler/src/codegen/c/emit_c_struct.c emit_c_struct->map_types
 context compiler/src/codegen/c/emit_c_struct.c emit_c_struct_collection_copies->struct_layouts
 context compiler/src/codegen/c/emit_c_struct.c emit_collection_visitors->map_types
 context compiler/src/codegen/c/emit_c_struct.c emit_collection_visitors->struct_layouts
+context compiler/src/core/analysis.c cursor_members->generics
+context compiler/src/core/analysis.c cursor_scope->classes
+context compiler/src/core/analysis.c cursor_scope->functions
+context compiler/src/core/analysis.c cursor_scope->generic_classes
+context compiler/src/core/analysis.c cursor_scope->generic_structs
+context compiler/src/core/analysis.c cursor_scope->generics
+context compiler/src/core/analysis.c cursor_scope->locals
+context compiler/src/core/analysis.c cursor_scope->structs
+context compiler/src/core/compiler_internal.h semantic_cursor->semantic_observer
+context compiler/src/frontend/parser_expressions.c parser_arguments->semantic_observer
 context compiler/src/core/analysis.c capture_symbols->classes
 context compiler/src/core/analysis.c capture_symbols->functions
 context compiler/src/core/analysis.c capture_symbols->structs
@@ -661,6 +672,7 @@ context compiler/src/codegen/c/emit_c_library.c managed_result_exported->functio
 call driver/common/package_compile.c compiler/src/core/compiler.c package_run_build->compiler_generate_source_build
 call driver/common/package_graph.c compiler/src/core/compiler_modules.c load_catalog->standard_feature_gate
 call driver/common/package_graph.c compiler/src/frontend/parser_names.c package_load->meo_valid_module_name
+call driver/lsp/lsp_rename.c compiler/src/frontend/parser_names.c meo_lsp_rename->meo_valid_module_name
 call driver/common/source_build.c compiler/src/core/compiler.c driver_run_source_build->compiler_generate_source_build
 call driver/host/linux/package_linux_sources.c compiler/src/frontend/parser_names.c package_entry_sources->meo_valid_module_name
 call driver/host/windows/package_sources.c compiler/src/frontend/parser_names.c package_entry_sources->meo_valid_module_name
@@ -698,6 +710,15 @@ context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_finish->debug
 context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_finish->debug_cleanup_data
 state compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_finish->meo_context
 context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_locals_sync->locals
+context compiler/src/codegen/c/emit_c_debug.c debug_task_head->locals
+context compiler/src/codegen/c/emit_c_task_graph.h debug_task_children->classes
+call driver/debug/task_snapshot.h compiler/src/debug/debug_map.c task_frames->meo_debug_map_functions
+call driver/debug/task_snapshot.h compiler/src/debug/debug_map.c task_frames->meo_debug_map_sources
+call driver/debug/task_snapshot.h compiler/src/debug/debug_map.c task_frames->meo_debug_map_statements
+call driver/debug/task_snapshot.h compiler/src/debug/debug_map.c task_locals->meo_debug_map_locals
+call driver/debug/task_snapshot.h compiler/src/debug/debug_map.c task_frames->meo_debug_map_local_count
+call driver/debug/task_snapshot.h compiler/src/debug/debug_map.c task_frames->meo_debug_map_statement_count
+call driver/debug/task_snapshot.h compiler/src/debug/debug_map.c task_locals->meo_debug_map_statements
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function->meo_debug_map_function_count
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function->meo_debug_map_functions
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_local->meo_debug_map_local_count
@@ -713,16 +734,16 @@ call driver/debug/debug_view.c compiler/src/debug/debug_map.c function_has_user_
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c function_has_user_statement->meo_debug_map_statements
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->meo_debug_map_handler_count
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->meo_debug_map_handlers
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->meo_debug_map_source_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c meo_debug_view_redirect_step_request->meo_debug_map_source_count
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c collect_throw_handler_lines->meo_debug_map_sources
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c meo_debug_view_rewrite_set_breakpoints->meo_debug_map_source_count
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c meo_debug_view_rewrite_set_breakpoints->meo_debug_map_sources
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c meo_debug_view_rewrite_set_breakpoints->meo_debug_map_throw_site_count
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c meo_debug_view_rewrite_set_breakpoints->meo_debug_map_throw_sites
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_for_frame->meo_debug_map_source_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_for_frame->meo_debug_map_sources
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_for_frame->meo_debug_map_throw_site_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_for_frame->meo_debug_map_throw_sites
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_at_line->meo_debug_map_source_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_at_line->meo_debug_map_sources
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_at_line->meo_debug_map_throw_site_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c throw_site_at_line->meo_debug_map_throw_sites
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c frames_have_handler->meo_debug_map_handler_count
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c frames_have_handler->meo_debug_map_handlers
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c frames_have_handler->meo_debug_map_source_count
@@ -731,8 +752,8 @@ call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_functio
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->meo_debug_map_functions
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->meo_debug_map_source_count
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c find_frame_function_at_location->meo_debug_map_sources
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c canonical_source_path->meo_debug_map_source_count
-call driver/debug/debug_view.c compiler/src/debug/debug_map.c canonical_source_path->meo_debug_map_sources
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c mapped_source_path->meo_debug_map_source_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c mapped_source_path->meo_debug_map_sources
 call driver/debug/debug_evaluate.c compiler/src/debug/debug_map.c meo_debug_evaluate_prepare->meo_debug_map_local_count
 call driver/debug/debug_evaluate.c compiler/src/debug/debug_map.c meo_debug_evaluate_prepare->meo_debug_map_locals
 call driver/analysis/analysis_service.c compiler/src/core/analysis.c meo_analysis_service_analyze->meo_analysis_analyze
@@ -742,7 +763,9 @@ call driver/analysis/analysis_service.c compiler/src/core/analysis.c meo_analysi
 call driver/analysis/analysis_service.c compiler/src/core/analysis.c meo_analysis_service_override_source->meo_analysis_override_source
 call driver/analysis/analysis_service.c compiler/src/core/analysis.c meo_analysis_service_reset_overrides->meo_analysis_reset
 call driver/analysis/analysis_snapshot.c compiler/src/core/analysis.c meo_analysis_snapshot_destroy->meo_analysis_result_destroy
-call driver/analysis/analysis_project.c compiler/src/core/analysis.c analyze_project_sources->meo_analysis_analyze_query
+call driver/analysis/analysis_project.c compiler/src/core/analysis.c meo_analysis_cursor->compiler_cursor_query
+call driver/analysis/analysis_project.c compiler/src/core/compiler_modules.c meo_analysis_cursor->compiler_cursor_modules
+call driver/analysis/analysis_project.c compiler/src/core/analysis.c analyze_project_sources->compiler_analyze_project_query
 call driver/analysis/analysis_project.c compiler/src/core/analysis.c analyze_project_sources->meo_analysis_result_destroy
 call driver/analysis/analysis_project.c compiler/src/core/analysis.c wrap_sources->meo_analysis_override_text
 state compiler/src/core/compiler_internal.h semantic_observe->meo_context
@@ -784,3 +807,15 @@ call stdlib/net/native/windows/reactor.h runtime/async/readiness_runtime.h meo_t
 call stdlib/process/native/process.h runtime/async/readiness_runtime.h meoWatchArm->meo_event_arm
 call stdlib/process/native/process.h runtime/async/readiness_runtime.h meo_watch_stop->meo_event_disarm
 call stdlib/process/native/process.h runtime/async/readiness_runtime.h meo_watch_wake_all->meo_ready_notify
+context compiler/src/frontend/parser_generics.c skip_contents->semantic_observer
+call compiler/src/frontend/parser_generics.c compiler/src/core/compiler_modules.c skip_contents->resolve_import_qualifier
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c skip_type->resolve_import_qualifier
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c checked_source->meo_debug_map_sources
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c checked_source->meo_map_source_stamp
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c location_problem->meo_debug_map_statement_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c location_problem->meo_debug_map_statements
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c meo_debug_view_rewrite_set_breakpoints_path->meo_debug_map_source_count
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c meo_debug_view_rewrite_set_breakpoints_path->meo_debug_map_sources
+call driver/debug/debug_view.c compiler/src/debug/debug_map.c translate_stack_trace->meo_debug_map_sources
+include driver/debug/debug_view.c compiler/src/debug/source_stamp.h
+include driver/debug/task_snapshot.h compiler/src/debug/task_layout.h

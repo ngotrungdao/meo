@@ -1,0 +1,205 @@
+"""Stage a host candidate once and verify its complete file inventory."""
+import argparse
+import hashlib
+import io
+import json
+import os
+from pathlib import Path, PurePosixPath
+import platform
+import sys
+import tarfile
+import tempfile
+import zipfile
+
+from distribution import MANIFEST, file_digest, set_digest, stdlib_revision, verify_install
+from package_vscode_extension import read_package
+from package_windows_toolchain import LLDB_DIGESTS, LLDB_PACKAGE, NOTICES, verify_toolchain
+
+ROOT = Path(__file__).resolve().parents[1]
+HOSTS = {"windows-x64": "zip", "linux-x64": "tar.gz", "macos-arm64": "tar.gz"}
+NOTICES_IN_TREE = {"LICENSE": "LICENSE", "notices/tomlc17/LICENSE": "third_party/tomlc17/LICENSE",
+                   "notices/tomlc17/UPSTREAM": "third_party/tomlc17/UPSTREAM"}
+
+
+def host():
+    key = (sys.platform, platform.machine().lower())
+    return {("win32", "amd64"): "windows-x64", ("linux", "x86_64"): "linux-x64",
+            ("darwin", "arm64"): "macos-arm64"}[key]
+
+
+def filename(target):
+    return "meo-{}-{}.{}".format(read_package()["version"], target, HOSTS[target])
+
+
+def checked_name(name):
+    if (not name or name == "." or PurePosixPath(name).as_posix() != name or
+            ".." in PurePosixPath(name).parts or name.startswith("/") or "\\" in name or ":" in name):
+        raise RuntimeError("invalid release path: " + name)
+
+
+def link_record(name, value):
+    # Only relative links inside the installation are portable.
+    if value.startswith("/") or "\\" in value or ":" in value:
+        raise RuntimeError(f"external link: {name} -> {value}")
+    depth = len(PurePosixPath(name).parts)-1
+    for part in PurePosixPath(value).parts:
+        depth += -1 if part == ".." else 1
+        if depth < 0:
+            raise RuntimeError("link leaves installation: " + name)
+    return "link:" + value
+
+
+def payload(install, target):
+    windows = target == "windows-x64"
+    binary = "meo.exe" if windows else "meo"
+    yield binary, install / binary
+    for name, relative in NOTICES_IN_TREE.items():
+        yield name, ROOT / relative
+    for folder in (["stdlib", "llvm", "mingw"] if windows else ["stdlib", "llvm"]):
+        for path in sorted((install / folder).rglob("*")):
+            if path.is_symlink() or path.is_file():
+                yield path.relative_to(install).as_posix(), path
+
+
+def package(install, output):
+    target = host()
+    windows = target == "windows-x64"
+    if output.name != filename(target):
+        raise RuntimeError("expected " + filename(target))
+    verified = verify_install(install, ROOT)
+    if windows:
+        verify_toolchain(install)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists():
+        raise FileExistsError(f"candidate already staged: {output}")
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        staged = Path(temp) / output.name
+        writer = (zipfile.ZipFile(staged, "x", zipfile.ZIP_DEFLATED) if windows else
+                  tarfile.open(staged, "w:gz", compresslevel=6))
+        hashes = {}
+        with writer:
+            for name, path in payload(install, target):
+                checked_name(name)
+                if path.is_symlink():
+                    if windows:
+                        raise RuntimeError("unexpected Windows link " + name)
+                    hashes[name] = link_record(name, os.readlink(path))
+                else:
+                    hashes[name] = file_digest(path)
+                if windows:
+                    writer.write(path, name)
+                else:
+                    writer.add(path, name, recursive=False)
+            record = {"version": read_package()["version"], "host": target,
+                      "set_sha256": verified["set_sha256"], "payload_sha256": set_digest(hashes)}
+            data = (json.dumps(record, sort_keys=True) + "\n").encode()
+            if windows:
+                writer.writestr("release.json", data)
+            else:
+                header = tarfile.TarInfo("release.json")
+                header.size = len(data)
+                writer.addfile(header, io.BytesIO(data))
+        result = archive_record(staged)
+        staged.replace(output)
+    print(json.dumps(result, indent=2), flush=True)
+
+
+def archive_record(path):
+    target = next((k for k in HOSTS if path.name == filename(k)), None)
+    if not target:
+        raise RuntimeError("unknown archive version or host: " + path.name)
+    windows = target == "windows-x64"
+    binary = "meo.exe" if windows else "meo"
+    hashes, metadata, sizes = {}, {}, {}
+    manifest = "stdlib/" + MANIFEST
+
+    def consume(name, size, stream, link=None):
+        checked_name(name)
+        if name in sizes:
+            raise RuntimeError("duplicate entry: " + name)
+        sizes[name] = size
+        if link is not None:
+            hashes[name] = link_record(name, link)
+            return
+        digest = hashlib.sha256()
+        if name in ("release.json", manifest, "llvm/toolchain.json"):
+            data = stream.read()
+            metadata[name] = json.loads(data)
+            digest.update(data)
+        else:
+            for data in iter(lambda: stream.read(1024*1024), b""):
+                digest.update(data)
+        if name != "release.json":
+            hashes[name] = digest.hexdigest()
+
+    if windows:
+        with zipfile.ZipFile(path) as archive:
+            for entry in archive.infolist():
+                with archive.open(entry) as data:
+                    consume(entry.filename, entry.file_size, data)
+        tools = metadata["llvm/toolchain.json"]
+        if tools["profile"] != "full" or tools["lldb_package"] != LLDB_PACKAGE:
+            raise RuntimeError("wrong Windows debugger profile")
+        expected = {"llvm/" + k: v for k, v in tools["sha256"].items()}
+        if expected != {k: v for k, v in hashes.items() if k.startswith(("llvm/bin/", "llvm/licenses/"))}:
+            raise RuntimeError("Windows binary or notice differs from its inventory")
+        for key, value in LLDB_DIGESTS.items():
+            if hashes.get("llvm/" + key) != value:
+                raise RuntimeError("wrong debugger component: " + key)
+        for name in NOTICES + ("lldb", "xz"):
+            if not any(sizes[k] for k in sizes if k.startswith("llvm/licenses/" + name + "/")):
+                raise RuntimeError("missing Windows notice: " + name)
+    else:
+        with tarfile.open(path, "r|gz") as archive:
+            for member in archive:
+                if member.issym():
+                    consume(member.name, 0, None, member.linkname)
+                elif member.isfile():
+                    consume(member.name, member.size, archive.extractfile(member))
+                else:
+                    raise RuntimeError("unsupported archive entry: " + member.name)
+        for name in ("clang", "clang.real", "ld.lld" if target == "linux-x64" else "ld"):
+            if not sizes.get("llvm/bin/" + name):
+                raise RuntimeError("missing bundled tool " + name)
+        if target == "linux-x64":
+            # The release builder uses the Ubuntu compiler and sysroot.
+            for package in ("clang-", "lld-", "libc6-dev.", "libgcc-s1.", "linux-libc-dev."):
+                if not any(size and name.startswith("llvm/licenses/" + package)
+                           for name, size in sizes.items()):
+                    raise RuntimeError("missing Linux toolchain notice: " + package)
+        if not sizes.get("llvm/TOOLCHAIN.txt") or any(
+                PurePosixPath(name).name.startswith("lldb-dap") for name in sizes):
+            raise RuntimeError("expected host LLDB and bundled toolchain provenance")
+    for name, relative in NOTICES_IN_TREE.items():
+        if hashes.get(name) != file_digest(ROOT / relative):
+            raise RuntimeError("missing or stale notice: " + name)
+    info = metadata[manifest]
+    parts = info["components"]
+    if (parts["compiler"]["path"] != binary or parts["compiler"]["sha256"] != hashes[binary]
+            or parts["compiler"]["bytes"] != sizes[binary] or info["format"] != 1
+            or info["stdlib_revision"] != stdlib_revision(ROOT)
+            or info["set_sha256"] != set_digest(parts)):
+        raise RuntimeError("compiler or revision differs from distribution manifest")
+    library = hashlib.sha256()
+    names = sorted(k for k in hashes if k.startswith("stdlib/") and
+                   k not in (manifest, "stdlib/.meo-stdlib"))
+    for name in names:
+        library.update(name[7:].encode() + b"\0" + hashes[name].encode() + b"\n")
+    if parts["installed_library"] != {"sha256": library.hexdigest(), "files": len(names)}:
+        raise RuntimeError("standard library differs from distribution manifest")
+    version = read_package()["version"]
+    if metadata["release.json"] != {"version": version, "host": target,
+                                    "set_sha256": info["set_sha256"], "payload_sha256": set_digest(hashes)}:
+        raise RuntimeError("archive contents, version or host differ from release manifest")
+    return {"file": path.name, "installed_bytes": sum(sizes.values()),
+            "compressed_bytes": path.stat().st_size, "sha256": file_digest(path),
+            "compiler_sha256": hashes[binary], "stdlib_revision": info["stdlib_revision"],
+            "set_sha256": info["set_sha256"], "payload_sha256": set_digest(hashes)}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--install", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True, help="New candidate directory")
+    args = parser.parse_args()
+    package(args.install.resolve(), args.output.resolve() / filename(host()))

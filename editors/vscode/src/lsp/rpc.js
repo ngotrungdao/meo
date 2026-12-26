@@ -24,8 +24,9 @@ class JsonRpcConnection {
     this.child.stdout.on("data", chunk => this._receive(chunk));
     this.child.stderr.on("data", chunk => this.onStderr(chunk.toString()));
     this.child.on("error", error => this._fail(error));
-    this.child.on("exit", (code, signal) => {
+    this.child.on("close", (code, signal) => {
       this.exited = true;
+      if (!this.stopping) options.onExit?.(code, signal);
       this._fail(new Error(
         `language server exited (${signal ? "signal " + signal : "code " + code})`));
     });
@@ -33,13 +34,13 @@ class JsonRpcConnection {
   }
 
   _fail(error) {
-    if (this.stopping) return;
     for (const pending of this.pending.values()) {
       if (pending.timer) clearTimeout(pending.timer);
+      pending.subscription?.dispose();
       pending.reject(error);
     }
     this.pending.clear();
-    this.onError(error);
+    if (!this.stopping) this.onError(error);
   }
 
   _receive(chunk) {
@@ -87,6 +88,7 @@ class JsonRpcConnection {
     if (!pending) return;
     this.pending.delete(message.id);
     if (pending.timer) clearTimeout(pending.timer);
+    pending.subscription?.dispose();
     if (message.error) {
       const error = new Error(message.error.message || "JSON-RPC request failed");
       error.code = message.error.code;
@@ -110,13 +112,15 @@ class JsonRpcConnection {
     }
   }
 
-  request(method, params, timeoutMs) {
+  request(method, params, timeoutMs, token) {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const pending = { resolve, reject, timer: undefined };
       if (timeoutMs > 0) {
         pending.timer = setTimeout(() => {
           if (!this.pending.delete(id)) return;
+          pending.subscription?.dispose();
+          this.notify("$/cancelRequest", { id });
           reject(new Error(`JSON-RPC request '${method}' timed out`));
         }, timeoutMs);
       }
@@ -127,6 +131,16 @@ class JsonRpcConnection {
         this.pending.delete(id);
         if (pending.timer) clearTimeout(pending.timer);
         reject(new Error("language server stdin is unavailable"));
+      } else if (token) {
+        const cancel = () => {
+          if (!this.pending.delete(id)) return;
+          if (pending.timer) clearTimeout(pending.timer);
+          pending.subscription?.dispose();
+          this.notify("$/cancelRequest", { id });
+          reject(Object.assign(new Error("Request cancelled"), { code: -32800 }));
+        };
+        if (token.isCancellationRequested) cancel();
+        else pending.subscription = token.onCancellationRequested(cancel);
       }
     });
   }
@@ -150,10 +164,9 @@ class JsonRpcConnection {
       };
       const timer = setTimeout(() => {
         try { this.child.kill(); } catch (_error) {}
-        finish();
       }, timeoutMs || 800);
-      this.child.once("exit", finish);
-      try { this.child.stdin.end(); } catch (_error) { finish(); }
+      this.child.once("close", finish);
+      try { this.child.stdin.end(); } catch (_error) { this.child.kill(); }
     });
   }
 }

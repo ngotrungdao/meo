@@ -49,6 +49,8 @@ def render():
         "match": r"\\.",
     }
     embedded = {"include": "#embedded-expression"}
+    # The lexer permits non-ASCII symbols as well as letters in identifiers.
+    label = r"(?:[a-zA-Z_]|[^\x00-\x7f])(?:[a-zA-Z_0-9]|[^\x00-\x7f])*"
     grammar = {
         "name": "Meo",
         "scopeName": "source.meo",
@@ -57,6 +59,7 @@ def render():
             {"include": "#comments"},
             {"include": "#strings"},
             {"include": "#numbers"},
+            {"include": "#loop-labels"},
             {"include": "#keywords"},
             {"include": "#operators"},
             {"include": "#punctuation"},
@@ -103,6 +106,15 @@ def render():
                      "match": r"\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b"},
                 ]
             },
+            "loop-labels": {
+                "patterns": [
+                    {"name": "entity.name.label.meo",
+                     "match": label + r"(?=\s*:\s*(?:while|for)\b)"},
+                    {"match": r"\b(break|continue)\s+(" + label + r")(?=\s*;)",
+                     "captures": {"1": {"name": "keyword.control.meo"},
+                                  "2": {"name": "entity.name.label.meo"}}},
+                ]
+            },
             "keywords": {
                 "patterns": [
                     {"name": "keyword.control.meo",
@@ -140,6 +152,7 @@ def render():
             "embedded-expression": {
                 "patterns": [
                     {"include": "#strings"},
+                    {"include": "#loop-labels"},
                     {"include": "#keywords"},
                     {"include": "#numbers"},
                     {"include": "#operators"},

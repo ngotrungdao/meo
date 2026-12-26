@@ -281,12 +281,19 @@ int meo_dap_forward_rewrite_launch(const MeoDebugPlan *plan,
         forward_error(error, error_capacity, "invalid DAP JSON request");
         return -1;
     }
-    DapMember *command = NULL, *arguments = NULL;
+    DapMember *command = NULL, *arguments = NULL, *type = NULL;
     for (size_t i = 0; i < top_count; ++i) {
+        if (member_key_is(body, &top[i], "type"))
+            type = &top[i];
         if (member_key_is(body, &top[i], "command"))
             command = &top[i];
         if (member_key_is(body, &top[i], "arguments"))
             arguments = &top[i];
+    }
+    if (type && member_string_is(body, type, "request") &&
+        command && member_string_is(body, command, "disconnect")) {
+        free(top);
+        return MEO_DAP_DISCONNECT;
     }
     if (!command || !member_string_is(body, command, "launch")) {
         free(top);

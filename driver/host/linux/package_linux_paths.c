@@ -154,3 +154,29 @@ char *package_read_inside(const PackagePath *root, const PackagePath *path, int 
 int package_relative_path(const PackagePath *path) {
     return *path && *path != '/' && *path != '\\' && !strchr(path, ':');
 }
+
+int package_replace_source(const char *path, const char *before, const char *after) {
+    struct stat st;
+    if (stat(path, &st) || !S_ISREG(st.st_mode) || st.st_nlink != 1 ||
+        !(st.st_mode & 0222) || st.st_uid != geteuid()) return 0;
+    char *tmp = malloc(strlen(path)+20);
+    if (!tmp) return 0;
+    sprintf(tmp, "%s.fmt.XXXXXX", path);
+    int fd = mkstemp(tmp);
+    if (fd < 0) { free(tmp); return 0; }
+    size_t n = strlen(after), done = 0;
+    while (done < n) {
+        ssize_t part = write(fd, after+done, n-done);
+        if (part < 0 && errno == EINTR) continue;
+        if (part <= 0) break;
+        done += (size_t)part;
+    }
+    int ok = done == n && !fchmod(fd, st.st_mode & 0777) && !fsync(fd);
+    if (close(fd)) ok = 0;
+    char *current = ok ? package_read_file(path, NULL) : NULL;
+    ok = current && !strcmp(current, before) && !rename(tmp, path);
+    if (!ok) unlink(tmp);
+    free(current);
+    free(tmp);
+    return ok;
+}

@@ -22,7 +22,14 @@
     X(TARGET, "target") \
     X(ALLOW_UNSAFE_MACOS_NATIVE_SNAPSHOTS, "allow-unsafe-macos-native-snapshots") \
     X(REQUIRE_PINNED_NATIVE_LIBRARIES, "require-pinned-native-libraries") \
-    X(DAP, "dap")
+    X(ADAPTER_PATH, "adapter-path") \
+    X(DAP, "dap") \
+    X(TEST, "test") \
+    X(MODULE, "module") \
+    X(LIST, "list") \
+    X(JSON, "json") \
+    X(OVERLAYS, "overlays") \
+    X(CANCEL_STDIN, "cancel-stdin")
 
 typedef enum {
     MEO_CLI_OPTION_NONE = 0,
@@ -67,6 +74,7 @@ typedef enum {
     MEO_CLI_COMMAND_RUN,
     MEO_CLI_COMMAND_DEBUG,
     MEO_CLI_COMMAND_CHECK,
+    MEO_CLI_COMMAND_FMT,
     MEO_CLI_COMMAND_LSP,
     MEO_CLI_COMMAND_TEST
 } MeoCliCommand;
@@ -82,6 +90,8 @@ static inline MeoCliCommand meo_cli_command_utf8(const char *argument) {
         return MEO_CLI_COMMAND_RUN;
     if (argument && !strcmp(argument, "debug"))
         return MEO_CLI_COMMAND_DEBUG;
+    if (argument && !strcmp(argument, "fmt"))
+        return MEO_CLI_COMMAND_FMT;
     if (argument && !strcmp(argument, "check"))
         return MEO_CLI_COMMAND_CHECK;
     if (argument && !strcmp(argument, "lsp"))
@@ -103,6 +113,8 @@ static inline MeoCliCommand meo_cli_command_wide(const wchar_t *argument) {
         return MEO_CLI_COMMAND_RUN;
     if (argument && !wcscmp(argument, L"debug"))
         return MEO_CLI_COMMAND_DEBUG;
+    if (argument && !wcscmp(argument, L"fmt"))
+        return MEO_CLI_COMMAND_FMT;
     if (argument && !wcscmp(argument, L"check"))
         return MEO_CLI_COMMAND_CHECK;
     if (argument && !wcscmp(argument, L"lsp"))

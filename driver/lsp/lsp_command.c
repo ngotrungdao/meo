@@ -21,7 +21,7 @@ static int run_lsp_stdio(void) {
         fputs("meo lsp: cannot prepare binary stdio\n", stderr);
         return 1;
     }
-    return meo_lsp_server_run(stdin, stdout);
+    return meo_lsp_server_run(meo_lsp_read_input, stdout);
 }
 
 #ifdef _WIN32

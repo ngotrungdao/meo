@@ -19,6 +19,10 @@ The tiers keep the fast feedback path separate from expensive proof:
   negative controls; expected in seconds or a few minutes.
 - **standard** — compiler context, source ranges, diagnostics and analysis
   isolation probes.
+- **engine** — debugger protocol, stepping, evaluation, ownership, exceptions,
+  tasks and Test Explorer with a working native LLDB DAP.
+- **editor** — installed LSP and debugger suites with a VSIX, desktop VS Code
+  and LLDB DAP. See the [installed workflow](installation.md#tests).
 - **matrix** — package, diagnostics, native flow and distribution contracts.
 - **fault** — every-allocation-site sweeps such as CLI status and class copy.
 - **scale** — large generic/acceptance matrices.
@@ -31,14 +35,22 @@ before a test starts.
 
 ## Lightweight development suite
 
-`tests/harness/run_quick.py` reads only `tier: quick` entries and runs them in
+`tests/harness/run_quick.py` defaults to `tier: quick` entries and runs them in
 repository order. It resolves Python, compiler, C compiler, installation,
 stdlib and dist paths for the inventory commands. It can list the tier with
 `--list` and accepts alternate `--compiler`, `--cc` and `--evidence` paths.
 
+Use `--tier engine` with `meo debug --adapter-path` configured, or
+`--tier editor --code <cli> --vsix <package>` for a native desktop run.
+Use `check_release_candidate.py` for a fresh installation and rollback checks.
+
 The quick tier currently contains:
 
 - dependency architecture and its embedded negative controls;
+- project commands, check and test discovery;
+- LSP framing, diagnostics, navigation, search, rename, completion, signature help,
+  snapshot reuse and cancellation;
+- debugger source maps and VS Code extension assets;
 - readable-runtime and embedded-snapshot freshness;
 - standard default-binding catalog;
 - versioned distribution manifest;
@@ -93,3 +105,84 @@ dist/llvm/bin/clang.exe` passed all quick entries:
 - external declarations 61 cases plus module checks;
 - intentional leak detected;
 - failed build preserved prior output and reported the first error.
+
+## Source formatting contract
+
+`meo fmt file.meo` prints a preview. `meo fmt --check file.meo` returns
+0 for formatted input and 1 for differences or errors. `meo fmt --write file.meo`
+replaces one changed file through a sibling temporary file. Usage errors
+return 2. The source must pass compiler analysis before and after formatting
+in its project module or as a standalone file. A failed check or publication
+leaves the original in place.
+
+The first formatter normalizes leading indentation to four spaces per
+brace level and removes horizontal padding at code line ends. It keeps
+token spellings and order, comments, directive lines, quoted literals,
+template contents including interpolation, UTF-8 bytes, individual LF
+and CRLF endings and the presence or absence of a final newline. Lines
+starting inside a block comment or multiline literal are preserved.
+The editor requests the same transformation for the current document.
+
+## Test Explorer
+
+Run `python tests/harness/debug_test_explorer_tests.py --compiler dist/meo.exe`
+and `python tests/harness/check_meo_extension_host.py --compiler dist/meo.exe`
+sequentially, substituting the native compiler path on each platform. The
+first harness accepts `--lldb-dap` and the second accepts `--code`. Both
+create application projects. The first checks selection, interrupted runners
+and breakpoints in test and application code. The second installs the VSIX
+in an isolated profile, opens the project folder, runs the registered test
+profiles and checks discovery updates. See the [CLI contract](testing.md).
+
+## Live task inspection
+
+Run `python tests/harness/debug_tasks_tests.py --compiler dist/meo.exe`
+with the native compiler and optionally `--lldb-dap`. The probe creates a
+CLI package and uses the scheduler's heap accounting. It compares normal
+execution, source stops with inspection enabled and disabled, and detach
+while a worker waits on a local channel. A shutdown receipt requires
+ordered cleanup and zero remaining heap bytes. A separate isolate run
+checks an atomic stop, proxy isolation and retirement. Add `--profile` for
+a first-inspection time and task memory reads. Use `--compare` with an
+original 13.14 compiler to compare the same requests, including the
+formerly truncated recursive stack.
+
+Run `python tests/harness/debug_task_pages_tests.py --compiler dist/meo.exe`
+to inspect 17 tasks, 36 frames, 131 fields, a cycle, nested lists, maps,
+sets, captured values and UTF-8 continuations. The project replaces a
+weak target between stops and checks weak collection removal, expired
+closures, stale references and native resource state. Its exit check
+requires the exact release order and zero tracked isolate and process
+heap bytes. The installed extension-host test expands a parked map pair,
+scalar and strong and weak object fields in **Meo tasks**.
+`debug_map_tests.py` checks graph bounds, index growth and rollback,
+partial and corrupt reads, interrupted responses, allocation failure
+and adapter cleanup without an engine.
+
+## Ownership debugger profile
+
+Run `python tests/harness/debug_ownership_tests.py --compiler dist/meo.exe`
+with the matching native compiler path on each host. Use `--lldb-dap` for a
+non-default adapter. This creates a CLI project and compares inspection off
+and on across five stops. One stop asks only for counts and a scalar.
+The other four start with Watch, Variables or hover and repeat lookups.
+The harness sets `MEO_DEBUG_OWNERSHIP_PROFILE=1` to report per-request
+ownership memory reads, requested bytes, records, cache hits and cache
+storage on debugger stderr. The locals counters report the native Locals
+array size and the number of directly mapped entries before adding synthetic
+rows or recovering exception storage. The profile omits raw window bytes
+and addresses.
+Counts exclude other LLDB traffic. Stack and inspection timings measure
+client-observed wall time separately and exclude build and launch. Compare
+counts and cleanup invariants first. Timing varies with host activity.
+
+For matched measurements, save the previous compiler alongside its
+toolchain before rebuilding. Add `--compare dist/meo-1311b.exe --timings`
+to the command above, substituting the saved path on each host. Use the
+same LLDB adapter for both versions. After the inspection-off control the
+harness runs three pairs in alternating order. It reports the median
+of each request and the median of each per-run total. Variables time is
+included in inspection. The combined total adds stack and inspection
+within each run. The regression checks the visibility of all 34 pairs
+of strong and weak bindings and bounds the number of extra native locals
+in this fixture. It imposes no wall-time threshold.

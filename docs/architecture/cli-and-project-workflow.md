@@ -54,7 +54,7 @@ meo build [--debug]
 meo update [dependency.path]
 meo check [path]
 meo lsp --stdio
-meo test [path]
+meo test [path] [--list] [--json] [--module name | --test module::test_name]
 ```
 
 The existing forms remain:
@@ -347,14 +347,17 @@ hidden native build check. Target-header and linking failures remain in
 `bool test_*()` functions discovered from the analysis snapshot and prints
 `PASS <module>::<function>` or `FAIL <module>::<function>`.
 
-The command publishes `build/__meo_test_<module>` (`.exe` on Windows) through
-the existing host backend and lock, leaving the normal application artifact
-untouched. Exit status is 0 for passing tests, 1 for a test/build failure and
+The command publishes `build/__meo_test_<module>` (`.exe` on Windows)
+through the existing host backend and lock. For an application name starting
+with two underscores, the runner uses a single leading underscore to keep
+the basenames distinct. Build profile selection and output separation are
+checked in the shared plan under the package lock. Exit status is 0 for passing tests, 1 for a test/build failure and
 2 for invalid arguments. Test analysis and compilation use a scoped
 `allow_non_entry_main` option so an application module may keep its normal
 `main` when imported by a test module; only the true entry module is emitted
-as the C entry point. The first slice is limited to `bool` tests and has no
-filtering, per-test process isolation or `std.test` package. See the
+as the C entry point. Discovery checks calls without executing the runner.
+Machine runs isolate cases in separate children. `meo debug --dap --test`
+builds one selected case with the debug profile. See the
 [testing guide](../guides/testing.md) for the user-facing contract.
 
 ## Architecture and file placement

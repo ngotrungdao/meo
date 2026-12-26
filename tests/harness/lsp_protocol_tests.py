@@ -2,13 +2,13 @@
 """Scripted stdio tests for the LSP server core: framing, lifecycle, documents."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
-VERSION = "0.1.0"
 
 from lsp_client import LspClient, LspClientError
 
@@ -49,6 +49,10 @@ def main():
         })
         if "error" in initialize or "result" not in initialize:
             raise RuntimeError(f"initialize failed: {initialize!r}")
+        package = Path(__file__).resolve().parents[2] / "editors/vscode/package.json"
+        expected = json.loads(package.read_text(encoding="utf8"))["version"]
+        if initialize["result"].get("serverInfo", {}).get("version") != expected:
+            raise RuntimeError("installed language server and extension versions differ")
         capabilities = initialize["result"].get("capabilities", {})
         sync = capabilities.get("textDocumentSync")
         if not isinstance(sync, dict) or sync.get("change") != 1 or not sync.get("openClose"):

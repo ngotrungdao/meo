@@ -62,6 +62,7 @@ function activeProject(vscode) {
       typeof editor.document.uri.fsPath === "string") {
     const root = findProjectRoot(editor.document.uri.fsPath);
     if (root) return { root, sourceFile: editor.document.uri.fsPath };
+    return null;
   }
   const folders = vscode.workspace.workspaceFolders || [];
   const projects = folders.filter(folder => folder.uri &&
@@ -73,7 +74,44 @@ function activeProject(vscode) {
 }
 
 
+function programArgs(vscode, root, override) {
+  const values = override ?? vscode.workspace.getConfiguration("meo", vscode.Uri.file(root))
+    .get("programArgs", []);
+  if (!Array.isArray(values) || !values.every(value =>
+    typeof value === "string" && !value.includes("\0"))) {
+    vscode.window.showErrorMessage("Meo program arguments must be an array of strings without NUL.");
+    return undefined;
+  }
+  return values.length ? ["--", ...values] : [];
+}
+
+async function saveProject(vscode, root) {
+  const dirty = () => (vscode.workspace.textDocuments || []).filter(doc => {
+    if (!doc.isDirty || doc.uri.scheme !== "file") return false;
+    const owner = findProjectRoot(doc.uri.fsPath);
+    return owner && path.relative(root, owner) === "";
+  });
+  const files = dirty();
+  if (!files.length) return true;
+  const choice = await vscode.window.showWarningMessage(
+    "Save " + files.length + " changed file(s) in " + root + " before continuing?",
+    { modal: true }, "Save");
+  if (choice !== "Save") return false;
+  try {
+    for (const file of files) {
+      if (file.isDirty && !await file.save()) throw new Error(file.uri.fsPath);
+    }
+    if (dirty().length) throw new Error("Project files still have unsaved changes.");
+    return true;
+  } catch (error) {
+    vscode.window.showErrorMessage("Meo cancelled because saving failed: " + error.message);
+    return false;
+  }
+}
+
 module.exports = {
+  saveProject,
+  programArgs,
   findProjectRoot,
   getCompilerPath,
   resolveCompilerPath,

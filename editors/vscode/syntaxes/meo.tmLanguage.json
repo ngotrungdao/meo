@@ -15,6 +15,9 @@
       "include": "#numbers"
     },
     {
+      "include": "#loop-labels"
+    },
+    {
       "include": "#keywords"
     },
     {
@@ -100,6 +103,25 @@
         }
       ]
     },
+    "loop-labels": {
+      "patterns": [
+        {
+          "name": "entity.name.label.meo",
+          "match": "(?:[a-zA-Z_]|[^\\x00-\\x7f])(?:[a-zA-Z_0-9]|[^\\x00-\\x7f])*(?=\\s*:\\s*(?:while|for)\\b)"
+        },
+        {
+          "match": "\\b(break|continue)\\s+((?:[a-zA-Z_]|[^\\x00-\\x7f])(?:[a-zA-Z_0-9]|[^\\x00-\\x7f])*)(?=\\s*;)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.meo"
+            },
+            "2": {
+              "name": "entity.name.label.meo"
+            }
+          }
+        }
+      ]
+    },
     "keywords": {
       "patterns": [
         {
@@ -156,6 +178,9 @@
       "patterns": [
         {
           "include": "#strings"
+        },
+        {
+          "include": "#loop-labels"
         },
         {
           "include": "#keywords"

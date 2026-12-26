@@ -3,7 +3,10 @@
 
 #include "../../include/meo_debug_map.h"
 
+#include "source_stamp.h"
 struct MeoDebugMap {
+    uint64_t *stamps;
+    size_t stamp_count, stamp_capacity;
     char *compiler_name;
     char *compiler_version;
     uint64_t stdlib_revision;

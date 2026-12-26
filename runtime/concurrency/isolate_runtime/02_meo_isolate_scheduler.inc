@@ -9,6 +9,9 @@ static void meo_isolate_cancel(MeoTask *proxy) {
     meo_unlock();
     if (pending) {
         proxy->co.cancel_requested = 1;
+#ifdef MEO_DEBUG_TASKS
+        proxy->debug_link.words[5] = 1;
+#endif
         meo_task_wake(proxy, 1);
     }
 }
@@ -29,6 +32,9 @@ static void meo_collect_children(MeoIsolate *job) {
         *link = child->sibling;
         proxy->child = NULL;
         proxy->finished = 1;
+#ifdef MEO_DEBUG_TASKS
+        meo_debug_task_finish(proxy);
+#endif
         meo_task_wake(proxy, proxy->co.cancel_requested);
         meo_task_release(&proxy);
         free(child);
@@ -204,6 +210,12 @@ static void meo_isolate_launch(MeoTaskHandle *handle, MeoOwner *environment, Meo
     meo_debug_unregister_allocation(meo_allocation(environment->object));
 #endif
     proxy->refs = 2; handle->task = proxy;
+#ifdef MEO_DEBUG_TASKS
+    job->root.debug_id = job->root.debug_isolate =
+        proxy->debug_id = proxy->debug_isolate = meo_debug_task_id();
+    job->root.debug_parent = proxy->debug_parent = meo_current->debug_id;
+    meo_debug_link_task(proxy, 6);
+#endif
     job->sibling = meo_isolate->children;
     meo_isolate->children = job;
     meo_notify_locked(job);

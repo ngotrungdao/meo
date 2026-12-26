@@ -222,18 +222,12 @@ int meo_build_linux_package(int locked, int update, const char *target, unsigned
         goto cleanup;
     if (override && override->entry)
         package->manifest.entry = override->entry;
-    if (override && strcmp(package->manifest.kind, "application")) {
-        fputs("meo test requires an application package\n", stderr);
-        goto cleanup;
-    }
     if (!meo_package_plan_init(&plan, &request, package->manifest.kind, package->manifest.name)) {
         fputs("cannot prepare package build plan\n", stderr);
         goto cleanup;
     }
-    if (override) {
-        if (override->output_name) plan.output_name = override->output_name;
-        plan.library_build = 0;
-    }
+    if (!package_test_plan(&plan, override))
+        goto cleanup;
     if (plan.update) {
         status = 0;
         goto cleanup;

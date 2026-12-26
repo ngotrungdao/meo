@@ -507,7 +507,10 @@ static int parse_sources(JsonParser *parser, const JsonValue *root, MeoDebugMap 
         if (!field_string(parser, item, "path", &path) ||
             !field_string(parser, item, "encoding", &encoding))
             return 0;
-        if (meo_debug_map_add_source(map, path, encoding) == MEO_DEBUG_MAP_NO_ID) {
+        uint64_t stamp;
+        if (meo_debug_map_add_source(map, path, encoding) == MEO_DEBUG_MAP_NO_ID ||
+            (member(item, "stamp") && (!field_number(parser, item, "stamp", &stamp) ||
+                                       !meo_map_stamp_source(map, i, stamp)))) {
             parser_error(parser, "invalid source record %zu", i);
             return 0;
         }

@@ -28,19 +28,20 @@ void meo_lsp_analysis_destroy(MeoLspAnalysis *analysis) {
 int meo_lsp_analysis_open_project(MeoLspAnalysis *analysis, const char *root_path,
                                   char *error, size_t error_capacity) {
     if (!analysis) return 0;
-    if (analysis->project) {
-        meo_analysis_project_destroy(analysis->project);
-        analysis->project = NULL;
-    }
-    if (!root_path || !*root_path)
+    MeoAnalysisProject *next = meo_analysis_project_open(root_path, error, error_capacity);
+    if (!next)
         return 0;
-    analysis->project =
-        meo_analysis_project_open(root_path, error, error_capacity);
-    return analysis->project != NULL;
+    meo_analysis_project_destroy(analysis->project);
+    analysis->project = next;
+    return 1;
 }
 
 int meo_lsp_analysis_has_project(const MeoLspAnalysis *analysis) {
     return analysis && analysis->project != NULL;
+}
+
+const char *meo_lsp_document_module(MeoLspAnalysis *analysis, const char *path) {
+    return meo_analysis_document_module(analysis->project, path);
 }
 
 void meo_lsp_analysis_reset_overrides(MeoLspAnalysis *analysis) {
@@ -67,11 +68,15 @@ int meo_lsp_analysis_sync_overrides(MeoLspAnalysis *analysis,
     return 1;
 }
 
-int meo_lsp_analysis_check_project(MeoLspAnalysis *analysis,
+int meo_lsp_analysis_check_project(MeoLspAnalysis *analysis, const char *path,
                                    MeoAnalysisSnapshot **snapshot_out,
                                    char *error, size_t error_capacity) {
     if (!analysis || !analysis->project)
         return 0;
+    const char *module = meo_lsp_document_module(analysis, path);
+    if (module)
+        return meo_analysis_module_entry(analysis->service, analysis->project, module,
+                                       snapshot_out, error, error_capacity);
     return meo_analysis_service_analyze_project(
         analysis->service, analysis->project, snapshot_out,
         error, error_capacity);
@@ -94,4 +99,31 @@ int meo_lsp_analysis_check_raw(MeoLspAnalysis *analysis,
     if (snapshot_out) *snapshot_out = snapshot;
     else meo_analysis_snapshot_destroy(snapshot);
     return 1;
+}
+
+int meo_lsp_dependency_roots(MeoLspAnalysis *analysis,
+                             int (*visit)(void *, const char *), void *context) {
+    return analysis->project && meo_analysis_dependency_roots(analysis->project, visit, context);
+}
+
+int meo_lsp_visit_modules(MeoLspAnalysis *analysis,
+    int (*visit)(void *, const char *), void *context) {
+    return meo_analysis_visit_modules(analysis->project, visit, context);
+}
+
+int meo_lsp_module_snapshot(MeoLspAnalysis *analysis, const char *module,
+                            MeoAnalysisSnapshot **snapshot) {
+    char error[256] = {0};
+    if (meo_analysis_module_entry(analysis->service, analysis->project, module,
+                                  snapshot, error, sizeof(error))) return 1;
+    fprintf(stderr, "meo lsp: cannot index %s: %s\n", module, error);
+    return 0;
+}
+
+void meo_lsp_cursor(MeoLspAnalysis *analysis, struct MeoCursorQuery *query) {
+    meo_analysis_cursor(analysis ? meo_analysis_service_context(analysis->service) : NULL, query);
+}
+
+int meo_lsp_same_sources(MeoLspAnalysis *indexed, MeoLspAnalysis *fresh) {
+    return meo_analysis_same_sources(indexed->project, fresh->project);
 }

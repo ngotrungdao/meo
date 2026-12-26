@@ -128,7 +128,8 @@ const char *emit_c_lowering_list_storage_arguments(int list_type) {
 
 Value emit_c_lowering_temporary(EmitCContext *ctx, Value value) {
     const char *name = emit_c_format("meo_tmp_%d", ++ctx->temporary_id);
-    fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(value.type), name, value.code);
+    fprintf(ctx->output, "    %s%s %s = %s;\n",
+            emit_c_internal_local(ctx), emit_c_type(value.type), name, value.code);
     return (Value){name, value.type, value.present, 0, value.known_present};
 }
 
@@ -138,7 +139,7 @@ int emit_c_lowering_nullable(Value value) {
 
 const char *emit_c_lowering_cleanup_mark(EmitCContext *ctx) {
     const char *name = emit_c_format("meo_mark_%d", ++ctx->temporary_id);
-    fprintf(ctx->output, "    MeoOwner *%s = meo_owners;\n", name);
+    fprintf(ctx->output, "    %sMeoOwner *%s = meo_owners;\n", emit_c_internal_local(ctx), name);
     return name;
 }
 
@@ -237,7 +238,8 @@ void emit_c_revalidate_collection(EmitCContext *ctx, const char *slot, const cha
 
 void emit_c_lowering_track_weak(EmitCContext *ctx, const char *slot) {
     const char *entry = emit_c_format("meo_cleanup_%d", ++ctx->temporary_id);
-    fprintf(ctx->output, "    MeoOwner %s;\n    meo_track_weak(&%s, &%s);\n", entry, entry, slot);
+    fprintf(ctx->output, "    %sMeoOwner %s;\n    meo_track_weak(&%s, &%s);\n",
+            emit_c_internal_local(ctx), entry, entry, slot);
 }
 
 Value emit_c_lowering_weak_result_temporary(EmitCContext *ctx) {

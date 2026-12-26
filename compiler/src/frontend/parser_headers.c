@@ -49,9 +49,12 @@ void parser_headers(Parser *p) {
                     break;
             }
         } else {
-            Token qualifier = take(p, "as") ? parser_name(p, 0) : import_name;
+            entry->explicit_alias = take(p, "as");
+            Token qualifier = entry->explicit_alias ? parser_name(p, 0) : import_name;
             check_import_binding(p->unit, qualifier);
             entry->qualifier = qualifier.text;
+            if (entry->explicit_alias)
+                semantic_observe(MEO_SEMANTIC_ALIAS_DECLARATION, &qualifier, INVALID, entry, NULL);
         }
         require(p, ";");
     }

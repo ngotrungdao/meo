@@ -20,6 +20,31 @@ Keep the existing [ownership rules](ownership.md#outstanding-asynchronous-operat
 and [native boundary](io-and-native.md). A call can suspend even if it
 sometimes completes immediately.
 
+## Debugger observation
+
+A source debugger may take a read-only sample at entry to an existing
+mapped statement. A native debugger stop freezes execution. It does not
+park a coroutine, run a scheduler turn, deliver cancellation, release an
+atomic region or advance a `finally` block. Continue and detach leave the
+next language operation and cleanup order unchanged. Wall time and external
+deadlines may still advance while the debugger is stopped.
+
+Each isolate publishes only its own logical task state. A parent may report
+a child through its existing proxy. It cannot inspect the child's stack.
+Observation must not retain a managed root, promote a weak reference, invoke
+user code or introduce a suspension point. The last mapped statement can
+precede an internal poll. The mapping describes the last statement entered.
+The debugger may read a live local from a parked frame only while it can
+establish that the frame, binding and storage are still valid. In particular,
+a weak target can expire while its task is parked. Revalidate it in the owning
+isolate at each stop. An old address cannot establish identity.
+A pause-local reference expires on resume or detach. Completion
+and cancellation remove access to suspended locals. This live view is
+independent of the await history copied into an exception.
+
+See [task inspection](../architecture/debugger-roadmap.md#async-tasks-and-isolates)
+for the opt-in view and its limits.
+
 ## Implementation audit
 
 | Path before 7.8.2 | Evidence | Consolidation decision |

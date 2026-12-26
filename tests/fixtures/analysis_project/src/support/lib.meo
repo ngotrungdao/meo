@@ -1,0 +1,3 @@
+module support;
+
+public int64 supply() { return 1; }

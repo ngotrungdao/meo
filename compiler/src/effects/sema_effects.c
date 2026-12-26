@@ -722,13 +722,15 @@ static int try_block(Analysis *a, Statement *s, Variable *env, Control *control)
     return normal.reached;
 }
 
-static void jump(Analysis *a, StatementKind kind, Variable *env, Control *control) {
+static void jump(Analysis *a, Statement *jump_stmt, Variable *env, Control *control) {
+    StatementKind kind = jump_stmt->kind;
     /* Break/continue can cross finalizers that replace a callable. */
     for (Control *f = control; f; f = f->outer) {
         Statement *s = f->statement;
         if (s->kind == TRY) {
             if (!block(a, s->finally_body, env, f->outer)) return;
-        } else if (kind == BREAK || s->kind != SWITCH) {
+        } else if (jump_stmt->loop_label ? jump_stmt->loop_label == s->loop_label :
+                   kind == BREAK || s->kind != SWITCH) {
             arrive(kind == BREAK ? &f->breaks : &f->continues, env);
             return;
         }
@@ -816,7 +818,7 @@ static int block(Analysis *a, Statement *s, Variable *env, Control *control) {
             if (!try_block(a, s, env, control)) return 0;
             break;
         case CONTINUE: case BREAK:
-            jump(a, s->kind, env, control);
+            jump(a, s, env, control);
             return 0;
         case RETURN:
             if (callable(a->current->function->type))

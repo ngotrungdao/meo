@@ -2,6 +2,7 @@
 #define _XOPEN_SOURCE 700
 #include "debug_session.h"
 #include "../../common/debug_plan.h"
+#include "../../test/test_command.h"
 #include "../../common/package_manifest.h"
 #include "../../debug/dap_message.h"
 #include "../../debug/dap_server.h"
@@ -106,7 +107,7 @@ static char *read_file(const char *path, int *length) {
         return NULL;
     }
     size_t got = fread(text, 1, (size_t)end, file);
-    if (got != (size_t)end || fclose(file)) {
+    if (fclose(file) || got != (size_t)end) {
         free(text);
         return NULL;
     }
@@ -139,7 +140,7 @@ static char *discover_root(const char *start) {
 }
 
 static void debug_usage(FILE *stream) {
-    fputs("usage: meo debug --dap [-- program arguments...]\n", stream);
+    fputs("usage: meo debug --adapter-path\n       meo debug --dap [--test module::test_name | -- program arguments...]\n", stream);
 }
 
 typedef struct {
@@ -150,7 +151,7 @@ typedef struct {
 static int adapter_write(void *data, const char *body, size_t length) {
     PosixAdapterWriter *writer = data;
     pthread_mutex_lock(writer->lock);
-    int ok = meo_dap_write_message(writer->file, body, length);
+    int ok = writer->file && meo_dap_write_message(writer->file, body, length);
     pthread_mutex_unlock(writer->lock);
     return ok;
 }
@@ -170,8 +171,23 @@ static void *dap_pump_thread(void *data) {
                                  error, sizeof(error));
     if (!ok)
         fprintf(stderr, "meo debug: %s\n", error[0] ? error : "DAP forwarding failed\n");
+    pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, NULL);
+    pthread_mutex_lock(pump->writer->lock);
+    pump->writer->file = NULL;
     fclose(pump->to_adapter);
+    pthread_mutex_unlock(pump->writer->lock);
     return NULL;
+}
+
+static char *resolve_source(const char *path) {
+    return realpath(path, NULL);
+}
+
+static int find_adapter(char **path) {
+    if (meo_macos_lldb_dap_find(path))
+        return 1;
+    fputs("meo debug: LLDB DAP not found; install Xcode and check xcrun --find lldb-dap or set MEO_LLDB_DAP to an executable path\n", stderr);
+    return 0;
 }
 
 int meo_macos_debug_command(int argc, char **argv, MeoMacDebugBuild build) {
@@ -181,7 +197,15 @@ int meo_macos_debug_command(int argc, char **argv, MeoMacDebugBuild build) {
         return 0;
     }
     size_t first_argument = 0;
-    if (!meo_debug_parse_utf8(argc, argv, &first_argument)) {
+    int mode = meo_debug_parse_utf8(argc, argv, &first_argument);
+    if (mode == MEO_DEBUG_ADAPTER_PATH) {
+        char *selected = NULL;
+        if (!find_adapter(&selected)) return 1;
+        puts(selected);
+        free(selected);
+        return 0;
+    }
+    if (mode == MEO_DEBUG_INVALID) {
         debug_usage(stderr);
         return 2;
     }
@@ -215,7 +239,23 @@ int meo_macos_debug_command(int argc, char **argv, MeoMacDebugBuild build) {
         fprintf(stderr, "meo debug: %s: application package has no name\n", manifest_path);
         goto cleanup;
     }
-    name = strdup(manifest.name);
+    if (!find_adapter(&adapter)) {
+        goto cleanup;
+    }
+    if (chdir(root)) {
+        fprintf(stderr, "meo debug: cannot enter project directory: %s\n", strerror(errno));
+        goto cleanup;
+    }
+    int build_status = mode == MEO_DEBUG_TEST
+        ? meo_test_debug_build(argv[4], &name) : build();
+    if (chdir(cwd)) {
+        fprintf(stderr, "meo debug: cannot restore working directory: %s\n", strerror(errno));
+        build_status = 1;
+    }
+    if (build_status)
+        goto cleanup;
+    if (mode != MEO_DEBUG_TEST)
+        name = strdup(manifest.name);
     char *build_root = join_path(root, "build");
     debug_dir = build_root ? join_path(build_root, "debug") : NULL;
     free(build_root);
@@ -225,21 +265,6 @@ int meo_macos_debug_command(int argc, char **argv, MeoMacDebugBuild build) {
         fputs("meo debug: cannot prepare debug artifact paths\n", stderr);
         goto cleanup;
     }
-    if (!meo_macos_lldb_dap_find(&adapter)) {
-        fputs("meo debug: LLDB DAP not found; install lldb-dap or set MEO_LLDB_DAP\n", stderr);
-        goto cleanup;
-    }
-    if (chdir(root)) {
-        fprintf(stderr, "meo debug: cannot enter project directory: %s\n", strerror(errno));
-        goto cleanup;
-    }
-    int build_status = build();
-    if (chdir(cwd)) {
-        fprintf(stderr, "meo debug: cannot restore working directory: %s\n", strerror(errno));
-        build_status = 1;
-    }
-    if (build_status)
-        goto cleanup;
     struct stat info;
     if (stat(executable, &info) || !S_ISREG(info.st_mode)) {
         fputs("meo debug: debug build did not publish an executable\n", stderr);
@@ -258,6 +283,9 @@ int meo_macos_debug_command(int argc, char **argv, MeoMacDebugBuild build) {
                 view_error[0] ? view_error : "unknown error");
         goto cleanup;
     }
+    meo_debug_view_set_resolver(view, resolve_source);
+    if (mode == MEO_DEBUG_TEST)
+        meo_debug_view_hide_runner(view);
     MeoDebugPlan plan = {
         .program = executable,
         .cwd = cwd,
@@ -309,6 +337,13 @@ int meo_macos_debug_command(int argc, char **argv, MeoMacDebugBuild build) {
         fputs("meo debug: cannot open adapter request stream\n", stderr);
         goto cleanup;
     }
+    FILE *from_adapter = fdopen(output_bridge[0], "rb");
+    if (!from_adapter) {
+        fputs("meo debug: cannot open adapter output stream\n", stderr);
+        close(output_bridge[0]);
+        fclose(to_adapter);
+        goto cleanup;
+    }
     pthread_mutex_t adapter_write_lock = PTHREAD_MUTEX_INITIALIZER;
     PosixAdapterWriter adapter_writer = {to_adapter, &adapter_write_lock};
     meo_debug_view_set_writer(view, adapter_write, &adapter_writer);
@@ -317,17 +352,12 @@ int meo_macos_debug_command(int argc, char **argv, MeoMacDebugBuild build) {
     int thread_started = pthread_create(&pump_thread, NULL, dap_pump_thread, &pump) == 0;
     if (!thread_started) {
         fclose(to_adapter);
-        close(output_bridge[0]);
+        fclose(from_adapter);
+        pthread_mutex_destroy(&adapter_write_lock);
         kill(adapter_pid, SIGTERM);
         while (waitpid(adapter_pid, &status, 0) < 0 && errno == EINTR) {}
         adapter_pid = -1;
         fputs("meo debug: cannot start DAP request forwarding\n", stderr);
-        goto cleanup;
-    }
-    FILE *from_adapter = fdopen(output_bridge[0], "rb");
-    if (!from_adapter) {
-        fputs("meo debug: cannot open adapter output stream\n", stderr);
-        kill(adapter_pid, SIGTERM);
         goto cleanup;
     }
     int adapter_pipe_ok = 1;
@@ -381,12 +411,17 @@ int meo_macos_debug_command(int argc, char **argv, MeoMacDebugBuild build) {
     }
     adapter_pid = -1;
     pthread_cancel(pump_thread);
+    pthread_join(pump_thread, NULL);
+    if (adapter_writer.file) fclose(adapter_writer.file);
+    pthread_mutex_destroy(&adapter_write_lock);
     if (WIFEXITED(adapter_status))
         status = WEXITSTATUS(adapter_status);
     else if (WIFSIGNALED(adapter_status))
         status = 128 + WTERMSIG(adapter_status);
     else
         status = 1;
+    if (status)
+        fprintf(stderr, "meo debug: LLDB DAP %s exited with status %d; check adapter compatibility and MEO_LLDB_DAP\n", adapter, status);
 cleanup:
     if (adapter_pid > 0) {
         kill(adapter_pid, SIGTERM);

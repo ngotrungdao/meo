@@ -76,7 +76,7 @@ async function run() {
     const extension = vscode.extensions.getExtension("meo-lang.meo");
     assert.ok(extension, "installed Meo extension was not discovered");
     report.extension = extension.id;
-    await extension.activate();
+    const api = await extension.activate();
     stage("extension-activated", { extension: extension.id });
 
     const languageIds = await vscode.languages.getLanguages();
@@ -91,6 +91,10 @@ async function run() {
 
     await vscode.workspace.getConfiguration("meo").update(
       "compilerPath", compiler, vscode.ConfigurationTarget.Global);
+    await vscode.workspace.getConfiguration("meo").update(
+      "debugTasks", true, vscode.ConfigurationTarget.Global);
+    await vscode.workspace.getConfiguration("meo").update(
+      "programArgs", ["two words", "B\u00ecnh", ""], vscode.ConfigurationTarget.Global);
     const document = await vscode.workspace.openTextDocument(
       vscode.Uri.file(source));
     await vscode.window.showTextDocument(document, { preview: false });
@@ -110,7 +114,7 @@ async function run() {
     report.trace = trace;
     let resolveStopped;
     let stopTimer;
-    const stoppedPromise = new Promise((resolve, reject) => {
+    const nextStop = () => new Promise((resolve, reject) => {
       stopTimer = setTimeout(() => reject(
         new Error("timed out waiting for meo stopped event")), 90000);
       resolveStopped = body => {
@@ -118,6 +122,7 @@ async function run() {
         resolve(body);
       };
     });
+    const stoppedPromise = nextStop();
     const tracker = vscode.debug.registerDebugAdapterTrackerFactory("meo", {
       createDebugAdapterTracker(session) {
         return {
@@ -208,6 +213,71 @@ async function run() {
     report.hover = { expression: "v_input", result: evaluated.result,
       type: evaluated.type };
 
+    const { scopes } = await session.customRequest("scopes", { frameId: item.id });
+    const tasks = scopes.find(scope => scope.name === "Meo tasks");
+    assert.ok(tasks, "missing logical tasks scope");
+    const expand = async node => (await session.customRequest("variables", {
+      variablesReference: node.variablesReference,
+    })).variables;
+    const taskRows = await expand(tasks);
+    const parked = taskRows.find(task => task.value.includes("ready"));
+    assert.ok(parked, JSON.stringify(taskRows));
+    const taskFrames = await expand(parked);
+    const samples = await expand(taskFrames[0]);
+    assert.ok(samples.some(v => v.name === "v_waiting" && v.value === "17"),
+      JSON.stringify(samples));
+    for (const [name, role] of [["s_parked", "strong"], ["w_parked", "weak"]]) {
+      const badge = samples.find(v => v.name === name);
+      assert.strictEqual(badge?.meoOwnership, role, JSON.stringify(samples));
+      const fields = await expand(badge);
+      assert.ok(fields.some(v => v.name === "v_number" && v.value === "57"),
+        JSON.stringify(fields));
+    }
+    const entries = await expand(samples.find(v => v.name === "s_values"));
+    const pair = await expand(entries[0]);
+    assert.deepStrictEqual(pair.map(v => [v.name, v.value]), [["key", '"parked" [6 bytes]'], ["value", "91"]]);
+    report.taskInspection = true;
+    const scope = scopes.find(scope => scope.name === "Locals");
+    const counts = /([0-9]+) objects, ([0-9]+) weak controls/.exec(scope.meoIsolate);
+    assert.ok(counts && Number(counts[1]) > 32 && Number(counts[2]) > 32);
+    const early = await session.customRequest("evaluate", {
+      expression: "w_badge?.v_number", frameId: item.id, context: "watch",
+    });
+    assert.strictEqual(early.result, "42");
+    const { variables } = await session.customRequest("variables", {
+      variablesReference: scope.variablesReference,
+    });
+    for (const [expression, expected] of [["v_label", '"雪" [3 bytes]'], ["v_sample", "Sample"]]) {
+      const local = variables.find(variable => variable.name === expression);
+      assert.strictEqual(local.value, expected);
+      await Promise.all(["watch", "hover"].map(async context => {
+        const result = await session.customRequest("evaluate", { expression, frameId: item.id, context });
+        assert.strictEqual(result.result, local.value);
+        assert.strictEqual(result.type, local.type);
+      }));
+    }
+    assert.strictEqual(variables.find(v => v.name === "v_balance")?.value, "42");
+    assert.match(variables.find(v => v.name === "w_pad33").value, /weak live/);
+    const badge = variables.find(variable => variable.name === "w_badge");
+    assert.match(badge.value, /weak live/);
+    assert.strictEqual(variables.find(v => v.name === "[isolate]")?.value, scope.meoIsolate);
+    for (const context of ["watch", "hover"]) {
+      const value = await session.customRequest("evaluate", {
+        expression: "w_badge?.v_number", frameId: item.id, context,
+      });
+      assert.strictEqual(value.result, "42");
+    }
+    stage("inspected-weak-reference");
+    const stepped = nextStop();
+    await session.customRequest("next", { threadId: stoppedBody.threadId });
+    const after = await stepped;
+    assert.strictEqual(after.reason, "step");
+    const frames = await session.customRequest("stackTrace", {
+      threadId: after.threadId, startFrame: 0, levels: 8,
+    });
+    assert.strictEqual(frames.stackFrames[0].line, breakpointLine + 3);
+    assert.strictEqual(frames.stackFrames[0].name, item.name);
+    stage("stepped-over-labeled-break");
     await session.customRequest("continue", { threadId: stoppedBody.threadId });
     await terminatePromise;
     report.terminated = true;
@@ -215,6 +285,79 @@ async function run() {
     vscode.debug.removeBreakpoints([breakpoint]);
     tracker.dispose();
     terminationWatcher.dispose();
+    stage("test-explorer");
+    const { controller, runProfile, debugProfile } = api.tests;
+    const getGroup = () => controller.items.get(vscode.Uri.file(project).toString())
+      ?.children.get("editor_host_test");
+    const until = async predicate => {
+      for (let n = 0; n < 150; ++n) {
+        if (predicate()) return;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      const errors = [];
+      controller.items.forEach(item => errors.push([item.id, item.error]));
+      throw new Error("Missing Test Explorer update " + JSON.stringify(errors));
+    };
+    await controller.refreshHandler();
+    await until(() => getGroup()?.children.size === 2);
+    stage("test-explorer-edits");
+    const testSource = getGroup().children.get("test_pass").uri;
+    const testDoc = await vscode.workspace.openTextDocument(testSource);
+    const edit = new vscode.WorkspaceEdit();
+    const range = getGroup().children.get("test_pass").range;
+    assert.strictEqual(testDoc.getText(range), "test_pass");
+    edit.replace(testSource, range, "test_edited");
+    assert.ok(await vscode.workspace.applyEdit(edit));
+    await until(() => getGroup()?.children.get("test_edited"));
+    assert.ok(!fs.readFileSync(testSource.fsPath, "utf8").includes("test_edited"));
+    const revert = new vscode.WorkspaceEdit();
+    revert.replace(testSource, getGroup().children.get("test_edited").range, "test_pass");
+    assert.ok(await vscode.workspace.applyEdit(revert));
+    await testDoc.save();
+    await until(() => getGroup()?.children.get("test_pass"));
+    const perform = async (profile, item, cancel = false, exclude) => {
+      const source = new vscode.CancellationTokenSource();
+      try {
+        if (cancel) source.cancel();
+        const request = new vscode.TestRunRequest([item], exclude, profile);
+        const results = await profile.runHandler(request, source.token);
+        return Array.from(results.values()).sort();
+      } finally { source.dispose(); }
+    };
+    stage("test-explorer-run");
+    assert.deepStrictEqual(await perform(runProfile, getGroup()), ["failed", "passed"]);
+    assert.deepStrictEqual(await perform(runProfile, getGroup(), false, [getGroup().children.get("test_false")]),
+      ["passed"]);
+    assert.deepStrictEqual(await perform(runProfile, getGroup(), true), ["cancelled", "cancelled"]);
+    const chosen = getGroup().children.get("test_pass");
+    assert.deepStrictEqual(await perform(runProfile, chosen), ["passed"]);
+    stage("test-explorer-debug");
+    report.testTrace = [];
+    const probe = vscode.debug.registerDebugAdapterTrackerFactory("meo", {
+      createDebugAdapterTracker(session) {
+        report.testConfig = session.configuration.meoTest;
+        return {
+          onDidSendMessage(message) {
+            if (message.event || !message.success)
+              report.testTrace.push([message.event, message.body?.exitCode, message.message, message.body?.output]);
+          },
+          onError(error) { report.testTrace.push(String(error)); },
+          onExit(code) { report.testTrace.push(["exit", code]); },
+        };
+      },
+    });
+    try { assert.deepStrictEqual(await perform(debugProfile, chosen), ["passed"]); }
+    finally { probe.dispose(); }
+    assert.strictEqual(report.testConfig, "editor_host_test::test_pass");
+    assert.ok(report.testTrace.some(row => row[0] === "exited" && row[1] === 0));
+    assert.deepStrictEqual(await perform(debugProfile, getGroup().children.get("test_false")), ["failed"]);
+    stage("test-explorer-rename");
+    const moved = path.join(path.dirname(testSource.fsPath), "moved.meo");
+    fs.renameSync(testSource.fsPath, moved);
+    await until(() => getGroup()?.children.get("test_pass")?.uri.fsPath === moved);
+    fs.unlinkSync(moved);
+    await until(() => !getGroup());
+    report.testExplorer = true;
     report.ok = true;
     writeReport(reportPath, report);
   } catch (error) {

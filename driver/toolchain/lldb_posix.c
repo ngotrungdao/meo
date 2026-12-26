@@ -1,10 +1,16 @@
-#define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
 #include "lldb_posix.h"
 #include <limits.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
+
+static int executable(const char *path) {
+    struct stat info;
+    return !stat(path, &info) && S_ISREG(info.st_mode) && !access(path, X_OK);
+}
 
 static char *join_path(const char *directory, const char *name) {
     size_t a = strlen(directory), b = strlen(name);
@@ -25,15 +31,16 @@ int meo_posix_lldb_dap_find(char **result) {
     *result = NULL;
     const char *override = getenv("MEO_LLDB_DAP");
     if (override && *override) {
-        if (access(override, X_OK))
+        if (!executable(override))
             return 0;
-        *result = strdup(override);
+        *result = realpath(override, NULL);
         return *result != NULL;
     }
     const char *path = getenv("PATH");
     if (!path || !*path)
         return 0;
-    static const char *const names[] = {"lldb-dap", "lldb-dap-21", "lldb-dap-20",
+    static const char *const names[] = {"lldb-dap", "lldb-dap-23", "lldb-dap-22",
+                                        "lldb-dap-21", "lldb-dap-20",
                                         "lldb-dap-19", "lldb-dap-18"};
     char *copy = strdup(path);
     if (!copy)
@@ -45,10 +52,11 @@ int meo_posix_lldb_dap_find(char **result) {
         if (*cursor) {
             for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
                 char *candidate = join_path(cursor, names[i]);
-                if (candidate && !access(candidate, X_OK)) {
-                    *result = candidate;
+                if (candidate && executable(candidate)) {
+                    *result = realpath(candidate, NULL);
+                    free(candidate);
                     free(copy);
-                    return 1;
+                    return *result != NULL;
                 }
                 free(candidate);
             }

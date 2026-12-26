@@ -1,0 +1,109 @@
+module labeled_loops;
+import std.console { print };
+
+class Cell { int64 v_id; }
+exception Stop {}
+exception Wrong {}
+class Source iterates Cursor {}
+class Cursor {
+    int64 v_pos;
+    constructor(Source w_source) {}
+    bool moveNext() {
+        this?.v_pos = (this?.v_pos ?? 0) + 1;
+        return (this?.v_pos ?? 0) <= 3;
+    }
+    int64 current() { return this?.v_pos ?? 0; }
+}
+
+int64 proven(int64? v_value) {
+    outer: while (true) {
+        while (true) {
+            if (v_value != null) { break outer; }
+            v_value = 9;
+            continue outer;
+        }
+    }
+    return v_value;
+}
+
+T choose<T : value>(T v_input) {
+    outer: while (true) {
+        while (true) { break outer; }
+    }
+    return v_input;
+}
+
+void main() {
+    if (proven(null) != 9 || choose<int64>(3) != 3) { throw Wrong(); }
+    Cell w_outer = null;
+    Cell w_inner = null;
+    int64 v_round = 0;
+    int64 v_trace = 0;
+    outer: while (v_round < 3) {
+        if (w_outer != null) { throw Wrong(); }
+        v_round = v_round + 1;
+        Cell s_outer = new Cell();
+        w_outer = s_outer;
+        try {
+            while (true) {
+                try {
+                    Cell s_inner = new Cell();
+                    w_inner = s_inner;
+                    switch (v_round) {
+                        case 1: continue outer;
+                        default: break outer;
+                    }
+                } finally {
+                    if (w_inner != null || w_outer == null) { throw Wrong(); }
+                    v_trace = v_trace * 10 + 1;
+                }
+            }
+        } finally {
+            v_trace = v_trace * 10 + 2;
+        }
+        throw Wrong();
+    }
+    if (w_outer != null || w_inner != null || v_round != 2) { throw Wrong(); }
+    print(v_trace);
+
+    List<string> s_names = new List<string>();
+    s_names.add("first");
+    s_names.add("second");
+    s_names.add("never");
+    outer: for (string v_name in s_names) {
+        for (string v_other in s_names) {
+            print(v_name);
+            if (v_name == "first") { continue outer; }
+            break outer;
+        }
+    }
+    s_names.add("after");
+    Source s_source = new Source();
+    int64 v_sum = 0;
+    cursor: for (int64 v_item in s_source) {
+        while (true) {
+            v_sum = v_sum + v_item;
+            if (v_item == 1) { continue cursor; }
+            break cursor;
+        }
+    }
+    print(v_sum);
+
+    try {
+        leave: while (true) {
+            try { break leave; }
+            finally { throw Stop(); }
+        }
+        throw Wrong();
+    } catch (Stop v_stop) {
+        print(4);
+    }
+    exitLoop: while (true) {
+        try { throw Stop(); }
+        catch (Stop v_error) { break exitLoop; }
+        finally {
+            local: while (true) { break local; }
+            print(5);
+        }
+    }
+}

@@ -355,7 +355,7 @@ FlowRoutes emit_c_statement_switch(EmitCContext *ctx, Function *function, Statem
     const char *scope = emit_c_lowering_cleanup_mark(ctx);
     const char *label = emit_c_format("meo_switch_end_%u", (unsigned)++ctx->temporary_id);
     LoopBoundary switch_boundary = {
-        scope, ctx->active_exception_context, loop_boundary, 0, label
+        scope, ctx->active_exception_context, loop_boundary, 0, label, NULL, NULL
     };
     FlowPlan plan = flow_plan_control(s);
     emit_switch_arms(ctx, s->value, s->switch_arms, function, &switch_boundary, NULL, INVALID);

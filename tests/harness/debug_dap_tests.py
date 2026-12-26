@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 from debug_engine_probe import Dap
@@ -62,6 +63,28 @@ def main():
         source = caller / "main.meo"
         source.write_text(SOURCE, encoding="utf-8")
         (caller / "launch_marker.txt").write_text("MARK", encoding="utf-8")
+        run([str(compiler), "build"], project)
+        selected = run([str(compiler), "debug", "--adapter-path"], caller)
+        adapter = Path(selected.stdout.decode("utf-8").strip())
+        if not adapter.is_absolute() or not adapter.is_file():
+            raise RuntimeError(f"invalid adapter selection: {adapter}")
+        print("LLDB DAP:", adapter)
+        query = [str(compiler), "debug", "--adapter-path"]
+        override = dict(os.environ, MEO_LLDB_DAP=str(work))
+        invalid = subprocess.run(query, cwd=caller, env=override, capture_output=True)
+        if not invalid.returncode or invalid.stdout or b"MEO_LLDB_DAP" not in invalid.stderr:
+            raise RuntimeError("directory override was accepted or silently ignored")
+        if sys.platform.startswith("linux"):
+            override.pop("MEO_LLDB_DAP")
+            override["PATH"] = str(work)
+            (work / "lldb-dap-23").symlink_to(adapter)
+            located = run(query, caller, override)
+            if Path(located.stdout.decode().strip()) != adapter:
+                raise RuntimeError("versioned Linux adapter discovery failed")
+        if sys.platform == "darwin" and not os.getenv("MEO_LLDB_DAP"):
+            expected = run(["/usr/bin/xcrun", "--find", "lldb-dap"], caller)
+            if expected.stdout.strip() != selected.stdout.strip():
+                raise RuntimeError("active Xcode adapter was not selected")
         command = [str(compiler), "debug", "--dap", "--", "alpha beta", "--second"]
         log_path = work / "lldb-dap.stderr.log"
         dap = Dap(command, caller, log_path)
@@ -140,6 +163,10 @@ def main():
         if not rejected.returncode or b"requires an application package" not in rejected.stderr or \
                 rejected.stdout:
             raise RuntimeError("debug command did not reject a library package")
+        artifacts = project / "build" / "debug"
+        before = {p: p.read_bytes() for p in artifacts.iterdir() if p.is_file()}
+        if not before or not any(p.name.endswith(".meodbg.json") for p in before):
+            raise RuntimeError("missing prior debug artifacts")
         missing_env = os.environ.copy()
         missing_env["MEO_LLDB_DAP"] = str(work / "missing-lldb-dap")
         missing_debugger = subprocess.run([str(compiler), "debug", "--dap"], cwd=caller,
@@ -153,6 +180,8 @@ def main():
                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if not failed_build.returncode or failed_build.stdout:
             raise RuntimeError("debug command did not report a failed debug build")
+        if any(p.read_bytes() != data for p, data in before.items()):
+            raise RuntimeError("failed debug build replaced existing artifacts")
         print("PASS debug DAP error paths")
         if args.keep:
             print("retained: " + str(work))

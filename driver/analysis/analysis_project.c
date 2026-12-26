@@ -161,7 +161,7 @@ static int analyze_project_sources(MeoAnalysisService *service,
                                    const MeoSource *entry, size_t entry_count,
                                    MeoAnalysisSnapshot **snapshot_out,
                                    char *error, size_t error_capacity,
-                                   int allow_non_entry_main) {
+                                   int allow_non_entry_main, int library) {
     if (!snapshot_out)
         return 0;
     *snapshot_out = NULL;
@@ -194,8 +194,8 @@ static int analyze_project_sources(MeoAnalysisService *service,
         .allow_non_entry_main = allow_non_entry_main,
     };
     MeoAnalysisResult result = {0};
-    int decided = meo_analysis_analyze_query(
-        query.analysis, &analysis, &result);
+    int decided = compiler_analyze_project_query(
+        query.analysis, &analysis, &result, library);
     free_owned_sources(&query);
     if (!decided) {
         meo_analysis_result_destroy(&result);
@@ -232,7 +232,8 @@ int meo_analysis_service_analyze_project(MeoAnalysisService *service,
         return 0;
     }
     return analyze_project_sources(service, project, entry, entry_count,
-                                   snapshot_out, error, error_capacity, 0);
+                                   snapshot_out, error, error_capacity, 0,
+                                   !strcmp(project->package->manifest.kind, "library"));
 }
 
 int meo_analysis_project_analyze_sources(MeoAnalysisService *service,
@@ -248,5 +249,156 @@ int meo_analysis_project_analyze_sources(MeoAnalysisService *service,
     }
     return analyze_project_sources(service, project, sources, count,
                                    snapshot_out, error, error_capacity,
-                                   allow_non_entry_main);
+                                   allow_non_entry_main, 0);
+}
+
+const char *meo_analysis_application_name(const MeoAnalysisProject *project) {
+    return !strcmp(project->package->manifest.kind, "application")
+        ? project->package->manifest.name : NULL;
+}
+
+static int is_test_module(const char *name) {
+    size_t n = strlen(name);
+    return n >= 5 && !strcmp(name + n - 5, "_test");
+}
+
+const char *meo_analysis_next_test(MeoAnalysisProject *project, const char *previous,
+                                   const char *selected,
+                                   const MeoSource **files, size_t *count) {
+    *files = NULL;
+    *count = 0;
+    for (ModuleDir *m = project->package->modules; m; m = m->next) {
+        if (previous && strcmp(m->name, previous) <= 0)
+            continue;
+        if (is_test_module(m->name) && (!selected || !strcmp(selected, m->name))) {
+            package_load_module(&project->graph, project->package, m->name, files, count);
+            return m->name;
+        }
+    }
+    return NULL;
+}
+
+/* The package loader replaces paths with file records on the first load.
+   Both representations use canonical paths from the same directory scan. */
+const char *meo_analysis_document_module(MeoAnalysisProject *project, const char *path) {
+    if (!project || !path)
+        return NULL;
+    PackagePath *candidate = package_path_from_utf8(path);
+    if (!candidate)
+        return NULL;
+    const char *name = NULL;
+    for (ModuleDir *m = project->package->modules; m && !name; m = m->next) {
+        for (size_t i = 0; i < m->count; ++i) {
+            if (m->files ? !strcmp(path, m->files[i].path)
+                         : package_path_equal(candidate, m->paths[i])) {
+                name = m->name;
+                break;
+            }
+        }
+    }
+    free(candidate);
+    return name;
+}
+
+char *meo_analysis_test_runner_path(const char *source_path) {
+    const char *slash = strrchr(source_path, '/');
+    const char *backslash = strrchr(source_path, '\\');
+    const char *separator = slash;
+    if (backslash && (!separator || backslash > separator))
+        separator = backslash;
+    size_t prefix = separator ? (size_t)(separator - source_path) + 1 : 0;
+    static const char leaf[] = "__meo_test_runner.meo";
+    char *path = malloc(prefix + sizeof(leaf));
+    if (!path)
+        return NULL;
+    memcpy(path, source_path, prefix);
+    memcpy(path + prefix, leaf, sizeof(leaf));
+    return path;
+}
+
+int meo_analysis_module_entry(MeoAnalysisService *service, MeoAnalysisProject *project,
+                            const char *module, MeoAnalysisSnapshot **snapshot,
+                            char *error, size_t error_capacity) {
+    const MeoSource *files = NULL;
+    size_t count = 0;
+    *snapshot = NULL;
+    if (!package_load_module(&project->graph, project->package, module, &files, &count) ||
+        !count || count >= SIZE_MAX / sizeof(MeoSource)) {
+        set_error(error, error_capacity, "cannot load module sources");
+        return 0;
+    }
+    if (!is_test_module(module)) {
+        const MeoSource *entry = NULL;
+        size_t entry_count = 0;
+        int loaded = package_entry_sources(&project->graph, project->package,
+                                           &entry, &entry_count);
+        if (loaded && files == entry)
+            return meo_analysis_service_analyze_project(service, project, snapshot,
+                                                        error, error_capacity);
+        return analyze_project_sources(service, project, files, count, snapshot,
+                                       error, error_capacity, 1, 1);
+    }
+    /* Match the generated test entry without emitting or executing it. */
+    char *path = meo_analysis_test_runner_path(files[0].path);
+    size_t size = strlen(module) + sizeof("module ;\nvoid main() {}\n");
+    char *text = malloc(size);
+    MeoSource *sources = calloc(count + 1, sizeof(*sources));
+    int ok = 0;
+    if (path && text && sources) {
+        snprintf(text, size, "module %s;\nvoid main() {}\n", module);
+        memcpy(sources, files, count * sizeof(*sources));
+        sources[count] = (MeoSource){path, text};
+        ok = meo_analysis_project_analyze_sources(service, project, sources, count + 1,
+                                                  snapshot, error, error_capacity, 1);
+    } else {
+        set_error(error, error_capacity, "cannot allocate test entry");
+    }
+    free(sources);
+    free(text);
+    free(path);
+    return ok;
+}
+
+int meo_analysis_dependency_roots(MeoAnalysisProject *project,
+                                  int (*visit)(void *, const char *), void *context) {
+    for (Package *p = project->graph.packages; p; p = p->next) {
+        if (p == project->package || p->standard)
+            continue;
+        char *path = package_path_to_utf8(p->root);
+        int ok = path && visit(context, path);
+        free(path);
+        if (!ok)
+            return 0;
+    }
+    return 1;
+}
+
+int meo_analysis_visit_modules(MeoAnalysisProject *project,
+    int (*visit)(void *, const char *), void *context) {
+    for (ModuleDir *m = project->package->modules; m; m = m->next)
+        if (!visit(context, m->name)) return 0;
+    return 1;
+}
+
+void meo_analysis_cursor(MeoAnalysisContext *context, MeoCursorQuery *query) {
+    if (context) compiler_cursor_query(context, query);
+    else if (query) compiler_cursor_modules(query);
+}
+
+/* Compare sorted package sources, including closed files and directory changes
+   that have not yet reached the watcher. Overrides are compared separately. */
+int meo_analysis_same_sources(MeoAnalysisProject *indexed, MeoAnalysisProject *fresh) {
+    if (!indexed || !fresh) return 0;
+    ModuleDir *a = indexed->package->modules, *b = fresh->package->modules;
+    for (; a && b; a = a->next, b = b->next) {
+        const MeoSource *files = NULL;
+        size_t count = 0;
+        if (strcmp(a->name, b->name) || !a->files ||
+            !package_load_module(&fresh->graph, fresh->package, b->name, &files, &count) ||
+            a->count != count) return 0;
+        for (size_t i = 0; i < count; ++i)
+            if (strcmp(a->files[i].path, files[i].path) ||
+                strcmp(a->files[i].text, files[i].text)) return 0;
+    }
+    return !a && !b;
 }

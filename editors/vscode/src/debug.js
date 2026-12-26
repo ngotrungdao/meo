@@ -3,12 +3,15 @@
 const path = require("path");
 const {
   activeProject,
+  saveProject,
+  programArgs,
+  resolveCompilerPath,
   compilerAvailable,
   findProjectRoot,
   getCompilerPath,
 } = require("./project");
 const { reportFailure } = require("./feedback");
-const { findLldbDap } = require("./lldb");
+const { findLldbDap, supportsAdapter } = require("./lldb");
 
 
 function makeDebugConfiguration(projectRoot, sourceFile) {
@@ -59,13 +62,14 @@ function checkCompilerAndLldb(vscode, channel, compiler, root) {
       ["Open Settings", "Show Output"]);
     return false;
   }
-  if (!findLldbDap(compiler, root)) {
+  const adapter = findLldbDap(compiler, root, channel);
+  if (!adapter) {
     reportDebugPreflight(vscode, channel,
       "Meo: LLDB DAP not found. Install lldb-dap or set MEO_LLDB_DAP, then retry.",
       ["Show Output"]);
     return false;
   }
-  return true;
+  return adapter;
 }
 
 
@@ -93,7 +97,9 @@ function registerDebug(context, vscode, channel) {
       }
       const compiler = getCompilerPath(vscode);
       if (!checkCompilerAndLldb(vscode, channel, compiler, root)) return undefined;
-      return { ...config, projectRoot: root };
+      if (!programArgs(vscode, root, config.args)) return undefined;
+      return saveProject(vscode, root).then(saved =>
+        saved ? { ...config, projectRoot: root, cwd: root } : undefined);
     },
   };
   const disposable = vscode.debug.registerDebugConfigurationProvider("meo", provider);
@@ -104,9 +110,22 @@ function registerDebug(context, vscode, channel) {
       const root = config.projectRoot;
       if (!root) return undefined;
       const compiler = getCompilerPath(vscode);
-      if (!checkCompilerAndLldb(vscode, channel, compiler, root)) return undefined;
-      return new vscode.DebugAdapterExecutable(compiler, ["debug", "--dap"],
-        { cwd: root });
+      const adapter = checkCompilerAndLldb(vscode, channel, compiler, root);
+      if (!adapter) return undefined;
+      if (!supportsAdapter(adapter, root)) {
+        reportDebugPreflight(vscode, channel,
+          "Meo: incompatible LLDB DAP at " + adapter +
+          ". Check its runtime libraries and --no-lldbinit support or set MEO_LLDB_DAP.");
+        return undefined;
+      }
+      const args = programArgs(vscode, root, config.args);
+      if (!args) return undefined;
+      const env = { ...process.env, MEO_LLDB_DAP: adapter };
+      if (vscode.workspace.getConfiguration("meo").get("debugTasks", false))
+        env.MEO_DEBUG_TASKS = "1";
+      return new vscode.DebugAdapterExecutable(resolveCompilerPath(compiler, root),
+        ["debug", "--dap", ...(config.meoTest ? ["--test", config.meoTest] : args)],
+        { cwd: root, env });
     },
   };
   const adapter = vscode.debug.registerDebugAdapterDescriptorFactory("meo", factory);

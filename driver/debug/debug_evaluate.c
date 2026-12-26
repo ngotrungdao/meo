@@ -32,31 +32,17 @@ static int evaluate_identifier_continue(unsigned char c) {
 }
 
 
-static int evaluate_primitive_type(const char *type) {
-    static const char *const names[] = {
-        "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64",
-        "float", "float32", "float64", "bool", "char4", "byte", "uint", "int"
-    };
-    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
-        if (type && !strcmp(type, names[i]))
-            return 1;
-    return 0;
-}
-
-
-static int evaluate_local_type(const MeoDebugLocal *local) {
-    if (!local || !local->type || !*local->type)
+static int generated_name(const char *s, size_t n) {
+    if (!n || n > 512 || !evaluate_identifier_start(*s))
         return 0;
-    if (!strcmp(local->type, "string"))
-        return 0;
-    if (local->field_count)
-        return 0;
+    for (size_t i = 0; i < n; ++i)
+        if ((unsigned char)s[i] >= 128 || !evaluate_identifier_continue(s[i]))
+            return 0;
     return 1;
 }
 
-
-int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id,
-                               const char *expression, MeoDebugEvaluation *result,
+int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id, uint64_t offset,
+                               const char *expression, unsigned checked, MeoDebugEvaluation *result,
                                char *error, size_t error_capacity) {
     if (!map || !result || !expression) {
         evaluate_error(error, error_capacity, "invalid debugger evaluation input");
@@ -70,7 +56,7 @@ int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id,
     while (end > begin && (end[-1] == ' ' || end[-1] == '\t' ||
                            end[-1] == '\r' || end[-1] == '\n'))
         --end;
-    if (begin == end || !evaluate_identifier_start((unsigned char)*begin)) {
+    if (end - begin > 512 || begin == end || !evaluate_identifier_start((unsigned char)*begin)) {
         evaluate_error(error, error_capacity,
                        "Meo debug hover supports only local variable or field paths.");
         return 0;
@@ -78,22 +64,30 @@ int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id,
     const char *first_end = begin + 1;
     while (first_end < end && evaluate_identifier_continue((unsigned char)*first_end))
         ++first_end;
-    if (first_end < end && *first_end != '.') {
+    if (first_end < end && *first_end != '.' && *first_end != '?' && *first_end != '[') {
         evaluate_error(error, error_capacity,
                        "Meo debug hover supports only local variable or field paths; "
                        "function calls and operators are not evaluated.");
         return 0;
     }
 
+    int known = 0;
     const MeoDebugLocal *local = NULL;
     for (size_t i = 0; i < meo_debug_map_local_count(map); ++i) {
         const MeoDebugLocal *candidate = &meo_debug_map_locals(map)[i];
         if (candidate->function_id == function_id && candidate->name &&
             strlen(candidate->name) == (size_t)(first_end - begin) &&
             !strncmp(candidate->name, begin, (size_t)(first_end - begin))) {
+            known = 1;
+            if (candidate->has_scope && (offset < candidate->scope_begin || offset >= candidate->scope_end))
+                continue;
             local = candidate;
             break;
         }
+    }
+    if (!local && known) {
+        evaluate_error(error, error_capacity, "Meo local is out of scope.");
+        return 0;
     }
     if (!local) {
         evaluate_error(error, error_capacity,
@@ -101,77 +95,105 @@ int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id,
                        begin == end ? "" : expression);
         return 0;
     }
-    if (first_end == end) {
-        if (!evaluate_local_type(local)) {
-            evaluate_error(error, error_capacity,
-                           "Meo debug hover: value type '%s' is not supported in this slice.",
-                           local->type ? local->type : "");
-            return 0;
-        }
-        if (!local->c_name) {
-            evaluate_error(error, error_capacity,
-                           "Meo debug hover: local has no generated name.");
-            return 0;
-        }
-        result->expression = strdup(local->c_name);
-        if (!result->expression)
-            return -1;
-        result->local = local;
-        return 1;
-    }
-
-    ++first_end; /* skip '.' */
-    const char *field_begin = first_end;
-    if (field_begin >= end || !evaluate_identifier_start((unsigned char)*field_begin)) {
-        evaluate_error(error, error_capacity,
-                       "Meo debug hover: expected a field name after '.'.");
-        return 0;
-    }
-    const char *field_end = field_begin + 1;
-    while (field_end < end && evaluate_identifier_continue((unsigned char)*field_end))
-        ++field_end;
-    if (field_end != end) {
-        evaluate_error(error, error_capacity,
-                       "Meo debug hover: only one simple field access is supported.");
-        return 0;
-    }
-    if (local->ownership != MEO_DEBUG_OWNERSHIP_VALUE &&
-        local->ownership != MEO_DEBUG_OWNERSHIP_STRONG) {
-        evaluate_error(error, error_capacity,
-                       "Meo debug hover: member reads require a value or strong local.");
-        return 0;
-    }
+    if (!local->c_name || !generated_name(local->c_name, strlen(local->c_name)))
+        goto unavailable;
+    char path[4096], next[4096], parent[4096];
+    unsigned pointer_count = 0;
+    if (!strncmp(local->c_name, "meo_frame_", 10))
+        snprintf(path, sizeof(path), "meo_exception_state->%s", local->c_name);
+    else
+        strcpy(path, local->c_name);
     const MeoDebugField *field = NULL;
-    for (size_t i = 0; i < local->field_count; ++i) {
-        const MeoDebugField *candidate = &local->fields[i];
-        if (candidate->name &&
-            strlen(candidate->name) == (size_t)(field_end - field_begin) &&
-            !strncmp(candidate->name, field_begin, (size_t)(field_end - field_begin))) {
-            field = candidate;
-            break;
+    MeoDebugOwnership ownership = local->ownership;
+    const char *cursor = first_end;
+    unsigned depth = 0;
+    char member_path[513];
+    size_t length = 0;
+    while (cursor < end && (*cursor == '.' || *cursor == '?')) {
+        int optional = *cursor == '?';
+        if (optional && (++cursor == end || *cursor != '.' ||
+            (ownership != MEO_DEBUG_OWNERSHIP_WEAK && ownership != MEO_DEBUG_OWNERSHIP_EMBEDDED)))
+            goto unavailable;
+        if (++depth > 6 || ownership > MEO_DEBUG_OWNERSHIP_EMBEDDED ||
+            (ownership == MEO_DEBUG_OWNERSHIP_WEAK && !optional))
+            goto unavailable;
+        /* Validate the entire expression before sending even the first read.
+           Each pointer must be observed non-null in this pause before use. */
+        if (ownership != MEO_DEBUG_OWNERSHIP_VALUE && pointer_count++ == checked) {
+            strcpy(parent, path);
+            result->checking_parent = ownership == MEO_DEBUG_OWNERSHIP_WEAK ? 2 : optional ? 3 : 1;
         }
+        if (++cursor == end || !evaluate_identifier_start(*cursor))
+            goto unavailable;
+        if (length)
+            member_path[length++] = '.';
+        while (cursor < end && evaluate_identifier_continue(*cursor))
+            member_path[length++] = *cursor++;
+        field = NULL;
+        for (size_t i = 0; i < local->field_count; ++i) {
+            const MeoDebugField *f = &local->fields[i];
+            if (strlen(f->name) == length && !memcmp(f->name, member_path, length)) {
+                field = f;
+                break;
+            }
+        }
+        if (!field || !field->c_name)
+            goto unavailable;
+        const char *name = field->c_name, *tag = strchr(name, ':');
+        int written;
+        if (tag) {
+            if ((ownership != MEO_DEBUG_OWNERSHIP_EMBEDDED && ownership != MEO_DEBUG_OWNERSHIP_WEAK) ||
+                !generated_name(name, tag - name) || !generated_name(tag + 1, strlen(tag + 1)))
+                goto unavailable;
+            written = snprintf(next, sizeof(next), "((struct %.*s *)(%s%s))->%s",
+                               (int)(tag - name), name, path,
+                               ownership == MEO_DEBUG_OWNERSHIP_WEAK ? "->object" : "", tag + 1);
+        } else {
+            if (ownership == MEO_DEBUG_OWNERSHIP_WEAK || !generated_name(name, strlen(name)))
+                goto unavailable;
+            written = snprintf(next, sizeof(next), "%s%s%s", path,
+                               ownership == MEO_DEBUG_OWNERSHIP_VALUE ? "." : "->", name);
+        }
+        if (written < 0 || (size_t)written >= sizeof(next))
+            goto unavailable;
+        strcpy(path, next);
+        ownership = field->ownership;
     }
-    if (!field || !field->c_name) {
-        evaluate_error(error, error_capacity,
-                       "Meo debug hover: field is not available for this local.");
-        return 0;
-    }
-    if (!evaluate_primitive_type(field->type)) {
-        evaluate_error(error, error_capacity,
-                       "Meo debug hover: field type '%s' is not supported in this slice.",
-                       field->type ? field->type : "");
-        return 0;
-    }
-    const char *separator = local->ownership == MEO_DEBUG_OWNERSHIP_STRONG ? "->" : ".";
-    size_t length = strlen(local->c_name) + strlen(separator) + strlen(field->c_name);
-    result->expression = malloc(length + 1);
+    const char *type = field ? field->type : local->type;
+    if (!type ||
+        ownership > MEO_DEBUG_OWNERSHIP_EMBEDDED)
+        goto unavailable;
+    if (cursor < end && *cursor == '[') {
+        unsigned index = 0;
+        ++cursor;
+        if (field || ownership != MEO_DEBUG_OWNERSHIP_STRONG || strcmp(type, "List<int64>") ||
+            cursor == end || *cursor < '0' || *cursor > '9')
+            goto invalid_index;
+        while (cursor < end && *cursor >= '0' && *cursor <= '9') {
+            index = index * 10 + (*cursor++ - '0');
+            if (index >= 4096)
+                goto invalid_index;
+        }
+        if (cursor == end || *cursor++ != ']')
+            goto invalid_index;
+        result->index_plus_one = index + 1;
+    } else if (!local->field_count && ownership != MEO_DEBUG_OWNERSHIP_VALUE && ownership != MEO_DEBUG_OWNERSHIP_WEAK &&
+               strcmp(type, "string") && strcmp(type, "string?"))
+        goto unavailable;
+    if (cursor != end)
+        goto unavailable;
+    result->expression = strdup(result->checking_parent ? parent : path);
     if (!result->expression)
         return -1;
-    snprintf(result->expression, length + 1, "%s%s%s", local->c_name,
-             separator, field->c_name);
     result->local = local;
     result->field = field;
     return 1;
+invalid_index:
+    evaluate_error(error, error_capacity, "Invalid index or unsupported list layout.");
+    return 0;
+unavailable:
+    evaluate_error(error, error_capacity, "Meo field access or value unavailable for this layout.");
+    return 0;
 }
 
 

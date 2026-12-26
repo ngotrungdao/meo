@@ -80,7 +80,9 @@ struct MeoPackageBuildOverride {
     size_t extra_source_count;
     const char *output_name;
     int allow_non_entry_main;
+    MeoBuildProfile profile;
 };
+int package_test_plan(MeoPackagePlan *plan, const struct MeoPackageBuildOverride *override);
 struct PackageBuild {
     Graph *graph;
     Package *package;
@@ -110,6 +112,7 @@ char *package_utf8(const wchar_t *s);
 #endif
 PackagePath *package_canonical(const PackagePath *path, int directory);
 int package_inside(const PackagePath *root, const PackagePath *path);
+int package_replace_source(const PackagePath *path, const char *before, const char *after);
 char *package_read_file(const PackagePath *path, int *length);
 int package_relative_path(const PackagePath *path);
 

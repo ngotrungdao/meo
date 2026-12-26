@@ -7,7 +7,17 @@
    snapshot, even when every fact is unknown. Snapshots must be safe to
    copy bytewise. The analysis owns any immutable data they reference. */
 typedef void *FlowPath;
-typedef struct { FlowPath path[FLOW_EXIT_COUNT]; } FlowExits;
+/* A switch or nested loop must not consume an outer loop's named exit. */
+typedef struct FlowJump {
+    Token *target;
+    int route;
+    FlowPath path;
+    struct FlowJump *next;
+} FlowJump;
+typedef struct {
+    FlowPath path[FLOW_EXIT_COUNT];
+    FlowJump *jumps;
+} FlowExits;
 typedef struct { FlowPath yes, no; } FlowTest;
 
 typedef struct {
@@ -40,6 +50,7 @@ struct FlowAnalysis {
 
 FlowPath flow_copy(FlowAnalysis *a, FlowPath from);
 int flow_join(FlowAnalysis *a, FlowPath *to, FlowPath from);
+void flow_jump(FlowAnalysis *a, FlowExits *out, Token *target, int route, FlowPath path);
 FlowPath flow_protected(FlowAnalysis *a, FlowPath entry, Statement *stmt,
                         FlowExits *out);
 FlowPath flow_loop(FlowAnalysis *a, FlowPath head, Statement *stmt, FlowExits *out);
