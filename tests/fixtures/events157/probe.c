@@ -84,6 +84,17 @@ static DWORD WINAPI post_on_worker(void *ignored) {
 static void *post_on_worker(void *ignored) {
 #endif
     meo_events_listen_events_channel *ch = source.user;
+#ifdef EVENT_QUEUE_V2
+    /* Do not publish until dispatch has actually installed its waiter. */
+    MeoCallbackRegistration *reg = ch->context;
+    meo_lock();
+    uint64_t end = meo_deadline_after(10000);
+    while (!reg->waiter) {
+        CHECK(meo_millis() < end);
+        meo_io_sleep_locked(meo_deadline_after(1));
+    }
+    meo_unlock();
+#endif
     CHECK(meo_events_listen_events_pending() == -1);
     CHECK(meo_events_listen_events_overflow() == -1);
     CHECK(!meo_events_listen_events_start(ch->post, ch->context, ch->done));
@@ -92,9 +103,18 @@ static void *post_on_worker(void *ignored) {
     ch->post = paused_post;
     source.notify(source.user, &n);
     ch->post = meo_callback_post_int64;
+#ifdef EVENT_QUEUE_V2
+    CHECK(!atomic_load(&ch->count) && atomic_load(&ch->ready));
+#else
     CHECK(atomic_load(&ch->published) == 1 && atomic_load(&ch->consumed) == 1);
+#endif
     source.notify(source.user, &n);
-    CHECK(drained && atomic_load(&ch->published) == 1 && !atomic_load(&ch->writing));
+    CHECK(drained && !atomic_load(&ch->writing));
+#ifdef EVENT_QUEUE_V2
+    CHECK(atomic_load(&ch->count) == 1 && atomic_load(&meo_events_listen_events_reserved) == sizeof *ch);
+#else
+    CHECK(atomic_load(&ch->published) == 1);
+#endif
     ++returned;
     void (*done)(void *) = source.done;
     source = (struct Stream){0};
@@ -111,7 +131,11 @@ struct Stream *listen_events(Notify notify, void *user) {
     if (starts == 1) {
         struct Notice n = {7, 1, 5, 50, NULL};
         notify(user, &n);
+#ifdef EVENT_QUEUE_V2
+        CHECK(atomic_load(&ch->count) == 1);
+#else
         CHECK(atomic_load(&ch->published) == 1);
+#endif
         return NULL;
     }
     CHECK(starts == 2);
@@ -131,6 +155,14 @@ int current_object(struct Stream *s, int slot, int generation) {
     return s == &source && slot == 7 && generation == 2;
 }
 int balance(void) { return 0; }
+
+/* Simulate a competing writer while the winning post is still in flight. */
+static void contend(void) {
+    wait_locked(&accepted);
+    struct Notice n = {7, 2, 4, 40, NULL};
+    source.notify(source.user, &n);
+    CHECK(meo_events_listen_events_overflow() == 2);
+}
 
 int command(int action) {
     CHECK(action == (int)step++);
@@ -152,12 +184,15 @@ int command(int action) {
 #else
         CHECK(!pthread_create(&worker, NULL, post_on_worker, NULL));
 #endif
-        wait_locked(&accepted);
-        struct Notice n = {7, 2, 4, 40, NULL};
-        source.notify(source.user, &n); /* concurrent producer is rejected */
+#ifndef EVENT_QUEUE_V2
+        contend();
+#endif
         break;
     }
     case 4:
+#ifdef EVENT_QUEUE_V2
+        contend();
+#endif
         CHECK(accepted && !delivered && !entered);
         break;
     case 5:
@@ -186,6 +221,8 @@ int main(int argc, char **argv) {
     CHECK(drained && !source.user && !atomic_load(&meo_events_listen_events_reserved));
     CHECK(!meo_callback_live && !meo_io_requests && !meo_io_buffer_bytes && !meo_io_heap.bytes);
     CHECK(!live_count && !live_bytes && total_allocations == total_frees);
+    fprintf(stderr, "channel %zu runtime %zu charge %zu\n", sizeof(meo_events_listen_events_channel),
+            sizeof(MeoCallbackRegistration), (size_t)MEO_CALLBACK_CHARGE);
     puts("attempts=3 starts=2 stops=1 acks=1 released=2 workers=0 pending=0");
     return 0;
 }

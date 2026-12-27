@@ -1,0 +1,268 @@
+{
+  "accessors": 6,
+  "before": {
+    "contracts": "a6c6f610144560a8633a5dd2612369296b37df3da8da784301519a767c184193",
+    "outcomes": {
+      "ADD_ONE": {
+        "outcome": "generated adapter"
+      },
+      "acquire": {
+        "outcome": "direct binding"
+      },
+      "dispose": {
+        "outcome": "direct binding"
+      },
+      "formatValue": {
+        "outcome": "rejection",
+        "reason": "sample/vendor.h:31:5: formatValue: expected a fixed C prototype"
+      },
+      "graph": {
+        "outcome": "rejection",
+        "reason": "unbounded pointer graph with no release policy"
+      },
+      "inspectCell": {
+        "outcome": "rejection",
+        "reason": "qualified handles need a manual adapter"
+      },
+      "measure": {
+        "outcome": "rejection",
+        "reason": "sample/vendor.h:28:5: measure: parameter 1 (unsigned short *): output requires a writable non-null C int slot and C int status"
+      },
+      "packedSum": {
+        "outcome": "manual adapter",
+        "reason": "provider must unpack the non-natural record layout"
+      },
+      "shift": {
+        "outcome": "rejection",
+        "reason": "sample/vendor.h:10:13: shift: result (struct Pair): aggregate or unresolved value needs a separate adapter review"
+      },
+      "total": {
+        "outcome": "rejection",
+        "reason": "requires stable or scoped buffer support"
+      },
+      "touch": {
+        "outcome": "direct binding"
+      },
+      "twice": {
+        "outcome": "generated adapter"
+      }
+    },
+    "planner": "c84e67ab82b7288b683f214887fe99f397535e999cc2b47512d0d0f3f9bbebd5",
+    "target": "x86_64-w64-windows-gnu"
+  },
+  "diagnostic_lines": {
+    "LocalPair int delta; int extra;": 7,
+    "LocalPair int delta; struct Point first;": 8,
+    "LocalPair int missing;": 9,
+    "LocalPair unsigned int delta;": 9,
+    "Point Coordinate missing;": 4,
+    "Point unsigned int x;": 4,
+    "Point unsigned int y; Coordinate x;": 4,
+    "Point unsigned int y; int extra;": 3
+  },
+  "fixtures": {
+    "account.c": "271dfd9ad11d6e28ceffef92f654951b03b40b7dd46af23293b7a0971945e784",
+    "api.meo": "76dd8da23d6280e9720fb767e8f7194e8797fccdb8cae6ede14c7e914b3b94c5",
+    "direct.meo": "19502fe54cfe1d6606bb1a37b8a1cd3d41551ac089039c7b8508ac64de044ca2",
+    "provider.c": "f9a6466743df82472e85b7c3a5c4b4f8fd094f47703d96bff1532c2bda6f28a6",
+    "reference.c": "83539996639c021e9fcfaef23b5c5ec25a11a7c560f7d8df9414ba2b7b3ce6da",
+    "vendor.h": "28d18155a7fa7b0810025d46292c06cd549bcf912c9388138dbb67616a0c692b"
+  },
+  "generator": {
+    "embed_basic.py": "aa9b8cefb00ed2152bcf84d1ef2211df02f1352fa414d605af1d191e7f4fa536",
+    "native_author.py": "7f65bd09c5b05894c82223e871d64fa1ef937d3be9bb2bdcd09b11f74ef05662",
+    "native_bindings.py": "57ef557b079af97ac5ea7855681d14e4cb1afa421dec94b1feca0e07a8583244",
+    "native_calls.py": "2bee2d0978b143c2b36a329461c696020cfb421710013eb2024f986eee2b4f5d",
+    "native_contracts.py": "23a7ccdb769e80d4456e0cdb868cfded845b00f5c51b3351ac12070e823f0f9e",
+    "native_discovery.py": "d79ecf544e3316f3243b4fa5c98d61cb23b9e45b32d076400de9785da1d19136",
+    "native_event_fifo.c.in": "489e2b51d8d392efb2cbbd7e2629662ea6fc44e8336e2d724527a0c35b91e531",
+    "native_event_owner.c.in": "e1ecbf361d0f19200fbf114d6dfc039dc90c2334c3efbfdf141a5584b1717d05",
+    "native_event_queue.c.in": "65709c0f009e1ef5732a40ceeca9eae09ee6d94cff1529e5468218bb51c2999b",
+    "native_event_registry.c.in": "fcaf6efe2ca19cf7f9583f42ffaff7031be7ccd6d9ac81e57a41d867cd879b62",
+    "native_events.c.in": "cfe101ba39bb4ca4abc5b3f059d07b62e207f701f7076ff46f7ae2a3f57dec24",
+    "native_events.py": "e4e97ebcffecb0ee7d2e7d81c531a933cbbefc0fb3fea5743c26fa17ebd6ebd5",
+    "native_package.py": "a9825d2c21e505a937d7a836f761d9c9365e7b32a3192d032d30f6a15db2b8e1",
+    "native_records.py": "0de3e30054d7244d62464af712c9aea64daaa716a34baf18e4ffc9410d2f6c8a",
+    "native_resources.py": "67687c53a5d1914226dfb70e6d2b71067bb43449fca6b3ba2e3e388251f441bd",
+    "native_review.py": "ba87c95ca62e41c38a5c7e4b52f659c03463ea166f74aec9237c54427cf1001c",
+    "native_types.py": "90586bd908f2554e76d02ecd4aad9720fb7925a8f82c060340ab4274860c8bce"
+  },
+  "hosts": {
+    "linux": {
+      "call_plan": {
+        "attempts": 32,
+        "final": 0,
+        "owners": 18,
+        "peak": 1973,
+        "pending": 0,
+        "releases": 18
+      },
+      "clang": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+      "compiler": "5d4dd17799ad0cd10afac0d80a620d4e55badc72d4509f3eb5beb3b736ec7713",
+      "generated": {
+        "attempts": 14,
+        "final": 0,
+        "owners": 2,
+        "peak": 496,
+        "pending": 0,
+        "releases": 2
+      },
+      "handwritten": {
+        "attempts": 60,
+        "final": 0,
+        "owners": 0,
+        "peak": 528,
+        "pending": 0,
+        "releases": 0
+      },
+      "leak_detection": true,
+      "resource_failures_per_mode": 47,
+      "sanitized": true,
+      "sqlite_peak_bytes": 62104,
+      "target": "x86_64-pc-linux-gnu"
+    },
+    "macos": {
+      "call_plan": {
+        "attempts": 32,
+        "final": 0,
+        "owners": 18,
+        "peak": 1197,
+        "pending": 0,
+        "releases": 18
+      },
+      "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+      "compiler": "acacbe567718cd7285253e6a8b75dd64b84e48db7a4a00c390a37edd37651278",
+      "generated": {
+        "attempts": 14,
+        "final": 0,
+        "owners": 2,
+        "peak": 496,
+        "pending": 0,
+        "releases": 2
+      },
+      "handwritten": {
+        "attempts": 60,
+        "final": 0,
+        "owners": 0,
+        "peak": 528,
+        "pending": 0,
+        "releases": 0
+      },
+      "leak_detection": false,
+      "resource_failures_per_mode": 47,
+      "sanitized": true,
+      "sqlite_peak_bytes": 65408,
+      "target": "arm64-apple-darwin27.2.0"
+    },
+    "windows": {
+      "call_plan": {
+        "attempts": 32,
+        "final": 0,
+        "owners": 18,
+        "peak": 965,
+        "pending": 0,
+        "releases": 18
+      },
+      "clang": "clang version 23.1.5 (https://github.com/llvm/llvm-project.git 392dfff97d29b59d77e5cac6d4b6ef2585fe7117)",
+      "compiler": "ecfc332c2c6789ef294714bc2a8ee280cf5b8120f8349333ef1fc88547b2e531",
+      "generated": {
+        "attempts": 14,
+        "final": 0,
+        "owners": 2,
+        "peak": 496,
+        "pending": 0,
+        "releases": 2
+      },
+      "handwritten": {
+        "attempts": 60,
+        "final": 0,
+        "owners": 0,
+        "peak": 528,
+        "pending": 0,
+        "releases": 0
+      },
+      "leak_detection": false,
+      "resource_failures_per_mode": 47,
+      "sanitized": false,
+      "sqlite_peak_bytes": 62128,
+      "target": "x86_64-w64-windows-gnu"
+    }
+  },
+  "outcomes": {
+    "ADD_ONE": {
+      "outcome": "generated adapter",
+      "source": "sample/vendor.h:29:9"
+    },
+    "acquire": {
+      "outcome": "direct binding",
+      "source": "sample/vendor.h:24:14"
+    },
+    "dispose": {
+      "outcome": "direct binding",
+      "source": "sample/vendor.h:25:6"
+    },
+    "formatValue": {
+      "outcome": "generated adapter",
+      "source": "sample/vendor.h:31:5"
+    },
+    "graph": {
+      "outcome": "rejection",
+      "reason": "unbounded pointer graph with no release policy",
+      "source": "sample/vendor.h:32:6"
+    },
+    "inspectCell": {
+      "outcome": "direct binding",
+      "source": "sample/vendor.h:26:5"
+    },
+    "measure": {
+      "outcome": "generated adapter",
+      "source": "sample/vendor.h:28:5"
+    },
+    "packedSum": {
+      "outcome": "manual adapter",
+      "reason": "provider must unpack the non-natural record layout",
+      "source": "sample/vendor.h:33:5"
+    },
+    "shift": {
+      "outcome": "direct binding",
+      "source": "sample/vendor.h:10:13"
+    },
+    "total": {
+      "outcome": "direct binding",
+      "source": "sample/vendor.h:11:5"
+    },
+    "touch": {
+      "outcome": "direct binding",
+      "source": "sample/vendor.h:27:5"
+    },
+    "twice": {
+      "outcome": "generated adapter",
+      "source": "sample/vendor.h:30:19"
+    }
+  },
+  "package": {
+    "bindings.c": "11036486675131409f433cd23e79cad3c7b91215d2c4b190d75b146f8dddc3c0",
+    "bindings.h": "f99ed8b94a0a0fc15172deedb81ab117289bcf22778a24bde1be134307785637",
+    "meo.toml": "1d46d6d056f1968029cb32770dbae12575e68e7439f53ee8114ff9bd95ba966e",
+    "provider.c": "f9a6466743df82472e85b7c3a5c4b4f8fd094f47703d96bff1532c2bda6f28a6",
+    "src/sample/api.meo": "76dd8da23d6280e9720fb767e8f7194e8797fccdb8cae6ede14c7e914b3b94c5",
+    "src/sample/bindings.meo": "74ac8802d9a3cbce9198ebe663c236c020b7164dbbeadca004d9cad0db119cd4",
+    "vendor.h": "28d18155a7fa7b0810025d46292c06cd549bcf912c9388138dbb67616a0c692b"
+  },
+  "reference": {
+    "cell_data_offset": 24,
+    "cell_size": 32,
+    "enum_signed": 1,
+    "enum_size": 4,
+    "packed_n_offset": 1,
+    "packed_size": 5,
+    "padding_size": 8,
+    "pair_alignment": 4,
+    "pair_delta_offset": 8,
+    "pair_size": 12,
+    "part_size": 16,
+    "tail_size": 4
+  },
+  "requested": 12,
+  "test": "5ca0ce7a702396545d92139c3118b4934ef4aef836b737af504b9cb159a766ba"
+}

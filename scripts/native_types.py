@@ -47,6 +47,7 @@ def describe(node):
             result["array_bounds"].append(node.get("size"))
         elif kind in ("DecayedType", "AdjustedType") and len(nested) == 2:
             result["declared"] = describe(nested[0])
+            result["adjusted"] = nested[1]["type"]["qualType"]
         elif kind in ("FunctionProtoType", "FunctionNoProtoType"):
             result["function"] = dict(convention=node.get("cc", "unknown"),
                                       prototype=kind == "FunctionProtoType",
@@ -56,6 +57,7 @@ def describe(node):
             break
         elif kind in ("RecordType", "EnumType"):
             result["tag"] = spelling
+            result["tag_kind"] = kind
             break
         elif kind == "BuiltinType":
             result["base"] = spelling
@@ -131,6 +133,12 @@ def probe_types(tool, flags, functions, records, enums):
             if IDENT.fullmatch(name) and not field.get("isBitfield"):
                 names.add(name)
                 add(("field", tag, name), f"__typeof__((({spelling} *)0)->{name})")
+            elif IDENT.fullmatch(name) and field.get("isBitfield"):
+                # Taking the address or applying typeof to a bitfield is invalid.
+                # Only expose a representation when Clang names it unambiguously.
+                kind = field["type"].get("desugaredQualType", field["type"]["qualType"])
+                if kind in INTEGERS:
+                    add(("storage", tag, name), f"[1 + sizeof({kind}) * __CHAR_BIT__]")
     for tag, spelling in enums.items():
         if not spelling:
             continue

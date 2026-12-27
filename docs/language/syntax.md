@@ -2466,8 +2466,8 @@ have been validated on Windows x64, WSL Linux x86-64, and Apple Silicon macOS;
 this is not full C ABI certification. Scoped C structs support the C integer
 aliases below, fixed-width integer, `bool`, and non-null `char4` fields,
 alongside `float32`, `float64`, opaque native pointer fields, borrowed
-`cstring`/C `const char *` fields exposed as `NativeConstPtr`, and nested
-by-value native C struct fields. Opaque native pointers, call-scoped C strings,
+`cstring`/C `const char *` fields exposed as `NativeConstPtr`, nested
+by-value native C struct fields and [fixed arrays](#fixed-arrays-in-c-records). Opaque native pointers, call-scoped C strings,
 native buffers, local owned native resources, typed list/`NativeBuffer` array
 borrows, and explicit type-erased `c_ptr` pointer results and pointer-to-pointer
 parameters are also supported. Explicit `NativeResource` transfers with
@@ -2763,6 +2763,46 @@ void main() {
     Handles v_handles = Handles(null, null);
 }
 ```
+
+#### Fixed arrays in C records
+
+In an `extern "C" struct` a field can use `uint8[N]` or `c_int[N]`.
+The bound is a positive decimal integer literal. The element count and
+byte extent must be representable on the target. Use one dimension only.
+
+```meo
+// C header declares struct Packet { uint8_t bytes[4]; int slots[3]; };
+extern "C" struct Packet {
+    uint8[4] v_bytes as "bytes";
+    c_int[3] v_slots as "slots";
+}
+void main() {
+    Packet v_packet = Packet();
+    v_packet.v_slots[2] = 42;
+    Packet v_copy = v_packet;
+    v_copy.v_slots[2] = 7;
+    print(v_packet.v_slots[2]); // 42
+}
+```
+
+A record declaring any such field takes zero constructor arguments.
+`Packet()` initializes all its fields to their zero values. Ordinary record
+assignment and by-value calls copy the elements independently. The existing
+pointer field lifetime rules still apply to other fields. Consider the size
+of each copy and available stack space before binding large records.
+
+Each array field requires an index. The index has type `int64`, is evaluated
+once and must be in `0 <= index < N`. Assignment checks the index before
+evaluating the right side. A bad index or a `c_int` store outside the
+target range triggers fatal cleanup. A byte element has type `uint8` and a
+`c_int` element has type `int64`. Ordinary conversion rules apply.
+
+The array has no standalone value, borrow, implicit pointer conversion or
+separate owner. Use a whole record for a scoped native call. Use a checked
+adapter for other element types, flexible members or additional dimensions.
+[Array parameters](#typed-byte-array-pointers) retain their existing rules.
+
+#### Native record calls and layout
 
 Alias fields use the table's Meo value types and target ranges;
 construction and assignment outside those ranges fail with normal cleanup.
@@ -4012,6 +4052,61 @@ void main() {
     }
 }
 ```
+
+### Synchronous scalar replies
+
+A C provider may ask a named Meo handler for an immediate scalar answer
+during one unsafe call. The two type arguments to `c_reply<Input, Output>`
+specify the handler's positional input and return type. For example, this
+predicate returns a Boolean for an integer input. The explicit symbol
+mapping avoids the system socket function named `accept`.
+
+```meo
+extern "C" bool accept(int64 v_seed, c_reply<int64, bool> v_policy) as "scalar_accept";
+
+bool positive(int64 v_input) {
+    return v_input > 0;
+}
+
+bool permitted() {
+    unsafe { return accept(42, positive); }
+}
+```
+
+Each type may independently be `int8`, `int16`, `int32`, `int64`, `uint8`,
+`uint16`, `uint32`, `uint64`, `float32`, `float64`, `bool` or `char4`.
+All 144 pairs have exact C signatures. Nullable types, strings, C integer
+aliases, pointers, resources, records and collections are excluded.
+
+The marker can appear only as the second and last parameter of an ordinary
+`extern "C"` declaration. Its input must match the first parameter by value.
+Its output must match the provider result. An `atomic_safe` declaration is
+invalid. The first argument evaluates once before entry. The second names
+a visible, non-generic, top-level Meo function taking one positional input
+and returning exactly the declared output. Locals, closures, callable
+aliases, methods and external functions cannot supply this argument.
+
+The compiler checks the entire direct helper graph. Handlers may use scalar
+parameters and locals, scalar literals, checked integer arithmetic, ordinary
+floating-point operations, comparisons, branches, direct scalar helper
+calls, returns and throws of empty exceptions. Helpers take zero or more
+scalar inputs and return a scalar. Recursion, loops, indirect calls, unsafe
+or atomic blocks, shared state, managed captures, tasks, waits and other
+operations outside this subset are rejected. Reply providers cannot be
+entered from `finally`, including through helpers. The
+[C ABI and cleanup rules](io-and-native.md#synchronous-callback-feasibility)
+distinguish a successful `false` answer from a request to stop.
+
+#### Synchronous integer replies
+
+The existing declaration remains valid.
+
+```meo
+extern "C" int64 query(int64 v_seed, c_reply_int64 v_policy);
+```
+
+`c_reply_int64` and `c_reply<int64, int64>` select the same C signature,
+runtime guard and handler checks. Existing packages need no migration.
 
 ### Retained native callbacks
 

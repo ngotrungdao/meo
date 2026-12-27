@@ -73,7 +73,7 @@ def generated_location(row, diagnostic):
     return False
 
 
-def validate(compiler, work, package, module, rows):
+def validate(compiler, work, package, module, rows, delivery=None):
     """Force a reference to every exported C symbol even for otherwise dead Meo calls."""
     def run(cwd, *args):
         result = subprocess.run([compiler, *args], cwd=cwd, stdin=subprocess.DEVNULL,
@@ -95,7 +95,14 @@ def validate(compiler, work, package, module, rows):
     run(work, "create", "cli", "verifybindings")
     app = work / "verifybindings"
     check = work / "check"
-    shutil.copytree(package, check)
+    if delivery:
+        # Exercise the shipped lock and actual application before injecting
+        # the all-symbol probe in a disposable copy of the same graph.
+        check = check / module
+        shutil.copytree(package.parent, check.parent)
+        run(check.parent / delivery["project"], "build", "--locked", "--offline")
+    else:
+        shutil.copytree(package, check)
     probe = "meo_verify_" + module
     with (check / "bindings.h").open("a", encoding="utf8") as file:
         file.write(f"int {probe}(void);\n")
@@ -111,7 +118,7 @@ def validate(compiler, work, package, module, rows):
         file.write(f'extern "C" c_int {probe}();\npublic int64 verifyBindings() {{ '
                    f'unsafe {{ return {probe}(); }} }}\n')
     with (app / "meo.toml").open("a", encoding="utf8") as file:
-        file.write(f'\n[dependencies]\n{module}={{path="../check"}}\n')
+        file.write(f'\n[dependencies]\n{module}={{path="../{check.relative_to(work).as_posix()}"}}\n')
     (app / "src/verifybindings/main.meo").write_text(
         f'module verifybindings;\nimport {module} as pkg;\nvoid main() {{ pkg.verifyBindings(); }}\n',
         encoding="utf8")
@@ -126,19 +133,32 @@ def commit(tool, header, approved, destination, encode):
     module = package.get("name", "")
     require(package.get("kind") == "library" and IDENT.fullmatch(module) and module[0].isalpha(),
             "expected a named library package")
-    require(not config.get("dependencies") and
-            not native.keys() - {"source", "headers", "units", "defines", "include_dirs",
-                                  "libraries", "linked_symbols"} and
-            native.get("source") == "bindings.h" and native.get("headers") == ["bindings.h"] and
-            "bindings.c" in native.get("units", []),
-            "expected a self-contained library with source bindings.h and units including bindings.c")
     relative = (tool.root / report["discovery"]["entry"]).relative_to(root).as_posix()
     require(re.fullmatch(r"[a-zA-Z0-9_./ -]+", relative), "unsupported entry header path")
+    delivery = report.get("delivery")
+    allowed = {"source", "headers", "units", "defines", "include_dirs", "libraries", "linked_symbols"}
+    if delivery:
+        allowed.add("platform")
+    require((delivery or not config.get("dependencies")) and not native.keys() - allowed and
+            native.get("source") == "bindings.h" and native.get("headers") in (["bindings.h"], [relative, "bindings.h"]) and
+            "bindings.c" in native.get("units", []),
+            "expected a self-contained library with source bindings.h and units including bindings.c")
+    # A real record definition must be visible during target header validation.
+    # Keep vendor includes in the ordinary package plan, never paste a relative
+    # include into the temporary shared source.
+    if any(item["decision"]["kind"] == "record" for entry in contracts.values()
+           if "result" in entry for item in [entry["result"], *entry["parameters"]]):
+        require(native["headers"] == [relative, "bindings.h"],
+                f'include the reviewed record definitions with headers=["{relative}", "bindings.h"]')
     files, rows = render(module, relative, report, contracts)
     for name in files:
         require(not os.path.lexists(root / name), f"{name}: would shadow an author file")
     destination = destination.resolve()
     require(not destination.is_relative_to(root), "publish outside the author package")
+    if delivery:
+        from native_delivery import capture as capture_graph, seal
+        require(all(not destination.is_relative_to(pkg) for pkg in tool.visited),
+                "publish outside the delivered packages")
     destination.mkdir(parents=True, exist_ok=True)
     pointer = destination / "current.json"
     require(not pointer.is_symlink(), "unrelated publication pointer")
@@ -148,24 +168,31 @@ def commit(tool, header, approved, destination, encode):
                 "unrelated publication pointer")
     with tempfile.TemporaryDirectory(prefix=".stage-", dir=destination) as scratch:
         work = Path(scratch)
-        image = work / "image"
+        publication = work / "image"
+        image = publication / "workspace" if delivery else publication
         target = image / module
-        sources = capture(tool, report, module, target)
+        sources = (capture_graph(tool, report, image, file_hash) if delivery else
+                   capture(tool, report, module, target))
         for name, data in files.items():
             require(not (target / name).exists(), f"{name}: colliding generated input")
             (target / name).write_bytes(data)
         (image / "bindings.json").write_bytes(encode(rows))
-        validate(tool.compiler, work, target, module, rows)
+        validate(tool.compiler, work, target, module, rows, delivery)
+        final = destination / ("release-" + work.name[7:])
+        pointer_info = dict(format=FORMAT, image=final.name, module=module, review=approved["review_id"])
+        if delivery:
+            receipt, archive = seal(tool, image, approved, encode, file_hash)
+            pointer_info.update(image=final.name + "/workspace", archive=final.name + "/bundle.zip",
+                                receipt_sha256=receipt, archive_sha256=archive)
         for src, expected in sources.items():
             require(file_hash(src) == expected, f"{src}: changed during validation")
-        final = destination / ("release-" + work.name[7:])
-        data = encode(dict(format=FORMAT, image=final.name, module=module, review=approved["review_id"]))
+        data = encode(pointer_info)
         pending = work / "next.json"
         pending.write_bytes(data)
         try:
-            image.rename(final)
+            publication.rename(final)
             os.replace(pending, pointer)
         except BaseException:
-            if not image.exists() and final.is_dir() and (not pointer.exists() or pointer.read_bytes() != data):
+            if not publication.exists() and final.is_dir() and (not pointer.exists() or pointer.read_bytes() != data):
                 shutil.rmtree(final)
             raise

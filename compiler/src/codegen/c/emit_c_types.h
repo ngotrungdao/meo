@@ -4,6 +4,8 @@
 #include "core/compiler_internal.h"
 
 const char *emit_c_type(Type type);
+const char *emit_c_reply_abi(Type type);
+const char *emit_c_reply_suffix(const Binding *reply);
 const char *emit_c_native_record(StructType *structure);
 int64_t emit_c_integer_min(Type type);
 int64_t emit_c_integer_max(Type type);

@@ -53,6 +53,9 @@ def payload(install, target):
     windows = target == "windows-x64"
     binary = "meo.exe" if windows else "meo"
     yield binary, install / binary
+    author = "meo-bind.exe" if windows else "meo-bind"
+    if (install / author).is_file():
+        yield author, install / author
     for name, relative in NOTICES_IN_TREE.items():
         yield name, ROOT / relative
     for folder in (["stdlib", "llvm", "mingw"] if windows else ["stdlib", "llvm"]):

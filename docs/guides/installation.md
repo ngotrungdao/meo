@@ -84,6 +84,31 @@ The release workflow stages the Linux apt toolchain and the macOS Xcode
 Clang/SDK into `llvm/` with `scripts/package_posix_toolchain.py` before
 archiving.
 
+## Native C package authors
+
+Releases that include the [standalone author tool](native-review.md#installed-c-author-workflow)
+put `meo-bind` beside `meo`. Check it with `meo-bind --help`. Leave the
+matching compiler, standard library and LLVM installation together.
+Consumer projects do not run this tool.
+
+To build it from this checkout, run the [author build](../../scripts/build_bind.py)
+after the compiler build. Use the full development toolchain with C++17
+headers and libraries. The trimmed Windows release sysroot omits C++
+headers. On Windows pass the Clang executable in the original MSYS2
+MinGW64 prefix. On POSIX substitute the installation you just built.
+
+```text
+python -B scripts/build_bind.py --clang C:/msys64/mingw64/bin/clang.exe --output dist/meo-bind.exe
+python3 -B scripts/build_bind.py --clang /usr/bin/clang --output <install>/meo-bind
+```
+
+The repository build needs Python, the rule and template sources, the
+sample recipes and the pinned Phase 15 descriptions. It does not download
+vendor source. Keep the output next to its matching compiler before
+packaging. The Linux x64 author binary uses the host C++ runtime and
+OpenSSL 3 libcrypto. The macOS build uses Apple Clang, libc++ and
+CommonCrypto. Windows links the C++ runtime statically and uses BCrypt.
+
 ## Build from a checkout
 
 <a id="build-on-windows"></a>

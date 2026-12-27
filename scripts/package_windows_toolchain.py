@@ -12,7 +12,7 @@ import subprocess
 from distribution import file_digest
 
 
-REQUIRED_TOOLS = ("clang.exe", "ld.lld.exe", "llvm-objdump.exe")
+REQUIRED_TOOLS = ("clang.exe", "ld.lld.exe", "llvm-objdump.exe", "llvm-ar.exe")
 DEBUG_TOOLS = ("lldb-dap.exe", "lldb-server.exe")
 LLDB_PACKAGE = "mingw-w64-x86_64-lldb=23.1.8-2"
 # Runtime and notice from the pinned MSYS2 x64 package. The LLVM version

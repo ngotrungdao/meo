@@ -36,6 +36,10 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
     Expression *argument = e->arguments;
     if (!structure->constructor)
         require_positional_arguments(e);
+    if (structure->native_array_fields) {
+        require_field_argument(structure, structure->fields, argument);
+        return (Value){emit_c_format("(%s){0}", emit_c_type(structure->type)), structure->type};
+    }
     if (structure->constructor || structure->managed) {
         const char *slot = emit_c_format("meo_constructed_value_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(structure->type), slot,
@@ -340,6 +344,8 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                 fail("owned C pointer result requires a NativeResource constructor");
             validate_external_call(e);
             function->external_called = 1;
+            if (reply_provider(function))
+                return emit_c_lower_reply(ctx, e, function);
         }
         /* The output survives argument cleanup. Scratch and temporary inputs
            are above the mark and unwind together on every exit. */

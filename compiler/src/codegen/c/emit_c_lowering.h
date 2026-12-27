@@ -17,7 +17,7 @@ typedef struct EmitBody {
     struct EmitBody *next;
 } EmitBody;
 
-enum { USE_NATIVE_CONVERSION = 1, USE_TIMER = 2, USE_LIBRARY = 4, USE_READINESS = 8, USE_CALLBACKS = 16, USE_STREAM = 32, USE_STRING_LIST_VIEW = 128 };
+enum { USE_NATIVE_CONVERSION = 1, USE_TIMER = 2, USE_LIBRARY = 4, USE_READINESS = 8, USE_CALLBACKS = 16, USE_STREAM = 32, USE_REPLY = 64, USE_STRING_LIST_VIEW = 128 };
 
 typedef struct EmitCContext {
     FILE *output;
@@ -71,6 +71,7 @@ int emit_c_lowering_nullable(Value value);
 int emit_c_lowering_is_struct_this(Expression *expression);
 const char *emit_c_lowering_struct_this_code(EmitCContext *ctx);
 Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected);
+Value emit_c_lower_reply(EmitCContext *ctx, Expression *e, Function *provider);
 Value emit_c_lowering_expect(EmitCContext *ctx, Expression *e, Type type);
 void emit_c_guard_weak(EmitCContext *ctx, const char *handle);
 void emit_c_revalidate_collection(EmitCContext *ctx, const char *slot, const char *type, const char *handle);
@@ -115,6 +116,7 @@ void emit_c_validate_native_struct(EmitCContext *ctx, StructType *structure, con
 const char *emit_c_guard_native_factory_result(EmitCContext *ctx, Expression *argument, Function *function,
                                         const char *result);
 const char *emit_c_static_place(EmitCContext *ctx, Expression *e, Binding *field);
+const char *emit_c_native_element(EmitCContext *ctx, Expression *index, Binding *field, int write);
 const char *emit_c_lowering_struct_place(EmitCContext *ctx, Expression *expression, int receiver);
 void emit_c_lowering_class_field_defaults(EmitCContext *ctx, Class *class_type, const char *object);
 const char *emit_c_lowering_strong_collection_receiver(EmitCContext *ctx, Expression *expression,

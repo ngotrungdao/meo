@@ -1,0 +1,268 @@
+{
+  "linux": {
+    "analysis": {
+      "final": 0,
+      "leak_detection": true,
+      "peak": 63432,
+      "sanitized": true
+    },
+    "answer": 42,
+    "archive": "a9baec9882e8ade824991c5cc2cec99a0a94e414eb2c2c74eccae0f3c3e18409",
+    "bundle_bytes": 19804,
+    "checks": [
+      "quick",
+      "distribution",
+      "check",
+      "LSP",
+      "locked offline build",
+      "run",
+      "debug",
+      "test",
+      "generated library C consumer",
+      "single package publication",
+      "flat delivery"
+    ],
+    "copied_bytes": 44765,
+    "extracted_install": true,
+    "failures": [
+      "member",
+      "library",
+      "symbol",
+      "wrong target",
+      "missing asset",
+      "notice",
+      "source",
+      "lock",
+      "case collision",
+      "escape",
+      "missing transitive",
+      "conflict",
+      "bitcode",
+      "link",
+      "write",
+      "interrupt"
+    ],
+    "frozen_clients": [
+      "C",
+      "C++"
+    ],
+    "handwritten_baseline": "undefined bonus in independent C unit, resolved by retaining sealed archives",
+    "linker_probe": {
+      "allocation_failures": 22,
+      "asan": true,
+      "passed": true
+    },
+    "plan": [
+      [
+        "unit",
+        "adapter/bindings.c"
+      ],
+      [
+        "unit",
+        "adapter/answer.c"
+      ],
+      [
+        "header",
+        "adapter/bindings.h"
+      ],
+      [
+        "library",
+        "adapter/linux-x86_64/libmeofront.so"
+      ],
+      [
+        "unit",
+        "base/side.c"
+      ],
+      [
+        "header",
+        "base/side.h"
+      ],
+      [
+        "library",
+        "base/linux-x86_64/points.a"
+      ],
+      [
+        "library",
+        "base/linux-x86_64/libmeoleaf.so"
+      ]
+    ],
+    "receipt": "73cde18b825f93e86b7c556cc8823481b7f854258a9413be369975ab04ded749",
+    "reproduced": true,
+    "runtime_bytes": 21136,
+    "target": "linux-x86_64"
+  },
+  "macos": {
+    "analysis": {
+      "final": 0,
+      "leak_detection": false,
+      "peak": 63432,
+      "sanitized": true
+    },
+    "answer": 42,
+    "archive": "d83c35412afbc1e6f47b9987992bcbcef293e43b77a222a83f140f021581537b",
+    "bundle_bytes": 13794,
+    "checks": [
+      "quick",
+      "distribution",
+      "check",
+      "LSP",
+      "locked offline build",
+      "run",
+      "debug",
+      "test",
+      "generated library C consumer",
+      "single package publication",
+      "flat delivery"
+    ],
+    "copied_bytes": 163254,
+    "extracted_install": true,
+    "failures": [
+      "member",
+      "library",
+      "symbol",
+      "wrong target",
+      "missing asset",
+      "notice",
+      "source",
+      "lock",
+      "case collision",
+      "escape",
+      "missing transitive",
+      "conflict",
+      "bitcode",
+      "link",
+      "write",
+      "interrupt"
+    ],
+    "frozen_clients": [
+      "C",
+      "C++"
+    ],
+    "handwritten_baseline": "passed with existing driver",
+    "plan": [
+      [
+        "unit",
+        "adapter/bindings.c"
+      ],
+      [
+        "unit",
+        "adapter/answer.c"
+      ],
+      [
+        "header",
+        "adapter/bindings.h"
+      ],
+      [
+        "library",
+        "adapter/macos-arm64/libmeofront.dylib"
+      ],
+      [
+        "unit",
+        "base/side.c"
+      ],
+      [
+        "header",
+        "base/side.h"
+      ],
+      [
+        "library",
+        "base/macos-arm64/points.a"
+      ],
+      [
+        "library",
+        "base/macos-arm64/libmeoleaf.dylib"
+      ]
+    ],
+    "receipt": "49532b53dc7399e323cf306f89112cabab132e1669ecefff76ff49cecdac9f38",
+    "reproduced": true,
+    "runtime_bytes": 100384,
+    "target": "macos-arm64"
+  },
+  "windows": {
+    "analysis": {
+      "final": 0,
+      "leak_detection": false,
+      "peak": 63432,
+      "sanitized": false
+    },
+    "answer": 42,
+    "archive": "f39e478a4846285156b9e8dd39845d13429213e2afe299831b88716317a99cea",
+    "bundle_bytes": 71012,
+    "checks": [
+      "quick",
+      "distribution",
+      "check",
+      "LSP",
+      "locked offline build",
+      "run",
+      "debug",
+      "test",
+      "generated library C consumer",
+      "single package publication",
+      "flat delivery"
+    ],
+    "copied_bytes": 208265,
+    "extracted_install": true,
+    "failures": [
+      "member",
+      "library",
+      "symbol",
+      "wrong target",
+      "missing asset",
+      "notice",
+      "source",
+      "lock",
+      "case collision",
+      "escape",
+      "missing transitive",
+      "conflict",
+      "bitcode",
+      "link",
+      "write",
+      "interrupt"
+    ],
+    "frozen_clients": [
+      "C",
+      "C++"
+    ],
+    "handwritten_baseline": "passed with existing driver",
+    "plan": [
+      [
+        "unit",
+        "adapter/bindings.c"
+      ],
+      [
+        "unit",
+        "adapter/answer.c"
+      ],
+      [
+        "header",
+        "adapter/bindings.h"
+      ],
+      [
+        "library",
+        "adapter/windows-x86_64/meofront.dll"
+      ],
+      [
+        "unit",
+        "base/side.c"
+      ],
+      [
+        "header",
+        "base/side.h"
+      ],
+      [
+        "library",
+        "base/windows-x86_64/points.a"
+      ],
+      [
+        "library",
+        "base/windows-x86_64/meoleaf.dll"
+      ]
+    ],
+    "receipt": "af9233518137166f5f7efc859fad25470b234b1a5a494ec689275350ca24806f",
+    "reproduced": true,
+    "runtime_bytes": 130048,
+    "target": "windows-x86_64"
+  }
+}

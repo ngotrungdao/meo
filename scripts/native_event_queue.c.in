@@ -1,0 +1,166 @@
+/* One admitted producer, one entry-thread consumer. Count includes the
+   head until take has copied it. Only that head needs a runtime ticket. */
+typedef struct {
+    int64_t values[FIELD_COUNT];
+    PAYLOAD_STORAGE
+} ev_snapshot;
+
+typedef struct {
+    int64_t ticket;
+    atomic_int selected;
+    ev_snapshot copies[COPY_COUNT];
+} ev_slot;
+
+typedef struct {
+    atomic_int refs, closed, writing, overflow, count;
+    unsigned head, tail;
+    _Atomic int64_t ready;
+    int64_t turn;
+    int (*post)(void *, int64_t);
+    void *context;
+    void (*done)(void *);
+    PROVIDER_TYPE *handle;
+OWNER_FIELDS
+    ev_snapshot active;
+    ev_slot slots[CAPACITY];
+} ev_channel;
+
+_Static_assert(sizeof(ev_channel) == CHANNEL_BYTES && sizeof(ev_channel) <= BYTE_BUDGET,
+               "event channel layout differs from reviewed byte budget");
+/* @fragment STATE */
+static ev_channel *ev_current;
+static int ev_entered;
+static int64_t ev_serial, ev_last_ticket;
+static atomic_size_t ev_reserved;
+
+static int ev_busy(void) {
+    size_t empty = 0;
+    return !atomic_compare_exchange_strong(&ev_reserved, &empty, sizeof(ev_channel));
+}
+
+/* @fragment POST */
+OWNER_DROP
+PAYLOAD_CHECK
+/* The empty-to-ready producer or the consumer retiring the previous head
+   owns this wake. These cases are mutually exclusive by the count RMWs.
+   The runtime can dispatch a ticket before post returns. */
+static void ev_wake(ev_channel *ch, int64_t ticket) {
+    int status = ch->post(ch->context, ticket);
+    if (!status) atomic_store(&ch->ready, ticket);
+    else if (status != 2) atomic_fetch_or(&ch->overflow, 8);
+}
+
+static void ev_copy(ev_snapshot *dst, const EVENT_TYPE *notice) {
+    COPY_VALUES
+    COPY_PAYLOAD
+}
+
+MERGE_FUNCTION
+static void ev_receive(void *data, const EVENT_TYPE *notice) {
+    ev_channel *ch = data;
+    if (atomic_load(&ch->closed)) return;
+    if (atomic_exchange(&ch->writing, 1)) {
+        atomic_fetch_or(&ch->overflow, 2);
+        return;
+    }
+    if (!notice || BAD_PAYLOAD) {
+        atomic_fetch_or(&ch->overflow, 4);
+    } else if (!atomic_load(&ch->closed) && !MERGED) {
+        if (atomic_load(&ch->count) == CAPACITY || TICKET_EXHAUSTED) {
+            atomic_fetch_or(&ch->overflow, 1);
+        } else {
+            ev_slot *slot = &ch->slots[ch->tail];
+            int64_t ticket = NEXT_TICKET;
+            slot->ticket = ticket;
+            ev_copy(&slot->copies[0], notice);
+            atomic_store(&slot->selected, 1);
+            ch->tail = (ch->tail + 1) % CAPACITY;
+            if (atomic_fetch_add(&ch->count, 1) == 0) ev_wake(ch, ticket);
+        }
+    }
+    atomic_store(&ch->writing, 0);
+}
+
+OWNER_START
+/* @fragment ROUTING */
+int ev_pending(void) {
+    if (!ev_main() || ev_entered) return -1;
+    ev_channel *ch = ev_current;
+    if (!ch || atomic_load(&ch->closed)) return -2;
+    if (ch->turn) return -1;
+    return atomic_load(&ch->count) && atomic_load(&ch->ready) == ch->slots[ch->head].ticket;
+}
+
+int ev_overflow(void) {
+    if (!ev_main() || ev_entered || !ev_current) return -1;
+    return atomic_load(&ev_current->overflow);
+}
+
+int64_t ev_take(int64_t ticket, FIELD_OUTPUTS) {
+    if (ev_pending() < 0) return 0;
+    ev_channel *ch = ev_current;
+/* @fragment TAKE */
+    ev_slot *slot = &ch->slots[ch->head];
+    if (!atomic_load(&ch->count) || slot->ticket != ticket) return 0;
+    int selected = atomic_exchange(&slot->selected, 0);
+    ch->active = slot->copies[selected - 1];
+    ch->head = (ch->head + 1) % CAPACITY;
+    if (atomic_fetch_sub(&ch->count, 1) > 1) ev_wake(ch, ch->slots[ch->head].ticket);
+    /* Rearm before validation. A stale object or a throwing handler must
+       not strand the next event. Only the owner calls provider validation. */
+/* @fragment SERIAL_LIMIT */
+    if (ev_serial == INT64_MAX) {
+        atomic_fetch_or(&ch->overflow, 1);
+        return 0;
+    }
+/* @fragment VALIDATION */
+    ev_entered = 1;
+    int valid = VALIDATE(ch->handle, IDENTITY_FIELDS);
+    ev_entered = 0;
+    if (valid != 1) return 0;
+    WRITE_OUTPUTS
+/* @fragment TURN */
+    ch->turn = ++ev_serial;
+/* @fragment RETURN */
+    return ch->turn;
+}
+
+BYTE_ACCESS
+
+/* @fragment MERGE_FUNCTION */
+/* Only adjacent, explicitly replaceable state for one generation may
+   merge. Publish the inactive copy by CAS. If take claimed the slot
+   first, enqueue normally. Neither thread waits for the other. */
+static int ev_merge(ev_channel *ch, const EVENT_TYPE *notice) {
+    if (notice->STATE_FIELD != STATE_VALUE || !atomic_load(&ch->count)) return 0;
+    ev_slot *slot = &ch->slots[(ch->tail + CAPACITY - 1) % CAPACITY];
+    int selected = atomic_load(&slot->selected);
+    if (!selected) return 0;
+    const ev_snapshot *prior = &slot->copies[selected - 1];
+    if (STATE_DIFFERS) return 0;
+    int next = 3 - selected;
+    ev_copy(&slot->copies[next - 1], notice);
+    return atomic_compare_exchange_strong(&slot->selected, &selected, next);
+}
+
+/* @fragment PAYLOAD_CHECK */
+static int ev_utf8(const unsigned char *p, int length) {
+    for (int i = 0; i < length;) {
+        unsigned c = p[i++];
+        if (c < 0x80) continue;
+        if (c < 0xc2 || c > 0xf4) return 0;
+        int extra = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
+        if (length - i < extra ||
+            (c == 0xe0 && p[i] < 0xa0) || (c == 0xed && p[i] >= 0xa0) ||
+            (c == 0xf0 && p[i] < 0x90) || (c == 0xf4 && p[i] >= 0x90)) return 0;
+        while (extra--) if ((p[i++] & 0xc0) != 0x80) return 0;
+    }
+    return 1;
+}
+
+/* @fragment BYTE_ACCESS */
+int ev_byte(int64_t turn, int64_t index) {
+    if (!ev_main() || ev_entered || !ev_current || !turn || turn != ev_current->turn ||
+        index < 0 || index >= ev_current->active.values[LENGTH_INDEX]) return -1;
+    return ev_current->active.bytes[index];
+}

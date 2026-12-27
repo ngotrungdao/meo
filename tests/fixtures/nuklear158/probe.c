@@ -4,12 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int live[10], stops, fault, allocation, blocks;
+static int live[10], stops, fault, allocation, blocks, persistent;
 static int input, window, widgets, converted, painted, reset;
 static int frames, consumed, cancelled, opened, closed;
 
 static void *allocate(size_t bytes) {
-    if (++allocation == fault) return NULL;
+    if (++allocation == fault || (persistent && fault && allocation > fault)) return NULL;
     void *ptr = calloc(1, bytes);
     if (ptr) ++blocks;
     return ptr;
@@ -100,10 +100,12 @@ int main(int argc, char **argv) {
         balanced();
     }
     stops = 0;
-    for (fault = 1; fault <= 5; ++fault) {
-        allocation = 0;
-        assert(panelOpen() == NULL && allocation == fault);
-        balanced();
+    for (persistent = 0; persistent <= 1; ++persistent) {
+        for (fault = 1; fault <= 5; ++fault) {
+            allocation = 0;
+            assert(panelOpen() == NULL && allocation == fault);
+            balanced();
+        }
     }
     fault = 0;
     struct Panel *p = panelOpen();

@@ -124,7 +124,7 @@ int native_async_pointer(Binding *p) {
            !p->native_struct_array && !p->native_string_depth;
 }
 
-Function *resolve_buffer_worker(Expression *call, Binding *binding) {
+BufferWorkerCall resolve_buffer_worker(Expression *call, Binding *binding) {
     if (!call->unsafe_context)
         fail("NativeBuffer.runAsync requires an unsafe block");
     if (binding->type != OBJECT || call->left->kind != VARIABLE || call->weak_access)
@@ -139,15 +139,48 @@ Function *resolve_buffer_worker(Expression *call, Binding *binding) {
     if (!native_async_pointer(bytes) || bytes->native_pointer != 2 || bytes->type != TYPE_UINT8 ||
         !length || length->type != INTEGER || length->native_pointer || length->native_erased_pointer)
         fail("runAsync requires an extern C int64 adapter with c_inout uint8 and int64 parameters");
-    /* Resource inputs follow the buffer and length. The timeout and
-       optional diagnostic buffer never represent borrowed owners. */
-    Expression *arg = adapter->next;
-    for (Binding *p = length->next; p && p->native_pointer == 1; p = p->next) {
-        if (!arg || !arg->next) fail("runAsync requires a strong local NativeResource");
-        arg->resource_parameter = p;
-        arg = arg->next;
+    Expression *timeout = adapter->next, *errors = NULL;
+    unsigned count = 0;
+    Binding *p = length->next;
+    /* A lone NativePtr retains the streaming ABI. After handles or
+       diagnostics it supplies a cancellation probe for fixed output. */
+    int stream = p && p->type == NATIVE_PTR && !p->native_pointer;
+    for (; p && p->native_pointer == 1; p = p->next) {
+        if (!timeout) fail("runAsync requires a strong local NativeResource");
+        Binding *owner = timeout->kind == VARIABLE ? find_local(timeout->token.text) : NULL;
+        if (!resource_owner(owner) || owner->native_resource_contract.text || !timeout->next)
+            fail("runAsync requires a strong local NativeResource");
+        if (!native_async_pointer(p) || owner->native_resource_pointee != p->type)
+            fail("runAsync resource does not match the adapter pointer");
+        for (Expression *arg = adapter->next; arg != timeout; arg = arg->next)
+            if (equal(arg->token.text, timeout->token.text))
+                fail("runAsync requires distinct resource owners");
+        timeout->resource_parameter = p;
+        ++count;
+        timeout = timeout->next;
     }
-    return fn;
+    int diagnostics = p && p->native_pointer == 2;
+    if (diagnostics) {
+        Binding *size = p->next;
+        if (!native_async_pointer(p) || p->type != TYPE_UINT8 || !size || size->type != INTEGER ||
+            size->native_pointer || size->native_erased_pointer)
+            fail("runAsync expects c_inout uint8 and int64 for error data");
+        p = size->next;
+    }
+    if (p && (p->type != NATIVE_PTR || p->native_pointer || p->next ||
+              p->native_erased_pointer || p->native_nullable || p->native_take_policy))
+        fail("runAsync requires a plain final NativePtr context");
+    if (diagnostics || (stream && timeout->next)) {
+        Binding *out = timeout->kind == VARIABLE ? find_local(timeout->token.text) : NULL;
+        if (!out || out == binding || out->type != OBJECT || out->runtime_type != RT_NATIVE_BUFFER ||
+            out->buffer_mode || !timeout->next)
+            fail("runAsync requires a distinct strong local NativeBuffer for errors");
+        errors = timeout;
+        timeout = timeout->next;
+    }
+    if (timeout->next)
+        fail("runAsync expects one positional timeout");
+    return (BufferWorkerCall){fn, timeout, errors, count, stream};
 }
 
 Function *resolve_resource_wait(Expression *e, Binding *binding, int indirect) {
@@ -172,6 +205,23 @@ Function *resolve_resource_wait(Expression *e, Binding *binding, int indirect) {
 
 static Expression *native_owner_input(CallArgument arg) {
     return arg.input->kind == TRANSFER ? arg.input->left : arg.input;
+}
+
+/* c_in and c_inout borrow the actual local. Alias integers use their
+   Meo storage type, while record identity must match exactly. */
+int validate_native_local(Binding *parameter, Binding *local, Token site) {
+    Type expected = parameter->type;
+    if (expected >= C_INT && expected <= C_UINTMAX_T)
+        expected = native_unsigned_integer_type(expected) ? TYPE_UINT64 : INTEGER;
+    int optional = local && parameter->native_nullable && local->type == nullable_type(expected);
+    if (!local || (local->type != expected && !optional) || local->exception_value ||
+        equal(local->name, "this")) {
+        locate(site);
+        fail(parameter->native_nullable ?
+             "nullable C pointer argument requires null or a matching local" :
+             "C pointer argument requires a matching non-null local");
+    }
+    return optional;
 }
 
 CallArgument *bind_native_arguments(Expression *argument, Function *function, unsigned count) {
@@ -408,6 +458,7 @@ static int same_external_signature(Function *left, Function *right) {
             a->native_take_negative != b->native_take_negative ||
             a->native_struct_array != b->native_struct_array ||
             a->native_string_depth != b->native_string_depth ||
+            a->reply_input != b->reply_input || a->reply_output != b->reply_output ||
             a->native_nullable != b->native_nullable)
             return 0;
     return !a && !b;
@@ -535,6 +586,19 @@ void validate_functions(int require_main) {
                        parameter->type == BOOL || parameter->type == CHAR4 ||
                        parameter->type == FLOAT || parameter->type == FLOAT32)))
                     fail("c_out string requires scalar or c_in string inputs");
+                if (parameter->type == C_REPLY) {
+                    Binding *seed = function->parameters;
+                    if (parameter != seed->next || parameter->next || seed->type != parameter->reply_input ||
+                        seed->native_pointer || seed->native_erased_pointer || seed->native_string_depth ||
+                        function->external_result != parameter->reply_output || function->external_owned_result ||
+                        function->external_borrowed_result || function->external_erased_result ||
+                        function->atomic_safe) {
+                        locate(parameter->declaration);
+                        fail("c_reply requires an ordinary extern C %s (%s, c_reply<%s, %s>)",
+                             type_name(parameter->reply_output), type_name(parameter->reply_input),
+                             type_name(parameter->reply_input), type_name(parameter->reply_output));
+                    }
+                }
                 if (parameter->type == C_CALLBACK_INT64 || parameter->type == C_CALLBACK_DONE) {
                     Binding *context = function->parameters->next;
                     Binding *done = context ? context->next : NULL;

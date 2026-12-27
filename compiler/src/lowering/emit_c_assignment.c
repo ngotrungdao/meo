@@ -25,7 +25,9 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     const char *strong_receiver = NULL;
     if (s->assign_if_absent && destination->kind == INDEX)
         require_conditional_target(NULL);
-    if (destination->kind == INDEX) {
+    if (destination->kind == INDEX && (binding = native_index_field(destination, 1))) {
+        slot = emit_c_native_element(ctx, destination, binding, 1);
+    } else if (destination->kind == INDEX) {
         Binding *receiver = object_binding(destination->left);
         ReferenceKind kind = check_builtin_index(destination, receiver, 1);
         BuiltinMethod index = {COLLECTION_INDEX, VOID};
@@ -36,8 +38,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         else
             emit_c_lowering_stored_list(ctx, destination, receiver, s->value, index);
         return;
-    }
-    if (destination->kind == FIELD) {
+    } else if (destination->kind == FIELD) {
         binding = resolve_field(destination);
         require_field_write(destination, binding);
         if (binding->native_resource_contract.text) {

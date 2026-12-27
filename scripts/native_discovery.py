@@ -265,6 +265,7 @@ def discover(tool, path, settings, roots, requested, measured, signature):
                 for p, param in zip(entry["parameters"], children(node, "ParmVarDecl")):
                     p["name"] = param.get("name")
                     p["site"] = sources.site(param)
+                    p["abi_spelling"] = param["type"]["qualType"]
             reasons = [restriction(item, function) for item in group]
             reason = next(filter(None, reasons), "")
             sig = signature(node)
@@ -295,10 +296,15 @@ def discover(tool, path, settings, roots, requested, measured, signature):
             for i, field in enumerate(fields):
                 label = field.get("name")
                 info = dict(name=label, spelling=field["type"]["qualType"], site=sources.site(field))
+                if attributes(field):
+                    info["attributes"] = sorted(attributes(field))
                 if "layout" in entry:
                     info["offset_bits"] = actual["offsets_bits"][i]
                 if field.get("isBitfield"):
                     info["width_bits"] = int(children(field, "ConstantExpr")[0]["value"])
+                    if ("storage", name, label) in facts:
+                        info["storage_bits"] = facts["storage", name, label]
+                        info["representation"] = field["type"].get("desugaredQualType", info["spelling"])
                 if ("field", name, label) in facts:
                     info["type"] = facts["field", name, label]
                 entry["fields"].append(info)
@@ -318,6 +324,15 @@ def discover(tool, path, settings, roots, requested, measured, signature):
             entry.update(classification="unsupported", reason=f"{kind} has no direct function binding")
         if entry["classification"] != "scalar-candidate":
             skipped.append(f"{origin} {kind} {name}: " + entry.get("reason", "type metadata only"))
+    # Link measured facts only after collecting all declarations, including
+    # records and enums that follow functions and typedef chains.
+    for entry in api.values():
+        for value in [entry.get("result"), entry.get("type"), *entry.get("parameters", []),
+                      *(f.get("type") for f in entry.get("fields", []))]:
+            if value and value.get("tag_kind") == "EnumType":
+                enum = api.get(value["tag"], {})
+                if "representation" in enum:
+                    value["enum_abi"] = {k: enum[k] for k in ("representation", "bytes", "alignment")}
     for name, macro in macros.items():
         if name not in measured:
             skipped.append(f'{where(macro["location"])} macro {name}: {macro["reason"]}')

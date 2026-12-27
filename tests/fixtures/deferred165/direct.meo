@@ -1,0 +1,8 @@
+module sample;
+extern "C" struct Port;
+extern "C" c_owned Port openPort(c_int v_mode);
+extern "C" void closePort(c_inout Port v_port);
+extern "C" c_int samplePort(c_in Port v_port);
+extern "C" c_int waitingPort();
+extern "C" c_int releasedPorts();
+extern "C" int64 work(c_inout uint8 v_bytes, int64 v_length, c_in Port v_owner, NativePtr v_context) as "manualWork";

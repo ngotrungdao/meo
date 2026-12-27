@@ -1,0 +1,58 @@
+static void ev_drop(void *data) {
+    ev_channel *ch = data;
+    if (atomic_fetch_sub(&ch->refs, 1) != 1) return;
+    void (*done)(void *) = ch->done;
+    void *context = ch->context;
+    free(ch);
+    atomic_store(&ev_reserved, 0);
+    done(context);
+}
+
+/* @fragment OWNER_START */
+void *ev_start(int (*post)(void *, int64_t), void *context, void (*done)(void *)) {
+    if (!ev_main() || ev_entered || !post || !context || !done ||
+        ev_serial == INT64_MAX || RESERVE) return NULL;
+    ev_entered = 1;
+/* @fragment INITIALIZE */
+    ev_channel *ch = calloc(1, sizeof *ch);
+    if (ch) {
+        atomic_init(&ch->refs, 2);
+        atomic_init(&ch->closed, 0);
+        atomic_init(&ch->writing, 0);
+        atomic_init(&ch->overflow, 0);
+QUEUE_INIT
+SET_SESSION
+        ch->post = post;
+        ch->context = context;
+        ch->done = done;
+        ch->handle = SUBSCRIBE(ev_receive, ch);
+        if (!ch->handle) {
+            /* Failed registration promises synchronous quiescence. */
+            free(ch);
+            ch = NULL;
+        }
+    }
+/* @fragment PUBLISH */
+    ev_current = ch;
+    if (!ch) atomic_store(&ev_reserved, 0);
+/* @fragment REVOKE */
+    ev_entered = 0;
+    return ch;
+}
+
+static void ev_revoke(ev_channel *ch) {
+    if (atomic_exchange(&ch->closed, 1)) return;
+    ev_entered = 1;
+    UNSUBSCRIBE(ch->handle, ev_drop, ch);
+    ev_entered = 0;
+}
+
+/* @fragment STOP */
+void ev_stop(void *handle) {
+    if (!ev_main() || ev_entered || !handle || handle != ev_current) return;
+    ev_channel *ch = ev_current;
+    ev_revoke(ch);
+    ev_current = NULL;
+    ev_drop(ch);
+}
+

@@ -1,0 +1,150 @@
+module receiver;
+
+exception Failed {}
+class Seen {
+    static int64 v_a = 0;
+    static int64 v_b = 0;
+    static int64 v_left = 0;
+    static int64 v_right = 0;
+    static int64 v_old = 0;
+    static int64 v_stage = 0;
+}
+
+void receive(int64 v_session, int64 v_turn, int64 v_slot, int64 v_generation,
+             int64 v_code, int64 v_value, int64 v_length) {
+    unsafe {
+        if (v_slot != 7 || v_length != 2 || FeedPending(v_session) != -1 ||
+            FeedByte(v_session, v_turn, 1) != 0 || FeedByte(v_session, v_turn + 1, 0) != -1 ||
+            FeedCancel(v_session, v_turn + 1) != 0) { throw Failed(); }
+        if (v_session == Seen.v_a) {
+            if (FeedByte(v_session, v_turn, 0) != 65 ||
+                FeedByte(Seen.v_b, v_turn, 0) != -1 || FeedCancel(Seen.v_b, v_turn) != 0) {
+                throw Failed();
+            }
+            Seen.v_left = Seen.v_left * 10 + v_value;
+            Seen.v_old = v_turn;
+            if (v_value == 2) { throw Failed(); }
+            if (v_value == 9 && (v_generation != 2 || v_code != 2)) { throw Failed(); }
+            if (v_value == 6) {
+                if (FeedCancel(v_session, v_turn) != 1 || FeedCancel(v_session, v_turn) != 0 ||
+                    FeedByte(v_session, v_turn, 0) != 65) { throw Failed(); }
+            }
+        } else {
+            if (v_session != Seen.v_b || FeedByte(v_session, v_turn, 0) != 66 ||
+                v_generation != 1) { throw Failed(); }
+            if (Seen.v_stage == 1) {
+                Seen.v_stage = 2;
+                yield();
+                Seen.v_stage = 3;
+            }
+            Seen.v_right = Seen.v_right * 10 + v_value;
+        }
+    }
+}
+
+public int64 verify() {
+    unsafe {
+        NativeCallback s_a = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (!s_a.isOpen()) { return -1; }
+        int64 v_a = FeedClaim();
+        Seen.v_a = v_a;
+        command(-1);
+        NativeCallback s_failed = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (s_failed.isOpen() || FeedClaim() != 0 || FeedPending(v_a) != 1) { return -2; }
+        NativeCallback s_b = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (!s_b.isOpen()) { return -3; }
+        int64 v_b = FeedClaim();
+        Seen.v_b = v_b;
+        if (v_a == 0 || v_b == 0 || v_a == v_b || FeedClaim() != 0) { return -4; }
+        command(2); command(3); command(4); command(5);
+        if (FeedOverflow(v_a) != 1 || FeedOverflow(v_b) != 0 ||
+            FeedPending(v_b) != 1 || !s_b.dispatchAsync() ||
+            Seen.v_right != 1 || Seen.v_left != 0) { return -5; }
+        command(12); command(13); command(14);
+        if (!s_a.dispatchAsync()) { return -6; }
+        try { s_a.dispatchAsync(); return -7; } catch (Failed v_error) {}
+        // One dispatch per ready source per round, including after a throw.
+        int64 v_round = 0;
+        while (v_round < 3) {
+            if (FeedPending(v_a) == 1) { s_a.dispatchAsync(); }
+            if (FeedPending(v_b) == 1) { s_b.dispatchAsync(); }
+            v_round = v_round + 1;
+        }
+        if (Seen.v_left != 1234 || Seen.v_right != 1234 ||
+            FeedPending(v_a) != 0 || FeedPending(v_b) != 0) { return -8; }
+        command(5); command(-2);
+        command(8); command(18); command(9); command(19);
+        if (!s_a.dispatchAsync() || Seen.v_left != 1234 || FeedPending(v_a) != 1 ||
+            !s_a.dispatchAsync() || !s_b.dispatchAsync() ||
+            Seen.v_left != 12349 || Seen.v_right != 12349) { return -9; }
+        command(6); command(7); command(15);
+        if (!s_a.dispatchAsync() || FeedPending(v_a) != -2 ||
+            FeedByte(v_a, Seen.v_old, 0) != -1) { return -10; }
+        s_a.close();
+        s_a.close();
+        if (!s_b.dispatchAsync() || Seen.v_right != 123495) { return -11; }
+
+        NativeCallback s_new = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (!s_new.isOpen()) { return -12; }
+        Seen.v_a = FeedClaim();
+        FeedDispatch(Seen.v_old);
+        if (Seen.v_a == v_a || FeedPending(v_a) != -2 || FeedOverflow(v_a) != -1 ||
+            FeedPending(Seen.v_a) != 1 || Seen.v_left != 123496 || !s_new.dispatchAsync()) {
+            return -13;
+        }
+        command(-3);
+        s_b.close();
+        s_new.close();
+        NativeCallback s_full = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (s_full.isOpen() || FeedClaim() != 0) { return -14; }
+        command(-4);
+        NativeCallback s_live = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (!s_live.isOpen()) { return -15; }
+        Seen.v_a = FeedClaim();
+        if (FeedPending(v_b) != -2 || !s_live.dispatchAsync()) { return -16; }
+        command(-5);
+
+        // Cancel B inside the handler, then again with a parked consumer.
+        Seen.v_stage = 1;
+        {
+            Task<void> s_cancel = async {
+                unsafe {
+                    NativeCallback s_child = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+                    if (s_child.isOpen()) {
+                        Seen.v_b = FeedClaim();
+                        s_child.dispatchAsync();
+                    }
+                }
+            };
+            yield();
+            command(3);
+            if (Seen.v_stage != 2) { await s_cancel; return -17; }
+            if (!s_live.dispatchAsync()) { return -17; }
+        }
+        yield();
+        if (Seen.v_stage != 2 || FeedPending(Seen.v_b) != -2) { return -18; }
+        command(-6);
+        {
+            Task<void> s_wait = async {
+                unsafe {
+                    NativeCallback s_child = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+                    if (s_child.isOpen()) {
+                        Seen.v_b = FeedClaim();
+                        Seen.v_stage = 4;
+                        s_child.dispatchAsync();
+                        Seen.v_stage = 5;
+                    }
+                }
+            };
+            yield();
+            if (Seen.v_stage != 4 || command(-7) == 0) { await s_wait; return -18; }
+        }
+        yield();
+        command(4);
+        if (Seen.v_stage != 4 || FeedPending(Seen.v_b) != -2 || !s_live.dispatchAsync() ||
+            Seen.v_left != 1234961134 || Seen.v_right != 123495) { return -19; }
+        s_live.close();
+        if (balance() != 6) { return -20; }
+    }
+    return 42;
+}

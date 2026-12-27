@@ -1,0 +1,33 @@
+module sample;
+public int64 verify() {
+    unsafe {
+        Bound_Pair v_pair = Bound_Pair(Bound_Point(40, 3), 2);
+        Bound_Pair v_next = shift(v_pair);
+        if (v_next.v_first.v_x != 42 || v_pair.v_first.v_x != 40) { return -1; }
+        List<int64> s_items = new List<int64>();
+        s_items.add(10);
+        s_items.add(32);
+        if (total(s_items, 2) != 42 || inspectCell(null) != -9) { return -2; }
+        uint64 v_value = 12;
+        if (measure(0, v_value) != -1 || v_value != 12) { return -3; }
+        if (measure(1, v_value) != 0 || v_value != 65535) { return -4; }
+        if (addOne(41) != 42 || twice(21) != 42 || formatValue(-2, 7, 1.5) != 42) { return -5; }
+        NativeResource s_cell = new NativeResource(acquire(2), dispose);
+        if (!s_cell.isOpen() || inspectCell(s_cell) != 2 || touch(s_cell) != 12) { return -6; }
+        int64 v_n = -1;
+        if (readSlot(s_cell, 2, v_n) != 1 || v_n != 19 ||
+            readSlot(s_cell, 3, v_n) != 0 || v_n != 19 ||
+            writeSlot(s_cell, 3, 55) != 0 || writeSlot(s_cell, 0, 42) != 1 ||
+            touch(s_cell) != 42) { return -7; }
+        if (readLevel(s_cell, v_value) != 1 || v_value != 5 ||
+            writeLevel(s_cell, 7) != 1 || writeLevel(s_cell, 8) != 0 ||
+            readLevel(s_cell, v_value) != 1 || v_value != 7) { return -8; }
+        if (readNumber(s_cell, v_n) != 1 || v_n != 33 ||
+            writeNumber(s_cell, 42) != 1 || readNumber(s_cell, v_n) != 1 || v_n != 42) { return -9; }
+        s_cell.close();
+        NativeResource s_wrong = new NativeResource(acquire(77), dispose);
+        if (!s_wrong.isOpen() || readNumber(s_wrong, v_n) != 0 || v_n != 42 ||
+            writeNumber(s_wrong, 77) != 0) { return -10; }
+        return v_n;
+    }
+}

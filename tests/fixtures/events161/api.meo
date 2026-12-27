@@ -1,0 +1,63 @@
+module receiver;
+
+exception Failed {}
+class Seen {
+    static int64 v_digits = 0;
+    static int64 v_last = 0;
+    static int64 v_turn = 0;
+    static int64 v_calls = 0;
+}
+
+void receive(int64 v_turn, int64 v_slot, int64 v_generation, int64 v_code,
+             int64 v_value, int64 v_length) {
+    unsafe {
+        if (v_slot != 7 || v_length != 4 || FeedPending() != -1 ||
+            FeedByte(v_turn, -1) != -1 || FeedByte(v_turn, 4) != -1 ||
+            FeedByte(v_turn + 1, 0) != -1 || FeedByte(v_turn, 0) != 65 ||
+            FeedByte(v_turn, 1) != 0 || FeedByte(v_turn, 2) != 195 ||
+            FeedByte(v_turn, 3) != 169) { throw Failed(); }
+        Seen.v_calls = Seen.v_calls + 1;
+        Seen.v_turn = v_turn;
+        Seen.v_last = v_value;
+        if (v_value <= 9) {
+            Seen.v_digits = Seen.v_digits * 10 + v_value;
+            if (v_value == 1) {
+                command(9);
+                if (FeedByte(v_turn, 0) != 65) { throw Failed(); }
+            }
+            if (v_value == 2) { throw Failed(); }
+        }
+        if (v_value == 13 && (v_code != 2 || v_generation != 2)) { throw Failed(); }
+        if (v_value == 15 && FeedCancel(v_turn) != 1) { throw Failed(); }
+    }
+}
+
+public int64 verify() {
+    unsafe {
+        command(-1);
+        NativeCallback s_bad = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (s_bad.isOpen() || balance() != 0) { return -1; }
+        NativeCallback s_events = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (!s_events.isOpen()) { return -2; }
+        command(-3); command(-4); command(-5); command(-6);
+        if (FeedPending() != 0 || FeedOverflow() != 4) { return -3; }
+        command(1); command(2); command(3); command(4);
+        command(5); command(6); command(7); command(8);
+        if (FeedOverflow() != 4 || Seen.v_calls != 0) { return -4; }
+        command(20);
+        if (FeedOverflow() != 5 || !s_events.dispatchAsync()) { return -5; }
+        try { s_events.dispatchAsync(); return -6; } catch (Failed v_error) {}
+        while (FeedPending() == 1) { s_events.dispatchAsync(); }
+        if (Seen.v_digits != 123456789 || FeedByte(Seen.v_turn, 0) != -1) { return -7; }
+        command(10); command(11); command(-2); command(12); command(13); command(14);
+        if (!s_events.dispatchAsync() || Seen.v_calls != 9) { return -8; }
+        if (!s_events.dispatchAsync() || Seen.v_last != 13) { return -9; }
+        if (!s_events.dispatchAsync() || Seen.v_last != 4294967295 || FeedPending() != 0) { return -10; }
+        command(15); command(16);
+        if (!s_events.dispatchAsync() || FeedPending() != -2 || Seen.v_calls != 12) { return -11; }
+        s_events.close();
+        s_events.close();
+        if (balance() != 1 || FeedByte(Seen.v_turn, 0) != -1) { return -12; }
+    }
+    return 42;
+}

@@ -620,6 +620,9 @@ BuiltinMethod resolve_builtin_method(Expression *e, Binding *receiver) {
 /* Read-only probes and discovery must agree on the declared access.
    Only discovery rewrites a custom access to its method call. */
 IndexAccess resolve_index(Expression *e, int write) {
+    Binding *array = native_index_field(e, write);
+    if (array)
+        return (IndexAccess){.key = {INTEGER, 0, NULL}, .item = {array->type, 0, NULL}, .array = array};
     Binding *receiver = object_binding(e->left);
     Function *method = index_accessor(e, receiver, write);
     if (method)
@@ -643,7 +646,7 @@ static Binding *record_field_reference(Expression *e, Binding *field) {
     return field;
 }
 
-Binding *resolve_field(Expression *e) {
+static Binding *resolve_member(Expression *e) {
     if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
         Class *class_type = find_class(e->left->token);
         if (class_type) {
@@ -684,4 +687,30 @@ Binding *resolve_field(Expression *e) {
         fail("class '%s' has no field '%s'", owner->class_type->name.text, e->token.text);
     check_member_access(field->declaring_class, field->name, "field", field->protected_member);
     return record_field_reference(e, field);
+}
+
+Binding *resolve_field(Expression *e) {
+    Binding *field = resolve_member(e);
+    if (field->native_field_count)
+        fail("inline C array field '%s' requires an index", field->name);
+    return field;
+}
+
+/* Only the immediately enclosing index may consume inline storage. The
+   field never acquires a pointer, collection identity or standalone value. */
+Binding *native_index_field(Expression *e, int write) {
+    if (e->left->kind != FIELD) return NULL;
+    Binding *field = resolve_member(e->left);
+    if (!field->native_field_count) return NULL;
+    if (e->weak_access || e->left->type_arguments)
+        fail("inline C array fields require ordinary indexing");
+    if (write) {
+        require_field_write(e->left, field);
+        Expression *place = e->left->left;
+        while (place->kind == FIELD && !place->weak_access)
+            place = place->left;
+        if (place->kind != VARIABLE)
+            fail("inline C array assignment requires a mutable record");
+    }
+    return field;
 }

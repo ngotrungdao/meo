@@ -1,0 +1,13 @@
+module sample;
+public int64 verify() {
+    unsafe {
+        NativeResource s_guard = new NativeResource(ticket(), dropTicket);
+        Bound_Packet v_source = Bound_Packet();
+        v_source.v_bytes[3] = 2;
+        v_source.v_slots[2] = 40;
+        Bound_Packet v_copy = shift(v_source);
+        if (v_source.v_slots[2] != 40 || v_source.v_bytes[3] != 2 ||
+            v_copy.v_bytes[3] != 0) { return -1; }
+        return v_copy.v_slots[2];
+    }
+}

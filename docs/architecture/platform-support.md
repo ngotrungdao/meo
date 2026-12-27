@@ -26,6 +26,15 @@ full bundled debugger. Linux and experimental macOS require a host adapter.
 A WSLg run exercises native Linux VS Code, without testing Remote WSL or
 changing the supported targets.
 
+The [C package author](../guides/native-review.md#installed-c-author-workflow)
+is a separate host executable. Windows x64 uses the installed LLVM tools
+and system tar. WSL Linux x64 uses libcrypto 3, libstdc++, system tar,
+gzip, ar and readelf. Experimental macOS arm64 uses the installed SDK
+profile, system tar, ar, otool and nm. Archive tools and metadata readers
+depend on the selected provider. The [offline results](../records/phase-16/native-bind.md)
+cover the three pinned C samples and a locked local graph. They do not
+extend the supported targets or cover interactive windows.
+
 Cross-target builds require a separately configured matching C compiler and
 sysroot; the target selector does not install a toolchain. Allocation-failure
 and sanitizer evidence is regression evidence for the exercised paths, not a

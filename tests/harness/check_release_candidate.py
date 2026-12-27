@@ -72,6 +72,8 @@ def isolated_project(compiler, work, env):
         isolated.pop(key, None)
     if sys.platform.startswith("linux"):
         check_linux_toolchain(compiler, work, isolated)
+    author = compiler.with_name("meo-bind" + compiler.suffix)
+    subprocess.run([author, "--help"], cwd=work, env=isolated, check=True)
     check_installed_native(compiler, work, isolated)
     subprocess.run([compiler, "create", "cli", "shipped"], cwd=work, env=isolated, check=True)
     project = work / "shipped"

@@ -2,65 +2,9 @@
 #include <stdarg.h>
 #include <string.h>
 
-/* Lowering resolves overloads, named arguments and dispatch. Keep that information
-   on the source statements so multiple copies of a finally body share one flow. */
-typedef struct SuspensionCall Call;
-typedef struct SuspensionNode Node;
-typedef struct Instance Instance;
-typedef struct Target Target;
-typedef struct Variable Variable;
+#include "../core/suspension_graph.h"
 
-struct SuspensionCall {
-    Function *direct;
-    CallArgument *bound;
-    Expression *indirect;
-    const char *name;
-    int cleanup, launch, exact;
-    const char *atomic;
-    Call *next;
-};
-
-/* Immutable sets. NULL is the empty set (including a result still pending).
-   Unknown is distinct: reading mutable storage cannot prove a safe target. */
-struct Target {
-    Function *function;
-    Variable *captures;
-    Target *next;
-};
 static Target unknown;
-
-struct Variable {
-    const char *name;
-    Target *values;
-    Variable *next;
-};
-
-typedef struct User {
-    Instance *caller;
-    struct User *next;
-} User;
-
-struct Instance {
-    Function *function;
-    Variable *inputs;
-    Target *returns;
-    const char *operation;
-    const char *atomic_restriction;
-    User *users;
-    int queued;
-    Instance *next, *pending;
-};
-
-struct SuspensionNode {
-    Function *function;
-    const char *operation;
-    const char *atomic_restriction;
-    Target *dispatch, *closures, *direct;
-    Call *initializers;
-    int has_restricted_calls, registered;
-    Instance *instances;
-    Node *next;
-};
 
 static Node *node_for(Function *function) {
     if (!function->suspension) {
@@ -243,6 +187,13 @@ void sema_effects_atomic_restriction(const char *operation) {
 }
 
 void sema_effects_native(Function *function) {
+    /* Synchronous managed entry cannot happen during cleanup, including
+       through an ordinary function or callable invoked from finally. */
+    if (function && reply_provider(function)) {
+        if (effects.finally_depth)
+            fail("c_reply is not allowed in finally");
+        if (effects.function) current_node()->enters_reply = 1;
+    }
     if (function && !function->atomic_safe)
         sema_effects_atomic_restriction(effect_format("native call '%s' without atomic_safe", function->name.text));
 }
@@ -337,7 +288,7 @@ void sema_effects_builtin_method(Expression *expression) {
         } else if (receiver->runtime_type == RT_NATIVE_BUFFER &&
                    equal(expression->token.text, "runAsync") &&
                    expression->arguments && expression->arguments->kind == VARIABLE) {
-            Function *adapter = meo_context->report ? resolve_buffer_worker(expression, receiver) :
+            Function *adapter = meo_context->report ? resolve_buffer_worker(expression, receiver).function :
                                 find_function(expression->arguments->token);
             if (adapter) sema_effects_native(adapter);
         }
@@ -536,6 +487,7 @@ static Instance *instance(Analysis *a, Function *fn, Variable *inputs) {
     i->inputs = inputs;
     i->operation = node->operation;
     i->atomic_restriction = node->atomic_restriction;
+    i->enters_reply = node->enters_reply;
     i->next = node->instances;
     node->instances = i;
     enqueue(a, i);
@@ -673,6 +625,13 @@ static Target *apply(Analysis *a, Variable *env, Call *call, Function *fn, Varia
     if (call->launch) return NULL;
     depend(callee, a->current);
     if (callee->operation) suspend(a, call, callee->operation);
+    if (callee->enters_reply) {
+        if (call->cleanup) {
+            locate(a->site->token);
+            fail("call to '%s' reaches c_reply and is not allowed in finally", call->name);
+        }
+        a->current->enters_reply = 1;
+    }
     if (callee->atomic_restriction) {
         if (call->atomic) {
             locate(a->site->token);
@@ -889,10 +848,12 @@ static void solve(Analysis *a) {
         Target *returns = i->returns;
         const char *operation = i->operation;
         const char *restriction = i->atomic_restriction;
+        int reply = i->enters_reply;
         Variable *env = copy_env(i->inputs);
         calls(a, env, NULL, i->function->suspension->initializers);
         block(a, i->function->body, env, NULL);
-        if (returns != i->returns || operation != i->operation || restriction != i->atomic_restriction)
+        if (returns != i->returns || operation != i->operation ||
+            restriction != i->atomic_restriction || reply != i->enters_reply)
             for (User *u = i->users; u; u = u->next)
                 enqueue(a, u->caller);
     }

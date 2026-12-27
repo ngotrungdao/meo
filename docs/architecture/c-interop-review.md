@@ -299,11 +299,12 @@ exception boundaries in any third-party implementation.
    expose pull-based iteration. Copy results to Meo while still valid.
    Use the existing [worker and readiness contracts](../language/native-results.md#36-async-completion)
    for blocking and cancellable operations.
-3. Reopen the [synchronous callback decision](../language/io-and-native.md#synchronous-callback-feasibility)
-   only with a real provider that needs a Meo decision and defines a stop
-   result. Require same-thread and active-call checks, no retention, no
-   reentry, no indirect suspension and no unwind across C. Contain errors
-   until native cleanup and ownership outcomes are complete.
+3. Use the [synchronous scalar reply](../language/io-and-native.md#synchronous-callback-feasibility)
+   only for an immediate application decision with a defined stop result.
+   The [SQLite provider](../records/phase-16/synchronous-replies.md) meets
+   that contract. Require same-thread and active-call checks, no retention,
+   no reentry, no indirect suspension and no unwind across C. Contain
+   errors until native cleanup is complete.
 
 **Exit test.** Cover queue full, post during start, failure, unregister
 during a callback, late acknowledgement, cancellation and shutdown. A

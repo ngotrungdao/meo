@@ -198,6 +198,8 @@ void emit_c_validate_native_struct(EmitCContext *ctx, StructType *structure, con
     if (!structure || !structure->native_struct || structure->native_opaque)
         return;
     for (Binding *field = structure->fields; field; field = field->next) {
+        /* Every bit pattern of the two supported array element types is valid. */
+        if (field->native_field_count) continue;
         const char *member = emit_c_format("%s.%s", value, emit_c_field_name(field));
         StructType *nested = struct_for_type(base_value_type(field->type));
         if (nested && nested->native_struct)
@@ -574,16 +576,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 values[bound[order].index] = emit_c_format("meo_native_resource_arg_%d", ++ctx->temporary_id);
                 continue;
             }
-            Type expected = parameter->type >= C_INT && parameter->type <= C_UINTMAX_T ?
-                            (emit_c_native_field_unsigned(parameter->type) ? TYPE_UINT64 : INTEGER) :
-                            parameter->type;
-            int nullable_local = local && parameter->native_nullable &&
-                                 local->type == nullable_type(expected);
-            if (!local || (local->type != expected && !nullable_local) || local->exception_value ||
-                equal(local->name, "this"))
-                fail(parameter->native_nullable ?
-                     "nullable C pointer argument requires null or a matching local" :
-                     "C pointer argument requires a matching non-null local");
+            int nullable_local = validate_native_local(parameter, local, input->token);
             for (unsigned previous = 0; previous < order; ++previous) {
                 Binding *other = bound[previous].parameter;
                 Expression *other_input = bound[previous].input;

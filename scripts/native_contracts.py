@@ -1,6 +1,12 @@
 """Validate author promises for the configured C API. No pointer defaults."""
 from native_discovery import where
-from native_types import IDENT
+from native_types import IDENT, SCALAR
+
+
+# A uint32_t in a C header gives no evidence that it represents Unicode.
+# The author must explicitly request char4 validation for that position.
+REPLY_ABI = {meo: c for c, meo in SCALAR.items() if not meo.startswith("c_")}
+REPLY_ABI["char4"] = "uint32_t"
 
 
 def require(test, message):
@@ -114,6 +120,11 @@ def const_pointee(ctype):
 def slot(spec, ctype, params, types, result, is_result):
     kind = spec["kind"]
     depth = ctype["pointer_depth"]
+    if not depth and kind == "record":
+        fields(spec, ("kind",))
+        require(ctype.get("tag", "").startswith("struct ") and not ctype["qualifiers"]
+                and not ctype["array_bounds"], "expected an unqualified named C struct value")
+        return "Copy the complete scalar record by value. No pointer or ownership fields."
     if not depth and kind == "tagged" and is_result:
         fields(spec, ("kind", "tag", "payload", "member", "equals"))
         require(ctype.get("tag", "").startswith("struct ") and c_int(spec["equals"]) and
@@ -141,11 +152,11 @@ def slot(spec, ctype, params, types, result, is_result):
         return "Pass NULL. No output address or borrowed pointer escapes."
     if kind == "output" and not is_result:
         fields(spec, ("kind", "nullable", "commit"))
-        require(depth == 1 and ctype.get("base") == "int" and not ctype["qualifiers"]
+        require(depth == 1 and ctype.get("base") in SCALAR and not ctype["qualifiers"]
                 and not spec["nullable"] and scalar(result) and result["base"] == "int",
-                "output requires a writable non-null C int slot and C int status")
+                "output requires a writable non-null scalar slot and C int status")
         choice(spec["commit"], "output commit", ("zero", "nonzero", "always"))
-        return "Stage the C int output. Overwrite caller storage only on the reviewed status."
+        return "Stage the typed scalar output. Overwrite caller storage only on the reviewed status."
     if "function" in ctype:
         fields(spec, ("kind", "nullable", "lifetime", "delivery", "thread"), ("parent", "release"))
         callback = ctype["function"]
@@ -226,17 +237,48 @@ def resolve(spec, rules, used):
     return values, source
 
 
+def fixed_variadic(api, profile):
+    """A reviewed literal and an exact promoted argument list, never C source."""
+    fields(profile, ("format", "arguments"))
+    fmt, args = profile["format"], profile["arguments"]
+    require(api.get("variadic") and len(api["parameters"]) == 1 and
+            api["result"].get("base") == "int" and scalar(api["result"]),
+            "expected C int (const char *, ...) for a fixed format")
+    p = api["parameters"][0]
+    require(p.get("base") == "char" and p["pointer_depth"] == 1 and const_pointee(p)
+            and len(p["qualifiers"]) == 1 and p["qualifiers"][0]["qualifiers"] == "const",
+            "expected a single const char * format")
+    formats = {"int": "%d", "short": "%d", "signed char": "%d", "unsigned int": "%u",
+               "float": "%.1f", "double": "%.1f"}
+    require(isinstance(args, list) and 1 <= len(args) <= 16 and
+            all(isinstance(t, str) and t in formats for t in args) and
+            fmt == " ".join(formats[t] for t in args), "format and promoted arguments disagree")
+    return [dict(spelling=t, base=t, pointer_depth=0, array_bounds=[], qualifiers=[], typedefs=[])
+            for t in args]
+
+
 def reviewed_function(api, decision, rules, used):
-    fields(decision, ("call", "result", "parameters"), ("name", "macro", "owner", "byte_adapter"))
-    require(api.get("prototype") and not api.get("variadic") and api["convention"] == "cdecl",
+    fields(decision, ("call", "result", "parameters"),
+           ("name", "macro", "owner", "byte_adapter", "accessors", "variadic"))
+    require(api.get("prototype") and api["convention"] == "cdecl"
+            and bool(api.get("variadic")) == ("variadic" in decision),
             "expected a fixed C prototype")
     types, result = api["parameters"], api["result"]
+    if "variadic" in decision:
+        types = fixed_variadic(api, decision["variadic"])
+        require(isinstance(decision["parameters"], list)
+                and all(p == {"kind": "value"} for p in decision["parameters"])
+                and decision["result"] == {"kind": "value"},
+                "fixed variadic calls require explicit scalar values")
     require(isinstance(decision["parameters"], list) and len(decision["parameters"]) == len(types),
             f"expected {len(types)} ordered parameter decisions")
     call, source = resolve(decision["call"], rules, used)
     check_call(call, result)
     expanded = dict(call=dict(decision=call, **source), parameters=[])
-    for key in ("owner", "byte_adapter"):
+    if "accessors" in decision or "variadic" in decision:
+        require(not {"macro", "owner", "byte_adapter"}.intersection(decision) and
+                not ("accessors" in decision and "variadic" in decision), "conflicting adapter settings")
+    for key in ("owner", "byte_adapter", "accessors", "variadic"):
         if key in decision:
             require("macro" not in decision, "macros cannot manage resources")
             expanded[key] = decision[key]
@@ -348,6 +390,25 @@ def expand(report, decisions):
                 fields(decision, (key,))
                 explanation(decision[key])
                 entry = {key: decision[key]}
+            elif "reply" in decision:
+                fields(decision, ("reply",))
+                reply = decision["reply"]
+                types = ("input", "output") if "input" in reply or "output" in reply else ()
+                fields(reply, ("lifetime", "thread", "reentrant", "stop", "cleanup", *types))
+                for key in types:
+                    require(isinstance(reply[key], str) and reply[key] in REPLY_ABI,
+                            f"reply {key} must be a supported non-null scalar")
+                require(reply["lifetime"] == "call" and reply["thread"] == "caller" and
+                        reply["reentrant"] is False and reply["cleanup"] == "before-return",
+                        "reply requires caller-thread, non-reentrant execution and cleanup before return")
+                require(type(reply["stop"]) is int and reply["stop"] == 1,
+                        "reply requires integer stop status 1")
+                require(item.get("kind") == "FunctionDecl", "reply requires a C function")
+                entry = dict(reply=reply, signature=item["spelling"])
+            elif "worker" in decision or "worker_for" in decision:
+                key = "worker" if "worker" in decision else "worker_for"
+                fields(decision, (key,))
+                entry = {key: decision[key], "signature": item.get("spelling")}
             elif "events" in decision or "event_for" in decision:
                 key = "events" if "events" in decision else "event_for"
                 fields(decision, (key,))

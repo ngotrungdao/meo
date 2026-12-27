@@ -193,3 +193,22 @@ const char *emit_c_lowering_struct_place(EmitCContext *ctx, Expression *e, int r
     return emit_c_format("(%s).%s", emit_c_lowering_struct_place(ctx, e->left, 1), emit_c_field_name(field));
 }
 
+/* Evaluate the receiver and subscript before a write's RHS. Never form
+   an out-of-range pointer, even transiently. */
+const char *emit_c_native_element(EmitCContext *ctx, Expression *index, Binding *field, int write) {
+    Expression *record = index->left->left;
+    const char *base;
+    if (write) {
+        base = emit_c_lowering_struct_place(ctx, record, 1);
+    } else {
+        Value value = emit_c_lowering_lower(ctx, record, INVALID);
+        if (emit_c_lowering_nullable(value))
+            fail("use a fallback before accessing a field of a nullable struct result");
+        base = value.code;
+    }
+    Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, index->right, INTEGER));
+    fprintf(ctx->output, "    if ((uint64_t)%s >= UINT64_C(%zu)) { "
+            "fputs(\"MEO native array index out of bounds\\n\", stderr); meo_cleanup_and_exit(); }\n",
+            offset.code, field->native_field_count);
+    return emit_c_format("(%s).%s[%s]", base, emit_c_field_name(field), offset.code);
+}

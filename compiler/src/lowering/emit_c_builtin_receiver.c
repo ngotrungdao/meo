@@ -21,55 +21,20 @@ void emit_utf8_error(EmitCContext *ctx, Expression *call, const char *result) {
 }
 
 static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *binding, const char *buffer) {
-    Function *fn = resolve_buffer_worker(call, binding);
-    Expression *adapter = call->arguments;
-    Binding *length = fn->parameters->next;
-    Expression *timeout = adapter->next;
-    const char *handles = "", *errors = "NULL";
-    unsigned count = 0;
-    Binding *p = length->next;
-    /* A lone NativePtr retains the streaming ABI. After handles or
-       diagnostics it supplies a cancellation probe for fixed output. */
-    int stream = p && p->type == NATIVE_PTR && !p->native_pointer;
-    for (; p && p->native_pointer == 1; p = p->next) {
-        Binding *owner = timeout->kind == VARIABLE ? find_local(timeout->token.text) : NULL;
-        if (!resource_owner(owner) || owner->native_resource_contract.text || !timeout->next)
-            fail("runAsync requires a strong local NativeResource");
-        if (!native_async_pointer(p) || owner->native_resource_pointee != p->type)
-            fail("runAsync resource does not match the adapter pointer");
-        for (Expression *arg = adapter->next; arg != timeout; arg = arg->next)
-            if (equal(arg->token.text, timeout->token.text))
-                fail("runAsync requires distinct resource owners");
-        handles = emit_c_format("%s%s%s", handles, count ? ", " : "", emit_c_name("meo_v_", timeout->token.text));
-        ++count;
-        timeout = timeout->next;
-    }
-    int diagnostics = p && p->native_pointer == 2;
-    if (diagnostics) {
-        Binding *size = p->next;
-        if (!native_async_pointer(p) || p->type != TYPE_UINT8 || !size || size->type != INTEGER ||
-            size->native_pointer || size->native_erased_pointer)
-            fail("runAsync expects c_inout uint8 and int64 for error data");
-        p = size->next;
-    }
-    if (p && (p->type != NATIVE_PTR || p->native_pointer || p->next ||
-              p->native_erased_pointer || p->native_nullable || p->native_take_policy))
-        fail("runAsync requires a plain final NativePtr context");
-    if (diagnostics || (stream && timeout->next)) {
-        Binding *out = timeout->kind == VARIABLE ? find_local(timeout->token.text) : NULL;
-        if (!out || out == binding || out->type != OBJECT || out->runtime_type != RT_NATIVE_BUFFER ||
-            out->buffer_mode || !timeout->next)
-            fail("runAsync requires a distinct strong local NativeBuffer for errors");
-        errors = emit_c_name("meo_v_", timeout->token.text);
-        timeout = timeout->next;
-    }
-    if (timeout->next)
-        fail("runAsync expects one positional timeout");
+    BufferWorkerCall worker = resolve_buffer_worker(call, binding);
+    Function *fn = worker.function;
+    Expression *timeout = worker.timeout;
+    const char *errors = worker.errors ? emit_c_name("meo_v_", worker.errors->token.text) : "NULL";
+    const char *handles = "";
+    unsigned count = worker.handles;
+    Expression *arg = call->arguments->next;
+    for (unsigned i = 0; i < count; ++i, arg = arg->next)
+        handles = emit_c_format("%s%s%s", handles, i ? ", " : "", emit_c_name("meo_v_", arg->token.text));
     fn->external_called = 1;
     emit_c_note_native(ctx, fn);
     Value ms = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, timeout, INTEGER));
     flow_invalidate_receiver();
-    if (stream) {
+    if (worker.stream) {
         ctx->current_function->stream_wait = 1;
         ctx->features |= USE_STREAM;
         return emit_c_lowering_temporary(ctx, (Value){

@@ -65,7 +65,8 @@ The current compiler supports:
 - [retained integer notifications](../language/native-packages.md#native-notifications-and-immediate-replies)
   with four pending values, explicit dispatch and final acknowledgement.
   [Immediate replies](native-review.md#choose-where-a-callback-gets-its-answer)
-  stay native. Applications can make decisions between cursor calls.
+  support [`c_reply<Input, Output>`](../language/syntax.md#synchronous-scalar-replies) for named scalar handlers
+  on the calling thread. Applications can also decide between cursor calls.
   General synchronous Meo callbacks and public byte events remain deferred.
 - explicit class copies for eligible classes, including inherited fields,
   generic base/specialization fields and constructor bypass;
@@ -95,20 +96,45 @@ The current compiler supports:
   [Native package analysis](../roadmap.md#141--make-analysis-and-installed-builds-agree)
   covers prebuilt and mixed providers in the CLI and LSP. Build the package
   to check the C headers and native inputs.
+  The [installed `meo-bind` command](native-review.md#installed-c-author-workflow)
+  prepares and publishes reviewed C packages without Python on the author
+  search path. Consumer builds never invoke it. Objective-C generation,
+  custom Python recipes and offline bitcode preparation remain separate.
   Offline [C header inspection](../language/native-packages.md#offline-package-review-and-delivery)
   reports public declarations, target layouts and excluded names using the
   package configuration. [Versioned author reviews](native-review.md)
   check per-function ownership and lifetimes and reject stale generation.
   [Package generation](native-review.md#generate-a-package) emits private
   scalar, string and typed resource bindings plus selected C adapters.
+  [Workspace delivery](native-review.md#deliver-a-locked-native-workspace)
+  publishes a locked application, local providers, reviewed assets and
+  notices with a target-specific receipt and a reproducible ZIP.
+  [Record generation](native-review.md#generate-records-and-checked-accessors)
+  covers nested records, [fixed array fields](../language/syntax.md#fixed-arrays-in-c-records),
+  scoped scalar arrays, nullable handle
+  borrows, typed outputs and checked field and fixed-format adapters.
+  Handwritten imports share local pointee checks across analysis and
+  builds. Target layout errors identify the Meo record or field.
+  [Deferred workers](native-review.md#generate-a-deferred-worker) stage
+  bytes in bounded native storage and drain before returning the lease.
+  Authors must verify the final-access guarantee in the C provider.
   [Generated resource support](native-review.md#generate-resource-owners)
   includes ordered field cleanup, conditional transfer, staged byte
   transforms and private C helpers for child keys and retained copies.
-  Authors supply the public API, native deletion and replacement hooks.
+  [Private call plans](native-review.md#generate-private-calls-and-child-constructors)
+  check projected arguments and stage child setup until the last required
+  step succeeds. Authors supply the public API, native deletion and
+  replacement hooks and rollback for failures after parent adoption.
   [Generated notifications](native-review.md#generate-bounded-events)
-  support reviewed C integer fields, four pending snapshots, nonblocking
-  polling and acknowledged stop on desktop executables. Providers still
-  handle immediate replies in C. Asynchronous buffer retention is deferred.
+  support nonblocking polling and acknowledged stop on desktop executables.
+  Existing reviews keep four integer snapshots. [Version 2](native-review.md#configure-a-larger-queue-or-a-counted-payload)
+  supports 1 to 1,024 snapshots within a byte budget, typed integers,
+  copied bytes or UTF-8 and optional merging of adjacent state updates.
+  [Version 3](native-review.md#use-independent-registrations) supports
+  multiple independent registrations under one binding's byte limit.
+  Versions 1 and 2 retain their single-owner behavior. The separate
+  [reply contract](native-review.md#generate-a-synchronous-scalar-reply)
+  requires a provider that stops and cleans up before returning.
   An independent [Nuklear package](native-review.md#exercise-an-immediate-mode-package)
   demonstrates generated input and widget operations, a Meo counter
   and UTF-8 editor, and a package-owned software renderer.

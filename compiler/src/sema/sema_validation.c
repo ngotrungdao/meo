@@ -65,6 +65,10 @@ void require_constructible(StructType *structure) {
 }
 
 void require_field_argument(StructType *structure, Binding *field, Expression *arg) {
+    if (structure->native_array_fields) {
+        if (arg) fail("C structs with inline arrays require zero-argument construction");
+        return;
+    }
     if (field && !arg)
         fail("too few fields for '%s(...)'", structure->name.text);
     if (!field && arg)

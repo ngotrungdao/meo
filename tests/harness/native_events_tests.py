@@ -94,7 +94,7 @@ def rejections(p, app):
     print("PASS rejected event contracts, changed signature, source mapping and rollback", flush=True)
 
 
-def checked(p, image, sanitize):
+def checked(p, image, sanitize, queued=False):
     root, compiler = p.root, p.compiler
     flags = ["-DMEO_RUNTIME_VALIDATE", "-DMEO_WORKERS=1", "-DISOLATE_PROBE", "-DMEO_REPORT_LIVE_BYTES"]
     env = dict(os.environ)
@@ -102,6 +102,8 @@ def checked(p, image, sanitize):
         require(os.name != "nt", "sanitizers require POSIX Clang")
         flags.extend(["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer"])
         env["ASAN_OPTIONS"] = "detect_leaks=1" if sys.platform == "linux" else "detect_leaks=0"
+    if queued:
+        flags.append("-DEVENT_QUEUE_V2")
     declarations = (image / "src/receiver/bindings.meo").read_text().split("\n", 1)[1]
     includes = [root, image, FIXTURE.parent]
     results = {}
@@ -113,6 +115,9 @@ def checked(p, image, sanitize):
             expected = "42"
         else:
             code = declarations + (FIXTURE / "barriers.meo").read_text()
+            if queued:
+                # Contention happens after dispatch parks in this version.
+                code = code.replace("FeedOverflow() != 2", "FeedOverflow() != 0")
             sources = [FIXTURE / "probe.c"]
             expected = "attempts=3 starts=2 stops=1 acks=1 released=2 workers=0 pending=0"
         put(root / "probe.meo", code)
@@ -129,6 +134,10 @@ def checked(p, image, sanitize):
         require(result.returncode == 0 and result.stdout.strip() == expected and match
                 and "MEO still waiting" not in result.stderr and "Sanitizer" not in result.stderr, result)
         results[name] = dict(output=result.stdout.strip(), peak=int(match[1]), final=0)
+        if name == "barriers":
+            sizes = re.search(r"channel (\d+) runtime (\d+) charge (\d+)", result.stderr)
+            require(sizes and int(sizes[3]) == 64, result.stderr)
+            results[name].update(channel_bytes=int(sizes[1]), runtime_bytes=int(sizes[2]), charge=int(sizes[3]))
         print("PASS", name, results[name], flush=True)
     return results
 

@@ -512,6 +512,8 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
     snprintf(marked_path, sizeof(marked_path), "/proc/self/fd/%d", marked_fd);
     snprintf(witness_path, sizeof(witness_path), "/proc/self/fd/%d", witness_fd);
     int final_inputs[] = {marked_fd, witness_fd};
+    /* Both link commands use the same invocation's unit_arguments list. */
+    const int with_units = meo_link_units.count != 0;
     int needs_strict_probe = 0;
     if (soname) {
         needs_strict_probe = shared_link_needs_strict_probe(&toolchain, probe, diagnostics);
@@ -520,7 +522,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
     }
     if (!meo_linux_clang_native_final_command(&toolchain, arguments, argument_capacity, output,
                                               marked_path, witness_path, shared_dir,
-                                              native_inputs, library_count)) {
+                                              native_inputs, library_count, with_units)) {
         fputs("could not construct native final-link command\n", stderr);
         goto cleanup;
     }
@@ -574,7 +576,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         snprintf(strict_library_path, sizeof(strict_library_path), "/proc/self/fd/%d", strict_library_fd);
         if (!meo_linux_clang_native_final_command(&toolchain, arguments, argument_capacity, probe,
                                                   marked_path, strict_path, shared_dir,
-                                                  native_inputs, library_count)) {
+                                                  native_inputs, library_count, with_units)) {
             fputs("could not construct strict native dependency check\n", stderr);
             goto cleanup;
         }

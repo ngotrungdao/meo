@@ -53,6 +53,24 @@ static void emit_ios_application_callbacks(FILE *output) {
 #include "emit_c_library.h"
 
 
+static void emit_scalar_replies(FILE *stream, Function *functions) {
+    unsigned char emitted[CHAR4 + 1][CHAR4 + 1] = {{0}};
+    fputs(meo_reply_runtime, stream);
+    for (Function *fn = functions; fn; fn = fn->next) {
+        if (!fn->reachable || !reply_provider(fn)) continue;
+        Binding *reply = fn->parameters->next;
+        Type input = reply->reply_input, output = reply->reply_output;
+        if (emitted[input][output]) continue;
+        emitted[input][output] = 1;
+        fprintf(stream, "MEO_DEFINE_REPLY(%s, %s, %s, %s, %s, %s, %s)\n",
+                emit_c_reply_suffix(reply), emit_c_type(input), emit_c_type(output),
+                emit_c_reply_abi(input), emit_c_reply_abi(output),
+                input == CHAR4 ? "meo_native_char4_result" : "MEO_REPLY_VALUE",
+                output == CHAR4 ? "meo_native_char4_result" : "MEO_REPLY_VALUE");
+    }
+    fputs("#undef MEO_DEFINE_REPLY\n#undef MEO_REPLY_VALUE\n", stream);
+}
+
 static void emit_native_string_arrays(FILE *out, int vectors, int depth) {
     if (vectors)
         fputs("static void *meo_native_cstring_vector(MeoEmbeddedList *list) {\n"
@@ -315,6 +333,15 @@ static int signature_uses_typedef(Function *fn) {
     return 0;
 }
 
+/* Each generated validation is a separate C line. Reset its origin even
+   for consecutive checks of the same field. */
+static void validation_origin(FILE *out, Token token) {
+    if (!token.path) return;
+    fprintf(out, "#line %d ", token.line);
+    emit_c_directive_path(out, token.path);
+    fputc('\n', out);
+}
+
 void emit_program(MeoSourceBuild *build) {
     EmitCContext context = {0};
     EmitCContext *ctx = &context;
@@ -413,7 +440,7 @@ void emit_program(MeoSourceBuild *build) {
             }
             if (after_headers) fputs("#endif\n", ctx->output);
             fprintf(external_symbols, "%s %u %d\n", native_symbol(function),
-                    parameter_count(function) + string_sink_result(function),
+                    parameter_count(function) + string_sink_result(function) + reply_provider(function),
                     function->unit_import || (function->reachable && function->external_called));
         }
     }
@@ -436,15 +463,11 @@ void emit_program(MeoSourceBuild *build) {
         }
         for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
             if (!structure->native_struct) continue;
-            if (structure->native_alias && structure->name.path) {
-                fprintf(external_declarations, "#line %d ", structure->name.line);
-                emit_c_directive_path(external_declarations, structure->name.path);
-                fputc('\n', external_declarations);
-            }
             /* Clang knows when two different typedef spellings (or a tag and
                a typedef) refer to one record. Never invent two identities. */
             for (StructType *other = meo_context->structs; other != structure; other = other->next) {
                 if (!other->native_struct || (native_tag(other) && native_tag(structure))) continue;
+                validation_origin(external_declarations, structure->name);
                 fprintf(external_declarations,
                         "_Static_assert(!__builtin_types_compatible_p(%s, %s), "
                         "\"duplicate C record identity for %s and %s\");\n",
@@ -452,51 +475,66 @@ void emit_program(MeoSourceBuild *build) {
                         other->name.text, structure->name.text);
             }
             if (structure->native_opaque) {
-                if (structure->native_alias) fputs("#line 1 \"<Meo native validation>\"\n", external_declarations);
+                if (structure->name.path) fputs("#line 1 \"<Meo native validation>\"\n", external_declarations);
                 continue;
             }
             const char *tag = structure->native_alias ?
                               emit_c_symbol("alias_", structure->name) : structure->name.text;
             const char *prefix = structure->native_alias ? "" : "struct ";
             const char *record = structure->native_alias ? structure->native_alias : structure->name.text;
+            validation_origin(external_declarations, structure->name);
             fprintf(external_declarations, "struct __meo_shadow_%s {\n", tag);
-            for (Binding *field = structure->fields; field; field = field->next)
-                fprintf(external_declarations, "    %s %s;\n", native_struct_field_type(field),
+            for (Binding *field = structure->fields; field; field = field->next) {
+                validation_origin(external_declarations, field->declaration);
+                fprintf(external_declarations, "    %s %s", native_struct_field_type(field),
                         field->native_field_name);
-            fprintf(external_declarations,
-                    "};\nstruct __meo_align_native_%s { char c; %s%s value; };\n"
-                    "struct __meo_align_shadow_%s { char c; struct __meo_shadow_%s value; };\n"
-                    "typedef char __meo_size_%s[(sizeof(%s%s) == sizeof(struct __meo_shadow_%s)) ? 1 : -1];\n"
-                    "typedef char __meo_align_%s[(offsetof(struct __meo_align_native_%s, value) == "
-                    "offsetof(struct __meo_align_shadow_%s, value)) ? 1 : -1];\n",
-                    tag, prefix, record, tag, tag, tag, prefix, record, tag, tag, tag, tag);
-            /* A single-member union can have the same size, alignment,
-               offset and field type as a struct. Check the kind as well. */
-            if (!native_tag(structure))
-                fprintf(external_declarations,
-                        "typedef char __meo_record_%s[(__builtin_classify_type(*(%s *)0) == "
-                        "__builtin_classify_type(*(struct __meo_shadow_%s *)0)) ? 1 : -1];\n",
-                        tag, record, tag);
-            unsigned index = 0;
-            for (Binding *field = structure->fields; field; field = field->next, ++index) {
-                fprintf(external_declarations,
-                        "typedef char __meo_offset_%s_%u[(offsetof(%s%s, %s) == "
-                        "offsetof(struct __meo_shadow_%s, %s)) ? 1 : -1];\n",
-                        tag, index, prefix, record, field->native_field_name, tag, field->native_field_name);
-                fprintf(external_declarations,
-                        "typedef char __meo_type_%s_%u[__builtin_types_compatible_p("
-                        "__typeof__(((%s%s *)0)->%s), %s) ? 1 : -1];\n",
-                        tag, index, prefix, record, field->native_field_name,
-                        native_struct_field_type(field));
+                if (field->native_field_count)
+                    fprintf(external_declarations, "[%zu]", field->native_field_count);
+                fputs(";\n", external_declarations);
             }
-            fprintf(external_declarations, "static void __meo_fields_%s(void) {\n", tag);
-            index = 0;
-            for (Binding *field = structure->fields; field; field = field->next, ++index)
-                fprintf(external_declarations, "    %s *p%u = &((%s%s *)0)->%s; (void)p%u;\n",
-                        native_struct_field_type(field),
-                        index, prefix, record, field->native_field_name, index);
-            fputs("}\n", external_declarations);
-            if (structure->native_alias) fputs("#line 1 \"<Meo native validation>\"\n", external_declarations);
+            fputs("};\n", external_declarations);
+            /* A single-member union can have the same layout as a struct. */
+            if (!native_tag(structure)) {
+                validation_origin(external_declarations, structure->name);
+                fprintf(external_declarations,
+                        "_Static_assert(__builtin_classify_type(*(%s *)0) == "
+                        "__builtin_classify_type(*(struct __meo_shadow_%s *)0), "
+                        "\"expected C struct %s\");\n", record, tag, record);
+            }
+            /* Report a bad member before any consequent size/alignment change. */
+            for (Binding *field = structure->fields; field; field = field->next) {
+                const char *name = field->native_field_name;
+                validation_origin(external_declarations, field->declaration);
+                /* Compare pointers to the entire field, including array extent and
+                   qualifiers. sizeof also rejects a compatible incomplete tail. */
+                fprintf(external_declarations,
+                        "_Static_assert(__builtin_types_compatible_p(__typeof__(&((%s%s *)0)->%s), "
+                        "__typeof__(&((struct __meo_shadow_%s *)0)->%s)), "
+                        "\"C field type mismatch: %s.%s\");\n",
+                        prefix, record, name, tag, name, record, name);
+                if (field->native_field_count) {
+                    validation_origin(external_declarations, field->declaration);
+                    fprintf(external_declarations,
+                            "_Static_assert(sizeof(((%s%s *)0)->%s) == "
+                            "sizeof(((struct __meo_shadow_%s *)0)->%s), "
+                            "\"C array extent mismatch: %s.%s\");\n",
+                            prefix, record, name, tag, name, record, name);
+                }
+                validation_origin(external_declarations, field->declaration);
+                fprintf(external_declarations,
+                        "_Static_assert(offsetof(%s%s, %s) == offsetof(struct __meo_shadow_%s, %s), "
+                        "\"C field offset mismatch: %s.%s\");\n",
+                        prefix, record, name, tag, name, record, name);
+            }
+            validation_origin(external_declarations, structure->name);
+            fprintf(external_declarations,
+                    "_Static_assert(sizeof(%s%s) == sizeof(struct __meo_shadow_%s), "
+                    "\"C record size mismatch: %s\");\n", prefix, record, tag, record);
+            validation_origin(external_declarations, structure->name);
+            fprintf(external_declarations,
+                    "_Static_assert(_Alignof(%s%s) == _Alignof(struct __meo_shadow_%s), "
+                    "\"C record alignment mismatch: %s\");\n", prefix, record, tag, record);
+            if (structure->name.path) fputs("#line 1 \"<Meo native validation>\"\n", external_declarations);
         }
         fputs("#endif\n", external_declarations);
     }
@@ -568,6 +606,8 @@ void emit_program(MeoSourceBuild *build) {
     emit_c_runtime_after_types(ctx->output, ctx->features);
     if (tasks)
         fputs(meo_task_runtime, ctx->output);
+    if (ctx->features & USE_REPLY)
+        emit_scalar_replies(ctx->output, meo_context->functions);
     if (channels)
         fputs(meo_channel_types, ctx->output);
     if (has_native_structs && !build->source_headers)

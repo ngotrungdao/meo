@@ -429,6 +429,33 @@ drains outstanding acknowledgments before destroying scheduler synchronization,
 warning once after `MEO_SHUTDOWN_WARNING_MS` rather than freeing live state.
 A provider that never acknowledges can prevent shutdown.
 
+### Call-scoped scalar replies
+
+Only calls to the [approved extern form](../language/syntax.md#synchronous-scalar-replies)
+select the [reply runtime](../../runtime/concurrency/task_runtime/02_meo_reply_runtime.inc).
+The emitter instantiates one typed bridge per reachable input/output
+pair. Each bridge has the exact C callback and Meo handler types. It
+shares a guard with the other pairs. The guard matches the dispatch
+function before accessing typed slots, even when two pairs have the
+same C representation. A private result slot delays publication until
+the last cancellation checkpoint succeeds.
+
+The runtime keeps one stack record per active call. A thread-local pointer
+and a non-reused 64-bit ticket identify that record. The provider gets the
+ticket and a fixed C function pointer. It gets no managed address. Compare
+the ticket before consulting runtime, coroutine, owner or exception state.
+Expiry clears the thread-local pointer before any saved failure propagates.
+
+An entry pushes a local exception frame. In task builds the existing atomic
+owner also protects generated polls, with cancellation checks at entry and
+exit. A failure unwinds to this frame, records stop and leaves the outcome
+pending. Only the enclosing call forwards it, after the provider returns.
+The runtime allocates no registration or queue. The compiler separately
+checks direct helper targets for recursion and unverified effects, and
+tracks calls into reply providers through `finally`. See the
+[provider obligations](../language/io-and-native.md#synchronous-callback-feasibility)
+and [fault-injection results](../records/phase-16/synchronous-replies.md).
+
 ### Reentrant cleanup during weak invalidation
 
 When a weak map entry expires, dropping its value can request destruction

@@ -28,6 +28,29 @@ HOST = {"win32": "windows", "linux": "linux", "darwin": "macos"}[sys.platform]
 MODULES = ("database", "canvas", "widgets")
 
 
+def interrupted(p, approved, intact):
+    """Interrupt both single-package and graph publication at the commit point."""
+    if os.environ.get("MEO_TEST_AUTHOR"):
+        with patch.dict(os.environ, MEO_BIND_INTERRUPT_PUBLICATION="1"):
+            p.generate(error="interrupted before pointer")
+        intact()
+        return
+    replace = os.replace
+
+    def interrupt(src, dst):
+        if Path(dst) == p.out / "current.json":
+            raise KeyboardInterrupt
+        replace(src, dst)
+
+    try:
+        with patch.object(os, "replace", interrupt):
+            commit(Review(p.compiler, p.root), p.entry, approved, p.out, encode)
+    except KeyboardInterrupt:
+        intact()
+    else:
+        raise RuntimeError("interruption did not reach the publication pointer")
+
+
 def invalidation(compiler, root):
     """Exercise the real publication transaction, including the final rename window."""
     p = Project(compiler, root, "meter", "meter.h", "meter.c",
@@ -75,20 +98,7 @@ def invalidation(compiler, root):
     intact()
     failures["tool"] = "tools"
 
-    replace = os.replace
-
-    def interrupt(src, dst):
-        if Path(dst) == p.out / "current.json":
-            raise KeyboardInterrupt
-        replace(src, dst)
-
-    try:
-        with patch.object(os, "replace", interrupt):
-            commit(Review(compiler, root), p.entry, approved, p.out, encode)
-    except KeyboardInterrupt:
-        intact()
-    else:
-        raise RuntimeError("interruption did not reach the publication pointer")
+    interrupted(p, approved, intact)
     fresh, _ = p.generate()
     require(fresh != original and tree(fresh) == tree(original) and
             run(compiler, "run", cwd=app) == "42", "could not recover")

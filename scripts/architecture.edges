@@ -227,7 +227,7 @@ call compiler/src/sema/sema_iteration.c compiler/src/frontend/generic_instances.
 call compiler/src/sema/sema_iteration.c compiler/src/frontend/parser_generics.c declared_call->generic_signature
 call compiler/src/symbols/sema_lookup.c compiler/src/core/compiler_modules.c find_function_call->require_visible
 call compiler/src/symbols/sema_lookup.c compiler/src/core/compiler_modules.c require_class->require_visible
-call compiler/src/symbols/sema_lookup.c compiler/src/core/compiler_modules.c resolve_field->require_visible
+call compiler/src/symbols/sema_lookup.c compiler/src/core/compiler_modules.c resolve_member->require_visible
 call compiler/src/symbols/sema_lookup.c compiler/src/core/compiler_modules.c resolve_static_method->require_visible
 call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c declaration_type->generic_struct_export
 call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c find_class->generic_struct_export
@@ -706,6 +706,7 @@ state driver/common/package_compile.c prepare_output->meo_link_units
 state driver/common/source_build.c driver_run_source_build->meo_link_units
 state driver/common/source_build.c prepare_source->meo_link_units
 state driver/host/linux/driver_linux_backend.c driver_linux_build_library->meo_link_units
+state driver/host/linux/native_linux_link.c link_linux_native->meo_link_units
 state driver/host/linux/unit_arguments.h unit_arguments->meo_link_units
 state driver/host/windows/clang_backend.c append_c_units->meo_link_units
 state driver/host/windows/clang_backend.c build_output->meo_link_units
@@ -827,3 +828,13 @@ call driver/debug/debug_view.c compiler/src/debug/debug_map.c meo_debug_view_rew
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c translate_stack_trace->meo_debug_map_sources
 include driver/debug/debug_view.c compiler/src/debug/source_stamp.h
 include driver/debug/task_snapshot.h compiler/src/debug/task_layout.h
+
+# 16.6. Resolve handler visibility in the caller, then walk the current
+# compilation's functions once their direct helper targets are known.
+call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover_reply->require_visible
+context compiler/src/sema/sema_specialization.c verify_replies->functions
+
+# 16.6A. External reply arguments reuse scalar lookup and the parser's
+# token-specific diagnostic for unsupported or nullable types.
+call compiler/src/frontend/parser_external.c compiler/src/core/compiler.c reply_scalar->syntax_error
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c reply_scalar->type_of

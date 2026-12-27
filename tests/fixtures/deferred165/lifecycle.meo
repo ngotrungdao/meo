@@ -1,0 +1,31 @@
+void holdPort() {
+    unsafe {
+        NativeResource s_port = new NativeResource(openPort(5), closePort);
+        NativeBuffer s_data = new NativeBuffer(4);
+        s_data.runAsync(work, s_port, -1);
+    }
+}
+
+public int64 lifecycle() {
+    unsafe {
+        NativeBuffer s_data = new NativeBuffer(4);
+        s_data[0] = 40;
+        NativeResource s_port = new NativeResource(openPort(6), closePort);
+        if (s_data.runAsync(work, s_port, 0) != -2 ||
+            s_data.runAsync(work, s_port, 15) != -2 || s_data[0] != 40) { return -10; }
+        s_port.close();
+        s_port.close();
+        int64 v_tries = 0;
+        while (waitingPort() != 0 && v_tries < 50000) { yield(); v_tries = v_tries + 1; }
+        {
+            Task<void> s_owner = async { holdPort(); };
+            v_tries = 0;
+            while (waitingPort() == 0 && v_tries < 50000) { yield(); v_tries = v_tries + 1; }
+            if (waitingPort() == 0) { return -11; }
+        }
+        v_tries = 0;
+        while (releasedPorts() < 4 && v_tries < 50000) { yield(); v_tries = v_tries + 1; }
+        if (releasedPorts() != 4 || waitingPort() != 0) { return -12; }
+    }
+    return 42;
+}

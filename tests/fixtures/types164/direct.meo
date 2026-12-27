@@ -1,0 +1,35 @@
+module direct;
+import std.console { print };
+extern "C" struct Point {
+    c_int v_x as "x";
+    c_unsigned_int v_y as "y";
+}
+extern "C" struct LocalPair as "struct Pair" {
+    Point v_first as "first";
+    c_int v_delta as "delta";
+}
+extern "C" struct Glyph { char4 v_ch as "ch"; }
+extern "C" struct TextBox { Glyph v_glyph as "glyph"; }
+extern "C" LocalPair shift(LocalPair v_p);
+extern "C" c_int total(c_in c_int[] v_a, c_int v_count);
+extern "C" c_int mutate(c_inout TextBox v_a, c_inout TextBox v_b, c_short v_code);
+extern "C" c_int invocations();
+exception Interrupted {}
+int64 later() { throw Interrupted(); }
+void main() {
+    List<int64> s_items = new List<int64>();
+    s_items.add(10);
+    s_items.add(32);
+    TextBox v_box = TextBox(Glyph('A'));
+    LocalPair v_pair = LocalPair(Point(40, 3), 2);
+    unsafe {
+        LocalPair v_result = shift(v_pair);
+        print(v_result.v_first.v_x);
+        print(v_pair.v_first.v_x);
+        print(total(s_items, 2));
+        try { mutate(v_box, v_box, later()); } catch (Interrupted v_error) {}
+        print(invocations());
+        print(mutate(v_box, v_box, 65));
+        print(invocations());
+    }
+}

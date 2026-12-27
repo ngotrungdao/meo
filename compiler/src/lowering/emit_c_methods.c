@@ -197,6 +197,13 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
 }
 
 Value emit_c_lower_index(EmitCContext *ctx, Expression *e) {
+    Binding *field = native_index_field(e, 0);
+    if (field) {
+        const char *code = emit_c_native_element(ctx, e, field, 0);
+        if (field->native_field_type == C_INT)
+            code = emit_c_native_field_read(C_INT, code);
+        return emit_c_lowering_read_storage(ctx, field->type, code);
+    }
     Binding *binding = object_binding(e->left);
     if (check_builtin_index(e, binding, 0) == REF_RUNTIME)
         return emit_c_runtime_index(ctx, e, binding, NULL);

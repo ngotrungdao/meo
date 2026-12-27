@@ -82,6 +82,7 @@ typedef struct {
     Function *method;
     CollectionMember key, item;
     int map;
+    Binding *array;
 } IndexAccess;
 
 IndexAccess resolve_index(Expression *e, int write);

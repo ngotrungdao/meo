@@ -6,6 +6,7 @@
 
 [Phase 12 — Developer CLI and debugger](#phase-12--developer-cli-and-debugger) · [Phase 13 — Developer tooling](#phase-13--developer-tooling) · [Phase 14 — C interoperability](#phase-14--c-interoperability)
 · [Phase 15 — Generating C bindings for third-party packages](#phase-15--generating-c-bindings-for-third-party-packages)
+· [Phase 16 — Expanding C interoperability for package authors](#phase-16--expanding-c-interoperability-for-package-authors)
 
 ## 11.1 — Pin the baseline
 
@@ -3518,3 +3519,654 @@ generation with an independent provider before generalizing either.
 All three real packages meet their agreed workflows and cleanup gates.
 Any missed zero-handwritten-C target remains visible with the affected
 operation, reason and follow-up decision.
+
+## Phase 16 — Expanding C interoperability for package authors
+
+**16.1 through 16.8 complete, including 16.4.3b and 16.6A.**
+[Workspace delivery](guides/native-review.md#deliver-a-locked-native-workspace)
+now covers a locked application and its transitive native packages.
+The [installed author command](guides/native-review.md#installed-c-author-workflow)
+regenerates and publishes the three pinned C packages without Python.
+[Host measurements and remaining limits](records/phase-16/native-bind.md)
+cover the handoff. Focused Mac window input remains in 15.2H.4.
+
+Eight milestones build on the [15.11 verification record](records/phase-15/publication.md)
+and its [measurements](records/phase-15/publication.json). The goal is to
+let an author wrap more of a C library with reviewed declarations and a
+Meo API. A consumer should still be able to unzip the package and build
+offline. Count C embedded in generator recipes as handwritten package work.
+
+### Phase 16 implementation audit
+
+| Milestone | Compiler and runtime | Package author, provider and delivery |
+| --- | --- | --- |
+| [16.1 — Event queues](#161--configure-event-queues-and-payloads) | Existing callback and ownership rules. | Generated native queues and copied payloads. |
+| [16.2 — Registrations](#162--support-independent-registrations) | Existing dispatch and cleanup rules. | Independent registrations in generated provider code. |
+| [16.3 — Call plans](#163--generate-constructors-and-argument-conversions) | Existing Meo declarations and conversions. | Generated C construction, argument conversion and rollback. |
+| [16.4 — C types](#164--verify-direct-c-types-and-expand-binding-generation) | Shared local pointee checks, target layout diagnostics and checked inline array fields. | Six direct imports and four checked adapters in the original sample. A separate packet binding exercises 16.4.3b. |
+| [16.5 — Asynchronous buffers](#165--retain-native-buffers-across-asynchronous-work) | Shared worker argument checks and existing runtime leases. | Reviewed staging and final access verified against handwritten C. |
+| [16.6 — Synchronous callbacks](#166--investigate-and-gate-synchronous-callbacks) | The compiler verifies the handler graph and supplies the call-scoped ticket. Runtime guards contain failures until native cleanup. | SQLite scalar functions require an answer during step. Existing notifications stay queued. |
+| [16.6A — Scalar replies](#166a--support-synchronous-scalar-replies) | Typed handler graphs, checked Unicode and exact C callback signatures. | Reviewed input and output types with a direct binding for each pair. |
+| [16.7 — Package delivery](#167--generate-and-deliver-complete-native-packages) | Linux final links retain sealed archives for independent C units. No language or ABI change. | Publish a reviewed target graph, runtime providers, assets, notices, ZIP and receipt. |
+| [16.8 — Native author tool](#168--ship-a-native-binding-generator) | No language, ABI or compiler change. | The standalone `meo-bind` command generates C packages offline. Consumer builds use the ordinary package driver. |
+
+[16.1](records/phase-16/event-queues.md), [16.2](records/phase-16/registrations.md)
+and [16.3](records/phase-16/call-plans.md) reduced package work using the
+existing ABI. For example, [a call plan](../scripts/native_calls.py) can
+select an array element in C. Direct indexing in handwritten Meo requires
+the separate [compiler change](records/phase-16/fixed-fields.md).
+
+Track each result separately, even when one project exercises several layers.
+
+- **Compiler.** Compare the same handwritten `extern "C"` project before and
+  after the change, against the original C declaration without a binding
+  generator or adapter. Report newly supported calls, corrected checks
+  and clearer diagnostics separately. Compare `meo check` and LSP with
+  build diagnostics for shared rules.
+  Target header layout, linking and execution need their own evidence.
+- **Runtime and provider.** Identify who owns each guarantee. Demonstrate
+  the lifetime or scheduling change without the generator. Count private
+  provider storage and cleanup separately from shared runtime changes.
+- **Generator.** Compare a generated direct declaration with its handwritten
+  equivalent. Count generated C adapters, manual decisions and exclusions
+  separately. A direct declaration that already compiled increases generator
+  coverage only.
+- **Driver and distribution.** Test a handwritten package through the same
+  plan as a generated package. Separate installed author requirements from
+  consumer requirements. Keep [review inputs](guides/native-review.md)
+  out of ordinary builds, analysis and the language server.
+
+Use the 16.3 call plans to select the type cases for 16.4. Keep 16.5
+and 16.6 independent. Neither requires a foreign thread to execute Meo.
+Freeze compatibility fixtures as each milestone finishes for the 16.8 migration.
+
+### Phase 16 acceptance rules
+
+- Apply the [Phase 15 acceptance rules](#phase-15-acceptance-rules) and
+  [V1 rule hierarchy](language/specification.md#which-rule-governs).
+  Preserve visible `v_`, `s_`, `w_`, `e_` roles, explicit `unsafe`, checked
+  arithmetic, conversions, borrows and transfers in both build modes.
+  Obtain a separate [design decision](history/legacy-roadmap.md#17-open-issues-and-approval-gates)
+  before changing syntax, semantics, ownership, concurrency, manifests,
+  public APIs or ABI. Scheduling a proposal grants no approval.
+- Keep vendor policy, rendering and native hooks in packages. Prove each
+  shared feature with a small independent provider. Keep generation in
+  author tools. Reuse shared planning, the package lock, single Windows
+  guard, Clang/LLD and atomic publication. Keep analysis read-only.
+- **Memory safety blocks completion.** For every owner, record acquisition,
+  transfer, borrow expiry, last native access and final release. Inject
+  failures once and persistently at each allocation site. Test partial
+  initialization, rejection, throws, cancellation and shutdown. Mandatory
+  cleanup must work without allocating or waiting on another Meo task.
+  Require one release per acquisition, zero live tracked allocations and
+  no remaining handles, waiters, registrations, workers or budget charges
+  after teardown. Report unobservable vendor allocations separately.
+- Preserve the first diagnostic and span, cleanup evidence and previous
+  artifacts on failure. Add a real `meo create cli` project for each
+  user-facing change. Exercise `meo run` or the affected command alongside
+  low-level probes. Register tests in the [inventory](../tests/test_inventory.json).
+- Follow the [verification guide](guides/verification.md). Run Windows x64,
+  WSL Linux x64 and experimental macOS arm64 sequentially. Separate debug,
+  release, supported sanitizers, skips and unsupported paths. Use bounded
+  offline fixtures. Stop on an alarm. Stress, live TCP and the 10.10 rerun
+  remain outside this work order.
+
+### 16.1 — Configure event queues and payloads
+
+**8 of 8 complete.** [Version 2 author settings](guides/native-review.md#configure-a-larger-queue-or-a-counted-payload)
+enable 1 to 1,024 slots under a per-binding byte budget, typed integers,
+copied bytes or UTF-8 and optional merging of adjacent replaceable state.
+The [generated queue](../scripts/native_event_queue.c.in) signals only
+the head. The public four-value runtime contract and version 1 generated
+files are unchanged.
+
+The [three-host record](records/phase-16/event-queues.md) and
+[measurements](records/phase-16/event-queues.json) cover Windows x64,
+WSL Linux x64 and experimental macOS arm64. The headless LVGL consumer
+delivered eight queued clicks and rejected the ninth. Allocation and
+shutdown probes ended with zero tracked live bytes and no outstanding
+registrations. [16.2](#162--support-independent-registrations) adds an opt-in multi-owner profile.
+
+- [x] 16.1.1 Trace admission, readiness, dispatch and refund through the
+  [generated adapter](../scripts/native_events.c.in) and
+  [runtime queue](../runtime/concurrency/retained_callback_runtime/00_meo_retained_callback_runtime.inc).
+  Reproduce both four-slot limits and record current costs and status codes.
+- [x] 16.1.2 Specify versioned author settings for capacity, payload layout,
+  byte budget and overflow. Preserve the [existing four-slot FIFO](language/syntax.md#retained-native-callbacks)
+  and reject-new behavior for existing callers. Test old decisions unchanged.
+- [x] 16.1.3 Compare a bounded adapter queue with a runtime wakeup against
+  configurable runtime storage. Prove progress with a sleeping consumer,
+  a post during dispatch and an empty-to-ready race. Record the decision
+  and obtain any required approval before changing the runtime contract.
+- [x] 16.1.4 Check slot and byte arithmetic before registration. Reserve
+  all storage and charge it once. Reject impossible sizes and exhausted
+  budgets before starting the provider. Refund on failed start and close.
+- [x] 16.1.5 Extend [field validation](../scripts/native_events.py) from C
+  integers to reviewed scalar layouts and bounded byte or UTF-8 snapshots.
+  Check lengths and encoding. Copy before return. Exclude borrowed pointers,
+  managed addresses and access to native memory after the callback.
+- [x] 16.1.6 Preserve FIFO ordering and explicit rejection. Define optional
+  coalescing only for replaceable state with the same live object key.
+  Keep clicks, deletion and final acknowledgements independent of coalescing.
+- [x] 16.1.7 Test capacity one, four, above four, the selected maximum and
+  invalid sizes. Exercise wraparound, contending posts, stale tickets,
+  invalid payloads, full queues, close and cancellation during dispatch.
+- [x] 16.1.8 Extend the [event harness](../tests/harness/native_events_tests.py)
+  and a GUI consumer. Record accepted, delivered, merged, discarded and
+  rejected counts, peak bytes, copies and admission-to-dispatch time.
+
+**Exit.** A configured queue admits more than four events before polling.
+Every accepted event has a recorded outcome. Posting and teardown need
+no allocation. Existing callers retain their documented behavior.
+
+### 16.2 — Support independent registrations
+
+**8 of 8 complete.** [Version 3 event decisions](guides/native-review.md#use-independent-registrations)
+enable independent owners of one binding. The [generated registry](../scripts/native_event_registry.c.in)
+uses bounded per-owner queues, session generations and non-repeating
+tickets. Each successful open needs an immediate private `FeedClaim()`.
+The runtime callback contract, provider signatures and Meo syntax stay
+unchanged. Versions 1 and 2 keep their single-owner behavior.
+
+The [two-owner example](../tests/fixtures/events162/api.meo) and
+[registration suite](../tests/harness/native_event_registration_tests.py)
+passed in Windows x64, WSL Linux x64 and experimental macOS arm64 runs.
+Each stream completed three starts, three stops and three final
+acknowledgements. All seven allocated channels, including the rejected
+start, were freed. Tracked live bytes and outstanding charges ended at
+zero. The [verification record](records/phase-16/registrations.md) and
+[host measurements](records/phase-16/registrations.json) cover allocation
+failures, competing posts, shutdown, library rejection and byte-identical
+single-owner packages.
+
+- [x] 16.2.1 Reproduce a second registration failing on the same generated
+  binding. Inventory shared current-owner, reservation, ticket, dispatch
+  and overflow state, including the interval awaiting acknowledgement.
+- [x] 16.2.2 Design per-registration identity and owner lookup for start,
+  pending, take, finish, cancel and stop. Preserve named handlers and
+  entry-thread dispatch. Review any new public surface before adoption.
+- [x] 16.2.3 Replace singleton routing with bounded per-owner state.
+  Validate session, registration generation, object generation and turn
+  before access. Reject exhausted identities without wrapping or reuse.
+- [x] 16.2.4 Apply independent queue, error and cancellation state under
+  the shared request and byte budgets. Failed admission of B must leave A
+  usable. Exercise immediate posts during start and failed registration.
+- [x] 16.2.5 Revoke delivery before detaching. Keep each context alive
+  through its final provider acknowledgement and active dispatch. Test
+  immediate and delayed acknowledgements in reverse order.
+- [x] 16.2.6 Interleave two registrations with identical object keys.
+  Fill A, dispatch B, suspend or throw in A, close A and keep B running.
+  Reopen A and replay a stale ticket without touching retired storage.
+- [x] 16.2.7 Exercise bounded polling and fairness with two sources, a
+  competing producer, shutdown and cancellation. Verify no cross-delivery,
+  leaked waiter or duplicate stop using deterministic barriers.
+- [x] 16.2.8 Publish a two-owner Meo example and per-owner allocation,
+  release and budget counts. Retest single-owner packages and rejection
+  of unsupported library exports.
+
+**Exit.** Two live registrations of one binding make independent progress.
+Either can close first. Each successful start receives one final acknowledgement.
+
+### 16.3 — Generate constructors and argument conversions
+
+**8 of 8 complete.** The [private call generator](../scripts/native_calls.py)
+checks arguments and stages construction using [reviewed author inputs](guides/native-review.md#generate-private-calls-and-child-constructors).
+A failed setter releases an independent child or invokes the provider's
+rollback hook after adoption. The public language and runtime contracts
+are unchanged.
+
+The [independent project](../tests/harness/native_call_plan_tests.py)
+matched the handwritten C trace for success and all five rejection
+stages on Windows x64, WSL Linux x64 and experimental macOS arm64.
+The headless canvas and widgets projects matched their 15.11 RGB frames.
+All tracked allocation and resource probes ended at zero. The
+[verification record](records/phase-16/call-plans.md) and
+[measurements](records/phase-16/call-plans.json) distinguish generated
+source growth from handwritten code and list remaining native work.
+
+- [x] 16.3.1 Inventory handwritten argument expressions, widget constructors,
+  setters and failure branches in the [Nuklear](../tests/fixtures/nuklear158/generate.py)
+  and [LVGL](../tests/fixtures/lvgl159/recipe.py) recipes. Separate rendering,
+  fonts, deletion and thread policy from reusable calls.
+- [x] 16.3.2 Build an independent C fixture that creates a child, configures
+  it in steps, copies a label and can fail at each step. Record the
+  handwritten reference trace, ownership transitions and cleanup order.
+- [x] 16.3.3 Specify a closed set of reviewed inputs for parameters, checked
+  constants, field selection, lengths, omitted outputs and receiver handles.
+  Reject arbitrary C expressions, missing dependencies and ambiguous lifetimes.
+- [x] 16.3.4 Generate [checked wrappers](../scripts/native_bindings.py) that
+  evaluate arguments once in source order, acquire borrows after evaluation
+  and validate conversions, units, nullability, aliasing and bounds.
+- [x] 16.3.5 Stage construction until required steps succeed. Record when a
+  parent acquires a child. Unwind independent owners in dependency order.
+  Require a provider rollback hook where parent ownership prevents a direct
+  release. Reject a sequence lacking a safe failure path.
+- [x] 16.3.6 Test a throwing later argument, overflow, failed constructor,
+  failed setter, partial adoption, stale child and repeated close. Compare
+  effects, result publication and release order with the reference trace.
+- [x] 16.3.7 Replace matching recipe fragments in both GUIs. Keep the
+  [canvas](../tests/harness/native_nuklear_tests.py) text and frame checks
+  and [widgets](../tests/harness/native_lvgl_tests.py) replacement, stale
+  click and in-flush shutdown checks.
+- [x] 16.3.8 Recount handwritten C, embedded snippets, shared templates and
+  generated bytes against 15.11. List any ordinary widget or input operation
+  still needing manual C, its reason and the next decision.
+
+**Exit.** The independent fixture and both GUI workflows use the same
+reviewed rules. A failed sequence publishes no partial owner. Application
+code remains Meo and shared tools contain no toolkit-specific branches.
+
+### 16.4 — Verify direct C types and expand binding generation
+
+**All 11 applicable steps complete.** The [verification record](records/phase-16/native-types.md)
+and [measurements](records/phase-16/native-types.json) cover Windows x64,
+WSL Linux x64 and experimental macOS arm64. The [handwritten project](../tests/fixtures/types164/direct.meo)
+now rejects a mismatched local record pointer consistently in `meo check`,
+LSP and build. Eight target failures identify the correct Meo field or
+record. The direct ABI is unchanged.
+
+The [author tool](guides/native-review.md#generate-records-and-checked-accessors)
+increased coverage from five plannable symbols to ten tested calls
+among twelve requests. Six field helpers cover nested storage, fixed
+arrays, unsigned bitfields and tagged unions. The [comparison suite](../tests/harness/native_types_tests.py)
+verified rollback and zero final live bytes after 60 handwritten and
+14 generated allocation positions per failure mode on each target.
+
+**16.4.3b complete after 16.5.** The [earlier decision](records/phase-16/native-types.md#direct-type-decision)
+is superseded only for [one-dimensional `uint8[N]` and `c_int[N]` fields](language/syntax.md#fixed-arrays-in-c-records).
+See the [new comparison](records/phase-16/fixed-fields.md). Other array
+shapes and pointer graphs remain behind adapters. [Array parameters](language/syntax.md#typed-byte-array-pointers)
+still borrow storage for one call.
+
+The [fixed-field suite](../tests/harness/native_fixed_fields_tests.py)
+passed on all three hosts. Both direct and generated programs returned
+42 in release and debug. Fourteen invalid uses agreed across check,
+build and LSP. Six header mismatches preserved the executable. Allocation
+failure at 13 handwritten and 10 generated positions passed both failure
+modes with zero final tracked bytes.
+
+#### Handwritten imports and compiler diagnostics
+
+- [x] 16.4.1 **Baseline.** Pin a header, provider and target configuration.
+  Start with the [alias](../tests/harness/native_alias_tests.py) and
+  [array](../tests/harness/native_arrays_tests.py) projects. Exercise a
+  nested record by value, a scoped array argument and an unsupported
+  inline array field. For each requested declaration record the C result,
+  handwritten Meo result, discovery, direct generation, checked adapter,
+  manual adapter or exclusion, with reasons and source spans.
+- [x] 16.4.1a **Compiler.** Break one member name, type and offset in
+  separate builds of plain and aliased records. The [C emitter](../compiler/src/codegen/c/emit_c.c)
+  currently sets a source line for an aliased record as a whole. Map each
+  failing field check to its Meo declaration and record-wide failures to
+  the record. Preserve the first target diagnostic and previous artifact.
+  Check an unsupported field in the frontend separately, without Clang.
+- [x] 16.4.1b **Compiler.** Check [signature validation](../compiler/src/sema/sema.c)
+  and [call lowering](../compiler/src/lowering/emit_c_construction.c) with
+  conflicting aliases, wrong pointees, checked narrowing, nested `char4`,
+  repeated mutable arguments and later arguments that throw. Fix verified
+  V1 discrepancies in the responsible layer. Record already correct cases
+  as regression coverage.
+
+#### Target evidence and direct type decision
+
+- [x] 16.4.2 **Generator.** Extend [target inspection](../scripts/native_types.py) for
+  typedef chains, qualifiers, enum representations, nested records, fixed
+  arrays, unions, packing and bitfields. Retain original and adjusted types.
+- [x] 16.4.3 **Reference.** Build a C caller per target. Compare size,
+  alignment, legal offsets, signedness, calling convention and by-value
+  round trips with handwritten imports wherever supported. Verify bitfields
+  through C accessors without taking their address. Record where omitted
+  members in padding or flexible tails escape layout checks.
+- [x] 16.4.3a **Design decision.** Use the comparison to rank missing direct
+  types by affected calls. Evaluate fixed-size arrays of scalars in records
+  against the existing adapter decision. Specify bounds, indexing,
+  initialization, value copies, aliasing, layout and escape rules before
+  proposing any extension. Keep the adapter decision unless explicitly
+  superseded.
+- [x] 16.4.3b **Compiler.** Implement the approved subset
+  in parsing, type and lifetime checks, lowering and target validation.
+  Test handwritten use, diagnostics, failure cleanup and ABI round trips
+  before allowing direct generation. Keep all other forms rejected.
+
+#### Generated bindings and comparison
+
+- [x] 16.4.4 **Generator.** Generate direct bindings for proven compatible
+  forms. Add checked accessors for fixed arrays, nested records, reviewed
+  tagged unions and representable bitfields. Reject unknown tags, inactive
+  reads, out-of-range writes and unverified layouts before publication.
+- [x] 16.4.5 **Generator.** Cover qualified handles, explicit nullable inputs
+  and [typed output slots](language/syntax.md#owned-native-output-slots)
+  with declared ownership, parent, status and release rules. Require a
+  bounded shape and cleanup path for each pointer level.
+- [x] 16.4.6 **Adapters.** Generate fixed-signature shims for reviewed macros,
+  inline functions and specific variadic call shapes. Check promotions
+  and format agreement. Keep arbitrary variadics and unresolved pointer
+  graphs excluded.
+- [x] 16.4.7 **Comparison.** Compare C, handwritten Meo and generated calls
+  on Windows, Linux and macOS. Mutate a header, packing option,
+  discriminator and array bound. Separate compiler diagnostics from stale
+  review rejection. Retain the prior package and executable.
+- [x] 16.4.8 **Evidence.** Rerun the direct projects, [configured headers](../tests/harness/native_configured_tests.py)
+  and [generation tests](../tests/harness/native_generation_tests.py).
+  Publish before-and-after counts by outcome for the same pinned symbols.
+  Distinguish discovered declarations from verified callable bindings.
+
+**Compiler exit.** Show the changed diagnostics on handwritten imports.
+Report the approved direct calls separately from the original adapter results.
+
+**Generator exit.** Every requested symbol has a verified binding or an
+actionable manual decision. No inferred pointer ownership, unchecked
+layout or implicit narrowing enters generated code.
+
+### 16.5 — Retain native buffers across asynchronous work
+
+**Complete on Windows x64, WSL Linux x64 and experimental macOS arm64.**
+The [lifetime review and measurements](records/phase-16/deferred-buffers.md)
+cover [handwritten and generated workers](../tests/harness/native_deferred_tests.py).
+The compiler shares worker checks across diagnostics and lowering. Native
+storage stays leased through drain. Existing staged delivery covers the
+managed destination. Only provider-owned storage with no Meo alias qualifies
+for the no-copy path. All 21 allocation positions passed both failure modes
+on each host with zero final live bytes.
+
+- [x] 16.5.1 **Provider.** Trace [asynchronous completion](language/native-packages.md#races-and-shutdown).
+  Use a handwritten Meo client and a deterministic provider. Have C read
+  or write its own staging storage after submission returns and signal
+  final access independently of result delivery.
+- [x] 16.5.2 **Lifetime review.** Specify states for admission, submission,
+  completion, revocation, final acknowledgement and retirement. Assign
+  ownership of storage, handles, result and cancellation context at every
+  transition. Review the lifetime and concurrency contracts before enabling
+  retained access.
+- [x] 16.5.2a **Compiler audit.** Test the existing scope, escape and
+  transfer checks with handwritten legal and rejected uses. Identify
+  which obligations the compiler can enforce and which depend on C.
+  A provider retaining a borrowed address violates V1 even when invisible
+  to analysis. Reject designs that depend on such retention.
+- [x] 16.5.2b **Decision.** Compare a package-owned copy and completion
+  protocol with the shared runtime. Document a missing guarantee before
+  extending either runtime or compiler. For an approved language change,
+  implement and test the ownership checks and lowering with handwritten
+  calls first. Otherwise retain the synchronous extern contract.
+- [x] 16.5.3 **Provider.** Start with native-owned staging. Reserve bounded
+  capacity before submission. Validate length, direction, alignment,
+  overlap and arithmetic. A rejected submission must leave no native access.
+- [x] 16.5.4 **Delivery.** Keep scoped pointers, temporary strings, list
+  storage and managed addresses out of retained contexts. After final access,
+  recheck weak identity, isolate, resize epoch, full requested range and
+  returned prefix. Commit successful output without allocation or suspension.
+  Leave bytes and count unchanged on rejection or revoked delivery.
+- [x] 16.5.5 **Retirement.** Make close revoke delivery and request
+  cancellation at most once. Keep storage and dependent handles until the
+  last access is acknowledged. Dispose of unclaimed results and refund
+  charges exactly once, even if acknowledgement occurs inside cancellation.
+- [x] 16.5.6 **Lifecycle tests.** Test completion before parking,
+  cancellation before and after handoff, late results, duplicate completion
+  IDs, owner unwind, allocation failure and shutdown. Test malformed
+  lifecycle contracts without freeing live storage or hanging a host.
+- [x] 16.5.6a **Generator, if needed.** Wrap only the verified protocol.
+  Compare the handwritten and generated traces, including cancellation,
+  partial submission and refund. Reject a missing final-access guarantee
+  before submission. Keep provider-specific hooks in the package.
+- [x] 16.5.7 **Separate decision.** Evaluate zero-copy using stable native-owned
+  storage. Require exclusive access, enforced mutation and resize rules,
+  proven final access and explicit approval for changed ownership rules.
+  Keep unsupported cases rejected and document when a copy is required.
+- [x] 16.5.8 **Evidence.** Compare staged and eligible zero-copy paths with
+  the synchronous reference. Measure bytes copied, peak retained bytes,
+  outstanding operations, deferred releases and final live counts. Recheck
+  existing borrowed calls.
+
+**Exit.** Name the provider, runtime and compiler responsibilities.
+Require the handwritten client and any generated equivalent to complete
+and cancel work without a dangling borrow, stale write or leaked lease.
+Neither a timeout nor a callback return proves final access.
+
+### 16.6 — Investigate and gate synchronous callbacks
+
+[NativeCallback](language/syntax.md#retained-native-callbacks) posts a
+copied notification. The [runtime](../runtime/concurrency/retained_callback_runtime.h)
+queues it for later dispatch. A queue admission result cannot answer
+an immediate application question from C. An author recipe cannot
+authorize entry into Meo.
+
+**16.6 complete, including 16.6.7a and 16.6.7b.** The [decision and reproducer](records/phase-16/synchronous-replies.md)
+established the original `int64 (int64, c_reply_int64)` form. [16.6A](#166a--support-synchronous-scalar-replies)
+adds typed replies. The compiler checks
+all reachable scalar helpers and rejects indirect entry from `finally`.
+The [runtime guard](../runtime/concurrency/task_runtime/02_meo_reply_runtime.inc)
+keeps managed failures local until native cleanup. Only the reviewed
+[exact ABI](guides/native-review.md#generate-a-synchronous-integer-reply)
+can generate this private declaration. Arbitrary callable parameters,
+foreign-thread execution and retained synchronous callbacks remain excluded.
+
+[Three-host results](records/phase-16/synchronous-replies.md#verification)
+cover Windows x64, WSL Linux x64 and experimental macOS arm64, run in order.
+The handwritten project and generated package returned 42 with identical
+SQLite traces. Thirty rejection cases agreed across check, build and LSP.
+The task-free, task and cursor programs finished with zero live tracked
+bytes across one-time and persistent failures at 14, 18 and 74 allocation
+positions respectively. The file-only libcurl result is from 16.6.1.
+
+- [x] 16.6.1 **Provider.** Preserve the [15.10 decision](#1510--decide-whether-synchronous-callbacks-are-needed).
+  Recheck the [SQLite](../tests/harness/native_reply_tests.py) and
+  [file-only libcurl](../tests/harness/native_curl_tests.py) alternatives.
+  Find a real provider requiring a caller-defined answer before C returns.
+- [x] 16.6.2 **Decision.** Publish the smallest reproducer, callback
+  signature, deadline, defined stop result and native cleanup counters.
+  Demonstrate why a native rule, bounded snapshot, queued event or pull API
+  changes the required behavior. If none qualifies, record deferral and keep
+  the rejection tests.
+
+#### Feasibility only if a provider qualifies
+
+- [x] 16.6.3 **Runtime.** Use isolated feasibility probes to
+  validate the active native call, runtime, original thread, task and
+  nonescaping context before managed access. Reject stale, nested,
+  foreign-thread and cleanup entry, including owner or borrow invalidation.
+- [x] 16.6.4 **Compiler and runtime.** Prove suspension is prevented through
+  direct and indirect calls before linking waiters, publishing work or
+  switching stacks. Exclude blocking the native caller on a queued Meo task.
+- [x] 16.6.5 **Unwind.** Demonstrate local containment of exceptions,
+  cancellation, allocation failure and fatal unwind. Save the first failure,
+  suppress further calls and return the documented stop result. Finish native
+  cleanup and ownership transfers before propagating failure back into Meo.
+- [x] 16.6.6 **Design decision.** Review the [safety evidence](records/phase-15/replies.md#what-would-reopen-the-decision)
+  against the [language rules](language/io-and-native.md#synchronous-callback-feasibility).
+  Obtain explicit approval for the exact signature, effect restrictions,
+  diagnostics and ABI before implementing any public callback path.
+
+#### Implementation only after explicit approval
+
+- [x] 16.6.7 **Compiler.** Implement only the approved call-scoped form.
+  Check signature, effects and escape in [analysis](../compiler/src/sema/sema.c).
+  Test handwritten direct and indirect calls and rejected declarations.
+  Implement [callback lowering](../compiler/src/lowering/emit_c_statement_bindings.c)
+  for argument order, context expiry and cleanup on every exit.
+- [x] 16.6.7a **Runtime.** Guard entry and exit, enforce the stop result
+  and propagate a saved failure only after native cleanup. Verify with a
+  handwritten caller and independent provider before adding generation.
+- [x] 16.6.7b **Generator.** Emit adapters only for the approved subset.
+  Compare them with the handwritten trace. Preserve the queued path and
+  all unsupported-signature diagnostics.
+- [x] 16.6.8 **Evidence.** Exercise repeated invocations, indirect waits,
+  nested entry, wrong-thread calls, throws, cancellation, allocation failure
+  and shutdown. Verify C cleanup precedes propagation and no continuation or
+  waiter escapes.
+
+**Exit met.** The [handwritten project](../tests/fixtures/sync166/direct.meo)
+and [generated consumer](../tests/harness/native_sync_tests.py) use the
+approved ABI. No Meo unwind may cross a C frame. No default reply may
+change semantics.
+
+### 16.6A — Support synchronous scalar replies
+
+The approved [`c_reply<Input, Output>` syntax](language/syntax.md#synchronous-scalar-replies)
+keeps one named, noncapturing handler and one live ticket on the calling
+thread. Both types are non-null scalars. The previous `c_reply_int64`
+spelling and existing queued notifications retain their contracts.
+
+- [x] 16.6A.1 **Compiler.** Parse the contextual marker and check the
+  provider, positional handler and direct helper graph. Reject unsupported
+  types, implicit signature changes and indirect or suspending handlers.
+- [x] 16.6A.2 **C emission.** Preserve C integer ranks, `_Bool` and float
+  widths. Emit a typed bridge once per reachable pair. Keep the status
+  separate from the output slot.
+- [x] 16.6A.3 **Runtime.** Enforce ticket, thread, shape and task checks.
+  Validate `char4` on entry and exit. On failure leave the slot untouched
+  and propagate only after native cleanup.
+- [x] 16.6A.4 **Generator.** Require [paired review settings](guides/native-review.md#generate-a-synchronous-scalar-reply)
+  and matching prototypes. Preserve integer-only reviews, distinguish
+  `char4` from `uint32` explicitly and verify publication rollback.
+- [x] 16.6A.5 **Evidence.** Exercise [handwritten and generated projects](../tests/harness/native_scalar_reply_tests.py),
+  all 144 pairs, compiler diagnostics, cancellation, allocation failures
+  and cleanup on the three desktop hosts.
+
+**5 of 5 complete.** [Three-host verification](records/phase-16/scalar-replies.md#verification)
+passed on Windows x64, WSL Linux x64 and experimental macOS arm64.
+All 144 pairs ran in release and debug. The tests covered 21 Meo
+rejections, two C header mismatches and four invalid Unicode cases.
+One-time and persistent failures at 11 mixed-scalar allocation sites and
+14 and 18 legacy SQLite sites left zero live tracked bytes.
+
+### 16.7 — Generate and deliver complete native packages
+
+**8 of 8 complete.** The [author publisher](../scripts/native_package.py)
+can deliver a [locked workspace](guides/native-review.md#deliver-a-locked-native-workspace)
+through the existing package plan. The [inventory and baseline](records/phase-16/native-delivery.md#inventory-and-baseline)
+separate the original template restrictions from a [Linux link correction](records/phase-16/native-delivery.md#linux-link-correction).
+No change to Meo syntax, native ABI, ownership, manifests or lock semantics.
+
+- [x] 16.7.1 **Inventory.** Compare the [generator template](guides/native-review.md#generate-a-package)
+  with the [driver and delivery tools](language/native-packages.md#offline-package-review-and-delivery).
+  Map support for native units, ordinary and thin archives, dynamic libraries,
+  dependencies, platform selection, frameworks and runtime assets by host.
+- [x] 16.7.2 **Driver baseline.** Handwrite a two-package fixture with a
+  transitive provider, private headers and a data asset. Resolve the locked
+  graph, active target, include order and native inputs through the existing
+  plan. Record the first failing layer per host. Fix shared planning or host
+  loading only where the handwritten fixture demonstrates a gap. Review new
+  manifest or lock semantics separately.
+- [x] 16.7.3 **Generator.** Generate the same graph for supported dynamic
+  libraries. Compare the selected inputs with the handwritten plan. Validate
+  target, symbols and transitive dependencies. Test provider discovery
+  after relocation using the existing host loader rules and a clean path.
+- [x] 16.7.4 **Packaging.** Reuse [archive preparation](language/native-packages.md#portable-archive-inputs)
+  for supported thin and nested inputs. Pin referenced members and publish
+  a self-contained result. Keep unsupported bitcode and LTO diagnostics.
+- [x] 16.7.5 **Delivery.** Stage approved assets and notices with stable
+  relative paths. Reject escaping links, path collisions, conflicting
+  providers, missing files and incompatible targets. Ensure no author paths
+  enter the bundle.
+- [x] 16.7.6 **Author tool.** Record target, tool, configuration, version and
+  file digests in a separate release receipt. Verify against a trusted
+  expected digest. Distinguish graph locking, content checks and publisher
+  authentication.
+- [x] 16.7.7 **Publication.** Extend [publication tests](../tests/harness/native_publication_tests.py)
+  with changed archive members, swapped libraries, missing assets, failed
+  writes and interrupted publication. Preserve the previous complete image
+  and verify recovery, cleanup and reproducible regeneration after relocation.
+- [x] 16.7.8 **Consumer.** Build from fresh extracted installations offline
+  without author tools or ambient compilers. Check LSP, release, run, debug,
+  test, library publication and [frozen C and C++ clients](../tests/harness/native_frozen_clients.py).
+  Report unsupported combinations, copied bytes and per-target bundle sizes.
+
+**Exit met.** [Windows x64, WSL Linux x64 and experimental macOS arm64](records/phase-16/native-delivery.md#results)
+passed the [offline consumer workflow](../tests/harness/native_bundle_tests.py).
+Handwritten and generated builds selected the same eight native inputs.
+All three hosts ran the app and library client, reproduced the ZIP after
+relocation and preserved the prior image through 16 rejection and
+interruption cases. Compiler probes ended at zero tracked bytes. See the
+[measurements](records/phase-16/native-delivery.json) and
+[limits](records/phase-16/native-delivery.md#limits).
+
+### 16.8 — Ship a native binding generator
+
+**Complete on Windows x64, WSL Linux x64 and experimental macOS arm64.**
+The approved standalone [`meo-bind`](../tools/bind/main.cpp) program
+is packaged beside `meo`. The [repository build](../scripts/build_bind.py)
+compiles the shared rules and embeds the sample recipes. Author and
+consumer tests use separate projects. Generation never runs implicitly.
+The compiler's accepted imports, ownership and runtime ABI are unchanged.
+
+The [installed comparison](../tests/harness/native_bind_tests.py) covered
+41 decisions across SQLite, Nuklear and LVGL. The
+[compatibility matrix](../tests/harness/native_bind_matrix.py) and
+[results](records/phase-16/native-bind.md) record host requirements,
+lifetime checks, rejected inputs, rollback and unchanged manual provider
+work. Reinspect and review when the tool identity changes. The
+[Python reference](../scripts/native_review.py), custom Python recipes,
+Objective-C generation and bitcode preparation remain separate.
+
+- [x] 16.8.1 **Author tool.** Inventory [author commands](../scripts/native_review.py),
+  templates, vendor recipes, external tools and Python dependencies.
+  Include inspection, constants, review, diff, generation, support helpers,
+  pinning, verification, staging and the separate Objective-C workflow.
+- [x] 16.8.2 **Compatibility.** Capture success and rejection fixtures before
+  migration. Freeze normalized target facts, versioned decisions, diagnostic
+  spans, generated bytes, review invalidation, exit codes and rollback
+  behavior.
+- [x] 16.8.3 **Distribution decision.** Compare a standalone executable with
+  integration into the existing driver. Choose the smallest maintainable
+  distribution using the approved Clang/LLD tools and shared planning. Record
+  the CLI, dependencies and migration decision. Obtain approval for new
+  public commands. Reuse the [build plan](../driver/common/package_plan.c)
+  for verification. Never run generation implicitly during a consumer build.
+- [x] 16.8.4 **Inspection.** Port target inspection, header traversal,
+  constant verification and layout extraction. Bound temporary data and child
+  output. Release process handles, pipes, temporary files and per-run state
+  on all exits.
+- [x] 16.8.5 **Generation.** Port contract validation, review comparison,
+  generators and source mapping. Reuse one implementation per operation.
+  Reject unknown versions and stale inputs. Provide explicit re-review when
+  the tool identity changes, preserving previously published packages.
+- [x] 16.8.6 **Publication.** Port release preparation, receipt checks and
+  publication. Replace required Python recipe steps for the three sample
+  packages. Compare native and reference outputs in relocated roots,
+  including unsupported operations and interrupted writes. Explain every
+  difference.
+- [x] 16.8.7 **Installation.** Install the tool and required data in an
+  extracted distribution. Run the entire author workflow without Python on
+  the search path or a source checkout. Test consumers separately. Record any
+  remaining platform SDK requirements and keep Python available for
+  repository tests.
+- [x] 16.8.8 **Evidence.** Repeat successful and rejected runs, close
+  analysis projects, inject failures and verify zero live resources. Run the
+  full Phase 16 compatibility matrix. Switch the documented default only
+  after parity and rollback checks pass. Identify any commands still
+  requiring Python.
+
+**Exit.** A package author can regenerate all three reviewed C samples
+and publish them offline from an installed toolchain without Python.
+Document any separate platform-specific author workflows explicitly.
+
+### Phase 16 verification and handoff
+
+**Recorded.** See the [16.8 measurements](records/phase-16/native-bind.json)
+and [comparison with 15.11](records/phase-16/native-bind.md#results).
+The earlier milestone records above retain their handwritten compiler
+controls, diagnostics and provider-specific counters. The installed
+C author workflow covers headless samples. It does not establish focused
+editor or desktop input, new target support or general vendor leak freedom.
+
+Publish a per-host table for each pinned case. Record the previous and
+current handwritten import outcome, compiler diagnostic and span, runtime
+or provider lifetime evidence, generated direct or adapter outcome and
+installed package result. Mark unchanged, deferred, unsupported and
+untested work explicitly. A passing generated sample cannot close an
+open compiler or runtime task.
+
+Compare the same pinned workflows with 15.11 by host. Report generated
+coverage, remaining manual operations and exclusions, handwritten C
+including one-off templates, copies, peak and final allocations, build
+and generation times, executable and distribution sizes. Separate
+headless, scripted desktop and focused interaction evidence. Keep
+[15.2H.4](#152h--verify-an-interactive-desktop-window) open pending its
+own focused Mac test.
+
+Publish reproducible commands and rollback instructions. Update the
+[author guide](guides/native-review.md), [status](guides/status.md),
+[platform matrix](architecture/platform-support.md#current-platform-matrix)
+and this roadmap with measured results. Identify unsupported cases and
+unapproved proposals explicitly. Any missing cleanup evidence keeps the
+affected milestone open.

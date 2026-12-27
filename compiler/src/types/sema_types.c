@@ -149,7 +149,7 @@ static const char *const meo_types[] = {
     "c_int", "c_size_t", "c_long", "c_unsigned_long", "c_ptrdiff_t", "c_intptr_t", "c_uintptr_t",
     "c_char", "c_signed_char", "c_unsigned_char", "c_short", "c_unsigned_short", "c_unsigned_int",
     "c_long_long", "c_unsigned_long_long", "c_intmax_t", "c_uintmax_t",
-    "nativeresource", "NativeConstPtr", "c_inout uint8[]", "c_in uint8[]",
+    "nativeresource", "NativeConstPtr", "c_reply", "c_inout uint8[]", "c_in uint8[]",
     "c_inout int32[]", "c_in int32[]",
     "c_inout int64[]", "c_in int64[]", "c_inout int8[]", "c_in int8[]",
     "c_inout int16[]", "c_in int16[]", "c_inout uint16[]", "c_in uint16[]",

@@ -255,6 +255,7 @@ Choose the boundary by asking when the native caller needs its answer.
 | Report an integer event for later dispatch | Use [`NativeCallback`](syntax.md#retained-native-callbacks) with an explicit `s_` owner and a named handler. | Close revokes delivery. Keep the registration and its queue charged through final native acknowledgement. |
 | Return the number of bytes accepted before C continues | Use a [fixed-signature C adapter](../../tests/fixtures/curl146/adapter.c) and a private, bounded C buffer. | Keep callback data alive through handle cleanup. Publish only the completed result. |
 | Decide in Meo whether to request another row | Use a [pull loop](../../tests/fixtures/replies1510/api.meo). Call the predicate on an independent value after the native call returns. | Copy each column before advancing. Finalize the statement before closing its database. |
+| Compute a scalar while a provider is running | Use [`c_reply<Input, Output>`](syntax.md#synchronous-scalar-replies) with the exact callback and ticket ABI. The provider supplies the writable result slot. | Stop on status 1 and release all native state before returning. |
 | Run blocking work or wait for readiness | Use [staging and leases](native-results.md#36-async-completion). Keep native work off the managed heap. | Cancellation revokes delivery. Wait for final native access or disarm before releasing the lease. |
 
 A successful integer post copies eight payload bytes into one of four
@@ -318,13 +319,14 @@ Run `meo update` from the example's `addapp` directory first. Return to
 the repository root. Substitute the correct installed compiler throughout.
 
 ```sh
-python scripts/native_review.py --compiler dist/meo --root demo/unit pin addapp native.json
-python scripts/native_review.py --compiler dist/meo --root demo/unit build addapp native.json
-python scripts/native_review.py --compiler dist/meo --root demo/unit inspect adder/add.h report.json --provider-version-file adder/VERSION --symbols simple_add
+meo-bind --root demo/unit pin addapp native.json
+meo-bind --root demo/unit build addapp native.json
+meo-bind --root demo/unit inspect adder/add.h report.json --provider-version-file adder/VERSION --symbols simple_add
 ```
 
-The [offline tool](../../scripts/native_review.py) requires Python with
-`tomllib` or the repository's TOML fallback. Use a common workspace root
+The [installed C author](../guides/native-review.md#installed-c-author-workflow)
+uses the matching compiler beside it. The Python reference remains
+available for comparisons. Use a common workspace root
 containing the project and all local path dependencies. Keep pins and review
 files under version control. Use `verify` in place of `build` to compare
 without building. A pin covers manifests, declared native files, transitive
@@ -360,7 +362,7 @@ also be public. Review a specific set of names with `--symbols`. For example,
 given an entry header that includes `api/sum.h`, run
 
 ```text
-python -B scripts/native_review.py --compiler <meo> --root . inspect adder/add.h api.json --public-root adder/api --symbols simple_add "struct Row" LIMIT --constants LIMIT
+meo-bind --root . inspect adder/add.h api.json --public-root adder/api --symbols simple_add "struct Row" LIMIT --constants LIMIT
 ```
 
 The installed target Clang preprocesses the entry as a C99 include, using
@@ -414,8 +416,8 @@ integer macros from the selected target. For example, run these commands
 from a workspace with a package called `adder`.
 
 ```text
-python scripts/native_review.py --root . --compiler <meo> inspect adder/add.h report.json --constants LOW READ_BIT MASK
-python scripts/native_review.py --root . --compiler <meo> verify-constants adder/add.h report.json --assertions constants.h
+meo-bind --root . inspect adder/add.h report.json --constants LOW READ_BIT MASK
+meo-bind --root . verify-constants adder/add.h report.json --assertions constants.h
 ```
 
 The report records expression width, signedness and value using target
@@ -431,13 +433,19 @@ and `native.select` refer to the C spelling. For example, use
 `"vendor_read"` for `readPoint(...) as "vendor_read"`. A tag selector
 uses the tag identifier alone, without the `struct` keyword.
 
+For a generated binding library with local dependencies, use the
+[locked workspace publisher](../guides/native-review.md#deliver-a-locked-native-workspace).
+It ships an offline application project with its data, notices, native
+provider graph and an independently verifiable receipt. The flat staging
+workflow below remains available for an already built executable.
+
 **Deployment.** Pin `demo/shared` separately after updating its application.
 Use `--ship` once per redistributable shared library after verifying its
 license. For example, on Linux use the following commands.
 
 ```sh
-python scripts/native_review.py --compiler dist/meo --root demo/shared pin addapp shared.json
-python scripts/native_review.py --compiler dist/meo --root demo/shared stage addapp shared.json delivery --ship adder/libadder.so
+meo-bind --root demo/shared pin addapp shared.json
+meo-bind --root demo/shared stage addapp shared.json delivery --ship adder/libadder.so
 ```
 
 The prototype copies the program and explicitly authorized declared files
@@ -2287,6 +2295,13 @@ the selected units against the package prototypes. A reference in a unit
 activates the linked function's header, signature and binary provider
 checks. Taking the address of the function also counts. A prototype alone
 does not require its binary. No placeholder call is needed in Meo.
+
+An independent C unit can also call a native helper supplied by a
+transitive package. Keep that package in the dependency graph and
+declare the helper in C. On Linux, the [final link](../../driver/toolchain/clang_linux.c)
+retains the sealed static archives for those references whenever the
+build includes independent units. The earlier partial link and provider
+checks for direct Meo imports still apply.
 
 ### Source-only validation headers
 

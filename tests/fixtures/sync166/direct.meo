@@ -1,0 +1,40 @@
+module direct;
+import std.console { print };
+extern "C" int64 query(int64 v_seed, c_reply_int64 v_policy);
+extern "C" int64 settled();
+extern "C" int64 trace();
+
+exception Stop {}
+int64 policy(int64 v_x) {
+    if (v_x == 13) { throw Stop(); }
+    return twice(v_x) + 1;
+}
+int64 twice(int64 v_x) { return v_x * 2; }
+int64 decrease(int64 v_x) {
+    int64 v_next = v_x;
+    v_next = v_next - 1;
+    return v_next;
+}
+int64 seed() { throw Stop(); }
+
+public int64 verify() {
+    unsafe {
+        try {
+            query(seed(), policy);
+            return -1;
+        } catch (Stop v_seed) {
+            if (trace() != 0) { return -2; }
+        }
+        int64 v_sum = query(2, policy);
+        if (v_sum != 41 || trace() != 130) { return -3; }
+        try {
+            query(6, policy);
+            return -4;
+        } catch (Stop v_callback) {
+            if (settled() != 1 || trace() != 251) { return -5; }
+        }
+        if (query(2, decrease) != 2 || trace() != 381 || settled() != 1) { return -6; }
+        return v_sum + 1;
+    }
+}
+void main() { print(verify()); }

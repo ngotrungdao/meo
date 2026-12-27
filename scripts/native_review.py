@@ -203,15 +203,18 @@ class Review:
                 raise ValueError(f"include outside package: {file}")
             self.record(file)
 
-    def visit(self, package):
+    def visit(self, package, delivery=False):
         if package in self.visited:
             return
         self.visited.add(package)
         manifest = inside(package, "meo.toml")
         self.record(manifest)
         data = tomllib.loads(manifest.read_text(encoding="utf8"))
+        if delivery:
+            from native_delivery import check_package, generated
+            check_package(self, package, data)
         for dep in data.get("dependencies", {}).values():
-            self.visit(inside(self.root, package / dep["path"]))
+            self.visit(inside(self.root, package / dep["path"]), delivery)
         native = data.get("native", {})
         unknown = native.keys() - {"source", "sources", "units", "headers", "libraries", "linked_symbols", "select",
                                    "include_dirs", "defines", "platform"}
@@ -225,6 +228,8 @@ class Review:
         headers = []
         for kind in ("headers", "source", "sources", "units", "libraries"):
             for item in ([native[kind]] if kind == "source" and kind in native else native.get(kind, [])):
+                if delivery and package == self.header_package and generated(kind, item):
+                    continue
                 name = item.replace("{target}", self.platform).replace("{os}", self.os)
                 if Path(name).is_absolute():
                     raise ValueError(f"{manifest}: absolute native input {name}")
@@ -407,7 +412,7 @@ class Review:
         self.clang("-std=c99", "-x", "c", *settings, "-include", path, "-fsyntax-only", "-", source=source)
         return source.encode()
 
-    def generate(self, name, constants=(), public_roots=(), symbols=(), version_file=None):
+    def generate(self, name, constants=(), public_roots=(), symbols=(), version_file=None, delivery=None):
         from native_discovery import discover
         if any(Path(root).is_absolute() for root in public_roots):
             raise ValueError("expected a workspace-relative public root")
@@ -420,6 +425,11 @@ class Review:
         report.update(target=self.target, clang=self.tools, inputs=self.inputs)
         if measured:
             report.update(constant_header=name, constants=measured)
+        if delivery is not None:
+            from native_delivery import inspect
+            if not version_file:
+                raise ValueError("--delivery requires --provider-version-file")
+            report["delivery"] = inspect(self, delivery, version_file, digest)
         if version_file is not None:
             from native_author import pin
             pin(self, report, version_file, digest)
@@ -461,6 +471,9 @@ def main():
         if action == "stage":
             cmd.add_argument("destination", type=Path)
             cmd.add_argument("--ship", action="append", default=[])
+    cmd = sub.add_parser("verify-release", help="check an extracted release against a trusted receipt digest")
+    cmd.add_argument("image", type=Path)
+    cmd.add_argument("--digest", required=True)
     cmd = sub.add_parser("generate-support", help="emit a private C registry and retained byte store")
     cmd.add_argument("output", type=Path)
     cmd.add_argument("--prefix", required=True)
@@ -478,6 +491,7 @@ def main():
         cmd.add_argument("report" if action == "verify-constants" else "output", type=Path)
         if action == "inspect":
             cmd.add_argument("--constants", nargs="+", default=[])
+            cmd.add_argument("--delivery", help="workspace-relative local project and shipment JSON")
             cmd.add_argument("--provider-version-file", help="workspace-relative provider version stamp")
             cmd.add_argument("--public-root", action="append", default=[],
                              help="also export reached headers below this workspace-relative directory")
@@ -515,9 +529,12 @@ def main():
         print(encode(changes(read_document(args.before), read_document(args.after))).decode(), end="")
         return
     review = Review(args.compiler, args.root)
-    if args.action == "inspect":
+    if args.action == "verify-release":
+        from native_delivery import verify
+        verify(review, args.image, args.digest, digest)
+    elif args.action == "inspect":
         publish(args.output, encode(review.generate(args.header, args.constants, args.public_root,
-                                                    args.symbols, args.provider_version_file)))
+                                                    args.symbols, args.provider_version_file, args.delivery)))
     elif args.action == "review":
         result = review_document(review, read_document(args.report), read_document(args.decisions))
         publish(args.output, encode(result))

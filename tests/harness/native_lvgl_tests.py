@@ -170,7 +170,10 @@ def verify(args, root):
         require(build(compiler, vendor, objects, True) == count, "vendor build changed")
     results = probes(p, image, vendor, objects, pixels, args.sanitize)
     if args.report:
+        generated = [image / "bindings.c", image / "bindings.h", image / "src/widgets/bindings.meo",
+                     root / "calls.h", root / "registry.h"]
         evidence = dict(target=report["target"], tools=report["tools"], files=tree(image),
+                        generated_bytes={f.name: f.stat().st_size for f in generated},
                         probes=results, desktop=backend, rgb_sha256=hashlib.sha256(pixels).hexdigest(),
                         vendor_units=count, archive_sha256=PIN["input_sha256"], partial_stops=10,
                         sanitized=args.sanitize, leak_detection=args.sanitize and sys.platform == "linux")

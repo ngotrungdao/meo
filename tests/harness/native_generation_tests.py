@@ -218,14 +218,7 @@ public int64 verify() {
 """
 
 
-def sqlite_project(compiler, root, archive, code):
-    require(hashlib.sha3_256(archive.read_bytes()).hexdigest() == SQLITE_SHA3,
-            "expected the pinned SQLite 3.55.0 amalgamation archive")
-    p = Project(compiler, root, "database", "sqlite3.h", "sqlite3.c", code)
-    with zipfile.ZipFile(archive) as source:
-        for name in ("sqlite3.h", "sqlite3.c"):
-            (p.pkg / name).write_bytes(source.read("sqlite-amalgamation-3550000/" + name))
-    put(p.pkg / "VERSION", "3.55.0\n")
+def sqlite_decisions():
     owned = dict(kind="owned", nullable=True, transfer="always")
     release = dict(kind="release", nullable=False)
     functions = dict(
@@ -244,6 +237,18 @@ def sqlite_project(compiler, root, archive, code):
         sqlite3_memory_used=binding(VALUE))
     for fn in functions.values():
         fn["call"] = dict(fn["call"], blocking="may-block")
+    return functions
+
+
+def sqlite_project(compiler, root, archive, code):
+    require(hashlib.sha3_256(archive.read_bytes()).hexdigest() == SQLITE_SHA3,
+            "expected the pinned SQLite 3.55.0 amalgamation archive")
+    p = Project(compiler, root, "database", "sqlite3.h", "sqlite3.c", code)
+    with zipfile.ZipFile(archive) as source:
+        for name in ("sqlite3.h", "sqlite3.c"):
+            (p.pkg / name).write_bytes(source.read("sqlite-amalgamation-3550000/" + name))
+    put(p.pkg / "VERSION", "3.55.0\n")
+    functions = sqlite_decisions()
     if os.name != "nt":
         # SQLite defines libc feature macros before its first system header.
         # Compile it unchanged, before the driver adds its C validation prelude.

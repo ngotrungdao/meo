@@ -4,47 +4,45 @@ import shutil
 
 from native_author_tests import TEXT, VALUE, binding, require
 from native_generation_tests import put
+from native_bindings import reviewed_calls
 from vendor import HERE, PIN, RECORD, invoke, pack, tools
 
-# Project only reviewed arguments. No vendor object, descriptor or event escapes to Meo.
-OPERATIONS = {
-    "initialize": ("lv_init", "void", ""),
-    "original": ("lv_display_get_screen_active", "lv_obj_t *", "lv_display_t *display", "display"),
-    "screen": ("lv_obj_create", "lv_obj_t *", "", "NULL"),
-    "load": ("lv_screen_load", "void", "lv_obj_t *obj", "obj"),
-    "button": ("lv_button_create", "lv_obj_t *", "lv_obj_t *parent", "parent"),
-    "size": ("lv_obj_set_size", "void", "lv_obj_t *obj", "obj", "96", "48"),
-    "center": ("lv_obj_center", "void", "lv_obj_t *obj", "obj"),
-    "label": ("lv_label_create", "lv_obj_t *", "lv_obj_t *parent", "parent"),
-    "copy": ("lv_label_set_text", "void", "lv_obj_t *label, const char *text", "label", "text"),
-    "listen": ("lv_obj_add_event_cb", "lv_event_dsc_t *",
-               "lv_obj_t *obj, lv_event_cb_t fn, lv_event_code_t code, void *data", "obj", "fn", "code", "data"),
-    "code": ("lv_event_get_code", "lv_event_code_t", "lv_event_t *event", "event"),
-    "data": ("lv_event_get_user_data", "void *", "lv_event_t *event", "event"),
-    "remove": ("lv_obj_remove_event_dsc", "bool", "lv_obj_t *obj, lv_event_dsc_t *dsc", "obj", "dsc"),
-    "destroy": ("lv_obj_delete", "void", "lv_obj_t *obj", "obj"),
-    "finish": ("lv_deinit", "void", ""),
+# Display and descriptor references stay with the provider. Registration
+# retains native context until detach and stays with its lifecycle hooks.
+FORWARD = {
+    "initialize": ("lv_init", None),
+    "original": ("lv_display_get_screen_active", "borrow", "borrow"),
+    "load": ("lv_screen_load", None, "provider"),
+    "copy": ("lv_label_set_text", None, "borrow", "copy"),
+    "code": ("lv_event_get_code", None, "borrow"),
+    "data": ("lv_event_get_user_data", "borrow", "borrow"),
+    "remove": ("lv_obj_remove_event_dsc", None, "provider", "provider"),
+    "destroy": ("lv_obj_delete", None, "consume"),
+    "finish": ("lv_deinit", None),
 }
 
 
-def calls():
+def calls(factory=reviewed_calls):
     spec = json.loads((RECORD / "workflows.json").read_bytes())["lv"]
     signatures = {**PIN["selected_sample"], **PIN["additional_functions"]}
     package = {symbol for group in spec["package"].values() for symbol in group}
-    require(package == {row[0] for row in OPERATIONS.values()}, "unexpected operation selection")
-    lines = [f'_Static_assert(__builtin_types_compatible_p(__typeof__({name}), {signatures[name]}),'
-             f' "review {name}");' for name in sorted(package | set(spec["backend"]))]
-    for local, (symbol, result, params, *args) in OPERATIONS.items():
-        prefix = "" if result == "void" else "return "
-        lines.extend([f"static {result} ui_{local}({params or 'void'}) {{",
-                      f"    {prefix}{symbol}({', '.join(args)});", "}"])
-    for widget, actions in (("button", ("size", "center")), ("label", ("center",))):
-        lines.extend([f"static lv_obj_t *make_{widget}(lv_obj_t *parent) {{",
-                      f"    lv_obj_t *child = ui_{widget}(parent);",
-                      "    if (!child) return NULL;",
-                      *(f"    ui_{action}(child);" for action in actions),
-                      "    return child;", "}"])
-    return "\n".join(lines) + "\n"
+    required = {row[0] for row in FORWARD.values()} | {
+        "lv_obj_create", "lv_button_create", "lv_label_create", "lv_obj_set_size",
+        "lv_obj_center", "lv_obj_add_event_cb"}
+    require(package == required, "unexpected operation selection")
+    plan = factory(signatures, package | set(spec["backend"]))
+    for local, (symbol, lifetime, *roles) in FORWARD.items():
+        inputs = plan.function(symbol)[1]
+        require(len(roles) == len(inputs), f"{local}: review argument lifetimes")
+        params = [(f"arg{i}", t, roles[i]) for i, t in enumerate(inputs)]
+        plan.wrapper("ui_" + local, symbol, params, [arg[0] for arg in params], lifetime=lifetime)
+    plan.wrapper("ui_screen", "lv_obj_create", [], [("omit",)], nullable=(0,), lifetime="owned")
+    parent = [("parent", "lv_obj_t *", "receiver")]
+    center = ("set", "lv_obj_center", ["child"])
+    plan.construct("make_button", parent, ("lv_button_create", ["parent"]),
+                   [("set", "lv_obj_set_size", ["child", 96, 48]), center], ownership="parent")
+    plan.construct("make_label", parent, ("lv_label_create", ["parent"]), [center], ownership="parent")
+    return plan.render()
 
 
 def decisions():

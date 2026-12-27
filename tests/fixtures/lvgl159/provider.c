@@ -125,7 +125,7 @@ static void deleted(lv_event_t *event) {
 static int watch(int kind, lv_obj_t *obj) {
     meo_tree_key *key = &owner->keys[kind];
     if (!meo_tree_track(&owner->registry, kind, obj, key)) return 0;
-    if (!ui_listen(obj, deleted, LV_EVENT_DELETE, key)) {
+    if (!lv_obj_add_event_cb(obj, deleted, LV_EVENT_DELETE, key)) {
         meo_tree_deleted(&owner->registry, kind, *key);
         return 0;
     }
@@ -176,7 +176,7 @@ int treeBuild(void) {
     if (!label || !watch(LABEL, label)) goto fail;
     if (!STAGE(8)) goto fail;
     if (s->keys[BUTTON].generation > INT_MAX) goto fail;
-    s->click = ui_listen(button, clicked, LV_EVENT_CLICKED, s);
+    s->click = lv_obj_add_event_cb(button, clicked, LV_EVENT_CLICKED, s);
     if (!s->click) goto fail;
     ++live.registrations;
     if (!STAGE(9)) goto fail;

@@ -152,7 +152,25 @@ void parser_native_struct(Parser *p) {
         }
         if (equal(p->token.text, "?"))
             fail("C struct fields cannot be nullable");
+        if (take(p, "[")) {
+            if (field->native_field_type != C_INT && field->native_field_type != TYPE_UINT8)
+                fail("C struct array fields require uint8 or c_int elements");
+            char *end;
+            errno = 0;
+            unsigned long long count = p->token.kind == NUMBER ? strtoull(p->token.text, &end, 10) : 0;
+            size_t width = field->native_field_type == C_INT ? sizeof(int) : sizeof(uint8_t);
+            if (!count || errno == ERANGE || *end || count > PTRDIFF_MAX / width)
+                fail("C struct array bound requires a positive representable integer literal");
+            advance(p);
+            require(p, "]");
+            if (equal(p->token.text, "["))
+                fail("multidimensional C struct arrays require a checked native adapter");
+            field->native_field_count = (size_t)count;
+            structure->native_array_fields = 1;
+        }
         field->name = parser_binding_name(p, field, 1);
+        if (equal(p->token.text, "["))
+            fail("C struct array fields require a checked native adapter");
         require(p, "as");
         if (p->token.kind != STRING)
             fail("C struct field mapping requires a quoted C identifier");
@@ -175,6 +193,35 @@ void parser_native_struct(Parser *p) {
     }
     if (!structure->fields)
         fail("C struct must have at least one field");
+}
+
+static Type reply_scalar(Parser *p) {
+    Type type = type_of(p->token.text);
+    if (!is_primitive_scalar(type))
+        syntax_error(p->token, "c_reply requires fixed-width integer, bool, float32, float64 or char4 types");
+    advance(p);
+    if (equal(p->token.text, "?"))
+        syntax_error(p->token, "c_reply types cannot be nullable");
+    return type;
+}
+
+/* Keep c_reply contextual so an existing C record with this name still works. */
+static int parse_reply_parameter(Parser *p, Binding *parameter) {
+    if (take(p, "c_reply_int64")) {
+        parameter->reply_input = parameter->reply_output = INTEGER;
+    } else {
+        if (!equal(p->token.text, "c_reply")) return 0;
+        Parser probe = *p;
+        advance(&probe);
+        if (!take(&probe, "<")) return 0;
+        *p = probe;
+        parameter->reply_input = reply_scalar(p);
+        require(p, ",");
+        parameter->reply_output = reply_scalar(p);
+        require(p, ">");
+    }
+    parameter->type = C_REPLY;
+    return 1;
 }
 
 static Type parse_external_type(Parser *p, int result) {
@@ -495,7 +542,7 @@ Function *parser_external(Parser *p) {
                     }
                     (*parameter)->native_nullable = take(p, "?");
                 }
-            } else if ((*parameter)->type != NATIVE_CONST_BUFFER_ARG) {
+            } else if ((*parameter)->type != NATIVE_CONST_BUFFER_ARG && !parse_reply_parameter(p, *parameter)) {
                 (*parameter)->type = parse_external_type(p, 0);
             }
             (*parameter)->name = parser_binding_name(p, *parameter, 1);

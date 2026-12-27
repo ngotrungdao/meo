@@ -43,6 +43,21 @@ static const MeoSource invalid = {
     "helpers/add.meo", PROVIDER "public void add() { simple_add(4, 5); }"
 };
 
+/* Reuse the same context across a verified helper graph, a cycle and a
+   subsequent successful reply. No declaration or verification state survives. */
+#define REPLY PROVIDER "extern \"C\" int64 query(int64 v_seed, c_reply_int64 v_policy);\n" \
+    "public void add() { unsafe { query(2, policy); } }\n" \
+    "int64 policy(int64 v_x) { return helper(v_x); }\n"
+static const MeoSource valid_reply = {
+    "helpers/add.meo", REPLY "int64 helper(int64 v_x) { return v_x + 1; }\n"
+    "extern \"C\" bool checkLetter(char4 v_seed, c_reply<char4, bool> v_policy);\n"
+    "bool matches(char4 v_x) { return v_x == 'A'; }\n"
+    "bool selected() { unsafe { return checkLetter('A', matches); } }"
+};
+static const MeoSource invalid_reply = {
+    "helpers/add.meo", REPLY "int64 helper(int64 v_x) { return policy(v_x); }"
+};
+
 typedef struct {
     const MeoSource *provider;
     int loads;
@@ -104,14 +119,16 @@ static int analyze(MeoAnalysisContext *context, const MeoSource *provider, unsig
         ok = attempts >= fail_at && !result.success && !result.symbol_count &&
              !result.occurrence_count && (!decision ||
              (result.diagnostic_count && strstr(result.diagnostics[0].message, "out of memory")));
-    } else if (provider == &valid) {
+    } else if (provider == &valid || provider == &valid_reply) {
         ok = decision && project.loads == 1 && result.success &&
              !result.diagnostic_count && has_binding(&result);
     } else {
         MeoAnalysisDiagnostic *d = &result.diagnostics[0];
         ok = decision && project.loads == 1 && !result.success &&
              result.diagnostic_count && !strcmp(d->primary.path, invalid.path) &&
-             d->legacy_line == 3 && strstr(d->message, "requires an unsafe block");
+             (provider == &invalid_reply ?
+              d->legacy_line == 6 && strstr(d->message, "forbids recursive") :
+              d->legacy_line == 3 && strstr(d->message, "requires an unsafe block"));
     }
     fail_at = 0;
     if (!ok)
@@ -138,8 +155,18 @@ int main(void) {
          analyze(context, &valid, 1) && analyze(context, &valid, 2) &&
          analyze(context, &valid, success_cost) && analyze(context, &invalid, rejection_cost) &&
          analyze(context, &valid, 0);
+    start = attempts;
+    ok = ok && analyze(context, &valid_reply, 0);
+    unsigned reply_cost = attempts - start;
+    start = attempts;
+    ok = ok && analyze(context, &invalid_reply, 0);
+    unsigned cycle_cost = attempts - start;
+    ok = ok && reply_cost > 2 && cycle_cost > 2 &&
+         analyze(context, &valid_reply, 2) && analyze(context, &valid_reply, reply_cost) &&
+         analyze(context, &invalid_reply, cycle_cost) && analyze(context, &valid_reply, 0);
     meo_analysis_destroy(context);
     if (!ok || live_count || live_bytes || total_allocations != total_frees) return 3;
     puts("PASS scoped build guard, native analysis reuse and four allocation failures");
+    puts("PASS reply analysis reuse, recursive rejection and three allocation failures");
     return 0;
 }

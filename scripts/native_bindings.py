@@ -1,8 +1,19 @@
 """Lower reviewed C signatures into private Meo declarations and narrow C wrappers."""
-from native_contracts import const_pointee, macro_prototype, require
+from native_contracts import REPLY_ABI, const_pointee, fixed_variadic, macro_prototype, require
+from native_records import add_accessors, declare, record_name
 from native_types import IDENT, SCALAR
 from native_resources import byte_adapter, owner_class
-from native_events import adapter as event_adapter
+from native_events import adapter as event_adapter, prototype, plain
+from native_calls import CallPlan
+from native_workers import ROLES, adapter as worker_adapter
+
+
+def reviewed_calls(signatures, required):
+    """Plan provider-side projections before inspecting the resulting package API."""
+    selected = set(required)
+    require(selected and selected <= signatures.keys(),
+            f"missing reviewed dependencies {sorted(selected - signatures.keys())}")
+    return CallPlan({key: signatures[key] for key in sorted(selected)})
 
 
 def integer(value):
@@ -26,13 +37,31 @@ def lower_type(ctype, spec, result=False, status=False):
         require(base in SCALAR and not ctype["qualifiers"], "unsupported scalar or qualifier")
         spelling = ctype["spelling"]
         return (spelling, SCALAR[spelling]) if spelling in SCALAR else (base, SCALAR[base])
+    if kind == "record":
+        return ctype["tag"], record_name(ctype["tag"])
+    if kind == "buffer" and spec["storage"] == "scoped":
+        base = ctype.get("base")
+        readonly = spec["direction"] == "in"
+        require(spec["units"] == "elements" and isinstance(spec["capacity"], dict)
+                and spec["retention"] == "borrow" and base in SCALAR
+                and ctype["qualifiers"] == ([dict(depth=1, qualifiers="const")] if readonly else [])
+                and ctype.get("declared", {}).get("array_bounds") in (None, [None]),
+                "expected a call-only scalar array and explicit element count")
+        return (("const " if readonly else "") + base + " *",
+                ("c_in " if readonly else "c_inout ") + SCALAR[base] + "[]" + ("?" if spec["nullable"] else ""))
     if kind == "buffer":
         require(spec["storage"] == "temporary", "requires stable or scoped buffer support")
         return "const char *", "cstring"
     if kind == "output":
-        return "int *", "c_inout c_int"
+        base = ctype["base"]
+        return base + " *", "c_inout " + SCALAR[base]
     require(kind in ("owned", "release", "borrow", "take") and not (result and kind == "borrow"),
             f"{kind} requires a manual adapter")
+    if kind == "borrow" and spec["direction"] == "in":
+        require(ctype["qualifiers"] == [dict(depth=1, qualifiers="const")],
+                "read-only handle requires a const pointee")
+        tag, name = pointee(dict(ctype, qualifiers=[]))
+        return "const " + tag + " *", "c_in " + name + ("?" if spec["nullable"] else "")
     tag, name = pointee(ctype)
     if kind == "owned":
         if result:
@@ -45,9 +74,8 @@ def lower_type(ctype, spec, result=False, status=False):
         return tag + " *", prefix + " " + name
     if kind == "release":
         return tag + " *", ("c_release_if_nonzero " if status else "") + "c_inout " + name
-    require(spec["direction"] == "inout" and not spec["nullable"],
-            "this handle borrow requires a non-null inout contract")
-    return tag + " *", "c_inout " + name
+    require(spec["direction"] == "inout", "expected a mutable handle")
+    return tag + " *", "c_inout " + name + ("?" if spec["nullable"] else "")
 
 
 def member(record, name):
@@ -85,6 +113,35 @@ def tagged_result(api, ctype, spec):
     return checks + offsets
 
 
+def reply_binding(symbol, api, spec):
+    """The compiler supplies the trampoline and ticket. Never guess the ABI."""
+    def exact(t, spelling):
+        return (t["spelling"] == spelling and not t["qualifiers"] and not t["array_bounds"]
+                and "unresolved" not in t and "declared" not in t and "function" not in t
+                and t["pointer_depth"] == spelling.count("*"))
+
+    # Old reviews remain pinned to the original int64 signature.
+    source, dest = spec.get("input", "int64"), spec.get("output", "int64")
+    ci, co = REPLY_ABI[source], REPLY_ABI[dest]
+    marker = f"c_reply<{source}, {dest}>" if "input" in spec else "c_reply_int64"
+    params = api.get("parameters", [])
+    require(symbol[0].isalpha() and prototype(api) and not api.get("requires_wrapper") and
+            exact(api["result"], co) and len(params) == 3 and
+            exact(params[0], ci) and exact(params[2], "uint64_t"),
+            f"reply requires {co} ({ci}, callback, uint64_t)")
+    cb = params[1]
+    fn = cb.get("function", {})
+    require(cb["pointer_depth"] == 1 and not cb["qualifiers"] and not cb["array_bounds"] and
+            "declared" not in cb and "unresolved" not in cb and prototype(fn) and
+            plain(fn["result"], "int") and fn["result"]["spelling"] == "int" and
+            len(fn["parameters"]) == 3 and all(exact(t, s) for t, s in zip(
+                fn["parameters"], ("uint64_t", ci, co + " *"))),
+            f"reply requires int (*)(uint64_t, {ci}, {co} *)")
+    return dict(outcome="direct binding", local=symbol, external=symbol, unit=[],
+                declaration=f'extern "C" {dest} {symbol}({source} v_seed, {marker} v_policy);',
+                prototype=f"{co} {symbol}({ci}, int (*)(uint64_t, {ci}, {co} *), uint64_t);")
+
+
 def lower(surface, symbol, entry):
     macro = "macro" in entry
     require(IDENT.fullmatch(symbol), "expected an ordinary C identifier")
@@ -95,11 +152,16 @@ def lower(surface, symbol, entry):
         require(symbol not in surface["macros"], "macro shadows the declaration")
         require(not api.get("attributes") and not api.get("parameter_attributes"),
                 "unreviewed ABI attributes")
+    if "reply" in entry:
+        return reply_binding(symbol, api, entry["reply"])
     if "byte_adapter" in entry:
         return byte_adapter(symbol, api, entry)
     result = entry["result"]["decision"]
     tagged = result["kind"] == "tagged"
     checks, tags, body, finish, args, params, meo = [], set(), [], [], [], [], []
+    records = {}
+    if result["kind"] == "record":
+        declare(surface["api"], api["result"]["tag"], records)
     if tagged:
         checks = tagged_result(surface["api"], api["result"], result)
         c_result, m_result = "int", "c_int"
@@ -108,7 +170,12 @@ def lower(surface, symbol, entry):
         if result["kind"] == "owned":
             tags.add(api["result"]["tag"])
     wrap = macro or api.get("requires_wrapper") or tagged
-    for i, (ctype, contract) in enumerate(zip(api["parameters"], entry["parameters"])):
+    types = api["parameters"]
+    if "variadic" in entry:
+        types = fixed_variadic(api, entry["variadic"])
+        args.append('"' + entry["variadic"]["format"] + '"')
+        wrap = True
+    for i, (ctype, contract) in enumerate(zip(types, entry["parameters"])):
         spec = contract["decision"]
         kind = spec["kind"]
         if kind in ("omit-output", "constant"):
@@ -116,17 +183,22 @@ def lower(surface, symbol, entry):
             args.append("((void *)0)" if kind == "omit-output" else integer(spec["value"]))
             continue
         c_name, m_name = lower_type(ctype, spec, status=c_result != "void")
-        if "tag" in ctype:
+        if kind == "record":
+            declare(surface["api"], ctype["tag"], records)
+        elif "tag" in ctype:
             tags.add(ctype["tag"])
         param = f"arg{i}"
         params.append(f"{c_name} {param}")
         meo.append(f"{m_name} v_arg{i}")
         if kind == "output":
             wrap = True
-            body.append(f"int slot{i} = 0;")
+            body.append(f'{ctype["base"]} slot{i} = 0;')
             args.append(f"&slot{i}")
             condition = {"zero": "rc == 0", "nonzero": "rc != 0", "always": "1"}[spec["commit"]]
             finish.append(f"if ({condition}) *{param} = slot{i};")
+        elif "variadic" in entry:
+            promoted = {"short": "int", "signed char": "int", "float": "double"}
+            args.append(f"({promoted.get(c_name, c_name)}){param}")
         else:
             args.append(param)
     if tagged:
@@ -153,8 +225,12 @@ def lower(surface, symbol, entry):
         else:
             body.append(("" if c_result == "void" else "return ") + expr + ";")
         unit = [proto + " {", *("    " + line for line in body), "}"]
-    return dict(outcome="generated adapter" if wrap else "direct binding", external=external,
-                local=name, declaration=declaration, prototype=proto + ";", unit=unit, tags=sorted(tags))
+    row = dict(outcome="generated adapter" if wrap else "direct binding", external=external,
+               local=name, declaration=declaration, prototype=proto + ";", unit=unit, tags=sorted(tags),
+               records=records)
+    if "accessors" in entry:
+        add_accessors(surface["api"], symbol, entry, row)
+    return row
 
 
 def plan(report, contracts):
@@ -166,6 +242,12 @@ def plan(report, contracts):
             row = dict(outcome="rejection", reason=entry["exclude"])
         elif "manual" in entry:
             row = dict(outcome="manual adapter", reason=entry["manual"])
+        elif "worker_for" in entry:
+            target = entry["worker_for"]
+            spec = contracts.get(target, {}).get("worker") if isinstance(target, str) else None
+            require(isinstance(spec, dict) and any(spec.get(k) == symbol for k in ROLES),
+                    f"{entry['source']}: functions.{symbol}: invalid worker_for decision")
+            row = dict(outcome="generated adapter", worker_for=target)
         elif "event_for" in entry:
             target = entry["event_for"]
             spec = contracts.get(target, {}).get("events") if isinstance(target, str) else None
@@ -184,14 +266,23 @@ def plan(report, contracts):
             symbols.update(row["exports"].values())
         else:
             try:
-                row = lower(surface, symbol, entry)
+                if "worker" in entry:
+                    row = worker_adapter(surface, contracts, symbol)
+                else:
+                    row = lower(surface, symbol, entry)
             except ValueError as error:
+                if "reply" in entry:
+                    raise ValueError(f"{entry['source']}: functions.{symbol}.reply: {error}") from error
+                if "worker" in entry:
+                    raise ValueError(f"{entry['source']}: functions.{symbol}.worker: {error}") from error
                 row = dict(outcome="rejection", reason=str(error))
             if "local" in row:
-                require(row["local"] not in names and row["external"] not in symbols,
+                exports = row.get("exports", {row["local"]: row["external"]})
+                require(not names.intersection(exports) and not symbols.intersection(exports.values())
+                        and len(set(exports.values())) == len(exports),
                         f"{entry['source']}: functions.{symbol}: duplicate binding name")
-                names.add(row["local"])
-                symbols.add(row["external"])
+                names.update(exports)
+                symbols.update(exports.values())
         planned[symbol] = row
     for symbol, entry in contracts.items():
         if "owner" in entry:
@@ -207,7 +298,7 @@ def plan(report, contracts):
 
 def preview(report, contracts):
     for symbol, row in plan(report, contracts).items():
-        contracts[symbol]["binding"] = {k: row[k] for k in ("outcome", "reason", "local", "external", "exports", "event_for")
+        contracts[symbol]["binding"] = {k: row[k] for k in ("outcome", "reason", "local", "external", "exports", "event_for", "worker_for")
                                         if k in row}
     return contracts
 
@@ -219,7 +310,13 @@ def render(module, header, report, contracts):
         f'#include "{header}"', '#include "bindings.h"']
     if any("helper" in row for row in planned.values()):
         unit += ["#include <limits.h>", "#include <stdlib.h>", "#include <string.h>"]
+    records = {k: v for row in planned.values() for k, v in row.get("records", {}).items()}
+    for tag, definition in records.items():
+        prototypes.append(tag + ";")
+        meo.extend(definition.splitlines())
     for tag in tags:
+        if tag in records:
+            continue
         prototypes.append(tag + ";")
         meo.append(f'extern "C" struct Bound_{tag[7:]} as "{tag}";')
     rows = {}
@@ -227,7 +324,7 @@ def render(module, header, report, contracts):
         entry = contracts[symbol]
         origin = entry["source"]
         info = rows[symbol] = dict(source=origin, decision=f"functions.{symbol}", **entry["binding"])
-        if "event_for" in row:
+        if "event_for" in row or "worker_for" in row:
             continue
         if "declaration" not in row:
             require("manual" in entry or "exclude" in entry,
@@ -235,7 +332,7 @@ def render(module, header, report, contracts):
             continue
         require("\n" not in origin and "\r" not in origin, "invalid source path")
         note = f"// {origin} functions.{symbol}"
-        for key in ("owner", "byte_adapter", "events"):
+        for key in ("owner", "byte_adapter", "events", "accessors", "variadic", "worker", "reply"):
             if key in entry:
                 info[key] = entry[key]
         info.update(meo_line=len(meo)+2, header_line=len(prototypes)+2)
@@ -250,8 +347,9 @@ def render(module, header, report, contracts):
         if "exports" in row:
             info.update(meo_end=len(meo), header_end=len(prototypes), unit_end=len(unit))
     for symbol, row in planned.items():
-        if "event_for" in row:
-            rows[symbol]["unit_line"] = rows[row["event_for"]]["unit_line"]
+        for key in ("event_for", "worker_for"):
+            if key in row:
+                rows[symbol]["unit_line"] = rows[row[key]]["unit_line"]
         if "owner_code" in row:
             rows[symbol]["owner_line"] = len(meo) + 1
             meo.extend(row["owner_code"])

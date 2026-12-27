@@ -728,6 +728,17 @@
       "command": ["{python}", "-B", "tests/harness/native_unit_length.py", "--compiler", "{compiler}", "--report", "{scratch}/unit-length.json"]
     },
     {
+      "id": "native-bind",
+      "subsystem": "installed native author",
+      "rules": ["16.8.1", "16.8.2", "16.8.3", "16.8.4", "16.8.5", "16.8.6", "16.8.7", "16.8.8"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python test oracle", "installed meo-bind", "pinned SQLite, Nuklear and LVGL inputs"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "Relocated author and consumer without Python on PATH, exact generated files, rollback and zero live resources.",
+      "command": ["{python}", "-B", "tests/harness/native_bind_tests.py", "--compiler", "{compiler}", "--inputs", "{dist}", "--report", "{scratch}/native-bind.json"]
+    },
+    {
       "id": "native-publication",
       "subsystem": "offline package delivery",
       "rules": ["15.11.1", "15.11.2", "15.11.3", "15.11.4", "15.11.5"],
@@ -750,9 +761,86 @@
       "command": ["{python}", "-B", "tests/harness/native_reply_tests.py", "--compiler", "{compiler}", "--sqlite", "{dist}/sqlite-amalgamation-3550000.zip", "--if-available", "--report", "{scratch}/replies.json"]
     },
     {
+      "id": "native-sync",
+      "subsystem": "native packages",
+      "rules": ["16.6.1", "16.6.2", "16.6.3", "16.6.4", "16.6.5", "16.6.6", "16.6.7", "16.6.7a", "16.6.7b", "16.6.8"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "pinned SQLite 3.55.0 amalgamation", "Clang and ar on POSIX"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "Compare handwritten and generated SQLite replies, diagnostics, call scope, scheduler isolation and cleanup before propagation.",
+      "command": ["{python}", "-B", "tests/harness/native_sync_tests.py", "--compiler", "{compiler}", "--sqlite", "{dist}/sqlite-amalgamation-3550000.zip", "--report", "{scratch}/sync.json"]
+    },
+    {
+      "id": "native-bundle",
+      "subsystem": "native packages",
+      "rules": ["16.7.1", "16.7.2", "16.7.3", "16.7.4", "16.7.5", "16.7.6", "16.7.7", "16.7.8"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "llvm-objdump on Windows, readelf on Linux or otool and nm on macOS"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "Compare locked handwritten and generated native plans, delivery, rollback and consumers from relocated installations.",
+      "command": ["{python}", "-B", "tests/harness/native_bundle_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/bundle.json"]
+    },
+    {
+      "id": "native-scalar-replies",
+      "subsystem": "native packages",
+      "rules": ["16.6A.1", "16.6A.2", "16.6A.3", "16.6A.4", "16.6A.5"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "Clang on POSIX"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "Run all 144 scalar reply pairs, verify exact C types, Unicode guards, diagnostics, rollback and zero live bytes.",
+      "command": ["{python}", "-B", "tests/harness/native_scalar_reply_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/scalar.json"]
+    },
+    {
+      "id": "native-records",
+      "subsystem": "compiler and offline native author tooling",
+      "rules": ["16.4.1", "16.4.1a", "16.4.1b", "16.4.2", "16.4.3", "16.4.3a", "16.4.4", "16.4.5", "16.4.6", "16.4.7", "16.4.8"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "system Clang on POSIX"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "Compare handwritten imports, C target layout and generated bindings. Check precise diagnostics, complete rollback and zero final allocations.",
+      "command": ["{python}", "-B", "tests/harness/native_types_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/native-records.json"]
+    },
+    {
+      "id": "native-fixed-fields",
+      "subsystem": "compiler and offline native author tooling",
+      "rules": ["16.4.3b"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "system Clang on POSIX"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "Check inline C arrays, independent value copies, bounds and narrowing cleanup, diagnostics, header drift and binding generation.",
+      "command": ["{python}", "-B", "tests/harness/native_fixed_fields_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/native-fixed-fields.json"]
+    },
+    {
+      "id": "native-deferred",
+      "subsystem": "compiler and offline native author tooling",
+      "rules": ["16.5.1", "16.5.2", "16.5.2a", "16.5.2b", "16.5.3", "16.5.4", "16.5.5", "16.5.6", "16.5.6a", "16.5.7", "16.5.8"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "system Clang on POSIX"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "Compare direct and generated native staging, cancellation, final access, stale IDs and complete cleanup.",
+      "command": ["{python}", "-B", "tests/harness/native_deferred_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/native-deferred.json"]
+    },
+    {
+      "id": "native-call-plans",
+      "subsystem": "offline native author tooling",
+      "rules": ["16.3.1", "16.3.2", "16.3.3", "16.3.4", "16.3.5", "16.3.6", "16.3.7", "16.3.8"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "system Clang on POSIX"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "Compare staged construction with the handwritten oracle, checked conversions, transfer, rollback, first errors, cancellation and allocation failures.",
+      "command": ["{python}", "-B", "tests/harness/native_call_plan_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/call-plans.json"]
+    },
+    {
       "id": "native-lvgl",
       "subsystem": "independent native package",
-      "rules": ["15.9.1", "15.9.2", "15.9.3", "15.9.4"],
+      "rules": ["15.9.1", "15.9.2", "15.9.3", "15.9.4", "16.3.7", "16.3.8"],
       "targets": ["Windows", "Linux", "macOS"],
       "prerequisites": ["Python", "extracted release", "optional pinned LVGL v9.6.1 archive", "llvm-ar on Windows or ar and Clang on POSIX"],
       "cost": "minutes",
@@ -763,13 +851,35 @@
     {
       "id": "native-nuklear",
       "subsystem": "independent native package",
-      "rules": ["15.8.1", "15.8.2", "15.8.3", "15.8.4"],
+      "rules": ["15.8.1", "15.8.2", "15.8.3", "15.8.4", "16.3.7", "16.3.8"],
       "targets": ["Windows", "Linux", "macOS"],
       "prerequisites": ["Python", "extracted release", "optional pinned Nuklear v4.13.4 header", "system Clang on POSIX"],
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Headless counter, UTF-8 editor, pixels, cancellation, failure injection and rollback. Desktop presentation requires an explicit --desktop run.",
       "command": ["{python}", "-B", "tests/harness/native_nuklear_tests.py", "--compiler", "{compiler}", "--header", "{dist}/phase15.1/inputs/nuklear.h", "--if-available", "--report", "{scratch}/nuklear.json"]
+    },
+    {
+      "id": "native-event-registrations",
+      "subsystem": "offline native author tooling",
+      "rules": ["16.2.1", "16.2.2", "16.2.3", "16.2.4", "16.2.5", "16.2.6", "16.2.7", "16.2.8"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "system Clang on POSIX"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "Independent registration and dispatch, generation and budget limits, failed starts, cancellation, delayed acknowledgement, shutdown and library rejection.",
+      "command": ["{python}", "-B", "tests/harness/native_event_registration_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/event-registrations.json"]
+    },
+    {
+      "id": "native-event-queues",
+      "subsystem": "offline native author tooling",
+      "rules": ["16.1.1", "16.1.2", "16.1.3", "16.1.4", "16.1.5", "16.1.6", "16.1.7", "16.1.8"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "system Clang on POSIX", "optional verified 15.11 widgets.zip via --widgets"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "Configured FIFO, copied bytes and UTF-8, coalescing, limits, racing wake and teardown. Supply --widgets for LVGL.",
+      "command": ["{python}", "-B", "tests/harness/native_event_queue_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/event-queues.json"]
     },
     {
       "id": "native-generated-events",

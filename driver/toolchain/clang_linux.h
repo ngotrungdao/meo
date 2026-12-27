@@ -49,6 +49,6 @@ int meo_linux_clang_native_partial_command(const MeoLinuxClangToolchain *toolcha
 int meo_linux_clang_native_final_command(const MeoLinuxClangToolchain *toolchain, char **arguments,
                                          size_t capacity, const char *output,
                                          const char *object, const char *witness, const char *shared_dir,
-                                         const MeoLinuxNativeInput *inputs, size_t count);
+                                         const MeoLinuxNativeInput *inputs, size_t count, int with_units);
 
 #endif

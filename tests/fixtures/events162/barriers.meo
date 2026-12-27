@@ -1,0 +1,40 @@
+class Barriers {
+    static int64 v_a = 0;
+    static int64 v_b = 0;
+    static int64 v_sum = 0;
+}
+
+void receive(int64 v_session, int64 v_turn, int64 v_slot, int64 v_generation,
+             int64 v_code, int64 v_value, int64 v_length) {
+    unsafe {
+        if (v_session == Barriers.v_b && FeedByte(v_session, v_turn, 0) == 66) {
+            Barriers.v_sum = Barriers.v_sum + v_value;
+        } else if (v_session != Barriers.v_a || v_value != 1) { command(-99); }
+    }
+}
+
+void main() {
+    unsafe {
+        NativeCallback s_a = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (!s_a.isOpen()) { command(-99); }
+        Barriers.v_a = FeedClaim();
+        NativeCallback s_b = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (!s_b.isOpen()) { command(-99); }
+        Barriers.v_b = FeedClaim();
+        s_a.dispatchAsync();
+        s_b.dispatchAsync();
+        command(-20);
+        command(3);
+        if (FeedOverflow(Barriers.v_a) != 2 || FeedPending(Barriers.v_a) != 0 ||
+            FeedOverflow(Barriers.v_b) != 0) { command(-99); }
+        command(12);
+        if (FeedPending(Barriers.v_b) != 1 || !s_b.dispatchAsync()) { command(-99); }
+        s_a.close();
+        s_a.close();
+        command(13);
+        if (FeedPending(Barriers.v_a) != -2 || FeedPending(Barriers.v_b) != 1 ||
+            !s_b.dispatchAsync() || Barriers.v_sum != 6) { command(-99); }
+        s_b.close();
+        print(42);
+    }
+}

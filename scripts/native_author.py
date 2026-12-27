@@ -37,10 +37,16 @@ def pin(tool, report, version_file, digest):
             and version.lower() not in ("unknown", "latest", "todo"), "expected one explicit provider version")
     report["provider"] = dict(path=path.relative_to(tool.root).as_posix(), version=version,
                               sha256=hashlib.sha256(raw).hexdigest())
-    tool.pin_provider_units()
-    scripts = ("native_events.py", "native_events.c.in", "native_resources.py", "native_package.py",
-               "native_bindings.py", "native_review.py", "native_author.py", "native_contracts.py",
+    if 'delivery' not in report:
+        tool.pin_provider_units()
+    scripts = ("native_events.py", "native_events.c.in", "native_event_fifo.c.in",
+               "native_event_queue.c.in", "native_event_registry.c.in", "native_event_owner.c.in",
+               "native_resources.py", "native_package.py", "native_records.py",
+               "native_workers.py", "native_worker.c.in",
+               "native_bindings.py", "native_calls.py", "native_review.py", "native_author.py", "native_contracts.py",
                "native_discovery.py", "native_types.py", "embed_basic.py")
+    if "delivery" in report:
+        scripts += ("archive_input.py", "native_delivery.py", "native_providers.py")
     report["tools"] = dict(compiler=digest(tool.compiler), clang=tool.clang("--version").splitlines()[0],
                            scripts={name: digest(Path(__file__).with_name(name)) for name in scripts})
     report["inspection"] = fingerprint(report)
@@ -51,7 +57,7 @@ def changes(before, after):
     old, new = before.get("report", before), after.get("report", after)
     inputs = sorted(k for k in old["inputs"].keys() | new["inputs"].keys()
                     if old["inputs"].get(k) != new["inputs"].get(k))
-    scope = [k for k in ("target", "clang", "tools", "provider", "constants") if old.get(k) != new.get(k)]
+    scope = [k for k in ("target", "clang", "tools", "provider", "constants", "delivery") if old.get(k) != new.get(k)]
     left, right = old["discovery"], new["discovery"]
     scope += [k for k in ("entry", "public_roots", "include_dirs", "defines", "standard")
               if left[k] != right[k]]
@@ -89,7 +95,8 @@ def replay(tool, report, name=None):
             "inspect with --provider-version-file before author review")
     config = report["discovery"]
     fresh = tool.generate(name or config["entry"], list(report.get("constants", {})),
-                          config["public_roots"], list(config["requested"]), report["provider"]["path"])
+                          config["public_roots"], list(config["requested"]), report["provider"]["path"],
+                          report.get("delivery", {}).get("config"))
     if fingerprint(report) != fingerprint(fresh):
         raise ValueError("inspection changed, review affected contracts again: " +
                          json.dumps(changes(report, fresh), sort_keys=True))

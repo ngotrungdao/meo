@@ -1,0 +1,30 @@
+
+public void burst() {
+    unsafe {
+        NativeCallback s_owner = new NativeCallback(ClicksStart, ClicksStop, ClicksDispatch);
+        if (!s_owner.isOpen()) { throw DisplayError(); }
+        try {
+            int64 v_key = treeBuild();
+            if (v_key <= 0 || treeLabel(v_key, "0") != 1 || settle() == 0) { throw DisplayError(); }
+            int64 v_i = 0;
+            while (v_i < 8) {
+                click();
+                v_i = v_i + 1;
+            }
+            if (ClicksOverflow() != 0) { throw DisplayError(); }
+            click();
+            if (ClicksOverflow() != 1) { throw DisplayError(); }
+            while (v_i > 0) {
+                Delivery.v_generation = 0;
+                if (ClicksPending() != 1 || !s_owner.dispatchAsync() ||
+                    Delivery.v_generation != v_key) { throw DisplayError(); }
+                v_i = v_i - 1;
+            }
+            if (ClicksPending() != 0 || treeDelete(v_key) != 1) { throw DisplayError(); }
+        } finally {
+            Delivery.v_generation = 0;
+            s_owner.close();
+        }
+        if (treeBalanced() != 1) { throw DisplayError(); }
+    }
+}

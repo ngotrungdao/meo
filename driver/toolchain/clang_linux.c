@@ -195,7 +195,7 @@ int meo_linux_clang_native_partial_command(const MeoLinuxClangToolchain *toolcha
 int meo_linux_clang_native_final_command(const MeoLinuxClangToolchain *toolchain, char **arguments,
                                          size_t capacity, const char *output,
                                          const char *object, const char *witness, const char *shared_dir,
-                                         const MeoLinuxNativeInput *inputs, size_t count) {
+                                         const MeoLinuxNativeInput *inputs, size_t count, int with_units) {
     size_t n = 0;
     if (!append(arguments, capacity, &n, toolchain->executable) ||
         !append(arguments, capacity, &n, "-fuse-ld=lld") ||
@@ -212,7 +212,10 @@ int meo_linux_clang_native_final_command(const MeoLinuxClangToolchain *toolchain
                        !append(arguments, capacity, &n, shared_dir)))
         return 0;
     for (size_t i = 0; i < count; ++i) {
-        if (!inputs[i].shared)
+        /* Independent C units enter at the final link, after the generated
+           object's provider witnesses have been marked. Let LLD resolve
+           their additional references from the same sealed archives. */
+        if (!inputs[i].shared && !with_units)
             continue;
         if (!append(arguments, capacity, &n, "-x") ||
             !append(arguments, capacity, &n, "none") ||

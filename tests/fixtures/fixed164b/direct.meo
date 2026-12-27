@@ -1,0 +1,49 @@
+module direct;
+import std.console { print };
+extern "C" struct Local as "struct Packet" {
+    uint8[4] v_bytes as "bytes";
+    c_int[3] v_slots as "slots";
+    c_int v_tag as "tag";
+}
+extern "C" struct Envelope { Local v_data as "packet"; }
+extern "C" struct Ticket;
+extern "C" c_owned Ticket ticket();
+extern "C" void dropTicket(c_inout Ticket v_t);
+extern "C" Local shift(Local v_data);
+extern "C" void change(c_inout Envelope v_box);
+class Counter { static int64 v_order = 0; }
+exception Interrupted {}
+int64 position() {
+    Counter.v_order = Counter.v_order * 10 + 1;
+    return 2;
+}
+int64 number() {
+    Counter.v_order = Counter.v_order * 10 + 2;
+    return 40;
+}
+int64 interrupt() { throw Interrupted(); }
+
+int64 verify() {
+    unsafe {
+        NativeResource s_guard = new NativeResource(ticket(), dropTicket);
+        Local v_packet = Local();
+        if (v_packet.v_slots[2] != 0 || v_packet.v_tag != 0 || v_packet.v_bytes[0] != 0) { return -1; }
+        v_packet.v_slots[position()] = number();
+        v_packet.v_bytes[3] = 2;
+        if (Counter.v_order != 12) { return -2; }
+        try { v_packet.v_slots[2] = interrupt(); } catch (Interrupted v_error) {}
+        if (v_packet.v_slots[2] != 40) { return -3; }
+        Local v_copy = v_packet;
+        v_copy.v_slots[2] = 17;
+        Envelope v_box = Envelope(v_packet);
+        v_box.v_data.v_slots[1] = 9;
+        change(v_box);
+        if (v_box.v_data.v_slots[0] != -42 || v_box.v_data.v_bytes[0] != 255 ||
+            v_packet.v_slots[0] != 0 || v_packet.v_slots[1] != 0 || v_copy.v_slots[2] != 17) { return -4; }
+        Local v_result = shift(v_packet);
+        if (v_result.v_bytes[3] != 0 || v_packet.v_bytes[3] != 2 ||
+            v_packet.v_slots[2] != 40 || shift(v_packet).v_slots[2] != 42) { return -5; }
+        return v_result.v_slots[2];
+    }
+}
+void main() { print(verify()); }

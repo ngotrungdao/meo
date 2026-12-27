@@ -16,7 +16,14 @@ WINDOWS = os.name == "nt"
 
 
 def run(*args, cwd, error=None, env=None):
+    author = os.environ.get("MEO_TEST_AUTHOR")
+    native = author and len(args) >= 3 and args[:2] == (sys.executable, "-B") and Path(args[2]) == TOOL
+    if native:
+        args = (author, *args[3:])
+        env = dict(os.environ if env is None else env, MEO_BIND_REPORT="1")
     p = subprocess.run(args, cwd=cwd, timeout=120, text=True, capture_output=True, env=env)
+    if native and "meo-bind: live tables=0 children=0 directories=0" not in p.stderr:
+        raise RuntimeError(("missing cleanup evidence", args, p.returncode, p.stderr[-500:]))
     if (error is None and p.returncode) or (error is not None and
             (not p.returncode or error not in p.stderr)):
         raise RuntimeError((args, error, p.returncode, p.stdout[-300:], p.stderr[-1000:]))

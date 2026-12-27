@@ -170,7 +170,10 @@ if __name__ == "__main__":
         backend = desktop(exe, app, root, pixels, 280, 150, frame) if args.desktop else None
         results = checked(p, image, pixels, args.sanitize)
         if args.report:
+            generated = [image / "bindings.c", image / "bindings.h", image / "src/canvas/bindings.meo",
+                         image / "operations.h", image / "panel.h"]
             evidence = dict(target=report["target"], tools=report["tools"], files=tree(image),
+                            generated_bytes={f.name: f.stat().st_size for f in generated},
                             probes=results, desktop=backend, rgb_sha256=hashlib.sha256(pixels).hexdigest(),
                             native_allocation_faults=5, partial_stops=9, sanitized=args.sanitize,
                             leak_detection=args.sanitize and sys.platform == "linux")

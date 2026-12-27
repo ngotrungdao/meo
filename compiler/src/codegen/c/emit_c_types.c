@@ -13,7 +13,7 @@ static const char *const c_types[] = {
     "int (*)(void *, int64_t)", "void (*)(void *)",
     "int", "size_t", "long", "unsigned long", "ptrdiff_t", "intptr_t", "uintptr_t",
     "char", "signed char", "unsigned char", "short", "unsigned short", "unsigned int",
-    "long long", "unsigned long long", "intmax_t", "uintmax_t", "void *", "const void *",
+    "long long", "unsigned long long", "intmax_t", "uintmax_t", "void *", "const void *", "c_reply",
     "uint8_t *", "const uint8_t *", "int32_t *", "const int32_t *",
     "int64_t *", "const int64_t *", "int8_t *", "const int8_t *",
     "int16_t *", "const int16_t *", "uint16_t *", "const uint16_t *",
@@ -157,6 +157,18 @@ const char *emit_c_type(Type type) {
     if (structure && structure->enum_type)
         return emit_c_symbol("meo_enum_", structure->name);
     return structure ? emit_c_symbol("meo_struct_", structure->name) : c_types[type];
+}
+
+const char *emit_c_reply_abi(Type type) {
+    return type == BOOL ? "_Bool" : emit_c_type(type);
+}
+
+const char *emit_c_reply_suffix(const Binding *reply) {
+    /* The original int64 adapter is shared by both spellings. char4 has
+       the same C representation as uint32 but a distinct validation path. */
+    if (reply->reply_input == INTEGER && reply->reply_output == INTEGER)
+        return "";
+    return emit_c_format("_%s_%s", type_name(reply->reply_input), type_name(reply->reply_output));
 }
 
 const char *emit_c_enum_backing_type(int backing) {

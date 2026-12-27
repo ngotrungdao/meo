@@ -52,6 +52,8 @@ jobs:
           python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
           python3 tests/harness/check_bundled_toolchain.py \
             --compiler "$RUNNER_TEMP/meo-install/meo"
+      - name: Build native C author tool
+        run: python3 scripts/build_bind.py --clang /usr/bin/clang --output "$RUNNER_TEMP/meo-install/meo-bind"
       - name: Stage versioned linux-x64 archive
         run: python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release
       - uses: actions/upload-artifact@v4
@@ -126,6 +128,11 @@ jobs:
         run: python scripts\check_docs.py
       - name: Check VS Code command provider
         run: python tests/harness/check_meo_vscode_commands.py --compiler dist/meo.exe
+      - name: Build native C author tool
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: python scripts/build_bind.py --clang (Join-Path $env:MSYS2_LOCATION "mingw64/bin/clang.exe")
       - name: Stage versioned windows-x64 archive
         run: python scripts/release_archive.py --install dist --output release
       - uses: actions/upload-artifact@v4
@@ -172,6 +179,8 @@ jobs:
           python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
           python3 tests/harness/check_bundled_toolchain.py \
             --compiler "$RUNNER_TEMP/meo-install/meo"
+      - name: Build native C author tool
+        run: python3 scripts/build_bind.py --clang /usr/bin/clang --output "$RUNNER_TEMP/meo-install/meo-bind"
       - name: Stage versioned macos-arm64 archive
         run: python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release
       - uses: actions/upload-artifact@v4

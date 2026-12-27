@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static int stop_at, stage, fail_at, attempts, acks, clicks, stop_in_flush, sequence;
+static int persistent, stop_at, stage, fail_at, attempts, acks, clicks, stop_in_flush, sequence;
 static int ready_count, reject_click, scratch_peak;
 static void got(void *ctx, const struct Click *event) {
     assert(event->code == LV_EVENT_CLICKED && event->generation > 0);
@@ -27,7 +27,10 @@ static void request(struct Session *);
 static void final_read(struct Session *);
 static void ready(lv_display_t *);
 static int checkpoint(int id) { stage = id; return id != stop_at; }
-static void *allocate(size_t bytes) { return ++attempts == fail_at ? NULL : calloc(1, bytes); }
+static void *allocate(size_t bytes) {
+    if (++attempts == fail_at || (persistent && fail_at && attempts > fail_at)) return NULL;
+    return calloc(1, bytes);
+}
 static void *observed_malloc(size_t n);
 static void *observed_realloc(void *ptr, size_t n);
 
@@ -85,9 +88,11 @@ static void ready(lv_display_t *display) {
 }
 
 static void rollback(void) {
-    for (fail_at = 1; fail_at <= 2; ++fail_at) {
-        attempts = 0;
-        assert(!treeStart(got, NULL) && treeBalanced() && attempts == fail_at);
+    for (persistent = 0; persistent <= 1; ++persistent) {
+        for (fail_at = 1; fail_at <= 2; ++fail_at) {
+            attempts = 0;
+            assert(!treeStart(got, NULL) && treeBalanced() && attempts == fail_at);
+        }
     }
     fail_at = 0;
     for (stop_at = 1; stop_at <= 10; ++stop_at) {

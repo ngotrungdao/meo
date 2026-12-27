@@ -208,7 +208,7 @@ checks cover this target and the exercised signatures only.
 - Packages support inline `source` or ordered `sources` and [independent C units](native-packages.md#independent-c-units-and-embedded-providers). Source-only packages can share validation headers. [Mixed providers](native-packages.md#r1-mixed-native-providers) identify their linked symbols. These explicit package inputs do not enable build scripts.
 - A complete or stable C ABI remains future work; supported scalar mappings do not complete C interop. Broader C-compatible structs and C types not listed in the implemented scalar mappings remain future work. C++ ABI is deferred.
 - Explicit unsafe boundary for unverified native operations, safe library wrappers preferred. No direct managed class/weak/embed exposure or native pointer conversion to managed references. Strings converted, collections via buffers, structs/primitive ABI values.
-- Nonblocking calls direct, blocking calls bounded worker pool, thread-affine calls appropriate thread, async completion notifications. Native workers never access managed heap directly. Async callback adapters validate registration/lifetime and enqueue to owning isolate; synchronous callbacks deferred.
+- Nonblocking calls direct, blocking calls bounded worker pool, thread-affine calls appropriate thread, async completion notifications. Native workers never access managed heap directly. Async callback adapters validate registration and lifetime before enqueueing to the owning isolate. Only [call-scoped scalar replies](#synchronous-callback-feasibility) permit a synchronous application decision.
 - NativeBuffer and NativeResource use existing single ownership and automatic matching release; NativePtr is a non-owning unsafe address value, not a strong managed object. NativeBuffer supports bounded byte access and resizing with preserved prefix and zero-initialized growth. Allocation failure preserves the old buffer until fatal cleanup. `NativePtr`/`NativeConstPtr.copyToBuffer` and mutable `NativePtr.copyFromBuffer` provide unsafe bounded copies with fatal range/null failures; they do not prove native memory validity. Native calls are synchronous. Internal asynchronous operations follow the [resource lifetime rules](ownership.md#outstanding-asynchronous-operations). The public asynchronous interface remains in 7.8.
 - [Read-only string arrays](syntax.md#read-only-string-arrays) use temporary
   `const char *const *` vectors for `c_in cstring[]` or typed UTF-8 views for
@@ -552,58 +552,60 @@ Providers unable to guarantee this lifetime are outside the pilot contract.
 
 ### Synchronous callback feasibility
 
-**Step 6.6 decision — defer synchronous C-to-Meo calls.** A C visitor
-that needs an immediate answer cannot use `NativeCallback`. Its post result
-reports queue admission. The handler runs later when the owner dispatches.
-The compiler rejects Meo callable aliases as C parameters and results.
+Phase 16.6A extends the [scalar reply form](syntax.md#synchronous-scalar-replies)
+to independently selected input and output types. The original
+[SQLite example](../records/phase-16/synchronous-replies.md) needs three
+application decisions before `sqlite3_step` can return its first row.
+The [cursor alternative](../guides/native-review.md#choose-where-a-callback-gets-its-answer)
+still works when a decision can wait until a row arrives.
 
-Phase 14.6 found no immediate Meo decision in the reviewed providers.
-The [libcurl writer](native-packages.md#native-notifications-and-immediate-replies)
-makes its immediate capacity decision entirely in C. SQLite binds and
-column copies, zlib buffer operations and synthetic event decoding likewise
-need no reentry. A provider that requires application code to decide during
-the native call remains unsupported by this mechanism.
+For input `I` and output `O`, the provider takes the seed by value, a
+callback of type `int (*)(uint64_t, I, O *)` and a `uint64_t` ticket,
+then returns `O`. The compiler supplies the callback and ticket. For
+example, the C side of `c_reply<int64, bool>` is
 
-The [Phase 15.10 review](../records/phase-15/replies.md) kept this decision.
-The GUI packages use native input, rendering and lifetime hooks. For a
-row-dependent decision, the [cursor example](../guides/native-review.md#choose-where-a-callback-gets-its-answer)
-calls Meo between native calls. A provider with only a synchronous
-visitor may lack an equivalent cursor.
+```c
+typedef int (*Predicate)(uint64_t ticket, int64_t input, _Bool *out);
+_Bool scalar_accept(int64_t seed, Predicate policy, uint64_t ticket);
+```
 
-The review considered a named handler called repeatedly by one native
-function with a borrowed context. Even this narrow case requires three
-runtime guarantees before it can be exposed.
+| Meo type | C value and output slot element | Rule |
+| --- | --- | --- |
+| Fixed-width integer | Corresponding `intN_t` or `uintN_t` | Preserve width and signedness. |
+| `float32`, `float64` | `float`, `double` | Use the ordinary Meo floating-point rules in both build modes. |
+| `bool` | `_Bool` | The status and Boolean answer occupy separate slots. |
+| `char4` | `uint32_t` | Require a Unicode scalar, excluding surrogates and values above U+10FFFF. |
 
-- **Thread and reentry.** The provider must call on the original thread
-  before returning and retain neither pointer. The adapter must verify the
-  active call, runtime and task before touching managed state. Thread-local
-  runtime selection alone cannot distinguish nested calls on the same
-  thread. Reject recursive entry and entry during cleanup. Keep the owner
-  live until native return and exclude operations that could invalidate
-  existing native borrows or change ownership mid-call.
-- **Suspension.** A helper called by the handler can yield or await even
-  when the handler contains no explicit suspension. In the
-  [task runtime](../../runtime/concurrency/task_runtime.h), `meo_task_park`
-  can switch stacks while the native caller still holds locks. Some waits
-  have already linked a waiter at this point. Enforce the restriction
-  before publishing a wait or changing scheduler state, including through
-  indirect calls.
-- **Failure and cancellation.** The [object runtime](../../runtime/memory/object_runtime.h)
-  uses `longjmp` to reach the current exception frame. An outer Meo catch
-  would skip intervening C cleanup. Generated statement checkpoints can
-  also initiate cancellation, and fatal failures use coroutine unwind.
-  A future adapter must contain all exits locally, preserve the first
-  failure, suppress subsequent handler calls and return a provider-defined
-  stop status. Resume Meo propagation only after C returns and native
-  ownership outcomes have been applied. A normal exception catch alone
-  cannot establish this contract.
+The runtime checks native `char4` input before the handler runs, inside
+the callback's exception boundary. Invalid input causes a stop with the
+output untouched. Fatal propagation waits for native cleanup. The provider
+result is checked after ticket expiry. `uint32` has no Unicode restriction.
 
-Reopen this decision with a provider that defines a stop result and a
-probe that verifies native cleanup runs exactly once before propagation.
-Exercise repeated calls, wrong-thread and nested entry, indirect waits,
-throws, allocation failure, cancellation and shutdown. Check for leftover
-waiters, owners and allocations on each exit. The retained callback tests
-do not exercise synchronous reentry.
+A provider may invoke the callback repeatedly and sequentially on the
+original thread with the live ticket and a writable output slot of the
+declared type. Status zero commits the answer, including zero or `false`.
+One means stop immediately and ignore the unchanged slot. Map stop to
+the provider's documented abort path, complete all native cleanup and
+return. Neither the callback nor the ticket may escape. No owner, managed
+pointer, borrowed address or callable value is transferred to C.
+Only the provider can ensure output storage is valid, stop is honored
+and native access ends before return.
+
+The [runtime](../../runtime/concurrency/task_runtime/02_meo_reply_runtime.inc)
+matches a fresh ticket against the active thread before consulting managed
+state. It checks runtime, task, owner and exception boundaries. Foreign
+threads and stale tickets receive stop. Nested calls and invalid entry
+on an active ticket stop that scope. An atomic guard prevents implicit
+task polling from switching stacks. Cancellation checkpoints still run.
+The compiler checks the handler graph independently of the runtime guard.
+
+The callback contains exceptions, cancellation, allocation failure and
+fatal unwind locally. A pending failure prevents further handler entry.
+After the provider returns, the runtime expires the ticket before forwarding
+the original failure to Meo. No jump bypasses native cleanup. The provider
+must not block waiting for a queued handler. General C function pointers,
+retained synchronous handlers and foreign-thread execution remain unsupported.
+`NativeCallback` still reports queue admission and dispatches separately.
 
 The experimental iOS Simulator host uses a separate, fixed lifecycle bridge,
 not the general C callback ABI described here. It invokes `main()` during

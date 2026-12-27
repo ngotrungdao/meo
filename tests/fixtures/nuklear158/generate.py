@@ -9,6 +9,7 @@ import shutil
 
 from native_author_tests import HANDLE, TEXT, VALUE, VOID, binding, require
 from native_discovery_inputs import digest
+from native_bindings import reviewed_calls
 from native_generation_tests import ROOT, put
 
 HERE = Path(__file__).parent
@@ -40,15 +41,17 @@ FRAME = {
     "collapse": ("nk_window_collapse", "void", "ctx title minimized"),
 }
 SLOTS = {
-    "ctx": "&p->context", "memory": "p->arena", "size": "BLOCK_SIZE", "font": "&p->font",
-    "buffer": "&p->buffers[i]", "block": "p->blocks[i]", "left": "NK_BUTTON_LEFT",
-    "zero": "0", "width": "WIDTH", "height": "HEIGHT", "rect": "p->bounds",
-    "title": '"MEO"', "style": "NK_WINDOW_BORDER | NK_WINDOW_MINIMIZABLE | NK_WINDOW_NO_SCROLLBAR",
-    "rowHeight": "40", "one": "1",
-    "field": "NK_EDIT_FIELD", "text": "p->text", "length": "&p->length",
-    "capacity": "sizeof p->text", "filter": "nk_filter_default",
-    "commands": "&p->buffers[0]", "vertices": "&p->buffers[1]", "indices": "&p->buffers[2]",
-    "config": "&p->config", "minimized": "minimized ? NK_MINIMIZED : NK_MAXIMIZED",
+    "ctx": ("address", "context"), "memory": ("field", "arena"), "size": ("flags", "BLOCK_SIZE"),
+    "font": ("address", "font"), "block": ("field", "blocks", "i"), "left": ("flags", "NK_BUTTON_LEFT"),
+    "zero": 0, "width": ("flags", "WIDTH"), "height": ("flags", "HEIGHT"), "rect": ("field", "bounds"),
+    "title": ("literal", "MEO"),
+    "style": ("flags", "NK_WINDOW_BORDER", "NK_WINDOW_MINIMIZABLE", "NK_WINDOW_NO_SCROLLBAR"),
+    "rowHeight": 40, "one": 1, "field": ("flags", "NK_EDIT_FIELD"), "text": ("field", "text"),
+    "length": ("address", "length"), "capacity": ("capacity", "text"), "filter": ("function", "nk_filter_default"),
+    "commands": ("address", "buffers", 0), "vertices": ("address", "buffers", 1),
+    "indices": ("address", "buffers", 2), "config": ("address", "config"),
+    "minimized": ("choose", "minimized", "NK_MINIMIZED", "NK_MAXIMIZED"),
+    "down": ("narrow", "down"), "rune": ("narrow", "rune"),
 }
 SCALARS = {"x", "y", "down", "rune", "label", "minimized"}
 
@@ -64,6 +67,13 @@ def prepare(p, header):
     for name in ("provider.c", "render.h"):
         shutil.copyfile(HERE / name, p.pkg / name)
     put(p.pkg / "VERSION", "4.13.4\n")
+    functions, panel, plan = operations(pin, spec)
+    put(p.pkg / "panel.h", panel)
+    put(p.pkg / "operations.h", plan.render())
+    return functions
+
+
+def operations(pin, spec, factory=reviewed_calls):
     functions = {
         "panelOpen": binding(dict(kind="owned", nullable=True, transfer="nonnull", release="panelClose"), errors="null"),
         "panelClose": binding(VOID, dict(kind="release", nullable=False)),
@@ -82,30 +92,24 @@ def prepare(p, header):
     required = {op for group in spec["package"].values() for op in group}
     calls = {**LIFETIME, **FRAME}
     require({row[0] for row in calls.values()} == required | {"nk_window_collapse"}, "review drift")
-    unit = [f'_Static_assert(__builtin_types_compatible_p(__typeof__({symbol}), {signatures[symbol]}),'
-            f' "review {symbol}");' for symbol in sorted(required | {"nk_window_collapse", "nk_filter_default"})]
-    for name, (symbol, result, slots) in calls.items():
+    plan = factory(signatures, required | {"nk_window_collapse", "nk_filter_default"})
+    for local, (symbol, result, slots) in calls.items():
         args = slots.split()
         scalars = [v for v in args if v in SCALARS]
-        private = name in LIFETIME
-        params = ["struct Panel *p", *("const char *label" if v == "label" else "int " + v
-                                      for v in scalars)]
+        private = local in LIFETIME
+        params = [("p", "struct Panel *", "receiver")]
+        params.extend((key, "const char *", "borrow") if key == "label" else (key, "int", "value")
+                      for key in scalars)
         if "buffer" in args and private:
-            params.append("int i")
-        ret = "int" if result == "int" else "void"
-        signature = f"{ret} panel_{name}({', '.join(params)})"
+            params.append(("i", "int", "value"))
+        repeat = 3 if "buffer" in args and not private else None
+        slots = dict(SLOTS, buffer=("address", "buffers", "each" if repeat else "i"))
+        mode = {"void": None, "int": "int", "bounds": ("store", "bounds")}[result]
+        proto = plan.wrapper("panel_" + local, symbol, params, [slots.get(v, v) for v in args],
+                             result=mode, trace=("PANEL_STEP", local), public=not private, repeat=repeat)
         if not private:
-            decl.append(signature + ";")
-            functions["panel_" + name] = binding(
-                VALUE if ret == "int" else VOID, HANDLE, *(TEXT if v == "label" else VALUE for v in scalars),
-                errors="nonzero" if name == "convert" else "none")
-        unit.append(("static " if private else "") + signature + " {")
-        unit.append(f"    PANEL_STEP({name});")
-        source = ", ".join(SLOTS.get(v, v) if v in SCALARS else SLOTS[v] for v in args)
-        prefix = {"void": "", "int": "return (int)", "bounds": "p->bounds = "}[result]
-        if "buffer" in args and not private:
-            prefix = "for (int i = 0; i < 3; ++i) "
-        unit.extend([f"    {prefix}{symbol}({source});", "}"])
-    put(p.pkg / "panel.h", "\n".join(decl) + "\n")
-    put(p.pkg / "operations.h", "\n".join(unit) + "\n")
-    return functions
+            decl.append(proto)
+            functions["panel_" + local] = binding(
+                VALUE if result == "int" else VOID, HANDLE, *(TEXT if v == "label" else VALUE for v in scalars),
+                errors="nonzero" if local == "convert" else "none")
+    return functions, "\n".join(decl) + "\n", plan

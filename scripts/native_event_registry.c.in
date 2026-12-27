@@ -1,0 +1,124 @@
+/* The entry thread alone writes current and issued. A final native
+   acknowledgement may refund a reservation after current has gone. */
+typedef struct {
+    atomic_size_t reserved;
+    ev_channel *current;
+    uint32_t issued;
+} ev_record;
+static ev_record ev_records[REGISTRATIONS];
+static int ev_entered;
+_Static_assert(sizeof(ev_record) == 24 &&
+               sizeof ev_records + REGISTRATIONS * sizeof(ev_channel) <= BYTE_BUDGET,
+               "event registry exceeds reviewed byte budget");
+
+static ev_record *ev_record_for(uint32_t session) {
+    return &ev_records[(session - 1) % REGISTRATIONS];
+}
+
+static ev_channel *ev_lookup(int64_t session) {
+    if (!ev_main() || ev_entered || session <= 0 || session > INT32_MAX) return NULL;
+    ev_channel *ch = ev_record_for((uint32_t)session)->current;
+    return ch && ch->claimed && ch->session == session ? ch : NULL;
+}
+
+/* @fragment OWNER_DROP */
+static void ev_drop(void *data) {
+    ev_channel *ch = data;
+    if (atomic_fetch_sub(&ch->refs, 1) != 1) return;
+    ev_record *record = ev_record_for(ch->session);
+    void (*done)(void *) = ch->done;
+    void *context = ch->context;
+    free(ch);
+    atomic_store(&record->reserved, 0);
+    done(context);
+}
+
+/* @fragment OWNER_START */
+void *ev_start(int (*post)(void *, int64_t), void *context, void (*done)(void *)) {
+    if (!ev_main() || ev_entered || !post || !context || !done) return NULL;
+    ev_record *record = NULL;
+    uint32_t session = 0;
+    for (uint32_t i = 0; i < REGISTRATIONS; ++i) {
+        ev_record *r = &ev_records[i];
+        /* Claim is the synchronous handoff to the constructing Meo code.
+           Never allow a second start to overwrite an unclaimed session. */
+        if (r->current && !r->current->claimed) return NULL;
+        if (record || atomic_load(&r->reserved) || r->issued > INT32_MAX - REGISTRATIONS) continue;
+        record = r;
+        session = r->issued ? r->issued + REGISTRATIONS : i + 1;
+    }
+    if (!record) return NULL;
+    ev_entered = 1;
+    atomic_store(&record->reserved, sizeof(ev_channel));
+    record->issued = session;
+/* @fragment PUBLISH */
+    record->current = ch;
+    if (!ch) atomic_store(&record->reserved, 0);
+/* @fragment STOP */
+void ev_stop(void *handle) {
+    if (!ev_main() || ev_entered || !handle) return;
+    for (unsigned i = 0; i < REGISTRATIONS; ++i) {
+        ev_channel *ch = ev_records[i].current;
+        if (ch != handle) continue;
+        /* The sole consumer's mandatory owner teardown ends the turn even
+           if fatal unwind skipped user finally. Cancel alone keeps it live. */
+        ev_revoke(ch);
+        ev_records[i].current = NULL;
+        ev_drop(ch);
+        return;
+    }
+}
+
+/* @fragment ROUTING */
+int64_t ev_claim(void) {
+    if (!ev_main() || ev_entered) return 0;
+    for (unsigned i = 0; i < REGISTRATIONS; ++i) {
+        ev_channel *ch = ev_records[i].current;
+        if (ch && !ch->claimed) {
+            ch->claimed = 1;
+            return ch->session;
+        }
+    }
+    return 0;
+}
+
+int ev_pending(int64_t session) {
+    if (!ev_main() || ev_entered) return -1;
+    ev_channel *ch = ev_lookup(session);
+    if (!ch || atomic_load(&ch->closed)) return -2;
+    if (ch->turn) return -1;
+    return atomic_load(&ch->count) && atomic_load(&ch->ready) == ch->slots[ch->head].ticket;
+}
+
+int ev_overflow(int64_t session) {
+    ev_channel *ch = ev_lookup(session);
+    return ch && !atomic_load(&ch->closed) ? atomic_load(&ch->overflow) : -1;
+}
+
+int64_t ev_take(int64_t ticket, int64_t *session, FIELD_OUTPUTS) {
+    if (ticket <= 0 || !session) return 0;
+    ev_channel *ch = ev_lookup(ticket >> 32);
+    if (!ch || ch->turn || atomic_load(&ch->closed)) return 0;
+/* @fragment SERIAL_LIMIT */
+/* @fragment TURN */
+    *session = ch->session;
+    ch->turn = ticket;
+/* @fragment BYTE_ACCESS */
+int ev_byte(int64_t session, int64_t turn, int64_t index) {
+    ev_channel *ch = ev_lookup(session);
+    if (!ch || !turn || turn != ch->turn ||
+        index < 0 || index >= ch->active.values[LENGTH_INDEX]) return -1;
+    return ch->active.bytes[index];
+}
+/* @fragment CONTROL */
+int ev_cancel(int64_t session, int64_t turn) {
+    ev_channel *ch = ev_lookup(session);
+    if (!ch || !turn || turn != ch->turn || atomic_load(&ch->closed)) return 0;
+    ev_revoke(ch);
+    return 1;
+}
+
+void ev_finish(int64_t session, int64_t turn) {
+    ev_channel *ch = ev_lookup(session);
+    if (ch && ch->turn == turn) ch->turn = 0;
+}

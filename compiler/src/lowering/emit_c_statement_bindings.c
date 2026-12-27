@@ -125,6 +125,31 @@ Binding *emit_c_resource_field(EmitCContext *ctx, Expression *expression,
     return field;
 }
 
+Value emit_c_lower_reply(EmitCContext *ctx, Expression *e, Function *provider) {
+    /* Only the seed is an evaluated expression. The second argument was
+       resolved during discovery and never becomes a callable or context. */
+    /* An arity mismatch can reach lowering through the name-only diagnostic
+       fallback. Bind before accessing either argument, just like other externs. */
+    CallArgument *bound = bind_native_arguments(e->arguments, provider, 2);
+    Function *handler = bound[1].input->callable_target;
+    if (!handler || handler->reply_state != REPLY_VERIFIED)
+        fail("synchronous reply handler has not been verified");
+    ctx->features |= USE_REPLY;
+    emit_c_note_native(ctx, provider);
+    emit_c_reference(ctx, handler);
+    const char *mark = emit_c_lowering_cleanup_mark(ctx);
+    Binding *reply = bound[1].parameter;
+    Value seed = emit_c_lowering_expect(ctx, bound[0].input, reply->reply_input);
+    seed = emit_c_lowering_temporary(ctx, seed);
+    Value result = {emit_c_format("meo_reply_invoke%s(%s, %s, %s)", emit_c_reply_suffix(reply),
+                                 seed.code, emit_c_function_name(handler), emit_c_function_name(provider)),
+                    reply->reply_output};
+    result = emit_c_lowering_temporary(ctx, result);
+    emit_c_lowering_cleanup_to(ctx, mark);
+    flow_invalidate_receiver();
+    return result;
+}
+
 static Function *callback_function(Expression *argument, unsigned arity) {
     if (argument->kind != VARIABLE || argument->type_arguments || argument->token.generic_type ||
         find_local(argument->token.text))

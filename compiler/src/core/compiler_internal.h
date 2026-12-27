@@ -120,7 +120,7 @@ enum {
     C_CHAR, C_SIGNED_CHAR, C_UNSIGNED_CHAR, C_SHORT, C_UNSIGNED_SHORT, C_UNSIGNED_INT,
     C_LONG_LONG, C_UNSIGNED_LONG_LONG,
     C_INTMAX_T, C_UINTMAX_T,
-    NATIVE_RESOURCE_ARG, NATIVE_CONST_PTR, NATIVE_BYTE_ARRAY_ARG, NATIVE_CONST_BYTE_ARRAY_ARG,
+    NATIVE_RESOURCE_ARG, NATIVE_CONST_PTR, C_REPLY, NATIVE_BYTE_ARRAY_ARG, NATIVE_CONST_BYTE_ARRAY_ARG,
     NATIVE_INT32_ARRAY_ARG, NATIVE_CONST_INT32_ARRAY_ARG,
     NATIVE_INT64_ARRAY_ARG, NATIVE_CONST_INT64_ARRAY_ARG,
     NATIVE_INT8_ARRAY_ARG, NATIVE_CONST_INT8_ARRAY_ARG,
@@ -406,6 +406,7 @@ typedef struct Binding {
     uint64_t native_take_magnitude;
     int native_take_negative;
     int native_struct_array;
+    Type reply_input, reply_output; /* Only C_REPLY has these scalar ABI types. */
     int native_string_depth; /* -1: cstring vector; positive: UTF-8 view dimensions */
     int native_nullable;
     enum { BUFFER_LOCAL, BUFFER_READ, BUFFER_MUT } buffer_mode;
@@ -420,6 +421,7 @@ typedef struct Binding {
     const char *native_resource_code;
     const char *native_resource_parent, *native_resource_slot;
     Type native_field_type;
+    size_t native_field_count; /* Inline scalar array, zero for ordinary fields. */
     const char *native_field_name;
     unsigned type_parameter, iterable_items[2];
     TypePattern *type_pattern;
@@ -453,6 +455,7 @@ struct StructType {
     const char *native_alias; /* Exact C type spelling, or NULL for the local tag. */
     /* Explicit extern "C" struct Tag;: declared, but never a value/layout. */
     int native_opaque;
+    int native_array_fields;
     /* Retain value uses parsed before a later opaque declaration. */
     Token value_use;
     int exception_type;
@@ -609,6 +612,7 @@ typedef struct Function {
     int external, linked_external, unit_import;
     const char *native_alias; /* Explicit C symbol, independent of the local token. */
     int atomic_safe;
+    enum { REPLY_NONE, REPLY_ROOT, REPLY_VISITING, REPLY_VERIFIED } reply_state;
     int c_export;
     int stream_wait, reachable;
     struct Function *pending;
@@ -651,6 +655,11 @@ typedef struct Specialization {
 Specialization *set_specialization_context(Specialization *entry);
 
 /* Sema validates the complete registration signature for this marker. */
+static inline int reply_provider(Function *function) {
+    Binding *seed = function->parameters;
+    return function->external && seed && seed->next && seed->next->type == C_REPLY;
+}
+
 static inline int callback_start(Function *function) {
     return function->external && function->parameters && function->parameters->type == C_CALLBACK_INT64;
 }
@@ -852,6 +861,7 @@ Function *resolve_enum_static_method(Expression *e, StructType *enumeration);
 Class *find_class(Token name);
 void require_struct_field_access(StructType *structure, Binding *field);
 Binding *resolve_field(Expression *e);
+Binding *native_index_field(Expression *e, int write);
 Class *require_class(Token name);
 Class *reference_class(Token name, int list_type);
 int matches_embedded_constructor(Expression *creation, Class *leaf, int tag);
@@ -896,6 +906,7 @@ typedef enum { RESOURCE_NAMED, RESOURCE_FACTORY, RESOURCE_CLOSED } ResourceContr
 Function *resolve_resource_release(Token name, ResourceContractKind kind, Function *factory);
 int same_resource_place(Expression *a, Expression *b);
 void validate_external_call(Expression *call);
+int validate_native_local(Binding *parameter, Binding *local, Token site);
 Function *resolve_resource_factory(Statement *s, Function **opener_out);
 void require_resource_transfer(const Binding *source, const char *diagnostic);
 void bind_resource_contract(Binding *binding, Function *release);
@@ -931,7 +942,13 @@ Binding *resource_argument_binding(CallArgument *bound, unsigned order);
 
 void require_positional_arguments(Expression *call);
 int native_async_pointer(Binding *parameter);
-Function *resolve_buffer_worker(Expression *call, Binding *binding);
+typedef struct {
+    Function *function;
+    Expression *timeout, *errors;
+    unsigned handles;
+    int stream;
+} BufferWorkerCall;
+BufferWorkerCall resolve_buffer_worker(Expression *call, Binding *binding);
 Function *resolve_resource_wait(Expression *call, Binding *binding, int indirect);
 CallArgument *bind_native_arguments(Expression *argument, Function *function, unsigned count);
 CallArgument *bind_call_arguments(Expression *argument, Function *function, unsigned count);

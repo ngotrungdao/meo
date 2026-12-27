@@ -1,65 +1,9 @@
 #include "../codegen/c/emit_c_lowering.h"
 #include "../codegen/c/emit_c_names.h"
 
-/* Lowering resolves overloads, named arguments and dispatch. Keep that information
-   on the source statements so multiple copies of a finally body share one flow. */
-typedef struct SuspensionCall Call;
-typedef struct SuspensionNode Node;
-typedef struct Instance Instance;
-typedef struct Target Target;
-typedef struct Variable Variable;
+#include "../core/suspension_graph.h"
 
-struct SuspensionCall {
-    Function *direct;
-    CallArgument *bound;
-    Expression *indirect;
-    const char *name;
-    int cleanup, launch, exact;
-    const char *atomic;
-    Call *next;
-};
-
-/* Immutable sets. NULL is the empty set (including a result still pending).
-   Unknown is distinct: reading mutable storage cannot prove a safe target. */
-struct Target {
-    Function *function;
-    Variable *captures;
-    Target *next;
-};
 static Target unknown;
-
-struct Variable {
-    const char *name;
-    Target *values;
-    Variable *next;
-};
-
-typedef struct User {
-    Instance *caller;
-    struct User *next;
-} User;
-
-struct Instance {
-    Function *function;
-    Variable *inputs;
-    Target *returns;
-    const char *operation;
-    const char *atomic_restriction;
-    User *users;
-    int queued;
-    Instance *next, *pending;
-};
-
-struct SuspensionNode {
-    Function *function;
-    const char *operation;
-    const char *atomic_restriction;
-    Target *dispatch, *closures, *direct;
-    Call *initializers;
-    int has_restricted_calls, registered;
-    Instance *instances;
-    Node *next;
-};
 
 static Node *node_for(Function *function) {
     if (!function->suspension) {

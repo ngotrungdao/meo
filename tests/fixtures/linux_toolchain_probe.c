@@ -28,6 +28,9 @@ int main(void) {
     const char *final[] = {"clang", "-fuse-ld=lld", "-o", "out", "-x", "none", "marked.o",
                            "-x", "assembler", "witness.s", "-L", "shared", "-x", "none", "named.so",
                            "-x", "none", "-l:unnamed.so", "-lm"};
+    const char *units[] = {"clang", "-fuse-ld=lld", "-o", "out", "-x", "none", "marked.o",
+                           "-x", "assembler", "witness.s", "-L", "shared", "-x", "none", "static.a",
+                           "-x", "none", "named.so", "-x", "none", "-l:unnamed.so", "-lm"};
     const char *probe[] = {"clang", "-fuse-ld=lld", "-r", "-o", "probe.o", "-x", "none",
                            "in.o"};
     MeoLinuxClangCommand check = meo_linux_clang_native_probe_command(&toolchain, "probe.o", "in.o");
@@ -53,10 +56,15 @@ int main(void) {
         meo_linux_clang_native_partial_command(&toolchain, arguments, 14, "partial.o",
                                                "in.o", "anchor.s", inputs, 3) ||
         !meo_linux_clang_native_final_command(&toolchain, arguments, 20, "out",
-                                              "marked.o", "witness.s", "shared", inputs, 3) ||
+                                              "marked.o", "witness.s", "shared", inputs, 3, 0) ||
         !matches(arguments, final, 19) ||
+        !meo_linux_clang_native_final_command(&toolchain, arguments, 23, "out",
+                                              "marked.o", "witness.s", "shared", inputs, 3, 1) ||
+        !matches(arguments, units, 22) ||
+        meo_linux_clang_native_final_command(&toolchain, arguments, 22, "out",
+                                             "marked.o", "witness.s", "shared", inputs, 3, 1) ||
         meo_linux_clang_native_final_command(&toolchain, arguments, 19, "out",
-                                             "marked.o", "witness.s", "shared", inputs, 3)) {
+                                             "marked.o", "witness.s", "shared", inputs, 3, 0)) {
         fputs("Linux Clang toolchain command probe failed\n", stderr);
         return 1;
     }

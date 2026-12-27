@@ -183,7 +183,152 @@ static void discover_value(Expression *e, Type expected, Class *weak) {
         require_value_type(expected, base_value_type(actual), has_nullable_storage(actual));
 }
 
+/* A reply is a declaration reference, never an escaping Meo function value.
+   Resolve it in the caller's scope. Verify its body only after discovery has
+   resolved all forward calls, including those in other modules. */
+static int reply_function(Function *fn) {
+    if (!fn || !is_primitive_scalar(fn->type) || fn->owner || fn->struct_owner || fn->external ||
+        fn->generic_template || fn->generic_instance || fn->closure_invoke ||
+        fn->task_body || fn->isolate_body || fn->captures || !fn->body)
+        return 0;
+    for (Binding *p = fn->parameters; p; p = p->next)
+        if (!is_primitive_scalar(p->type)) return 0;
+    return 1;
+}
+
+static void discover_reply(Expression *args, Function *target) {
+    CallArgument *bound = bind_native_arguments(args, target, 2);
+    Binding *reply = bound[1].parameter;
+    discover_value(bound[0].input, reply->reply_input, NULL);
+    Expression *arg = bound[1].input;
+    locate(arg->token);
+    Function *fn = NULL;
+    if (arg->kind == VARIABLE && !arg->type_arguments && !arg->token.generic_type &&
+        !find_local(arg->token.text))
+        fn = find_function_with_arity(arg->token, 1);
+    if (!reply_function(fn) || parameter_count(fn) != 1 || fn->parameters->named_parameter ||
+        fn->parameters->type != reply->reply_input || fn->type != reply->reply_output)
+        fail("c_reply requires a named top-level %s(%s) Meo function",
+             type_name(reply->reply_output), type_name(reply->reply_input));
+    require_visible(arg->token, fn->exported);
+    semantic_observe(MEO_SEMANTIC_FUNCTION_REFERENCE, &arg->token, fn->type, fn, NULL);
+    arg->callable_target = fn;
+    fn->reply_state = REPLY_ROOT;
+}
+
+/* Use the resolved targets, never a second lookup by spelling. The work
+   stack lives in the compilation arena so long call chains do not recurse
+   through the compiler's C stack. Each reachable body is checked once. */
+typedef struct ReplyCheck {
+    Function *fn;
+    Token site;
+    int finish;
+    struct ReplyCheck *next;
+} ReplyCheck;
+
+static void queue_reply(ReplyCheck **work, Function *fn, Token site) {
+    ReplyCheck *item = allocate(sizeof(*item));
+    *item = (ReplyCheck){fn, site, 0, *work};
+    *work = item;
+}
+
+static void reply_expression(Expression *e, ReplyCheck **work) {
+    if (!e) return;
+    locate(e->token);
+    switch (e->kind) {
+    case VARIABLE:
+        /* All bindings available here are scalar parameters or locals. */
+        if (!e->static_access && !e->callable_target && !e->token.qualified) return;
+        break;
+    case LITERAL:
+        if (e->token.kind == NUMBER || e->token.kind == CHARACTER ||
+            (e->token.kind == NAME && (equal(e->token.text, "true") ||
+                                       equal(e->token.text, "false")))) return;
+        break;
+    case BINARY:
+        if (e->coalesce_throw_line || equal(e->token.text, "??")) break;
+        reply_expression(e->left, work);
+        reply_expression(e->right, work);
+        return;
+    case LOGICAL_NOT: case NEGATE:
+        reply_expression(e->left, work);
+        return;
+    case CALL:
+        if (!e->left || e->left->kind != VARIABLE || !reply_function(e->direct_call)) break;
+        queue_reply(work, e->direct_call, e->token);
+        for (Expression *arg = e->arguments; arg; arg = arg->next)
+            reply_expression(arg, work);
+        return;
+    default: break;
+    }
+    fail("c_reply allows only scalar expressions and direct scalar helpers");
+}
+
+static void reply_statements(Statement *body, ReplyCheck **work) {
+    for (Statement *s = body; s; s = s->next) {
+        locate(s->token);
+        switch (s->kind) {
+        case RETURN: case IF: break;
+        case BLOCK:
+            if (s->atomic_block || s->unsafe_block)
+                fail("c_reply forbids unsafe and atomic blocks");
+            break;
+        case DECLARE:
+            if (!is_primitive_scalar(s->type))
+                fail("c_reply requires non-null scalar locals");
+            break;
+        case ASSIGN:
+            if (!s->destination || s->destination->kind != VARIABLE || s->assign_if_absent)
+                fail("c_reply requires local assignment");
+            reply_expression(s->destination, work);
+            break;
+        case THROW: {
+            Expression *e = s->value;
+            StructType *ex = e && e->kind == CALL && !e->arguments ? find_struct(e->token) : NULL;
+            if (!ex || !ex->exception_type || ex->fields || ex->constructor || ex->generic_instance)
+                fail("c_reply can throw only an empty exception");
+            continue;
+        }
+        default:
+            fail("c_reply forbids waits, loops and unverified statements");
+        }
+        reply_expression(s->value, work);
+        reply_statements(s->body, work);
+        reply_statements(s->alternative, work);
+    }
+}
+
+static void verify_replies(void) {
+    for (Function *fn = meo_context->functions; fn; fn = fn->next) {
+        if (fn->reply_state != REPLY_ROOT) continue;
+        ReplyCheck *work = NULL;
+        queue_reply(&work, fn, fn->name);
+        while (work) {
+            ReplyCheck *item = work;
+            work = item->next;
+            Function *target = item->fn;
+            if (item->finish) {
+                target->reply_state = REPLY_VERIFIED;
+                continue;
+            }
+            if (target->reply_state == REPLY_VERIFIED) continue;
+            if (target->reply_state == REPLY_VISITING) {
+                locate(item->site);
+                fail("c_reply forbids recursive helper calls");
+            }
+            target->reply_state = REPLY_VISITING;
+            item->finish = 1;
+            work = item;
+            reply_statements(target->body, &work);
+        }
+    }
+}
+
 static void arguments(Expression *args, Function *target, StructType *callable) {
+    if (target && reply_provider(target)) {
+        discover_reply(args, target);
+        return;
+    }
     if (!args && !meo_context->report)
         return;
     if (target && target->external && meo_context->report) {
@@ -192,6 +337,15 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
         for (unsigned i = 0; i < count; ++i) {
             Binding *p = bound[i].parameter;
             Expression *input = bound[i].input;
+            /* A known value local can be checked without emitting C. Resource
+               fields and transfer slots have their own ownership checks. */
+            if (p->native_pointer && !p->native_struct_array && !p->native_erased_pointer &&
+                !p->native_string_depth && !p->native_take_policy && !p->native_owned_out &&
+                input->kind == VARIABLE) {
+                Binding *local = find_local(input->token.text);
+                if (local && local->type != OBJECT && !resource_accessible(local))
+                    validate_native_local(p, local, input->token);
+            }
             /* Only ordinary scalar inputs have a Meo value expectation.
                Pointer slots, scoped borrows and callbacks use native adapters. */
             Type expected = INVALID;
@@ -257,6 +411,11 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
 static void discover_index(Expression *e, Statement *assignment) {
     discover(e->left, INVALID, NULL);
     IndexAccess access = resolve_index(e, assignment != NULL);
+    if (access.array) {
+        discover_value(e->right, INTEGER, NULL);
+        if (assignment) discover_value(assignment->value, access.item.type, NULL);
+        return;
+    }
     Function *method = access.method;
     if (!method) {
         discover(e->right, access.key.type, access.key.referent);
@@ -933,6 +1092,7 @@ void discover_specializations(void) {
     reset_bindings();
     meo_context->current_class = NULL;
     meo_context->current_struct = NULL;
+    verify_replies();
     /* Discard provisional proofs before final flow validation. Even a
        previously safe interface can acquire a throwing implementation. */
     for (Class *type = meo_context->classes; type; type = type->next)

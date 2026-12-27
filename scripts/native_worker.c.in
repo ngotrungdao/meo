@@ -1,0 +1,47 @@
+/* The runtime leases owner and retains its private request until return.
+   Only the provider's independent slot may outlive submit. */
+@PROTOTYPE@ {
+    typedef int (*Alive)(void *);
+    if (!owner || !context || length < 0 || length > @LIMIT@ || (@NATIVE@ && length != 0))
+        return -6;
+    Alive active = *(Alive *)context;
+    if (!active(context)) return -6;
+    const int64_t size = @NATIVE@ ? @LIMIT@ : length;
+    if (!size) return 0;
+    uint8_t *slot = NULL;
+    uint64_t id = @RESERVE@(owner, size, &slot);
+    if (!id) return -6;
+    int64_t result = -6;
+    uintptr_t start = (uintptr_t)slot, base = (uintptr_t)data;
+    if (!slot || start % @ALIGN@ || UINTPTR_MAX - start < (uintptr_t)size ||
+        (length && (!data || UINTPTR_MAX - base < (uintptr_t)length ||
+                    (base < start + (uintptr_t)size && start < base + (uintptr_t)length))))
+        goto done;
+    if (@READ@) memcpy(slot, data, (size_t)length);
+    if (@CLEAR@) memset(slot, 0, (size_t)length);
+    if (!active(context)) goto done;
+    int submitted = @SUBMIT@(owner, id, size, @DIRECTION@);
+    if (!submitted) goto done;
+
+    int received = 0;
+    for (unsigned i = 0; submitted == 1 && i < @STEPS@ && active(context); ++i) {
+        uint64_t notice = 0;
+        int64_t count = -1;
+        int state = @STEP@(owner, id, &notice, &count);
+        if (state == 0) continue;
+        if (state != 1) break;
+        if (notice != id) continue;
+        received = 1;
+        if (count >= 0 && count <= size) result = @WRITE@ ? count : 0;
+        break;
+    }
+    if (!received) @CANCEL@(owner, id);
+    /* Cancellation can acknowledge inline. Drain must also handle that
+       case and must establish quiescence even after a malformed notice. */
+    @DRAIN@(owner, id);
+    if (!active(context)) result = -6;
+    if (result > 0) memcpy(data, slot, (size_t)result);
+done:
+    @RETIRE@(owner, id);
+    return result;
+}
