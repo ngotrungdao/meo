@@ -1,0 +1,35 @@
+module consumer;
+import std.console { print };
+import database as api;
+
+class State {
+    static int64 v_stage = 0;
+}
+
+exception Rejected {}
+bool readAll(int64 v_value) { return false; }
+bool stopAtFive(int64 v_value) { return v_value == 5; }
+bool reject(int64 v_value) { throw Rejected(); }
+bool pause(int64 v_value) {
+    State.v_stage = v_value;
+    yield();
+    State.v_stage = -1;
+    return true;
+}
+
+void main() {
+    print(api.snapshot());
+    print(api.scan(readAll));
+    try { api.scan(reject); } catch (Rejected v_error) { print(1); }
+    {
+        Task<void> s_child = async { api.scan(pause); };
+        // Reserve the observer before setup so an allocation failure in
+        // the child can be reported without acquiring another handle.
+        Task<void> w_child = s_child;
+        yield();
+        if (State.v_stage == 0) { await w_child; }
+    }
+    yield();
+    print(State.v_stage);
+    print(api.scan(stopAtFive));
+}

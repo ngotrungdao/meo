@@ -24,8 +24,13 @@ void validate_structs(void) {
         }
         if (structure->native_struct)
             for (StructType *other = meo_context->structs; other != structure; other = other->next)
-                if (other->native_struct && equal(other->name.text, structure->name.text))
-                    fail("duplicate C struct tag '%s'", structure->name.text);
+                if (other->native_struct) {
+                    const char *tag = native_tag(structure), *previous = native_tag(other);
+                    if (tag && previous && equal(tag, previous))
+                        fail("duplicate C struct tag '%s'", tag);
+                    if (!tag && !previous && equal(other->native_alias, structure->native_alias))
+                        fail("duplicate C typedef '%s'", structure->native_alias);
+                }
         if (structure->external_use.text)
             require_visible(structure->external_use, structure->exported);
         if (find_class(structure->name) || generic_class_export(structure->name) >= 0 ||

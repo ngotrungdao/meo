@@ -1,8 +1,30 @@
 /* Shared project loader + in-memory override regression for the analysis service. */
+#define COMPILER_PROBE
+#define MEO_ALLOCATION_PROBE_ENTRY unused_sweep
+#include "allocation_probe.c"
 #include "analysis/analysis_project.h"
 #include "analysis/analysis_service.h"
 #include <stdio.h>
 #include <string.h>
+
+/* Count the project, copied source arrays, service and snapshot envelopes
+   alongside the compiler arena. Path conversions are owned by host units. */
+static void project_free(void *pointer) {
+    for (size_t i = 0; i < live_count; ++i) {
+        if (live[i] == pointer) { probe_free(pointer); return; }
+    }
+    free(pointer);
+}
+
+#define malloc probe_malloc
+#define calloc probe_calloc
+#define free project_free
+#include "analysis/analysis_project.c"
+#include "analysis/analysis_service.c"
+#include "analysis/analysis_snapshot.c"
+#undef free
+#undef calloc
+#undef malloc
 
 static int analyze_ok(MeoAnalysisService *service, MeoAnalysisProject *project,
                       int expect_success, const char *label) {
@@ -30,6 +52,7 @@ int main(int argc, char **argv) {
         fputs("expected analysis project path\n", stderr);
         return 90;
     }
+    if (atexit(check_cleanup)) return 91;
     char error[256] = {0};
     MeoAnalysisService *service = meo_analysis_service_create();
     MeoAnalysisProject *project =
@@ -91,6 +114,8 @@ int main(int argc, char **argv) {
     }
     meo_analysis_project_destroy(project);
     meo_analysis_service_destroy(service);
+    if (meo_context || !peak_live_bytes || !total_allocations || total_allocations != total_frees) return 6;
+    fprintf(stderr, "project allocations %zu frees %zu\n", total_allocations, total_frees);
     puts("PASS analysis project loader shares in-memory overrides");
     return 0;
 }

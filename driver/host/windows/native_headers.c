@@ -435,7 +435,8 @@ static int run_compile(const wchar_t *directory, const wchar_t *source, const wc
     int command_ok = verify_arity ?
         meo_windows_clang_header_arity_command(clang, command, 32768, source, object) :
         meo_windows_clang_header_command(clang, command, 32768, source, object, strict);
-    return command_ok && meo_windows_clang_run(clang->executable, command, directory, status);
+    return command_ok &&
+           meo_windows_clang_run(clang->executable, command, directory, status);
 }
 
 static int inspect_symbols(const wchar_t *path, NativeSymbol *symbols, const MeoTarget *target) {

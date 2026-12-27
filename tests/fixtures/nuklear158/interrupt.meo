@@ -1,0 +1,39 @@
+// This checkpoint is inserted only into the checked copy of the frame body.
+class Checkpoint {
+    static int64 v_stage = 0;
+}
+
+void checkpoint() {
+    if (Checkpoint.v_stage == 1) { throw FrameError(); }
+    if (Checkpoint.v_stage == 2) {
+        Checkpoint.v_stage = 3;
+        yield();
+        Checkpoint.v_stage = 4;
+    }
+}
+
+int64 recovery() {
+    Panel s_panel = new Panel();
+    Checkpoint.v_stage = 1;
+    try {
+        s_panel.frame(5, 5, false, 0, 0);
+        return -10;
+    } catch (FrameError v_error) {}
+    Checkpoint.v_stage = 0;
+    if (s_panel.frame(5, 5, false, 0, 0) != 0) { return -11; }
+    Panel w_panel = s_panel;
+    Checkpoint.v_stage = 2;
+    {
+        Task<void> s_cancel = async {
+            w_panel?.frame(5, 5, false, 0, 0);
+        };
+        yield();
+    }
+    yield();
+    if (Checkpoint.v_stage != 3) { return -12; }
+    Checkpoint.v_stage = 0;
+    if (s_panel.frame(5, 5, false, 0, 0) != 0) { return -13; }
+    return 42;
+}
+
+void main() { print(recovery()); }

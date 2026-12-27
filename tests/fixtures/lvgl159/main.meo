@@ -1,0 +1,10 @@
+module consumer;
+import std.console { print };
+import std.process { argumentAt };
+import widgets as ui;
+
+int64 increment(int64 v_count) { return v_count + 1; }
+
+void main() {
+    print(ui.counter(increment, argumentAt(0) == "desktop"));
+}

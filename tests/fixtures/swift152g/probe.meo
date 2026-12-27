@@ -1,0 +1,30 @@
+exception Failure {}
+class Host { Task<void> e_job; }
+void main() { unsafe {
+    if (trial_mode() == 0) {
+        if (snapshot() != 8) { throw Failure(); }
+        return;
+    }
+    if (trial_mode() == 1) {
+        Host s_parent = new Host();
+        s_parent.e_job = async { unsafe {
+            NativeResource s_item = new NativeResource(meter_open(0), meter_close);
+            if (!s_item.isOpen()) { throw Failure(); }
+            print("ready");
+            yield();
+            print("unexpected");
+        } };
+        yield();
+        s_parent.e_job = null;
+        yield();
+        return;
+    }
+    NativeResource s_live = new NativeResource(meter_open(0), meter_close);
+    NativeBuffer s_bytes = new NativeBuffer(8);
+    if (meter_write(s_live, s_bytes, 8, 0) != 8) { throw Failure(); }
+    if (trial_mode() == 2) {
+        NativeView s_view = new NativeView(s_bytes, 0, 8);
+        s_bytes.resize(0);
+        print(s_view[0]);
+    }
+} }

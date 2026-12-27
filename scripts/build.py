@@ -241,7 +241,7 @@ def build_macos(clang, output):
         ("toolchain", "clang_linux.c"), ("native", "elf64", "native_header_object.c"),
         ("native", "macho64", "native_macho_dylib.c"), ("native", "macho64", "native_macho_archive.c"),
         ("host", "macos", "native_macos_libraries.c"), ("host", "macos", "native_macos_image.c"),
-        ("host", "macos", "native_macos_static.c"),
+        ("host", "macos", "native_macos_static.c"), ("host", "macos", "native_macos_link.c"),
         ("host", "macos", "native_macos_stream.c"),
         ("host", "macos", "package_macos.c"),
         ("common", "cli_commands.c"), ("common", "source_format.c"), ("common", "debug_plan.c"),

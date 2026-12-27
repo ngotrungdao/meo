@@ -186,39 +186,3 @@ int emit_c_exact_receiver(Expression *expression, Binding *receiver) {
     return receiver->type == OBJECT && !receiver->static_member &&
            expression->left->kind == VARIABLE && !equal(expression->left->token.text, "this");
 }
-
-static Target *resolved(Function *fn, int exact) {
-    if (!fn->virtual_root || exact) {
-        Node *node = node_for(fn);
-        if (!node->direct) node->direct = add(NULL, fn, NULL);
-        return node->direct;
-    }
-    Target *targets = node_for(fn->virtual_root)->dispatch;
-    return targets ? targets : &unknown;
-}
-
-/* The ownership pass uses the same dispatch set and argument permutation
-   as suspension. A missing target never supplies a read-only proof. */
-int emit_c_resource_targets(Expression *e, Expression *arg, Function *indirect,
-                            ResourceTarget visit, void *context) {
-    Call *call = e->call_result;
-    if (!call) return 0;
-    Function *fn = call->direct ? call->direct : indirect;
-    if (!fn || call->launch) return 0;
-    unsigned index = 0;
-    if (arg) {
-        Expression *input = e->arguments;
-        while (input && input != arg) { input = input->next; ++index; }
-        if (!input) return 0;
-        if (call->bound) index = call->bound[index].index;
-    }
-    Target *targets = resolved(fn, call->direct && call->exact);
-    if (!targets || targets == &unknown) return 0;
-    for (Target *t = targets; t; t = t->next) {
-        Binding *p = t->function->parameters;
-        for (unsigned i = 0; arg && p && i < index; ++i) p = p->next;
-        if (arg && (!p || p->type != WEAK)) return 0;
-        if (!visit(context, t->function, arg ? p->name : "this")) return 0;
-    }
-    return 1;
-}

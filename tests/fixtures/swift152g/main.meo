@@ -1,0 +1,4 @@
+module addapp;
+import std.console { print };
+import meter;
+void main() { print(meter.snapshot()); }

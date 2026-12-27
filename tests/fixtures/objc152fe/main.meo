@@ -1,0 +1,4 @@
+module addapp;
+import std.console { print };
+import panels;
+void main() { print(panels.exercise(true)); }

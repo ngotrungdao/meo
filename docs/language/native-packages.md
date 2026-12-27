@@ -245,6 +245,970 @@ The driver inserts fragments into one C translation unit, separated by a
 newline. Use unique static names, put shared declarations first and finish
 each fragment with a complete C line. A source list must be nonempty.
 The same readiness and linked symbol rules apply to both spellings.
+
+### Native notifications and immediate replies
+
+Choose the boundary by asking when the native caller needs its answer.
+
+| Provider requirement | Package implementation | Release point |
+| --- | --- | --- |
+| Report an integer event for later dispatch | Use [`NativeCallback`](syntax.md#retained-native-callbacks) with an explicit `s_` owner and a named handler. | Close revokes delivery. Keep the registration and its queue charged through final native acknowledgement. |
+| Return the number of bytes accepted before C continues | Use a [fixed-signature C adapter](../../tests/fixtures/curl146/adapter.c) and a private, bounded C buffer. | Keep callback data alive through handle cleanup. Publish only the completed result. |
+| Decide in Meo whether to request another row | Use a [pull loop](../../tests/fixtures/replies1510/api.meo). Call the predicate on an independent value after the native call returns. | Copy each column before advancing. Finalize the statement before closing its database. |
+| Run blocking work or wait for readiness | Use [staging and leases](native-results.md#36-async-completion). Keep native work off the managed heap. | Cancellation revokes delivery. Wait for final native access or disarm before releasing the lease. |
+
+A successful integer post copies eight payload bytes into one of four
+slots. It cannot report the result of running a handler. Treat full as
+backpressure, and closed as terminal. Never spin on a full queue or wait
+for a Meo task from the stop function. On failed start, quiesce every post
+before returning null. After successful start, stop is a request. Signal
+`done` once all posts have returned and no future access is possible.
+An early, missing or repeated acknowledgement violates the unsafe provider
+contract. The runtime cannot prove quiescence for a third-party library.
+
+[Generated event bindings](../guides/native-review.md#generate-bounded-events)
+use this same integer API. A private package queue holds the reviewed
+fields. Only an integer ticket crosses the runtime boundary. The owning
+task checks readiness before dispatch and the adapter validates object
+identity immediately before calling a named Meo handler. Use this
+executable-only profile when the provider can defer delivery, stop
+without blocking and acknowledge its last use.
+
+The [copied-event experiment](../../tests/fixtures/retained_callback_probe.h)
+is test-only. Four prepaid slots each hold 0–256 bytes plus a length.
+The caller owns the source and lends it only until post returns. A null
+source requires zero length. Admission copies counted bytes, including NUL,
+without retaining a pointer or allocating per post. Full, closed and invalid
+posts consume no slot and copy nothing. The caller decides whether to retry
+a full queue later. Failed start refunds the reservation. Close discards
+pending data and final acknowledgement releases the storage. Wider payloads
+and a public byte callback API still require a separate design decision.
+
+The [offline libcurl example](../../tests/harness/native_curl_tests.py)
+uses a five-byte sink to make short writes observable. Its C writer checks
+multiplication and capacity before copying, returns exactly the accepted
+byte count, and keeps a failed prefix private. Cancellation before transfer,
+during a write or after completion suppresses publication. The application
+receives a count or failure after native cleanup. The sample owns libcurl
+initialization in a single-threaded test process. A shared package must
+coordinate global lifetime across users and keep any blocking transfer
+off the scheduler. Never let a Meo exception cross a C callback frame.
+
+### Offline package review and delivery
+
+Phase 14.4 supplies repository tools for trusted local desktop projects.
+They add no manifest keys, compiler commands, LSP actions or automatic
+downloads. The [example writer](../../tests/harness/native_delivery_tests.py)
+creates complete consumer and library packages with the installed compiler.
+Use an unused output directory. Substitute the installed `meo.exe` on Windows.
+
+```sh
+python tests/harness/native_delivery_tests.py --compiler dist/meo --examples demo
+```
+
+| Directory under `demo` | Provider in `adder` |
+| --- | --- |
+| `inline` | An inline adapter from `source`. Ordered `sources` is its multi-file form. |
+| `unit` | A declaration header plus independent `add.c`. |
+| `prebuilt` | A header and a target-built archive or macOS dylib. |
+| `mixed` | A linked `simple_add` with a private inline `local_zero`. |
+| `shared` | A target-built DLL, shared object or dylib for explicit deployment. |
+
+Run `meo update` from the example's `addapp` directory first. Return to
+the repository root. Substitute the correct installed compiler throughout.
+
+```sh
+python scripts/native_review.py --compiler dist/meo --root demo/unit pin addapp native.json
+python scripts/native_review.py --compiler dist/meo --root demo/unit build addapp native.json
+python scripts/native_review.py --compiler dist/meo --root demo/unit inspect adder/add.h report.json --provider-version-file adder/VERSION --symbols simple_add
+```
+
+The [offline tool](../../scripts/native_review.py) requires Python with
+`tomllib` or the repository's TOML fallback. Use a common workspace root
+containing the project and all local path dependencies. Keep pins and review
+files under version control. Use `verify` in place of `build` to compare
+without building. A pin covers manifests, declared native files, transitive
+Clang dependencies, target triple, compiler, Clang wrapper and available
+Clang and LLD binaries. Project paths are relative. A relocated project may
+need `meo update` to refresh its ordinary graph lock. Review intentional
+changes before replacing the pin. Normal `--locked` still permits source edits.
+
+For an [indexed thin archive](#portable-archive-inputs), `thin_members`
+maps its path to the ordered list of referenced paths relative to the
+review root, including nested containers. Each archive hash also covers
+the member offsets and index order. `inputs` records the SHA-256 of the archive and of every referenced
+object, including unused ones. The tool follows the target placeholders
+for the review host. Changing only a member invalidates the pin even when
+the archive bytes and `meo.lock` stay unchanged. Review and repin older
+inventories that omitted these objects. Review checks the member list and
+bytes. The package driver verifies the object target and definitions.
+
+This prototype inventories all declared files in the local graph, including
+unused inputs. It handles literal paths and the desktop target placeholders.
+Use self-contained translation units and headers. The scan preprocesses
+each inline file independently. It cannot model macros supplied by generated
+C or earlier inline fragments. For `native.select` it records all candidates
+and their presence or absence. Unknown settings fail closed. The inventory does not snapshot the OS, every toolchain
+dependency or runtime loader state. Use a stable, trusted checkout. This is
+a drift check, not protection against simultaneous edits. Clear `MEO_CLANG`.
+The tool clears ambient C include and library search overrides, including
+Xcode's injected `CPATH`. Only the existing driver builds with `--locked`.
+
+**Configured C discovery.** The entry header is public. Add a workspace-relative
+`--public-root` for each package directory whose reached declarations should
+also be public. Review a specific set of names with `--symbols`. For example,
+given an entry header that includes `api/sum.h`, run
+
+```text
+python -B scripts/native_review.py --compiler <meo> --root . inspect adder/add.h api.json --public-root adder/api --symbols simple_add "struct Row" LIMIT --constants LIMIT
+```
+
+The installed target Clang preprocesses the entry as a C99 include, using
+the nearest package's ordered `include_dirs` and integer `defines`. Public
+roots filter the result. They never change the include search path or load
+unreferenced files. Keep private headers outside those roots. Private and
+system inputs remain hashed dependencies. Only active public declarations
+and macros enter the API. Requesting a private integer constant fails.
+
+Read `discovery.requested` for each outcome and `discovery.api` for details.
+Use `struct Row`, `union Row` or `enum Row` for a tag that shares its spelling
+with a function or typedef. Compatible declarations share an entry with
+all source sites, documentation and separate macro spelling locations.
+Byte offsets are zero-based, lines and byte columns start at one, and range
+ends are exclusive. Macro expansion coordinates refer to the invoking token.
+For absent names the tool reports private origins or matching public source
+lines with enclosing conditions where available. These textual hints cannot
+identify names constructed only in a disabled macro expansion.
+
+The report records C ranks, typedefs, qualifier depth, callback prototypes,
+array bounds before parameter adjustment and target record layouts in bits.
+Named enums include their compatible integer type, size and alignment in
+bytes. An anonymous enum without a typedef exposes its enumerators only.
+Function-like macros require adapters. Target measurements use the frontend
+without linking or running vendor code. See the [discovery record](../records/phase-15/configured-headers.md).
+
+**Scalar fragments.** Inspection uses the installed Clang AST. Only direct
+ordinary C prototypes with supported scalar parameters and scalar or `void`
+results are candidates. A `void` parameter list expresses zero arguments.
+C integer ranks retain their `c_` aliases. Standard fixed-width types use
+the matching Meo width. The supported size, difference, pointer-sized and
+maximum-width integer typedefs retain their `c_` aliases. C `_Bool`, `float`
+and `double` map to `bool`, `float32` and `float64`.
+The separate [package generator](../guides/native-review.md#generate-a-package)
+can emit reviewed C adapters and selected pointer bindings.
+[Resource generation](../guides/native-review.md#generate-resource-owners)
+uses existing field dependencies, transfer predicates and scoped buffer
+borrows. Its child registry and retained byte store are package-private C
+helpers. They add no compiler or runtime lifetime guarantees for foreign code.
+Inspect the original
+header alongside the unsupported list, which covers skipped declarations
+and direct macro definitions. Follow the [versioned review guide](../guides/native-review.md)
+to supply an explicit contract or exclusion for each selection and read
+the expanded result before generation. The old five header-wide answers
+cannot establish per-parameter ownership. Inspect again with a provider
+version and review each binding before generating new files. Existing
+published fragments continue to build.
+
+**Integer constants.** Request named enumerators and simple object-like
+integer macros from the selected target. For example, run these commands
+from a workspace with a package called `adder`.
+
+```text
+python scripts/native_review.py --root . --compiler <meo> inspect adder/add.h report.json --constants LOW READ_BIT MASK
+python scripts/native_review.py --root . --compiler <meo> verify-constants adder/add.h report.json --assertions constants.h
+```
+
+The report records expression width, signedness and value using target
+Clang. Enumerator expression types may differ from the compatible integer
+type of the enum. Keep the [integer alias](syntax.md#c-enum-calls-through-integer-aliases)
+for the ABI and explicitly map values to Meo enums or flags. Review per
+target. Include the resulting assertions after the vendor header in the C
+adapter to check drift during ordinary builds. No vendor program runs
+during extraction. Use an adapter for function-like macros.
+
+For [aliased imports](syntax.md#explicit-c-binding-names), `linked_symbols`
+and `native.select` refer to the C spelling. For example, use
+`"vendor_read"` for `readPoint(...) as "vendor_read"`. A tag selector
+uses the tag identifier alone, without the `struct` keyword.
+
+**Deployment.** Pin `demo/shared` separately after updating its application.
+Use `--ship` once per redistributable shared library after verifying its
+license. For example, on Linux use the following commands.
+
+```sh
+python scripts/native_review.py --compiler dist/meo --root demo/shared pin addapp shared.json
+python scripts/native_review.py --compiler dist/meo --root demo/shared stage addapp shared.json delivery --ship adder/libadder.so
+```
+
+The prototype copies the program and explicitly authorized declared files
+into one flat image. Duplicate basenames, absent inputs, undeclared files
+and omitted conventional shared libraries fail staging. It compares hashes
+and atomically replaces `current.json` with the image directory and program
+name. Launch the indicated executable. Keep old images until readers finish.
+A successful copy cannot guarantee runtime compatibility. Inventory and
+test any additional loader dependencies separately.
+
+| Host | Verified build inputs | Clean launch |
+| --- | --- | --- |
+| Windows x64 | Indexed COFF archive or direct DLL. The generated import `.lib` was rejected. | Ship `adder.dll` beside the executable. |
+| Linux x64 | Indexed ELF archive or shared object with SONAME. | Point a child-only `LD_LIBRARY_PATH` at the absolute image directory. |
+| Experimental macOS arm64 | [Indexed Mach-O archive](#static-archives-on-macos-arm64) or dylib with deferred binding. | Ship only the dynamic providers, using an install name such as `@loader_path/libadder.dylib`. |
+
+### Objective-C behind a C interface
+
+A Mac package author can keep Foundation code in a prebuilt arm64 dylib.
+The [badge example](../../tests/fixtures/objc152f/badge.meo) exposes
+`snapshot(string v_label, int64 v_value)`. It creates a native badge, sets
+its number, copies it and closes the original before reading the copy.
+The example accepts nonnegative values that fit a C `int`. A negative
+result identifies a native error. Meo checks the conversion before the call.
+
+For the example, run this in [the fixture directory](../../tests/fixtures/objc152f)
+on an arm64 Mac with Apple developer tools installed.
+
+```sh
+/usr/bin/clang -std=c17 -arch arm64 -mmacosx-version-min=11.0 \
+  -fvisibility=hidden -DBADGE_BUILD -dynamiclib \
+  -install_name @loader_path/libbadge.dylib badge.c apple.m \
+  -fobjc-arc -fobjc-arc-exceptions -fblocks -framework Foundation \
+  -o libbadge.dylib
+```
+
+Use this layout in the package. The author keeps the C and Objective-C
+sources. The consumer receives the Meo wrapper and the native pair.
+
+```text
+badge/
+  meo.toml
+  badge.h
+  libbadge.dylib
+  src/badge/main.meo     (badge.meo)
+```
+
+```toml
+[package]
+name = "badge"
+kind = "library"
+
+[native]
+headers = ["badge.h"]
+libraries = ["libbadge.dylib"]
+```
+
+With a local dependency named `badge`, the application can use the wrapper
+from its entry thread.
+
+```meo
+module addapp;
+import std.console { print };
+import badge;
+
+void main() {
+    print(badge.snapshot("Meo", 7));
+}
+```
+
+Place `libbadge.dylib` next to the executable before launch, including
+the debug executable when applicable. The install name resolves relative
+to the loading image. Check the dylib's exported C names and deployment
+dependencies when preparing each release. Frameworks required only by the
+dylib stay out of the application's manifest.
+
+Each successful factory returns one owner. The [private C declarations](../../tests/fixtures/objc152f/badge.h)
+use synchronous borrows. The adapter copies the label before returning,
+dispatches its own native block on the entry thread and revokes its event
+ticket before releasing the payload. Only a number can survive close.
+Handle errors and Objective-C exceptions inside the adapter. Never unwind
+an exception through Meo or retain a managed pointer.
+
+The [verification record](../records/phase-15/objc-adapter.md) covers the
+test-only counters and injected failures. These hooks belong to this
+example. Omit them from a production adapter. Direct Objective-C calls,
+background event delivery and a window loop are outside this example.
+
+#### Private typed dispatch trial
+
+The [experimental package test](../../tests/harness/native_objc_dispatch_tests.py)
+uses the same `headers` and `libraries` settings. On macOS arm64 an
+author can compile the [private dispatch library](../../scripts/objc/dispatch.m)
+into the provider with hidden visibility, manual reference counting and
+Objective-C exceptions enabled. The consumer sees the package's
+[C interface](../../tests/fixtures/objc152fb/trial.h) and
+[Meo wrapper](../../tests/fixtures/objc152fb/trial.meo). Only the author
+needs the Objective-C sources. The sample includes test-only fault inputs.
+
+The [dispatch interface](../../scripts/objc/dispatch.h) requires a reviewed
+fixed scalar or void signature, a sealed receiver with stable methods and
+main-thread use. Bind only package constants. Keep entries within the
+native owner's lifetime and keep the provider loaded. Runtime encodings
+cannot establish ownership, deployment availability or the absence of
+variadic arguments. A match alone never authorizes a new selector.
+The trial exposes only copied scalar results. See the [verification record](../records/phase-15/objc-dispatch.md)
+for the six signatures, rejected cases and the two guarded calls.
+
+#### Generate reviewed Objective-C bindings
+
+Use [native_review.py](../../scripts/native_review.py) on the author's
+Mac. The two Objective-C commands are separate from C inspection and
+generation. They require a trusted local input tree and a selected Apple
+developer toolchain. The experimental profile targets macOS arm64 with a
+deployment minimum of 11.0. No package build hook runs the generator.
+
+Start with the [author configuration](../../tests/fixtures/objc152fc/config.json).
+`headers` lists the declaration headers in import order. `include_dirs`
+lists package-local paths in search order and `defines` maps macro names
+to integer values. `module` names the Meo library. Use `wrapper` for
+the handwritten Meo module, `support` for its self-contained C declarations
+and `implementation` for the author's Objective-C code. These paths
+are relative to the review root. Keep the native implementation and its
+dependencies under source control. The optional `control` file is for
+portable testing. These settings belong to the author file, outside
+`meo.toml`.
+
+For the [sample](../../tests/fixtures/objc152fc), run the inspection from
+the repository root. Give each inspection a fresh output name.
+
+```text
+python -B scripts/native_review.py --compiler <meo> --root tests/fixtures/objc152fc inspect-objc config.json draft.json
+```
+
+1. Save a copy of `draft.json` as `review.json`. Keep `inventory` intact.
+   Locate each method by its `id` in `inventory.declarations`. Review the
+   original source, expanded types, method family, attributes, receiver,
+   lifetime, thread, error handling and target availability.
+2. Set every decision's `action` to `bind` or `exclude` and supply a
+   nonempty `reason`. A binding accepts the complete proposed `contract`.
+   Exclude a method if its inputs, result or behavior need another
+   contract. A method with blockers cannot be enabled through the file.
+   Resolve conflicting declarations in the selected headers first.
+3. The sample implements the six approved operations on `DemoButton`.
+   Bind `+defaultValue`, `-value`, `-setValue:`, `-add:to:`,
+   `-matchesNumber:` and `-scale:by:`. Exclude all other methods.
+   Generated names include the class, `c` or `i` and every selector
+   component. For example, `-add:to:` becomes `mb_DemoButton_i_add_to_`.
+   Choose distinct `mb_` names in `binding` if normalized names collide.
+   Keep the [Meo wrapper](../../tests/fixtures/objc152fc/buttons.meo) in
+   sync with the chosen names.
+
+```text
+python -B scripts/native_review.py --compiler <meo> --root tests/fixtures/objc152fc generate-objc config.json releases --review review.json
+```
+
+The [generated calls](../../scripts/objc/bindings.py) use the private
+dispatch trial above. For each scalar-only session class, supply an internal
+`void *mb_borrow_ClassName(void *session)` function as in the
+[sample provider](../../tests/fixtures/objc152fc/button.m). It borrows
+the exact live receiver from a package-owned session for one synchronous
+call. Keep the matching acquisition and release private to the package.
+Use a strong `NativeResource` in Meo, pass it only inside `unsafe` and
+check `MbAnswer.v_status` before reading the copied integer or floating
+result. This scalar profile never returns a native object to Meo.
+
+Read `releases/current.json` once and open the named `image`. Its
+`author/` directory contains the generated Objective-C source, the
+complete review and the mapping from generated lines to header spans.
+Ship only the module directory, `buttons/` in this example. It contains
+ordinary Meo sources, C headers, a native library and a package manifest.
+Place the matching dylib beside each executable as in the badge example.
+New generations leave earlier images intact. Keep an earlier image
+until its consumers have switched. Reinspect and review changed inputs.
+
+Windows and Linux can inspect freestanding headers with the bundled
+Clang frontend. They require `--portable-control` for generation and
+link the explicitly provided C control. Those results cannot validate
+Apple dispatch. See the [verification record](../records/phase-15/objc-bindings.md)
+for platform coverage and failure cases.
+
+#### Review Objective-C object ownership
+
+The optional `owners` entry in the [author JSON](../../tests/fixtures/objc152fd/config.json)
+enables typed owner generation. It leaves the package manifest unchanged.
+For the [ticket example](../../tests/fixtures/objc152fd/ticket.h), bind the
+twelve `DemoTicket` methods and exclude the four `UnknownTicket` methods.
+The same inspection, review and generation commands apply.
+
+```json
+{
+  "owners": {
+    "DemoTicket": {"release": "release", "snapshot": ["bytes", "length"]}
+  }
+}
+```
+
+For an ordinary object, select a sealed direct subclass of `NSObject`.
+The generator checks the
+declared method family, ownership attributes, explicit nullability, exact
+receiver and target method encoding. It accepts same-class factories,
+fresh allocation plus initialization, independent copies, explicit
+retention and a class method taking one consumed object and returning
+a C `int`. Object producers accept zero arguments or one `long` where
+supported. Exclude uncertain ownership, weak results, custom releases,
+unverified exceptions or lifetime rules and unreviewed signatures.
+
+Prepare a closed [typed resource](syntax.md#native-resource-ownership)
+before calling a factory. A nonzero status leaves it closed. A successful
+nullable factory can also leave it closed. Check both conditions.
+
+```meo
+unsafe {
+    NativeResource s_item = new NativeResource(null, mb_release_DemoTicket);
+    NativeResource s_alias = new NativeResource(null, mb_release_DemoTicket);
+    if (mb_DemoTicket_c_newTicket_(7, s_item) == 0 && s_item.isOpen()) {
+        if (mb_retain_DemoTicket_i_alias(s_item, s_alias) == 0 && s_alias.isOpen()) {
+            s_item.close();
+            MbAnswer v_result = mb_DemoTicket_i_value(s_alias);
+            if (v_result.v_status == 0) { print(v_result.v_integer); }
+        }
+    }
+}
+```
+
+- Each published handle owns one native obligation. Its typed release
+  consumes that handle exactly once, including a reported close failure.
+  The alias above shares identity. Use `mb_DemoTicket_i_copyTicket` for
+  independent state. Review copy semantics even when the returned address
+  differs. The generator rejects a copy that returns the original object.
+- A reviewed `mb_retain_` operation retains a borrowed or autoreleased
+  object inside the pool. Never use this for a weak reference. A fresh
+  initializer consumes its allocated receiver even on nil, replacement
+  or exception. Only its returned object can be published.
+- `mb_DemoTicket_c_accept_(transfer s_item)` returns `-4294967296` on
+  rejection before dispatch. The source stays open. After native entry
+  the callee owns the obligation whatever the result. A normal return
+  preserves the full C `int` value. `-4294967295` means a consumed
+  exception. Both reserved values fit `int64` and lie outside C `int`.
+- The optional `snapshot` pair requires a stable unsigned-long length
+  followed by a borrowed byte pointer. Approve both selectors. Only
+  the copy operation is exposed. Prepare an owner with `mb_free_bytes`
+  and use `mb_byte_count` before making a [view](syntax.md#bounded-native-views).
+  The writable copy preserves embedded zeros and outlives the pool.
+  Never construct a byte view over an object handle.
+- Review stable classes, main-thread calls and cleanup, ordinary
+  nonthrowing retain, release and pool drainage, and consumption on all
+  native exits. Native methods may not retain unowned arguments or call
+  back into Meo. Break native strong cycles explicitly. Use
+  [resource dependencies](syntax.md#resource-dependencies) where one
+  handle requires another to remain open. These are provider promises
+  that header inspection alone cannot establish.
+
+See the [Meo wrapper](../../tests/fixtures/objc152fd/tokens.meo) and
+[ownership evidence](../records/phase-15/objc-ownership.md).
+
+#### Bind an inherited method or native delegate
+
+The [panel example](../../tests/fixtures/objc152fe/config.json) adds two
+optional entries to a reviewed owner in the author JSON. This example
+shows the entry for one class.
+
+```json
+{
+  "owners": {
+    "StrongPanel": {
+      "release": "release",
+      "superclass": "PanelBase",
+      "delegate": {
+        "protocol": "MEOListener",
+        "attach": "install:",
+        "detach": "remove:",
+        "retention": "retained",
+        "reply": 42
+      }
+    }
+  }
+}
+```
+
+Select the [declaration header](../../tests/fixtures/objc152fe/panel.h)
+containing the superclass and sealed subclass. One reviewed superclass
+between the subclass and `NSObject` is supported. Review each inherited
+fixed-signature instance method on the subclass, including property
+accessors. Exclude standalone base and protocol entries. The generated
+calls borrow the subclass's existing typed owner. The runtime checks
+the superclass relationship and both signatures, then dispatches to the
+actual receiver. A subclass override can call its superclass as usual.
+
+For delegates, declare one required `void` notification taking a `long`
+and one optional zero-argument `int` reply. Write the protocol in the
+literal form shown in the header. Unsupported protocol inheritance,
+macros between declarations, uncertain optionality and mismatched
+signatures stop generation. The generator checks the runtime protocol,
+conformance and required implementation before registration. A numeric
+`reply` supplies a native constant. Use `null` to omit the optional
+selector. The provider must check availability before sending it.
+
+The box owns the generated delegate. Specify `weak` for a non-owning
+provider or `retained` for an additional provider reference released
+during removal. Bind both registration methods. The class must provide
+a fresh exclusive instance and permit a staged registration alongside
+the old one. A failed attachment must leave the old one intact and
+retain no access to the candidate. Each successful attachment can be
+replaced by another call.
+
+```meo
+unsafe {
+    NativeResource s_panel = new NativeResource(null, mb_release_StrongPanel);
+    if (mb_StrongPanel_c_newWithValue_(7, s_panel) == 0 && s_panel.isOpen()) {
+        if (mb_StrongPanel_i_install_(s_panel) == 0) {
+            MbAnswer v_answer = mb_StrongPanel_i_emit(s_panel);
+            if (v_answer.v_status == 0) { print(v_answer.v_integer); }
+        }
+    }
+}
+```
+
+Callbacks can start inside the attach method. The candidate stays
+inactive until attachment succeeds and the previous delegate has been
+revoked and removed. The active delegate stores a copied integer in
+native memory. Inactive delegates ignore notifications and return zero
+for an implemented reply. Removal is synchronous, nonthrowing and
+allocation-free. Call `mb_StrongPanel_i_remove_` for early removal.
+Closing or unwinding the resource removes any remaining registration.
+Queued native work must hold its own reference until its last use and
+release it even when delivery has been revoked.
+
+Keep calls, notification delivery and cleanup on the entry thread.
+These private delegates never enter Meo. Packages requiring background
+delivery, synchronous Meo replies, or asynchronous removal need another
+contract. See the [delegate verification record](../records/phase-15/objc-delegates.md).
+
+#### Bridge a reviewed block
+
+Use the same inspection and generation commands with the
+[notification fixture](../../tests/fixtures/objc152ff/config.json).
+The author's JSON describes class methods. Add a `blocks` entry for
+each provider with the exact Objective-C selectors, including colons.
+
+```json
+{
+  "blocks": {
+    "Feed": {
+      "reply:":   {"kind":"sync","response":42},
+      "newOnce:": {"kind":"once","cancel":"invalidate","last_use":"final-copy-release"},
+      "newFeed:": {"kind":"repeated","cancel":"invalidate","last_use":"final-copy-release"}
+    }
+  }
+}
+```
+
+The supported signature is one non-null `int (^)(long)` block on a
+sealed direct subclass of `NSObject`. A synchronous class method returns an `int` and must use
+the block only during the call. Its reply is a reviewed native C integer
+constant. For an escaping block, require a nullable `new` family result
+with one owned provider reference and a private, parameterless `void`
+disarm method. Check these promises in the implementation before
+accepting the generated contract. The header alone cannot prove them.
+
+The generator emits a start and stop pair for the existing executable
+[NativeCallback contract](syntax.md#retained-native-callbacks).
+Keep both private. The [Meo wrapper](../../tests/fixtures/objc152ff/notices.meo)
+can use a noncapturing handler inside an unsafe boundary.
+
+```meo
+unsafe {
+    NativeCallback s_once = new NativeCallback(
+        mb_Feed_c_newOnce_, mb_Feed_c_newOnce__stop, receiveValue);
+    if (!s_once.isOpen() || !s_once.dispatchAsync()) { return -2; }
+    s_once.close();
+}
+```
+
+- Start, synchronous replies, disarm and provider release run on the
+  entry thread. Keep the callback on its owning task. Never reenter the
+  bridge during registration or disarm. A worker can post a copied
+  integer. Only the owning task runs the handler.
+- Each escaping user must own a block copy until its final invocation
+  returns. Capture only native-owned state and the opaque runtime
+  callback token. The four pending slots preserve order. Handle accepted
+  (0), full (1) and closed (2) immediately. A one-shot operation spends
+  its single attempt even if delivery fails.
+- A failed start must synchronously abandon every copy and possible
+  post. There is no stop or acknowledgement after failure. Successful
+  starts may post during registration. Close revokes delivery first.
+  Stop must disarm without waiting, allocating, throwing or needing a
+  free queue slot. It drops the owned provider reference. Final capture
+  destruction acknowledges last use once, even if the block never ran.
+  An in-flight copy can delay acknowledgement after close.
+- Reject APIs that need an immediate Meo reply, arbitrary captures,
+  unchecked payloads, a throwing release or an unbounded last use.
+  Never transfer a scoped byte pointer into asynchronous storage.
+
+See the [block and cancellation checks](../records/phase-15/objc-blocks.md)
+and [thread checks](../records/phase-15/objc-affinity.md).
+
+#### Select Apple framework providers
+
+The [desktop example](../../tests/fixtures/objc152fh/config.json) adds
+`"frameworks":["AppKit","Metal"]` to the author's configuration.
+Foundation is linked by default. Only those two optional names are
+accepted, once each. The author builds the library on macOS arm64.
+Ship only the generated Meo package, C headers and library. Consumers
+use the ordinary package path. The provider still needs the relevant
+system frameworks, hardware and session on the target Mac.
+
+The [framework checks](../records/phase-15/objc-frameworks.md) use
+handwritten native code for multi-step UI and GPU work. The [ordinary example](../../tests/fixtures/objc152fi/ordinary.meo)
+uses generated entry points for all eleven reviewed operations.
+A nullable byte input is a presence flag and a copied byte valid
+only during the call. For a reviewed borrowed result the adapter tests
+for nil or identity with the receiver before its pool drains. It
+rejects a distinct object. Neither case exposes an unowned pointer.
+Review the [verification and rollback record](../records/phase-15/objc-verification.md)
+before publishing an update.
+
+### Swift through a C provider
+
+The [Meter example](../../tests/fixtures/swift152g) uses the Apple Swift
+compiler on the author's Mac. The author emits private `@c` declarations
+and a Clang header. A small [C facade](../../tests/fixtures/swift152g/bridge.c)
+includes that generated header and the reviewed header. A symbol list
+limits the library to four C names. The Swift object, Swift symbol
+names, throwing functions and ARC operations stay private.
+
+| Public C entry | Contract |
+| --- | --- |
+| `meter_open` | Return one retained opaque owner or null. A failed initialization publishes nothing |
+| `meter_write` | Synchronously borrow both owner and output. Supply the actual writable byte capacity. Return UTF-8 byte count, including any embedded NUL, without appending a terminator. Failure returns a negative result and preserves the output |
+| `meter_take` | The only rejection code is -4, which leaves the owner open. Success consumes and releases exactly one retained reference |
+| `meter_close` | Release the remaining reference on the entry thread. Meo handles repeated close of its wrapper |
+
+The Meo package uses an incomplete external struct, `c_owned`,
+`c_inout`, `nativebuffer`, `c_take_if_ne(-4)` and explicit `transfer`.
+The [wrapper](../../tests/fixtures/swift152g/meter.meo) tests the transfer
+status and owner state before reusing a handle. Keep the status contract
+exact. Any additional failure code would require review of the transfer
+predicate. A non-owning Swift back reference prevents a cycle. Bytes
+belong to the caller and stay valid after the Swift object is released.
+A Meo view into the output expires on a size-changing resize.
+
+Use [the author build](../../tests/harness/native_desktop_tests.py) with
+Apple Swift 6.4.2 and the macOS SDK. Target arm64, set a relative
+`@loader_path/libbindings.dylib` identity and check the Swift runtime
+dependencies before publishing. Deliver `meo.toml`, the two Meo sources,
+the public `bindings.h` and the dylib as one package. Keep the generated
+Swift header, Swift and C sources, object files and audit build at the
+author. A consumer needs compatible system Swift libraries and the
+installed Meo toolchain. The test builds with an empty tool PATH.
+A missing runtime must be repaired on the target, or the author must
+supply a provider built for that system. No direct Swift ABI is exposed.
+
+### Window provider lifecycle
+
+The [widget package](../../tests/fixtures/window152h) uses the same
+Objective-C author review for an AppKit window, a software control and
+a Meo resource owner. Construct the owner on the entry thread. Draw
+synchronously. Poll one copied integer at a time after native dispatch.
+The provider handles immediate UI actions itself and admits at most
+four pending values. A full queue preserves earlier values and reports
+overflow after draining. Closing revokes the current identity, clears
+queued work and detaches the observer and target. Drawing cannot
+reenter polling. A cancellation during drawing defers detach until
+the native drawing frame exits.
+
+Use the [candidate record](../records/phase-15/release-review.md) to
+distinguish software, offscreen and focused checks. The desktop test
+opens visible windows in the active session and injects an action and
+a key event within the application. It needs an unlocked test Mac.
+A locked or unavailable session leaves that check open. The sample
+does not implement a general desktop event loop.
+
+### Static archives on macOS arm64
+
+For an ordinary C library built for the Mac, use an indexed BSD-format
+archive with a compatible arm64 Mach-O slice. An archive can also call
+functions from a second archive. List both in the existing manifest.
+
+```toml
+[native]
+headers = ["native/api.h"]
+libraries = ["native/top.a", "native/leaf.a"]
+```
+
+Keep each imported C function's private `extern "C"` declaration and the
+usual `unsafe` boundary. The same rule applies when an independent C unit
+is the only caller. Use `linked_symbols` when mixing source and prebuilt
+providers as in the [adapter example](#calling-a-linked-function-from-an-independent-unit).
+
+The linker selects the needed members. Distribute the executable or
+exported library without the `.a` files. If the build also uses a vendor
+dylib, ship it at its runtime install name. System libraries remain dynamic.
+The driver rejects a missing, incompatible or competing declared provider.
+It checks header types and the origin of linked symbols before publication.
+
+### Preparing LLVM bitcode offline
+
+Package authors can convert a small subset of ordinary C bitcode to a
+self-contained static archive for a supported desktop target. Use the [author command](../../scripts/prepare_bitcode.py)
+in the source checkout, Python 3.9 or newer and an installed Meo
+toolchain. Use trusted inputs. A matching producer string and IR profile
+cannot authenticate the source, the original options or its safety.
+
+For example, put the following in `step.c` and its prototype
+`int step(int x);` on a line by itself in `step.h`.
+
+```c
+int step(int x) { return x + 1; }
+```
+
+With `MEO_CLANG` unset, use the same installed Clang to produce and
+prepare the input. Create the parent `native` directory first. Use
+`meo.exe` and `clang.exe` in a Windows installation.
+
+```sh
+dist/llvm/bin/clang -target arm64-apple-macos11 -std=c17 -O0 -ffp-contract=off -emit-llvm -c step.c -o step.bc
+python3 -B scripts/prepare_bitcode.py --compiler dist/meo --input step.bc --header step.h --export step --output native/step-v1
+```
+
+Use a fresh version directory for each publication. The command captures
+the header and input once, checks the original module metadata, decodes
+and checks the IR, then compiles each captured module independently.
+It rechecks object definitions, imports, relocations and the rebuilt
+index. After writing and reading back all three files it publishes the
+directory in one rename. A failed conversion leaves prior versions alone.
+
+Select the **author tool** target explicitly when preparing a non-Mac
+library. The default stays `macos-arm64` for existing packages.
+
+| Author option | Clang input target | Published objects |
+| --- | --- | --- |
+| `--target windows-x86_64` | `x86_64-w64-windows-gnu` | x64 COFF |
+| `--target linux-x86_64` | `x86_64-unknown-linux-gnu` | x64 ELF |
+| `--target macos-arm64` | `arm64-apple-macos11` | arm64 Mach-O |
+
+Use that exact target with the installed Clang and the same C and
+floating-point settings shown above. The verified route builds each
+target on its own host. For example, on Linux run the following commands.
+
+```sh
+dist/llvm/bin/clang --no-default-config -target x86_64-unknown-linux-gnu -std=c17 -O0 -ffp-contract=off -emit-llvm -c step.c -o step.bc
+python3 -B scripts/prepare_bitcode.py --target linux-x86_64 --compiler dist/meo --input step.bc --header step.h --export step --output native/step-linux-v1
+```
+
+For mixed inputs, verify the native members' prototypes, calling convention,
+target and lifetime contracts against the original C source. Only then
+pass `--reviewed-native` to the author tool. An object symbol cannot prove
+its C signature. The converter preserves each approved native member
+byte for byte and compiles only the bitcode. A missing review, conflicting
+definition, unlisted import or foreign object fails preparation.
+
+Review `preparation.json` before distributing `api.h` and `library.a`.
+It contains the input, tool and output hashes, fixed compiler arguments,
+target, data layout, signatures and per-member imports and definitions.
+Keep it as author evidence. Only the native pair goes in the package.
+
+```toml
+[native]
+headers = ["native/step-v1/api.h"]
+libraries = ["native/step-v1/library.a"]
+```
+
+Keep the C declaration private, call it inside `unsafe` and check the
+argument range before a call that can overflow in C. The usual Meo
+checked arithmetic rules apply to Meo expressions. C retains its own
+semantics. The ordinary package driver checks headers, target, symbol
+providers and the linked image. Consumers need neither Python nor the
+bitcode. Installing a package, `check`, LSP and ordinary builds never
+run this converter.
+
+| Input | Accepted author profile |
+| --- | --- |
+| Compiler | The same installed Clang producer, bitstream identifier, default CPU attributes and data layout as a fresh reference module. The tool recognizes the tested Clang 21 and 23 families. |
+| Target | Use the table above. The Mac module must report `arm64-apple-macosx11.0.0`. The final image also depends on the consumer's SDK and deployment settings. |
+| Container | Single bare or Darwin-wrapped module, or a [supported indexed archive](#portable-archive-inputs) containing at least one module. Each member needs a unique name and exact indexed definitions. |
+| C interface | One plain prototype per line with `int`, `long long`, `float` or `double` parameters and result. Use `(void)` for no arguments. Repeat `--export` for every definition, including helpers shared between members. The prototypes, IR signatures and exported set must agree. |
+| Code | Straight-line unoptimized scalar C with ordinary stack locals, basic arithmetic and direct calls within the supplied input. All imports must resolve there. No extra runtime library is introduced by the converted objects. |
+| Outside this profile | Unreviewed native members or imports, global data, pointer interfaces, inline assembly, optimized and fast-math IR, ThinLTO and full LTO. Direct bitcode linking remains unsupported. |
+
+Use `-emit-llvm -c` without `-flto`. The converter rejects LTO markers
+and summaries. At `-O0`, some Clang builds emit the same unmarked IR
+even when passed `-flto=full`. The command cannot infer a flag that left
+no identifying metadata. It always compiles modules individually and never
+performs whole-program optimization.
+
+For larger libraries keep using native object builds from reviewed C
+source or a compatible prebuilt archive. See the [three-host evidence](../records/phase-15/archive-expansion.md)
+for the tested profiles and the [original bitcode record](../records/phase-15/bitcode.md)
+for the producer restrictions.
+
+### Portable archive inputs
+
+Windows x64, Linux x64 and experimental macOS arm64 can consume an indexed
+GNU thin archive containing native objects for that host. List the archive
+in `native.libraries`. Keep the package directory intact when moving it.
+For standalone `--native-lib`, including `--emit-c`, the explicit library's
+canonical parent directory is the root. Changing the caller's working
+directory never changes how member names resolve.
+
+- Use a GNU `/` or `/SYM64/` symbol index, followed by the `//` UTF-8 name
+  table for thin files. Use `/offset` for an external object or
+  `/offset:header` for a specific member of an external indexed archive.
+  Each offset is in bytes. The size must match the selected member.
+- Use relative paths with forward slashes. Empty components, `.`, `..`,
+  absolute paths, backslashes, colons, controls, symlinks, Windows reparse
+  points and multiple hard links are rejected. A referenced archive may
+  supply several distinct members. A repeated object or cycle is invalid.
+- Regular nested archives must have an exact parent index. GNU 32/64-bit
+  and little-endian BSD `__.SYMDEF` and `__.SYMDEF_64` indexes are checked
+  before repacking. Embedded thin files lack a directory and are rejected.
+  Use unique exported C functions. Supply native objects for a single
+  target. Prepare bitcode separately using the author tool above.
+- The extended profile allows 16 levels including the root, 4,096 visited
+  members, 8,192 indexed symbols across visits and 64 MiB each for captured
+  input and private output per library. A selected nested archive counts
+  again on each visit. Keep paths below 4,096 UTF-8 bytes. The author tool
+  applies the capture limit to its inputs. Existing ordinary native archives
+  continue through the target readers.
+- Wide **input** indexes do not imply multi-gigabyte linking. The private
+  writer checks that all offsets fit the host's 32-bit link index. It
+  leaves the input unchanged. If a library exceeds the profile, publish
+  smaller, independently indexed native archives with distinct providers.
+
+Use [offline review](#offline-package-review-and-delivery) to pin the
+ordered input graph. Analysis and LSP never open external objects. A
+consumer needs only the native files listed in the package and the
+external files named by its thin archives.
+
+### Thin archives in macOS packages
+
+A thin archive stores an index and paths to external object files. On
+experimental macOS arm64, declare the `.a` in `native.libraries` just as
+above. Keep the paths relative to the directory containing the archive.
+For example, if `top.a` names `objects/add.o` and `objects/unused.o`,
+ship this whole tree with the package, alongside its Meo source and
+manifest.
+
+```text
+native/
+  api.h
+  top.a
+  objects/
+    add.o
+    unused.o
+  leaf.a
+```
+
+List only the two archives as libraries. Keep the external files even
+when a particular program never calls their functions. If you have
+LLVM's archive writer, you can create this layout from `native/` with
+`llvm-ar --format=gnu rcsT top.a objects/add.o objects/unused.o`.
+Authors may also ship a self-contained indexed BSD archive to avoid
+distributing loose objects. Consumers need no archive writer.
+
+Follow the [portable path and index rules](#portable-archive-inputs).
+On macOS the driver builds a private indexed BSD archive and passes it
+through the existing descriptor path. The linker selects only needed
+members. Ship the linked product and any required dynamic libraries to
+end users. The `.a` and `.o` files are build inputs.
+
+### Combining archives and SDK frameworks
+
+A package can call a public macOS framework through C code in a static
+archive. For example, a drawing library can use CoreGraphics and a vendor
+dylib in the same build. List the SDK names under the existing platform
+setting. Only include the dylib if the package actually uses it.
+
+```toml
+[native]
+headers = ["native/widget.h"]
+libraries = ["native/widget.a", "native/libpalette.dylib"]
+
+[native.platform.macos]
+frameworks = ["CoreGraphics", "CoreFoundation"]
+```
+
+This example is for a Mac package. For a portable package, select the
+appropriate libraries per platform. Other hosts ignore the framework list
+after checking its syntax. Frameworks can also come from another selected
+package. The Mac supplies them at runtime. Ship the vendor dylib alongside
+the product as required by its install name.
+
+With an archive present, the installed Clang wrapper uses Meo's bundled
+SDK. For external Apple Clang, select an absolute SDK directory with
+`SDKROOT` or leave it unset to use `xcrun --show-sdk-path`. For example,
+run the following from the project directory on a Mac with a second SDK.
+
+```sh
+MEO_CLANG=/usr/bin/clang SDKROOT=/path/to/MacOSX.sdk meo build
+```
+
+The driver follows declared reexports and supplies one checked list of
+ordinary C exports per requested framework. For instance, AppKit can
+provide a CoreFoundation function through Foundation. Accelerate can
+provide a vector operation through vecLib and its embedded library
+documents. Those nested declarations must come from the same SDK stub.
+The driver verifies the linked image's dependency
+names, versions and symbol bindings before replacing the previous
+product. `meo check` and the language server only validate the plan.
+The build checks whether the SDK actually supplies those frameworks.
+
+The experimental arm64 path requires Apple Clang, indexed archives with
+supported object metadata, and TAPI v4 stubs with an embedded libSystem
+export list. Framework lookup supports a public `Name.framework/Name.tbd`,
+`Versions/Current/Name.tbd` or one unambiguous version directory inside
+the SDK. The system stub can be `usr/lib/libSystem.tbd` or, if that alias
+is absent, `usr/lib/libSystem.B.tbd`. A broken alias, cycle, incompatible
+target or invalid stub fails the build. For a framework error, start at
+the indicated `meo.toml` line and follow the reported reexport chain.
+Check the [SDK compatibility table](../records/phase-15/sdk-compatibility.md)
+and [widget example](../records/phase-15/framework-archives.md).
+
+Direct LLVM bitcode linking, arbitrary framework search paths, weak
+imports and direct Objective-C or Swift bindings remain outside this
+archive path. Dylib-only and source-only framework builds keep their
+existing behavior. The strict `--require-pinned-native-libraries` option
+still refuses native library inputs. The checks do not guarantee the
+identity of dylibs at launch.
+
+### Package C settings
+
+Phase 14.4A adds three optional settings. This example uses all three.
+
+```toml
+[native]
+source = "bridge.h"
+headers = ["api.h"]
+units = ["adapter.c"]
+include_dirs = ["native/include", "vendor/include"]
+defines = { FEATURE = 1, BUFFER_SIZE = 4096 }
+
+[native.platform.macos]
+frameworks = ["CoreFoundation", "CoreGraphics"]
+```
+
+- `include_dirs` is a nonempty ordered array of package-relative
+  subdirectories. Canonical directories must exist inside the package.
+  Duplicate roots, absolute paths and escapes are errors. Use ordinary
+  directory names without target placeholders. Quoted includes search
+  the including file's directory first. Clang searches the configured
+  roots in order before its system directories. Each independent unit uses
+  its package's roots. For packages with `include_dirs` or `defines`, Clang
+  preprocesses selected validation headers and inline source together in
+  package order before combining providers. Dependencies can reuse a private
+  `config.h` and its include guard. Shared C declarations must still have
+  compatible types and distinct implementation names. Use independent units
+  for private C symbols or SDK configuration that must affect system headers.
+  Native C remains trusted code.
+- `defines` is a nonempty table of signed 32-bit integers. Names start
+  with an uppercase ASCII letter and contain only uppercase ASCII letters,
+  digits and underscores. The `MEO_` prefix is reserved. Each value becomes
+  a parenthesized integer expression. Definitions apply to that package's
+  validation headers, inline source and independent units. Keep public
+  declarations self-contained.
+- `native.platform.macos.frameworks` accepts a nonempty list of unique SDK
+  framework names. Start with an ASCII letter and use only ASCII letters,
+  digits and underscores. The bundled desktop toolchain requires the
+  corresponding public SDK framework stub. Builds with static archives use
+  [verified SDK inputs](#combining-archives-and-sdk-frameworks). Other builds
+  use the platform linker. Other hosts validate the spelling and
+  skip the framework. Guard platform calls in C. No arbitrary flags, user
+  framework search paths, build scripts or automatic downloads are supported.
+
+The offline review tool reads these settings from the declaring package.
+For `inspect` and `generate` it uses the nearest enclosing `meo.toml` within
+the review root. Changes to that manifest invalidate earlier reviews.
+For private headers in distinct packages, use the same names in independent
+units only. The [delivery fixture](../../tests/harness/native_delivery_tests.py)
+checks two such units using different values of `FEATURE`.
+
 ### Independent C units and embedded providers
 
 Use `units` for independently compiled C implementations. Keep the C
@@ -257,21 +1221,57 @@ units = ["native/common.c", "native/{os}/io.c", "native/{target}/abi.c"]
 ```
 
 Each unit has its own macros, file-local names and quoted include search
-relative to its file. Share external declarations in a header and provide
-one definition per external symbol. A declaration in the generated C
-must match the external definition, including ownership and calling
-convention. Include the same header in the implementation to let Clang
-check the signature. Keep helpers that need access to private generated
-runtime definitions inline. Separate units use ordinary C types and the
-public ABI.
+relative to its file. Share declarations in a header and provide one
+definition per external symbol. Keep helpers that require private generated
+runtime definitions inline. Use ordinary C types and the public ABI in units.
 
-The driver selects reachable providers and declared native dependencies,
-resolves each path inside its package and passes canonical `.c` files to
-Clang at final link. Empty lists, duplicate files and other extensions
-are rejected. Unit paths live through linking and are released with
-the other build inputs. The distribution stages C files alongside headers.
-Only declared units are compiled. Prebuilt libraries keep their existing
-target format and simulator restrictions.
+[Phase 14.2](../roadmap.md#142--check-declarations-against-c-definitions)
+adds a build check for reachable Meo imports backed by independent units.
+The compiler produces the C prototypes for the selected package. The
+driver stages a private translation unit for each selected `.c` file with
+those prototypes, standard integer and size declarations, and an absolute
+include of the original file. Clang checks the definition even when the
+implementation leaves out `#include "api.h"`. A missing or duplicate
+external definition can also fail at link time. The original files remain
+unchanged. Keep the explicit include for C consumers and for declarations
+shared only between C files.
+
+For packages with `units`, a reachable source binding reserves its external
+C name across the selected independent units. Define it in its own package.
+A dependency may declare or call it, or use the same spelling for a
+file-local helper. A dependency may not provide an external definition,
+even with the same signature. Give shared APIs a single package owner.
+
+When a unit could provide another package's source binding, or its package
+also lists linked functions, the driver asks Clang to emit LLVM IR for that
+unit. It checks externally visible function and data definitions after
+macro expansion, then passes the same module to Clang for linking. A unit
+cannot define one of its own package's linked functions. Other units can
+use the ordinary C path. This check covers ordinary C identifiers in selected units.
+It does not inspect inline assembly, linker aliases or the implementation
+of prebuilt libraries. Keep the header and binary in sync.
+
+When migrating, match the return type, parameter types, pointed-to
+qualifiers and calling convention to the Meo declaration. For example,
+`c_int` requires a compatible C `int`, even if a platform happens to
+pass another type in the same register. Give private helpers distinct
+names from the package's external bindings. File-local helpers with the
+same name in different units remain independent. A native failure lists
+the selected original inputs after the tool's diagnostic.
+
+Selection still applies before staging. The driver checks that canonical
+paths stay within the package and rejects empty lists, duplicate files
+and other extensions. It retains original paths and temporary files
+through linking, then removes them on both success and failure. Only
+declared units are compiled. The distribution stages C files alongside
+headers. C-only dependencies have no Meo prototypes to check.
+
+For a prebuilt library the toolchain checks the target, symbol provider
+and selected header separately. A symbol table cannot establish parameter
+types or ownership. The supplier must provide the matching binary and
+headers and honor the documented lifetimes and release obligations.
+The compiler never runs the library to discover its contract. Existing
+target and simulator restrictions still apply.
 
 R8.2 reads the standard manifests as TOML when refreshing the source-only
 snapshot. Ordered includes and target-dependent includes use the same
@@ -345,6 +1345,10 @@ paths. Record results in the refactor log.
 
 ## 8.3.14.4 Multiple native sources
 
+This section records the earlier experiment. See the current
+[independent units](#independent-c-units-and-embedded-providers) and
+[examples](#offline-package-review-and-delivery) for current guidance.
+
 **Decision for revision 9.** Keep `native.source` as one self-contained
 implementation. Use the existing `headers` and `libraries` route when a
 package needs separately compiled C files. Defer a `native.sources` key.
@@ -410,8 +1414,8 @@ Source-backed externs are classified per module. Avoid mixing the two
 routes in that module. [Legacy fallback generation](../../scripts/embed_basic.py)
 records a single include path. The [distribution builder](../../scripts/build.py)
 does not ship loose C compilation units. The [macOS library reader](../../driver/host/macos/native_macos_libraries.c)
-explicitly diagnoses static archive linking. The tested dynamic library
-is an alternative for this host, subject to normal deployment checks.
+rejected archives in this experiment. Current builds also accept
+[checked archives](#static-archives-on-macos-arm64).
 
 ### Ownership and future acceptance criteria
 
@@ -486,7 +1490,7 @@ ABI validation, dynamic library deployment and target restrictions intact.
 | --- | --- | --- |
 | `windows-x86_64` | Windows package and standalone execution | COFF static archive |
 | `linux-x86_64` | Linux WSL package and standalone execution | ELF static archive |
-| `macos-arm64` | macOS package and standalone execution | Mach-O dynamic library. Static archive linking remains unsupported. |
+| `macos-arm64` | macOS package and standalone execution | Mach-O dynamic library in this run. See [later archive support](#static-archives-on-macos-arm64). |
 | `linux-arm64`, `android-x86_64`, `android-arm64` | Linux `--target` and `--emit-c` path selection | Missing target library diagnosed despite an available host library. No cross-target linking or execution. |
 | `ios-arm64-simulator` | macOS standalone driver selected the simulator directory | Missing library diagnosed first. With a file present, the driver rejected native library inputs before linking. No simulator execution. |
 
@@ -1218,8 +2222,7 @@ libraries = ["native/{target}/answer.a"]
 linked_symbols = ["package_answer"]
 ```
 
-The archive above illustrates a Windows COFF or Linux archive. Use a
-supported library for the target, such as a macOS dynamic library.
+Use a target-compatible COFF, ELF or Mach-O archive for the example above.
 
 ```meo
 extern "C" int64 inline_value();
@@ -1241,12 +2244,71 @@ and retains no manifest pointers.
 | --- | --- |
 | Source only | Omit `linked_symbols`. The adapter defines the entry module's externs. |
 | Headers without source | Omit `linked_symbols`. Normal linked validation applies. |
-| Both source and headers | Supply a nonempty `linked_symbols` array. The remaining entry module externs use the adapter. |
+| Source plus headers, without libraries or `linked_symbols` | Use the headers for validation. All entry module externs remain source-backed. |
+| Source plus headers and linked libraries | Supply a nonempty `linked_symbols` array. The remaining entry module externs use the adapter. |
 
-The new field is required even for existing manifests combining source
-and headers. A header used only for types cannot be represented by an
-empty list in this mode. Duplicate, missing, non-external and cross-module
-names are errors. Other modules and dependencies keep their own bindings.
+### Calling a linked function from an independent unit
+
+Keep the private `extern "C"` declaration for every listed C name, even
+when the only caller is an independent C unit. For example, in a package
+whose entry module is `adder`, use the following manifest section for a
+supported archive, including an [arm64 macOS archive](#static-archives-on-macos-arm64).
+
+```toml
+[native]
+source = "bridge.h"
+units = ["bridge.c"]
+headers = ["add.h"]
+libraries = ["provider.a"]
+linked_symbols = ["simple_add"]
+```
+
+```meo
+module adder;
+extern "C" c_int simple_add(c_int v_a, c_int v_b);
+extern "C" c_int bridge_sum(c_int v_a, c_int v_b);
+
+public int64 sum() {
+    unsafe { return bridge_sum(4, 5); }
+}
+```
+
+`bridge.h` declares `int bridge_sum(int, int);`. The provider's `add.h`
+declares `int simple_add(int, int);`. Only `bridge.c` calls the provider.
+
+```c
+#include "add.h"
+int bridge_sum(int a, int b) { return simple_add(a, b); }
+```
+
+`meo check` and the language server check the manifest names against the
+Meo declarations without running Clang. During a build, the driver checks
+the selected units against the package prototypes. A reference in a unit
+activates the linked function's header, signature and binary provider
+checks. Taking the address of the function also counts. A prototype alone
+does not require its binary. No placeholder call is needed in Meo.
+
+### Source-only validation headers
+
+Phase 14.2 permits a source provider to share type declarations without
+a dummy library. Both `source` and `sources` support this arrangement.
+
+```toml
+[native]
+source = "native/bridge.h"
+headers = ["native/types.h"]
+units = ["native/measure.c"]
+```
+
+Use self-contained, include-guarded headers. The driver makes the selected
+headers available before the inline adapter and in that package's selected
+units, including a unit that omits its own include. Meo compares complete
+record layouts against the header. Opaque tags remain incomplete. Put
+record definitions in one header to avoid duplicate definitions.
+A source-only package omits `linked_symbols`. An empty array is invalid.
+The existing rules still apply to mixed providers. Duplicate, missing,
+non-external and cross-module names are errors. Other modules and
+dependencies keep their own bindings.
 Do not list a provider that only exists in a transitive dependency.
 No runtime allocation, language syntax or C ABI change is needed.
 
@@ -1361,7 +2423,11 @@ linked_symbols = ["clockTicks"]
 Unlisted files remain unconditional within their active input group.
 The loader filters before opening files and preserves manifest order.
 A missing selected file fails compilation. Unused conditional files may
-be absent. A live native link or independent unit may call C code from
+be absent. For a [mixed package](#calling-a-linked-function-from-an-independent-unit),
+select sources and units from Meo reachability first. A reference from
+a selected unit to a listed linked name can then select headers and
+libraries under that name. It cannot activate another source or unit.
+Use the actual C spelling for an aliased binding. A live native link or independent unit may call C code from
 declared dependencies directly, so those transitive inputs are retained
 conservatively even without a matching Meo call.
 

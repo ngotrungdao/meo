@@ -162,13 +162,21 @@ int meo_bind_macos_native_image(const char *path, MacNativeSnapshots *snapshots,
     return ok;
 }
 
+static int mac_sdk_compare_import(const void *key, const void *element) {
+    return strcmp((const char *)key, *(char *const *)element);
+}
+
 static int verify_image(const unsigned char *data, size_t size, MacNativeSnapshots *snapshots, int library) {
     size_t library_count = meo_macos_snapshot_count(snapshots);
     unsigned *dependencies = calloc(library_count ? library_count : 1, sizeof(*dependencies));
     unsigned char *bound = NULL;
+    size_t sdk_count = 0;
+    const MacSdkStub *sdk = meo_macos_sdk_inputs(snapshots, &sdk_count);
+    const MacSdkStub *by_ordinal[0xf1] = {0};
     NativeSymbol *symbols = meo_macos_snapshot_symbols(snapshots);
     ImageSegment segments[256];
     unsigned segment_count = 0, platform = 0, dylib_ordinal = 0;
+    int checked_archives = meo_macos_archive_count(snapshots) != 0, system_seen = 0;
     uint64_t image_base = 0;
     int have_base = 0;
     const unsigned char *fixups = NULL, *symtab = NULL;
@@ -245,15 +253,35 @@ static int verify_image(const unsigned char *data, size_t size, MacNativeSnapsho
             if (offset < 24 || offset >= length || !memchr(command + offset, 0, length - offset))
                 goto cleanup;
             const char *name = (const char *)command + offset;
+            int known = 0;
+            if (checked_archives) {
+                if (kind != 0xc || dylib_ordinal > 0xf0) goto cleanup;
+                for (size_t j = 0; j < sdk_count; ++j) {
+                    if (strcmp(name, sdk[j].name)) continue;
+                    if (known || native_u32(command + 16) != sdk[j].current ||
+                        native_u32(command + 20) != sdk[j].compatibility) goto cleanup;
+                    for (unsigned k = 1; k < dylib_ordinal; ++k)
+                        if (by_ordinal[k] == sdk + j) goto cleanup;
+                    by_ordinal[dylib_ordinal] = sdk + j;
+                    known = 1;
+                }
+                if (!strcmp(name, "/usr/lib/libSystem.B.dylib")) {
+                    if (system_seen || !known) goto cleanup;
+                    system_seen = 1;
+                }
+            }
             for (size_t j = 0; j < library_count; ++j)
                 if (!strcmp(name, meo_macos_snapshot_name(snapshots, j))) {
-                    if (kind != 0xc || dependencies[j] || dylib_ordinal > 0xf0)
+                    if (known || kind != 0xc || dependencies[j] || dylib_ordinal > 0xf0)
                         goto cleanup;
                     dependencies[j] = dylib_ordinal;
+                    known = 1;
                 }
+            if (checked_archives && !known) goto cleanup;
         }
         position += length;
     }
+    if (checked_archives && !system_seen) goto cleanup;
     if (position != end || !symtab || !fixups || fixups_size < 28 || !platform || !have_base)
         goto cleanup;
     for (size_t i = 0; i < library_count; ++i)
@@ -341,13 +369,29 @@ static int verify_image(const unsigned char *data, size_t size, MacNativeSnapsho
             !memchr(fixups + strings + offset, 0, fixups_size - strings - offset))
             goto cleanup;
         const char *name = (const char *)fixups + strings + offset;
+        /* A valid dependency name alone cannot prove where this import
+           binds. Require a live, strong binding in the selected SDK export
+           set or a matching declared vendor import below. */
+        int verified = 0;
+        if (checked_archives) {
+            unsigned ordinal = entry & 0x1ffu;
+            if (!ordinal || ordinal > dylib_ordinal || !bound[i]) goto cleanup;
+            const MacSdkStub *provider = by_ordinal[ordinal];
+            if (provider) {
+                if (!bsearch(name, provider->exports, provider->count,
+                             sizeof(*provider->exports), mac_sdk_compare_import)) goto cleanup;
+                verified = 1;
+            }
+        }
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
-            if (symbol->called && matches(name, symbol->name)) {
+            if ((symbol->called || symbol->mac_static) && matches(name, symbol->name)) {
                 if (symbol->mac_static || symbol->mac_provider >= library_count ||
                     (entry & 0x1ffu) != dependencies[symbol->mac_provider] || !bound[i])
                     goto cleanup;
                 symbol->linked_import = 1;
+                verified = 1;
             }
+        if (checked_archives && !verified) goto cleanup;
     }
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
         if (symbol->called && !symbol->mac_static && !symbol->linked_import)

@@ -27,7 +27,7 @@ struct Package {
     char *manifest_path;
     MeoManifest manifest;
     ModuleDir *modules;
-    char *native_source;
+    char *native_source, *prepared_source;
     DefaultSource *bindings;
     Package **deps;
     size_t dep_count;
@@ -36,10 +36,12 @@ struct Package {
     size_t import_count;
     size_t lock_id;
     size_t native_index;
-    int loading, standard, standard_entry, omit_native, use_units;
+    int loading, standard, standard_entry, omit_native, use_units, use_settings;
     MeoUsesSymbol uses_symbol;
     Package *next;
 };
+typedef enum { MEO_INLINE_ADAPTER, MEO_UNIT_IR, MEO_UNIT_DEBUG_IR, MEO_UNIT_LIBRARY_IR } NativeMode;
+int package_preprocess_native(const PackagePath *, const PackagePath *, NativeUnits, size_t, size_t, NativeMode);
 typedef struct {
     Package *packages;
     const char *target;
@@ -48,12 +50,47 @@ typedef struct {
     toml_result_t catalog;
     PackagePath *stdlib_root;
     toml_result_t binding_index;
+    int (*preprocess)(const PackagePath *, const PackagePath *, NativeUnits, size_t, size_t, NativeMode);
+    NativeMode unit_mode;
 } Graph;
 typedef struct {
     const PackagePath **headers, **libraries;
     size_t header_count, library_count;
     NativeUnits units;
+    /* Original canonical paths remain available for duplicate detection.
+       Only staged entries distinct from the originals own a temporary file. */
+    NativeUnits staged;
+    NativeUnits wrapped_headers;
+    /* Private diagnostic text survives compiler and graph teardown. */
+    char *trace;
+    size_t trace_length;
 } NativePaths;
+
+FILE *package_open_unit(PackagePath **path);
+int package_remove_unit(PackagePath *path);
+
+/* The compiler also has its own module identities. Resolve an opaque
+   owner against this invocation's graph before reading a manifest. */
+static inline int package_has_provider(void *context, const void *owner, int units) {
+    Graph *graph = context;
+    for (Package *p = graph->packages; p; p = p->next)
+        if (p == owner)
+            return units ? p->manifest.native_units.type == TOML_ARRAY :
+                   p->manifest.native_headers.type == TOML_ARRAY ||
+                   p->manifest.native_libraries.type == TOML_ARRAY;
+    return 0;
+}
+
+static inline const char *package_prepared_source(void *context, const void *owner) {
+    Graph *graph = context;
+    for (Package *p = graph->packages; p; p = p->next)
+        if (p == owner) return p->prepared_source;
+    return NULL;
+}
+
+static inline NativeUnits package_link_units(const NativePaths *paths) {
+    return paths->staged.count || paths->staged.dir_count || paths->staged.framework_count ? paths->staged : paths->units;
+}
 
 /* Keep declared dependency order, then first-use order for standard imports. */
 static inline Package *package_native_dependency(Package *p, size_t index) {
@@ -63,13 +100,25 @@ static inline Package *package_native_dependency(Package *p, size_t index) {
     return index < p->import_count ? p->imports[index] : NULL;
 }
 
-static inline void package_select_native_paths(Graph *graph, const MeoSourceBuild *build) {
+static inline int package_source_headers(const Package *p) {
+    return p->manifest.native_sources.type != TOML_UNKNOWN &&
+           p->manifest.native_headers.type == TOML_ARRAY && p->manifest.native_headers.u.arr.size &&
+           p->manifest.native_linked_symbols.type == TOML_UNKNOWN &&
+           (p->manifest.native_libraries.type != TOML_ARRAY || !p->manifest.native_libraries.u.arr.size);
+}
+
+static inline void package_select_native_paths(Graph *graph, MeoSourceBuild *build) {
     if (build->needs_native)
         for (Package *p = graph->packages; p; p = p->next) {
             p->uses_symbol = build->uses_symbol;
             p->omit_native = !build->needs_native(p);
-            p->use_units = p->manifest.native_units.type == TOML_ARRAY &&
-                           build->needs_units && build->needs_units(p);
+            if (package_source_headers(p) && (build->needs_native(p) ||
+                    (build->needs_units && build->needs_units(p)))) {
+                p->omit_native = 0;
+                build->source_headers = 1;
+            }
+            p->use_settings = build->needs_units && build->needs_units(p);
+            p->use_units = p->manifest.native_units.type == TOML_ARRAY && p->use_settings;
         }
 }
 
@@ -142,6 +191,7 @@ int package_write_local_lock(FILE *file, Graph *graph, Package *root);
 int package_lock_equal(toml_datum_t a, toml_datum_t b);
 int package_local_lock(Graph *graph, Package *root, int update, int locked);
 char *package_read_native_sources(Package *p, const char *target, MeoUsesSymbol uses, void *binding);
-int package_collect_native_paths(Graph *graph, Package *root, NativePaths *paths);
-void package_free_native_paths(NativePaths *paths);
+int package_collect_native_paths(Graph *graph, Package *root, NativePaths *paths,
+                                 const MeoNativeContract *contracts);
+int package_free_native_paths(NativePaths *paths);
 #endif

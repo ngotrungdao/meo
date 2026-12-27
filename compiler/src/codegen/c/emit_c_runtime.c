@@ -10,7 +10,7 @@
 #include "../../../../runtime/memory/string_sink_runtime.h"
 #include "../../../../runtime/collections/map_runtime.h"
 
-void emit_c_runtime_prefix(FILE *output, const char *late_source, unsigned features) {
+void emit_c_runtime_prefix(FILE *output, const char *late_source, unsigned features, int source_headers) {
     StructType *oom = find_struct((Token){NAME, "OutOfMemoryException"});
     fprintf(output, "#define MEO_OOM_TYPE %u\n", (unsigned)oom->type);
     fputs(meo_runtime_headers, output);
@@ -24,6 +24,9 @@ void emit_c_runtime_prefix(FILE *output, const char *late_source, unsigned featu
     if (needs_sink || declares_sink || late_source) fputs(meo_sink_declaration, output);
     fputs("#ifndef MEO_UTF8_VIEW_DEFINED\n#define MEO_UTF8_VIEW_DEFINED\n"
           "struct meo_utf8_view { const char *bytes; size_t length; };\n#endif\n", output);
+    if (source_headers)
+        fputs("/* MEO_NATIVE_HEADER_INCLUDES */\n#ifndef MEO_NATIVE_HEADERS_INCLUDED\n"
+              "#error C struct headers must be supplied by the Meo driver\n#endif\n", output);
     if (meo_context->disabled_features & MEO_DISABLE_PROCESS_CHILDREN)
         fputs("#define MEO_NO_CHILDREN 1\n", output);
     for (Module *m = first_module(); m; m = m->next) {

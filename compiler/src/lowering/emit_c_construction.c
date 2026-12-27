@@ -78,7 +78,7 @@ const char *emit_c_commit_native_transfer(EmitCContext *ctx, Expression *argumen
     } else {
         raw = emit_c_format("meo_native_take_result_%d", ++ctx->temporary_id);
         StructType *structure = struct_for_type(function->external_result);
-        const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
+        const char *type = structure ? emit_c_native_record(structure) :
                            function->external_result == BOOL ? "_Bool" :
                            emit_c_type(function->external_result);
         fprintf(ctx->output, "    %s%s%s %s = %s;\n",
@@ -300,7 +300,7 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
         StructType *structure = struct_for_type(parameter->type);
         if (structure)
             emit_c_validate_native_struct(ctx, structure,
-                emit_c_format("(*(const struct %s *)%s->handle)", structure->name.text, resource));
+                emit_c_format("(*(const %s *)%s->handle)", emit_c_native_record(structure), resource));
         fputs("    }\n", ctx->output);
     }
     int needs_validation = 0;
@@ -339,8 +339,8 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
                         resource_code(binding));
             else if (structure)
                 emit_c_validate_native_struct(ctx, structure,
-                    emit_c_format("(*(const struct %s *)meo_native_resource_borrow(%s))",
-                                  structure->name.text,                                   resource_code(binding)));
+                    emit_c_format("(*(const %s *)meo_native_resource_borrow(%s))",
+                                  emit_c_native_record(structure), resource_code(binding)));
             continue;
         }
         /* Nullable scalar locals were staged and validated during copyback. */
@@ -392,21 +392,13 @@ Value emit_c_value_argument(EmitCContext *ctx, Binding *parameter, Expression *i
    A second declaration cannot turn an owner's destructor into a borrow. */
 static int calls_resource_release(Function *fn, Binding *resource) {
     Function *release = resource->native_resource_release;
-    return release && equal(fn->name.text, release->name.text);
-}
-
-static Expression *native_owner_input(CallArgument arg) {
-    return arg.input->kind == TRANSFER ? arg.input->left : arg.input;
+    return release && equal(native_symbol(fn), native_symbol(release));
 }
 
 const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *result, Expression *argument, Function *function,
                                             const char *arguments, NativeBorrow **borrows) {
-    if (callback_start(function))
-        fail("callback start function '%s' is only usable by NativeCallback", function->name.text);
-    if (function->parameters && function->parameters->native_release_nonzero)
-        fail("status release function is only usable by NativeResource");
     unsigned count = parameter_count(function);
-    CallArgument *bound = bind_call_arguments(argument, function, count);
+    CallArgument *bound = bind_native_arguments(argument, function, count);
     emit_c_note_call(ctx, function, bound, result);
     const char **values = allocate(count * sizeof(*values));
     Binding **resources = allocate(count * sizeof(*resources));
@@ -416,16 +408,6 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         Binding *p = bound[i].parameter;
         resources[bound[i].index] = NULL;
         transfers[bound[i].index] = p->native_take_policy != 0;
-        if (!p->native_take_policy && !p->native_owned_out) continue;
-        if (p->native_take_policy && bound[i].input->kind != TRANSFER)
-            fail("native transfer requires explicit transfer of a strong NativeResource local");
-        Expression *owner = native_owner_input(bound[i]);
-        for (unsigned j = 0; j < count; ++j) {
-            if (i == j || !same_resource_place(owner, native_owner_input(bound[j]))) continue;
-            if (p->native_take_policy || bound[j].parameter->native_take_policy)
-                fail("native transfer owner cannot also be passed as another argument");
-            fail("owned output owner cannot appear more than once in a call");
-        }
     }
     for (unsigned order = 0; order < count; order++) {
         Binding *parameter = bound[order].parameter;
@@ -442,8 +424,6 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             values[bound[order].index] = local ? resource_code(local) : "NULL";
             continue;
         }
-        if (function->external && (parameter->native_pointer || parameter->type == NATIVE_RESOURCE_ARG))
-            input->resource_parameter = parameter;
         if (parameter->native_take_policy) {
             Expression *owner = input->left;
             Binding *local = resource_argument(ctx, owner);
@@ -877,7 +857,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                             emit_c_name("meo_v_", borrow->local->name);
         if (borrow->erased_pointer) {
             StructType *structure = struct_for_type(borrow->type);
-            const char *native = structure ? emit_c_format("struct %s", structure->name.text) :
+            const char *native = structure ? emit_c_native_record(structure) :
                                  borrow->type == BOOL ? "_Bool" : emit_c_type(borrow->type);
             fprintf(ctx->output, "    %s%s *%s = %s;\n",
                     borrow->erased_pointer == 2 ? "const " : "", native,
@@ -974,7 +954,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 parameter = parameter->next;
             if (structure && parameter->native_pointer)
                 emit_c_validate_native_struct(ctx, structure,
-                    emit_c_format("(*(const struct %s *)%s)", structure->name.text, values[index]));
+                    emit_c_format("(*(const %s *)%s)", emit_c_native_record(structure), values[index]));
         }
     for (unsigned index = 0; index < count; index++)
         arguments = emit_c_format("%s%s%s", arguments, *arguments ? ", " : "", values[index]);

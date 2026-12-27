@@ -1,0 +1,146 @@
+{
+  "platform": "linux",
+  "compiler": "6fc9c3093ca79d0006774559777b01175afa29111cfbff4daafe1d55c2424b79",
+  "provider": "provider.a",
+  "manual_c_lines": {
+    "bridge.h": 1,
+    "bridge.c": 2,
+    "add.h": 1,
+    "provider.c": 2
+  },
+  "cases": [
+    {
+      "case": "bridge-only",
+      "expression": "bridge_sum(4,5)",
+      "declares_simple_add": false,
+      "provider_sha256": "b73dc6c5941a15d3a4e5de1bbb4734b903b247328208bbc4592505823429857d",
+      "before": {
+        "addapp": "a2efc8b7a935e044d729525447b84dbc9549b8369f2c05579604f2b722728992",
+        ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "check": {
+        "status": 1,
+        "first_error": "addapp/src/addapp/main.meo:3: native.linked_symbols entry 'simple_add' is not an external function in module 'adder'",
+        "stdout": ""
+      },
+      "lsp": [
+        {
+          "range": {
+            "start": {
+              "line": 2,
+              "character": 7
+            },
+            "end": {
+              "line": 2,
+              "character": 12
+            }
+          },
+          "severity": 1,
+          "code": 1550244251,
+          "source": "meo",
+          "message": "native.linked_symbols entry 'simple_add' is not an external function in module 'adder'"
+        }
+      ],
+      "build": {
+        "status": 1,
+        "first_error": "addapp/src/addapp/main.meo:3: native.linked_symbols entry 'simple_add' is not an external function in module 'adder'",
+        "stdout": ""
+      },
+      "after_build": {
+        "addapp": "a2efc8b7a935e044d729525447b84dbc9549b8369f2c05579604f2b722728992",
+        ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "run": {
+        "status": 1,
+        "first_error": "addapp/src/addapp/main.meo:3: native.linked_symbols entry 'simple_add' is not an external function in module 'adder'",
+        "stdout": ""
+      },
+      "after_run": {
+        "addapp": "a2efc8b7a935e044d729525447b84dbc9549b8369f2c05579604f2b722728992",
+        ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "selection_observed_at": "build and run",
+      "selected_inputs": {}
+    },
+    {
+      "case": "unused-extern",
+      "expression": "bridge_sum(4,5)",
+      "declares_simple_add": true,
+      "provider_sha256": "b73dc6c5941a15d3a4e5de1bbb4734b903b247328208bbc4592505823429857d",
+      "before": {
+        "addapp": "4adc1892d5e447d1887a9fdf2aabcc20414ebffd12afe6cef370fd08c2c49bc4",
+        ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "check": {
+        "status": 0,
+        "first_error": null,
+        "stdout": ""
+      },
+      "lsp": [],
+      "build": {
+        "status": 1,
+        "first_error": "ld.lld: error: undefined symbol: simple_add",
+        "stdout": ""
+      },
+      "after_build": {
+        "addapp": "4adc1892d5e447d1887a9fdf2aabcc20414ebffd12afe6cef370fd08c2c49bc4",
+        ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "run": {
+        "status": 1,
+        "first_error": "ld.lld: error: undefined symbol: simple_add",
+        "stdout": ""
+      },
+      "after_run": {
+        "addapp": "4adc1892d5e447d1887a9fdf2aabcc20414ebffd12afe6cef370fd08c2c49bc4",
+        ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "selection_observed_at": "build and run",
+      "selected_inputs": {
+        "source": "bridge.h",
+        "unit": "bridge.c"
+      }
+    },
+    {
+      "case": "control",
+      "expression": "simple_add(2,2) + bridge_sum(2,3)",
+      "declares_simple_add": true,
+      "provider_sha256": "b73dc6c5941a15d3a4e5de1bbb4734b903b247328208bbc4592505823429857d",
+      "before": {},
+      "check": {
+        "status": 0,
+        "first_error": null,
+        "stdout": ""
+      },
+      "lsp": [],
+      "generated_c_bytes": 233209,
+      "clean_build_ms": 499.58,
+      "build": {
+        "status": 0,
+        "first_error": null,
+        "stdout": "<root>/addapp/build/addapp"
+      },
+      "after_build": {
+        "addapp": "6bddcfefae72ad00dae4788dfdb9d33991c007722f2a331c113ef42c9c4602e7",
+        ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "run": {
+        "status": 0,
+        "first_error": null,
+        "stdout": "9"
+      },
+      "after_run": {
+        "addapp": "ec76b48dd92777ffa0a8f5f523aaa507aab7b3cdd0a2823204b871c3ea76d69f",
+        ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "executable_bytes": 46512,
+      "selection_observed_at": "post-run unit rejection",
+      "selected_inputs": {
+        "source": "bridge.h",
+        "unit": "bridge.c",
+        "header": "add.h",
+        "library": "provider.a"
+      }
+    }
+  ]
+}

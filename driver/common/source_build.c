@@ -30,9 +30,9 @@ static int prepare_source(MeoSourceBuild *build, void *context) {
     SourceInputs *inputs = context;
     NativePaths *a = &inputs->adapters, *m = &inputs->merged;
     package_select_native_paths(&inputs->graph, build);
-    if (!package_collect_native_paths(&inputs->graph, NULL, a))
+    if (!package_collect_native_paths(&inputs->graph, NULL, a, build->contracts))
         return 0;
-    meo_link_units = a->units;
+    meo_link_units = package_link_units(a);
     if (!a->header_count && !a->library_count)
         return 1;
     if (a->library_count && build->target && !strcmp(build->target, "ios-arm64-simulator")) {
@@ -63,11 +63,16 @@ static int prepare_source(MeoSourceBuild *build, void *context) {
 int driver_run_source_build(const MeoSourceBuild *build) {
     SourceInputs inputs = {0};
     inputs.graph.target = build->target;
+    inputs.graph.preprocess = package_preprocess_native;
+    inputs.graph.unit_mode = MEO_UNIT_IR;
     MeoSourceBuild source = *build;
     source.readiness = package_readiness;
     source.inline_provider = package_inline_provider;
     source.load_source = package_load_source;
     source.load_default_binding = package_load_default_binding;
+    source.provider_context = &inputs.graph;
+    source.has_provider = package_has_provider;
+    source.prepared_source = package_prepared_source;
     source.prepare = prepare_source;
     source.prepare_context = &inputs;
     NativePaths saved = {0};
@@ -89,7 +94,8 @@ int driver_run_source_build(const MeoSourceBuild *build) {
         *build->library_count = saved.library_count;
         free(inputs.merged.libraries);
     }
+    if (!ok && inputs.adapters.trace) fputs(inputs.adapters.trace, stderr);
     meo_link_units = previous;
-    package_free_native_paths(&inputs.adapters);
+    if (!package_free_native_paths(&inputs.adapters)) ok = 0;
     return ok;
 }

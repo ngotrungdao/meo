@@ -265,7 +265,7 @@ const char *compiler_select_sources(MeoSourceBuild *build) {
             fail("inconsistent default provider identity");
         owner = package;
         NativeUse *entry = allocate(sizeof(*entry));
-        *entry = (NativeUse){fn, fn->name.text, uses};
+        *entry = (NativeUse){fn, native_symbol(fn), uses};
         uses = entry;
     }
     if (!uses) return NULL;

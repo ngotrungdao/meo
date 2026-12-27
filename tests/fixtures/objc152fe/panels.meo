@@ -1,0 +1,54 @@
+module panels;
+import std.console { print };
+extern "C" c_int panel_count(c_int v_key);
+extern "C" void panel_fail(c_int v_site);
+exception PanelError { int64 v_reason; }
+
+void requireActive(bool v_throw) { unsafe {
+    NativeResource s_strong = new NativeResource(null, mb_release_StrongPanel);
+    if (mb_StrongPanel_c_newWithValue_(7, s_strong) != 0 ||
+        mb_StrongPanel_i_install_(s_strong) != 0) { throw PanelError(1); }
+    if (v_throw) { throw PanelError(77); }
+} }
+
+public int64 exercise(bool v_show) { unsafe {
+    NativeResource s_weak = new NativeResource(null, mb_release_WeakPanel);
+    if (mb_WeakPanel_c_newWithValue_(3, s_weak) != 0) { return -1; }
+    MbAnswer v_set = mb_WeakPanel_i_setValue_(s_weak, 7);
+    MbAnswer v_base = mb_WeakPanel_i_value(s_weak);
+    MbAnswer v_override = mb_WeakPanel_i_score(s_weak);
+    if (v_set.v_status != 0 || v_base.v_status != 0 || v_override.v_status != 0
+        || v_base.v_integer != 7 || v_override.v_integer != 17) { return -2; }
+    if (mb_WeakPanel_i_install_(s_weak) != 0 || panel_count(5) != 0) { return -3; }
+    MbAnswer v_absent = mb_WeakPanel_i_emit(s_weak);
+    if (v_absent.v_status != 0 || v_absent.v_integer != -20) { return -4; }
+    if (mb_WeakPanel_i_remove_(s_weak) != 0 || mb_WeakPanel_i_remove_(s_weak) != 0) { return -5; }
+    s_weak.close();
+    NativeResource s_strong = new NativeResource(null, mb_release_StrongPanel);
+    if (mb_StrongPanel_c_newWithValue_(7, s_strong) != 0 || mb_StrongPanel_i_install_(s_strong) != 0
+        || panel_count(5) != 1) { return -6; }
+    MbAnswer v_super = mb_StrongPanel_i_score(s_strong);
+    panel_fail(2);
+    if (mb_StrongPanel_i_install_(s_strong) != -9 || panel_count(4) != 1) { return -7; }
+    panel_fail(3);
+    if (mb_StrongPanel_i_install_(s_strong) != 31 || panel_count(4) != 1) { return -8; }
+    MbAnswer v_still = mb_StrongPanel_i_emit(s_strong);
+    if (mb_StrongPanel_i_install_(s_strong) != 0 || panel_count(5) != 1) { return -9; }
+    NativeResource s_moved = new NativeResource(transfer s_strong);
+    MbAnswer v_present = mb_StrongPanel_i_emit(s_moved);
+    if (v_super.v_status != 0 || v_super.v_integer != 7 || v_still.v_status != 0
+        || v_still.v_integer != 42 || v_present.v_status != 0 || v_present.v_integer != 42) { return -10; }
+    s_moved.close();
+    try { requireActive(true); }
+    catch (PanelError v_e) { if (v_e.v_reason != 77) { return -11; } }
+    requireActive(false);
+    if (v_show) {
+        print(v_base.v_integer);
+        print(v_override.v_integer);
+        print(v_absent.v_integer);
+        print(v_present.v_integer);
+    }
+    if (panel_count(0) != panel_count(1) || panel_count(2) != panel_count(3)
+        || panel_count(7) != 3) { return -12; }
+    return panel_count(4) + panel_count(5) + panel_count(6) + panel_count(13) + panel_count(14);
+} }

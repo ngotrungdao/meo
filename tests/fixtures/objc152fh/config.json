@@ -1,0 +1,9 @@
+{
+  "module":"desktop", "headers":["api.h"], "implementation":"desktop.m",
+  "control":"control.c", "support":"support.h", "wrapper":"desktop.meo",
+  "frameworks":["AppKit","Metal"],
+  "blocks":{"TransferJob":{
+    "newCopy:":{"kind":"once","cancel":"invalidate","last_use":"final-copy-release"},
+    "newHeld:":{"kind":"once","cancel":"invalidate","last_use":"final-copy-release"}
+  }}
+}

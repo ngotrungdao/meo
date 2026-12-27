@@ -33,6 +33,40 @@ The current compiler supports:
 - native C declarations/calls, typed arrays, opaque pointers, owned outputs,
   conditional native ownership transfers and standalone library ABI v2
   slices described in the design records;
+- [thin, nested and wide-index native archives](../language/native-packages.md#portable-archive-inputs)
+  and [offline scalar C bitcode conversion](../language/native-packages.md#preparing-llvm-bitcode-offline)
+  on Windows x64, Linux x64 and experimental macOS arm64 within the
+  [verified profile](../language/native-packages.md#portable-archive-inputs),
+- [macOS arm64 static archives](../language/native-packages.md#static-archives-on-macos-arm64)
+  in experimental release, debug and exported library builds, including
+  mixed archive and dylib providers with
+  [SDK frameworks](../language/native-packages.md#combining-archives-and-sdk-frameworks)
+  on the [verified SDK configurations](../records/phase-15/sdk-compatibility.md);
+- an experimental [Objective-C package example](../language/native-packages.md#objective-c-behind-a-c-interface)
+  for macOS arm64 using private C bindings, entry-thread delivery and
+  deterministic resource cleanup. The [private dispatch trial](../language/native-packages.md#private-typed-dispatch-trial)
+  verifies six fixed message signatures. [Author tooling](../language/native-packages.md#generate-reviewed-objective-c-bindings)
+  generates reviewed scalar and void bindings for those signatures.
+  [Typed object bindings](../language/native-packages.md#review-objective-c-object-ownership)
+  cover reviewed factories, initialization, retain, copy, consumption
+  and owned byte snapshots on sealed classes.
+  [Inherited calls and native delegates](../language/native-packages.md#bind-an-inherited-method-or-native-delegate)
+  support one reviewed superclass and fixed native notifications and replies.
+  [Block adapters](../language/native-packages.md#bridge-a-reviewed-block)
+  use fixed native replies and the existing retained integer notification API.
+  [Tested examples](../records/phase-15/objc-verification.md) include eleven
+  generated operations and a private Apple provider for Foundation, offscreen
+  AppKit and a bounded Metal copy.
+  The [Swift example](../language/native-packages.md#swift-through-a-c-provider)
+  uses four C exports. The [window fixture](../language/native-packages.md#window-provider-lifecycle)
+  exercises polling and deterministic cleanup. See the
+  [desktop release decision](../records/phase-15/release-review.md) for
+  the verified platform combinations and remaining limitations.
+- [retained integer notifications](../language/native-packages.md#native-notifications-and-immediate-replies)
+  with four pending values, explicit dispatch and final acknowledgement.
+  [Immediate replies](native-review.md#choose-where-a-callback-gets-its-answer)
+  stay native. Applications can make decisions between cursor calls.
+  General synchronous Meo callbacks and public byte events remain deferred.
 - explicit class copies for eligible classes, including inherited fields,
   generic base/specialization fields and constructor bypass;
 - standard packages (`console`, `filesystem`, `process`, `net`, `text`,
@@ -58,6 +92,41 @@ The current compiler supports:
   adapter; normal builds are unchanged. `meo check [path]` now validates a
   project root or source path through the reusable analysis service without
   emitting C, running native validation or leaving build artifacts.
+  [Native package analysis](../roadmap.md#141--make-analysis-and-installed-builds-agree)
+  covers prebuilt and mixed providers in the CLI and LSP. Build the package
+  to check the C headers and native inputs.
+  Offline [C header inspection](../language/native-packages.md#offline-package-review-and-delivery)
+  reports public declarations, target layouts and excluded names using the
+  package configuration. [Versioned author reviews](native-review.md)
+  check per-function ownership and lifetimes and reject stale generation.
+  [Package generation](native-review.md#generate-a-package) emits private
+  scalar, string and typed resource bindings plus selected C adapters.
+  [Generated resource support](native-review.md#generate-resource-owners)
+  includes ordered field cleanup, conditional transfer, staged byte
+  transforms and private C helpers for child keys and retained copies.
+  Authors supply the public API, native deletion and replacement hooks.
+  [Generated notifications](native-review.md#generate-bounded-events)
+  support reviewed C integer fields, four pending snapshots, nonblocking
+  polling and acknowledged stop on desktop executables. Providers still
+  handle immediate replies in C. Asynchronous buffer retention is deferred.
+  An independent [Nuklear package](native-review.md#exercise-an-immediate-mode-package)
+  demonstrates generated input and widget operations, a Meo counter
+  and UTF-8 editor, and a package-owned software renderer.
+  [Desktop checks](../records/phase-15/nuklear.md) present one frame
+  with scripted input. The fixture requires a pinned local header.
+  The [LVGL example](native-review.md#exercise-a-persistent-object-tree)
+  uses the same presenters, a generated child registry and queued
+  notifications. Its [verification record](../records/phase-15/lvgl.md)
+  covers recursive replacement, stale events and shutdown during a flush.
+  The native display backend stays in the example package.
+  The [published samples](native-review.md#build-a-published-sample) bundle
+  reviewed SQLite, Nuklear and LVGL packages with CLI consumers. All three
+  build offline with the matching extracted Meo toolchain. The
+  [delivery record](../records/phase-15/publication.md) covers reproducibility,
+  scripted presentation, failure recovery and cleanup on Windows x64,
+  WSL Linux x64 and experimental macOS arm64. The application code is Meo.
+  Both GUI package authors still supply toolkit-specific C templates and
+  native lifetime or rendering hooks.
   `meo test [path]` now discovers `src/*_test/` modules, generates a runner for
   `bool test_*()` functions, publishes test executables as separate
   `build/__meo_test_<module>` artifacts and reports per-test pass/fail lines

@@ -420,21 +420,22 @@ void main() {
         def build_copy_probe():
             if os.name == "nt":
                 build_windows_executable(compiler, exe, [probe, provider], root, include_dirs=[root],
-                                         extra_flags=["-DMEO_RUNTIME_VALIDATE"])
+                                         extra_flags=["-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS"])
             else:
-                run(cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", exe, probe, provider, "-lm")
+                run(cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root, "-o", exe, probe, provider, "-lm")
         build_copy_probe()
         if run(exe) != copy_expected:
             raise RuntimeError("pointer copy allocation probe failed")
-        for failure in range(1, 33):
+        baseline = subprocess.run([str(exe), "count"], cwd=root, check=True,
+                                  capture_output=True, text=True, timeout=120)
+        count = re.search(r"allocation attempts (\d+)", baseline.stderr)
+        if not count or not int(count[1]):
+            raise RuntimeError(f"missing pointer copy allocation count: {baseline}")
+        for failure in range(1, int(count[1]) + 1):
             result = subprocess.run([str(exe), str(failure)], cwd=root, capture_output=True, text=True, timeout=120)
-            if result.returncode == 0:
-                break
             if result.returncode != 1 or not re.search(
                     r"MEO (object allocation|string allocation|native buffer allocation|exception storage) failed", result.stderr):
                 raise RuntimeError(f"pointer copy allocation failure {failure}: {result.stderr}")
-        else:
-            raise RuntimeError("pointer copy allocation sweep exceeded limit")
         # Directly exercise overlapping ranges without asking a C callee to
         # retain a call-scoped NativeBuffer address.
         overlap = root / "overlap.c"

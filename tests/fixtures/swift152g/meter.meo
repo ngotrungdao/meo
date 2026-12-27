@@ -1,0 +1,20 @@
+module meter;
+import std.console { print };
+public int64 snapshot() { unsafe {
+    NativeResource s_no = new NativeResource(meter_open(1), meter_close);
+    NativeResource s_partial = new NativeResource(meter_open(2), meter_close);
+    if (s_no.isOpen() || s_partial.isOpen()) { return -1; }
+    NativeResource s_item = new NativeResource(meter_open(0), meter_close);
+    if (!s_item.isOpen()) { return -2; }
+    NativeBuffer s_bytes = new NativeBuffer(8);
+    s_bytes[0] = 42;
+    if (meter_write(s_item, s_bytes, 7, 0) != -2 || meter_write(s_item, s_bytes, 8, 1) != -3 ||
+        s_bytes[0] != 42 || meter_take(transfer s_item, 1) != -4 || !s_item.isOpen()) { return -3; }
+    int64 v_size = meter_write(s_item, s_bytes, 8, 0);
+    if (meter_take(transfer s_item, 0) != 0 || s_item.isOpen()) { return -4; }
+    s_item.close();
+    s_item.close();
+    if (s_bytes[0] != 65 || s_bytes[1] != 0 || s_bytes[2] != 195 || s_bytes[3] != 169 ||
+        s_bytes[4] != 240 || s_bytes[5] != 159 || s_bytes[6] != 152 || s_bytes[7] != 128) { return -5; }
+    return v_size;
+} }

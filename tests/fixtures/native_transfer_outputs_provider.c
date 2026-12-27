@@ -137,3 +137,10 @@ int combo_mixed(struct Combo *input, struct Combo **out, int result) {
     }
     return result;
 }
+
+/* A failed call still hands back one live, unconditionally owned output. */
+int combo_partial(struct Combo **first, struct Combo **second) {
+    if (*first || *second || first == second) abort();
+    *first = combo_open(0);
+    return -7;
+}

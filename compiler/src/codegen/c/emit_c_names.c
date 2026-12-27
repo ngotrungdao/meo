@@ -43,7 +43,7 @@ const char *emit_c_name(const char *prefix, const char *name) {
         for (;;) {
             int conflict = 0;
             for (Function *function = function_bucket(name); function; function = function->next_in_bucket)
-                if (function->external && equal(function->name.text, name)) {
+                if (function->external && equal(native_symbol(function), name)) {
                     conflict = 1;
                     break;
                 }

@@ -146,10 +146,66 @@ int meo_parse_dependency(MeoDependency *result, toml_datum_t table,
     return 0;
 }
 
+static int native_settings(MeoManifest *m, toml_datum_t native, const char *path) {
+    toml_datum_t dirs = m->include_dirs = toml_get(native, "include_dirs");
+    if (dirs.type != TOML_UNKNOWN) {
+        if (dirs.type != TOML_ARRAY || !dirs.u.arr.size) goto bad_dirs;
+        for (int i = 0; i < dirs.u.arr.size; i++) {
+            toml_datum_t dir = dirs.u.arr.elem[i];
+            if (dir.type != TOML_STRING || !dir.u.str.len ||
+                strlen(dir.u.str.ptr) != (size_t)dir.u.str.len ||
+                strpbrk(dir.u.str.ptr, "\"\r\n:") || *dir.u.str.ptr == '/' ||
+                *dir.u.str.ptr == '\\') goto bad_dirs;
+        }
+    }
+    toml_datum_t defs = m->defines = toml_get(native, "defines");
+    if (defs.type != TOML_UNKNOWN) {
+        if (defs.type != TOML_TABLE || !defs.u.tab.size) goto bad_defs;
+        for (int i = 0; i < defs.u.tab.size; ++i) {
+            const char *key = defs.u.tab.key[i];
+            toml_datum_t value = defs.u.tab.value[i];
+            if (*key < 'A' || *key > 'Z' || !strncmp(key, "MEO_", 4) ||
+                strspn(key, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != (size_t)defs.u.tab.len[i] ||
+                value.type != TOML_INT64 || value.u.int64 < INT32_MIN || value.u.int64 > INT32_MAX)
+                goto bad_defs;
+        }
+    }
+    toml_datum_t platform = toml_get(native, "platform");
+    if (platform.type != TOML_UNKNOWN) {
+        if (platform.type != TOML_TABLE || platform.u.tab.size != 1) goto bad_platform;
+        toml_datum_t mac = toml_get(platform, "macos");
+        if (mac.type != TOML_TABLE || mac.u.tab.size != 1) goto bad_platform;
+        toml_datum_t frameworks = toml_get(mac, "frameworks");
+        if (frameworks.type != TOML_ARRAY || !frameworks.u.arr.size) goto bad_platform;
+        for (int i = 0; i < frameworks.u.arr.size; ++i) {
+            toml_datum_t name = frameworks.u.arr.elem[i];
+            if (name.type != TOML_STRING || !name.u.str.len) goto bad_platform;
+            const char *key = name.u.str.ptr;
+            const char *letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+            if (!*key || !strchr(letters, *key) ||
+                strspn(key, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") !=
+                    (size_t)name.u.str.len) goto bad_platform;
+            for (int j = 0; j < i; ++j)
+                if (!strcmp(key, frameworks.u.arr.elem[j].u.str.ptr)) goto bad_platform;
+        }
+        m->frameworks = frameworks;
+    }
+    return 1;
+bad_dirs:
+    fprintf(stderr, "%s: native.include_dirs requires package-relative directories\n", path);
+    return 0;
+bad_defs:
+    fprintf(stderr, "%s: native.defines requires uppercase non-MEO_ identifiers and signed 32-bit integers\n", path);
+    return 0;
+bad_platform:
+    fprintf(stderr, "%s: native.platform.macos.frameworks requires distinct SDK framework names\n", path);
+    return 0;
+}
+
 int meo_parse_manifest(MeoManifest *manifest, const char *path, const char *text, int length) {
     static const char *const root_keys[] = {"package", "dependencies", "native", NULL};
     static const char *const package_keys[] = {"name", "kind", "version", "entry", "stdlib_revision", NULL};
-    static const char *const native_keys[] = {"headers", "libraries", "sources", "units", "source", "linked_symbols", "readiness", "select", NULL};
+    static const char *const native_keys[] = {"headers", "libraries", "sources", "units", "source", "linked_symbols", "readiness", "select", "include_dirs", "defines", "platform", NULL};
     memset(manifest, 0, sizeof(*manifest));
     manifest->document = toml_parse(text, length);
     if (!manifest->document.ok) {
@@ -214,7 +270,7 @@ int meo_parse_manifest(MeoManifest *manifest, const char *path, const char *text
         goto invalid;
     }
     if (native.type == TOML_TABLE) {
-        if (!check_keys(native, path, "native", native_keys))
+        if (!check_keys(native, path, "native", native_keys) || !native_settings(manifest, native, path))
             goto invalid;
         if (!string_field(native, "readiness", path, "native", 0, 1, &manifest->readiness))
             goto invalid;
@@ -317,7 +373,8 @@ int meo_parse_manifest(MeoManifest *manifest, const char *path, const char *text
                 }
             }
             manifest->native_linked_symbols = symbols;
-        } else if (inline_c && headers) {
+        } else if (inline_c && headers && manifest->native_libraries.type == TOML_ARRAY &&
+                   manifest->native_libraries.u.arr.size) {
             fprintf(stderr, "%s: native.source with native.headers requires native.linked_symbols\n", path);
             goto invalid;
         }

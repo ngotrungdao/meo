@@ -2,6 +2,7 @@
 #include "emit_c_dispatch.h"
 #include "emit_c_lowering.h"
 #include "emit_c_callable.h"
+#include "emit_c_literals.h"
 #include "emit_c_names.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
@@ -38,7 +39,7 @@ const char *emit_c_inout_name(Function *function) {
     for (;;) {
         int conflict = 0;
         for (Function *other = meo_context->functions; other; other = other->next)
-            if (other->external && equal(other->name.text, name)) {
+            if (other->external && equal(native_symbol(other), name)) {
                 conflict = 1;
                 break;
             }
@@ -55,7 +56,22 @@ void emit_c_inout_copyback(FILE *output, Function *function) {
                     emit_c_name("meo_inout_", parameter->name), emit_c_parameter_name(parameter));
 }
 
-static void named_signature(FILE *output, Function *function, const char *name, int inout) {
+/* Clang reports a conflicting prototype at the C header and points back to
+   the identifier in our validation stream. Start the identifier on its own
+   logical line so the C spelling of the return type cannot shift its byte
+   column. Do not put these directives in generated application code. */
+static void validation_location(FILE *output, Token name) {
+    const SourceFile *file = name.range.file;
+    if (!file || !file->path || name.line <= 0 || (size_t)name.line > file->line_count)
+        return;
+    fprintf(output, "\n#line %d ", name.line);
+    emit_c_directive_path(output, file->path);
+    fputc('\n', output);
+    for (size_t i = file->lines[name.line - 1]; i < name.range.begin; ++i)
+        fputc(' ', output);
+}
+
+static void named_signature(FILE *output, Function *function, const char *name, int inout, int validating) {
     if (emit_c_is_entry(function)) {
         fputs("#if defined(MEO_PROCESS_ARGV) && !defined(MEO_TASKS)\nint MEO_ENTRY(int meo_argc, char **meo_argv)\n"
                   "#else\nint MEO_ENTRY(void)\n#endif\n", output);
@@ -64,15 +80,18 @@ static void named_signature(FILE *output, Function *function, const char *name, 
     Type result = function->external ? function->external_result : function->type;
     StructType *result_struct = function->external ? struct_for_type(result) : NULL;
     const char *result_type = string_sink_result(function) || function->native_result_release.text ? "void" :
-                              result_struct ? emit_c_format("struct %s", result_struct->name.text) :
+                              result_struct ? emit_c_native_record(result_struct) :
                               function->external && result == BOOL ? "_Bool" : emit_c_type(result);
     if (function->external_borrowed_result || function->external_owned_result || function->external_erased_result)
-        fprintf(output, "%s%s *%s(", (function->external_borrowed_result == 2 ||
-                                       function->external_owned_result == 2 ||
-                                       function->external_erased_result == 2) ? "const " : "",
-                result_type, name);
+        fprintf(output, "%s%s *", (function->external_borrowed_result == 2 ||
+                                    function->external_owned_result == 2 ||
+                                    function->external_erased_result == 2) ? "const " : "",
+                result_type);
     else
-        fprintf(output, "%s %s(", result_type, name);
+        fprintf(output, "%s ", result_type);
+    if (validating)
+        validation_location(output, function->name);
+    fprintf(output, "%s(", name);
     if (string_sink_result(function)) {
         fputs("const struct meo_string_sink *meo_output", output);
         if (function->parameters) fputs(", ", output);
@@ -128,7 +147,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
         }
         if (parameter->native_pointer || parameter->native_erased_pointer) {
             StructType *structure = struct_for_type(parameter->type);
-            const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
+            const char *type = structure ? emit_c_native_record(structure) :
                                parameter->type == BOOL ? "_Bool" :
                                emit_c_type(parameter->type);
             if (parameter->native_pointer && parameter->native_erased_pointer)
@@ -143,7 +162,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
             continue;
         }
         StructType *native_struct = function->external ? struct_for_type(parameter->type) : NULL;
-        const char *type = native_struct ? emit_c_format("struct %s", native_struct->name.text) :
+        const char *type = native_struct ? emit_c_native_record(native_struct) :
                            parameter->type == OBJECT && parameter->list_type ? "MeoEmbeddedList *" :
                            parameter->type == OBJECT && parameter->runtime_type == RT_NATIVE_BUFFER ?
                            "MeoNativeBuffer *" : function->external && parameter->type == BOOL ?
@@ -180,12 +199,18 @@ void emit_c_site_signature(FILE *output, Function *function) {
 void emit_c_signature(FILE *output, Function *function) {
     if (!function->external && !emit_c_is_entry(function))
         fputs("MEO_INTERNAL ", output);
-    named_signature(output, function, emit_c_function_name(function), 0);
+    named_signature(output, function, emit_c_function_name(function), 0, 0);
+}
+
+void emit_c_validation_declaration(FILE *output, Function *function) {
+    fputs("extern ", output);
+    named_signature(output, function, emit_c_function_name(function), 0, 1);
+    fputs(";\n#line 1 \"<Meo native validation>\"\n", output);
 }
 
 void emit_c_inout_signature(FILE *output, Function *function) {
     fputs("MEO_INTERNAL ", output);
-    named_signature(output, function, emit_c_inout_name(function), 1);
+    named_signature(output, function, emit_c_inout_name(function), 1, 0);
 }
 
 void emit_c_virtual_dispatch(FILE *output, Function *root) {
@@ -194,7 +219,7 @@ void emit_c_virtual_dispatch(FILE *output, Function *root) {
         arguments = emit_c_format("%s, %s", arguments,
                            emit_c_parameter_name(parameter));
     fputs("MEO_INTERNAL ", output);
-    named_signature(output, root, emit_c_dispatch_name(root), 0);
+    named_signature(output, root, emit_c_dispatch_name(root), 0, 0);
     fputs(" {\n"
           "    MeoObject *receiver = meo_weak_target(meo_this_arg);\n"
           "    if (!receiver) abort();\n"

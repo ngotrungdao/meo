@@ -1,0 +1,12 @@
+{
+  "module": "tokens",
+  "headers": ["ticket.h"],
+  "owners": {
+    "DemoTicket": {"release": "release", "snapshot": ["bytes", "length"]},
+    "UnknownTicket": {"release": "release"}
+  },
+  "support": "support.h",
+  "wrapper": "tokens.meo",
+  "implementation": "ticket.m",
+  "control": "control.c"
+}

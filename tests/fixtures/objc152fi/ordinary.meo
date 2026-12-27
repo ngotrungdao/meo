@@ -1,0 +1,31 @@
+module ordinary;
+public int64 exercise() { unsafe {
+    NativeResource s_item = new NativeResource(null, mb_release_MEOReference);
+    NativeResource s_copy = new NativeResource(null, mb_release_MEOReference);
+    if (mb_MEOReference_c_newWithValue_(21, s_item) != 0 || !s_item.isOpen()) { return -1; }
+    MbAnswer v_constant = mb_MEOReference_c_defaultValue();
+    MbAnswer v_read = mb_MEOReference_i_value(s_item);
+    MbAnswer v_status = mb_MEOReference_i_setValue_(s_item, 41);
+    MbAnswer v_sum = mb_MEOReference_i_add_to_(s_item, -1, 43);
+    MbAnswer v_yes = mb_MEOReference_i_matchesNumber_(s_item, 41);
+    MbAnswer v_no = mb_MEOReference_i_matchesNumber_(s_item, -1);
+    MbAnswer v_scale = mb_MEOReference_i_scale_by_(s_item, (1.625).toFloat32(), 2.0);
+    MbAnswer v_full = mb_MEOReference_i_firstByte_(s_item, true, 255);
+    MbAnswer v_empty = mb_MEOReference_i_firstByte_(s_item, false, 0);
+    MbAnswer v_same = mb_MEOReference_i_maybe_(s_item, true);
+    MbAnswer v_null = mb_MEOReference_i_maybe_(s_item, false);
+    if (v_constant.v_status != 0 || v_read.v_status != 0 || v_status.v_status != 0 ||
+        v_sum.v_status != 0 || v_yes.v_status != 0 || v_no.v_status != 0 || v_scale.v_status != 0 ||
+        v_full.v_status != 0 || v_empty.v_status != 0 || v_same.v_status != 0 || v_null.v_status != 0 ||
+        v_read.v_integer != 21 || v_constant.v_integer != 21 || v_sum.v_integer != 42 ||
+        v_yes.v_integer != 1 || v_no.v_integer != 0 || v_scale.v_real != 3.25 ||
+        v_full.v_integer != 255 || v_empty.v_integer != -1 || v_same.v_integer != 1 || v_null.v_integer != 0) {
+        return -2;
+    }
+    if (mb_MEOReference_i_copy(s_item, s_copy) != 0 || !s_copy.isOpen()) { return -3; }
+    v_status = mb_MEOReference_i_setValue_(s_item, 99);
+    s_item.close();
+    MbAnswer v_result = mb_MEOReference_i_value(s_copy);
+    if (v_status.v_status != 0 || v_result.v_status != 0) { return -4; }
+    return v_result.v_integer;
+} }

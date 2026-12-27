@@ -20,32 +20,10 @@ void emit_utf8_error(EmitCContext *ctx, Expression *call, const char *result) {
     emit_provider_error(ctx, call->token, call->conversion_provider, result, "reason", "offset");
 }
 
-static int async_adapter(Function *fn) {
-    return fn && fn->external && fn->external_result == INTEGER &&
-           !fn->external_owned_result && !fn->external_borrowed_result && !fn->external_erased_result;
-}
-
-static int async_pointer(Binding *p) {
-    return p && p->native_pointer && !p->native_owned_out && !p->native_take_policy &&
-           !p->native_release_nonzero && !p->native_erased_pointer && !p->native_nullable &&
-           !p->native_struct_array && !p->native_string_depth;
-}
-
 static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *binding, const char *buffer) {
-    if (!call->unsafe_context)
-        fail("NativeBuffer.runAsync requires an unsafe block");
-    if (binding->type != OBJECT || call->left->kind != VARIABLE || call->weak_access)
-        fail("runAsync requires a strong local NativeBuffer");
+    Function *fn = resolve_buffer_worker(call, binding);
     Expression *adapter = call->arguments;
-    if (!adapter || adapter->kind != VARIABLE || !adapter->next || call->type_arguments ||
-        find_local(adapter->token.text))
-        fail("runAsync expects a native adapter, optional resources, optional error buffer and timeout");
-    Function *fn = find_function(adapter->token);
-    Binding *bytes = async_adapter(fn) ? fn->parameters : NULL;
-    Binding *length = bytes ? bytes->next : NULL;
-    if (!async_pointer(bytes) || bytes->native_pointer != 2 || bytes->type != TYPE_UINT8 ||
-        !length || length->type != INTEGER || length->native_pointer || length->native_erased_pointer)
-        fail("runAsync requires an extern C int64 adapter with c_inout uint8 and int64 parameters");
+    Binding *length = fn->parameters->next;
     Expression *timeout = adapter->next;
     const char *handles = "", *errors = "NULL";
     unsigned count = 0;
@@ -57,12 +35,11 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
         Binding *owner = timeout->kind == VARIABLE ? find_local(timeout->token.text) : NULL;
         if (!resource_owner(owner) || owner->native_resource_contract.text || !timeout->next)
             fail("runAsync requires a strong local NativeResource");
-        if (!async_pointer(p) || owner->native_resource_pointee != p->type)
+        if (!native_async_pointer(p) || owner->native_resource_pointee != p->type)
             fail("runAsync resource does not match the adapter pointer");
         for (Expression *arg = adapter->next; arg != timeout; arg = arg->next)
             if (equal(arg->token.text, timeout->token.text))
                 fail("runAsync requires distinct resource owners");
-        timeout->resource_parameter = p;
         handles = emit_c_format("%s%s%s", handles, count ? ", " : "", emit_c_name("meo_v_", timeout->token.text));
         ++count;
         timeout = timeout->next;
@@ -70,7 +47,7 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
     int diagnostics = p && p->native_pointer == 2;
     if (diagnostics) {
         Binding *size = p->next;
-        if (!async_pointer(p) || p->type != TYPE_UINT8 || !size || size->type != INTEGER ||
+        if (!native_async_pointer(p) || p->type != TYPE_UINT8 || !size || size->type != INTEGER ||
             size->native_pointer || size->native_erased_pointer)
             fail("runAsync expects c_inout uint8 and int64 for error data");
         p = size->next;
@@ -304,22 +281,8 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             resource = emit_c_name("meo_v_", e->left->token.text);
         }
         if (resolved.operation == RUNTIME_WAIT) {
-            if (!e->unsafe_context || e->weak_access || e->type_arguments || slot ||
-                !resource_owner(binding) || e->left->kind != VARIABLE || binding->native_resource_pointee != TYPE_UINT8)
-                fail("waitReady requires an unsafe block and a strong local uint8 NativeResource");
-            if (binding->native_resource_const)
-                fail("waitReady requires a mutable NativeResource");
-            require_positional_arguments(e);
+            Function *fn = resolve_resource_wait(e, binding, slot != NULL);
             Expression *adapter = e->arguments;
-            if (!adapter || adapter->kind != VARIABLE || find_local(adapter->token.text) ||
-                !adapter->next || adapter->next->next)
-                fail("waitReady expects a native adapter and timeout");
-            Function *fn = find_function(adapter->token);
-            Binding *state = async_adapter(fn) ? fn->parameters : NULL;
-            Binding *id = state ? state->next : NULL;
-            if (!async_pointer(state) || state->native_pointer != 2 || state->type != TYPE_UINT8 ||
-                !id || id->type != TYPE_UINT64 || id->native_pointer || id->native_erased_pointer || id->next)
-                fail("waitReady requires an extern C int64 adapter with c_inout uint8 and uint64 parameters");
             fn->external_called = 1;
             emit_c_note_native(ctx, fn);
             Value ms = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, adapter->next, INTEGER));

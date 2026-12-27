@@ -1,0 +1,4 @@
+module addapp;
+import std.console { print };
+import desktop;
+void main() { print(desktop.runAll()); }

@@ -1,0 +1,21 @@
+{
+  "target": "arm64-apple-macos11",
+  "ordinary": ["create", "constant", "get", "set", "sum", "flag", "scale", "byte", "maybe", "copy", "release"],
+  "ordinary_handwritten_per_selector": 0,
+  "layout": {"BOOL": 1, "int": 4, "NSInteger": 8, "NSUInteger": 8, "pointer": 8, "float": 4, "double": 8, "point": [16, 8, 0, 8], "range": [24, 8, 0, 8, 16]},
+  "failures": {"null_factory": "0", "failed_copy": "1", "balanced": "4,4"},
+  "repeated_calls": 4096,
+  "expected_total": 86016,
+  "samples_per_mode": 3,
+  "future_review_thresholds": {
+    "generation_ms_for_frozen_input": 2000,
+    "cold_additional_ns": 100000,
+    "repeated_ratio": 2.0,
+    "repeated_additional_ns_per_call": 100,
+    "compile_link_each_ratio": 1.5,
+    "compile_link_each_additional_ms": 50,
+    "binary_additional_bytes": 65536,
+    "peak_additional_bytes": 1048576,
+    "outstanding_after_teardown": 0
+  }
+}

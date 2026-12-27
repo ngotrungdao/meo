@@ -245,7 +245,7 @@ int compiler_with_context(int (*action)(void *), void *input) {
 static void mark_linked_external(void *binding, const char *name) {
     Module *module = binding;
     for (Function *fn = meo_context->functions; fn; fn = fn->next) {
-        if (!fn->external || token_module(fn->name) != module || !equal(fn->name.text, name))
+        if (!fn->external || token_module(fn->name) != module || !equal(native_symbol(fn), name))
             continue;
         if (fn->linked_external) {
             locate(fn->name);
@@ -302,7 +302,9 @@ static int generate_source(void *data) {
     validate_selective_imports(units);
     specialize_functions();
     validate_functions(!build.emit_only);
-    if (request->resolve && !build.prepare && !build.validate_native)
+    /* A diagnostic request ends after semantic analysis. Only an emitting
+       package host needs a way to validate external definitions. */
+    if (!request->report && request->resolve && !build.prepare && !build.validate_native)
         for (Function *function = meo_context->functions; function; function = function->next)
             if (function->external && !source_external(function)) {
                 locate(function->name);
@@ -316,6 +318,7 @@ static int generate_source(void *data) {
     sema_effects_check();
     if (context->report) {
         if (context->report->count) return 0;
+        sema_check_resource_flows();
         return request->capture ? request->capture(request->capture_context) : 1;
     }
     if (request->program_dump) return sema_program_dump(request->program_dump, build.sources[0].path);

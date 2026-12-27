@@ -685,6 +685,7 @@ void package_free_graph(Graph *g) {
             free_module_dir(m);
         }
         free(p->native_source);
+        free(p->prepared_source);
         while (p->bindings) {
             DefaultSource *binding = p->bindings;
             p->bindings = binding->next;

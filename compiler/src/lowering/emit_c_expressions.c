@@ -378,7 +378,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             } else {
                 const char *raw = emit_c_format("meo_native_raw_result_%d", ++ctx->temporary_id);
                 StructType *structure = struct_for_type(function->external_result);
-                const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
+                const char *type = structure ? emit_c_native_record(structure) :
                                    function->external_result == BOOL ? "_Bool" :
                                    emit_c_type(function->external_result);
                 fprintf(ctx->output, "    %s%s%s %s = %s;\n",
@@ -398,7 +398,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             const char *pointer = emit_c_format("meo_borrowed_result_%d", ++ctx->temporary_id);
             const char *storage = emit_c_format("meo_borrowed_value_%d", ++ctx->temporary_id);
             StructType *structure = struct_for_type(native);
-            const char *pointee = structure ? emit_c_format("struct %s", structure->name.text) :
+            const char *pointee = structure ? emit_c_native_record(structure) :
                                   native == BOOL ? "_Bool" : emit_c_type(native);
             const char *read = emit_c_format("*%s", pointer);
             if (native == CHAR4)

@@ -50,4 +50,8 @@ int meo_macos_stream_link_map(const char *backend, char **arguments,
 int meo_macos_compile_memory(const char *backend, char **arguments,
                              unsigned char **result, size_t *result_size);
 
+/* Requires the surrounding archive signal guard. Borrow only the given
+   descriptors. Optional captured stdout is caller-owned. */
+int meo_macos_archive_tool(char **arguments, const int *inputs, size_t count,
+                           unsigned char **result, size_t *result_size);
 #endif

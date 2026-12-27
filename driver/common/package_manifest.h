@@ -14,6 +14,8 @@ typedef struct MeoManifest {
     toml_datum_t dependencies;
     const char *readiness;
     toml_datum_t native_sources, native_select, native_units;
+    toml_datum_t include_dirs, defines;
+    toml_datum_t frameworks;
     toml_datum_t native_linked_symbols;
     toml_datum_t native_headers;
     toml_datum_t native_libraries;

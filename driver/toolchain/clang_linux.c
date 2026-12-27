@@ -158,8 +158,7 @@ int meo_linux_clang_native_compile_command(const MeoLinuxClangToolchain *toolcha
 MeoLinuxClangCommand meo_linux_clang_native_probe_command(const MeoLinuxClangToolchain *toolchain,
                                                           const char *output, const char *object) {
     MeoLinuxClangCommand command = {{(char *)toolchain->executable, "-fuse-ld=lld", "-r", "-o",
-                                     (char *)output, "-x", "none", (char *)object,
-                                     "-x", "none", NULL}};
+                                     (char *)output, "-x", "none", (char *)object, NULL}};
     return command;
 }
 
@@ -178,16 +177,19 @@ int meo_linux_clang_native_partial_command(const MeoLinuxClangToolchain *toolcha
         !append(arguments, capacity, &n, object) ||
         !append(arguments, capacity, &n, "-x") ||
         !append(arguments, capacity, &n, "assembler") ||
-        !append(arguments, capacity, &n, anchor) ||
-        !append(arguments, capacity, &n, "-x") ||
-        !append(arguments, capacity, &n, "none"))
+        !append(arguments, capacity, &n, anchor))
         return 0;
-    for (size_t i = 0; i < count; ++i)
-        if (!inputs[i].shared && !append(arguments, capacity, &n, inputs[i].path))
+    /* Reset the assembler language only if another file actually follows. */
+    int assembly = 1;
+    for (size_t i = 0; i < count; ++i) {
+        if (inputs[i].shared) continue;
+        if (assembly && (!append(arguments, capacity, &n, "-x") ||
+                         !append(arguments, capacity, &n, "none")))
             return 0;
-    return append(arguments, capacity, &n, "-x") &&
-           append(arguments, capacity, &n, "none") &&
-           append(arguments, capacity, &n, NULL);
+        assembly = 0;
+        if (!append(arguments, capacity, &n, inputs[i].path)) return 0;
+    }
+    return append(arguments, capacity, &n, NULL);
 }
 
 int meo_linux_clang_native_final_command(const MeoLinuxClangToolchain *toolchain, char **arguments,
@@ -217,8 +219,6 @@ int meo_linux_clang_native_final_command(const MeoLinuxClangToolchain *toolchain
             !append(arguments, capacity, &n, inputs[i].link_option ? inputs[i].link_option : inputs[i].path))
             return 0;
     }
-    return append(arguments, capacity, &n, "-x") &&
-           append(arguments, capacity, &n, "none") &&
-           append(arguments, capacity, &n, "-lm") &&
+    return append(arguments, capacity, &n, "-lm") &&
            append(arguments, capacity, &n, NULL);
 }

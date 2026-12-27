@@ -50,6 +50,9 @@ static int meo_callback_post(void *context, const unsigned char *data, size_t le
     if (length > MEO_CALLBACK_BYTES || (length && !data)) return MEO_CALLBACK_INVALID;
 #ifdef MEO_CALLBACK_PROBE
     meo_probe_callback_enter(data);
+#elif defined(MEO_TEST_CALLBACK_POST)
+    /* Pause an integer post without selecting the byte-payload prototype. */
+    MEO_TEST_CALLBACK_POST(context);
 #endif
     meo_lock();
     if (registration->closed || __atomic_load_n(&meo_shutdown_requested, __ATOMIC_ACQUIRE)) {
@@ -223,6 +226,9 @@ static void meo_callback_drain(void *context) {
     (void)context;
     uint64_t deadline = meo_deadline_after(MEO_SHUTDOWN_WARNING_MS);
     meo_lock();
+#ifdef MEO_TEST_CALLBACK_DRAIN
+    MEO_TEST_CALLBACK_DRAIN();
+#endif
     while (meo_callback_live && meo_millis() < deadline) meo_io_sleep_locked(deadline);
     size_t pending = meo_callback_live;
     meo_unlock();

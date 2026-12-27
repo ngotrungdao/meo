@@ -215,6 +215,11 @@ def _indexed_coff_archive(objects):
     symbol_entries = []
     for member_index, data in enumerate(objects):
         symbol_entries.extend((name, member_index) for name in _coff_defined_symbols(data))
+    return indexed_archive(objects, symbol_entries)
+
+
+def indexed_archive(objects, symbol_entries):
+    """Build a small indexed ar file without an ambient system archiver."""
     symbol_table_size = 4 + len(symbol_entries) * 4 + sum(len(name) + 1 for name, _ in symbol_entries)
     offsets = []
     cursor = 8 + len(_archive_member("/", bytes(symbol_table_size)))

@@ -20,6 +20,9 @@ int meo_macos_collect_extracted_references(const unsigned char *map, size_t map_
 int meo_prepare_macos_static_archives(MacNativeSnapshots *snapshots,
                                       const MacNativeStream *objects, size_t object_count,
                                       MacStaticArchives **result);
+int meo_prepare_macos_link_inputs(MacNativeSnapshots *snapshots,
+                                   const MacNativeStream *objects, size_t object_count,
+                                   MacStaticArchives **result);
 /* One entry per snapshot symbol, in list order. Extracted references require a
    trusted link map and unchanged final archive selection; they do not mark
    symbols called or force extraction. The array must be non-NULL. */

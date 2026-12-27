@@ -1,11 +1,12 @@
 """Scoped Meo buffer forwarding, cleanup and negative capability checks."""
 import argparse
+import os
 from pathlib import Path
 import re
 import tempfile
 
 from package_independence_tests import package, run
-from test_support import allocation_sites, run_command
+from test_support import allocation_sites, build_windows_executable, run_command
 
 HERE = Path(__file__).resolve().parent
 PROGRAM = """\
@@ -118,8 +119,11 @@ def check(root, compiler, cc):
     source.write_text(PROGRAM)
     run(root, *emit)
     probe = root / "probe.exe"
-    run(root, cc, "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root,
-        HERE / "allocation_probe.c", "-o", probe)
+    flags = ["-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS"]
+    if os.name == "nt":
+        build_windows_executable(compiler, probe, [HERE / "allocation_probe.c"], root, [root], flags)
+    else:
+        run(root, cc, *flags, "-I", root, HERE / "allocation_probe.c", "-o", probe)
     run(root, probe, expected="0\n7\n21\n42\nB\n3")
     sites = allocation_sites(probe, root)
     for site in sites:

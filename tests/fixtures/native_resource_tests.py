@@ -304,9 +304,9 @@ def main():
             probe = root / name
             if os.name == "nt":
                 build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
-                                         include_dirs=[root], extra_flags=["-DMEO_RUNTIME_VALIDATE"])
+                                         include_dirs=[root], extra_flags=["-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS"])
             else:
-                require_cc(["-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                require_cc(["-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root, "-o", probe,
                              FIXTURES / "allocation_probe.c", archive])
             return probe
 
@@ -328,6 +328,14 @@ def main():
                 marker.unlink()
             return events
 
+        def allocation_positions(probe):
+            status, text = run_command([probe, "count"], root)
+            balanced()
+            count = re.search(r"allocation attempts (\d+)", text)
+            if status or not count or not int(count[1]):
+                raise RuntimeError(f"missing resource allocation count: {text}")
+            return range(1, int(count[1]) + 1)
+
         header.write_text(data["header"] + TYPED_HEADER + STRUCT_HEADER + ALIAS_HEADER, encoding="utf-8")
         provider.write_text(data["provider"] + STRUCT_HEADER + TYPED_PROVIDER + STRUCT_PROVIDER + ALIAS_PROVIDER, encoding="utf-8")
         if os.name == "nt":
@@ -343,17 +351,13 @@ def main():
         events = balanced()
         if status or text != expected or events != "OUCNOCOCOCOC":
             raise RuntimeError(f"Resource lifetime fixture failed ({events}): {text}")
-        for failure in range(1, 65):
+        for failure in allocation_positions(probe):
             status, text = run_command([probe, failure], root)
             events = balanced()
-            if status == 0 and text == expected:
-                break
             if status != 1 or not re.search(
-                r"MEO (object allocation|string allocation|native string allocation|exception storage|out of memory)", text
+                r"MEO (object allocation|string allocation|native string allocation|native buffer allocation|exception storage|out of memory)", text
             ):
                 raise RuntimeError(f"Resource failure {failure} did not clean up ({events}): {text}")
-        else:
-            raise RuntimeError("Resource allocation failure sweep exceeded its limit")
 
         probe = build(TYPED_PROGRAM, "typed.exe", "Typed resource fixture failed to compile")
         expected_typed = "false\nhi\nfalse\nhi\nfalse\n8\n7"
@@ -363,34 +367,26 @@ def main():
         events = balanced()
         if status or text != expected_typed or events != expected_events:
             raise RuntimeError(f"Typed resource lifetime failed ({events}): {text}")
-        for typed_failure in range(1, 100):
+        for typed_failure in allocation_positions(probe):
             status, text = run_command([probe, typed_failure], root)
             events = balanced()
-            if status == 0 and text == expected_typed:
-                break
             if status != 1 or not re.search(
-                r"MEO (object allocation|string allocation|native string allocation|exception storage|out of memory)", text
+                r"MEO (object allocation|string allocation|native string allocation|native buffer allocation|exception storage|out of memory)", text
             ):
                 raise RuntimeError(f"Typed failure {typed_failure} leaked ({events}): {text}")
-        else:
-            raise RuntimeError("Typed resource allocation sweep exceeded its limit")
         probe = build(BORROW_PROGRAM, "borrow.exe", "Typed borrow fixture failed to compile")
         expected_borrow = "13\n21\n21\n22\n104\n7"
         status, text = run_command([probe], root)
         events = balanced()
         if status or text != expected_borrow or events != "OUUUUUOUOUBCCC":
             raise RuntimeError(f"Typed borrow failed ({events}): {text}")
-        for borrow_failure in range(1, 100):
+        for borrow_failure in allocation_positions(probe):
             status, text = run_command([probe, borrow_failure], root)
             events = balanced()
-            if status == 0 and text == expected_borrow:
-                break
             if status != 1 or not re.search(
-                r"MEO (object allocation|string allocation|native string allocation|exception storage|out of memory)", text
+                r"MEO (object allocation|string allocation|native string allocation|native buffer allocation|exception storage|out of memory)", text
             ):
                 raise RuntimeError(f"Typed borrow failure {borrow_failure} leaked ({events}): {text}")
-        else:
-            raise RuntimeError("Typed borrow allocation failure sweep exceeded its limit")
         struct_program = STRUCT_DECL + '''
 void main() { unsafe {
     NativeResource s_null = new NativeResource(open_record(0), close_record);
@@ -416,7 +412,7 @@ void main() { unsafe {
                 if struct_failure:
                     break
             elif not struct_failure or status != 1 or not re.search(
-                    r"MEO (object allocation|string allocation|native string allocation|exception storage|out of memory)", text):
+                    r"MEO (object allocation|string allocation|native string allocation|native buffer allocation|exception storage|out of memory)", text):
                 raise RuntimeError(f"Struct resource allocation failure {struct_failure} ({events}): {text}")
         else:
             raise RuntimeError("Struct resource allocation sweep exceeded its limit")
@@ -460,7 +456,7 @@ void main() { unsafe {
                         if alias_failure:
                             break
                     elif not alias_failure or status != 1 or not re.search(
-                            r"MEO (object allocation|string allocation|native string allocation|exception storage|out of memory)", text):
+                            r"MEO (object allocation|string allocation|native string allocation|native buffer allocation|exception storage|out of memory)", text):
                         raise RuntimeError(f"Factory alias failure ({call}, {mode}, {alias_failure}): {events}: {text}")
                 else:
                     raise RuntimeError("Factory alias allocation/fatal sweep exceeded its limit")
@@ -502,7 +498,7 @@ void main() {{ unsafe {{
                             raise RuntimeError(f"Struct factory fatal cleanup failed ({events}): {text}")
                         break
                     if status != 1 or not re.search(
-                            r"MEO (object allocation|string allocation|native string allocation|exception storage|out of memory)", text):
+                            r"MEO (object allocation|string allocation|native string allocation|native buffer allocation|exception storage|out of memory)", text):
                         raise RuntimeError(f"Struct factory allocation failure {failure_index} ({events}): {text}")
                 else:
                     raise RuntimeError("Struct factory allocation sweep exceeded its limit")
@@ -708,8 +704,8 @@ void main() { char4 v_ch = 'a'; unsafe {
             raise RuntimeError(f"Resource header mismatch was not rejected: {text}")
         from native_resource_alias_library_tests import check_library
         check_library(compiler, cc)
-        print(f"PASS native resources (including {failure - 1} void, {typed_failure - 1} typed and "
-              f"{borrow_failure - 1} borrow allocation failures)")
+        print(f"PASS native resources (including {failure} void, {typed_failure} typed and "
+              f"{borrow_failure} borrow allocation failures)")
 
 
 if __name__ == "__main__":

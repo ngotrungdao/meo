@@ -113,6 +113,91 @@ int same_resource_place(Expression *a, Expression *b) {
     return owner && owner == find_local(b->token.text);
 }
 
+static int async_adapter(Function *fn) {
+    return fn && fn->external && fn->external_result == INTEGER &&
+           !fn->external_owned_result && !fn->external_borrowed_result && !fn->external_erased_result;
+}
+
+int native_async_pointer(Binding *p) {
+    return p && p->native_pointer && !p->native_owned_out && !p->native_take_policy &&
+           !p->native_release_nonzero && !p->native_erased_pointer && !p->native_nullable &&
+           !p->native_struct_array && !p->native_string_depth;
+}
+
+Function *resolve_buffer_worker(Expression *call, Binding *binding) {
+    if (!call->unsafe_context)
+        fail("NativeBuffer.runAsync requires an unsafe block");
+    if (binding->type != OBJECT || call->left->kind != VARIABLE || call->weak_access)
+        fail("runAsync requires a strong local NativeBuffer");
+    Expression *adapter = call->arguments;
+    if (!adapter || adapter->kind != VARIABLE || !adapter->next || call->type_arguments ||
+        find_local(adapter->token.text))
+        fail("runAsync expects a native adapter, optional resources, optional error buffer and timeout");
+    Function *fn = find_function(adapter->token);
+    Binding *bytes = async_adapter(fn) ? fn->parameters : NULL;
+    Binding *length = bytes ? bytes->next : NULL;
+    if (!native_async_pointer(bytes) || bytes->native_pointer != 2 || bytes->type != TYPE_UINT8 ||
+        !length || length->type != INTEGER || length->native_pointer || length->native_erased_pointer)
+        fail("runAsync requires an extern C int64 adapter with c_inout uint8 and int64 parameters");
+    /* Resource inputs follow the buffer and length. The timeout and
+       optional diagnostic buffer never represent borrowed owners. */
+    Expression *arg = adapter->next;
+    for (Binding *p = length->next; p && p->native_pointer == 1; p = p->next) {
+        if (!arg || !arg->next) fail("runAsync requires a strong local NativeResource");
+        arg->resource_parameter = p;
+        arg = arg->next;
+    }
+    return fn;
+}
+
+Function *resolve_resource_wait(Expression *e, Binding *binding, int indirect) {
+    if (!e->unsafe_context || e->weak_access || e->type_arguments || indirect ||
+        !resource_owner(binding) || e->left->kind != VARIABLE || binding->native_resource_pointee != TYPE_UINT8)
+        fail("waitReady requires an unsafe block and a strong local uint8 NativeResource");
+    if (binding->native_resource_const)
+        fail("waitReady requires a mutable NativeResource");
+    require_positional_arguments(e);
+    Expression *adapter = e->arguments;
+    if (!adapter || adapter->kind != VARIABLE || find_local(adapter->token.text) ||
+        !adapter->next || adapter->next->next)
+        fail("waitReady expects a native adapter and timeout");
+    Function *fn = find_function(adapter->token);
+    Binding *state = async_adapter(fn) ? fn->parameters : NULL;
+    Binding *id = state ? state->next : NULL;
+    if (!native_async_pointer(state) || state->native_pointer != 2 || state->type != TYPE_UINT8 ||
+        !id || id->type != TYPE_UINT64 || id->native_pointer || id->native_erased_pointer || id->next)
+        fail("waitReady requires an extern C int64 adapter with c_inout uint8 and uint64 parameters");
+    return fn;
+}
+
+static Expression *native_owner_input(CallArgument arg) {
+    return arg.input->kind == TRANSFER ? arg.input->left : arg.input;
+}
+
+CallArgument *bind_native_arguments(Expression *argument, Function *function, unsigned count) {
+    if (callback_start(function))
+        fail("callback start function '%s' is only usable by NativeCallback", function->name.text);
+    if (function->parameters && function->parameters->native_release_nonzero)
+        fail("status release function is only usable by NativeResource");
+    CallArgument *bound = bind_call_arguments(argument, function, count);
+    for (unsigned i = 0; i < count; ++i) {
+        Binding *p = bound[i].parameter;
+        if (function->external && (p->native_pointer || p->type == NATIVE_RESOURCE_ARG))
+            bound[i].input->resource_parameter = p;
+        if (!p->native_take_policy && !p->native_owned_out) continue;
+        if (p->native_take_policy && bound[i].input->kind != TRANSFER)
+            fail("native transfer requires explicit transfer of a strong NativeResource local");
+        Expression *owner = native_owner_input(bound[i]);
+        for (unsigned j = 0; j < count; ++j) {
+            if (i == j || !same_resource_place(owner, native_owner_input(bound[j]))) continue;
+            if (p->native_take_policy || bound[j].parameter->native_take_policy)
+                fail("native transfer owner cannot also be passed as another argument");
+            fail("owned output owner cannot appear more than once in a call");
+        }
+    }
+    return bound;
+}
+
 void validate_external_call(Expression *call) {
     const char *name = call->token.text;
     if (!call->unsafe_context)
@@ -413,8 +498,24 @@ void validate_functions(int require_main) {
             }
         }
         if (function->external) {
-            if (equal(function->name.text, "main"))
+            if (equal(function->name.text, "main") || equal(native_symbol(function), "main"))
                 fail("entry point 'main' cannot be external");
+            for (StructType *s = meo_context->structs; s; s = s->next)
+                if (s->native_struct && !native_tag(s) && equal(s->native_alias, native_symbol(function)))
+                    fail("C symbol '%s' conflicts with a C typedef", native_symbol(function));
+            /* Local overload buckets do not index C spellings. Check aliased
+               imports independently, including ownership and transfer policy. */
+            if (function->native_alias) {
+                for (Function *other = meo_context->functions; other; other = other->next) {
+                    if (!other->external || other == function ||
+                        !equal(native_symbol(other), native_symbol(function))) continue;
+                    if (!same_external_signature(function, other))
+                        fail("conflicting external declarations for '%s'", native_symbol(function));
+                    Module *a = token_module(function->name), *b = token_module(other->name);
+                    if (a == b || !a || !b || a->package != b->package)
+                        fail("ambiguous C symbol '%s' in external bindings", native_symbol(function));
+                }
+            }
             if (generic_function_export(function->name) >= 0)
                 fail("external function '%s' cannot be overloaded", function->name.text);
             StructType *result_struct = struct_for_type(function->external_result);
@@ -491,7 +592,8 @@ void validate_functions(int require_main) {
             if (same_declaration_name(function->name, other->name))
                 fail("external function '%s' cannot be overloaded or redeclared in the same module",
                      function->name.text);
-            if (function->external && other->external && !same_external_signature(function, other))
+            if (function->external && other->external && !function->native_alias && !other->native_alias &&
+                !same_external_signature(function, other))
                 fail("conflicting external declarations for '%s'", function->name.text);
         }
         if (!function->generic_instance) {

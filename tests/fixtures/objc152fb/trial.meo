@@ -1,0 +1,96 @@
+module trial;
+import std.console { print };
+
+extern "C" struct Trial;
+extern "C" struct Answer {
+    c_int v_status as "status";
+    c_int v_present as "present";
+    int64 v_integer as "integer";
+    float64 v_real as "real";
+}
+extern "C" c_int trial_start();
+extern "C" c_owned Trial trial_open(c_int v_fault);
+extern "C" void trial_close(c_inout Trial v_owner);
+extern "C" Answer trial_call(c_inout Trial v_owner, c_int v_op, c_int v_first,
+                            int64 v_number, float32 v_factor, float64 v_multiplier);
+extern "C" c_int trial_status();
+extern "C" c_int trial_live();
+
+exception TrialStop {}
+
+void unwindTrial() {
+    unsafe {
+        NativeResource s_item = new NativeResource(trial_open(0), trial_close);
+        if (s_item.isOpen()) { throw TrialStop(); }
+    }
+}
+
+// Keep the owner and every native declaration private to this module.
+public int64 exercise(bool v_show) {
+    unsafe {
+        if (trial_start() != 0 || trial_start() != 0) { return -10; }
+        int64 v_fault = 1;
+        while (v_fault <= 5) {
+            NativeResource s_failed = new NativeResource(trial_open(v_fault), trial_close);
+            int64 v_expected = -9;
+            if (v_fault == 4) { v_expected = -3; }
+            if (v_fault == 5) { v_expected = -2; }
+            if (s_failed.isOpen() || trial_status() != v_expected || trial_live() != 0) { return -11; }
+            v_fault = v_fault + 1;
+        }
+        NativeResource s_item = new NativeResource(trial_open(0), trial_close);
+        if (!s_item.isOpen()) { return -12; }
+        float32 v_x = (1.625).toFloat32();
+        Answer v_constant = trial_call(s_item, 0, 0, 0, v_x, 2.0);
+        Answer v_get = trial_call(s_item, 1, 0, 0, v_x, 2.0);
+        Answer v_write = trial_call(s_item, 2, 0, 41, v_x, 2.0);
+        Answer v_read = trial_call(s_item, 1, 0, 0, v_x, 2.0);
+        Answer v_sum = trial_call(s_item, 3, -1, 43, v_x, 2.0);
+        Answer v_yes = trial_call(s_item, 4, 0, 41, v_x, 2.0);
+        Answer v_no = trial_call(s_item, 4, 0, -1, v_x, 2.0);
+        Answer v_scale = trial_call(s_item, 5, 0, 0, v_x, 2.0);
+        if (v_constant.v_status != 0 || v_get.v_status != 0 || v_write.v_status != 0
+            || v_write.v_present != 0 || v_read.v_status != 0 || v_sum.v_status != 0
+            || v_yes.v_status != 0 || v_no.v_status != 0 || v_no.v_present != 1
+            || v_scale.v_status != 0) { return -13; }
+        Answer v_some = trial_call(s_item, 6, 1, 0, v_x, 2.0);
+        Answer v_none = trial_call(s_item, 6, 0, 0, v_x, 2.0);
+        Answer v_error = trial_call(s_item, 7, 1, 0, v_x, 2.0);
+        Answer v_zero = trial_call(s_item, 7, 0, 0, v_x, 2.0);
+        if (v_some.v_status != 0 || v_some.v_present != 1 || v_some.v_integer != 1
+            || v_none.v_status != 0 || v_none.v_present != 0
+            || v_error.v_status != -4 || v_error.v_present != 0 || v_error.v_integer != 0
+            || v_zero.v_status != 0 || v_zero.v_present != 1 || v_zero.v_integer != 0) { return -14; }
+        int64 v_op = 8;
+        while (v_op <= 18) {
+            Answer v_bad = trial_call(s_item, v_op, 0, 0, v_x, 2.0);
+            int64 v_code = -6;
+            if (v_op <= 9) { v_code = -1; }
+            if (v_op == 11 || v_op == 13) { v_code = -3; }
+            if (v_op >= 14 && v_op <= 16) { v_code = -7; }
+            if (v_bad.v_status != v_code || v_bad.v_present != 0 || v_bad.v_integer != 0
+                || v_bad.v_real != 0.0) { return -15; }
+            v_op = v_op + 1;
+        }
+        Answer v_retry = trial_call(s_item, 1, 0, 0, v_x, 2.0);
+        if (v_retry.v_status != 0 || v_retry.v_integer != 41) { return -16; }
+        s_item.close();
+        s_item.close();
+        if (trial_live() != 0) { return -17; }
+        if (v_show) {
+            print(v_constant.v_integer);
+            print(v_get.v_integer);
+            print(v_read.v_integer);
+            print(v_sum.v_integer);
+            print(v_yes.v_integer);
+            print(v_no.v_integer);
+            print(v_scale.v_real);
+            print(v_some.v_integer);
+            print(v_none.v_present);
+            print(v_error.v_status);
+            print(v_zero.v_integer);
+        }
+        try { unwindTrial(); } catch (TrialStop v_stop) { return trial_live(); }
+        return -18;
+    }
+}

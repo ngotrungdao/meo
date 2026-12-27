@@ -66,6 +66,7 @@ typedef struct CompilerContext {
     Binding *locals, *declared;
     FlowState current_flow;
     int current_this_live;
+    struct EffectState *effect_state;
     int effect_discovery;
     FILE *program_output;
     const char *program_entry_path;

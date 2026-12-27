@@ -89,6 +89,7 @@ def main():
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True)
     parser.add_argument("--asan", action="store_true")
+    parser.add_argument("--no-sockets", action="store_true", help="omit the separate POSIX socket-pair probe")
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     with tempfile.TemporaryDirectory(prefix="native-release-") as directory:
@@ -260,7 +261,7 @@ void main() {
                     if line != report] != ["cancelled", "2"]:
                 raise RuntimeError(f"cancelled release: {status}\n{text}")
 
-        if os.name != "nt":
+        if os.name != "nt" and not args.no_sockets:
             # Exercise generated TCP and native cleanup using local socket pairs.
             module = root / "releaseprobe"
             module.mkdir()

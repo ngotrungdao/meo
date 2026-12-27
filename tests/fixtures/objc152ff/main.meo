@@ -1,0 +1,4 @@
+module addapp;
+import std.console { print };
+import notices;
+void main() { print(notices.listen()); }

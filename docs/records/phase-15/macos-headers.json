@@ -1,0 +1,112 @@
+{
+  "clang_version": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "compiler_sha256": "e2a3b5b83db607b40f6c8e615b67a778803718aa8ee283fba5331076e6d47ad8",
+  "compiler_version": "0.1.0",
+  "native_review_sha256": "9bf113130fde78c85b1b97809fd70cd5a5aa8adaa1b9edb5fb5c8144cce03e55",
+  "packages": {
+    "lv": {
+      "additional_functions": {
+        "lv_display_get_screen_active": "lv_obj_t *(lv_display_t *)",
+        "lv_event_get_code": "lv_event_code_t (lv_event_t *)",
+        "lv_indev_delete": "void (lv_indev_t *)",
+        "lv_indev_set_type": "void (lv_indev_t *, lv_indev_type_t)",
+        "lv_obj_center": "void (lv_obj_t *)",
+        "lv_obj_create": "lv_obj_t *(lv_obj_t *)",
+        "lv_obj_remove_event_dsc": "bool (lv_obj_t *, lv_event_dsc_t *)",
+        "lv_obj_set_size": "void (lv_obj_t *, int32_t, int32_t)",
+        "lv_screen_load": "void (lv_obj_t *)",
+        "lv_tick_inc": "void (uint32_t)"
+      },
+      "candidate_utf8_bytes": 0,
+      "defines": "LV_CONF_SKIP=1",
+      "diagnostic_experiment_only": {
+        "same_filter_ignoring_full_comment_nodes": 61,
+        "sample_passing_after_both_changes": [
+          "lv_init",
+          "lv_deinit",
+          "lv_timer_handler"
+        ],
+        "signature_filter_applied_to_all_prefixed_declarations": 3
+      },
+      "differences_from_windows": {},
+      "distinct_prefixed_functions": 1979,
+      "entry": "lvgl/lvgl.h",
+      "functions_with_full_comment": 1927,
+      "input_sha256": "5ceff62b9d773b9c7b6e4f5ff062433c38283a5cc902ebff31dcc8ff19d9d7b8",
+      "original_inspector_candidates": 0,
+      "selected_sample": {
+        "lv_button_create": "lv_obj_t *(lv_obj_t *)",
+        "lv_deinit": "void (void)",
+        "lv_display_create": "lv_display_t *(int32_t, int32_t)",
+        "lv_display_delete": "void (lv_display_t *)",
+        "lv_display_flush_ready": "void (lv_display_t *)",
+        "lv_display_set_buffers": "void (lv_display_t *, void *, void *, uint32_t, lv_display_render_mode_t)",
+        "lv_display_set_flush_cb": "void (lv_display_t *, lv_display_flush_cb_t)",
+        "lv_event_get_user_data": "void *(lv_event_t *)",
+        "lv_indev_create": "lv_indev_t *(void)",
+        "lv_indev_set_read_cb": "void (lv_indev_t *, lv_indev_read_cb_t)",
+        "lv_init": "void (void)",
+        "lv_label_create": "lv_obj_t *(lv_obj_t *)",
+        "lv_label_set_text": "void (lv_obj_t *, const char *)",
+        "lv_label_set_text_static": "void (lv_obj_t *, const char *)",
+        "lv_obj_add_event_cb": "lv_event_dsc_t *(lv_obj_t *, lv_event_cb_t, lv_event_code_t, void *)",
+        "lv_obj_delete": "void (lv_obj_t *)",
+        "lv_timer_handler": "uint32_t (void)"
+      },
+      "signatures_with_literal_asterisk": 1856,
+      "target_inputs": 270,
+      "target_inputs_sha256": "ffd37a216d5a493e1000e9d6fae62d82ab954f5bd1136304dbc78273a74ada91",
+      "unsupported_entries": 0,
+      "upstream": "https://github.com/lvgl/lvgl/tree/v9.6.1"
+    },
+    "nk": {
+      "additional_functions": {
+        "nk_buffer_clear": "void (struct nk_buffer *)",
+        "nk_buffer_free": "void (struct nk_buffer *)",
+        "nk_buffer_init_fixed": "void (struct nk_buffer *, void *, nk_size)",
+        "nk_filter_default": "nk_bool (const struct nk_text_edit *, nk_rune)",
+        "nk_input_motion": "void (struct nk_context *, int, int)",
+        "nk_input_unicode": "void (struct nk_context *, nk_rune)"
+      },
+      "candidate_utf8_bytes": 0,
+      "defines": "NK_INCLUDE_FIXED_TYPES=1, NK_INCLUDE_DEFAULT_ALLOCATOR=1, NK_INCLUDE_VERTEX_BUFFER_OUTPUT=1",
+      "diagnostic_experiment_only": {
+        "same_filter_ignoring_full_comment_nodes": 0,
+        "sample_passing_after_both_changes": [],
+        "signature_filter_applied_to_all_prefixed_declarations": 0
+      },
+      "differences_from_windows": {},
+      "distinct_prefixed_functions": 518,
+      "entry": "nuklear.h",
+      "functions_with_full_comment": 99,
+      "input_sha256": "96f1383bebb3c0a7eb167a79d3b614c1550dc280f6ba810d3a99f6f9f87409c1",
+      "original_inspector_candidates": 0,
+      "selected_sample": {
+        "nk_begin": "nk_bool (struct nk_context *, const char *, struct nk_rect, nk_flags)",
+        "nk_button_label": "nk_bool (struct nk_context *, const char *)",
+        "nk_clear": "void (struct nk_context *)",
+        "nk_convert": "nk_flags (struct nk_context *, struct nk_buffer *, struct nk_buffer *, struct nk_buffer *, const struct nk_convert_config *)",
+        "nk_edit_string": "nk_flags (struct nk_context *, nk_flags, char *, int *, int, nk_plugin_filter)",
+        "nk_end": "void (struct nk_context *)",
+        "nk_free": "void (struct nk_context *)",
+        "nk_init_default": "nk_bool (struct nk_context *, const struct nk_user_font *)",
+        "nk_init_fixed": "nk_bool (struct nk_context *, void *, nk_size, const struct nk_user_font *)",
+        "nk_input_begin": "void (struct nk_context *)",
+        "nk_input_button": "void (struct nk_context *, enum nk_buttons, int, int, nk_bool)",
+        "nk_input_end": "void (struct nk_context *)",
+        "nk_layout_row_dynamic": "void (struct nk_context *, float, int)",
+        "nk_rect": "struct nk_rect (float, float, float, float)"
+      },
+      "signatures_with_literal_asterisk": 482,
+      "target_inputs": 25,
+      "target_inputs_sha256": "8a4f704999a4accddf90ed6bb2b6ffdf7c5622ded6a97550c0845b9f569a5271",
+      "unsupported_entries": 1009,
+      "upstream": "https://github.com/Immediate-Mode-UI/Nuklear/tree/v4.13.4"
+    }
+  },
+  "target": "arm64-apple-darwin27.2.0",
+  "tool_sha256": {
+    "clang": "5351d048bae770075639a44c31a8116e0cf5e90a100e0a6f1b63fb5b8a982c78",
+    "clang.real": "fc5e3cbba6ad54059295cad716aacb05ace8235f5f7a6031f1d8c15d24bd6d66"
+  }
+}

@@ -1,4 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
+#include "../../driver/common/native_units.h"
+_Thread_local NativeUnits meo_link_units;
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>

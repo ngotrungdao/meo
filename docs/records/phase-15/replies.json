@@ -1,0 +1,134 @@
+{
+  "source_sha256": {
+    "tests/fixtures/replies1510/account.c": "944293f177d82a8466776c0fa277008f409aabba5f1f007cd12603a77e2c8882",
+    "tests/fixtures/replies1510/api.meo": "db08647a44396252694b92be4162d3392d24544a5279fe53dd5016328d8100a2",
+    "tests/fixtures/replies1510/main.meo": "d2c9e25a8722826956285e94f7a9318969ca61f744d524e095e8c47431637e1a",
+    "tests/fixtures/replies1510/replies.c": "2d2467f16b7a1cd557e96bfca1404469f2c0ad901acaa7b6d62444d8ef36628d",
+    "tests/fixtures/replies1510/replies.h": "41b4a74c00f86519651b4c444a68619acd79f3a93536f2f2d0c4051db0f6fd03",
+    "tests/harness/native_reply_tests.py": "72026691c3df53d5e35d831211d1f4e203b9b0639c08a64b2852ec8ba255934f",
+    "tests/harness/native_curl_tests.py": "bb9eae6e3f7887e3fc90f4e1cbf75ed6ec38ad3f61c2e8fd7fc56416d7458ceb",
+    "tests/harness/native_generation_tests.py": "d8f411b14eb311df924243537561633b69063cb3a3d8b39b28deb8937c1ccd5c"
+  },
+  "hosts": {
+    "windows": {
+      "compiler_sha256": "09d65bc01cb0f0fa6e2dfa925e54d5e37b5a91f3f91849699ec703534455eb0e",
+      "sqlite": {
+        "amalgamation_sha3_256": "d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214",
+        "leak_detection": false,
+        "output": [
+          "2357",
+          "2357",
+          "1",
+          "2",
+          "235"
+        ],
+        "probe": {
+          "databases": 5,
+          "final": 0,
+          "peak": 1117,
+          "sites_per_mode": 74,
+          "sqlite_live": 0,
+          "statements": 4,
+          "steps": 10
+        },
+        "sanitized": false,
+        "target": "x86_64-w64-windows-gnu"
+      },
+      "controls": {
+        "events": "attempts=3 starts=2 stops=1 acks=1 released=2 workers=0 pending=0",
+        "lvgl": "reuse=3 clicks=4 ready=33 acks=8 scratch=4 live=0",
+        "lvgl_rgb_sha256": "487b10f542395452276a1b6c3dd1f1ebf5b3b7c6a245eee586faf4d8035e8fee",
+        "nuklear_rgb_sha256": "75287b78b5ec89ef6a413fe70f42c3d76ade0f7479b2405854474883fa08225e",
+        "blocks": {
+          "sites": 62,
+          "final_bytes": 0,
+          "peak": 1504
+        },
+        "delegates": {
+          "sites": 8,
+          "final_bytes": 0
+        }
+      }
+    },
+    "linux": {
+      "compiler_sha256": "c646ea159a0b7bac0775511ab5be14ecfc35e4ca21163d77f60fb0dae7def4a7",
+      "sqlite": {
+        "amalgamation_sha3_256": "d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214",
+        "leak_detection": true,
+        "output": [
+          "2357",
+          "2357",
+          "1",
+          "2",
+          "235"
+        ],
+        "probe": {
+          "databases": 5,
+          "final": 0,
+          "peak": 2125,
+          "sites_per_mode": 74,
+          "sqlite_live": 0,
+          "statements": 4,
+          "steps": 10
+        },
+        "sanitized": true,
+        "target": "x86_64-pc-linux-gnu"
+      },
+      "controls": {
+        "events": "attempts=3 starts=2 stops=1 acks=1 released=2 workers=0 pending=0",
+        "lvgl": "reuse=3 clicks=4 ready=33 acks=8 scratch=4 live=0",
+        "lvgl_rgb_sha256": "487b10f542395452276a1b6c3dd1f1ebf5b3b7c6a245eee586faf4d8035e8fee",
+        "nuklear_rgb_sha256": "75287b78b5ec89ef6a413fe70f42c3d76ade0f7479b2405854474883fa08225e",
+        "blocks": {
+          "sites": 62,
+          "final_bytes": 0,
+          "peak": 1504
+        },
+        "delegates": {
+          "sites": 8,
+          "final_bytes": 0
+        }
+      }
+    },
+    "macos": {
+      "compiler_sha256": "c30bee7bdf9db3a9eb047e3a642eba3f0e4edaf478420133c36e87ce3a48a353",
+      "sqlite": {
+        "amalgamation_sha3_256": "d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214",
+        "leak_detection": false,
+        "output": [
+          "2357",
+          "2357",
+          "1",
+          "2",
+          "235"
+        ],
+        "probe": {
+          "databases": 5,
+          "final": 0,
+          "peak": 1349,
+          "sites_per_mode": 74,
+          "sqlite_live": 0,
+          "statements": 4,
+          "steps": 10
+        },
+        "sanitized": true,
+        "target": "arm64-apple-darwin27.2.0"
+      },
+      "controls": {
+        "events": "attempts=3 starts=2 stops=1 acks=1 released=2 workers=0 pending=0",
+        "lvgl": "reuse=3 clicks=4 ready=33 acks=8 scratch=4 live=0",
+        "lvgl_rgb_sha256": "487b10f542395452276a1b6c3dd1f1ebf5b3b7c6a245eee586faf4d8035e8fee",
+        "nuklear_rgb_sha256": "75287b78b5ec89ef6a413fe70f42c3d76ade0f7479b2405854474883fa08225e",
+        "blocks": {
+          "sites": 62,
+          "final_bytes": 0,
+          "peak": 1360
+        },
+        "delegates": {
+          "sites": 8,
+          "final_bytes": 0
+        }
+      }
+    }
+  }
+}

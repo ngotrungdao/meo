@@ -40,6 +40,9 @@ static int report_attempts;
 
 static int fail_allocation(void) {
     ++attempts;
+#ifdef MEO_PROBE_FAIL_RESERVATION
+    if (MEO_PROBE_FAIL_RESERVATION()) return 1;
+#endif
     return attempts == fail_at || (fail_continuously && attempts > fail_at);
 }
 #ifdef COLLECTION_CLEANUP_PROBE

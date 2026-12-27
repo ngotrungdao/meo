@@ -1,0 +1,491 @@
+{
+  "windows": {
+    "platform": "win32",
+    "compiler": "91bb8749eff7dfa5c8b751de7dfacf0fb756da2884bd548795f1183cb2deb96a",
+    "archive": "5f958d81b8fdbb40b9b8c3a5a790bdd23b6ff884df4407b6d7eb5adabd6253e0",
+    "frameworks": [
+      "CoreGraphics",
+      "CoreFoundation",
+      "AppKit",
+      "Metal"
+    ],
+    "renderer": "software",
+    "red_pixels": 4,
+    "checked_bytes": 64,
+    "analysis_without_clang": true,
+    "declared_missing_framework": "ignored",
+    "modes": {
+      "release": {
+        "output": 5,
+        "artifacts": {
+          "addapp.exe": "d91aa39b0524f2fade5a57f016d61cd432196ab038d376e08911ba89413a313c"
+        },
+        "mixed_output": 7
+      },
+      "debug": {
+        "output": 5,
+        "artifacts": {
+          "addapp.exe": "0a6934dfa6a8e16bedcb764f60d46b5c5d23d6b276b75ac37bd27640568d1f5b",
+          "debug/addapp.exe": "569dcaec020fbb59e87b65b3846abc9f909a9316ada3e2672c41d6353217e1a7",
+          "debug/addapp.meodbg.json": "08291c9b7725221db40c14a5da0956ba595d407ef1cc39d1aaf68ba1d51c4097"
+        },
+        "mixed_output": 7
+      },
+      "library": {
+        "output": 5,
+        "artifacts": {
+          "bridge-volF3DD.tmp.meolib/bridge.dll": "d2baebad178a97d4e9241217b479540e768f8e87954b47bb5e58ca6ace0592ee",
+          "bridge-volF3DD.tmp.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3",
+          "bridge-volF3DD.tmp.meolib/consumer.exe": "49d64c5a81ad0502b8ecc94bf6df801de2e04bd6c6a6293810d6d24eaf8d1179"
+        }
+      }
+    }
+  },
+  "linux": {
+    "platform": "linux",
+    "compiler": "d58479410edd74f81764a74ca865ea38525687145c148b42496cc01537f33cea",
+    "archive": "8e8b93a5ebeecb2326b7703477d49aa3e05bfab26b51b7a7ddb029b675f2bbeb",
+    "frameworks": [
+      "CoreGraphics",
+      "CoreFoundation",
+      "AppKit",
+      "Metal"
+    ],
+    "renderer": "software",
+    "red_pixels": 4,
+    "checked_bytes": 64,
+    "analysis_without_clang": true,
+    "declared_missing_framework": "ignored",
+    "modes": {
+      "release": {
+        "output": 5,
+        "artifacts": {
+          "addapp": "77d958771c9edc033b2942393ced774cfb3413ce2f0d68f09310414ae21c6241",
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "mixed_output": 7
+      },
+      "debug": {
+        "output": 5,
+        "artifacts": {
+          "addapp": "d91702dcbdeb5c1ef329c93dc7335008ecde81395b1ba8a53ad6ffd8e67228b1",
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "debug/addapp.meodbg.json": "64aef98be17ab9097b6180c21327e3d64aafb4300244949245c18ceae61ad12b",
+          "debug/addapp": "5d8283838629dc030d86b8e2263de961d5f8db4a5c24ab430f66d5c0f3f6b0dc"
+        },
+        "mixed_output": 7
+      },
+      "library": {
+        "output": 5,
+        "artifacts": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bridge-HJyPP2.meolib/consumer": "2e90a99e1f9f1336c409b43396e08cd56835faf8f50d82ab3a92d7a08a5aef24",
+          "bridge-HJyPP2.meolib/libbridge.so": "99e3e1e09da00194607def5d48df97bbcfad7dc96f980d8105da8de3511c6aef",
+          "bridge-HJyPP2.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3"
+        }
+      }
+    }
+  },
+  "macos": {
+    "platform": "darwin",
+    "compiler": "89d808ad49c9fcdcd37316de2cf70e3d8ed5dad7f37976b0fa6cc1348be008fa",
+    "archive": "41c02a5ee3df4af9d39814beb0167384e506f8e051ac808b39c0e09c53619240",
+    "frameworks": [
+      "CoreGraphics",
+      "CoreFoundation",
+      "AppKit",
+      "Metal"
+    ],
+    "renderer": "CoreGraphics",
+    "red_pixels": 4,
+    "checked_bytes": 64,
+    "analysis_without_clang": true,
+    "declared_missing_framework": "rejected",
+    "modes": {
+      "release": {
+        "output": 5,
+        "artifacts": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "580e3ed466a4c09c20e5c10f8a3744ab8ad2d4db1318db1a325af43f9bf47112"
+        },
+        "mixed_output": 7,
+        "umbrella_output": 7
+      },
+      "debug": {
+        "output": 5,
+        "artifacts": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "cb310dc6432ecbb6b59821c2ec58c82d5ff9094be427f78a19dd346d36223883",
+          "debug/addapp": "6fbee85cab119ca49afbf8ea0b9ff3b078394890b0800a2f2a9145f5eb6cdcc4",
+          "debug/addapp.meodbg.json": "963c8830079377ae9be6a0215b1cd84bbfc16b50a86d1b684517c24dfa510c9e",
+          "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+          "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "7d3523e3eb5f045ce2a1c1931ee505b59369d548b8948baedaa24eb5f60c9f14",
+          "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "b838677c07e2ab828e141ec676519b06b1103c93413c625bd4dbdc62d303acef"
+        },
+        "mixed_output": 7,
+        "umbrella_output": 7
+      },
+      "library": {
+        "output": 5,
+        "artifacts": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bridge-vjcrxt.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3",
+          "bridge-vjcrxt.meolib/consumer": "103311e99ff71370a8ebd8f29f74f92c46309285055da70ad414af7d10b28a50",
+          "bridge-vjcrxt.meolib/libbridge.dylib": "110f4047a7ec7bb9769a0369c6987699d396b9b063a1c5b1121c53dbda4b74ce"
+        },
+        "mixed_output": 7,
+        "umbrella_output": 7
+      }
+    },
+    "native_pairs_per_call": {
+      "color_spaces": 3,
+      "contexts": 2
+    },
+    "sdk": {
+      "selection": "bundled",
+      "version": "27.2",
+      "os": "27.2.1",
+      "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+      "target": "arm64-apple-darwin27.2.0",
+      "system_documents": 40,
+      "system_sha256": "530128010020e5d9a9f76baddabf8a93dc0607632ba3787b7e43ced0152f5df5",
+      "system_path": "usr/lib/libSystem.B.tbd",
+      "framework_paths": {
+        "CoreGraphics": "CoreGraphics.framework/Versions/A/CoreGraphics.tbd",
+        "CoreFoundation": "CoreFoundation.framework/Versions/A/CoreFoundation.tbd",
+        "AppKit": "AppKit.framework/Versions/C/AppKit.tbd",
+        "Metal": "Metal.framework/Versions/A/Metal.tbd",
+        "Accelerate": "Accelerate.framework/Versions/A/Accelerate.tbd",
+        "OpenGL": "OpenGL.framework/Versions/A/OpenGL.tbd"
+      },
+      "deployment_minimum": "27.2"
+    },
+    "bindings": {
+      "direct_release": {
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation"
+      },
+      "direct_debug": {
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation",
+        "dsym_uuid": "663B0D14-2748-3E67-9BB2-6541071F7052"
+      },
+      "direct_library": {
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation"
+      },
+      "mixed_release": {
+        "_simple_add": "libadder.dylib",
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation"
+      },
+      "mixed_debug": {
+        "_simple_add": "libadder.dylib",
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation",
+        "dsym_uuid": "08E7D6E1-27F6-3669-9DFC-465B0953B74C"
+      },
+      "mixed_library": {
+        "_simple_add": "libadder.dylib",
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation"
+      },
+      "umbrella_release": {
+        "_simple_add": "libadder.dylib",
+        "_CFStringGetTypeID": "AppKit",
+        "_CGContextFillRect": "AppKit"
+      },
+      "umbrella_debug": {
+        "_simple_add": "libadder.dylib",
+        "_CFStringGetTypeID": "AppKit",
+        "_CGContextFillRect": "AppKit",
+        "dsym_uuid": "E0C83E75-4CBB-3BC7-8245-3E701BA4D51B"
+      },
+      "umbrella_library": {
+        "_simple_add": "libadder.dylib",
+        "_CFStringGetTypeID": "AppKit",
+        "_CGContextFillRect": "AppKit"
+      },
+      "vector_release": {
+        "_simple_add": "libadder.dylib",
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation",
+        "_vDSP_vadd": "Accelerate"
+      }
+    },
+    "umbrella_only_output": 7,
+    "vector_output": 7
+  },
+  "external-26.5": {
+    "platform": "darwin",
+    "compiler": "89d808ad49c9fcdcd37316de2cf70e3d8ed5dad7f37976b0fa6cc1348be008fa",
+    "archive": "d6bae67a1318c76cee71a0e98919cd33c64bb2acd2ae246e9552a85b2d59340b",
+    "frameworks": [
+      "CoreGraphics",
+      "CoreFoundation",
+      "AppKit",
+      "Metal"
+    ],
+    "renderer": "CoreGraphics",
+    "red_pixels": 4,
+    "checked_bytes": 64,
+    "analysis_without_clang": true,
+    "declared_missing_framework": "rejected",
+    "modes": {
+      "release": {
+        "output": 5,
+        "artifacts": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "e928387204b55906322ee8c55bd8ad774da5f51867d2e9934779d6696375e4e5"
+        },
+        "mixed_output": 7,
+        "umbrella_output": 7
+      },
+      "debug": {
+        "output": 5,
+        "artifacts": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "3576f059bdcdfb3e176b004b45bc5e5feb76df8861fc6d5be0fc8d774f2c8698",
+          "debug/addapp": "105d5cb162a8f41258cdce2a6600f0df0c2408d3e4df1dbd7dffdc6a47ceb88a",
+          "debug/addapp.meodbg.json": "2d575e9e465a67ee396f5ea221e31cae93dc70a63abc3064dd36de7c176ced7e",
+          "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+          "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "c0f81a924d87822b86e96f3039d2aa47889f04c477de30cec8ee330055aa0382",
+          "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "a6daa4fa2ef43ad44d92bbf0e163ae91e6bf0dd6ac61137dfdc36699f4691a6e"
+        },
+        "mixed_output": 7,
+        "umbrella_output": 7
+      },
+      "library": {
+        "output": 5,
+        "artifacts": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bridge-2K0dV4.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3",
+          "bridge-2K0dV4.meolib/consumer": "e0eac2092d26471082c5e7e74158a334dff203396405f5c4929e206eb84b153b",
+          "bridge-2K0dV4.meolib/libbridge.dylib": "9397614278758c188d81765f253744bab9614e013472f6861b6e9f9405f31694"
+        },
+        "mixed_output": 7,
+        "umbrella_output": 7
+      }
+    },
+    "native_pairs_per_call": {
+      "color_spaces": 3,
+      "contexts": 2
+    },
+    "sdk": {
+      "selection": "external",
+      "version": "26.5",
+      "os": "27.2.1",
+      "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+      "target": "arm64-apple-darwin27.2.0",
+      "system_documents": 40,
+      "system_sha256": "20cfce043f11a083e2eb6111efe3579919a8082fa4cc912a7bd839af2010ec57",
+      "system_path": "usr/lib/libSystem.B.tbd",
+      "framework_paths": {
+        "CoreGraphics": "CoreGraphics.framework/Versions/A/CoreGraphics.tbd",
+        "CoreFoundation": "CoreFoundation.framework/Versions/A/CoreFoundation.tbd",
+        "AppKit": "AppKit.framework/Versions/C/AppKit.tbd",
+        "Metal": "Metal.framework/Versions/A/Metal.tbd",
+        "Accelerate": "Accelerate.framework/Versions/A/Accelerate.tbd",
+        "OpenGL": "OpenGL.framework/Versions/A/OpenGL.tbd"
+      },
+      "deployment_minimum": "26.5"
+    },
+    "bindings": {
+      "direct_release": {
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation"
+      },
+      "direct_debug": {
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation",
+        "dsym_uuid": "FB9C4899-6BB9-3261-978D-EE9B40044D89"
+      },
+      "direct_library": {
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation"
+      },
+      "mixed_release": {
+        "_simple_add": "libadder.dylib",
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation"
+      },
+      "mixed_debug": {
+        "_simple_add": "libadder.dylib",
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation",
+        "dsym_uuid": "8060CF18-F209-3CA2-95FC-04FE0DD1A572"
+      },
+      "mixed_library": {
+        "_simple_add": "libadder.dylib",
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation"
+      },
+      "umbrella_release": {
+        "_simple_add": "libadder.dylib",
+        "_CFStringGetTypeID": "AppKit",
+        "_CGContextFillRect": "AppKit"
+      },
+      "umbrella_debug": {
+        "_simple_add": "libadder.dylib",
+        "_CFStringGetTypeID": "AppKit",
+        "_CGContextFillRect": "AppKit",
+        "dsym_uuid": "4D2527D9-6A17-34A4-BD0A-D3B33392FE17"
+      },
+      "umbrella_library": {
+        "_simple_add": "libadder.dylib",
+        "_CFStringGetTypeID": "AppKit",
+        "_CGContextFillRect": "AppKit"
+      },
+      "vector_release": {
+        "_simple_add": "libadder.dylib",
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation",
+        "_vDSP_vadd": "Accelerate"
+      }
+    },
+    "rejected_sdk_inputs": [
+      "malformed libSystem alias",
+      "missing child",
+      "wrong target",
+      "unknown TAPI version"
+    ],
+    "umbrella_only_output": 7,
+    "vector_output": 7
+  },
+  "external-27.2": {
+    "platform": "darwin",
+    "compiler": "89d808ad49c9fcdcd37316de2cf70e3d8ed5dad7f37976b0fa6cc1348be008fa",
+    "archive": "051e549f5e7b35a1cf14ad7b7ccece2dcbbd48d144a7c04a28f89fc7839671ee",
+    "frameworks": [
+      "CoreGraphics",
+      "CoreFoundation",
+      "AppKit",
+      "Metal"
+    ],
+    "renderer": "CoreGraphics",
+    "red_pixels": 4,
+    "checked_bytes": 64,
+    "analysis_without_clang": true,
+    "declared_missing_framework": "rejected",
+    "modes": {
+      "release": {
+        "output": 5,
+        "artifacts": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "cc147ad8e42ce48826dc3d6cfe33be24da161b03e073add3f3d7c383da537071"
+        },
+        "mixed_output": 7,
+        "umbrella_output": 7
+      },
+      "debug": {
+        "output": 5,
+        "artifacts": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "42794a871a8dd74a2db947a91a0ef3292ce6bb193e5eef9b0922cbc536a34354",
+          "debug/addapp": "6cbe4304836bc51010c856c12f33ef7e873868f88d5fae267949a016403b40cf",
+          "debug/addapp.meodbg.json": "2aa46cab1491ca89ed1ec33312a70f818434b06e11f95919d2309f65ed12913c",
+          "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+          "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "7b4073196195d38adfda02755e940769a6b0b97e65f12349db05d204d230df7f",
+          "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "d0b0d49e203034c9840f85bbe6ec4183f00f1def7f95033534db27d52fd06eef"
+        },
+        "mixed_output": 7,
+        "umbrella_output": 7
+      },
+      "library": {
+        "output": 5,
+        "artifacts": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bridge-3btUOQ.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3",
+          "bridge-3btUOQ.meolib/consumer": "c132f9927bf480f7aab04b2400bb8071294ea320e9ec237831441c4e3268a084",
+          "bridge-3btUOQ.meolib/libbridge.dylib": "b101a56d3bb53c6997ed070dbc09a4b4127bd97137e7f76c1f33a8431d1e8fbf"
+        },
+        "mixed_output": 7,
+        "umbrella_output": 7
+      }
+    },
+    "native_pairs_per_call": {
+      "color_spaces": 3,
+      "contexts": 2
+    },
+    "sdk": {
+      "selection": "external",
+      "version": "27.2",
+      "os": "27.2.1",
+      "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+      "target": "arm64-apple-darwin27.2.0",
+      "system_documents": 40,
+      "system_sha256": "530128010020e5d9a9f76baddabf8a93dc0607632ba3787b7e43ced0152f5df5",
+      "system_path": "usr/lib/libSystem.B.tbd",
+      "framework_paths": {
+        "CoreGraphics": "CoreGraphics.framework/Versions/A/CoreGraphics.tbd",
+        "CoreFoundation": "CoreFoundation.framework/Versions/A/CoreFoundation.tbd",
+        "AppKit": "AppKit.framework/Versions/C/AppKit.tbd",
+        "Metal": "Metal.framework/Versions/A/Metal.tbd",
+        "Accelerate": "Accelerate.framework/Versions/A/Accelerate.tbd",
+        "OpenGL": "OpenGL.framework/Versions/A/OpenGL.tbd"
+      },
+      "deployment_minimum": "27.2"
+    },
+    "bindings": {
+      "direct_release": {
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation"
+      },
+      "direct_debug": {
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation",
+        "dsym_uuid": "4652DB57-A3E6-33EA-963D-09294BE9ADDA"
+      },
+      "direct_library": {
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation"
+      },
+      "mixed_release": {
+        "_simple_add": "libadder.dylib",
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation"
+      },
+      "mixed_debug": {
+        "_simple_add": "libadder.dylib",
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation",
+        "dsym_uuid": "5FD5CBBE-87EC-3F84-91FA-863DB11144B6"
+      },
+      "mixed_library": {
+        "_simple_add": "libadder.dylib",
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation"
+      },
+      "umbrella_release": {
+        "_simple_add": "libadder.dylib",
+        "_CFStringGetTypeID": "AppKit",
+        "_CGContextFillRect": "AppKit"
+      },
+      "umbrella_debug": {
+        "_simple_add": "libadder.dylib",
+        "_CFStringGetTypeID": "AppKit",
+        "_CGContextFillRect": "AppKit",
+        "dsym_uuid": "2A0DD29B-A2E4-3B65-809A-7409DC5D1099"
+      },
+      "umbrella_library": {
+        "_simple_add": "libadder.dylib",
+        "_CFStringGetTypeID": "AppKit",
+        "_CGContextFillRect": "AppKit"
+      },
+      "vector_release": {
+        "_simple_add": "libadder.dylib",
+        "_CGContextFillRect": "CoreGraphics",
+        "_CFStringGetTypeID": "CoreFoundation",
+        "_vDSP_vadd": "Accelerate"
+      }
+    },
+    "rejected_sdk_inputs": [
+      "malformed libSystem alias",
+      "missing child",
+      "wrong target",
+      "unknown TAPI version"
+    ],
+    "umbrella_only_output": 7,
+    "vector_output": 7
+  }
+}

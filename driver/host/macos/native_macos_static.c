@@ -91,7 +91,7 @@ size_t meo_macos_static_archive_size(const MacStaticArchives *archives, size_t i
 static int prepare_static_archives(MacNativeSnapshots *snapshots,
                                    const MacNativeStream *objects, size_t object_count,
                                    const unsigned *extracted, size_t extracted_count,
-                                   MacStaticArchives **result) {
+                                   int mark_all, MacStaticArchives **result) {
 #if defined(__aarch64__) || defined(__arm64__)
     const unsigned cpu = 0x0100000cu;
 #elif defined(__x86_64__)
@@ -143,7 +143,7 @@ static int prepare_static_archives(MacNativeSnapshots *snapshots,
             fputs("weak or indirect macOS static references require additional verification\n", stderr);
             goto cleanup;
         }
-        if (symbol->mac_static && (symbol->called || (flags & NATIVE_MACHO_REF_STRONG))) {
+        if (symbol->mac_static && (mark_all || symbol->called || (flags & NATIVE_MACHO_REF_STRONG))) {
             if (symbol->mac_provider >= archive_count || count == SIZE_MAX)
                 goto cleanup;
             ++count;
@@ -173,7 +173,7 @@ static int prepare_static_archives(MacNativeSnapshots *snapshots,
              symbol; symbol = symbol->next, ++symbol_index) {
             unsigned flags = references[symbol_index] | (extracted ? extracted[symbol_index] : 0);
             if (!symbol->mac_static ||
-                (!symbol->called && !(flags & NATIVE_MACHO_REF_STRONG)))
+                (!mark_all && !symbol->called && !(flags & NATIVE_MACHO_REF_STRONG)))
                 continue;
             unsigned char random[16];
             static const char hex[] = "0123456789abcdef";
@@ -188,7 +188,7 @@ static int prepare_static_archives(MacNativeSnapshots *snapshots,
             }
             prepared->witnesses[n][sizeof("meo_witness_") - 1 + sizeof(random) * 2] = 0;
             prepared->symbols[n] = *symbol;
-            prepared->symbols[n].called = 1;
+            prepared->symbols[n].called = !mark_all || symbol->called || (flags & NATIVE_MACHO_REF_STRONG);
             prepared->symbols[n].next = n + 1 < count ? &prepared->symbols[n + 1] : NULL;
             ++n;
         }
@@ -241,7 +241,16 @@ cleanup:
 int meo_prepare_macos_static_archives(MacNativeSnapshots *snapshots,
                                       const MacNativeStream *objects, size_t object_count,
                                       MacStaticArchives **result) {
-    return prepare_static_archives(snapshots, objects, object_count, NULL, 0, result);
+    return prepare_static_archives(snapshots, objects, object_count, NULL, 0, 0, result);
+}
+
+/* Mark even declarations that have no direct caller. If another archive
+   extracts their member, the final definition must carry its own marker.
+   A marker is local and never creates an undefined reference. */
+int meo_prepare_macos_link_inputs(MacNativeSnapshots *snapshots,
+                                   const MacNativeStream *objects, size_t object_count,
+                                   MacStaticArchives **result) {
+    return prepare_static_archives(snapshots, objects, object_count, NULL, 0, 1, result);
 }
 
 int meo_prepare_macos_static_archives_with_references(MacNativeSnapshots *snapshots,
@@ -254,7 +263,7 @@ int meo_prepare_macos_static_archives_with_references(MacNativeSnapshots *snapsh
         fputs("invalid macOS extracted references\n", stderr);
         return 0;
     }
-    return prepare_static_archives(snapshots, objects, object_count, extracted, symbol_count, result);
+    return prepare_static_archives(snapshots, objects, object_count, extracted, symbol_count, 0, result);
 }
 
 int meo_verify_macos_static_image(const char *path, const MacStaticArchives *archives, int library) {
@@ -277,7 +286,7 @@ int meo_verify_macos_static_image(const char *path, const MacStaticArchives *arc
     int ok = file && !fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 0 &&
              !fseek(file, 0, SEEK_SET) && (data = malloc(length ? (size_t)length : 1)) &&
              fread(data, 1, (size_t)length, file) == (size_t)length &&
-             native_verify_macho_local_witness_image(data, (size_t)length, cpu, library,
+             native_verify_macho_selected_witnesses(data, (size_t)length, cpu, library,
                                                       archives->symbols,
                                                       (const char *const *)archives->witnesses,
                                                       archives->witness_count);

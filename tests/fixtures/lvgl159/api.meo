@@ -1,0 +1,79 @@
+module widgets;
+import std.console { readLine };
+
+public alias Increment = int64 Function(int64);
+public exception DisplayError {}
+
+// Only the entry-thread subscription can publish a validated click.
+class Delivery {
+    static int64 v_generation = 0;
+}
+
+void receive(int64 v_turn, int64 v_slot, int64 v_generation, int64 v_code) {
+    unsafe {
+        if (v_code != treeClickCode() || v_slot < 0 || v_turn <= 0) { throw DisplayError(); }
+    }
+    Delivery.v_generation = v_generation;
+}
+
+int64 settle() {
+    int64 v_i = 0;
+    int64 v_frames = 0;
+    while (v_i < 8) {
+        unsafe { v_frames = treeTick(0, 0, 0); }
+        if (v_frames < 0) { throw DisplayError(); }
+        v_i = v_i + 1;
+    }
+    return v_frames;
+}
+
+void click() {
+    unsafe {
+        if (treeTick(160, 120, 1) < 0 || treeTick(160, 120, 0) < 0) { throw DisplayError(); }
+    }
+}
+
+// The handler runs in Meo after the native pump and validated dispatch return.
+public int64 counter(Increment v_increment, bool v_desktop) {
+    int64 v_value = 0;
+    unsafe {
+        NativeCallback s_owner = new NativeCallback(ClicksStart, ClicksStop, ClicksDispatch);
+        if (!s_owner.isOpen()) { throw DisplayError(); }
+        try {
+            int64 v_old = 0;
+            int64 v_round = 0;
+            while (v_round < 2) {
+                int64 v_key = treeBuild();
+                if (v_key <= v_old || treeLabel(v_key, "0") != 1) { throw DisplayError(); }
+                Delivery.v_generation = 0;
+                if (v_old != 0) {
+                    if (treeLabel(v_old, "stale") != 0 || treeDelete(v_old) != 0 ||
+                        ClicksPending() != 1 || !s_owner.dispatchAsync() ||
+                        Delivery.v_generation != 0 || ClicksPending() != 0) { throw DisplayError(); }
+                }
+                if (settle() == 0) { throw DisplayError(); }
+                click();
+                if (ClicksPending() != 1 || !s_owner.dispatchAsync() || ClicksPending() != 0 ||
+                    Delivery.v_generation != v_key) { throw DisplayError(); }
+                v_value = v_increment(0) ?? throw DisplayError();
+                int64 v_before = settle();
+                if (treeLabel(v_key, `${v_value}`) != 1 || settle() <= v_before) { throw DisplayError(); }
+                if (v_round == 0) {
+                    // One ticket crosses a parent replacement. Its old child must be gone.
+                    click();
+                } else {
+                    if (treeWrite() != 1) { throw DisplayError(); }
+                    if (v_desktop && readLine() != "displayed") { throw DisplayError(); }
+                }
+                if (treeDelete(v_key) != 1) { throw DisplayError(); }
+                v_old = v_key;
+                v_round = v_round + 1;
+            }
+        } finally {
+            Delivery.v_generation = 0;
+            s_owner.close();
+        }
+        if (treeBalanced() != 1) { throw DisplayError(); }
+    }
+    return v_value;
+}

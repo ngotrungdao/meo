@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify macOS native header checks and a manually linked dylib bridge."""
+"""Verify macOS native headers, static providers and dynamic bindings."""
 
 import argparse
 import ctypes
@@ -24,6 +24,8 @@ def main():
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     parser.add_argument("--reference-cc", type=Path, required=True)
+    parser.add_argument("--archive-only", action="store_true",
+                        help="Stop after checking production source builds with archives")
     parser.add_argument("--lld", type=Path, help="ld64.lld to test streamed witness archives")
     args = parser.parse_args()
     compiler, cc, clang = args.compiler.resolve(), args.cc.resolve(), args.reference_cc.resolve()
@@ -76,6 +78,71 @@ def main():
                     process.kill()
                     process.communicate()
 
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
+                          'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
+        header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);", encoding="utf-8")
+        provider_source = root / "scalar.c"
+        provider_source.write_text("#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }\n",
+                                   encoding="utf-8")
+        object_file, archive = root / "scalar.o", root / "scalar.a"
+        run(clang, "-std=c99", "-c", provider_source, "-o", object_file)
+        run("ar", "rcs", archive, object_file)
+        generated.write_text("preserved", encoding="utf-8")
+        for options in ([], [unsafe]):
+            result = run(compiler, *options, "--c-header", header, "--native-lib", archive, source)
+            if options and "unsafe native snapshots have been removed" not in result.stderr:
+                raise RuntimeError("Retired unsafe flag did not warn for a static provider")
+            if run(executable).stdout != "3\n" or generated.read_text(encoding="utf-8") != "preserved":
+                raise RuntimeError("Static archive produced incorrect output or changed unrelated C")
+
+        # A successful kernel PID is positive. Only the selected archive
+        # can produce our sentinel, even though libSystem also exports getpid.
+        system_source, system_header = root / "system-shadow.meo", root / "system-shadow.h"
+        system_provider, system_object = root / "system-shadow.c", root / "system-shadow.o"
+        system_archive, system_output = root / "system-shadow.a", root / "system-shadow"
+        system_generated = root / "system-shadow-generated.c"
+        system_source.write_text('import std.console { print }; extern "C" c_int getpid(); '
+                                 'void main() { unsafe { print(getpid()); } }', encoding="utf-8")
+        system_header.write_text("#include <sys/types.h>\n#include <unistd.h>\n", encoding="utf-8")
+        system_provider.write_text("int getpid(void) { return -1; }\n", encoding="utf-8")
+        run(clang, "-c", system_provider, "-o", system_object)
+        run("ar", "rcs", system_archive, system_object)
+        run(compiler, "--emit-c", "--c-header", system_header, "--native-lib", system_archive,
+            system_source, system_generated)
+        run(compiler, "--c-header", system_header, "--native-lib", system_archive, system_source)
+        if run(system_output).stdout != "-1\n":
+            raise RuntimeError("getpid did not resolve to the declared static provider")
+
+        universal_archive = root / "universal.a"
+        other_object, other_archive = root / "scalar-other.o", root / "scalar-other.a"
+        other_cpu = "x86_64" if platform.machine().lower() == "arm64" else "arm64"
+        run(clang, "-target", f"{other_cpu}-apple-macos11", "-std=c99", "-c", provider_source, "-o", other_object)
+        run("ar", "rcs", other_archive, other_object)
+        run("/usr/bin/lipo", "-create", archive, other_archive, "-output", universal_archive)
+        run(compiler, "--c-header", header, "--native-lib", universal_archive, source)
+        if run(executable).stdout != "3\n":
+            raise RuntimeError("Incorrect host slice in universal static archive")
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", universal_archive, source, generated)
+        previous_binary, previous_generated = executable.read_bytes(), generated.read_bytes()
+        # Standalone inputs have no checked package directory for external members.
+        from native_thin_fixture import thin_archive
+        external = root / "external.a"
+        external.write_bytes(thin_archive([(object_file.name, object_file.read_bytes())], symbols=[b"_add"]))
+        for options in (["--emit-c"], []):
+            run(compiler, *options, "--c-header", header, "--native-lib", external, source,
+                *([generated] if options else []), status=1, contains="macOS thin archive")
+            if executable.read_bytes() != previous_binary or generated.read_bytes() != previous_generated:
+                raise RuntimeError("Standalone thin input changed previous output")
+            run(compiler, *options, "--c-header", header, "--native-lib", other_archive, source,
+                *([generated] if options else []), status=1,
+                contains="malformed, unsupported, or incompatible macOS static archive")
+            if executable.read_bytes() != previous_binary or generated.read_bytes() != previous_generated:
+                raise RuntimeError("Rejected foreign archive changed previous output")
+        print("PASS macOS standalone archive, system symbol, universal slice, standalone thin and incompatible CPU rollback",
+              flush=True)
+        if args.archive_only:
+            return
+
         driver = ROOT / "driver"
         probe = root / "header-object-probe"
         run(cc, "-std=c99", "-o", probe,
@@ -100,8 +167,6 @@ def main():
         header_object.write_bytes(header_object.read_bytes()[:32])
         run(probe, header_object, cpu, status=1)
 
-        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
-                          'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         command = [compiler, "--emit-c", "--c-header", header, source, generated]
         for declaration in (
             "#include <stdint.h>",
@@ -128,9 +193,6 @@ def main():
         other.write_text("#include <stdint.h>\n", encoding="utf-8")
         header.write_text('#include "extra.h"\nint64_t add(int64_t, int64_t);', encoding="utf-8")
         run(compiler, "--emit-c", "--c-header", header, "--c-header", other, source, generated)
-        provider_source = root / "scalar.c"
-        provider_source.write_text("#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }\n",
-                                   encoding="utf-8")
         providers = [headers / "clang-provider.dylib", root / "helper-provider.dylib"]
         run(clang, "-std=c99", "-dynamiclib", "-o", providers[0], provider_source)
         run(cc, "-std=c99", "-dynamiclib", "-o", providers[1], provider_source)
@@ -159,9 +221,6 @@ def main():
             run(compiler, unsafe, "--c-header", header, "--native-lib", library, source)
             if run(executable).stdout != "3\n":
                 raise RuntimeError("Native scalar source build produced incorrect output")
-        object_file, archive = root / "scalar.o", root / "scalar.a"
-        run(clang, "-std=c99", "-c", provider_source, "-o", object_file)
-        run("ar", "rcs", archive, object_file)
         witness_probe = root / "macho-witness-probe"
         run(cc, "-std=c99", "-I", driver, "-o", witness_probe,
             ROOT / "tests" / "fixtures" / "macos_macho_witness_probe.c",
@@ -1044,26 +1103,6 @@ def main():
         names = run("nm", "-g", other_marked).stdout
         if "_native_value" not in names or "_meo_witness_0" not in names:
             raise RuntimeError("Cross-architecture witness object lost its symbols")
-        previous_binary = executable.read_bytes()
-        generated.write_text("preserved", encoding="utf-8")
-        for options in ([], [unsafe]):
-            run(compiler, *options, "--c-header", header, "--native-lib", archive, source,
-                status=1, contains="macOS static archive inputs are not supported for linking yet")
-            if executable.read_bytes() != previous_binary or generated.read_text(encoding="utf-8") != "preserved":
-                raise RuntimeError("Rejected static archive changed previous output")
-        # A system stub can resolve getpid before a strong archive provider.
-        # Until the production static path verifies origin, even this valid
-        # archive must not replace an existing source executable.
-        system_source, system_header = root / "system-shadow.meo", root / "system-shadow.h"
-        system_provider, system_object = root / "system-shadow.c", root / "system-shadow.o"
-        system_archive, system_output = root / "system-shadow.a", root / "system-shadow"
-        system_generated = root / "system-shadow-generated.c"
-        system_source.write_text('extern "C" c_int getpid(); '
-                                 'void main() { unsafe { getpid(); } }', encoding="utf-8")
-        system_header.write_text("#include <sys/types.h>\n#include <unistd.h>\n", encoding="utf-8")
-        system_provider.write_text("int getpid(void) { return -1; }\n", encoding="utf-8")
-        run(clang, "-c", system_provider, "-o", system_object)
-        run("ar", "rcs", system_archive, system_object)
         if args.lld:
             # A successful kernel PID is positive and cannot equal the archive
             # sentinel. -nostdlib prevents an implicit -lSystem from changing
@@ -1096,31 +1135,11 @@ def main():
                     raise RuntimeError(f"{order}: incorrect archive member selection in linker map")
                 if sum(Path(entry).resolve() == system_stub.resolve() for entry in entries) != 1:
                     raise RuntimeError(f"{order}: linker map did not identify the system stub")
-        run(compiler, "--emit-c", "--c-header", system_header, "--native-lib", system_archive,
-            system_source, system_generated)
-        system_output.write_bytes(b"preserved")
-        run(compiler, "--c-header", system_header, "--native-lib", system_archive, system_source,
-            status=1, contains="macOS static archive inputs are not supported for linking yet")
-        if system_output.read_bytes() != b"preserved":
-            raise RuntimeError("Rejected system-shadowing archive changed previous executable")
         run(compiler, "--emit-c", "--c-header", header, "--native-lib", archive, source, generated)
         manual_archive = root / "manual-archive"
         run(clang, "-std=c99", "-o", manual_archive, generated, archive, "-lm")
         if run(manual_archive).stdout != "3\n":
             raise RuntimeError("Manually linked static archive produced incorrect output")
-        universal_archive = root / "universal.a"
-        other_object, other_archive = root / "scalar-other.o", root / "scalar-other.a"
-        other_cpu = "x86_64" if platform.machine().lower() == "arm64" else "arm64"
-        run(clang, "-target", f"{other_cpu}-apple-macos11", "-std=c99", "-c", provider_source, "-o", other_object)
-        run("ar", "rcs", other_archive, other_object)
-        run("/usr/bin/lipo", "-create", archive, other_archive, "-output", universal_archive)
-        run(compiler, "--c-header", header, "--native-lib", universal_archive, source,
-            status=1, contains="macOS static archive inputs are not supported for linking yet")
-        run(compiler, "--emit-c", "--c-header", header, "--native-lib", universal_archive, source, generated)
-        run(compiler, "--emit-c", "--c-header", header, "--native-lib", other_archive, source, generated,
-            status=1, contains="malformed, unsupported, or incompatible macOS static archive")
-        if executable.read_bytes() != previous_binary:
-            raise RuntimeError("Rejected universal archive changed previous executable")
         generated.write_text("preserved", encoding="utf-8")
         indexed_archive = archive.read_bytes()
         name_size = int(indexed_archive[11:24])

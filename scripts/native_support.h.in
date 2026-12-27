@@ -1,0 +1,153 @@
+/* Generated Meo resource support. */
+#ifndef ns_resource_support
+#define ns_resource_support
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+/* One private provider unit per namespace. Serialize mutations on the owner.
+   The namespace and clock live for the lifetime of the loaded package. */
+typedef struct {
+    const void *domain;
+    uint64_t session;
+    uint32_t type, slot, generation;
+} ns_key;
+
+typedef struct {
+    void *child;
+    uint32_t type, generation;
+} ns_slot;
+
+typedef struct {
+    const void *owner;
+    uint64_t session;
+    ns_slot slots[SLOT_COUNT];
+} ns_registry;
+
+static uint64_t ns_clock;
+static inline int ns_start(ns_registry *r) {
+    if (!r || r->session) return 0;
+    uint64_t serial = __atomic_load_n(&ns_clock, __ATOMIC_RELAXED);
+    do {
+        if (serial == UINT64_MAX) return 0;
+    } while (!__atomic_compare_exchange_n(&ns_clock, &serial, serial + 1, 0,
+                                          __ATOMIC_RELAXED, __ATOMIC_RELAXED));
+    r->owner = r;
+    r->session = serial + 1;
+    for (size_t i = 0; i < SLOT_COUNT; ++i) r->slots[i] = (ns_slot){0};
+    return 1;
+}
+
+static inline int ns_track(ns_registry *r, uint32_t type, void *child, ns_key *out) {
+    if (!r || r->owner != r || !r->session || !child || !type || !out) return 0;
+    size_t slot = SLOT_COUNT;
+    for (size_t i = 0; i < SLOT_COUNT; ++i) {
+        ns_slot *s = &r->slots[i];
+        if (s->child == child) return 0;
+        if (!s->child && s->generation != UINT32_MAX && slot == SLOT_COUNT) slot = i;
+    }
+    if (slot == SLOT_COUNT) return 0;
+    ns_slot *s = &r->slots[slot];
+    s->type = type;
+    s->child = child;
+    ++s->generation;
+    *out = (ns_key){&ns_clock, r->session, type, (uint32_t)slot, s->generation};
+    return 1;
+}
+
+static inline void *ns_lookup(const ns_registry *r, uint32_t type, ns_key key) {
+    if (!r || r->owner != r || key.domain != &ns_clock || !r->session || r->session != key.session ||
+        !type || type != key.type || key.slot >= SLOT_COUNT) return NULL;
+    const ns_slot *s = &r->slots[key.slot];
+    if (s->type != type || !key.generation || s->generation != key.generation) return NULL;
+    return s->child;
+}
+
+/* The native deletion hook calls this before delivery or freeing the child.
+   No queued event can invalidate a newer object at a recycled address. */
+static inline int ns_deleted(ns_registry *r, uint32_t type, ns_key key) {
+    if (!ns_lookup(r, type, key)) return 0;
+    ns_slot *s = &r->slots[key.slot];
+    s->child = NULL;
+    s->type = 0;
+    return 1;
+}
+
+/* Children belong to the native parent. Retire all keys before destroying it. */
+static inline void ns_stop(ns_registry *r) {
+    if (!r || r->owner != r) return;
+    r->session = 0;
+    r->owner = NULL;
+    for (size_t i = 0; i < SLOT_COUNT; ++i) r->slots[i] = (ns_slot){0};
+}
+
+/* A zero-initialized store lives inside a native owner. An install returning
+   zero replaces the old address. Failure must leave the old address installed.
+   Detach ends all vendor access, including on cancellation. */
+typedef struct {
+    const void *owner;
+    void *host;
+    int (*install)(void *, const unsigned char *, size_t);
+    void (*detach)(void *);
+    void *(*allocate)(size_t);
+    void (*dispose)(void *);
+    unsigned char *data;
+    size_t count;
+    int busy, closing;
+} ns_store;
+
+static inline int ns_init(ns_store *s, void *host,
+                          int (*install)(void *, const unsigned char *, size_t),
+                          void (*detach)(void *), void *(*allocate)(size_t),
+                          void (*dispose)(void *)) {
+    if (!s || s->install || !install || !detach || !allocate || !dispose) return 0;
+    *s = (ns_store){s, host, install, detach, allocate, dispose, NULL, 0, 0, 0};
+    return 1;
+}
+
+static inline void ns_close(ns_store *s) {
+    if (!s || s->owner != s || !s->install) return;
+    s->closing = 1;
+    if (s->busy) return;
+    s->busy = 1;
+    if (s->data) {
+        s->detach(s->host);
+        s->dispose(s->data);
+    }
+    *s = (ns_store){0};
+}
+
+static inline int ns_finish(ns_store *s, int status) {
+    s->busy = 0;
+    if (!s->closing) return status;
+    ns_close(s);
+    return status ? status : -1;
+}
+
+static inline int ns_replace(ns_store *s, const unsigned char *bytes, size_t count) {
+    if (!s || s->owner != s || !s->install || s->busy || s->closing || (!bytes && count)) return -1;
+    s->busy = 1;
+    unsigned char *next = s->allocate(count ? count : 1);
+    if (!next) return ns_finish(s, -2);
+    if (count) memcpy(next, bytes, count);
+    int rc = s->closing ? -1 : s->install(s->host, next, count);
+    if (rc) {
+        s->dispose(next);
+    } else {
+        unsigned char *old = s->data;
+        s->data = next;
+        s->count = count;
+        if (old) s->dispose(old);
+    }
+    return ns_finish(s, rc);
+}
+
+/* Access is synchronous. A close requested by the callback is completed
+   on return. The enclosing owner must stay alive until this call returns. */
+static inline int ns_access(ns_store *s, int (*use)(void *, const unsigned char *, size_t)) {
+    if (!s || s->owner != s || !s->data || !use || s->busy || s->closing) return -1;
+    s->busy = 1;
+    int rc = use(s->host, s->data, s->count);
+    return ns_finish(s, rc);
+}
+#endif

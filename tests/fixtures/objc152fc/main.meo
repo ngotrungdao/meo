@@ -1,0 +1,7 @@
+module addapp;
+import std.console { print };
+import buttons;
+
+void main() {
+    print(buttons.exercise(true));
+}

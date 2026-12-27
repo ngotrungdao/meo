@@ -38,3 +38,19 @@ const char *emit_c_quoted_source_path(const char *path) {
     return emit_c_quoted_text(normalized, normalized + length);
 }
 
+void emit_c_directive_path(FILE *output, const char *path) {
+    fputc('"', output);
+    for (const unsigned char *cursor = (const unsigned char *)path; *cursor; ++cursor) {
+        if (*cursor == '\\') {
+            fputc('/', output);
+            continue;
+        }
+        if (*cursor == '"')
+            fputc('\\', output);
+        if (*cursor == '\n' || *cursor == '\r')
+            fputc(' ', output);
+        else
+            fputc(*cursor, output);
+    }
+    fputc('"', output);
+}

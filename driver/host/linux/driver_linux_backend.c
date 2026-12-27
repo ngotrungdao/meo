@@ -147,6 +147,10 @@ int driver_linux_build_library(const char *source, const char *destination, cons
                            (char *)destination, (char *)source};
     unsigned argument_count = 9;
     arguments[argument_count++] = soname;
+    /* Like the checked native library path, reject missing definitions
+       before publishing a units-only DSO. ELF otherwise defers them. */
+    if (target->os == MEO_TARGET_LINUX && meo_link_units.count)
+        arguments[argument_count++] = "-Wl,-z,defs";
     if (target->os != MEO_TARGET_ANDROID)
         arguments[argument_count++] = "-lpthread";
     arguments[argument_count++] = "-lm";

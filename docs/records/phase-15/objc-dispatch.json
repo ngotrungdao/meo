@@ -1,0 +1,377 @@
+{
+  "source_sha256": {
+    "scripts/objc/dispatch.h": "3cd2d2c8f49890e10f0c2ddd034bb6d51b92c58ef7637ab14adf0c241a7e67ce",
+    "scripts/objc/dispatch.m": "1623a0fcf6ba6aa7248a0f5c9d1398c0d42366ef46d3f944f6c88a0904464b2b",
+    "tests/fixtures/objc152fb/client.c": "e5a5675edceac4254701a90c41ef34658e81323f9c5d02eaac352a36edb77905",
+    "tests/fixtures/objc152fb/guarded.in": "9f5779fa7811810bd880bf6537e2ba62d3910e0af9c180ae2cbb23cc45ef5561",
+    "tests/fixtures/objc152fb/main.meo": "f04de56f91a680faef2dc1978239783f5214d1a693d8db50b33135945f146b30",
+    "tests/fixtures/objc152fb/probe.c": "a28b9a0562b10999e7bf98947a55f41c5bdef5f9ffe992e59d938f4a86a27fd4",
+    "tests/fixtures/objc152fb/trial.c": "0ad25aa22d980609fb300fae7af572bac5aa84c6e1ec40eb838d4032c7da0855",
+    "tests/fixtures/objc152fb/trial.h": "0bc8b09832b0f842f895013b6d25c39cbc04d4d81228a3577386b01638f976e5",
+    "tests/fixtures/objc152fb/trial.meo": "40a460cfe8f0a8a55916b7a6b88486dae26e2fb56531bf3a0aa6d2ec38807010",
+    "tests/harness/native_objc_dispatch_tests.py": "1d24c36d47f248eebb3d13fbdef073c32592216f8ea3134258327903fe6a9adb"
+  },
+  "windows": {
+    "system": "Windows",
+    "release": "11",
+    "machine": "AMD64",
+    "clang": "clang version 23.1.5 (https://github.com/llvm/llvm-project.git 392dfff97d29b59d77e5cac6d4b6ef2585fe7117)",
+    "badge_sites": {
+      "control": 19
+    },
+    "dispatch": {
+      "exports": [
+        "trial_call",
+        "trial_close",
+        "trial_live",
+        "trial_open",
+        "trial_start",
+        "trial_status"
+      ],
+      "-O0": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+      "-O2": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+      "ledger": {
+        "sites": 10,
+        "exits": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "final_bytes": 0,
+        "native_mask": 0
+      },
+      "provider": "e9dba1c225fd3df9db5565eafe1db8d70b9033741c1528f6a5a17fb68a025606",
+      "release": {
+        "output": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+        "rejection": "native library 1 is malformed, unsupported, or incompatible with Windows x64 Clang",
+        "preserved": {
+          "addapp.exe": "d96c3bb9e1cfcbcffeee3b9684d90c79848f0b2dedccee823e0aa4fc7558fa97",
+          "trial.dll": "e9dba1c225fd3df9db5565eafe1db8d70b9033741c1528f6a5a17fb68a025606"
+        },
+        "repaired": "fe423b9121fac75e72c1f104634bf5055ee6bc84efa371592778c1bba64f9142"
+      },
+      "debug": {
+        "output": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+        "rejection": "native library 1 is malformed, unsupported, or incompatible with Windows x64 Clang",
+        "preserved": {
+          "addapp.exe": "fe423b9121fac75e72c1f104634bf5055ee6bc84efa371592778c1bba64f9142",
+          "trial.dll": "e9dba1c225fd3df9db5565eafe1db8d70b9033741c1528f6a5a17fb68a025606",
+          "debug/addapp.exe": "a2fd676e054afd04b2ddb19ed561ae3242efa6c46c356ab06f1590b963378c87",
+          "debug/addapp.meodbg.json": "824d9d22514ce889a9a70467711b7f639cdc714ad05ede2853a9c371b1c2e4fc",
+          "debug/trial.dll": "e9dba1c225fd3df9db5565eafe1db8d70b9033741c1528f6a5a17fb68a025606"
+        },
+        "repaired": "3fb1a5e0a108215f1b0db157f1b3ac5a98210931822528d3b0174d023e442471"
+      },
+      "compiler": "09d65bc01cb0f0fa6e2dfa925e54d5e37b5a91f3f91849699ec703534455eb0e",
+      "oracle": "control.c",
+      "operations": [
+        "constant",
+        "get",
+        "set",
+        "sum",
+        "flag",
+        "scale"
+      ],
+      "reference": {
+        "values": {
+          "calls": "4096",
+          "total": "86016",
+          "create": "1",
+          "constant": "21",
+          "get": "21",
+          "set": "41",
+          "sum": "42",
+          "flag": "1,0",
+          "scale": "3.25",
+          "byte": "255,-1",
+          "maybe": "1,1",
+          "nil": "0",
+          "missing": "0",
+          "throwing": "-4",
+          "pair": "7,1.5",
+          "large": "3,5,8",
+          "copy": "41",
+          "release": "2,2",
+          "null_factory": "0",
+          "failed_copy": "1",
+          "balanced": "4,4",
+          "BOOL": "1",
+          "NSInteger": "8",
+          "NSUInteger": "8",
+          "int": "4",
+          "pointer": "8",
+          "float": "4",
+          "double": "8",
+          "layout.point": "16,8,0,8",
+          "layout.range": "24,8,0,8,16"
+        },
+        "encodings": {}
+      },
+      "profile": "portable C"
+    }
+  },
+  "linux": {
+    "system": "Linux",
+    "release": "6.18.58.1-microsoft-standard-WSL2",
+    "machine": "x86_64",
+    "clang": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+    "badge_sites": {
+      "control": 19
+    },
+    "dispatch": {
+      "exports": [
+        "trial_call",
+        "trial_close",
+        "trial_live",
+        "trial_open",
+        "trial_start",
+        "trial_status"
+      ],
+      "-O0": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+      "-O2": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+      "sanitizers": "ASan, UBSan, LSan",
+      "ledger": {
+        "sites": 10,
+        "exits": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "final_bytes": 0,
+        "native_mask": 0
+      },
+      "provider": "05f9cf79354e2044926c19e88e67832929dfaf918c3c12c5faa314dd1851eb7d",
+      "release": {
+        "output": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+        "rejection": "native library 1 is malformed, unsupported, or incompatible with Linux x86-64",
+        "preserved": {
+          "addapp": "f2d1b841f29dbbce11f62cb6a5fd9cc1699b725dee8f303b846c3b5acdacaad0",
+          "libtrial.so": "05f9cf79354e2044926c19e88e67832929dfaf918c3c12c5faa314dd1851eb7d",
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "repaired": "ca646e278ab78315586ab100ce84b2b476951bae211bc1e712968371bb0ac042"
+      },
+      "debug": {
+        "output": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+        "rejection": "native library 1 is malformed, unsupported, or incompatible with Linux x86-64",
+        "preserved": {
+          "addapp": "ca646e278ab78315586ab100ce84b2b476951bae211bc1e712968371bb0ac042",
+          "libtrial.so": "05f9cf79354e2044926c19e88e67832929dfaf918c3c12c5faa314dd1851eb7d",
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "debug/libtrial.so": "05f9cf79354e2044926c19e88e67832929dfaf918c3c12c5faa314dd1851eb7d",
+          "debug/addapp.meodbg.json": "10f153548038bd3a59432c9f96ba8f22814868270546abf641f1385b91bcedf0",
+          "debug/addapp": "946ca0108f2d3d76dd8259803e958c41c2124b52b1e8bcc97bb9ce2ff5a16efa"
+        },
+        "repaired": "5d4502da5d68807141a418c9ade895ea99b928a50ea623762498bb0033851d80"
+      },
+      "compiler": "c5e084b9ce5e8e5a43c44d43edb7163503a1cacad3559f0463b9e6c85d6ecf0d",
+      "oracle": "control.c",
+      "operations": [
+        "constant",
+        "get",
+        "set",
+        "sum",
+        "flag",
+        "scale"
+      ],
+      "reference": {
+        "values": {
+          "calls": "4096",
+          "total": "86016",
+          "create": "1",
+          "constant": "21",
+          "get": "21",
+          "set": "41",
+          "sum": "42",
+          "flag": "1,0",
+          "scale": "3.25",
+          "byte": "255,-1",
+          "maybe": "1,1",
+          "nil": "0",
+          "missing": "0",
+          "throwing": "-4",
+          "pair": "7,1.5",
+          "large": "3,5,8",
+          "copy": "41",
+          "release": "2,2",
+          "null_factory": "0",
+          "failed_copy": "1",
+          "balanced": "4,4",
+          "BOOL": "1",
+          "NSInteger": "8",
+          "NSUInteger": "8",
+          "int": "4",
+          "pointer": "8",
+          "float": "4",
+          "double": "8",
+          "layout.point": "16,8,0,8",
+          "layout.range": "24,8,0,8,16"
+        },
+        "encodings": {}
+      },
+      "profile": "portable C"
+    }
+  },
+  "macos": {
+    "system": "Darwin",
+    "release": "27.2.0",
+    "machine": "arm64",
+    "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+    "sdk": "27.2",
+    "macos": "27.2.1",
+    "build": "26B131",
+    "badge_sites": {
+      "control": 19,
+      "objective-c": 19
+    },
+    "dispatch": {
+      "dispatch_ir": {
+        "constant": "%83 = invoke i32 @objc_msgSend(ptr noundef %81, ptr noundef %82)",
+        "get": "%90 = invoke i64 @objc_msgSend(ptr noundef %88, ptr noundef %89)",
+        "set": "invoke void @objc_msgSend(ptr noundef %94, ptr noundef %95, i64 noundef %97)",
+        "sum": "%106 = invoke i64 @objc_msgSend(ptr noundef %100, ptr noundef %101, i32 noundef %103, i64 noundef %105)",
+        "flag": "%114 = invoke zeroext i1 @objc_msgSend(ptr noundef %110, ptr noundef %111, i64 noundef %113)",
+        "scale": "%127 = invoke double @objc_msgSend(ptr noundef %121, ptr noundef %122, float noundef %124, double noundef %126)"
+      },
+      "runtime_imports": [
+        "_class_getClassMethod",
+        "_class_getInstanceMethod",
+        "_method_getTypeEncoding",
+        "_objc_lookUpClass",
+        "_objc_msgSend",
+        "_sel_registerName"
+      ],
+      "exports": [
+        "trial_call",
+        "trial_close",
+        "trial_live",
+        "trial_open",
+        "trial_start",
+        "trial_status"
+      ],
+      "-O0": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+      "-O2": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+      "sanitizers": "ASan, UBSan",
+      "ledger": {
+        "sites": 10,
+        "exits": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "final_bytes": 0,
+        "native_mask": 0
+      },
+      "provider": "d249385e6c0ab91dbc7ec62b55a933f636eed11476bd3e0d54efa904a6755a86",
+      "release": {
+        "output": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+        "rejection": "native library 1 is malformed, unsupported, or incompatible with macOS",
+        "preserved": {
+          "libtrial.dylib": "d249385e6c0ab91dbc7ec62b55a933f636eed11476bd3e0d54efa904a6755a86",
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "16be25f41d2f24dc2d988f122ccd57cb9033d5d6d3999e8f418546c82ef1202c"
+        },
+        "repaired": "16be25f41d2f24dc2d988f122ccd57cb9033d5d6d3999e8f418546c82ef1202c"
+      },
+      "debug": {
+        "output": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+        "rejection": "native library 1 is malformed, unsupported, or incompatible with macOS",
+        "preserved": {
+          "libtrial.dylib": "d249385e6c0ab91dbc7ec62b55a933f636eed11476bd3e0d54efa904a6755a86",
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "16be25f41d2f24dc2d988f122ccd57cb9033d5d6d3999e8f418546c82ef1202c",
+          "debug/libtrial.dylib": "d249385e6c0ab91dbc7ec62b55a933f636eed11476bd3e0d54efa904a6755a86",
+          "debug/addapp": "86b8ddd975a561d5dc73defc438d47954d86aefb08a030a7b42fc970df9ab3ee",
+          "debug/addapp.meodbg.json": "10092215b413ef4cbadf731b3246748114dbb08f2c1d18d72d2f88c19ea1ecde",
+          "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+          "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "43679e80c16d2e6ae208ae56f72ee87a5d4a4ce04a495243a0b969c869c0aa01",
+          "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "95f8a0a3025db3b951a545493aaf34ebf950ca6c1e2c8bb7c3d3fc37bd9acaf0"
+        },
+        "repaired": "e4f6ef82fe20ab38092e41cb917efee94817c9dbb5b38c31b259620b2631c5b2"
+      },
+      "compiler": "c30bee7bdf9db3a9eb047e3a642eba3f0e4edaf478420133c36e87ce3a48a353",
+      "oracle": "reference.m",
+      "operations": [
+        "constant",
+        "get",
+        "set",
+        "sum",
+        "flag",
+        "scale"
+      ],
+      "reference": {
+        "values": {
+          "calls": "4096",
+          "total": "86016",
+          "create": "1",
+          "constant": "21",
+          "get": "21",
+          "set": "41",
+          "sum": "42",
+          "flag": "1,0",
+          "scale": "3.25",
+          "byte": "255,-1",
+          "maybe": "1,1",
+          "nil": "0",
+          "missing": "0",
+          "throwing": "-4",
+          "pair": "7,1.5",
+          "large": "3,5,8",
+          "copy": "41",
+          "release": "2,2",
+          "null_factory": "0",
+          "failed_copy": "1",
+          "balanced": "4,4",
+          "BOOL": "1",
+          "NSInteger": "8",
+          "NSUInteger": "8",
+          "int": "4",
+          "pointer": "8",
+          "float": "4",
+          "double": "8",
+          "layout.point": "16,8,0,8",
+          "layout.range": "24,8,0,8,16",
+          "foundation": "3"
+        },
+        "encodings": {
+          "newWithValue:": "@24@0:8q16",
+          "defaultValue": "i16@0:8",
+          "value": "q16@0:8",
+          "setValue:": "v24@0:8q16",
+          "add:to:": "q28@0:8i16q20",
+          "matchesNumber:": "B24@0:8q16",
+          "scale:by:": "d28@0:8f16d20",
+          "firstByte:": "i24@0:8r*16",
+          "maybe:": "@20@0:8B16",
+          "copy": "@16@0:8",
+          "release": "Vv16@0:8",
+          "checkedValue:": "i20@0:8B16",
+          "point": "{?=id}16@0:8",
+          "range": "{?=qqq}16@0:8"
+        }
+      },
+      "profile": "arm64-apple-macosx11.0.0"
+    }
+  }
+}

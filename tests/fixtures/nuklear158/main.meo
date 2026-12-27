@@ -1,0 +1,42 @@
+module consumer;
+import std.console { print, readLine };
+import std.process { argumentAt };
+import canvas as ui;
+
+int64 demo(bool v_desktop) {
+    ui.Panel s_panel = new ui.Panel();
+    int64 v_count = 0;
+    if (s_panel.frame(5, 5, false, 0, v_count) != 0 || s_panel.text() != "") { return -1; }
+    v_count = v_count + s_panel.frame(90, 55, true, 0, v_count);
+    v_count = v_count + s_panel.frame(90, 55, false, 0, v_count);
+    if (v_count != 1) { return -2; }
+    s_panel.frame(60, 100, true, 0, v_count);
+    s_panel.frame(60, 100, false, 0, v_count);
+    s_panel.frame(60, 100, false, 97, v_count);
+    s_panel.frame(60, 100, false, 233, v_count);
+    string v_saved = s_panel.text();
+    if (v_saved.byteLength() != 3 || v_saved != "aé") { return -3; }
+    s_panel.minimize(true);
+    if (s_panel.frame(60, 100, false, 0, v_count) != -1) { return -4; }
+    s_panel.minimize(false);
+    if (s_panel.frame(60, 100, false, 0, v_count) != 0 || s_panel.text() != v_saved) { return -5; }
+    s_panel.writeFrame();
+    if (v_desktop && readLine() != "displayed") { return -10; }
+    s_panel.frame(60, 100, true, 0, v_count);
+    s_panel.frame(60, 100, false, 0, v_count);
+    int64 v_i = 0;
+    while (v_i < 11) {
+        s_panel.frame(60, 100, false, 97, v_count);
+        v_i = v_i + 1;
+    }
+    if (s_panel.text().byteLength() != 14) { return -6; }
+    try { s_panel.frame(60, 100, false, 233, v_count); return -7; }
+    catch (ui.FrameError v_error) {}
+    s_panel.frame(60, 100, false, 97, v_count);
+    if (s_panel.text().byteLength() != 15 || v_saved != "aé") { return -8; }
+    try { s_panel.frame(60, 100, false, 55296, v_count); return -9; }
+    catch (ui.FrameError v_invalid) {}
+    return v_count;
+}
+
+void main() { print(demo(argumentAt(0) == "desktop")); }

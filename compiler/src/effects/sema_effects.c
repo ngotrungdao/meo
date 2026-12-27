@@ -82,7 +82,7 @@ typedef struct EffectVisited {
     struct EffectVisited *next;
 } EffectVisited;
 
-static struct {
+struct EffectState {
     Function *function;
     Statement *statement;
     int finally_depth, atomic_depth, static_initializer;
@@ -90,7 +90,9 @@ static struct {
     EffectScopeSave *saves;
     Node *nodes;
     EffectVisited *visited;
-} effects;
+};
+
+#define effects (*meo_context->effect_state)
 
 static const char *effect_format(const char *pattern, ...) {
     va_list arguments;
@@ -113,7 +115,7 @@ static const char *effect_format(const char *pattern, ...) {
 }
 
 void sema_effects_reset(void) {
-    memset(&effects, 0, sizeof effects);
+    meo_context->effect_state = allocate(sizeof effects);
 }
 
 static Node *current_node(void) {
@@ -263,6 +265,12 @@ static Call *record_call(const char *name) {
 
 void sema_effects_call(Expression *result, Function *function, CallArgument *arguments) {
     if (function->external) {
+        if (result && function->external_owned_result && meo_context->report) {
+            Statement *site = effects.statement;
+            if (!site || site->kind != OWN || site->runtime_type != RT_NATIVE_RESOURCE ||
+                !site->value || site->value->arguments != result)
+                fail("owned C pointer result requires a NativeResource constructor");
+        }
         if (result) validate_external_call(result);
         sema_effects_native(function);
         return;
@@ -319,7 +327,8 @@ void sema_effects_builtin_method(Expression *expression) {
                 sema_effects_native(receiver->native_resource_release);
             else if (equal(expression->token.text, "waitReady") &&
                      expression->arguments && expression->arguments->kind == VARIABLE) {
-                Function *adapter = find_function(expression->arguments->token);
+                Function *adapter = meo_context->report && receiver->native_resource_release ?
+                    resolve_resource_wait(expression, receiver, 0) : find_function(expression->arguments->token);
                 if (adapter) sema_effects_native(adapter);
             }
         } else if (receiver->runtime_type == RT_NATIVE_CALLBACK &&
@@ -328,7 +337,8 @@ void sema_effects_builtin_method(Expression *expression) {
         } else if (receiver->runtime_type == RT_NATIVE_BUFFER &&
                    equal(expression->token.text, "runAsync") &&
                    expression->arguments && expression->arguments->kind == VARIABLE) {
-            Function *adapter = find_function(expression->arguments->token);
+            Function *adapter = meo_context->report ? resolve_buffer_worker(expression, receiver) :
+                                find_function(expression->arguments->token);
             if (adapter) sema_effects_native(adapter);
         }
         return;
@@ -382,6 +392,42 @@ static Target *resolved(Function *fn, int exact) {
     }
     Target *targets = node_for(fn->virtual_root)->dispatch;
     return targets ? targets : &unknown;
+}
+
+/* The ownership pass uses the same dispatch set and argument permutation
+   as suspension. A missing target never supplies a read-only proof. */
+int sema_resource_targets(Expression *e, Expression *arg, Function *indirect,
+                            ResourceTarget visit, void *context) {
+    Call *call = e->call_result;
+    if (!call) return 0;
+    Function *fn = call->direct ? call->direct : indirect;
+    if (!fn || call->launch) return 0;
+    unsigned index = 0;
+    if (arg) {
+        Expression *input = e->arguments;
+        while (input && input != arg) { input = input->next; ++index; }
+        if (!input) return 0;
+        if (call->bound) index = call->bound[index].index;
+    }
+    Target *targets = resolved(fn, call->direct && call->exact);
+    if (!targets || targets == &unknown) return 0;
+    for (Target *t = targets; t; t = t->next) {
+        Binding *p = t->function->parameters;
+        for (unsigned i = 0; arg && p && i < index; ++i) p = p->next;
+        if (arg && (!p || p->type != WEAK)) return 0;
+        if (!visit(context, t->function, arg ? p->name : "this")) return 0;
+    }
+    return 1;
+}
+
+/* Diagnostic queries never lower bodies. Use the same dispatch facts and
+   ownership analysis as emission, once all specializations are known. */
+void sema_check_resource_flows(void) {
+    for (EffectVisited *v = effects.visited; v; v = v->next) {
+        Statement *body = v->function->body;
+        if (body && body->kind == SUPER) body = body->next;
+        if (body) check_resource_flow(v->function, body, sema_resource_targets);
+    }
 }
 
 static int callable(Type type) {

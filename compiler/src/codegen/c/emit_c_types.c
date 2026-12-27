@@ -135,6 +135,13 @@ const char *emit_c_native_field_write(Type type, const char *code, int signed_va
     return emit_c_format("%s(%s)", helper, code);
 }
 
+/* A typedef can denote an anonymous record. Reconstructing a tag from the
+   Meo name would declare a different, incomplete type in that case. */
+const char *emit_c_native_record(StructType *structure) {
+    return structure->native_alias ? structure->native_alias :
+           emit_c_format("struct %s", structure->name.text);
+}
+
 const char *emit_c_type(Type type) {
     if (type >= NATIVE_C_ARRAY_BASE && type < FIRST_STRUCT)
         return emit_c_format("%s%s *", (type - NATIVE_C_ARRAY_BASE) % 2 ? "const " : "",

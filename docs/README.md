@@ -54,7 +54,7 @@ precedence, and the implementation status for current platform scope.
 ## Architecture
 
 - [Compiler](architecture/compiler.md)
-- [C interoperability review](architecture/c-interop-review.md) and [Phase 14 work order](roadmap.md#phase-14--c-interoperability)
+- [C interoperability review](architecture/c-interop-review.md), [Phase 14 interoperability](roadmap.md#phase-14--c-interoperability) and [Phase 15 binding generation](roadmap.md#phase-15--generating-c-bindings-for-third-party-packages)
 - [Runtime](architecture/runtime.md)
 - [Platform support](architecture/platform-support.md)
 - [Filesystem adapters](architecture/filesystem-adapters.md)

@@ -1,0 +1,49 @@
+// Appended to the test dependency only. No fault API is public in badge.meo.
+extern "C" c_int badge_fail_next(c_int v_stage);
+extern "C" c_int badge_count(c_int v_counter);
+exception StopBadge {}
+
+void unwindBadge() {
+    unsafe {
+        NativeResource s_badge = new NativeResource(badge_create("exit"), badge_close);
+        if (s_badge.isOpen()) { throw StopBadge(); }
+    }
+}
+
+public int64 checkCleanup() {
+    unsafe {
+        int64 v_stage = 1;
+        while (v_stage <= 4) {
+            if (badge_fail_next(v_stage) != 0) { return -21; }
+            NativeResource s_failed = new NativeResource(badge_create("fail"), badge_close);
+            if (s_failed.isOpen()) { return -11; }
+            int64 v_expected = -2;
+            if (v_stage == 3) { v_expected = -3; }
+            if (v_stage == 4) { v_expected = -4; }
+            if (badge_status() != v_expected) { return -12; }
+            if (badge_count(0) != badge_count(1) || badge_count(2) != badge_count(3)
+                || badge_count(4) != badge_count(5)) { return -13; }
+            v_stage = v_stage + 1;
+        }
+        NativeResource s_live = new NativeResource(badge_create("Meo"), badge_close);
+        if (!s_live.isOpen() || badge_byte(s_live, 0) != 77 || badge_byte(s_live, 3) != -1) { return -14; }
+        if (badge_fail_next(4) != 0) { return -22; }
+        NativeResource s_failedCopy = new NativeResource(badge_copy(s_live), badge_close);
+        if (s_failedCopy.isOpen() || badge_status() != -4 || badge_query(s_live) != 0) { return -15; }
+        int64 v_ticket = badge_ticket(s_live);
+        if (badge_cancel(s_live) != 0 || badge_cancel(s_live) != -6) { return -16; }
+        if (badge_query(s_live) != -6 || badge_notify(v_ticket, 42) != -7) { return -17; }
+        s_live.close();
+        s_live.close();
+        if (s_live.isOpen()) { return -18; }
+        try { unwindBadge(); } catch (StopBadge v_stop) {
+            if (badge_notify(v_ticket, 42) != -7) { return -19; }
+            return 0;
+        }
+        return -20;
+    }
+}
+
+public int64 audit(int64 v_index) {
+    unsafe { return badge_count(v_index); }
+}

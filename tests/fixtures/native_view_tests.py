@@ -142,20 +142,19 @@ movedThrow();
         emit(success)
         checked([compiler, "--c-header", header, "--native-lib", native_lib, source])
         assert checked([exe]) == expected
-        build_probe()
+        build_probe(["-DMEO_COUNT_ATTEMPTS"])
         assert checked([probe]) == expected
-        for failure in range(1, 100):
+        count = re.search(r"allocation attempts (\d+)", checked([probe, "count"]))
+        if not count or not int(count[1]):
+            raise RuntimeError("missing native view allocation count")
+        allocations = int(count[1])
+        for failure in range(1, allocations + 1):
             status, text = run_command([probe, failure], root)
-            if status == 0 and text == expected:
-                break
             if status != 1 or not re.search(
-                    r"MEO (object allocation|native buffer allocation|weak reference allocation|"
+                    r"MEO (object allocation|string allocation|native buffer allocation|weak reference allocation|"
                     r"weak reference|weak handle acquisition|exception storage) failed|"
                     r"MEO native view invalid|MEO native resource is closed", text):
                 raise RuntimeError(f"Allocation {failure} failed cleanup: {status}\n{text}")
-        else:
-            raise RuntimeError("Allocation sweep did not finish")
-        allocations = failure - 1
 
         faults = [
             BUFFER + VIEW + 'print(s_v[20]);',

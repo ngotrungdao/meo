@@ -1,0 +1,6 @@
+{
+  "module": "ordinary", "headers": ["public.h"],
+  "owners": {"MEOReference": {"release":"release"}},
+  "wrapper": "ordinary.meo", "support": "support.h",
+  "implementation": "vendor.m", "control": "control.c"
+}

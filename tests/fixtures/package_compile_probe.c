@@ -46,7 +46,8 @@ int package_entry_sources(Graph *graph, Package *package, const MeoSource **file
     return fail_stage != 1;
 }
 
-int package_collect_native_paths(Graph *graph, Package *package, NativePaths *paths) {
+int package_collect_native_paths(Graph *graph, Package *package, NativePaths *paths, const MeoNativeContract *contracts) {
+    if (contracts) return 0;
     if (lifecycle && (graph != expected_graph || package != expected_package || paths != expected_paths))
         arguments_ok = 0;
     record('N');
@@ -100,7 +101,8 @@ int compiler_generate_source_build(const MeoSourceBuild *source, MeoResolvePacka
         arguments_ok = 0;
     if (!out.prepare(&out, out.prepare_context))
         return 0;
-    if (meo_link_units.count != expected_paths->units.count) arguments_ok = 0;
+    if (meo_link_units.count != 1 || meo_link_units.files != expected_paths->staged.files)
+        arguments_ok = 0;
     record('G');
     if (out.native_context != &native_context || !out.generated || !out.declarations || !out.symbols)
         arguments_ok = 0;
@@ -125,7 +127,7 @@ static int prepare(PackageBuild *build) {
 }
 
 static int finish(PackageBuild *build) {
-    (void)build;
+    if (meo_link_units.files != build->paths->staged.files) arguments_ok = 0;
     record('F');
     return fail_stage != 5;
 }
@@ -134,7 +136,8 @@ static int check_lifecycle(int failure, const char *expected) {
     Graph graph = {0};
     Package package = {0};
     package.manifest.kind = "application";
-    NativePaths paths = {0};
+    const PackagePath *original[] = {NULL}, *checked[] = {NULL};
+    NativePaths paths = {.units = {original, 1}, .staged = {checked, 1}};
     PackageBuild build = {0};
     build.graph = &graph;
     build.package = &package;

@@ -134,6 +134,36 @@ static MeoCallbackRegistration *probe_open(MeoOwner *guard, int mode) {
     return registration;
 }
 
+/* Only the fourth byte from the original burst remains. Wrap the queue,
+   mutate the borrowed buffer and leave one pending event for close. */
+static void probe_copied_events(MeoCallbackRegistration *registration) {
+    unsigned char bytes[MEO_CALLBACK_BYTES];
+    MeoCallbackMessage message;
+    for (size_t i = 0; i < sizeof(bytes); ++i) bytes[i] = (unsigned char)i;
+    if (meo_callback_post(registration, bytes, sizeof(bytes)) != MEO_CALLBACK_ACCEPTED) abort();
+    memset(bytes, 0, sizeof(bytes));
+    if (meo_callback_post(registration, NULL, 0) != MEO_CALLBACK_ACCEPTED ||
+        meo_callback_post(registration, bytes, 1) != MEO_CALLBACK_ACCEPTED) abort();
+    meo_lock();
+    size_t requests = meo_io_requests, charged = meo_io_buffer_bytes;
+    meo_unlock();
+    if (meo_callback_post(registration, bytes, sizeof(bytes)) != MEO_CALLBACK_FULL ||
+        meo_callback_post(registration, NULL, 1) != MEO_CALLBACK_INVALID ||
+        meo_callback_post(registration, bytes, sizeof(bytes) + 1) != MEO_CALLBACK_INVALID) abort();
+    meo_lock();
+    if (registration->count != MEO_CALLBACK_SLOTS || meo_io_requests != requests ||
+        meo_io_buffer_bytes != charged || !requests || charged < MEO_CALLBACK_CHARGE) abort();
+    meo_unlock();
+    meo_callback_next(registration, &message);
+    if (message.length != 1 || message.bytes[0] != 4) abort();
+    meo_callback_next(registration, &message);
+    if (message.length != sizeof(bytes)) abort();
+    for (size_t i = 0; i < sizeof(bytes); ++i)
+        if (message.bytes[i] != (unsigned char)i) abort();
+    meo_callback_next(registration, &message);
+    if (message.length || registration->count != 1) abort();
+}
+
 int64_t meo_probe_callback_receive(void) {
     MeoOwner guard;
     MeoCallbackMessage message;
@@ -147,6 +177,7 @@ int64_t meo_probe_callback_receive(void) {
         if (message.length != 1 || message.bytes[0] != i) abort();
         result = result * 10 + message.bytes[0];
     }
+    probe_copied_events(registration);
     meo_release_owner();
     MeoIsolate *owner = meo_isolate;
     registration = probe_open(&guard, 0);

@@ -52,6 +52,7 @@ struct toml_datum_t {
     struct {
       const char *ptr; // NUL terminated string
       int len;         // length excluding the terminating NUL.
+      int line;        // Meo: opening line for a parsed string value.
     } str;
     int64_t int64; // integer
     double fp64;   // float

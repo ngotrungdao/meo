@@ -1,3 +1,6 @@
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE 1
+#endif
 #define _XOPEN_SOURCE 700
 #include "../../common/package_build_internal.h"
 #include <iconv.h>
@@ -104,6 +107,45 @@ PackagePath *package_canonical(const PackagePath *path, int directory) {
                           package_path_from_utf8(resolved) : NULL;
     free(resolved);
     return result;
+}
+
+/* Keep the wrapper outside the package. The driver closes the stream
+   before Clang opens it, then removes the file and its private directory. */
+FILE *package_open_unit(PackagePath **path) {
+    *path = NULL;
+    const char *temp = getenv("TMPDIR");
+    char *root = package_canonical(temp && *temp ? temp : "/tmp", 1);
+    char *directory = root ? package_join(root, "meo-unit-XXXXXX") : NULL;
+    free(root);
+    if (!directory || !mkdtemp(directory)) {
+        free(directory);
+        return NULL;
+    }
+    char *unit = package_join(directory, "unit.c");
+    int fd = unit ? open(unit, O_WRONLY | O_CREAT | O_EXCL, 0600) : -1;
+    FILE *file = fd >= 0 && !fcntl(fd, F_SETFD, FD_CLOEXEC) ? fdopen(fd, "wb") : NULL;
+    if (file) {
+        *path = unit;
+    } else {
+        if (fd >= 0) {
+            if (close(fd)) fputs("cannot close staged C unit\n", stderr);
+            if (unlink(unit)) fputs("cannot remove staged C unit\n", stderr);
+        }
+        if (rmdir(directory)) fputs("cannot remove C unit staging directory\n", stderr);
+        free(unit);
+    }
+    free(directory);
+    return file;
+}
+
+int package_remove_unit(PackagePath *path) {
+    char *leaf = strrchr(path, '/');
+    if (!leaf || strcmp(leaf, "/unit.c")) return 0;
+    int ok = !unlink(path);
+    *leaf = 0;
+    if (rmdir(path)) ok = 0;
+    *leaf = '/';
+    return ok;
 }
 
 int package_inside(const PackagePath *root, const PackagePath *path) {

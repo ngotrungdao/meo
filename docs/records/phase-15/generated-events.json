@@ -1,0 +1,207 @@
+{
+  "hosts": {
+    "linux": {
+      "events": {
+        "capacity": 4,
+        "coalesce": "none",
+        "delivery": "queued",
+        "failure": "null-quiescent",
+        "fields": [
+          "code",
+          "value"
+        ],
+        "handler": "receive",
+        "identity": [
+          "slot",
+          "generation"
+        ],
+        "name": "Feed",
+        "overflow": "reject-new",
+        "posts": "any",
+        "release": "stop-then-ack",
+        "stop": "detach_events",
+        "thread": "main",
+        "validate": "current_object"
+      },
+      "files": {
+        "bindings.c": "2a1615e53cb92856ef3b6a6b33dc8990a1af619e5a17298bcfe774c28c6300ae",
+        "bindings.h": "1f1c053373786c5450cd716a24d725f63f1ca599f579762c504464ca13533850",
+        "meo.toml": "65d3c6e21fd25501a22e5dd424424b43e1cc4008829a33850e4d136d3c06e56a",
+        "provider.c": "30b9cad2d0c04b949833f94f907fb84cbb1d6363f3b91cc6844eef47b2ffa7de",
+        "src/receiver/api.meo": "e28b947ad37e4cedb0ca5c55260e7a522afdf713efbf10a86a4444f6595d26d4",
+        "src/receiver/bindings.meo": "ef03ae098935c93eeea28222ea777af9d92cf42be4b38fbd4e10ac98b38da9bf",
+        "vendor.h": "c28938cc2991af9883822bdce5026aaf2c2c0e64f16ec750b919bed9ba3370b1"
+      },
+      "leak_detection": true,
+      "probes": {
+        "barriers": {
+          "final": 0,
+          "output": "attempts=3 starts=2 stops=1 acks=1 released=2 workers=0 pending=0",
+          "peak": 1064
+        },
+        "production": {
+          "final": 0,
+          "output": "42",
+          "peak": 2864
+        }
+      },
+      "sanitized": true,
+      "target": "x86_64-pc-linux-gnu",
+      "tools": {
+        "clang": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+        "compiler": "8c10a82d26421d14e5646fc3819f78cd70148c38d6e09ae3a09967617be2afba",
+        "scripts": {
+          "embed_basic.py": "aa9b8cefb00ed2152bcf84d1ef2211df02f1352fa414d605af1d191e7f4fa536",
+          "native_author.py": "290297435f97775e5e688cebc18a2cfffa99a41c039a4b607df67bce4e25f39d",
+          "native_bindings.py": "42ff51c3ae17fe104f8490ea35f7e533a999d369f3cddf7ca6ee480afdf61119",
+          "native_contracts.py": "a6c6f610144560a8633a5dd2612369296b37df3da8da784301519a767c184193",
+          "native_discovery.py": "6355fdecd594a5c1dd11a35d4ff305c9d72473c2fe954a442ae1b87a774ee78f",
+          "native_events.c.in": "d2eebd274e294b9b153ac5610b392b5cdceb79ed7cccdd6d06b84eae8f7952a4",
+          "native_events.py": "22e6ce7cdf10b2cb20833fad7bf4c5ef9c57780eaac1784318e796fc12c04ec3",
+          "native_package.py": "0fd91421371fbc153ce99f6b47fe1c82d17a4cbf3ce0c3719a8823e8af647e45",
+          "native_resources.py": "67687c53a5d1914226dfb70e6d2b71067bb43449fca6b3ba2e3e388251f441bd",
+          "native_review.py": "ba87c95ca62e41c38a5c7e4b52f659c03463ea166f74aec9237c54427cf1001c",
+          "native_types.py": "fbaf4194a94bcd7d985519befa21ff543287e3a536b9811d8841706a302a9997"
+        }
+      }
+    },
+    "macos": {
+      "events": {
+        "capacity": 4,
+        "coalesce": "none",
+        "delivery": "queued",
+        "failure": "null-quiescent",
+        "fields": [
+          "code",
+          "value"
+        ],
+        "handler": "receive",
+        "identity": [
+          "slot",
+          "generation"
+        ],
+        "name": "Feed",
+        "overflow": "reject-new",
+        "posts": "any",
+        "release": "stop-then-ack",
+        "stop": "detach_events",
+        "thread": "main",
+        "validate": "current_object"
+      },
+      "files": {
+        "bindings.c": "2a1615e53cb92856ef3b6a6b33dc8990a1af619e5a17298bcfe774c28c6300ae",
+        "bindings.h": "1f1c053373786c5450cd716a24d725f63f1ca599f579762c504464ca13533850",
+        "meo.toml": "65d3c6e21fd25501a22e5dd424424b43e1cc4008829a33850e4d136d3c06e56a",
+        "provider.c": "30b9cad2d0c04b949833f94f907fb84cbb1d6363f3b91cc6844eef47b2ffa7de",
+        "src/receiver/api.meo": "e28b947ad37e4cedb0ca5c55260e7a522afdf713efbf10a86a4444f6595d26d4",
+        "src/receiver/bindings.meo": "ef03ae098935c93eeea28222ea777af9d92cf42be4b38fbd4e10ac98b38da9bf",
+        "vendor.h": "c28938cc2991af9883822bdce5026aaf2c2c0e64f16ec750b919bed9ba3370b1"
+      },
+      "leak_detection": false,
+      "probes": {
+        "barriers": {
+          "final": 0,
+          "output": "attempts=3 starts=2 stops=1 acks=1 released=2 workers=0 pending=0",
+          "peak": 1064
+        },
+        "production": {
+          "final": 0,
+          "output": "42",
+          "peak": 2088
+        }
+      },
+      "sanitized": true,
+      "target": "arm64-apple-darwin27.2.0",
+      "tools": {
+        "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+        "compiler": "c30bee7bdf9db3a9eb047e3a642eba3f0e4edaf478420133c36e87ce3a48a353",
+        "scripts": {
+          "embed_basic.py": "aa9b8cefb00ed2152bcf84d1ef2211df02f1352fa414d605af1d191e7f4fa536",
+          "native_author.py": "290297435f97775e5e688cebc18a2cfffa99a41c039a4b607df67bce4e25f39d",
+          "native_bindings.py": "42ff51c3ae17fe104f8490ea35f7e533a999d369f3cddf7ca6ee480afdf61119",
+          "native_contracts.py": "a6c6f610144560a8633a5dd2612369296b37df3da8da784301519a767c184193",
+          "native_discovery.py": "6355fdecd594a5c1dd11a35d4ff305c9d72473c2fe954a442ae1b87a774ee78f",
+          "native_events.c.in": "d2eebd274e294b9b153ac5610b392b5cdceb79ed7cccdd6d06b84eae8f7952a4",
+          "native_events.py": "22e6ce7cdf10b2cb20833fad7bf4c5ef9c57780eaac1784318e796fc12c04ec3",
+          "native_package.py": "0fd91421371fbc153ce99f6b47fe1c82d17a4cbf3ce0c3719a8823e8af647e45",
+          "native_resources.py": "67687c53a5d1914226dfb70e6d2b71067bb43449fca6b3ba2e3e388251f441bd",
+          "native_review.py": "ba87c95ca62e41c38a5c7e4b52f659c03463ea166f74aec9237c54427cf1001c",
+          "native_types.py": "fbaf4194a94bcd7d985519befa21ff543287e3a536b9811d8841706a302a9997"
+        }
+      }
+    },
+    "windows": {
+      "events": {
+        "capacity": 4,
+        "coalesce": "none",
+        "delivery": "queued",
+        "failure": "null-quiescent",
+        "fields": [
+          "code",
+          "value"
+        ],
+        "handler": "receive",
+        "identity": [
+          "slot",
+          "generation"
+        ],
+        "name": "Feed",
+        "overflow": "reject-new",
+        "posts": "any",
+        "release": "stop-then-ack",
+        "stop": "detach_events",
+        "thread": "main",
+        "validate": "current_object"
+      },
+      "files": {
+        "bindings.c": "2a1615e53cb92856ef3b6a6b33dc8990a1af619e5a17298bcfe774c28c6300ae",
+        "bindings.h": "1f1c053373786c5450cd716a24d725f63f1ca599f579762c504464ca13533850",
+        "meo.toml": "65d3c6e21fd25501a22e5dd424424b43e1cc4008829a33850e4d136d3c06e56a",
+        "provider.c": "30b9cad2d0c04b949833f94f907fb84cbb1d6363f3b91cc6844eef47b2ffa7de",
+        "src/receiver/api.meo": "e28b947ad37e4cedb0ca5c55260e7a522afdf713efbf10a86a4444f6595d26d4",
+        "src/receiver/bindings.meo": "ef03ae098935c93eeea28222ea777af9d92cf42be4b38fbd4e10ac98b38da9bf",
+        "vendor.h": "c28938cc2991af9883822bdce5026aaf2c2c0e64f16ec750b919bed9ba3370b1"
+      },
+      "leak_detection": false,
+      "probes": {
+        "barriers": {
+          "final": 0,
+          "output": "attempts=3 starts=2 stops=1 acks=1 released=2 workers=0 pending=0",
+          "peak": 1064
+        },
+        "production": {
+          "final": 0,
+          "output": "42",
+          "peak": 1856
+        }
+      },
+      "sanitized": false,
+      "target": "x86_64-w64-windows-gnu",
+      "tools": {
+        "clang": "clang version 23.1.5 (https://github.com/llvm/llvm-project.git 392dfff97d29b59d77e5cac6d4b6ef2585fe7117)",
+        "compiler": "09d65bc01cb0f0fa6e2dfa925e54d5e37b5a91f3f91849699ec703534455eb0e",
+        "scripts": {
+          "embed_basic.py": "aa9b8cefb00ed2152bcf84d1ef2211df02f1352fa414d605af1d191e7f4fa536",
+          "native_author.py": "290297435f97775e5e688cebc18a2cfffa99a41c039a4b607df67bce4e25f39d",
+          "native_bindings.py": "42ff51c3ae17fe104f8490ea35f7e533a999d369f3cddf7ca6ee480afdf61119",
+          "native_contracts.py": "a6c6f610144560a8633a5dd2612369296b37df3da8da784301519a767c184193",
+          "native_discovery.py": "6355fdecd594a5c1dd11a35d4ff305c9d72473c2fe954a442ae1b87a774ee78f",
+          "native_events.c.in": "d2eebd274e294b9b153ac5610b392b5cdceb79ed7cccdd6d06b84eae8f7952a4",
+          "native_events.py": "22e6ce7cdf10b2cb20833fad7bf4c5ef9c57780eaac1784318e796fc12c04ec3",
+          "native_package.py": "0fd91421371fbc153ce99f6b47fe1c82d17a4cbf3ce0c3719a8823e8af647e45",
+          "native_resources.py": "67687c53a5d1914226dfb70e6d2b71067bb43449fca6b3ba2e3e388251f441bd",
+          "native_review.py": "ba87c95ca62e41c38a5c7e4b52f659c03463ea166f74aec9237c54427cf1001c",
+          "native_types.py": "fbaf4194a94bcd7d985519befa21ff543287e3a536b9811d8841706a302a9997"
+        }
+      }
+    }
+  },
+  "inputs": {
+    "tests/fixtures/events157/api.meo": "e28b947ad37e4cedb0ca5c55260e7a522afdf713efbf10a86a4444f6595d26d4",
+    "tests/fixtures/events157/barriers.meo": "006de4b712e759a42ef533b787a2cd4f815071c1c9310f4c2d3981c3460ec897",
+    "tests/fixtures/events157/probe.c": "046c9fd55b0d7a15800b6079ce19d26b4e9ab4cf91bb511be703f006b7cec80d",
+    "tests/fixtures/events157/provider.c": "30b9cad2d0c04b949833f94f907fb84cbb1d6363f3b91cc6844eef47b2ffa7de",
+    "tests/fixtures/events157/vendor.h": "c28938cc2991af9883822bdce5026aaf2c2c0e64f16ec750b919bed9ba3370b1",
+    "tests/harness/native_events_tests.py": "b0031a22ac86a4586deb2e3f125fbfc2067199be05e8b80b58066b28c1322c8e"
+  }
+}

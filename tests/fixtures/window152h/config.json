@@ -1,0 +1,6 @@
+{
+  "module": "widget", "headers": ["widget.h"], "implementation": "desktop.m",
+  "support": "support.h", "wrapper": "widget.meo", "control": "control.c",
+  "frameworks": ["AppKit"],
+  "owners": {"Desk": {"release": "release"}}
+}

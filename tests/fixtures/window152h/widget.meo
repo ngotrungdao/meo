@@ -1,0 +1,76 @@
+module widget;
+import std.console { print };
+exception WindowError {}
+class Lease {
+    NativeResource<mb_release_Desk> e_window;
+    constructor(int64 v_mode) { unsafe {
+        if (mb_Desk_c_newWindow_(v_mode, this.e_window) != 0 || !this.e_window.isOpen()) {
+            throw WindowError();
+        }
+    } }
+    int64 draw() { unsafe {
+        MbAnswer v_r = mb_Desk_i_draw(this?.e_window);
+        if (v_r.v_status != 0) { throw WindowError(); }
+        return v_r.v_integer;
+    } }
+    int64 poll() { unsafe {
+        MbAnswer v_r = mb_Desk_i_poll(this?.e_window);
+        if (v_r.v_status != 0) { throw WindowError(); }
+        return v_r.v_integer;
+    } }
+    int64 ticket() { unsafe {
+        MbAnswer v_r = mb_Desk_i_ticket(this?.e_window);
+        if (v_r.v_status != 0) { throw WindowError(); }
+        return v_r.v_integer;
+    } }
+    void perform(int64 v_op) { unsafe {
+        MbAnswer v_r = mb_Desk_i_perform_(this?.e_window, v_op);
+        if (v_r.v_status != 0) { throw WindowError(); }
+    } }
+    void close() { this?.e_window.close(); }
+}
+void verify(bool v_ok) { if (!v_ok) { throw WindowError(); } }
+exception HandlerError {}
+void failingHandler() {
+    Lease s_item = new Lease(0);
+    s_item.perform(1);
+    verify(s_item.poll() == 1);
+    throw HandlerError();
+}
+public int64 exercise(int64 v_mode) { unsafe {
+    int64 v_i = 10;
+    while (v_i <= 14) {
+        NativeResource s_failed = new NativeResource(null, mb_release_Desk);
+        verify(mb_Desk_c_newWindow_(v_i, s_failed) == 0 && !s_failed.isOpen());
+        MbAnswer v_left = mb_Desk_c_live();
+        verify(v_left.v_status == 0 && v_left.v_integer == 0);
+        v_i = v_i + 1;
+    }
+    try { failingHandler(); } catch (HandlerError v_error) {}
+    Lease s_first = new Lease(v_mode);
+    int64 v_old = s_first.ticket();
+    verify(s_first.draw() == 4);
+    s_first.perform(1);
+    s_first.perform(2);
+    s_first.perform(3);
+    verify(s_first.poll() == 1 && s_first.poll() == 65 && s_first.poll() == 3);
+    verify(s_first.draw() == 5 && s_first.poll() == 0);
+    s_first.perform(4);
+    verify(s_first.poll() == 10 && s_first.poll() == 11 && s_first.poll() == 12 &&
+        s_first.poll() == 13 && s_first.poll() == -1);
+    s_first.perform(4);
+    verify(s_first.poll() == 10);
+    s_first.close();
+    s_first.close();
+    Lease s_next = new Lease(v_mode);
+    verify(s_next.ticket() > v_old);
+    s_next.perform(-v_old);
+    verify(s_next.poll() == 0 && s_next.draw() == 4);
+    s_next.perform(4);
+    s_next.perform(6);
+    verify(s_next.draw() == -2 && s_next.poll() == -2);
+    s_next.close();
+    MbAnswer v_total = mb_Desk_c_live();
+    verify(v_total.v_status == 0 && v_total.v_integer == 0);
+    return 16534;
+} }

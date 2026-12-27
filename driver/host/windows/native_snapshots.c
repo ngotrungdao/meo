@@ -7,6 +7,7 @@
 #include <wchar.h>
 #include "native_library_internal.h"
 #include "wide_format.h"
+#include "archive_capture.h"
 #include "../../native/pe-x64/native_pe.h"
 
 static wchar_t *copy_wide(const wchar_t *text) {
@@ -389,6 +390,7 @@ static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
                                      MeoNativeSnapshots **result) {
     MeoNativeSnapshots *snapshots = calloc(1, sizeof(*snapshots));
     LibraryIdentity *identities = NULL;
+    ArWindows thin = {0};
     int ok = 0;
     *result = NULL;
     if (!snapshots)
@@ -415,6 +417,11 @@ static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
         if (!GetFileInformationByHandle(source, &info) || (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
             CloseHandle(source);
             fprintf(stderr, "could not inspect native library %zu\n", i + 1);
+            goto cleanup;
+        }
+        if (ar_windows_seen(&thin, &info)) {
+            CloseHandle(source);
+            fputs("library conflicts with a thin archive member\n", stderr);
             goto cleanup;
         }
         LibraryIdentity identity = {info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow,
@@ -506,7 +513,10 @@ static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
         int copied = SetFilePointerEx(source, position, NULL, FILE_BEGIN) != 0;
         unsigned char buffer[8192];
         DWORD copied_bytes;
-        while (copied) {
+        int packed = 0;
+        if (copied && !dll)
+            copied = ar_windows_prepare(&thin, source, libraries[i], &info, output, &packed);
+        while (copied && !packed) {
             if (!ReadFile(source, buffer, sizeof(buffer), &copied_bytes, NULL)) {
                 copied = 0;
                 break;
@@ -530,6 +540,8 @@ static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
 cleanup:
     if (!ok)
         fputs("could not stage native libraries\n", stderr);
+    free(thin.base);
+    free(thin.ids);
     free(identities);
     meo_release_native_snapshots(snapshots);
     return ok;

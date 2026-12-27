@@ -1,5 +1,8 @@
 /* Fail each allocation and interrupt the last filesystem operation. */
 #ifndef _WIN32
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE 1
+#endif
 #define _XOPEN_SOURCE 700
 #else
 #define WIN32_LEAN_AND_MEAN

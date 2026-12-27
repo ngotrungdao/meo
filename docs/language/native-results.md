@@ -77,12 +77,58 @@ effects. Scalable socket readiness still needs a package-facing registration,
 cancellation and drain contract. The private readiness probe exercises runtime
 behavior only. Keep scheduler IDs and runtime layouts private.
 
+### Checked package examples
+
+The [lifetime project](../../tests/harness/native_lifetime_tests.py) illustrates
+V1 contracts. These checks belong to the example package. No new pointer
+type, release predicate or implicit copy is introduced.
+
+- A raw `NativePtr` can carry a `Db *` into a `Stmt *` parameter. The test
+  compares addresses without dereferencing the wrong type. Inside `unsafe`
+  the author still owes the correct type, access rights, lifetime and extent.
+  The owned output uses `NativeResource` with a matching release signature.
+  Resource-flow analysis tracks the existing owners and aliases across
+  branches. Raw pointers do not retain this proof. A required outer slot
+  and a required inner handle need separate checks. Never retain a slot.
+- The codec wrapper measures offsets, requests and capacity in bytes.
+  It evaluates arguments once, resolves the current storage after any
+  resize, validates the offset before subtracting it from the available
+  count, and checks the C integer range before conversion. Zero capacity
+  is rejected by this wrapper. It snapshots input and stages output, so
+  only a successful count in `[0, capacity]` reaches the destination.
+  Repeated input arguments identify the same snapshot. For element APIs
+  check the element count against the byte limit divided by the element
+  size before multiplying. C must respect the supplied bounds and must
+  neither retain nor resize the storage. A post-call check cannot repair
+  an out-of-bounds write.
+- [SQLite](../../tests/fixtures/native_sqlite_lifetime.c) binds with an
+  immediate copy and tests the column type before conversion. It copies
+  exactly the reported bytes while the selected representation is live,
+  before conversion, step, reset or finalize. SQL NULL, zero bytes and
+  an embedded zero differ. On allocation failure the destination stays
+  unchanged. A failed finalize consumes its statement. A busy `sqlite3_close`
+  leaves a live connection, so the adapter retains it, finishes children,
+  retries and keeps `sqlite3_close_v2` for final disposal. Never use a
+  retaining busy close as an unconditional release.
+- Use `dependsOn` for fields with one owner. The [dynamic example](../../tests/fixtures/native_lifetime_adapter.h)
+  registers each child before the next acquisition and drains children
+  before the parent even after cancellation or an error. It saves `errno`
+  before cleanup and keeps progress and a secondary finalize error separate.
+  Use the corresponding immediate host or vendor snapshot for other APIs.
+  An unconditional owned output remains eligible on failed open. Evaluate
+  conditional consumption on the raw result, disarm consumed inputs and
+  secure each unique eligible output before fallible copyback. A reused
+  address can denote a new acquisition.
+
 ## 3.7 Verification
 
 Run each fixture from the repository root with the local compiler and Clang.
 Use the same arguments for each script in the table.
 
 ```sh
+python tests/harness/native_lifetime_tests.py --compiler <meo> --flow
+python tests/fixtures/native_transfer_outputs_tests.py --compiler <meo> --cc <clang>
+python tests/fixtures/native_release_status_tests.py --compiler <meo> --cc <clang> --no-sockets
 python tests/fixtures/native_contract_tests.py --compiler <meo> --cc <clang>
 python tests/harness/run_runtime_cases.py --compiler <meo> --cc <clang> --scratch <work> --async-audit --test-case async_library async_operation async_backend retained_callback
 ```

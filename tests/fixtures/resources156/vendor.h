@@ -1,0 +1,11 @@
+struct Node;
+int open_root(struct Node **out, int fault);
+int open_leaf(struct Node *parent, struct Node **out, int fault);
+int read_node(struct Node *node);
+void release_node(struct Node *node);
+int consume_node(struct Node *node, int fail);
+int released(void);
+int transform(const unsigned char *src, int n, unsigned char *dst, int cap, int *written, int mode);
+int calls(void);
+int registry_test(void);
+int storage_test(const char *text);

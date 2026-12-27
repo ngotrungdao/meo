@@ -95,6 +95,14 @@ path inside a project (checks that project), or checks a standalone `.meo`
 source without a project. It reports compiler diagnostics on stderr, returns 0
 only for an accepted program, and never creates build output.
 
+For [native packages](../roadmap.md#141--make-analysis-and-installed-builds-agree),
+the CLI and editor use the same semantic query for inline, independent,
+prebuilt and mixed providers. A query can check the Meo declaration, argument
+count, scalar inputs, explicit `unsafe` access and resource flow without a
+C toolchain. Its effect graph belongs to the current compiler invocation.
+The build still has to validate the actual headers, native units and selected
+libraries. A clean editor view cannot establish binary compatibility.
+
 ## Server core (Phase L3)
 
 `driver/lsp` now contains the first LSP server slice:
@@ -290,8 +298,11 @@ failure before adoption to exercise partial-result cleanup.
 complete, current project index. The planner uses the full occurrence set,
 independent of the search reply limit. The selected declaration and all
 its references must be editable source spans inside this project. It rejects
-external, source-free, ambiguous and overlapping locations, the entry point,
+unaliased external names, source-free, ambiguous and overlapping locations, the entry point,
 unresolved projects and partial or truncated results. A selector shared by overloads is ambiguous.
+An [explicit C alias](../language/syntax.md#explicit-c-binding-names) makes
+the local record or function name editable. Rename preserves the quoted
+C spelling, the vendor header and the native package selection rules.
 
 With `import helpers as lib;` and `lib.add()`, selecting `add` renames the
 function across the project. Selecting either `lib` renames the explicit

@@ -1,0 +1,23 @@
+module imageapp;
+import std.console { print };
+
+extern "C" struct SamplePair {
+    c_int v_left as "left";
+    c_int v_right as "right";
+}
+extern "C" struct Snapshot {
+    c_int v_serial as "serial";
+    SamplePair v_top as "top";
+    SamplePair v_bottom as "bottom";
+}
+extern "C" Snapshot flip_snapshot(Snapshot v_input);
+
+void main() {
+    Snapshot v_original = Snapshot(42, SamplePair(1, -2), SamplePair(3, 4));
+    unsafe {
+        Snapshot v_flipped = flip_snapshot(v_original);
+        print(v_flipped == Snapshot(42, SamplePair(3, 4), SamplePair(1, -2)));
+        print(flip_snapshot(v_flipped) == v_original);
+    }
+    print(v_original.v_top.v_right);
+}

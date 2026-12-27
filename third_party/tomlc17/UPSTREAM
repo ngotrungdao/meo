@@ -2,4 +2,4 @@ Source: https://github.com/cktan/tomlc17
 Release: R251129
 Commit: f6c98d0f69993a18e75cb8cc6cad672f0942c107
 License: MIT (see LICENSE)
-Local changes: enable strict UTF-8 validation by default; free unattached values on parse errors.
+Local changes: enable strict UTF-8 validation by default; free unattached values on parse errors; preserve string value line numbers for manifest diagnostics.

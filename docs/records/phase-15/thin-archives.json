@@ -1,0 +1,448 @@
+{
+  "windows-archives": {
+    "platform": "win32",
+    "compiler": "91bb8749eff7dfa5c8b751de7dfacf0fb756da2884bd548795f1183cb2deb96a",
+    "inputs": {
+      "top.a": "439ae4351ebebd96f6da92dd9d0a23b8f4cfaa8a652b6630ef552cc17295cb23",
+      "leaf.a": "470bd36a96e363b319740b246007e51f30bcd2d8064f7639047c081641fcef8b",
+      "adder.dll": "6f775060173c0451f8037d1cf37c4f05239da7597f181a963dbff5776fec4e45"
+    },
+    "modes": {
+      "release": {
+        "output": 10,
+        "rejected": [
+          "missing file",
+          "malformed",
+          "wrong target",
+          "missing definition",
+          "duplicate"
+        ],
+        "preserved": {
+          "addapp.exe": "a83df2616cca30526f05fcfa8516d8b5a8b964515c6aac1ef4c3d4a95d696aea"
+        },
+        "repaired": {
+          "addapp.exe": "e584dbf5dd3867d1947ae1bd03a0eebefe39467eabe2de8b788bd7cc2aee1fd5"
+        },
+        "mixed_output": 12
+      },
+      "debug": {
+        "output": 10,
+        "rejected": [
+          "missing file",
+          "malformed",
+          "wrong target",
+          "missing definition",
+          "duplicate"
+        ],
+        "preserved": {
+          "addapp.exe": "e584dbf5dd3867d1947ae1bd03a0eebefe39467eabe2de8b788bd7cc2aee1fd5",
+          "debug/addapp.exe": "a47dc0307cd0b942c210c160c2d01c74b05514f960a876dd843959e8bcab7c50",
+          "debug/addapp.meodbg.json": "cb83b62016a73b98a94b473912a4914d6f35e4c1b3f6a62917a25ed80cf49760"
+        },
+        "repaired": {
+          "addapp.exe": "e584dbf5dd3867d1947ae1bd03a0eebefe39467eabe2de8b788bd7cc2aee1fd5",
+          "debug/addapp.exe": "93583cfe338f817035ee37135d09e0d99e9e37c807ca88c1d128b1e6170e4a2e",
+          "debug/addapp.meodbg.json": "cb83b62016a73b98a94b473912a4914d6f35e4c1b3f6a62917a25ed80cf49760"
+        },
+        "mixed_output": 12
+      },
+      "library": {
+        "output": 10,
+        "rejected": [
+          "missing file",
+          "malformed",
+          "wrong target",
+          "missing definition",
+          "duplicate"
+        ],
+        "preserved": {
+          "bridge-vol9EB3.tmp.meolib/bridge.dll": "d2ce51834c2c8dbe98375a99c4bb964e4c5aa0157eea5964fdd94c94629985e7",
+          "bridge-vol9EB3.tmp.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3",
+          "bridge-vol9EB3.tmp.meolib/consumer.exe": "87c3b7da77d3e59c6e0aea4d2585b38db2130ef028060638fc864b8142ff8208"
+        },
+        "repaired": {
+          "bridge-vol9EB3.tmp.meolib/bridge.dll": "d2ce51834c2c8dbe98375a99c4bb964e4c5aa0157eea5964fdd94c94629985e7",
+          "bridge-vol9EB3.tmp.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3",
+          "bridge-vol9EB3.tmp.meolib/consumer.exe": "87c3b7da77d3e59c6e0aea4d2585b38db2130ef028060638fc864b8142ff8208",
+          "bridge-volCA47.tmp.meolib/bridge.dll": "ac2a5287776c4b16ca5fcdaccbd62a304ea963d0dcc7c806f26b0ee0f1681991",
+          "bridge-volCA47.tmp.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3",
+          "bridge-volCA47.tmp.meolib/consumer.exe": "9f028ffb6ba015350f823116b3b80b4e3371a05f9c1f895d7ff474e279fd71ed"
+        }
+      }
+    }
+  },
+  "linux-archives": {
+    "platform": "linux",
+    "compiler": "3ea3e9ee56a78db6168c5371a46074f5bec2ba6526ec0e5b48c0bb1b48c601e1",
+    "inputs": {
+      "top.a": "4305226525637f8210077ee53d75992899bbc7fda48d25ec7324a06fe3bc6732",
+      "leaf.a": "6a1fdd440faf7170114632dfdf3d52d91b00efee6ab2b9339a8ee68aa2fbc3b7",
+      "libadder.so": "6a14eb49bbed1a61ec348f74bf3b85e9087ce4f8f4388b41835c67ef7523783d"
+    },
+    "modes": {
+      "release": {
+        "output": 10,
+        "rejected": [
+          "missing file",
+          "malformed",
+          "wrong target",
+          "missing definition",
+          "duplicate"
+        ],
+        "preserved": {
+          "addapp": "37305016ffdb9fecfb9d220e33f70d87db529903b2b0d0490253afa3b9e0fc01",
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "repaired": {
+          "addapp": "a62b3a97dd44fa854f27c96eac664a722e156cc54be73007b31a6b23213924cd",
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "mixed_output": 12
+      },
+      "debug": {
+        "output": 10,
+        "rejected": [
+          "missing file",
+          "malformed",
+          "wrong target",
+          "missing definition",
+          "duplicate"
+        ],
+        "preserved": {
+          "addapp": "a62b3a97dd44fa854f27c96eac664a722e156cc54be73007b31a6b23213924cd",
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "debug/addapp.meodbg.json": "e75ea0e048a10d0b59854441a23ca23ea8ff8f2d9882da76e4c6db9e9545e967",
+          "debug/addapp": "04d30c70510bd65cb77877235ebe5c991feade863e0cd2c47f1150e6b8dd92c4"
+        },
+        "repaired": {
+          "addapp": "a62b3a97dd44fa854f27c96eac664a722e156cc54be73007b31a6b23213924cd",
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "debug/addapp.meodbg.json": "e75ea0e048a10d0b59854441a23ca23ea8ff8f2d9882da76e4c6db9e9545e967",
+          "debug/addapp": "a3d5dbb3748ab405ec8fcbcc63ad62f26256c93653d7fa9051097f9a81005738"
+        },
+        "mixed_output": 12
+      },
+      "library": {
+        "output": 10,
+        "rejected": [
+          "missing file",
+          "malformed",
+          "wrong target",
+          "missing definition",
+          "duplicate"
+        ],
+        "preserved": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bridge-1F18g2.meolib/consumer": "ef824a53003600b6e6e04be99177ad13a64b3cdf96e991fadd7c623ea35c2f5c",
+          "bridge-1F18g2.meolib/libbridge.so": "dd1eac36af55b785050dfc26e1d8b2a1b302506402cfe29f1dbf8f0616bc9178",
+          "bridge-1F18g2.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3"
+        },
+        "repaired": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bridge-cWcFJJ.meolib/consumer": "691fe61d735624e5a7425966e8424f9f2ae7fa9169e19043ac03dee9c7458be3",
+          "bridge-cWcFJJ.meolib/libbridge.so": "62ce3dc90e89b80b89dcbd41b9901aeec5f94162942585d7dc670de443a3b8a2",
+          "bridge-cWcFJJ.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3",
+          "bridge-1F18g2.meolib/consumer": "ef824a53003600b6e6e04be99177ad13a64b3cdf96e991fadd7c623ea35c2f5c",
+          "bridge-1F18g2.meolib/libbridge.so": "dd1eac36af55b785050dfc26e1d8b2a1b302506402cfe29f1dbf8f0616bc9178",
+          "bridge-1F18g2.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3"
+        }
+      }
+    }
+  },
+  "macos-archives": {
+    "platform": "darwin",
+    "compiler": "aa6f805a4047fbd6b2e570407db1abee81411ca7b66775a10d709369ae1517a5",
+    "inputs": {
+      "top.a": "9c3a303985fa08789c7869f4d6979b3741a2ea6516d5c8fc9ab67594c4329295",
+      "leaf.a": "f422b71ac547b0113bc63d11fa45f0f6bee14ff9faffb513238415203bed5ccb",
+      "libadder.dylib": "06efc91e765256db786ad65f69f5f08aa7df4e742644078ebe9d8c76f036b1c4"
+    },
+    "modes": {
+      "release": {
+        "output": 10,
+        "rejected": [
+          "missing file",
+          "malformed",
+          "wrong target",
+          "missing definition",
+          "duplicate"
+        ],
+        "preserved": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "4d931a4ebd5eab075d50348324a064d98dac11871600c265aafea06862bebb16"
+        },
+        "repaired": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "683a1c5296f10829fd89bbf5a1aeb0c1f40ad3c7ed78f39a4c65503d61dcc382"
+        },
+        "mixed_output": 12
+      },
+      "debug": {
+        "output": 10,
+        "rejected": [
+          "missing file",
+          "malformed",
+          "wrong target",
+          "missing definition",
+          "duplicate"
+        ],
+        "preserved": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "683a1c5296f10829fd89bbf5a1aeb0c1f40ad3c7ed78f39a4c65503d61dcc382",
+          "debug/addapp": "03e9564c52e984ddc79e797238f95388a73c4c13f78cfdb5a03b23fbeaadefac",
+          "debug/addapp.meodbg.json": "8ebcc3e65c2ecfcdda6c87c2969b252552e4c34400b12be062abf082368c9bd7",
+          "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+          "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "8ca523f2c676eb108e2e00e2c637769a5bfa130622c85e35138eaa023bd549ae",
+          "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "f89f79e6405c0178cab61dc0743b5084759db170c59e8f14954fc3e7b0587795"
+        },
+        "repaired": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "683a1c5296f10829fd89bbf5a1aeb0c1f40ad3c7ed78f39a4c65503d61dcc382",
+          "debug/addapp": "a9014c9700f4396000662ce3f1f10abcd43d8841634cf8639f172a7a259e907d",
+          "debug/addapp.meodbg.json": "8ebcc3e65c2ecfcdda6c87c2969b252552e4c34400b12be062abf082368c9bd7",
+          "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+          "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "aed37741ff9aecc482b5435c19d2308066d06554be58ec083d24be322517a5a0",
+          "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "79c591a3201ea80ffa2654d29de17e018a50a72209ef3825f7e1dad795ff1438"
+        },
+        "mixed_output": 12
+      },
+      "library": {
+        "output": 10,
+        "rejected": [
+          "missing file",
+          "malformed",
+          "wrong target",
+          "missing definition",
+          "duplicate"
+        ],
+        "preserved": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bridge-Aghw10.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3",
+          "bridge-Aghw10.meolib/consumer": "a80ae12a302f1a07e2e6c7556fa4fe5116fca0eef934f79ea97b880a32b41c74",
+          "bridge-Aghw10.meolib/libbridge.dylib": "f6e91c8b3380107750c907b81307f5f9d42cf9598e90d33f80dfa38c04539fa6"
+        },
+        "repaired": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bridge-Aghw10.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3",
+          "bridge-Aghw10.meolib/consumer": "a80ae12a302f1a07e2e6c7556fa4fe5116fca0eef934f79ea97b880a32b41c74",
+          "bridge-Aghw10.meolib/libbridge.dylib": "f6e91c8b3380107750c907b81307f5f9d42cf9598e90d33f80dfa38c04539fa6",
+          "bridge-lzDUXn.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3",
+          "bridge-lzDUXn.meolib/consumer": "9f1d19577f4cf31081c7ac47a7441949b44ee9876bb27143cd15a36b127a362d",
+          "bridge-lzDUXn.meolib/libbridge.dylib": "ac0ad334ab27aa671f64d3a49788500b20ad527d772040456decb139208c1c04"
+        },
+        "mixed_output": 12
+      }
+    }
+  },
+  "macos-thin": {
+    "platform": "darwin",
+    "compiler": "aa6f805a4047fbd6b2e570407db1abee81411ca7b66775a10d709369ae1517a5",
+    "sdk": {
+      "selection": "bundled",
+      "version": "27.2",
+      "os": "27.2.1",
+      "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+      "target": "arm64-apple-darwin27.2.0",
+      "system_documents": 40,
+      "system_sha256": "530128010020e5d9a9f76baddabf8a93dc0607632ba3787b7e43ced0152f5df5",
+      "system_path": "usr/lib/libSystem.B.tbd",
+      "framework_paths": {
+        "CoreGraphics": "CoreGraphics.framework/Versions/A/CoreGraphics.tbd",
+        "CoreFoundation": "CoreFoundation.framework/Versions/A/CoreFoundation.tbd",
+        "AppKit": "AppKit.framework/Versions/C/AppKit.tbd",
+        "Metal": "Metal.framework/Versions/A/Metal.tbd",
+        "Accelerate": "Accelerate.framework/Versions/A/Accelerate.tbd",
+        "OpenGL": "OpenGL.framework/Versions/A/OpenGL.tbd"
+      },
+      "deployment_minimum": "27.2"
+    },
+    "modes": {
+      "release": {
+        "ordinary": {
+          "output": 12,
+          "image": "ee5bf4c788f72c5d36f12404a942a1757ed8646eea54c5584976ba58df6da15f",
+          "providers": {
+            "_simple_add": "libadder.dylib",
+            "_CGContextFillRect": "CoreGraphics",
+            "_CFStringGetTypeID": "CoreFoundation"
+          }
+        },
+        "captured": {
+          "output": 12,
+          "image": "5db46e2bdee3a2ab6a9eaa7d72454f13615ddca778cfd5eab6cea2f6857e49ab",
+          "providers": {
+            "_simple_add": "libadder.dylib",
+            "_CGContextFillRect": "CoreGraphics",
+            "_CFStringGetTypeID": "CoreFoundation"
+          }
+        },
+        "rejected": [
+          "stale definition",
+          "missing selected member",
+          "missing unused member",
+          "huge index count",
+          "index offset outside archive",
+          "index offset into header",
+          "index points to wrong object",
+          "unused definition missing",
+          "name offset into path",
+          "name offset outside table",
+          "truncated header",
+          "malformed UTF-8",
+          "missing name terminator",
+          "stale member size",
+          "oversized packed archive",
+          "absolute",
+          "package escape",
+          "parent component",
+          "dot component",
+          "empty component",
+          "backslash",
+          "drive",
+          "control",
+          "symlink",
+          "directory symlink",
+          "hard link",
+          "directory",
+          "FIFO",
+          "repeated member",
+          "wrong CPU",
+          "nested archive",
+          "nested thin archive",
+          "hard-linked thin archive",
+          "member shared between archives",
+          "duplicate provider"
+        ],
+        "preserved": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "libadder.dylib": "06efc91e765256db786ad65f69f5f08aa7df4e742644078ebe9d8c76f036b1c4",
+          "addapp": "5db46e2bdee3a2ab6a9eaa7d72454f13615ddca778cfd5eab6cea2f6857e49ab"
+        },
+        "repaired": {
+          "output": 12,
+          "image": "f23995e5b9786aaf2cdbc01e83c908fb725bb330ddb0bcb5eb19741d4e0d9196",
+          "providers": {
+            "_simple_add": "libadder.dylib",
+            "_CGContextFillRect": "CoreGraphics",
+            "_CFStringGetTypeID": "CoreFoundation"
+          }
+        }
+      },
+      "debug": {
+        "ordinary": {
+          "output": 12,
+          "image": "eb5cbb658f82f8a3f8c7e3d9ad5167ef9868273a258bb7c007fb82d0470cc434",
+          "providers": {
+            "_simple_add": "libadder.dylib",
+            "_CGContextFillRect": "CoreGraphics",
+            "_CFStringGetTypeID": "CoreFoundation",
+            "dsym_uuid": "98F0A14F-13C2-34A1-91CD-E585B342596B"
+          }
+        },
+        "captured": {
+          "output": 12,
+          "image": "adec0e151cebca2f649b26241c9e4d4e32704b35f9ceb0fcc9fae53458fae413",
+          "providers": {
+            "_simple_add": "libadder.dylib",
+            "_CGContextFillRect": "CoreGraphics",
+            "_CFStringGetTypeID": "CoreFoundation",
+            "dsym_uuid": "DEBE2315-8796-304B-819D-E4C5470053A6"
+          }
+        },
+        "rejected": [
+          "stale definition",
+          "missing selected member",
+          "missing unused member"
+        ],
+        "preserved": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "libadder.dylib": "06efc91e765256db786ad65f69f5f08aa7df4e742644078ebe9d8c76f036b1c4",
+          "addapp": "837f12311edc3a4dfef2fe7cd1803661bc51f3d4320bf2bc26874af6d2c38c6a",
+          "debug/libadder.dylib": "06efc91e765256db786ad65f69f5f08aa7df4e742644078ebe9d8c76f036b1c4",
+          "debug/addapp": "adec0e151cebca2f649b26241c9e4d4e32704b35f9ceb0fcc9fae53458fae413",
+          "debug/addapp.meodbg.json": "cb6411772f2737d391348b050c590b6f31ce4f08fa63b577ddf0d84a80106ffb",
+          "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+          "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "b43809d55cfef0c6dd5ea940651a92255c69129d6485fa391762bf7e3ca2c720",
+          "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "b1be8bdc0e141b66e7724d5666e79f5f72f0c538180ff93f1fa501b030a30ef7"
+        },
+        "repaired": {
+          "output": 12,
+          "image": "c0fa30b116034860462ff33d6c2310a787e30f3e25b29062e72e5ee5148c4923",
+          "providers": {
+            "_simple_add": "libadder.dylib",
+            "_CGContextFillRect": "CoreGraphics",
+            "_CFStringGetTypeID": "CoreFoundation",
+            "dsym_uuid": "52D12CCA-15BC-3451-9036-DC2E4EEB213D"
+          }
+        }
+      },
+      "library": {
+        "ordinary": {
+          "output": 12,
+          "image": "4a9150c5a27a4b329abc137002396bfaaad4870735ef49c84682a70188646890",
+          "providers": {
+            "_simple_add": "libadder.dylib",
+            "_CGContextFillRect": "CoreGraphics",
+            "_CFStringGetTypeID": "CoreFoundation"
+          }
+        },
+        "captured": {
+          "output": 12,
+          "image": "4570981dd47952914758d682f7b6f0769438bb6bd7f81fa1308e44232e2abfcb",
+          "providers": {
+            "_simple_add": "libadder.dylib",
+            "_CGContextFillRect": "CoreGraphics",
+            "_CFStringGetTypeID": "CoreFoundation"
+          }
+        },
+        "rejected": [
+          "stale definition",
+          "missing selected member",
+          "missing unused member"
+        ],
+        "preserved": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bridge-N1aUUt.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3",
+          "bridge-N1aUUt.meolib/libadder.dylib": "06efc91e765256db786ad65f69f5f08aa7df4e742644078ebe9d8c76f036b1c4",
+          "bridge-N1aUUt.meolib/consumer": "d9be1cf4c0a5f0faedac5592c6dab3d1147b338f26d3a118bdd8c69adfcd9b9f",
+          "bridge-N1aUUt.meolib/libbridge.dylib": "4570981dd47952914758d682f7b6f0769438bb6bd7f81fa1308e44232e2abfcb",
+          "bridge-6EKSwx.meolib/bridge.h": "091f20b729c835c44dcb6e7ba732efefef63c92b60bc6e7cc104a04a35d3cfd3",
+          "bridge-6EKSwx.meolib/libadder.dylib": "06efc91e765256db786ad65f69f5f08aa7df4e742644078ebe9d8c76f036b1c4",
+          "bridge-6EKSwx.meolib/consumer": "af554315535577a74ef8a38a79598c0a9e41394c7bb51097f647551ca237c846",
+          "bridge-6EKSwx.meolib/libbridge.dylib": "4a9150c5a27a4b329abc137002396bfaaad4870735ef49c84682a70188646890"
+        },
+        "repaired": {
+          "output": 12,
+          "image": "f55f37973d1ca724742712c2a71d0be6b143a28bb333ca73704896af21d50fdd",
+          "providers": {
+            "_simple_add": "libadder.dylib",
+            "_CGContextFillRect": "CoreGraphics",
+            "_CFStringGetTypeID": "CoreFoundation"
+          }
+        }
+      }
+    },
+    "inputs": {
+      "top.a": "d531fc7f9fe43b36f214ab1ac8e663655a346263e3e1dd0cd768b212affb393f",
+      "vendor/top.a": "b68662b9e5760b3bad32c48ae33ba8f7959069ec04043ff84f82e36cb6e97260",
+      "vendor/members π/selected member.o": "84f02b1bb3f9a4de0c72e21ebe7653158a957d46dbe4beb664a0cf9d515cb999",
+      "vendor/members π/unused.o": "9ce28014a50e32f43acece4ca75d9c5222a1c26c23603d7a995001c217869b0d",
+      "leaf.a": "a67232802cdbe43b8cd9b3247c9a79d685cd43a7e583061ff12ee284e71102c6",
+      "libadder.dylib": "06efc91e765256db786ad65f69f5f08aa7df4e742644078ebe9d8c76f036b1c4"
+    }
+  },
+  "macos-faults": {
+    "app": {
+      "allocation_failures": 85,
+      "io_failures": 211,
+      "live_tracked_allocations": 0,
+      "leaked_descriptors": 0
+    },
+    "lib": {
+      "allocation_failures": 93,
+      "io_failures": 217,
+      "live_tracked_allocations": 0,
+      "leaked_descriptors": 0
+    }
+  }
+}

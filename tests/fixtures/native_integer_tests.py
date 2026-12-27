@@ -330,7 +330,9 @@ def check_c_enum_interop(compiler, cc, ar):
             generated = output.read_text(encoding="utf-8")
             if not re.search(rf"\b{ctype}\s+native_mode\({ctype}\s+\w+\);", generated):
                 raise RuntimeError("Generated C did not declare the expected integer prototype")
-            wrapper.write_text('#include "api.h"\n#include "program.c"\n', encoding="utf-8")
+            # Enable POSIX declarations before api.h first pulls in libc headers.
+            feature = "#define _POSIX_C_SOURCE 200809L\n" if sys.platform == "linux" else ""
+            wrapper.write_text(feature + '#include "api.h"\n#include "program.c"\n', encoding="utf-8")
             exe = root / ("combined.exe" if os.name == "nt" else "combined")
             if os.name == "nt":
                 build_windows_executable(compiler, exe, [wrapper, native_library], root, include_dirs=[root],
@@ -394,13 +396,27 @@ def main():
             probe = root / name
             if os.name == "nt":
                 build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
-                                         include_dirs=[root], extra_flags=["-DMEO_RUNTIME_VALIDATE"])
+                                         include_dirs=[root], extra_flags=["-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS"])
             else:
-                require_cc(["-DMEO_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                require_cc(["-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root, "-o", probe,
                             FIXTURES / "allocation_probe.c", archive, "-lm"])
             return probe
 
-        scalar_declarations = "".join(
+        def check_allocations(probe, label):
+            status, text = run_command([probe, "count"], root)
+            count = re.search(r"allocation attempts (\d+)", text)
+            if status or not count or int(count[1]) < 1:
+                raise RuntimeError(f"Missing {label} allocation count: {text}")
+            attempts = int(count[1])
+            for failure in range(1, attempts + 1):
+                if marker.exists():
+                    marker.unlink()
+                status, text = run_command([probe, failure], root)
+                if status != 1 or not re.search(r"MEO .*allocation failed", text, re.IGNORECASE):
+                    raise RuntimeError(f"{label} allocation failure {failure} leaked: {text}")
+            print(f"PASS {label} cleanup at all {attempts} allocation positions")
+
+        scalar_declarations = "import std.console { print };\n" + "".join(
             f'extern "C" {vo} scalar_{vo}({vo} v_value);\n' for vo, _, _, _ in WIDTHS)
         scalar_header = "#include <stdint.h>\n" + "".join(
             f"{c} scalar_{vo}({c});\n" for vo, c, _, _ in WIDTHS)
@@ -535,18 +551,7 @@ void main() {{
         if status or text != "\n".join(["true"] * (5 + bool(above_signed))) or marker.read_text(encoding="utf-8") != "xx":
             raise RuntimeError(f"Size ABI full-range roundtrip failed: {text}")
         marker.unlink()
-        for failure in range(1, 65):
-            if marker.exists():
-                marker.unlink()
-            status, text = run_command([probe, failure], root)
-            if status == 0:
-                if failure == 1:
-                    raise RuntimeError("Size ABI allocation sweep did not exercise an allocation")
-                break
-            if status != 1 or not re.search(r"MEO .*allocation failed", text, re.IGNORECASE):
-                raise RuntimeError(f"Size ABI allocation failure {failure} leaked or failed unexpectedly: {text}")
-        else:
-            raise RuntimeError("Size ABI allocation sweep exceeded its limit")
+        check_allocations(probe, "size ABI")
         if marker.exists():
             marker.unlink()
 
@@ -675,16 +680,7 @@ void main() {{
         status, text = run_command([probe], root)
         if status or text != "\n".join(["true"] * 10):
             raise RuntimeError(f"Target-dependent C integer boundaries failed: {text}")
-        for failure in range(1, 65):
-            status, text = run_command([probe, failure], root)
-            if status == 0:
-                if failure == 1:
-                    raise RuntimeError("Target integer allocation sweep did not exercise an allocation")
-                break
-            if status != 1 or not re.search(r"MEO .*allocation failed", text, re.IGNORECASE):
-                raise RuntimeError(f"Target integer allocation failure {failure} leaked: {text}")
-        else:
-            raise RuntimeError("Target integer allocation sweep exceeded its limit")
+        check_allocations(probe, "target integer")
         if marker.exists():
             marker.unlink()
 
@@ -885,16 +881,7 @@ void main() {{
         status, text = run_command([probe], root)
         if status or text != "\n".join(["true"] * (2 * len(WIDTHS))):
             raise RuntimeError(f"Fixed-width ABI roundtrip failed: {text}")
-        for failure in range(1, 65):
-            status, text = run_command([probe, failure], root)
-            if status == 0:
-                if failure == 1:
-                    raise RuntimeError("Fixed-width allocation sweep did not exercise an allocation")
-                break
-            if status != 1 or not re.search(r"MEO .*allocation failed", text, re.IGNORECASE):
-                raise RuntimeError(f"Fixed-width allocation failure {failure} leaked or failed unexpectedly: {text}")
-        else:
-            raise RuntimeError("Fixed-width allocation sweep exceeded its limit")
+        check_allocations(probe, "fixed-width")
 
         executable = root / ("program.exe" if os.name == "nt" else "program")
         direct_provider = archive

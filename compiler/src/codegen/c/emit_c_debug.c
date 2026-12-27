@@ -672,27 +672,10 @@ static char *debug_decode_hex(const char *hex) {
     return result;
 }
 
-static void write_quoted_path(FILE *output, const char *path) {
-    fputc('"', output);
-    for (const unsigned char *cursor = (const unsigned char *)path; *cursor; ++cursor) {
-        if (*cursor == '\\') {
-            fputc('/', output);
-            continue;
-        }
-        if (*cursor == '"')
-            fputc('\\', output);
-        if (*cursor == '\n' || *cursor == '\r')
-            fputc(' ', output);
-        else
-            fputc(*cursor, output);
-    }
-    fputc('"', output);
-}
-
 static int debug_directive(EmitCDebug *debug, FILE *output, uint64_t logical_line,
                            const char *path) {
     fprintf(output, "#line %llu ", (unsigned long long)logical_line);
-    write_quoted_path(output, path);
+    emit_c_directive_path(output, path);
     fputc('\n', output);
     ++debug->generated_line;
     return !ferror(output);

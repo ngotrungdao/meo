@@ -139,6 +139,16 @@ def copy_macos_sdk(source, destination):
                    if artifact_name_ok(name) and name not in skip_dirs]
         target_root = destination / relative
         target_root.mkdir(parents=True, exist_ok=True)
+        # os.walk reports framework Headers and Versions/Current in dirs
+        # even with followlinks disabled. Preserve local links without
+        # traversing them or capturing paths into the developer's SDK.
+        for name in dirs[:]:
+            entry = Path(root) / name
+            if entry.is_symlink():
+                dirs.remove(name)
+                link = os.readlink(entry)
+                if not os.path.isabs(link) and entry.resolve().is_relative_to(source):
+                    (target_root / name).symlink_to(link, target_is_directory=True)
         for name in files:
             if not artifact_name_ok(name):
                 continue
@@ -259,10 +269,42 @@ def package_linux(install, clang_argument, lld_argument, gcc_argument):
 case "$0" in */*) dir=${0%/*};; *) dir=.;; esac
 root=$(CDPATH= cd -- "$dir/.." && pwd)
 export LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-exec "$dir/clang.real" --sysroot="$root/sysroot" --gcc-toolchain="$root/sysroot/usr" \
-  --ld-path="$dir/ld.lld" \
-  -isystem "$root/sysroot/usr/include/x86_64-linux-gnu" \
-  -isystem "$root/sysroot/usr/include" "$@"
+# Meo compiles C, links objects, or does both in one invocation. Clang
+# diagnoses unused phase-specific options under strict header checks.
+link=yes
+headers=no
+language=
+expect_language=no
+for arg do
+  # A staged LLVM module can share the temporary unit.c filename.
+  # Clang's explicit -x language takes precedence over that suffix.
+  if [ "$expect_language" = yes ]; then
+    language=$arg
+    expect_language=no
+    continue
+  fi
+  case "$arg" in
+    -c|-S|-E|-M|-MM|-fsyntax-only) link=no ;;
+    -x) expect_language=yes ;;
+    -x?*) language=${arg#-x} ;;
+    -*) ;;
+    *)
+      case "$language" in
+        ir) ;;
+        c|assembler-with-cpp) headers=yes ;;
+        *) case "$arg" in *.c|*.h|*.S) headers=yes ;; esac ;;
+      esac ;;
+  esac
+done
+if [ "$link" = no ] && [ "$language" != ir ]; then headers=yes; fi
+if [ "$headers" = yes ]; then
+  set -- -isystem "$root/sysroot/usr/include/x86_64-linux-gnu" \
+    -isystem "$root/sysroot/usr/include" "$@"
+fi
+if [ "$link" = yes ]; then
+  set -- --ld-path="$dir/ld.lld" "$@"
+fi
+exec "$dir/clang.real" --sysroot="$root/sysroot" --gcc-toolchain="$root/sysroot/usr" "$@"
 """)
     sysroot = llvm / "sysroot"
     copy_tree(Path("/usr/include"), sysroot / "usr" / "include")

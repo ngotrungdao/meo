@@ -1,0 +1,28 @@
+extern "C" c_int panel_mode();
+class Host { Task<void> e_task; }
+void pausePanel() { unsafe {
+    NativeResource s_owner = new NativeResource(null, mb_release_StrongPanel);
+    if (mb_StrongPanel_c_newWithValue_(7, s_owner) != 0 || mb_StrongPanel_i_install_(s_owner) != 0) {
+        throw PanelError(99);
+    }
+    if (panel_mode() == 2) {
+        NativeResource s_closed = new NativeResource(null, mb_release_StrongPanel);
+        mb_StrongPanel_c_newWithValue_(7, s_closed);
+        if (panel_mode() == 2) { s_closed.close(); }
+        mb_StrongPanel_i_emit(s_closed);
+    }
+    try { yield(); print("unexpected"); }
+    finally { print("cancelled"); }
+} }
+void main() { unsafe {
+    if (panel_mode() == 0) {
+        if (exercise(false) != 0) { throw PanelError(98); }
+        return;
+    }
+    if (panel_mode() == 2) { pausePanel(); return; }
+    Host s_host = new Host();
+    s_host.e_task = async { pausePanel(); };
+    yield();
+    s_host.e_task = null;
+    yield();
+} }

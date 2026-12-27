@@ -64,12 +64,6 @@ int parser_portable_c_name(const char *name) {
     return 1;
 }
 
-static int native_unsigned_integer_type(Type type) {
-    return type == C_SIZE_T || type == C_UNSIGNED_LONG || type == C_UINTPTR_T ||
-           type == C_UNSIGNED_CHAR || type == C_UNSIGNED_SHORT || type == C_UNSIGNED_INT ||
-           type == C_UNSIGNED_LONG_LONG || type == C_UINTMAX_T;
-}
-
 static Type native_struct_integer_alias(Parser *p) {
     static const struct {
         const char *name;
@@ -91,11 +85,29 @@ static Type native_struct_integer_alias(Parser *p) {
     return INVALID;
 }
 
+/* The only multi-token spelling allowed here is a named C struct tag.
+   Do not unescape or interpolate C source from a binding. */
+static const char *native_alias(Parser *p, int record) {
+    if (!take(p, "as")) return NULL;
+    if (p->token.kind != STRING)
+        fail("C alias requires a quoted C identifier");
+    size_t length = strlen(p->token.text);
+    char *name = allocate(length - 1);
+    memcpy(name, p->token.text + 1, length - 2);
+    name[length - 2] = 0;
+    const char *id = record && !strncmp(name, "struct ", 7) ? name + 7 : name;
+    if (!*id || (*id >= '0' && *id <= '9') || !parser_portable_c_name(id))
+        fail("C alias must be a portable C identifier%s", record ? " or a named struct tag" : "");
+    advance(p);
+    return name;
+}
+
 void parser_native_struct(Parser *p) {
     require(p, "\"C\"");
     require(p, "struct");
     Token name = parser_symbol(p);
-    if (!parser_portable_c_name(name.text))
+    const char *alias = native_alias(p, 1);
+    if (!alias && !parser_portable_c_name(name.text))
         fail("C struct tag must be a portable C identifier");
     StructType *structure = intern_struct(name);
     if (structure->defined)
@@ -103,6 +115,7 @@ void parser_native_struct(Parser *p) {
     structure->name = name;
     structure->defined = 1;
     structure->native_struct = 1;
+    structure->native_alias = alias;
     if (take(p, ";")) {
         structure->native_opaque = 1;
         return;
@@ -302,10 +315,6 @@ Function *parser_external(Parser *p) {
     if (function->external_erased_result)
         function->type = function->external_erased_result == 2 ? NATIVE_CONST_PTR : NATIVE_PTR;
     function->name = parser_symbol(p);
-    if (!parser_portable_c_name(function->name.text)) {
-        locate(function->name);
-        fail("external function name '%s' must be a portable C identifier", function->name.text);
-    }
     Binding **parameter = &function->parameters;
     require(p, "(");
     if (!take(p, ")")) {
@@ -497,6 +506,11 @@ Function *parser_external(Parser *p) {
             if (take(p, ")"))
                 break;
         }
+    }
+    function->native_alias = native_alias(p, 0);
+    if (!function->native_alias && !parser_portable_c_name(function->name.text)) {
+        locate(function->name);
+        fail("external function name '%s' must be a portable C identifier", function->name.text);
     }
     require(p, ";");
     return function;

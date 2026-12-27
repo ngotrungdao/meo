@@ -1,0 +1,4 @@
+module addapp;
+import std.console { print };
+import ordinary;
+void main() { print(ordinary.exercise()); }

@@ -9,6 +9,7 @@ import tempfile
 
 from lsp_client import LspClient
 from lsp_feature_tests import position, test_uri
+from native_analysis_tests import _edit, _server
 
 MAIN = """module rename_demo;
 import helpers as lib;
@@ -212,6 +213,69 @@ def test_project(exe, root):
         assert run.returncode == 0 and run.stdout.decode().splitlines() == ["8", "lib.add v_đếm"], run
 
 
+def test_native_aliases(exe, work):
+    subprocess.run([exe, "create", "cli", "aliases"], cwd=work, check=True)
+    root = Path(work) / "aliases"
+    with (root / "meo.toml").open("a") as manifest:
+        manifest.write('\n[native]\nsource="bridge.h"\nheaders=["api.h"]\nunits=["api.c"]\n')
+    (root / "bridge.h").write_text("/* Implemented in api.c */\n")
+    (root / "api.h").write_text("""struct VendorPoint { int x; };
+struct Opaque;
+int vendor_read(struct VendorPoint);
+int plain(int);
+""")
+    (root / "api.c").write_text("""int vendor_read(struct VendorPoint p) { return p.x; }
+int plain(int value) { return value + 1; }
+""")
+    path = root / "src/aliases/main.meo"
+    source = """module aliases;
+import std.console { print };
+extern "C" struct Sample as "struct VendorPoint" { c_int v_x as "x"; }
+extern "C" struct Opaque;
+extern "C" c_int readPoint(Sample v_point) as "vendor_read";
+extern "C" c_int plain(c_int v_value);
+void main() {
+    Sample v_point = Sample(8);
+    unsafe { print(plain(readPoint(v_point))); }
+}
+"""
+    path.write_bytes(source.encode())
+    subprocess.run([exe, "build"], cwd=root, check=True)
+    uri = test_uri(path)
+    with _server(exe, root, dict(os.environ)) as client:
+        _edit(client, uri, 1, source)
+
+        def request(needle, new=None):
+            params = {"textDocument": {"uri": uri}, "position": position(source, needle)}
+            if new is None:
+                return client.request("textDocument/prepareRename", params)
+            return client.request("textDocument/rename", dict(params, newName=new))
+
+        for needle in ("plain(", "Opaque;", "vendor_read", "VendorPoint"):
+            assert "error" in request(needle), needle
+            assert "error" in request(needle, "unrelated"), needle
+        for version, (needle, old, new) in enumerate([
+            ("readPoint(v_point)", "readPoint", "sampleValue"),
+            ("Sample as", "Sample", "LocalPoint"),
+        ], 2):
+            assert request(needle)["result"]["placeholder"] == old
+            changes = request(needle, new)["result"]["documentChanges"]
+            assert len(changes) == 1 and changes[0]["textDocument"] == dict(uri=uri, version=version-1)
+            lines = source.splitlines(keepends=True)
+            for edit in reversed(changes[0]["edits"]):
+                start, end = edit["range"]["start"], edit["range"]["end"]
+                assert start["line"] == end["line"] and edit["newText"] == new
+                i, a, b = start["line"], start["character"], end["character"]
+                assert lines[i][a:b] == old
+                lines[i] = lines[i][:a] + new + lines[i][b:]
+            assert "".join(lines) == source.replace(old, new), changes
+            source = "".join(lines)
+            _edit(client, uri, version, source)
+    path.write_bytes(source.encode())
+    run = subprocess.run([exe, "run"], cwd=root, capture_output=True, text=True)
+    assert run.returncode == 0 and run.stdout.strip() == "9", run
+
+
 def injected(exe, root, key, reason):
     path = root / "src/rename_demo/main.meo"
     uri = test_uri(path)
@@ -249,6 +313,7 @@ def main():
         subprocess.run([exe, "create", "cli", "rename_demo"], cwd=work, check=True)
         root = Path(work) / "rename_demo"
         test_project(exe, root)
+        test_native_aliases(exe, work)
         if args.inject:
             injected(exe, root, "MEO_LSP_FAIL_RENAME", "verification index")
             injected(exe, root, "MEO_LSP_TRUNCATE_INDEX", "complete")

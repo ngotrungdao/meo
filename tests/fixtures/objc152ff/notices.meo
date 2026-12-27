@@ -1,0 +1,26 @@
+module notices;
+import std.console { print };
+
+exception NoticeError { int64 v_value; }
+
+void receiveValue(int64 v_value) {
+    if (v_value == -7) { throw NoticeError(v_value); }
+    print(v_value);
+}
+
+public int64 listen() { unsafe {
+    MbAnswer v_reply = mb_Feed_c_reply_();
+    if (v_reply.v_status != 0 || v_reply.v_integer != 42) { return -1; }
+    NativeCallback s_once = new NativeCallback(mb_Feed_c_newOnce_, mb_Feed_c_newOnce__stop, receiveValue);
+    if (!s_once.isOpen() || !s_once.dispatchAsync()) { return -2; }
+    s_once.close();
+    NativeCallback s_many = new NativeCallback(mb_Feed_c_newFeed_, mb_Feed_c_newFeed__stop, receiveValue);
+    if (!s_many.isOpen()) { return -3; }
+    try { s_many.dispatchAsync(); return -4; }
+    catch (NoticeError v_error) { print(v_error.v_value); }
+    if (!s_many.dispatchAsync() || !s_many.dispatchAsync() || !s_many.dispatchAsync()) { return -5; }
+    s_many.close();
+    s_many.close();
+    if (s_many.dispatchAsync()) { return -6; }
+    return v_reply.v_integer;
+} }

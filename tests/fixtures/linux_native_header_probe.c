@@ -2,6 +2,8 @@
 #define _DARWIN_C_SOURCE 1
 #endif
 #define _XOPEN_SOURCE 700
+#include "../../driver/common/native_units.h"
+_Thread_local NativeUnits meo_link_units;
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

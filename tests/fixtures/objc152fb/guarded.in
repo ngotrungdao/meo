@@ -1,0 +1,34 @@
+/* The test dependency receives only Answer values. Keep the native borrow
+   and any thrown object inside the pool. Track its drain on both exits. */
+@interface MEOTrialMarker : NSObject
+@end
+static int pending;
+@implementation MEOTrialMarker
+- (void)dealloc {
+    --pending;
+    [super dealloc];
+}
+@end
+
+static struct Answer guarded(MEOReference *object, int op, BOOL flag) {
+    struct Answer next = {0};
+    @autoreleasepool {
+        @try {
+            MEOTrialMarker *marker = [MEOTrialMarker new];
+            if (!marker)
+                return (struct Answer){.status = MD_MEMORY};
+            ++pending;
+            [marker autorelease];
+            switch (op) {
+                /* CASES */
+            default:
+                next.status = MD_UNSUPPORTED;
+            }
+        } @catch (...) {
+            next = (struct Answer){.status = MD_EXCEPTION};
+        }
+    }
+    if (pending)
+        return (struct Answer){.status = 99};
+    return next;
+}

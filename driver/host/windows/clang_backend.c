@@ -6,19 +6,72 @@
 #include <wchar.h>
 #include "clang_backend.h"
 #include "../../common/source_build.h"
+#include "../../common/unit_check.h"
 #include "clang_staging.h"
 #include "wide_format.h"
+#include "native_include_args.h"
 #include "../../native/pe-x64/native_pe.h"
 #include "../../toolchain/clang_windows.h"
 
-static int append_c_units(wchar_t *command, size_t capacity, MeoBuildProfile profile) {
-    size_t used = wcslen(command);
+/* The response file uses UTF-16LE with a BOM. Clang runs directly, so
+   shell quoting and the active ANSI codepage never apply. */
+static int write_unit_response(HANDLE file, const wchar_t *text) {
+    /* The bundled GNU-style driver parses backslashes as escapes even
+       inside double quotes. Forward slashes work in both Clang modes. */
+    while (*text) {
+        wchar_t block[512];
+        size_t n = 0;
+        while (*text && n < sizeof(block) / sizeof(*block)) {
+            block[n++] = *text == L'\\' ? L'/' : *text;
+            ++text;
+        }
+        DWORD bytes = (DWORD)(n * sizeof(wchar_t)), written;
+        if (!WriteFile(file, block, bytes, &written, NULL) || written != bytes) return 0;
+    }
+    return 1;
+}
+
+static int unit_response(NativeUnits units, const wchar_t *root, wchar_t *response, const wchar_t *debug) {
+    if (meo_wide_format(response, 32768, L"%ls\\units.rsp", root) < 0) return 0;
+    HANDLE file = CreateFileW(response, GENERIC_WRITE, 0, NULL, CREATE_NEW,
+                              FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        response[0] = 0;
+        fprintf(stderr, "cannot create private Clang unit response file (Windows error %lu)\n",
+                GetLastError());
+        return 0;
+    }
+    int ok = write_unit_response(file, L"\ufeff");
+    for (size_t i = 0; ok && i < units.count; ++i) {
+        MeoUnitCheck *unit = meo_unit_check(units, i);
+        const wchar_t *path = unit ? unit->ir : units.files[i];
+        ok = !wcspbrk(path, L"\"\r\n") && write_unit_response(file, debug) &&
+             write_unit_response(file, unit ? L"-std=c99 -x ir \"" : L"-std=c99 -x c \"") &&
+             write_unit_response(file, path) && write_unit_response(file, L"\"\n");
+    }
+    if (!CloseHandle(file)) ok = 0;
+    return ok;
+}
+
+/* Keep small commands inline. On overflow, replace only the unit list. */
+static int append_c_units(wchar_t *command, size_t capacity, MeoBuildProfile profile,
+                          const wchar_t *root, wchar_t *response) {
+    size_t base = wcslen(command), used = base;
+    const wchar_t *debug = profile == MEO_BUILD_PROFILE_DEBUG ? L"-g -O0 " : L"";
     for (size_t i = 0; i < meo_link_units.count; ++i) {
+        MeoUnitCheck *check = meo_unit_check(meo_link_units, i);
         int n = meo_wide_format(command + used, capacity - used,
-                                 L" %ls-std=c99 -x c \"%ls\"",
-                                 profile == MEO_BUILD_PROFILE_DEBUG ? L"-g -O0 " : L"",
-                                 meo_link_units.files[i]);
-        if (n < 0) return 0;
+                                 L" %ls-std=c99 -x %ls \"%ls\"", debug,
+                                 check ? L"ir" : L"c", check ? check->ir : meo_link_units.files[i]);
+        if (n < 0 || used + (size_t)n >= 32767) {
+            if (!unit_response(meo_link_units, root, response, debug) ||
+                meo_wide_format(command + base, capacity - base, L" @\"%ls\"", response) < 0 ||
+                wcslen(command) >= 32767) {
+                fputs("cannot prepare Clang unit response file\n", stderr);
+                return 0;
+            }
+            return 1;
+        }
         used += (size_t)n;
     }
     return 1;
@@ -142,7 +195,7 @@ static int needs_winsock(const wchar_t *sysroot, wchar_t *path,
 static int build_output(FILE *source, FILE *header, const wchar_t *destination,
                         MeoClangStage *provided_stage, const wchar_t *library_name,
                         MeoNativeSnapshots *snapshots, MeoBuildProfile profile) {
-    enum { CAPACITY = 32768, BUFFER_COUNT = 12 };
+    enum { CAPACITY = 32768, BUFFER_COUNT = 13 };
     wchar_t *buffers = calloc((size_t)CAPACITY * BUFFER_COUNT, sizeof(*buffers));
     if (!source || (!destination && !provided_stage) || !buffers) {
         free(buffers);
@@ -155,6 +208,7 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
     wchar_t *publish = buffers + CAPACITY * 7, *directory = buffers + CAPACITY * 8;
     wchar_t *leaf = buffers + CAPACITY * 9, *target = buffers + CAPACITY * 10;
     wchar_t *witness = buffers + CAPACITY * 11, *name;
+    wchar_t *response = buffers + CAPACITY * 12;
     int library = header != NULL;
     MeoWindowsClang toolchain;
     MeoClangStage *stage = NULL, *destination_stage = provided_stage;
@@ -249,13 +303,26 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
     const wchar_t *witness_argument = snapshots && native_symbol_count ? witness : NULL;
     const wchar_t *const *native_arguments = snapshots ? meo_clang_snapshot_arguments(snapshots) : NULL;
     size_t native_argument_count = snapshots ? meo_snapshot_count(snapshots) : 0;
+    for (MeoUnitCheck *c = meo_link_units.checks; c; c = c->next) {
+        if (c->prepared) continue;
+        if (meo_wide_format(command, 32768,
+                L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
+                L"%ls-std=c99 -S -emit-llvm -x c \"%ls\" -o \"%ls\"",
+                clang_path, sysroot, profile == MEO_BUILD_PROFILE_DEBUG ? L"-g -O0 " : L"",
+                meo_link_units.files[c->index], c->ir) < 0 ||
+            !native_include_args(command, 32768, meo_link_units, c->dir_start, c->dir_count) ||
+            !meo_windows_clang_run(clang_path, command, root, &status) || status ||
+            !meo_verify_unit(c)) goto cleanup;
+    }
     if (!meo_windows_clang_native_command(&toolchain, command, 32768, object, witness_argument,
                                            native_arguments, native_argument_count, binary, library, winsock) ||
-        !append_c_units(command, 32768, profile) ||
+        !append_c_units(command, 32768, profile, root, response) ||
         !meo_windows_clang_run(clang_path, command, root, &status) || status) {
         fputs("Clang failed to link generated output\n", stderr);
         goto cleanup;
     }
+    if (!remove_file(response)) goto cleanup;
+    response[0] = 0;
     if (!read_locked(binary, &checked_file, &data, &size) ||
         (library && !rename_library_output(&data, &size, library_name)) ||
         !native_inspect_executable_imports(data, size, NULL, NULL) ||
@@ -298,6 +365,8 @@ cleanup:
     if (!remove_file(binary))
         ok = 0;
     if (!remove_file(witness))
+        ok = 0;
+    if (!remove_file(response))
         ok = 0;
     if (!remove_file(publish))
         ok = 0;

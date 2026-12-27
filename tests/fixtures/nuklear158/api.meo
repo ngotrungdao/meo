@@ -1,0 +1,90 @@
+module canvas;
+
+public exception FrameError {}
+
+int64 inputWidth(int64 v_rune) {
+    if (v_rune < 0 || v_rune > 1114111 || (v_rune >= 55296 && v_rune <= 57343)) {
+        throw FrameError();
+    }
+    if (v_rune == 0) { return 0; }
+    if (v_rune < 128) { return 1; }
+    if (v_rune < 2048) { return 2; }
+    if (v_rune < 65536) { return 3; }
+    return 4;
+}
+
+public class Panel {
+    NativeResource<panelClose> _e_panel;
+
+    constructor() {
+        unsafe {
+            NativeResource s_handle = new NativeResource(panelOpen(), panelClose);
+            if (!s_handle.isOpen()) { throw FrameError(); }
+            this._e_panel = transfer s_handle;
+        }
+    }
+
+    void minimize(bool v_minimized) {
+        int64 v_state = 0;
+        if (v_minimized) { v_state = 1; }
+        unsafe { panel_collapse(this?._e_panel, v_state); }
+    }
+
+    // One pointer snapshot and an optional Unicode scalar. Zero means no text input.
+    // Return -1 on collapse, 0 for idle, 1 for a click.
+    int64 frame(int64 v_x, int64 v_y, bool v_down, int64 v_rune, int64 v_count) {
+        int64 v_width = inputWidth(v_rune);
+        int64 v_pressed = 0;
+        if (v_down) { v_pressed = 1; }
+        if (v_x < 0 || v_y < 0 || v_x >= 280 || v_y >= 150) { throw FrameError(); }
+        unsafe {
+            int64 v_size = panelLength(this?._e_panel);
+            if (v_size < 0 || v_size + v_width > 15) { throw FrameError(); }
+            panel_startInput(this?._e_panel);
+            try {
+                panel_motion(this?._e_panel, v_x, v_y);
+                panel_button(this?._e_panel, v_x, v_y, v_pressed);
+                if (v_width > 0) { panel_unicode(this?._e_panel, v_rune); }
+            } finally { panel_endInput(this?._e_panel); }
+
+            int64 v_clicked = 0;
+            try {
+                panel_bounds(this?._e_panel);
+                int64 v_visible = panel_beginWindow(this?._e_panel);
+                try {
+                    if (v_visible == 0) { return -1; }
+                    panel_row(this?._e_panel);
+                    v_clicked = panel_increment(this?._e_panel, `ADD ${v_count}`);
+                    panel_row(this?._e_panel);
+                    panel_edit(this?._e_panel);
+                    if (panelLength(this?._e_panel) < 0) { throw FrameError(); }
+                } finally { panel_endWindow(this?._e_panel); }
+                if (panel_convert(this?._e_panel) != 0 || panelPaint(this?._e_panel) <= 0) {
+                    throw FrameError();
+                }
+                return v_clicked;
+            } finally {
+                panel_resetBuffers(this?._e_panel);
+                panel_clearFrame(this?._e_panel);
+            }
+        }
+    }
+
+    string text() {
+        unsafe {
+            int64 v_length = panelLength(this?._e_panel);
+            if (v_length < 0 || v_length > 15) { throw FrameError(); }
+            NativeBuffer s_copy = new NativeBuffer(16);
+            int64 v_i = 0;
+            while (v_i < v_length) {
+                s_copy[v_i] = panelByte(this?._e_panel, v_i);
+                v_i = v_i + 1;
+            }
+            return s_copy.readUtf8(0, v_length);
+        }
+    }
+
+    void writeFrame() {
+        unsafe { if (panelWrite(this?._e_panel) != 1) { throw FrameError(); } }
+    }
+}

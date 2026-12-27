@@ -144,9 +144,10 @@ def main():
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_release_status_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
                    env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
+    # This transfer matrix also compiles the library generator and wide-result probes.
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_transfer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
-                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)
+                   env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=1200)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_opaque_pointer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
                    env=dict(os.environ, MEO_CLANG=str(clang)), check=True, timeout=300)

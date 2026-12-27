@@ -1,0 +1,25 @@
+key	group	receiver	selector	route	expected	contract	reason
+create	ordinary	+MEOReference	newWithValue:	generated	1	owned	Nullable +1 factory needs owner prepared before entry
+constant	ordinary	+MEOReference	defaultValue	runtime	21	value	Exact class receiver and fixed C int result
+get	ordinary	-MEOReference	value	runtime	21	value	Scalar getter on the sealed fixture
+set	ordinary	-MEOReference	setValue:	runtime	41	value	Checked signed target width and void return
+sum	ordinary	-MEOReference	add:to:	runtime	42	value	Two fixed signed widths with bounded inputs
+flag	ordinary	-MEOReference	matchesNumber:	runtime	1,0	value	Normalize the target BOOL and preserve false
+scale	ordinary	-MEOReference	scale:by:	runtime	3.25	value	Fixed float and double parameters without contraction
+byte	ordinary	-MEOReference	firstByte:	generated	255,-1	bytes	Read one byte in scope and handle an absent pointer
+maybe	ordinary	-MEOReference	maybe:	generated	1,1	borrow	Distinguish nil from a borrowed identity without retaining
+copy	ordinary	-MEOReference	copy	generated	41	owned	Distinct +1 result must survive a change to the source
+release	ordinary	-MEOReference	release	generated	2,2	release	Release only through a matched owning wrapper
+nil	negative	-MEOReference	value	reject	0	nil	Native nil gives zero but the wrapper requires a live receiver
+missing	negative	-MEOReference	missingValue	reject	0	nil	Class has no implementation and must never receive this message
+unavailable	negative	-MEOReference	retired	reject	unavailable	excluded	Unavailable declaration cannot be enabled by lookup
+variadic	negative	-MEOReference	total:	reject	variadic	excluded	No fixed argument list
+consumed	negative	-MEOReference	take:	reject	consumed	excluded	No reviewed transfer on failure or nil receiver
+throwing	negative	-MEOReference	checkedValue:	generated	-4	caught	Catch the native exception before returning a status
+pair	layout	-MEOReference	point	generated	7,1.5	value	Verify mixed aggregate layout and stage fields
+large	layout	-MEOReference	range	generated	3,5,8	value	Verify indirect result storage before exposing fields
+delegate	delegate	-MEOListener	badgeChanged:	generated	deferred-E	delegate	Requires conformance, detach and late delivery evidence
+block	block	-MEOReference	observe:	generated	deferred-F	block	Requires reviewed escaping block storage and acknowledgement
+foundation	framework	-NSString	length	generated	3	framework	Framework dispatch needs native exception containment
+appkit	framework	-NSControl	isEnabled	generated	deferred-H	ui	Needs main-thread AppKit lifecycle proof
+metal	framework	-MTLDevice	newBufferWithLength:options:	manual	deferred-H	gpu	Needs a real device, checked storage mode and GPU last-use proof

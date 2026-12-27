@@ -1,0 +1,18 @@
+{
+  "module": "panels",
+  "headers": ["panel.h"],
+  "owners": {
+    "WeakPanel": {
+      "release": "release", "superclass": "PanelBase",
+      "delegate": {"protocol": "MEOListener", "attach": "install:", "detach": "remove:", "retention": "weak", "reply": null}
+    },
+    "StrongPanel": {
+      "release": "release", "superclass": "PanelBase",
+      "delegate": {"protocol": "MEOListener", "attach": "install:", "detach": "remove:", "retention": "retained", "reply": 42}
+    }
+  },
+  "support": "support.h",
+  "wrapper": "panels.meo",
+  "implementation": "panel.m",
+  "control": "control.c"
+}

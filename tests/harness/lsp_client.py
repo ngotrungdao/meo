@@ -13,9 +13,9 @@ class LspClientError(RuntimeError):
 
 
 class LspClient:
-    def __init__(self, command, cwd=None):
+    def __init__(self, command, cwd=None, env=None):
         self.process = subprocess.Popen(
-            command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            command, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE)
         self._next_id = 1
         self._messages = queue.Queue()

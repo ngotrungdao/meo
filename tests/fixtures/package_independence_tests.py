@@ -111,6 +111,14 @@ def check_split_provider(root, compiler, cc):
     bridge = package(root, "bridge", 'import split as s; export "C" int64 total() { return s.answer(); }', ["split"])
     run(bridge, compiler, "update")
     consume(root, compiler, cc, Path(run(bridge, compiler, "build", "--locked")), 44)
+    # Deliberately omit the declaration from the defining target unit.
+    # Neither rejected artifact may replace the last verified result.
+    prior = Path(exe).read_bytes()
+    with patch_file(second, 'double split_answer(void) { return 5.0; }'):
+        run(app, compiler, "build", "--locked", error="split_answer")
+        run(bridge, compiler, "build", "--locked", error="split_answer")
+    if Path(exe).read_bytes() != prior:
+        raise AssertionError("unit rejection replaced the application")
     with patch_file(second, '#error intentional unit failure'):
         run(app, compiler, "build", "--locked", error="intentional unit failure")
         unused = package(root, "unusedunit", "import split as s; void main() {}", ["split"], "application")
@@ -784,6 +792,34 @@ def check_console_dependencies(root, compiler, packages):
     print("PASS console-only consumer, text dependency replacement and failed build preservation", flush=True)
 
 
+def check_standalone_mixed(root, compiler, cc):
+    """The raw driver must use the same unit discovery as a created project."""
+    # This installation belongs exclusively to the temporary units-only test.
+    provider = compiler.parent / "stdlib/process"
+    header, lib = build_answer(compiler, cc, provider)
+    (provider / "native/mixed.c").write_text(
+        f'#include "{header.relative_to(provider / "native").as_posix()}"\n'
+        'int64_t bridge(void) { return package_answer(); }\n')
+    with (provider / "meo.toml").open("a") as manifest:
+        manifest.write('\nunits=["native/mixed.c"]\nlinked_symbols=["package_answer"]\n'
+                       'headers=["native/{target}/answer.h"]\n'
+                       f'libraries=["native/{{target}}/{lib.name}"]\n')
+        if MAC:
+            manifest.write('[native.platform.macos]\nframeworks=["CoreFoundation"]\n')
+    with (provider / "native/process.h").open("a") as api:
+        api.write("\nint64_t bridge(void);\n")
+    (provider / "src/process/process.meo").write_text(
+        'module process;\nextern "C" int64 package_answer();\nextern "C" int64 bridge();\n'
+        'public int64 answer() { unsafe { return bridge(); } }\n')
+    source = root / "standalone/main.meo"
+    source.parent.mkdir()
+    source.write_text('module standalone; import std.process as p; import std.console as io;\n'
+                      'void main() { io.print(p.answer()); }\n')
+    run(root, compiler, source)
+    run(root, source.with_suffix(".exe" if WINDOWS else ""), expected="42")
+    print("PASS standalone installed mixed provider with only a C caller", flush=True)
+
+
 def check_standalone_units(root, compiler, console):
     project = root / "singleunit"
     project.mkdir()
@@ -1042,6 +1078,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True)
+    parser.add_argument("--units-only", action="store_true",
+                        help="Exercise split, mixed and conditionally selected native units")
     parser.add_argument("--utilities-only", action="store_true",
                         help="Exercise package parser and list join replacement and restoration")
     parser.add_argument("--native-only", action="store_true",
@@ -1062,6 +1100,11 @@ def main():
             from package_build_tests import junction
             for name in ("llvm", "mingw"):
                 stack.enter_context(junction(tools / name, installed.parent / name))
+        if args.units_only:
+            check_split_provider(root / "independent units", compiler, args.cc.resolve())
+            check_selective_inputs(root / "selection", compiler, args.cc.resolve())
+            check_standalone_mixed(root, compiler, args.cc.resolve())
+            return
         if args.process_only:
             check_process(root, compiler, tools / "stdlib/process")
             return

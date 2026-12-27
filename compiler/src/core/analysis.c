@@ -264,7 +264,7 @@ static int capture_function_symbol(SymbolCapture *symbols, Function *function) {
             return 1;
     const char *kind = function->task_body ? "task" :
                        function->isolate_body ? "isolate" :
-                       function->external ? "external" :
+                       function->external && !function->native_alias ? "external" :
                        function->owner || function->struct_owner ? "method" : "function";
     const char *owner = function->owner ? function->owner->name.text :
                         function->struct_owner ? function->struct_owner->name.text : "";
@@ -548,7 +548,10 @@ static int capture_symbols(void *data) {
                 return 0;
     }
     for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
-        const char *kind = structure->enum_type ? "enum" :
+        /* Only explicit aliases let the editor change the local declaration
+           and its references without changing an external C name. */
+        const char *kind = structure->native_struct && !structure->native_alias ? "external" :
+                           structure->enum_type ? "enum" :
                            structure->flags_type ? "flags" : "struct";
         if (!symbol_add(symbols, kind, structure->name.text, type_name(structure->type),
                         "", structure->name, structure, ANALYSIS_TARGET_STRUCT))

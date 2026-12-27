@@ -15,6 +15,26 @@
 #include "clang_temp.h"
 #include "wide_format.h"
 
+#include "native_include_args.h"
+int package_preprocess_native(const wchar_t *input, const wchar_t *output,
+                              NativeUnits units, size_t first, size_t count, NativeMode mode) {
+    wchar_t *buf = calloc(4 * 32768, sizeof *buf);
+    if (!buf) return 0;
+    MeoWindowsClang tool;
+    unsigned long status;
+    wchar_t *command = buf + 3 * 32768;
+    const wchar_t *action = mode == MEO_INLINE_ADAPTER ? L"-E -dI" :
+                            mode == MEO_UNIT_DEBUG_IR ? L"-g -O0 -S -emit-llvm" : L"-S -emit-llvm";
+    int ok = meo_windows_clang_toolchain(&tool, buf, buf + 32768, buf + 65536, 32768) &&
+        meo_wide_format(command, 32768,
+            L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
+            L"-std=c99 %ls -x c \"%ls\" -o \"%ls\"", tool.executable, tool.sysroot, action, input, output) >= 0 &&
+        native_include_args(command, 32768, units, first, count) &&
+        meo_windows_clang_run(tool.executable, command, NULL, &status) && !status;
+    free(buf);
+    return ok;
+}
+
 PackagePath *package_stdlib_path(void) {
     wchar_t root[32768];
     return meo_windows_compiler_directory(root, 32768) ? package_join(root, L"stdlib") : NULL;
@@ -429,6 +449,8 @@ int meo_build_package(MeoBuildNativePackage build_native,
     host.native.build = build_native;
     host.native.profile = plan.profile;
     graph.target = "windows-x86_64";
+    graph.preprocess = package_preprocess_native;
+    graph.unit_mode = plan.profile == MEO_BUILD_PROFILE_DEBUG ? MEO_UNIT_DEBUG_IR : MEO_UNIT_IR;
     compilation.graph = &graph;
     compilation.package = p;
     compilation.extra_sources = override ? override->extra_sources : NULL;
@@ -557,7 +579,7 @@ cleanup:
     free(lock_path);
     free(build);
     free(root);
-    package_free_native_paths(&native_paths);
+    if (!package_free_native_paths(&native_paths)) status = 1;
     package_free_graph(&graph);
     return status;
 }

@@ -154,7 +154,7 @@ def main():
             (DECLARATIONS + "void main() { Set<NativeConstPtr> s_p = new Set<NativeConstPtr>(); }", "native pointers cannot be stored in collections"),
             (DECLARATIONS + "void main() { Map<string, NativeConstPtr> s_p = new Map<string, NativeConstPtr>(); }", "native pointers cannot be stored in collections"),
             (DECLARATIONS + "void main() { NativeConstPtr v_p; print(v_p[0]); }", "expected a managed object reference"),
-            (DECLARATIONS + "void main() { NativeConstPtr v_p; print(*v_p); }", "unexpected source byte"),
+            (DECLARATIONS + "void main() { NativeConstPtr v_p; print(*v_p); }", "expected an identifier, got '*'"),
             (DECLARATIONS + "T id<T : value>(T v_p) { return v_p; } void main() { NativeConstPtr v_p; id<NativeConstPtr>(v_p); }", "native pointers cannot be used as generic type arguments"),
             (DECLARATIONS + "T id<T : value>(T v_p) { return v_p; } void main() { NativeConstPtr v_p; id(v_p); }", "generic type arguments must be value types"),
             (DECLARATIONS + "alias Check = bool Function(); void main() { NativeConstPtr v_p = null; Check s_c = () { return v_p == null; }; }", "closure cannot capture native pointer 'v_p'"),

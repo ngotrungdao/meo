@@ -1,5 +1,6 @@
 #define _DARWIN_C_SOURCE 1
 #include "native_macos_stream.h"
+#include "native_macos_signals.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -20,13 +21,6 @@ typedef struct {
     char path[64];
     char *original_argument;
 } MacStreamPipe;
-
-typedef struct {
-    sigset_t signals, previous_mask;
-    struct sigaction previous[4];
-    unsigned installed;
-    int masked;
-} MacStreamSignals;
 
 static const int interrupt_signals[] = {SIGINT, SIGTERM, SIGHUP, SIGQUIT};
 static volatile sig_atomic_t stream_interrupted;
@@ -272,8 +266,7 @@ static void stream_signal_handler(int signal_number) {
     stream_interrupted = signal_number;
 }
 
-static int prepare_stream_signals(MacStreamSignals *guard) {
-    struct sigaction action = {0};
+static int mask_stream_signals(MacStreamSignals *guard) {
     if (sigemptyset(&guard->signals))
         return 0;
     for (size_t i = 0; i < sizeof(interrupt_signals) / sizeof(interrupt_signals[0]); ++i)
@@ -282,6 +275,12 @@ static int prepare_stream_signals(MacStreamSignals *guard) {
     if (sigprocmask(SIG_BLOCK, &guard->signals, &guard->previous_mask))
         return 0;
     guard->masked = 1;
+    return 1;
+}
+
+static int prepare_stream_signals(MacStreamSignals *guard) {
+    struct sigaction action = {0};
+    if (!mask_stream_signals(guard)) return 0;
     stream_interrupted = 0;
     action.sa_handler = stream_signal_handler;
     if (sigemptyset(&action.sa_mask))
@@ -316,6 +315,35 @@ static int block_stream_signals(MacStreamSignals *guard) {
     }
     guard->masked = 1;
     return 1;
+}
+
+int meo_macos_archive_begin(MacStreamSignals *guard) {
+    if (!prepare_stream_signals(guard) ||
+        sigprocmask(SIG_SETMASK, &guard->previous_mask, NULL)) {
+        fputs("could not prepare macOS archive signals\n", stderr);
+        if (!restore_stream_signals(guard))
+            fputs("could not restore macOS archive signals\n", stderr);
+        return 0;
+    }
+    guard->masked = 0;
+    return 1;
+}
+
+int meo_macos_archive_interrupted(void) {
+    return stream_interrupted != 0;
+}
+
+int meo_macos_archive_end(MacStreamSignals *guard) {
+    int ok = block_stream_signals(guard);
+    if (stream_interrupted) {
+        fputs("macOS archive build interrupted\n", stderr);
+        ok = 0;
+    }
+    if (!restore_stream_signals(guard)) {
+        fputs("could not restore macOS archive signals\n", stderr);
+        ok = 0;
+    }
+    return ok;
 }
 
 static int finish_stream_signals(MacStreamSignals *guard) {
@@ -757,38 +785,45 @@ int meo_macos_stream_link_map(const char *backend, char **arguments,
                        map, map_size, stream_fds);
 }
 
-int meo_macos_compile_memory(const char *backend, char **arguments,
-                             unsigned char **result, size_t *result_size) {
+static int mac_run_tool(const char *backend, char **arguments, const int *inputs, size_t count,
+                        unsigned char **result, size_t *result_size, int propagate) {
     MacStreamSignals guard = {0};
     unsigned char *output = NULL;
     size_t length = 0;
     int read_fd = -1, write_fd = -1, ok = 0, status, grouped = 0;
     pid_t child = -1;
-    if (!result || !result_size) {
+    if (!!result != !!result_size || (count && !inputs) || (propagate && !result)) {
         fputs("invalid macOS object snapshot output\n", stderr);
         return 0;
     }
-    *result = NULL;
-    *result_size = 0;
+    if (result) {
+        *result = NULL;
+        *result_size = 0;
+    }
     if (!backend || !*backend || !arguments || !arguments[0]) {
         fputs("invalid macOS object snapshot arguments\n", stderr);
         return 0;
     }
-    int fds[2];
-    if (pipe(fds)) {
-        fputs("could not create macOS object snapshot pipe\n", stderr);
-        goto cleanup;
+    if (result) {
+        int fds[2];
+        if (pipe(fds)) {
+            fputs("could not create macOS object snapshot pipe\n", stderr);
+            goto cleanup;
+        }
+        read_fd = fds[0];
+        write_fd = fds[1];
+        if (fcntl(read_fd, F_SETFD, FD_CLOEXEC) || fcntl(write_fd, F_SETFD, FD_CLOEXEC)) {
+            fputs("could not prepare macOS object snapshot pipe\n", stderr);
+            goto cleanup;
+        }
     }
-    read_fd = fds[0];
-    write_fd = fds[1];
-    if (fcntl(read_fd, F_SETFD, FD_CLOEXEC) || fcntl(write_fd, F_SETFD, FD_CLOEXEC)) {
-        fputs("could not prepare macOS object snapshot pipe\n", stderr);
-        goto cleanup;
-    }
-    if (!prepare_stream_signals(&guard)) {
+    /* Archive children borrow the outer handlers. Block across fork
+       without clearing cancellation raised during capture or staging. */
+    if (!(propagate ? prepare_stream_signals(&guard) : mask_stream_signals(&guard))) {
         fputs("could not prepare macOS object snapshot signals\n", stderr);
         goto cleanup;
     }
+    if (stream_interrupted) goto cleanup;
     child = fork();
     if (child < 0) {
         fputs("could not start macOS object compilation\n", stderr);
@@ -796,10 +831,14 @@ int meo_macos_compile_memory(const char *backend, char **arguments,
     }
     if (!child) {
         if (setpgid(0, 0) || sigprocmask(SIG_SETMASK, &guard.previous_mask, NULL) ||
-            !reset_child_signals() || close(read_fd) ||
+            !reset_child_signals())
+            _exit(125);
+        for (size_t i = 0; i < count; ++i)
+            if (fcntl(inputs[i], F_SETFD, 0)) _exit(125);
+        if (result && (close(read_fd) ||
             (write_fd != STDOUT_FILENO && dup2(write_fd, STDOUT_FILENO) < 0) ||
             fcntl(STDOUT_FILENO, F_SETFD, 0) ||
-            (write_fd != STDOUT_FILENO && close(write_fd)))
+            (write_fd != STDOUT_FILENO && close(write_fd))))
             _exit(125);
         execvp(backend, arguments);
         _exit(127);
@@ -814,15 +853,17 @@ int meo_macos_compile_memory(const char *backend, char **arguments,
         goto cleanup;
     }
     guard.masked = 0;
-    if (!close_stream_fd(&write_fd)) {
-        fputs("could not close macOS object snapshot pipe\n", stderr);
-        goto cleanup;
-    }
-    if (!read_stream_output(read_fd, SIZE_MAX, &output, &length))
-        goto cleanup;
-    if (!close_stream_fd(&read_fd)) {
-        fputs("could not close macOS object snapshot pipe\n", stderr);
-        goto cleanup;
+    if (result) {
+        if (!close_stream_fd(&write_fd)) {
+            fputs("could not close macOS object snapshot pipe\n", stderr);
+            goto cleanup;
+        }
+        if (!read_stream_output(read_fd, SIZE_MAX, &output, &length))
+            goto cleanup;
+        if (!close_stream_fd(&read_fd)) {
+            fputs("could not close macOS object snapshot pipe\n", stderr);
+            goto cleanup;
+        }
     }
     if (!wait_stream_child(child, &status, 1)) {
         if (errno == ECHILD)
@@ -834,8 +875,9 @@ int meo_macos_compile_memory(const char *backend, char **arguments,
     child = -1;
     if (stream_interrupted)
         goto cleanup;
-    if (!WIFEXITED(status) || WEXITSTATUS(status) || !length) {
-        fputs("macOS object compiler did not produce an object snapshot\n", stderr);
+    if (!WIFEXITED(status) || WEXITSTATUS(status) || (result && !length)) {
+        fputs(result ? "macOS object compiler did not produce an object snapshot\n" :
+                       "macOS archive tool failed\n", stderr);
         goto cleanup;
     }
     ok = 1;
@@ -854,13 +896,26 @@ cleanup:
         fputs("could not reap macOS object compiler\n", stderr);
         ok = 0;
     }
-    if (!finish_stream_signals(&guard))
-        ok = 0;
-    if (ok) {
+    if (propagate) {
+        if (!finish_stream_signals(&guard)) ok = 0;
+    } else {
+        if (!restore_stream_signals(&guard) || stream_interrupted) ok = 0;
+    }
+    if (ok && result) {
         *result = output;
         *result_size = length;
     } else {
         free(output);
     }
     return ok;
+}
+
+int meo_macos_compile_memory(const char *backend, char **arguments,
+                             unsigned char **result, size_t *result_size) {
+    return mac_run_tool(backend, arguments, NULL, 0, result, result_size, 1);
+}
+
+int meo_macos_archive_tool(char **arguments, const int *inputs, size_t count,
+                           unsigned char **result, size_t *result_size) {
+    return mac_run_tool(arguments ? arguments[0] : NULL, arguments, inputs, count, result, result_size, 0);
 }

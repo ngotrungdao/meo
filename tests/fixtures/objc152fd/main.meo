@@ -1,0 +1,4 @@
+module addapp;
+import std.console { print };
+import tokens;
+void main() { print(tokens.exercise(true)); }

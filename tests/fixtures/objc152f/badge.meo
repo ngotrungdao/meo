@@ -1,0 +1,30 @@
+module badge;
+
+extern "C" c_int badge_start();
+extern "C" NativePtr badge_create(cstring v_label);
+extern "C" NativePtr badge_copy(nativeresource v_owner);
+extern "C" void badge_close(NativePtr v_owner);
+extern "C" c_int badge_status();
+extern "C" c_int badge_byte(nativeresource v_owner, c_int v_index);
+extern "C" c_int badge_query(nativeresource v_owner);
+extern "C" c_int badge_ticket(nativeresource v_owner);
+extern "C" c_int badge_notify(c_int v_ticket, c_int v_value);
+extern "C" c_int badge_cancel(nativeresource v_owner);
+
+// Run on the entry thread. Snapshot the value, then retire the original.
+public int64 snapshot(string v_label, int64 v_value) {
+    unsafe {
+        int64 v_ready = badge_start();
+        if (v_ready != 0) { return v_ready; }
+        NativeResource s_live = new NativeResource(badge_create(v_label), badge_close);
+        if (!s_live.isOpen()) { return badge_status(); }
+        int64 v_ticket = badge_ticket(s_live);
+        int64 v_result = badge_notify(v_ticket, v_value);
+        if (v_result != 0) { return v_result; }
+        NativeResource s_copy = new NativeResource(badge_copy(s_live), badge_close);
+        if (!s_copy.isOpen()) { return badge_status(); }
+        s_live.close();
+        if (badge_notify(v_ticket, 99) != -7) { return -10; }
+        return badge_query(s_copy);
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "module": "buttons",
+  "headers": ["widget.h", "extra.h"],
+  "include_dirs": ["first", "second"],
+  "defines": {"MEO_TWEAK": 3},
+  "support": "support.h",
+  "wrapper": "buttons.meo",
+  "implementation": "button.m",
+  "control": "control.c"
+}

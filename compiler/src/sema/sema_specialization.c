@@ -186,6 +186,35 @@ static void discover_value(Expression *e, Type expected, Class *weak) {
 static void arguments(Expression *args, Function *target, StructType *callable) {
     if (!args && !meo_context->report)
         return;
+    if (target && target->external && meo_context->report) {
+        unsigned count = parameter_count(target);
+        CallArgument *bound = bind_native_arguments(args, target, count);
+        for (unsigned i = 0; i < count; ++i) {
+            Binding *p = bound[i].parameter;
+            Expression *input = bound[i].input;
+            /* Only ordinary scalar inputs have a Meo value expectation.
+               Pointer slots, scoped borrows and callbacks use native adapters. */
+            Type expected = INVALID;
+            if (!p->native_pointer && !p->native_erased_pointer && !p->native_struct_array) {
+                if (is_primitive_scalar(p->type))
+                    expected = p->type;
+                else if (p->type >= C_INT && p->type <= C_UINTMAX_T) {
+                    expected = INTEGER;
+                    if (native_unsigned_integer_type(p->type)) {
+                        Type inferred = hint(input);
+                        if (inferred != INTEGER && (inferred || input->kind != NEGATE))
+                            expected = TYPE_UINT64;
+                    }
+                }
+            }
+            if (expected && is_null_literal(input)) {
+                locate(input->token);
+                require_value_type(expected, WEAK, 0);
+            }
+            discover_value(input, expected, NULL);
+        }
+        return;
+    }
     if (target && !target->external) {
         unsigned count = parameter_count(target);
         CallArgument *bound = bind_call_arguments(args, target, count);
@@ -604,8 +633,15 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             if (s->kind == OWN && owner && s->constructor.text)
                 semantic_observe(MEO_SEMANTIC_CLASS_REFERENCE, &s->constructor,
                                  INVALID, owner, NULL);
-            if (meo_context->effect_discovery && s->kind == OWN && owner && !s->list_type)
+            if (meo_context->effect_discovery && s->kind == OWN && owner && !s->list_type) {
                 s->resource_class = owner;
+                if (meo_context->report) {
+                    /* Analysis has no lowering pass to record every alias.
+                       Prove field stability before using an initial closed state. */
+                    s->owner_exposed = 1;
+                    if (!owner->constructor && !owner->base) s->local_class = owner;
+                }
+            }
             if (meo_context->effect_discovery && s->kind == OWN && ready_owner(s->runtime_type)) {
                 Expression *e = s->value;
                 Binding *source = e->kind == METHOD && e->left->kind == VARIABLE ?
@@ -689,6 +725,16 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                     binding = assignment_local(s);
                     if (!(resource_owner(binding) && s->value->kind == TRANSFER))
                         require_local_write(binding);
+                }
+                if (s->value->kind == TRANSFER && binding &&
+                    (resource_owner(binding) || binding->native_resource_contract.text)) {
+                    Expression *input = s->value->left;
+                    if (same_resource_place(dest, input))
+                        fail("cannot transfer a NativeResource to itself");
+                    Binding *from = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+                    if (from && from->native_resource_release && binding->native_resource_release &&
+                        from->native_resource_release != binding->native_resource_release)
+                        fail("NativeResource release contracts do not match");
                 }
                 if (s->assign_if_absent) require_conditional_target(binding);
             }

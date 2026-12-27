@@ -1,0 +1,61 @@
+// Called from the checked copy of the generated dispatch's Meo receiver.
+class Handler {
+    static bool v_fail = false;
+    static int64 v_cancel = 0;
+}
+exception Rejected {}
+void checkpoint() {
+    if (Handler.v_fail) { throw Rejected(); }
+}
+
+void partial() {
+    unsafe {
+        NativeCallback s_owner = new NativeCallback(ClicksStart, ClicksStop, ClicksDispatch);
+        if (!s_owner.isOpen()) { throw DisplayError(); }
+        Handler.v_cancel = 1;
+        yield();
+        Handler.v_cancel = 2;
+        treeBuild();
+    }
+}
+
+int64 verify() {
+    {
+        Task<void> s_partial = async { partial(); };
+        yield();
+    }
+    yield();
+    unsafe {
+        if (Handler.v_cancel != 1 || treeBalanced() != 1 || ClicksPending() != -2) { return -1; }
+        NativeCallback s_owner = new NativeCallback(ClicksStart, ClicksStop, ClicksDispatch);
+        if (!s_owner.isOpen()) { return -2; }
+        int64 v_old = treeBuild();
+        if (v_old <= 0 || treeLabel(v_old, "0") != 1 || settle() <= 0) { return -3; }
+        click(); click(); click(); click(); click();
+        if (ClicksOverflow() != 1 || ClicksPending() != 1 || treeDelete(v_old) != 1) { return -4; }
+        int64 v_new = treeBuild();
+        if (v_new <= v_old || treeLabel(v_old, "bad") != 0 || treeDelete(v_old) != 0) { return -5; }
+        int64 v_left = 4;
+        while (v_left > 0) {
+            if (ClicksPending() != 1 || !s_owner.dispatchAsync() || Delivery.v_generation != 0) { return -6; }
+            v_left = v_left - 1;
+        }
+        if (ClicksPending() != 0 || treeLabel(v_new, "0") != 1 || settle() <= 0) { return -7; }
+        Handler.v_fail = true;
+        click();
+        try { s_owner.dispatchAsync(); return -8; } catch (Rejected v_error) {}
+        Handler.v_fail = false;
+        if (ClicksPending() != 0 || Delivery.v_generation != 0) { return -9; }
+        click();
+        if (!s_owner.dispatchAsync() || Delivery.v_generation != v_new) { return -10; }
+        // Close while the current tree and an undelivered click are still live.
+        click();
+        if (ClicksPending() != 1) { return -11; }
+        s_owner.close();
+        s_owner.close();
+        if (treeBalanced() != 1 || ClicksPending() != -2) { return -12; }
+    }
+    return 42;
+}
+
+void main() { print(verify()); }

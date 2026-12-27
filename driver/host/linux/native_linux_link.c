@@ -404,7 +404,8 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         compile[count++] = "-DMEO_LIBRARY_RUNTIME";
         compile[count] = NULL;
     }
-    if (run_backend(compile, NULL, 0, NULL, NULL) != 1 || !read_file(object, &data, &size) ||
+    int compiled = run_backend(compile, NULL, 0, NULL, NULL);
+    if (compiled != 1 || !read_file(object, &data, &size) ||
         !target->inspect_object(data, size, symbols, MEO_OBJECT_GENERATED))
         goto cleanup;
     generated_fd = meo_seal_linux_buffer(data, size);

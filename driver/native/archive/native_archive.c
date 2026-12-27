@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "native_archive.h"
+#include "archive_view.h"
 
 typedef struct ArchiveMember {
     size_t header, offset, size, long_name;
@@ -40,26 +41,6 @@ static int has_member(const ArchiveMember *members, size_t count, uint32_t offse
             high = middle;
     }
     return low < count && members[low].header == offset;
-}
-
-static int archive_size(const unsigned char *field, uint64_t *result) {
-    uint64_t value = 0;
-    int digits = 0, spaces = 0;
-    for (unsigned i = 0; i < 10; i++) {
-        unsigned char c = field[i];
-        if (c == ' ') {
-            spaces = digits;
-        } else if (c >= '0' && c <= '9' && !spaces) {
-            if (value > (UINT64_MAX - (c - '0')) / 10)
-                return 0;
-            value = value * 10 + c - '0';
-            digits = 1;
-        } else {
-            return 0;
-        }
-    }
-    *result = value;
-    return digits;
 }
 
 static size_t member_index(const ArchiveMember *members, size_t count, uint32_t offset) {
@@ -254,18 +235,12 @@ static int inspect_archive(const unsigned char *data, size_t size, NativeSymbol 
     if (!inspect_member || size < 8 || memcmp(data, "!<arch>\n", 8))
         return 0;
     for (size_t pos = 8; pos < size;) {
-        if (!native_in_range(size, pos, 60) || data[pos + 58] != '`' || data[pos + 59] != '\n')
+        size_t bytes, next;
+        if (!ar_header_view(data, size, pos, 0, &bytes, &next))
             goto cleanup;
-        uint64_t member_size;
-        if (!archive_size(data + pos + 48, &member_size) ||
-            !native_in_range(size, (uint64_t)pos + 60, member_size + (member_size & 1)))
-            goto cleanup;
-        size_t offset = pos + 60, bytes = (size_t)member_size;
+        size_t offset = pos + 60;
         char name[17];
-        memcpy(name, data + pos, 16);
-        name[16] = 0;
-        for (int i = 15; i >= 0 && name[i] == ' '; i--)
-            name[i] = 0;
+        ar_name(data + pos, name);
         if (coff && !index_offset && (pos != 8 || strcmp(name, "/")))
             goto cleanup;
         if (!strcmp(name, "/")) {
@@ -278,7 +253,7 @@ static int inspect_archive(const unsigned char *data, size_t size, NativeSymbol 
             } else {
                 goto cleanup;
             }
-            next_special = offset + bytes + (size_t)(member_size & 1);
+            next_special = next;
         } else if (!strcmp(name, "//")) {
             if (names_offset || (coff && pos != next_special))
                 goto cleanup;
@@ -314,7 +289,7 @@ static int inspect_archive(const unsigned char *data, size_t size, NativeSymbol 
             }
             members[member_count++] = (ArchiveMember){pos, offset, bytes, long_name};
         }
-        pos = offset + bytes + (size_t)(member_size & 1);
+        pos = next;
     }
     if (!index_offset || index_size < 4)
         goto cleanup;

@@ -11,6 +11,12 @@
 #include <sys/syscall.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include "../posix/archive_capture.h"
+
+static int ar_check_linux(const unsigned char *data, size_t size, NativeSymbol *symbols) {
+    MeoNativeLibraryInfo info;
+    return meo_current_target()->inspect_library(data, size, symbols, &info) && !info.dynamic;
+}
 
 typedef struct {
     dev_t device;
@@ -169,6 +175,8 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
                              LinuxNativeSnapshots **result) {
     NativeSymbol *symbols = NULL;
     LibraryIdentity *identities = NULL;
+    ArDirectory thin = {0};
+    size_t mapped = 0;
     LinuxNativeSnapshots *snapshots = NULL;
     size_t identity_count = 0;
     int fd = -1, ok = 0;
@@ -211,6 +219,10 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
             fprintf(stderr, "could not inspect native library %zu\n", i + 1);
             goto cleanup;
         }
+        if (ar_seen(&thin, &info)) {
+            fprintf(stderr, "library conflicts with a thin archive member '%s'\n", libraries[i]);
+            goto cleanup;
+        }
         int duplicate = 0;
         for (size_t j = 0; j < identity_count; ++j)
             if ((info.st_ino && identities[j].inode &&
@@ -230,6 +242,10 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
         }
         identities[identity_count++] = (LibraryIdentity){info.st_dev, info.st_ino, libraries[i]};
         size_t size = (size_t)info.st_size, offset = 0;
+        if (size > AR_BYTES && !ar_large_ordinary(&fd, size, ar_posix_at)) {
+            fprintf(stderr, "invalid archive or expanded archive budget exceeded: '%s'\n", libraries[i]);
+            goto cleanup;
+        }
         data = malloc(size ? size : 1);
         if (!data) {
             fputs("could not allocate native library data\n", stderr);
@@ -254,6 +270,8 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
         fd = -1;
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             symbol->local_definitions = 0;
+        if (!ar_posix_prepare(&thin, libraries[i], &info, &data, &size, 0, ar_check_linux, &mapped))
+            goto cleanup;
         const MeoTarget *target = meo_current_target();
         MeoNativeLibraryInfo library;
         int valid = target->inspect_library(data, size, symbols, &library);
@@ -294,8 +312,11 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
             snapshots->sonames[snapshots->count] = soname_copy;
             snapshots->unnamed[snapshots->count++] = (unsigned char)unnamed;
         }
-        free(data);
+        int released = ar_posix_release(data, mapped);
         data = NULL;
+        mapped = 0;
+        if (!released)
+            goto cleanup;
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             if (symbol->local_definitions) {
                 ++symbol->providers;
@@ -319,7 +340,9 @@ cleanup:
         fputs("could not close native library\n", stderr);
         ok = 0;
     }
-    free(data);
+    if (!ar_posix_release(data, mapped))
+        ok = 0;
+    free(thin.members);
     free(identities);
     if (ok && result) {
         snapshots->symbols = symbols;

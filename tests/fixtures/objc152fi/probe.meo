@@ -1,0 +1,2 @@
+exception Fault {}
+void main() { if (exercise() != 41) { throw Fault(); } }

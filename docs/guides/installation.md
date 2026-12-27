@@ -124,6 +124,7 @@ Choose an output path outside the Windows `dist/` tree. Its parent is the
 installation directory and receives the compiler and sibling `stdlib/`.
 
 ```sh
+mkdir -p /tmp/meo-linux
 python3 scripts/build.py --clang /usr/bin/clang --output /tmp/meo-linux/meo
 python3 scripts/distribution.py --verify /tmp/meo-linux --source-root .
 MEO_CLANG=/usr/bin/clang /tmp/meo-linux/meo /path/to/main.meo
@@ -142,6 +143,7 @@ then check it with
 ### macOS arm64
 
 ```sh
+mkdir -p /tmp/meo-macos
 python3 scripts/build.py --clang /usr/bin/clang --output /tmp/meo-macos/meo
 python3 scripts/distribution.py --verify /tmp/meo-macos --source-root .
 python3 tests/harness/run_macos_cli_tests.py --compiler /tmp/meo-macos/meo \
@@ -172,6 +174,21 @@ compiler, staged standard library and manifest atomically. After publication,
 run the compiler from a working directory outside the repository. The
 clean-copy/separate-install verification compiled and ran a console program
 with no repository-relative stdlib or runtime paths.
+
+## Apple package prerequisites
+
+The [15.2 desktop review](../records/phase-15/release-review.md) covers
+one arm64 Mac. macOS remains experimental. Use the bundled Apple Clang
+and SDK together for the consumer tests. The Swift package author needs
+Apple Swift 6.4.2 and the Xcode SDK to build its C provider. The consumer
+needs a compatible system Swift runtime and the provider dylib beside
+the executable. Keep the package version and library together when
+upgrading or rolling back. See the [Swift example](../language/native-packages.md#swift-through-a-c-provider).
+
+For the separate [window test](../language/native-packages.md#window-provider-lifecycle),
+use an unlocked graphical test session. The hardware suite requires a
+Metal device. Xcode supplies the Mac debugger adapter separately from
+the bundled C tools.
 
 ## Debugger prerequisites
 

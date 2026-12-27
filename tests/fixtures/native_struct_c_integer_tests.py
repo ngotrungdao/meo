@@ -197,7 +197,7 @@ def main():
                               encoding="utf-8")
             run(compiler, "--emit-c", "--c-header", api, source, generated)
             probe = root / ("probe.exe" if os.name == "nt" else "probe")
-            run(cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root,
+            run(cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root,
                 "-o", probe, Path(__file__).resolve().parent / "allocation_probe.c",
                 api_source, *([] if os.name == "nt" else ["-lm"]))
             result = subprocess.run([str(probe)], cwd=root, env=env,
@@ -210,7 +210,7 @@ def main():
                           f"v_bad.v_{vo} = {value}; }}")
             source.write_text(assignment, encoding="utf-8")
             run(compiler, "--emit-c", "--c-header", api, source, generated)
-            run(cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root,
+            run(cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root,
                 "-o", probe, Path(__file__).resolve().parent / "allocation_probe.c",
                 api_source, *([] if os.name == "nt" else ["-lm"]))
             result = subprocess.run([str(probe)], cwd=root, env=env,
@@ -224,16 +224,22 @@ def main():
         source.write_text(program, encoding="utf-8")
         run(compiler, "--emit-c", "--c-header", api, source, generated)
         probe = root / ("probe.exe" if os.name == "nt" else "probe")
-        run(cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-I", root,
+        run(cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root,
             "-o", probe, Path(__file__).resolve().parent / "allocation_probe.c",
             api_source, *([] if os.name == "nt" else ["-lm"]))
         failed_after_call = False
-        for failure in range(1, 257):
+        baseline = subprocess.run([str(probe), "count"], cwd=root, env=env,
+                                  capture_output=True, text=True, timeout=120, check=True)
+        count = re.search(r"allocation attempts (\d+)", baseline.stderr)
+        if not count or baseline.stdout.splitlines() != expected:
+            raise RuntimeError(f"missing native field baseline: {baseline}")
+        attempts = int(count[1])
+        for failure in range(1, attempts + 2):
             result = subprocess.run([str(probe), str(failure)], cwd=root, env=env,
                                     capture_output=True, text=True, timeout=120)
             text = result.stdout + result.stderr
             if result.returncode == 0:
-                if not failed_after_call or result.stdout.splitlines() != expected:
+                if failure != attempts + 1 or not failed_after_call or result.stdout.splitlines() != expected:
                     raise RuntimeError(f"native integer field allocation sweep missed failures: {text}")
                 break
             if result.returncode != 1 or not re.search(r"allocation failed", text, re.IGNORECASE):

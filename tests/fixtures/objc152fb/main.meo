@@ -1,0 +1,7 @@
+module addapp;
+import std.console { print };
+import trial;
+
+void main() {
+    print(trial.exercise(true));
+}

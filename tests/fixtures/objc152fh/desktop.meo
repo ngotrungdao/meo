@@ -1,0 +1,17 @@
+module desktop;
+import std.console { print };
+void completed(int64 v_bytes) { print(v_bytes); }
+public int64 runAll() { unsafe {
+    MbAnswer v_string = mb_TransferJob_c_foundation();
+    MbAnswer v_control = mb_TransferJob_c_appkit();
+    if (v_string.v_status != 0 || v_control.v_status != 0) { return -1; }
+    print(v_string.v_integer);
+    print(v_control.v_integer);
+    NativeCallback s_early = new NativeCallback(mb_TransferJob_c_newHeld_, mb_TransferJob_c_newHeld__stop, completed);
+    if (!s_early.isOpen()) { return -2; }
+    s_early.close();
+    NativeCallback s_copy = new NativeCallback(mb_TransferJob_c_newCopy_, mb_TransferJob_c_newCopy__stop, completed);
+    if (!s_copy.isOpen() || !s_copy.dispatchAsync()) { return -3; }
+    s_copy.close();
+    return 0;
+} }

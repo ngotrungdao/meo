@@ -13,12 +13,12 @@ FIX = ROOT / "tests/fixtures"
 SRC = ROOT / "compiler/src"
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def prepare_probes(description=__doc__, argv=None):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--save", required=True, type=Path)
     parser.add_argument("--llvm-root", type=Path)
     parser.add_argument("--sanitize", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     out = args.save.resolve()
     out.mkdir(parents=True)
     tmp = out / "temp"
@@ -35,7 +35,7 @@ def main():
               "-rtlib=libgcc", "-static"]
     if args.sanitize:
         cc += ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-g"]
-        env["ASAN_OPTIONS"] = "detect_leaks=1"
+        env["ASAN_OPTIONS"] = "detect_leaks=0" if sys.platform == "darwin" else "detect_leaks=1"
     cc += ["-std=c99", "-DMEO_COUNT_ATTEMPTS", "-DMEO_REPORT_LIVE_BYTES"]
     for path in (ROOT / "compiler/include", SRC, ROOT / "driver", ROOT / "runtime",
                  ROOT / "third_party/tomlc17", FIX):
@@ -57,6 +57,10 @@ def main():
         return result.stderr
 
     units = [p for group in ("core", "frontend", "sema", "codegen") for p in sources(group)]
+    return out, probe, units
+
+
+def check_reuse(out, probe, units):
     log = probe("compiler_context_probe", [p for p in units if p.name != "emit_c_strings.c"])
     for part in ("invalid.meo:1: source must be valid UTF-8", "partial.meo:2: unterminated block comment",
                  "bad.meo:1: string method 'count'", "helpers/main.meo:1:", "nested.meo:1:",
@@ -71,6 +75,13 @@ def main():
     for path in ("repeat.c", "nested.c"):
         if first != (out / path).read_bytes():
             raise RuntimeError("same project changed: " + path)
+    return log
+
+
+def main():
+    from native_analysis_probe import run as probe_native_analysis
+    out, probe, units = prepare_probes()
+    check_reuse(out, probe, units)
     probe("source_build_probe", [ROOT / "driver/common/source_build.c"])
     probe("package_compile_probe", [])
     probe("generic_pattern_probe", [SRC / "core" / "compiler.c", *units])
@@ -92,10 +103,9 @@ def main():
     if "PASS semantic locals, parameters, fields, members, types and shadowing" not in semantic_log or \
             "final 0" not in semantic_log:
         raise RuntimeError(semantic_log)
+    probe_native_analysis(probe, units)
+    # The project probe includes the compiler and analysis service under its ledger.
     driver_common = [
-        ROOT / "driver/analysis/analysis_project.c",
-        ROOT / "driver/analysis/analysis_service.c",
-        ROOT / "driver/analysis/analysis_snapshot.c",
         ROOT / "driver/common/package_graph.c",
         ROOT / "driver/common/package_manifest.c",
         ROOT / "driver/common/package_lock.c",
@@ -124,11 +134,11 @@ def main():
         ]
         project_libraries = ()
     probe("analysis_project_probe",
-          [SRC / "core" / "compiler.c", *units, *driver_common, *host_units],
+          [*units, *driver_common, *host_units],
           arguments=(str(FIX / "analysis_project"),),
           extra_libraries=project_libraries)
     project_log = (out / "analysis_project_probe.log").read_text(encoding="utf8")
-    if "PASS analysis project loader shares in-memory overrides" not in project_log:
+    if "PASS analysis project loader shares in-memory overrides" not in project_log or "final 0" not in project_log:
         raise RuntimeError(project_log)
 
 

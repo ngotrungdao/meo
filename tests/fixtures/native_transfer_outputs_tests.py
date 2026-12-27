@@ -21,6 +21,7 @@ extern "C" c_int combo_literal_eq(c_take_if_eq(-7) Combo v_p, c_owned_out Combo 
 extern "C" c_int combo_literal_ne(c_take_if_ne(-7) Combo v_p, c_owned_out Combo v_a, c_owned_out Combo v_b, c_owned_out Combo v_c, c_inout char4 v_ch, c_inout c_uintmax_t[] v_values, c_int v_mode);
 extern "C" c_owned Combo combo_pair(c_take_if_null Combo v_a, c_take_if_nonnull Combo v_b, c_owned_out Combo v_out, c_int v_mode);
 extern "C" c_owned Combo combo_pair_always(c_take_always Combo v_a, c_take_if_nonnull Combo v_b, c_owned_out Combo v_out, c_int v_mode);
+extern "C" c_int combo_partial(c_owned_out Combo v_a, c_owned_out Combo v_b);
 extern "C" c_int combo_mixed(c_take_if_nonzero Combo v_input, c_owned_out_if_zero Combo v_out, c_int v_result);
 '''
 PARAMS = ('Combo v_p, c_owned_out Combo v_a, c_owned_out Combo v_b, '
@@ -42,6 +43,7 @@ struct Combo *combo_direct(struct Combo *, int);
 struct Combo *combo_direct_null(struct Combo *, int);
 struct Combo *combo_pair(struct Combo *, struct Combo *, struct Combo **, int);
 struct Combo *combo_pair_always(struct Combo *, struct Combo *, struct Combo **, int);
+int combo_partial(struct Combo **, struct Combo **);
 int combo_mixed(struct Combo *, struct Combo **, int);
 '''
 CPARAMS = 'struct Combo *, struct Combo **, struct Combo **, struct Combo **, uint32_t *, uintmax_t *, int'
@@ -130,6 +132,25 @@ def check(compiler, cc, asan=False):
                  BODY[:BODY.index("    if (v_factory)")] + f"combo_call({call}); }} }}",
                  "transfer owner cannot also be passed")
 
+        # Failed acquisition, partial publication and replacement of a live owner.
+        emit(DECL + """void main() { unsafe {
+            NativeResource s_old = new NativeResource(combo_open(1), combo_close);
+            NativeResource s_first = new NativeResource(null, combo_close);
+            NativeResource s_second = new NativeResource(null, combo_close);
+            print(combo_partial(s_first, s_second));
+            print(s_first.isOpen()); print(s_second.isOpen());
+            s_old = transfer s_first;
+            print(s_old.isOpen());
+        } }""")
+        exe = root / "partial.exe"
+        cbuild(exe, [FIXTURES / "allocation_probe.c",
+                     FIXTURES / "native_transfer_outputs_provider.c"], [root])
+        status, text = run_command([exe], root)
+        events = (root / "combo-calls").read_text()
+        (root / "combo-calls").unlink()
+        if status or text != "-7\ntrue\nfalse\ntrue" or events != "OOVV":
+            raise RuntimeError((status, text, events))
+
         # Complete application status/policy ABI checks and retained-state checks.
         for name, mode, factory, expected in (
             ("combo_call", 0, False, "true"), ("combo_call", 1, False, "false"),
@@ -170,7 +191,7 @@ def check(compiler, cc, asan=False):
                 raise RuntimeError(f"mixed conditional output/transfer mode {mode}: {status} {events}\n{text}")
 
         # Generate the same calls through the embeddable library API.
-        program = ("module pilot; " + DECL +
+        program = ("module pilot; " + DECL.removeprefix("import std.console { print }; ") +
                    'export "C" int64 exercise(int64 v_mode, bool v_factory) { unsafe {' +
                    BODY + '''return 42; } }
 export "C" int64 direct(int64 v_mode) { unsafe {

@@ -2,11 +2,13 @@
 #define _XOPEN_SOURCE 700
 #include "compiler.h"
 #include "../common/source_build.h"
+#include "../host/linux/unit_ir_posix.h"
 #include "../common/cli_options.h"
 #include "../host/linux/driver_linux_sources.h"
 #include "../host/linux/driver_linux_temp.h"
 #include "../host/macos/native_macos_libraries.h"
 #include "../host/macos/native_macos_image.h"
+#include "../host/macos/native_macos_link.h"
 #include "../host/macos/package_macos.h"
 #include "../host/macos/debug_session.h"
 #include "../host/linux/project_commands_posix.h"
@@ -16,6 +18,7 @@
 #include "../test/test_command.h"
 #include "../toolchain/clang_linux.h"
 #include <errno.h>
+#include <limits.h>
 #include <fcntl.h>
 #include <ftw.h>
 #include <stdint.h>
@@ -484,6 +487,23 @@ cleanup:
     return ok;
 }
 
+/* The packaged driver supplies a fixed SDK. With an external compiler the
+   caller selects its SDK, and the platform linker resolves framework names. */
+static int framework_available(const char *backend, const MeoFramework *request) {
+    const char *name = request->name;
+    char sdk[PATH_MAX], path[PATH_MAX];
+    int bundled = meo_macos_bundled_sdk(backend, sdk, sizeof sdk);
+    if (bundled <= 0) return bundled == 0;
+    int size = snprintf(path, sizeof path, "%s/System/Library/Frameworks/%s.framework/%s.tbd",
+                        sdk, name, name);
+    struct stat info;
+    if (size > 0 && (size_t)size < sizeof path && !stat(path, &info) && S_ISREG(info.st_mode))
+        return 1;
+    fprintf(stderr, "%s:%d: native.platform.macos.frameworks: missing SDK framework '%s' (%s)\n",
+            request->manifest, request->line, name, path);
+    return 0;
+}
+
 static int build_executable(void *context) {
     MacOutput *output = context;
     const char *backend = meo_posix_clang_executable();
@@ -508,9 +528,11 @@ static int build_executable(void *context) {
     int library = output->library_header != NULL;
     size_t snapshot_count = meo_macos_snapshot_count(output->native->snapshots);
     int deferred = snapshot_count != 0;
+    int has_archives = meo_macos_archive_count(output->native->snapshots) != 0;
+    MacStaticArchives *witnesses = NULL;
     size_t called_count = 0, header_padding = 0, allocated_symbols = 0;
     char padding_argument[32];
-    if (deferred) {
+    if (deferred || has_archives) {
         for (NativeSymbol *symbol = meo_macos_snapshot_symbols(output->native->snapshots);
              symbol; symbol = symbol->next)
             if (symbol->called)
@@ -530,8 +552,10 @@ static int build_executable(void *context) {
               "'xcrun --sdk iphonesimulator --show-sdk-path'\n", stderr);
         goto cleanup;
     }
-    if (meo_link_units.count > SIZE_MAX - output->native_source_count) goto cleanup;
-    size_t source_count = output->native_source_count + meo_link_units.count;
+    if (meo_link_units.count > (SIZE_MAX - output->native_source_count) / 3) goto cleanup;
+    size_t source_count = output->native_source_count + 3 * meo_link_units.count;
+    if (meo_link_units.framework_count > (SIZE_MAX - source_count) / 2) goto cleanup;
+    source_count += 2 * meo_link_units.framework_count;
     if (source_count > SIZE_MAX - 40 ||
         snapshot_count > SIZE_MAX - source_count - 40 ||
         called_count > (SIZE_MAX - snapshot_count - source_count - 40) / 4 ||
@@ -666,15 +690,32 @@ static int build_executable(void *context) {
     }
     arguments[n++] = "-o";
     arguments[n++] = built;
+    size_t first_source = n;
     arguments[n++] = (char *)output->destination;
     if (output->ios_simulator)
         arguments[n++] = host_source;
     if (anchors_created)
         arguments[n++] = import_anchors;
-    for (size_t i = 0; i < meo_link_units.count; ++i)
-        arguments[n++] = (char *)meo_link_units.files[i];
+    if (!meo_posix_unit_ir(meo_link_units, arguments, n)) goto cleanup;
+    for (size_t i = 0; !has_archives && !output->ios_simulator && i < meo_link_units.framework_count; ++i) {
+        if (!framework_available(backend, &meo_link_units.frameworks[i])) goto cleanup;
+        arguments[n++] = "-framework";
+        arguments[n++] = (char *)meo_link_units.frameworks[i].name;
+    }
+    for (size_t i = 0; i < meo_link_units.count; ++i) {
+        MeoUnitCheck *check = meo_unit_check(meo_link_units, i);
+        arguments[n++] = "-x";
+        arguments[n++] = check ? "ir" : "c";
+        arguments[n++] = check ? check->ir : (char *)meo_link_units.files[i];
+    }
+    /* Only subsequent source files need extension-based language selection. */
+    if (meo_link_units.count && output->native_source_count) {
+        arguments[n++] = "-x";
+        arguments[n++] = "none";
+    }
     for (size_t i = 0; i < output->native_source_count; ++i)
         arguments[n++] = (char *)output->native_sources[i];
+    size_t end_source = n;
     if (deferred) {
         arguments[n++] = "-Xlinker";
         arguments[n++] = "-headerpad";
@@ -682,7 +723,7 @@ static int build_executable(void *context) {
         arguments[n++] = padding_argument;
         for (NativeSymbol *symbol = meo_macos_snapshot_symbols(output->native->snapshots);
              symbol; symbol = symbol->next) {
-            if (!symbol->called)
+            if (!symbol->called || symbol->mac_static)
                 continue;
             size_t length = strlen(symbol->name);
             if (length > SIZE_MAX - 2 || !(deferred_symbols[allocated_symbols] = malloc(length + 2))) {
@@ -697,29 +738,38 @@ static int build_executable(void *context) {
             arguments[n++] = deferred_symbols[allocated_symbols++];
         }
     }
-    arguments[n++] = "-lm";
+    if (!has_archives) arguments[n++] = "-lm";
     if (output->ios_simulator) {
         arguments[n++] = "-framework";
         arguments[n++] = "UIKit";
         arguments[n++] = "-framework";
         arguments[n++] = "Foundation";
     }
-    pid_t child = fork();
-    if (child < 0)
-        goto cleanup;
-    if (!child) {
-        execvp(backend, arguments);
-        fprintf(stderr, "could not start Clang '%s': %s\n", backend, strerror(errno));
-        _exit(127);
-    }
-    pid_t waited;
-    do {
-        waited = waitpid(child, &status, 0);
-    } while (waited < 0 && errno == EINTR);
-    if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status)) {
-        if (snapshot_count)
-            fputs("native linking failed while preparing deferred imports with Clang\n", stderr);
-        goto cleanup;
+    pid_t child, waited;
+    if (has_archives) {
+        if (!meo_link_macos_archives(output->native->snapshots, directory, arguments,
+                                      first_source, end_source, n,
+                                      output->native->manifest_path ? output->native->manifest_path : output->source,
+                                      meo_link_units.frameworks, meo_link_units.framework_count,
+                                      output->profile == MEO_BUILD_PROFILE_DEBUG, &witnesses))
+            goto cleanup;
+    } else {
+        child = fork();
+        if (child < 0)
+            goto cleanup;
+        if (!child) {
+            execvp(backend, arguments);
+            fprintf(stderr, "could not start Clang '%s': %s\n", backend, strerror(errno));
+            _exit(127);
+        }
+        do {
+            waited = waitpid(child, &status, 0);
+        } while (waited < 0 && errno == EINTR);
+        if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status)) {
+            if (snapshot_count)
+                fputs("native linking failed while preparing deferred imports with Clang\n", stderr);
+            goto cleanup;
+        }
     }
     if (output->ios_simulator ? !is_ios_simulator_executable(built) :
                                 !is_native_image(built, library)) {
@@ -750,7 +800,9 @@ static int build_executable(void *context) {
             goto cleanup;
         }
     }
-    if (snapshot_count && !meo_verify_macos_native_image(built, output->native->snapshots, library))
+    if (witnesses && !meo_verify_macos_static_image(built, witnesses, library))
+        goto cleanup;
+    if ((deferred || has_archives) && !meo_verify_macos_native_image(built, output->native->snapshots, library))
         goto cleanup;
     if (library && !meo_verify_macos_library_exports(built, exports, install_name))
         goto cleanup;
@@ -933,6 +985,7 @@ static int build_executable(void *context) {
     }
     ok = 1;
 cleanup:
+    meo_release_macos_static_archives(witnesses);
     if (destination && fclose(destination))
         ok = 0;
     if (input && fclose(input))

@@ -1,0 +1,3387 @@
+{
+  "source_sha256": {
+    "scripts/native_review.py": "1d42b5b0468b9f6042629f7f406cd20aaf379b459b426da7582748e0adb5fb6a",
+    "tests/test_inventory.json": "b39bcb4a737e79152a24da581dbb0e558fcbd099583c000417622cbf19a8722f",
+    "tests/fixtures/objc152f/apple.m": "321330f83682dd33599c9c25848db7693a535fcb70b4c1f20953bcf2042929fd",
+    "tests/fixtures/objc152f/badge.c": "2b6b0de03df42d9d5d5b367a59f7d16d2e344bc23e019da6bcf7a12872a52e66",
+    "tests/fixtures/objc152f/badge.h": "80c13672df7645f067ccce952cbc18a366a7cadde824c087ab7a6544ee2b84b5",
+    "tests/fixtures/objc152f/badge.meo": "f9a4465d50000eb7ff5652f4e61d0c0217c1d6267355b2b477a2aaed79d06595",
+    "tests/fixtures/objc152f/badge_internal.h": "3a8cb68b2d57a527ce5eab664df8b02112522b0951041e7093eb55faf3eaa500",
+    "tests/fixtures/objc152f/checks.meo": "47a2e6a7a55c1e3708bf81bb5c99a9d5a62e2cbddcb19129cdfbdd1431908e58",
+    "tests/fixtures/objc152f/client.c": "8eb2557a3a28bd43769ce0da7553ef4076bf9f454b36f50892d2d6deb31ad231",
+    "tests/fixtures/objc152f/control.c": "2cf024651b1dce9d3bdfe613ac7af18ca3833a1db88a3a11ca8419df25090e6b",
+    "tests/fixtures/objc152f/main.meo": "72b87839ca1e4c5b121aee2e7f2c081d3299b252120997d3a72d4456c4462fec",
+    "tests/fixtures/objc152f/probe.c": "a54078e277ccc8cf7a8419aa7f0a1dfd10d415b1c00acdd3b238bb395372a6af",
+    "tests/harness/native_objc_baseline.py": "8337d416bf23fa9f23ef4baa37ac81f54a31b215b69c471a7a9bd6508922bda6",
+    "tests/harness/native_objc_binding_tests.py": "961e2d1d86410e236eeced8c8cd02dd34bb2c4d8745ab9049b54306bee02415e",
+    "tests/harness/native_objc_delegate_tests.py": "449161d2321c7fc1e35ba4e0a703e5199e409c1719d9cefee0f887d3d6670441",
+    "tests/harness/native_objc_dispatch_tests.py": "1d24c36d47f248eebb3d13fbdef073c32592216f8ea3134258327903fe6a9adb",
+    "tests/harness/native_objc_final_tests.py": "15f8840ca435fc826340ecc2ceb9a2bc267629ff38f7e47f745194c4c3842e1c",
+    "tests/harness/native_objc_ownership_tests.py": "2016bbade2530e0cb98b2a46be21b6e109a362cd087f3d0c60df5d5905fb8c90",
+    "tests/harness/native_objc_project_tests.py": "ce4377bd50566ae3d90ba393a3a9720db184f2ff9b50e8666c2edb47b917488b",
+    "scripts/objc/__init__.py": "07cb1b7faef4f4899bb44870e002a1300acaec596de870b556a3fa2b6fd3cfd8",
+    "scripts/objc/bindings.py": "9d7a02700e40dbb0d694912f43b7fad02c996ae4e593789b5f947ee6caaac0ff",
+    "scripts/objc/blocks.h": "3d394c414de6f86e23376d9229150fd406441dd60f1d0ff2e7a83d0890bd1dbf",
+    "scripts/objc/blocks.py": "790c1b2cbf7166b14e8c5c1ab9ad23cada6113b5ca7d42ef85447a59c12e9078",
+    "scripts/objc/delegates.h": "9691a087c91942839149ea4b3a40785daed6c951b0ca8e66835f26ae1baeacff",
+    "scripts/objc/delegates.py": "82f0afc00579134e2cb0225e9d54bcfff03966dac3f1f8688b65a56631cda9d5",
+    "scripts/objc/dispatch.h": "3cd2d2c8f49890e10f0c2ddd034bb6d51b92c58ef7637ab14adf0c241a7e67ce",
+    "scripts/objc/dispatch.m": "1623a0fcf6ba6aa7248a0f5c9d1398c0d42366ef46d3f944f6c88a0904464b2b",
+    "scripts/objc/inventory.py": "9a190438c8ed9313250ff07a431e1cb190a29c5dfc706b6057b7c1fa6a10a3b6",
+    "scripts/objc/owners.h": "a7a63696a80ed3d33d917018547157d0a9428337522dee8ba128f48c01c7bbc3",
+    "scripts/objc/ownership.py": "c9cbf1221b5c791f3ffeadb5e8a2482e69a1f9aa820079f237556dfcfb24afb7",
+    "scripts/objc/snapshot.inc": "99652fca0b54b5e000ae22585f3768cea31bfd2720be51b39f84eb82df60aba4",
+    "tests/fixtures/objc152fa/badge_client.c": "c0578333fede87a92c51e1040827053239b7f8b2ead396f7d37d1d47f7abba68",
+    "tests/fixtures/objc152fa/control.c": "f82cb0d581b9f20f01d50b796edc728c312fc83b72a0230ebb93ff4206a9014b",
+    "tests/fixtures/objc152fa/deferred.m": "6c56ebad9d4437753942462f868c8ffdbcdbe002705939c784ea871792755a4b",
+    "tests/fixtures/objc152fa/expectations.json": "bd07d421ae25fce3c2c6c059cf5ecfecea12ec0aa0214c6c7821fe18c0ea6ebd",
+    "tests/fixtures/objc152fa/reference.h": "0af2ec5cfd75769b3f0e1c9a07162cf965f255a5d86ffaa8f759ab397fe83e4f",
+    "tests/fixtures/objc152fa/reference.m": "f867cd26e3f08ff0942579963a9d4ed101d1eeacbbb1a4417a8c3f21b124710a",
+    "tests/fixtures/objc152fa/runner.h": "96f33dc80c94326824f2d45657bcf87fb37bf4b6f8084b37713db7c7ef7be622",
+    "tests/fixtures/objc152fa/selectors.tsv": "13022e45f7ed70ce98ca1b8eb0d4cc08a9a4474188b422ca5779dcc4b5dcb200",
+    "tests/fixtures/objc152fa/types.h": "9a056db551036ff3ae27af09090099b88050a38090997b492b0d44cc234c0cca",
+    "tests/fixtures/objc152fa/workload.h": "5943dc0865299324468e6cdb84e3fb882fee23a8f42d0fb0762a59b1d4c40121",
+    "tests/fixtures/objc152fb/client.c": "e5a5675edceac4254701a90c41ef34658e81323f9c5d02eaac352a36edb77905",
+    "tests/fixtures/objc152fb/guarded.in": "9f5779fa7811810bd880bf6537e2ba62d3910e0af9c180ae2cbb23cc45ef5561",
+    "tests/fixtures/objc152fb/main.meo": "f04de56f91a680faef2dc1978239783f5214d1a693d8db50b33135945f146b30",
+    "tests/fixtures/objc152fb/probe.c": "a28b9a0562b10999e7bf98947a55f41c5bdef5f9ffe992e59d938f4a86a27fd4",
+    "tests/fixtures/objc152fb/trial.c": "0ad25aa22d980609fb300fae7af572bac5aa84c6e1ec40eb838d4032c7da0855",
+    "tests/fixtures/objc152fb/trial.h": "0bc8b09832b0f842f895013b6d25c39cbc04d4d81228a3577386b01638f976e5",
+    "tests/fixtures/objc152fb/trial.meo": "40a460cfe8f0a8a55916b7a6b88486dae26e2fb56531bf3a0aa6d2ec38807010",
+    "tests/fixtures/objc152fc/button.m": "fda9a905580d736095258f154f6edeb2a724b71066ae735601df74e08153443f",
+    "tests/fixtures/objc152fc/buttons.meo": "3f320591fcd64835c85ffdde11452760a11535ce7d5072c165661243d7df7a10",
+    "tests/fixtures/objc152fc/client.c": "d54ccd58a9df467ed0416ce26bb1393ede7e28a9f7bbc9b83c9cb34cc957345e",
+    "tests/fixtures/objc152fc/config.json": "08413eb0d6232855a81e387afee2ad560de4ecb6b4c77dbd16c02cbdf5f06cfd",
+    "tests/fixtures/objc152fc/control.c": "5faa1d17324180451905da7e67cb6857cdb796aa97776c22b261552c5f9d1f48",
+    "tests/fixtures/objc152fc/extra.h": "90a176465ffa99a09d58e135ddd870226dfaf966bc3dac6af7835ceb7b4de673",
+    "tests/fixtures/objc152fc/main.meo": "e155074087a8abf1c9d67aadfa83079eaf35d5d51dc21cff21af786f0e5e189a",
+    "tests/fixtures/objc152fc/probe.c": "b58ef5f96db531dfd83ec0285094dbf56525cd129a47d4376f29b05ffeb93dd3",
+    "tests/fixtures/objc152fc/support.h": "8b329356346212e5a67398f346a1153e02e34e419dddb652169302adf9fd5cfc",
+    "tests/fixtures/objc152fc/widget.h": "1c872fe94af305e234e349f4e379130a28133c842bb44eba31390cdd6f8602fe",
+    "tests/fixtures/objc152fd/audit.h": "a1bff5ff47bbcb819d52e24ded23f2137ba05592cf1e19d6a0f62b4edf0fb921",
+    "tests/fixtures/objc152fd/client.c": "5c7b3074e1897a992a2e0a2b288ab15e9a118377785609fe3077a4d39f45a1da",
+    "tests/fixtures/objc152fd/config.json": "8f0a849354941ac6246e8ed0c7d540952a99a777b1ccdbd1ccf7daf81bb4dc75",
+    "tests/fixtures/objc152fd/control.c": "e34036ca6a8f119dd42447c4cba96cab39662ffaa14ea81dbfb867537de27281",
+    "tests/fixtures/objc152fd/main.meo": "8b9c1afe9ebee824a8bda4e812d0d5ea43da1e89071b922dec717215f6b84878",
+    "tests/fixtures/objc152fd/probe.c": "6cba8f26c61ca23a093c125ed32b1280ee0bcd8ffb1d7dd016d7eda9a484ef71",
+    "tests/fixtures/objc152fd/probe.meo": "4cb0d1d54e68539786b37b0f6dbff1ea4337448c099e4a3ef7d4bcd2bc4f5fe6",
+    "tests/fixtures/objc152fd/support.h": "af50de22509fff02fa7bf4cb368d69c7a225c4149a00cd039a07a60784082811",
+    "tests/fixtures/objc152fd/ticket.h": "8a294e40e8cd2a059b9bb0f5a437f0808581aae2ec981730b3dc299c1f5e2d6a",
+    "tests/fixtures/objc152fd/ticket.m": "ce63e5487eeb989fe6a7f76175d38415429fabc588b4390f69729bbd8da3fecc",
+    "tests/fixtures/objc152fd/tokens.meo": "35e24394b14dba7af25728c1ad1631b268e11854a4a17a57caa39ea98ff2a179",
+    "tests/fixtures/objc152fe/client.c": "f19620d17521192c0c787ca234a74f3bdddbb7099e7d8ef259d15805eca13485",
+    "tests/fixtures/objc152fe/config.json": "6ebe5bc10b32a16d85797fe7dbc171ce69e7173e9c90218ffdbc107009fc8712",
+    "tests/fixtures/objc152fe/control.c": "084f35eeaef98e9de1a78c78f8e9624303fc9cf24bf165cddab4c56994bae44b",
+    "tests/fixtures/objc152fe/ledger.h": "8ec5eb80dc9d29b423b21d6d14ca249ee30687f11778ae5a676f2df307cbbe64",
+    "tests/fixtures/objc152fe/main.meo": "b3d6f220896a9e6a33371f19e1d7faa510f449f17781efac2abfe9a064742df6",
+    "tests/fixtures/objc152fe/panel.h": "5c7fc266ecf7dcdd5b493ceaa9961ab95c8e35721addaf0d8c73f2f1b5f0c426",
+    "tests/fixtures/objc152fe/panel.m": "714d358a37400fc486fc7f8ddfe19546c962301e442f2b4173b0b9ccfebe66fd",
+    "tests/fixtures/objc152fe/panels.meo": "145e1a5e8ef57bb70891c72fcfdb7b7fb1870c4098d53afd8f96e8391cc247ac",
+    "tests/fixtures/objc152fe/probe.c": "31b7518c9813e37b9764695061fd5b746c5a3c9000354381492c1d2b9e22c032",
+    "tests/fixtures/objc152fe/probe.meo": "29ae469a29b5bbb3ff8d6c8f2c4dfd8f332a464d3691fdc4771416840a0c5985",
+    "tests/fixtures/objc152fe/support.h": "a6d23164439665fd36c77c7b305e2dbac06ffed18731f2d30cc503500f1c30a5",
+    "tests/fixtures/objc152ff/audit.h": "b48282530368268cadbdd56a7b732015e9686f7e50cd24f75602659a8587dde5",
+    "tests/fixtures/objc152ff/backend.h": "c3688913690bd95c589ef1949b573ee2c859155f5913636ff4be43b1163ff1f7",
+    "tests/fixtures/objc152ff/client.c": "7de2fa108379561eb0765f8b151f4a2ed8ff2337be0c7e953964d66523b846d0",
+    "tests/fixtures/objc152ff/config.json": "dfef86e87e34a12df72c7d3f996e27a9098f522d1549a16c8ecc3f725b6dad6e",
+    "tests/fixtures/objc152ff/control.c": "15f52cef903aa06b56b1120aafe602e8ed8d692f9a842405dc741d7f69bca9b3",
+    "tests/fixtures/objc152ff/main.meo": "1815826badfee6c3eaeabed7741146d2c83a5fa19c2e6218a8651ca816a90805",
+    "tests/fixtures/objc152ff/notices.meo": "c0b0c1acb9c6d5c7fce4418af59cebd3fb658b6280042f562e55ea367f950063",
+    "tests/fixtures/objc152ff/probe.c": "ffa315d238d5121d40844a5f4addc5ee5c02c31eb68f713f5fec70c652389540",
+    "tests/fixtures/objc152ff/probe.meo": "69477a006c822ee0be96e24dd5537775b9d9d7deaee9bb33b53cba71f28df259",
+    "tests/fixtures/objc152ff/source.h": "0c288cb5e384eb79a6d0c34d0cb3810af69760b53c43b9f601b93004d4925a5b",
+    "tests/fixtures/objc152ff/source.m": "a39243c04e206ac1b51b09053ddd1eea6c55e4c01585d00c442dcfd2eeea26b7",
+    "tests/fixtures/objc152ff/support.h": "520e37e94df0c4c50999c7f860c3a9d11cc680ac86351a20ae514f810e161cf1",
+    "tests/fixtures/objc152fh/api.h": "db028876ed31e4a6b82ba2aab9b867f92b35982c542e6280c487e44c5f94347f",
+    "tests/fixtures/objc152fh/client.m": "50f72dbfc5f54b50d27dc6d6c6df5ad9f63111e8305fa73fb0d81db89dcbebc1",
+    "tests/fixtures/objc152fh/config.json": "1b6552d8b85871215db0f679da7d73b4b14e02f4a80262759a4d5101f3983950",
+    "tests/fixtures/objc152fh/control.c": "d68cc3bae73de602a0c07c7786dd7e756708e4176b7d6c9d3ef57a57b1093405",
+    "tests/fixtures/objc152fh/desktop.m": "ffd58bfcbbd0284c93a41465a6f0bcc6effb50f1f7f4dc9fb7865a048e668314",
+    "tests/fixtures/objc152fh/desktop.meo": "fa0c3496e3de9a609f574328a12fe6b74c7eddbcd2f93e0ce2a0cb29e12ad6e5",
+    "tests/fixtures/objc152fh/main.meo": "fd7971636ae5d1690b20d9bf22a742390a66867fe34e1f4e0daf3bd76a8f2b56",
+    "tests/fixtures/objc152fh/probe.c": "53d33d38fceb36f1736f957b143facc4df21f8e13961c1e8bf5676c7c44c73e4",
+    "tests/fixtures/objc152fh/probe.meo": "aeb3a8834b09b02c0a7b45f85ed3d1a5d2fcfef4d34a2b83e5b5af4df80acfd1",
+    "tests/fixtures/objc152fh/reference.m": "cda2175b1890cd9853a10413a80f1ebaf945d33933803347d8f94689f8af52fa",
+    "tests/fixtures/objc152fh/support.h": "e819fd57941abfbd37d813cbcb1ea0c6bdac844874def3833ef9fd1748d80389",
+    "tests/fixtures/objc152fh/vectors.h": "5eefc1532988348863dfb1e30a95cc57fb4c57e7fa54caf7884669abb7928edf",
+    "tests/fixtures/objc152fi/audit.h": "422d94a705221965445cf242d6f7791e4890b891dcf80d2889ef95630e3d570f",
+    "tests/fixtures/objc152fi/client.c": "a393b3107dfe04160fadb87993b272f26ce10bf80380d982827ab3e6a3ec35e5",
+    "tests/fixtures/objc152fi/config.json": "38d914a7cb98fb3b2a6f676a41d81b5b2ec78e10315c27fec91585f306025f16",
+    "tests/fixtures/objc152fi/control.c": "6ec424cda0a76db7283707fafb7f959956ce75bed233b2b274c274bae424529a",
+    "tests/fixtures/objc152fi/conversions.h": "c566145f3fff2c6e8e4900b9dc1297d89c0810ed79cc3bcfeedfcf92e0316d36",
+    "tests/fixtures/objc152fi/main.meo": "cc73a77f4d2d83a6a9e554b8ca1e25ed3442e85f293cff055249418b8d51084e",
+    "tests/fixtures/objc152fi/ordinary.meo": "391606ebf76d4b9d911d8c1efccf8bb09a96e133a0c8553259d23f8f41691e0e",
+    "tests/fixtures/objc152fi/probe.c": "5ccc1ba4968f2ef268b8225c0f1de666b30c3ea77e1eec098285e2482ffbc490",
+    "tests/fixtures/objc152fi/probe.meo": "06a71c50505e9587bcb821169e66c5a73ab98a30fd9a062446639f9acdf1aa06",
+    "tests/fixtures/objc152fi/public.h": "1862e01e24c26a1824acf0614e699094332074d07720a6003101f01738a8014f",
+    "tests/fixtures/objc152fi/support.h": "c6e2d9ef54bbb345ec8157095933a7752cca53fe9d4f53184de74b19b92eb90d"
+  },
+  "hosts": {
+    "windows": {
+      "profile": {
+        "clang": "clang version 23.1.5 (https://github.com/llvm/llvm-project.git 392dfff97d29b59d77e5cac6d4b6ef2585fe7117)",
+        "compiler": "09d65bc01cb0f0fa6e2dfa925e54d5e37b5a91f3f91849699ec703534455eb0e",
+        "deployment": "11.0",
+        "mode": "control-win32",
+        "sdk": null,
+        "support": {
+          "bindings.py": "9d7a02700e40dbb0d694912f43b7fad02c996ae4e593789b5f947ee6caaac0ff",
+          "blocks.h": "3d394c414de6f86e23376d9229150fd406441dd60f1d0ff2e7a83d0890bd1dbf",
+          "blocks.py": "790c1b2cbf7166b14e8c5c1ab9ad23cada6113b5ca7d42ef85447a59c12e9078",
+          "delegates.h": "9691a087c91942839149ea4b3a40785daed6c951b0ca8e66835f26ae1baeacff",
+          "delegates.py": "82f0afc00579134e2cb0225e9d54bcfff03966dac3f1f8688b65a56631cda9d5",
+          "dispatch.h": "3cd2d2c8f49890e10f0c2ddd034bb6d51b92c58ef7637ab14adf0c241a7e67ce",
+          "dispatch.m": "1623a0fcf6ba6aa7248a0f5c9d1398c0d42366ef46d3f944f6c88a0904464b2b",
+          "inventory.py": "9a190438c8ed9313250ff07a431e1cb190a29c5dfc706b6057b7c1fa6a10a3b6",
+          "owners.h": "a7a63696a80ed3d33d917018547157d0a9428337522dee8ba128f48c01c7bbc3",
+          "ownership.py": "c9cbf1221b5c791f3ffeadb5e8a2482e69a1f9aa820079f237556dfcfb24afb7",
+          "snapshot.inc": "99652fca0b54b5e000ae22585f3768cea31bfd2720be51b39f84eb82df60aba4"
+        },
+        "target": "arm64-apple-macos11.0"
+      },
+      "badge": {
+        "control": {
+          "client": "7\n0\n8\n8\n8\n8\n7\n7\n1\n0",
+          "allocation_sites": 19,
+          "library": "a17031a7eeca2d52fb17855d14464ccc37ae0163f729012024b73a5f73a28ace"
+        }
+      },
+      "scalar": {
+        "sites": 7,
+        "final_bytes": 0,
+        "native_balance": 0
+      },
+      "ownership": {
+        "host": "win32",
+        "compiler": "09d65bc01cb0f0fa6e2dfa925e54d5e37b5a91f3f91849699ec703534455eb0e",
+        "library": "7005345953ff7ad7ecfedfd50a63b929e18b9fffa7d65e038ff71b149942b349",
+        "native": {
+          "sites": 27,
+          "ledger": {
+            "objects": 0,
+            "owners": 0,
+            "pools": 0,
+            "buffers": 0,
+            "retains": 6,
+            "releases": 17,
+            "transfers": 2,
+            "made": 32,
+            "destroyed": 32,
+            "pool_entries": 37,
+            "nested": 7,
+            "calls": 4,
+            "injected": 0,
+            "close_order": 4,
+            "reuse": 0,
+            "busy": 0
+          }
+        },
+        "managed": {
+          "sites": 17,
+          "ledger": {
+            "objects": 0,
+            "owners": 0,
+            "pools": 0,
+            "buffers": 0,
+            "retains": 2,
+            "releases": 9,
+            "transfers": 2,
+            "made": 13,
+            "destroyed": 13,
+            "pool_entries": 19,
+            "nested": 1,
+            "calls": 16,
+            "injected": 0,
+            "close_order": 2121,
+            "reuse": 0,
+            "busy": 0
+          },
+          "final_bytes": 0,
+          "release_order": {
+            "return": 21,
+            "throw": 21,
+            "cancel": 21,
+            "parent": 21,
+            "replace": 5,
+            "reuse": 5,
+            "explicit": 5
+          }
+        },
+        "release": {
+          "output": "7\n8\n0",
+          "preserved": {
+            "addapp.exe": "b3bec81daa011fc398691ce26c10daa5bd9f7c16ddf1671f45c97e640445988c",
+            "bindings.dll": "7005345953ff7ad7ecfedfd50a63b929e18b9fffa7d65e038ff71b149942b349"
+          },
+          "repaired": "6eff881192ea36b1df18a5b49c33fd1434bdf910bfbf6c3547a625b663a02622"
+        },
+        "debug": {
+          "output": "7\n8\n0",
+          "preserved": {
+            "addapp.exe": "6eff881192ea36b1df18a5b49c33fd1434bdf910bfbf6c3547a625b663a02622",
+            "bindings.dll": "7005345953ff7ad7ecfedfd50a63b929e18b9fffa7d65e038ff71b149942b349",
+            "debug/addapp.exe": "58197e9f4ac21bd671f423c9f7c17b12cac0e0fb27eae741c7e4ebe2c887d94c",
+            "debug/addapp.meodbg.json": "948a66c2af6662b7287b0110449562f6e38debf185f2084cd79c54ba48e686da",
+            "debug/bindings.dll": "7005345953ff7ad7ecfedfd50a63b929e18b9fffa7d65e038ff71b149942b349"
+          },
+          "repaired": "a7c38c21371949b58fd985d9b689c209d2b5058d245bb6a844fe432343c0efdd"
+        }
+      },
+      "delegates": {
+        "host": "win32",
+        "compiler": "09d65bc01cb0f0fa6e2dfa925e54d5e37b5a91f3f91849699ec703534455eb0e",
+        "library": "933e92ff8eb8563f25701ec56b99f12f7533e502056df182db40382f1c0a9629",
+        "native": {
+          "reference": {
+            "made": 2,
+            "destroyed": 2,
+            "delegates": 6,
+            "deallocations": 6,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 6,
+            "suppressed": 14,
+            "optional_present": 3,
+            "optional_absent": 3,
+            "reused": 2,
+            "detached": 6,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 6
+          },
+          "generated": {
+            "made": 2,
+            "destroyed": 2,
+            "delegates": 6,
+            "deallocations": 6,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 6,
+            "suppressed": 14,
+            "optional_present": 3,
+            "optional_absent": 3,
+            "reused": 2,
+            "detached": 6,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 6
+          },
+          "total": {
+            "made": 10,
+            "destroyed": 10,
+            "delegates": 22,
+            "deallocations": 22,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 15,
+            "suppressed": 45,
+            "optional_present": 8,
+            "optional_absent": 7,
+            "reused": 5,
+            "detached": 18,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 22
+          }
+        },
+        "managed": {
+          "sites": 8,
+          "final_bytes": 0,
+          "normal": {
+            "made": 4,
+            "destroyed": 4,
+            "delegates": 6,
+            "deallocations": 6,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 3,
+            "suppressed": 11,
+            "optional_present": 2,
+            "optional_absent": 1,
+            "reused": 0,
+            "detached": 5,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 6
+          },
+          "cancel": {
+            "made": 1,
+            "destroyed": 1,
+            "delegates": 1,
+            "deallocations": 1,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 0,
+            "suppressed": 2,
+            "optional_present": 0,
+            "optional_absent": 0,
+            "reused": 0,
+            "detached": 1,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 1
+          },
+          "fatal": {
+            "made": 2,
+            "destroyed": 2,
+            "delegates": 1,
+            "deallocations": 1,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 0,
+            "suppressed": 2,
+            "optional_present": 0,
+            "optional_absent": 0,
+            "reused": 0,
+            "detached": 1,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 1
+          }
+        },
+        "release": {
+          "output": "7\n17\n-20\n42\n0",
+          "preserved": {
+            "addapp.exe": "1868e38f3f00f704fff84d9ccfa66ec51dc4f7e0ecf732a8d05c3c308f417179",
+            "bindings.dll": "933e92ff8eb8563f25701ec56b99f12f7533e502056df182db40382f1c0a9629"
+          },
+          "repaired": "fd18ab618e95f4df84279b79a254d7773e56ba2a6c06be25bfc9d78ca957827c"
+        },
+        "debug": {
+          "output": "7\n17\n-20\n42\n0",
+          "preserved": {
+            "addapp.exe": "fd18ab618e95f4df84279b79a254d7773e56ba2a6c06be25bfc9d78ca957827c",
+            "bindings.dll": "933e92ff8eb8563f25701ec56b99f12f7533e502056df182db40382f1c0a9629",
+            "debug/addapp.exe": "e03318096f6a56cacd04d98b79947f363af2126c5bd042ce789d76c94eb7e3de",
+            "debug/addapp.meodbg.json": "4f04772bc5b78305c27e42caf7b3dd8f4829d72e20334f7a3008bdb008de782e",
+            "debug/bindings.dll": "933e92ff8eb8563f25701ec56b99f12f7533e502056df182db40382f1c0a9629"
+          },
+          "repaired": "ff9349ad52de8761783726c8fc5f2861aaa494861b7eb8e9dc2770a6b7d0f95e"
+        }
+      },
+      "dispatch": {
+        "exports": [
+          "trial_call",
+          "trial_close",
+          "trial_live",
+          "trial_open",
+          "trial_start",
+          "trial_status"
+        ],
+        "-O0": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+        "-O2": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+        "ledger": {
+          "sites": 10,
+          "exits": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "final_bytes": 0,
+          "native_mask": 0
+        },
+        "provider": "736c7d494d81ee0997a87d32087d79a24a207e981a8c2c6f2caa4891cff2b051",
+        "release": {
+          "output": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+          "rejection": "native library 1 is malformed, unsupported, or incompatible with Windows x64 Clang",
+          "preserved": {
+            "addapp.exe": "a788a0b724520c40294eed59c7adc450c30fe272669786404634d7b7631b0490",
+            "trial.dll": "736c7d494d81ee0997a87d32087d79a24a207e981a8c2c6f2caa4891cff2b051"
+          },
+          "repaired": "06c37ad4a0963afd86dd4ddefb9ac1eed99c0cc6d03a941b90655c222b65315f"
+        },
+        "debug": {
+          "output": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+          "rejection": "native library 1 is malformed, unsupported, or incompatible with Windows x64 Clang",
+          "preserved": {
+            "addapp.exe": "06c37ad4a0963afd86dd4ddefb9ac1eed99c0cc6d03a941b90655c222b65315f",
+            "trial.dll": "736c7d494d81ee0997a87d32087d79a24a207e981a8c2c6f2caa4891cff2b051",
+            "debug/addapp.exe": "62ca3334d5c09f22832c4121f24bf1528fd72acd0a0d8770c5fefb5a6e4717fe",
+            "debug/addapp.meodbg.json": "2ffd7c10e1f759d99429723a411f15283039e1ce9824b2377dd8d69dd1847d7c",
+            "debug/trial.dll": "736c7d494d81ee0997a87d32087d79a24a207e981a8c2c6f2caa4891cff2b051"
+          },
+          "repaired": "96a5fd95a36b6ac9655a0ac32a7a217cb879c2a143265bcae87a788078aa47ab"
+        },
+        "compiler": "09d65bc01cb0f0fa6e2dfa925e54d5e37b5a91f3f91849699ec703534455eb0e",
+        "oracle": "control.c",
+        "operations": [
+          "constant",
+          "get",
+          "set",
+          "sum",
+          "flag",
+          "scale"
+        ],
+        "reference": {
+          "values": {
+            "calls": "4096",
+            "total": "86016",
+            "create": "1",
+            "constant": "21",
+            "get": "21",
+            "set": "41",
+            "sum": "42",
+            "flag": "1,0",
+            "scale": "3.25",
+            "byte": "255,-1",
+            "maybe": "1,1",
+            "nil": "0",
+            "missing": "0",
+            "throwing": "-4",
+            "pair": "7,1.5",
+            "large": "3,5,8",
+            "copy": "41",
+            "release": "2,2",
+            "null_factory": "0",
+            "failed_copy": "1",
+            "balanced": "4,4",
+            "BOOL": "1",
+            "NSInteger": "8",
+            "NSUInteger": "8",
+            "int": "4",
+            "pointer": "8",
+            "float": "4",
+            "double": "8",
+            "layout.point": "16,8,0,8",
+            "layout.range": "24,8,0,8,16"
+          },
+          "encodings": {}
+        },
+        "profile": "portable C"
+      },
+      "blocks": {
+        "native": {
+          "captures": 9,
+          "freed": 9,
+          "bridge_copies": 8,
+          "bridge_releases": 8,
+          "starts": 6,
+          "stops": 6,
+          "done": 6,
+          "pool_entries": 10,
+          "pool_exits": 10,
+          "provider_copies": 10,
+          "provider_releases": 10,
+          "failed_posts": 1,
+          "full": 2,
+          "closed": 6,
+          "reentry": 1,
+          "reserved": 0,
+          "providers": 8,
+          "destroyed": 8
+        },
+        "managed": {
+          "sites": 62,
+          "final_bytes": 0,
+          "peak": 1504
+        },
+        "normal": {
+          "captures": 5,
+          "freed": 5,
+          "bridge_copies": 4,
+          "bridge_releases": 4,
+          "starts": 2,
+          "stops": 2,
+          "done": 2,
+          "pool_entries": 6,
+          "pool_exits": 6,
+          "provider_copies": 4,
+          "provider_releases": 4,
+          "failed_posts": 1,
+          "full": 1,
+          "closed": 2,
+          "reentry": 0,
+          "reserved": 0,
+          "providers": 4,
+          "destroyed": 4
+        },
+        "exits": {
+          "isolate": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 2,
+            "provider_releases": 2,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          },
+          "dispatch": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 1,
+            "provider_releases": 1,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          },
+          "full_cancel": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 1,
+            "provider_releases": 1,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          },
+          "fatal": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 1,
+            "provider_releases": 1,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          },
+          "shutdown": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 1,
+            "provider_releases": 1,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          }
+        },
+        "distribution": {
+          "exports": [
+            "mb_Feed_c_newFeed_",
+            "mb_Feed_c_newFeed__stop",
+            "mb_Feed_c_newOnce_",
+            "mb_Feed_c_newOnce__stop",
+            "mb_Feed_c_reply_"
+          ],
+          "dependencies": [
+            "KERNEL32.dll",
+            "api-ms-win-crt-heap-l1-1-0.dll",
+            "api-ms-win-crt-private-l1-1-0.dll",
+            "api-ms-win-crt-runtime-l1-1-0.dll",
+            "api-ms-win-crt-stdio-l1-1-0.dll",
+            "api-ms-win-crt-string-l1-1-0.dll"
+          ],
+          "hashes": {
+            "bindings.dll": "e55f002435ec8d008456157f12eae4f9e6f0e471449510ef96b926c53cc28f9b",
+            "bindings.h": "c673c9d12bca21ed3e28eb0cbb85adb77479def0ee7dc5f9d29e2d9544308610",
+            "meo.toml": "8ad6190a1b841928cc7aff13288df89fcfcb906de8fe9d464437b7747080013c",
+            "src/notices/bindings.meo": "933c1041f9d2d2d1eee68eb69a2b98d8844bbac9e7bab511fbdcf1b932b5c027",
+            "src/notices/main.meo": "c0b0c1acb9c6d5c7fce4418af59cebd3fb658b6280042f562e55ea367f950063",
+            "support.h": "520e37e94df0c4c50999c7f860c3a9d11cc680ac86351a20ae514f810e161cf1"
+          },
+          "bytes": 38222,
+          "generated_bytes": 5663,
+          "provider_bytes": 35840
+        },
+        "release": {
+          "output": "9\n-7\n2\n3\n4\n42",
+          "preserved": {
+            "addapp.exe": "c694b8322c8f35c8cc8c546faacfaaeb2cd23e739a1e20f489864fc314557da1",
+            "bindings.dll": "e55f002435ec8d008456157f12eae4f9e6f0e471449510ef96b926c53cc28f9b"
+          },
+          "repaired": "6cc09c6498553dddf3e9207d21d0adac6c52ca8b437f5caf35cd737644bada49"
+        },
+        "debug": {
+          "output": "9\n-7\n2\n3\n4\n42",
+          "preserved": {
+            "addapp.exe": "6cc09c6498553dddf3e9207d21d0adac6c52ca8b437f5caf35cd737644bada49",
+            "bindings.dll": "e55f002435ec8d008456157f12eae4f9e6f0e471449510ef96b926c53cc28f9b",
+            "debug/addapp.exe": "e1d50cd1fd7e17c01314fa7fae2a5186892a4669757a16a19b09d95ac22c3c85",
+            "debug/addapp.meodbg.json": "ed3941c5c330f60d33370be3257d9fcda444425d0cf5c438e9d3d8e39b2ec4d0",
+            "debug/bindings.dll": "e55f002435ec8d008456157f12eae4f9e6f0e471449510ef96b926c53cc28f9b"
+          },
+          "repaired": "79e41983687bd27446eb5b6176cd40e375f0c27e992ca8214eb36e434d71fd02"
+        }
+      },
+      "frameworks": {
+        "route": "portable CPU",
+        "cpu": 1120,
+        "distribution": {
+          "exports": [
+            "mb_TransferJob_c_appkit",
+            "mb_TransferJob_c_foundation",
+            "mb_TransferJob_c_newCopy_",
+            "mb_TransferJob_c_newCopy__stop",
+            "mb_TransferJob_c_newHeld_",
+            "mb_TransferJob_c_newHeld__stop"
+          ],
+          "dependencies": [
+            "KERNEL32.dll",
+            "api-ms-win-crt-heap-l1-1-0.dll",
+            "api-ms-win-crt-private-l1-1-0.dll",
+            "api-ms-win-crt-runtime-l1-1-0.dll",
+            "api-ms-win-crt-stdio-l1-1-0.dll",
+            "api-ms-win-crt-string-l1-1-0.dll"
+          ],
+          "hashes": {
+            "bindings.dll": "d894af92db56bdf28da148e3293f479d0bc184a4bbbc6461756654a34a5c201b",
+            "bindings.h": "288ce3261ec92f4ef501fc04b9f82b79d694837627386b71a59a100f188e2b97",
+            "meo.toml": "b54a3e6b00e2852f7712a4e5c0ed08073cd07e3c06097cbae04034616ce5bae0",
+            "src/desktop/bindings.meo": "df84412fbcdba2312e1b37dc629eac2affc3d6294176af35d118e98743fc436d",
+            "src/desktop/main.meo": "fa0c3496e3de9a609f574328a12fe6b74c7eddbcd2f93e0ce2a0cb29e12ad6e5",
+            "support.h": "e819fd57941abfbd37d813cbcb1ea0c6bdac844874def3833ef9fd1748d80389"
+          },
+          "bytes": 37612,
+          "generated_bytes": 6651,
+          "provider_bytes": 35328
+        },
+        "ledger": [
+          "peak 1164 final 0",
+          "allocation attempts 42"
+        ],
+        "release": {
+          "output": "1120\n1234\n1120\n0",
+          "preserved": {
+            "addapp.exe": "f261601a19717edae6d37feb6487f91c91229ccf4d42c7a5e6a00ce58774d878",
+            "bindings.dll": "d894af92db56bdf28da148e3293f479d0bc184a4bbbc6461756654a34a5c201b"
+          },
+          "repaired": "5cefbd953ce5ac119d9e1933dbb0aecc35cd62a214181483bb43ea92ebbd505c"
+        },
+        "debug": {
+          "output": "1120\n1234\n1120\n0",
+          "preserved": {
+            "addapp.exe": "5cefbd953ce5ac119d9e1933dbb0aecc35cd62a214181483bb43ea92ebbd505c",
+            "bindings.dll": "d894af92db56bdf28da148e3293f479d0bc184a4bbbc6461756654a34a5c201b",
+            "debug/addapp.exe": "1b0da0009928dca91a0c97a4bedfa146fd6a8a3ff84d01eabb818463462775a8",
+            "debug/addapp.meodbg.json": "a07d87371881b101f566360f3a211ddac25f3fa10d8b9862ba5476e550edb12e",
+            "debug/bindings.dll": "d894af92db56bdf28da148e3293f479d0bc184a4bbbc6461756654a34a5c201b"
+          },
+          "repaired": "c3eedf1a6d9b35993865b6dd38185141cdab924f3db8370e5b2ce997bbd97380"
+        }
+      },
+      "ordinary": {
+        "distribution": {
+          "exports": [
+            "mb_MEOReference_c_defaultValue",
+            "mb_MEOReference_c_newWithValue_",
+            "mb_MEOReference_i_add_to_",
+            "mb_MEOReference_i_copy",
+            "mb_MEOReference_i_firstByte_",
+            "mb_MEOReference_i_matchesNumber_",
+            "mb_MEOReference_i_maybe_",
+            "mb_MEOReference_i_scale_by_",
+            "mb_MEOReference_i_setValue_",
+            "mb_MEOReference_i_value",
+            "mb_release_MEOReference"
+          ],
+          "dependencies": [
+            "KERNEL32.dll",
+            "api-ms-win-crt-heap-l1-1-0.dll",
+            "api-ms-win-crt-private-l1-1-0.dll",
+            "api-ms-win-crt-runtime-l1-1-0.dll",
+            "api-ms-win-crt-stdio-l1-1-0.dll",
+            "api-ms-win-crt-string-l1-1-0.dll"
+          ],
+          "hashes": {
+            "bindings.dll": "3301945b8e3187cee6eb5ac54636ee5addc2d5a10cecdb17b5dc255b9f672ae1",
+            "bindings.h": "2c9cf1489510cf516b4613ba1e3fc4055372de9dac4a26233860b650bcf0bfb6",
+            "meo.toml": "64efe0ec39bb1e612d5c0d88ff13a5638f707290de713e96c065ba61492d3242",
+            "src/ordinary/bindings.meo": "059de0957b753963b24b3c716acacf80c1d3cc3f5fef0d12ca5782e26f88ad09",
+            "src/ordinary/main.meo": "391606ebf76d4b9d911d8c1efccf8bb09a96e133a0c8553259d23f8f41691e0e",
+            "support.h": "c6e2d9ef54bbb345ec8157095933a7752cca53fe9d4f53184de74b19b92eb90d"
+          },
+          "bytes": 40169,
+          "generated_bytes": 8748,
+          "provider_bytes": 35328
+        },
+        "selectors": [
+          "newWithValue:",
+          "defaultValue",
+          "add:to:",
+          "matchesNumber:",
+          "scale:by:",
+          "firstByte:",
+          "maybe:",
+          "copy",
+          "value",
+          "setValue:",
+          "release"
+        ],
+        "limits": {
+          "generation_ms_for_frozen_input": 2000,
+          "cold_additional_ns": 100000,
+          "repeated_ratio": 2.0,
+          "repeated_additional_ns_per_call": 100,
+          "compile_link_each_ratio": 1.5,
+          "compile_link_each_additional_ms": 50,
+          "binary_additional_bytes": 65536,
+          "peak_additional_bytes": 1048576,
+          "outstanding_after_teardown": 0
+        },
+        "comparisons": [
+          {
+            "calls": 4096,
+            "reference": {
+              "observed": {
+                "values": {
+                  "calls": "4096",
+                  "total": "86016",
+                  "create": "1",
+                  "constant": "21",
+                  "get": "21",
+                  "set": "41",
+                  "sum": "42",
+                  "flag": "1,0",
+                  "scale": "3.25",
+                  "byte": "255,-1",
+                  "maybe": "1,1",
+                  "nil": "0",
+                  "missing": "0",
+                  "throwing": "-4",
+                  "pair": "7,1.5",
+                  "large": "3,5,8",
+                  "copy": "41",
+                  "release": "2,2",
+                  "null_factory": "0",
+                  "failed_copy": "1",
+                  "balanced": "4,4",
+                  "BOOL": "1",
+                  "NSInteger": "8",
+                  "NSUInteger": "8",
+                  "int": "4",
+                  "pointer": "8",
+                  "float": "4",
+                  "double": "8",
+                  "layout.point": "16,8,0,8",
+                  "layout.range": "24,8,0,8,16"
+                },
+                "encodings": {}
+              },
+              "-O0": {
+                "samples": [
+                  {
+                    "cold_ns": 0,
+                    "repeated_ns": 10100,
+                    "peak_bytes": 4890624,
+                    "binary_bytes": 46592,
+                    "compile_ns": 379777400,
+                    "link_ns": 91950100
+                  },
+                  {
+                    "cold_ns": 100,
+                    "repeated_ns": 10100,
+                    "peak_bytes": 4362240,
+                    "binary_bytes": 46592,
+                    "compile_ns": 366709200,
+                    "link_ns": 98142800
+                  },
+                  {
+                    "cold_ns": 100,
+                    "repeated_ns": 10100,
+                    "peak_bytes": 4366336,
+                    "binary_bytes": 46592,
+                    "compile_ns": 377994500,
+                    "link_ns": 93611900
+                  }
+                ],
+                "median": {
+                  "cold_ns": 100,
+                  "repeated_ns": 10100,
+                  "peak_bytes": 4366336,
+                  "binary_bytes": 46592,
+                  "compile_ns": 377994500,
+                  "link_ns": 93611900
+                }
+              },
+              "-O2": {
+                "samples": [
+                  {
+                    "cold_ns": 0,
+                    "repeated_ns": 5200,
+                    "peak_bytes": 4366336,
+                    "binary_bytes": 44032,
+                    "compile_ns": 402588900,
+                    "link_ns": 94892900
+                  },
+                  {
+                    "cold_ns": 0,
+                    "repeated_ns": 5300,
+                    "peak_bytes": 4362240,
+                    "binary_bytes": 44032,
+                    "compile_ns": 399367300,
+                    "link_ns": 87752100
+                  },
+                  {
+                    "cold_ns": 0,
+                    "repeated_ns": 5300,
+                    "peak_bytes": 4366336,
+                    "binary_bytes": 44032,
+                    "compile_ns": 390201000,
+                    "link_ns": 96897300
+                  }
+                ],
+                "median": {
+                  "cold_ns": 0,
+                  "repeated_ns": 5300,
+                  "peak_bytes": 4366336,
+                  "binary_bytes": 44032,
+                  "compile_ns": 399367300,
+                  "link_ns": 94892900
+                }
+              }
+            },
+            "badge": {
+              "observed": {
+                "values": {
+                  "calls": "4096",
+                  "total": "86016",
+                  "get": "21"
+                },
+                "encodings": {}
+              },
+              "-O0": {
+                "samples": [
+                  {
+                    "cold_ns": 0,
+                    "repeated_ns": 12300,
+                    "peak_bytes": 4435968,
+                    "binary_bytes": 44032,
+                    "compile_ns": 380948900,
+                    "link_ns": 100628500
+                  },
+                  {
+                    "cold_ns": 100,
+                    "repeated_ns": 12500,
+                    "peak_bytes": 4386816,
+                    "binary_bytes": 44032,
+                    "compile_ns": 388685600,
+                    "link_ns": 96418100
+                  },
+                  {
+                    "cold_ns": 0,
+                    "repeated_ns": 12300,
+                    "peak_bytes": 4399104,
+                    "binary_bytes": 44032,
+                    "compile_ns": 407560200,
+                    "link_ns": 96305500
+                  }
+                ],
+                "median": {
+                  "cold_ns": 0,
+                  "repeated_ns": 12300,
+                  "peak_bytes": 4399104,
+                  "binary_bytes": 44032,
+                  "compile_ns": 388685600,
+                  "link_ns": 96418100
+                }
+              },
+              "-O2": {
+                "samples": [
+                  {
+                    "cold_ns": 100,
+                    "repeated_ns": 11400,
+                    "peak_bytes": 4366336,
+                    "binary_bytes": 44032,
+                    "compile_ns": 389094800,
+                    "link_ns": 87611200
+                  },
+                  {
+                    "cold_ns": 0,
+                    "repeated_ns": 11400,
+                    "peak_bytes": 4382720,
+                    "binary_bytes": 44032,
+                    "compile_ns": 391043000,
+                    "link_ns": 91128100
+                  },
+                  {
+                    "cold_ns": 100,
+                    "repeated_ns": 11500,
+                    "peak_bytes": 4382720,
+                    "binary_bytes": 44032,
+                    "compile_ns": 380185300,
+                    "link_ns": 93625900
+                  }
+                ],
+                "median": {
+                  "cold_ns": 100,
+                  "repeated_ns": 11400,
+                  "peak_bytes": 4382720,
+                  "binary_bytes": 44032,
+                  "compile_ns": 389094800,
+                  "link_ns": 91128100
+                }
+              }
+            },
+            "reference_cost": {
+              "-O0": {
+                "samples": [
+                  {
+                    "conversions_ns": 100,
+                    "copy_ns": 200
+                  },
+                  {
+                    "conversions_ns": 100,
+                    "copy_ns": 200
+                  },
+                  {
+                    "conversions_ns": 100,
+                    "copy_ns": 200
+                  }
+                ],
+                "median": {
+                  "conversions_ns": 100,
+                  "copy_ns": 200
+                }
+              },
+              "-O2": {
+                "samples": [
+                  {
+                    "conversions_ns": 100,
+                    "copy_ns": 200
+                  },
+                  {
+                    "conversions_ns": 0,
+                    "copy_ns": 200
+                  },
+                  {
+                    "conversions_ns": 100,
+                    "copy_ns": 200
+                  }
+                ],
+                "median": {
+                  "conversions_ns": 100,
+                  "copy_ns": 200
+                }
+              }
+            },
+            "candidate": {
+              "-O0": {
+                "samples": [
+                  {
+                    "cold_ns": 100,
+                    "repeated_ns": 13500,
+                    "conversions_ns": 100,
+                    "copy_ns": 300,
+                    "peak_bytes": 4886528,
+                    "binary_bytes": 47104,
+                    "compile_ns": 387499600,
+                    "link_ns": 102153600
+                  },
+                  {
+                    "cold_ns": 100,
+                    "repeated_ns": 17600,
+                    "conversions_ns": 200,
+                    "copy_ns": 300,
+                    "peak_bytes": 4386816,
+                    "binary_bytes": 47104,
+                    "compile_ns": 387204000,
+                    "link_ns": 97429500
+                  },
+                  {
+                    "cold_ns": 100,
+                    "repeated_ns": 13300,
+                    "conversions_ns": 100,
+                    "copy_ns": 400,
+                    "peak_bytes": 4382720,
+                    "binary_bytes": 47104,
+                    "compile_ns": 390253100,
+                    "link_ns": 89814900
+                  }
+                ],
+                "median": {
+                  "cold_ns": 100,
+                  "repeated_ns": 13500,
+                  "conversions_ns": 100,
+                  "copy_ns": 300,
+                  "peak_bytes": 4386816,
+                  "binary_bytes": 47104,
+                  "compile_ns": 387499600,
+                  "link_ns": 97429500
+                }
+              },
+              "-O2": {
+                "samples": [
+                  {
+                    "cold_ns": 100,
+                    "repeated_ns": 7200,
+                    "conversions_ns": 100,
+                    "copy_ns": 400,
+                    "peak_bytes": 4378624,
+                    "binary_bytes": 47616,
+                    "compile_ns": 404213700,
+                    "link_ns": 90158400
+                  },
+                  {
+                    "cold_ns": 100,
+                    "repeated_ns": 7300,
+                    "conversions_ns": 100,
+                    "copy_ns": 300,
+                    "peak_bytes": 4378624,
+                    "binary_bytes": 47616,
+                    "compile_ns": 405472200,
+                    "link_ns": 90030800
+                  },
+                  {
+                    "cold_ns": 100,
+                    "repeated_ns": 7300,
+                    "conversions_ns": 100,
+                    "copy_ns": 300,
+                    "peak_bytes": 4382720,
+                    "binary_bytes": 47616,
+                    "compile_ns": 402838600,
+                    "link_ns": 90270300
+                  }
+                ],
+                "median": {
+                  "cold_ns": 100,
+                  "repeated_ns": 7300,
+                  "conversions_ns": 100,
+                  "copy_ns": 300,
+                  "peak_bytes": 4378624,
+                  "binary_bytes": 47616,
+                  "compile_ns": 404213700,
+                  "link_ns": 90158400
+                }
+              }
+            },
+            "review": []
+          }
+        ],
+        "managed": {
+          "sites": 2,
+          "final_bytes": 0,
+          "peak": 288
+        },
+        "generation_us": [
+          {
+            "provider": 495519,
+            "link_check": 151980,
+            "project_create": 20449,
+            "project_build": 1709409,
+            "generation": 223230,
+            "total": 2600587
+          },
+          {
+            "provider": 498182,
+            "link_check": 146667,
+            "project_create": 17603,
+            "project_build": 1647291,
+            "generation": 231950,
+            "total": 2541693
+          },
+          {
+            "provider": 493979,
+            "link_check": 154111,
+            "project_create": 16372,
+            "project_build": 1690539,
+            "generation": 250209,
+            "total": 2605210
+          }
+        ],
+        "native": {
+          "owners": 2,
+          "retired": 2,
+          "releases": 2,
+          "pools": 6,
+          "drained": 6,
+          "created": 2,
+          "destroyed": 2
+        },
+        "release": {
+          "output": "41",
+          "preserved": {
+            "addapp.exe": "c855194ea955d5ae8117df0be61fb6f6127ba946b5c5851aa3193ae69cd8959d",
+            "bindings.dll": "3301945b8e3187cee6eb5ac54636ee5addc2d5a10cecdb17b5dc255b9f672ae1"
+          },
+          "repaired": "6144e3d7ab27a1d72487d737aab51a7ccff9b95f5c028324399427e9bf7c5fad"
+        },
+        "debug": {
+          "output": "41",
+          "preserved": {
+            "addapp.exe": "6144e3d7ab27a1d72487d737aab51a7ccff9b95f5c028324399427e9bf7c5fad",
+            "bindings.dll": "3301945b8e3187cee6eb5ac54636ee5addc2d5a10cecdb17b5dc255b9f672ae1",
+            "debug/addapp.exe": "c2abe032d6f6b1487ec346e52764423ea6074d04eb6f633456cd11245a6b426c",
+            "debug/addapp.meodbg.json": "fbc59baa817395a85aed10b08255785ad7aa418a9a4d1453806bb9661b0872e0",
+            "debug/bindings.dll": "3301945b8e3187cee6eb5ac54636ee5addc2d5a10cecdb17b5dc255b9f672ae1"
+          },
+          "repaired": "7ffb0fea9222208afa2aeb811b6d34249cc0e53228019f341fc96d84c60183f7"
+        }
+      }
+    },
+    "linux": {
+      "profile": {
+        "clang": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+        "compiler": "466a90e7e18b1f8e3dd2fcd9b1d8b2c42957c35d0fcde1dd5d2247e16fa59864",
+        "deployment": "11.0",
+        "mode": "control-linux",
+        "sdk": null,
+        "support": {
+          "bindings.py": "9d7a02700e40dbb0d694912f43b7fad02c996ae4e593789b5f947ee6caaac0ff",
+          "blocks.h": "3d394c414de6f86e23376d9229150fd406441dd60f1d0ff2e7a83d0890bd1dbf",
+          "blocks.py": "790c1b2cbf7166b14e8c5c1ab9ad23cada6113b5ca7d42ef85447a59c12e9078",
+          "delegates.h": "9691a087c91942839149ea4b3a40785daed6c951b0ca8e66835f26ae1baeacff",
+          "delegates.py": "82f0afc00579134e2cb0225e9d54bcfff03966dac3f1f8688b65a56631cda9d5",
+          "dispatch.h": "3cd2d2c8f49890e10f0c2ddd034bb6d51b92c58ef7637ab14adf0c241a7e67ce",
+          "dispatch.m": "1623a0fcf6ba6aa7248a0f5c9d1398c0d42366ef46d3f944f6c88a0904464b2b",
+          "inventory.py": "9a190438c8ed9313250ff07a431e1cb190a29c5dfc706b6057b7c1fa6a10a3b6",
+          "owners.h": "a7a63696a80ed3d33d917018547157d0a9428337522dee8ba128f48c01c7bbc3",
+          "ownership.py": "c9cbf1221b5c791f3ffeadb5e8a2482e69a1f9aa820079f237556dfcfb24afb7",
+          "snapshot.inc": "99652fca0b54b5e000ae22585f3768cea31bfd2720be51b39f84eb82df60aba4"
+        },
+        "target": "arm64-apple-macos11.0"
+      },
+      "badge": {
+        "control": {
+          "client": "7\n0\n8\n8\n8\n8\n7\n7\n1\n0",
+          "allocation_sites": 19,
+          "library": "0147de05dd3be68e180e3d7e722bf7a7f30e50744261fd96c8be99ac32a936b0"
+        }
+      },
+      "scalar": {
+        "sites": 7,
+        "final_bytes": 0,
+        "native_balance": 0
+      },
+      "ownership": {
+        "host": "linux",
+        "compiler": "466a90e7e18b1f8e3dd2fcd9b1d8b2c42957c35d0fcde1dd5d2247e16fa59864",
+        "library": "9c42dec1e7aeb4c35b8024ef59b3603891f06abe1ca9ebb77ee34e80c1e2b412",
+        "native": {
+          "sites": 27,
+          "ledger": {
+            "objects": 0,
+            "owners": 0,
+            "pools": 0,
+            "buffers": 0,
+            "retains": 6,
+            "releases": 17,
+            "transfers": 2,
+            "made": 32,
+            "destroyed": 32,
+            "pool_entries": 37,
+            "nested": 7,
+            "calls": 4,
+            "injected": 0,
+            "close_order": 4,
+            "reuse": 0,
+            "busy": 0
+          }
+        },
+        "managed": {
+          "sites": 17,
+          "ledger": {
+            "objects": 0,
+            "owners": 0,
+            "pools": 0,
+            "buffers": 0,
+            "retains": 2,
+            "releases": 9,
+            "transfers": 2,
+            "made": 13,
+            "destroyed": 13,
+            "pool_entries": 19,
+            "nested": 1,
+            "calls": 16,
+            "injected": 0,
+            "close_order": 2121,
+            "reuse": 0,
+            "busy": 0
+          },
+          "final_bytes": 0,
+          "release_order": {
+            "return": 21,
+            "throw": 21,
+            "cancel": 21,
+            "parent": 21,
+            "replace": 5,
+            "reuse": 5,
+            "explicit": 5
+          }
+        },
+        "sanitizers": "ASan, UBSan, LSan",
+        "release": {
+          "output": "7\n8\n0",
+          "preserved": {
+            "addapp": "adbd1a310d8f5e3757c2a66b17c016228d36f7eba8b438e68ecef86418af920d",
+            "libbindings.so": "9c42dec1e7aeb4c35b8024ef59b3603891f06abe1ca9ebb77ee34e80c1e2b412",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "repaired": "0a1fbc1fbc3b2d3e517d10655daa1994f95c0d541afeafd4b0bbd48135bf2286"
+        },
+        "debug": {
+          "output": "7\n8\n0",
+          "preserved": {
+            "addapp": "0a1fbc1fbc3b2d3e517d10655daa1994f95c0d541afeafd4b0bbd48135bf2286",
+            "libbindings.so": "9c42dec1e7aeb4c35b8024ef59b3603891f06abe1ca9ebb77ee34e80c1e2b412",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "debug/libbindings.so": "9c42dec1e7aeb4c35b8024ef59b3603891f06abe1ca9ebb77ee34e80c1e2b412",
+            "debug/addapp.meodbg.json": "f7567f4f319ea38431040dc98d4ace5723001f951acd2c9fd9e36e751e6835e9",
+            "debug/addapp": "67895d9bbc4b3366bd0846c9c42fdea6a5672c7cce6e9af6d07a3e781eed3da4"
+          },
+          "repaired": "a3aeea2c45e99173cc49a137d29c6a9308301092eba112f3bf2bddbec165fb31"
+        }
+      },
+      "delegates": {
+        "host": "linux",
+        "compiler": "466a90e7e18b1f8e3dd2fcd9b1d8b2c42957c35d0fcde1dd5d2247e16fa59864",
+        "library": "0e13f69e357a6eae2ccaebae9d58f1f5f586c82f42bc3b53ad90500d1d4c3015",
+        "native": {
+          "reference": {
+            "made": 2,
+            "destroyed": 2,
+            "delegates": 6,
+            "deallocations": 6,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 6,
+            "suppressed": 14,
+            "optional_present": 3,
+            "optional_absent": 3,
+            "reused": 2,
+            "detached": 6,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 6
+          },
+          "generated": {
+            "made": 2,
+            "destroyed": 2,
+            "delegates": 6,
+            "deallocations": 6,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 6,
+            "suppressed": 14,
+            "optional_present": 3,
+            "optional_absent": 3,
+            "reused": 2,
+            "detached": 6,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 6
+          },
+          "total": {
+            "made": 10,
+            "destroyed": 10,
+            "delegates": 22,
+            "deallocations": 22,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 15,
+            "suppressed": 45,
+            "optional_present": 8,
+            "optional_absent": 7,
+            "reused": 5,
+            "detached": 18,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 22
+          }
+        },
+        "managed": {
+          "sites": 8,
+          "final_bytes": 0,
+          "normal": {
+            "made": 4,
+            "destroyed": 4,
+            "delegates": 6,
+            "deallocations": 6,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 3,
+            "suppressed": 11,
+            "optional_present": 2,
+            "optional_absent": 1,
+            "reused": 0,
+            "detached": 5,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 6
+          },
+          "cancel": {
+            "made": 1,
+            "destroyed": 1,
+            "delegates": 1,
+            "deallocations": 1,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 0,
+            "suppressed": 2,
+            "optional_present": 0,
+            "optional_absent": 0,
+            "reused": 0,
+            "detached": 1,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 1
+          },
+          "fatal": {
+            "made": 2,
+            "destroyed": 2,
+            "delegates": 1,
+            "deallocations": 1,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 0,
+            "suppressed": 2,
+            "optional_present": 0,
+            "optional_absent": 0,
+            "reused": 0,
+            "detached": 1,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 1
+          }
+        },
+        "sanitizers": "ASan, UBSan, LSan",
+        "release": {
+          "output": "7\n17\n-20\n42\n0",
+          "preserved": {
+            "addapp": "2da62e3d0b2bfd053064ae40ac2fdbe91e7dbe662f840ce5abfbe791044e9c31",
+            "libbindings.so": "0e13f69e357a6eae2ccaebae9d58f1f5f586c82f42bc3b53ad90500d1d4c3015",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "repaired": "b3013483d1b721599861ec3aea360e4006fce35e2d9be67e89676f3e976d8aeb"
+        },
+        "debug": {
+          "output": "7\n17\n-20\n42\n0",
+          "preserved": {
+            "addapp": "b3013483d1b721599861ec3aea360e4006fce35e2d9be67e89676f3e976d8aeb",
+            "libbindings.so": "0e13f69e357a6eae2ccaebae9d58f1f5f586c82f42bc3b53ad90500d1d4c3015",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "debug/libbindings.so": "0e13f69e357a6eae2ccaebae9d58f1f5f586c82f42bc3b53ad90500d1d4c3015",
+            "debug/addapp.meodbg.json": "718526ad6b09a47fb2d870521b09fe6d5a9db7fbf2aa4d0328dbcc6737c81112",
+            "debug/addapp": "f3add76080c1b0d42de318c8c30951308ffb8f97fff0f5e788cfd8a1bd105923"
+          },
+          "repaired": "fd656f014d17293e75831376636984686479e8fcadde0a62325a082a3303c0d5"
+        }
+      },
+      "dispatch": {
+        "exports": [
+          "trial_call",
+          "trial_close",
+          "trial_live",
+          "trial_open",
+          "trial_start",
+          "trial_status"
+        ],
+        "-O0": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+        "-O2": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+        "sanitizers": "ASan, UBSan, LSan",
+        "ledger": {
+          "sites": 10,
+          "exits": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "final_bytes": 0,
+          "native_mask": 0
+        },
+        "provider": "05f9cf79354e2044926c19e88e67832929dfaf918c3c12c5faa314dd1851eb7d",
+        "release": {
+          "output": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+          "rejection": "native library 1 is malformed, unsupported, or incompatible with Linux x86-64",
+          "preserved": {
+            "addapp": "65e8312af4d01c99a9bc0d35596d29c4a1df8b10f42b2c2ec2015fbf84dc2d46",
+            "libtrial.so": "05f9cf79354e2044926c19e88e67832929dfaf918c3c12c5faa314dd1851eb7d",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "repaired": "103dd3f4b00017e07463022d50ead726345fef758c7b9a833758bb29183292ee"
+        },
+        "debug": {
+          "output": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+          "rejection": "native library 1 is malformed, unsupported, or incompatible with Linux x86-64",
+          "preserved": {
+            "addapp": "103dd3f4b00017e07463022d50ead726345fef758c7b9a833758bb29183292ee",
+            "libtrial.so": "05f9cf79354e2044926c19e88e67832929dfaf918c3c12c5faa314dd1851eb7d",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "debug/libtrial.so": "05f9cf79354e2044926c19e88e67832929dfaf918c3c12c5faa314dd1851eb7d",
+            "debug/addapp.meodbg.json": "b13d6e9c1769b65700e28686e5941174d73bad818a757627fa197dd581638008",
+            "debug/addapp": "87f148060d744b98e167af8c47d92eee781fbf28eb76947861a1a531735ceddf"
+          },
+          "repaired": "de6e262b4676d9fc1395b12e1880ebf72056d1534c2cfb3fd0c19e79362f862b"
+        },
+        "compiler": "466a90e7e18b1f8e3dd2fcd9b1d8b2c42957c35d0fcde1dd5d2247e16fa59864",
+        "oracle": "control.c",
+        "operations": [
+          "constant",
+          "get",
+          "set",
+          "sum",
+          "flag",
+          "scale"
+        ],
+        "reference": {
+          "values": {
+            "calls": "4096",
+            "total": "86016",
+            "create": "1",
+            "constant": "21",
+            "get": "21",
+            "set": "41",
+            "sum": "42",
+            "flag": "1,0",
+            "scale": "3.25",
+            "byte": "255,-1",
+            "maybe": "1,1",
+            "nil": "0",
+            "missing": "0",
+            "throwing": "-4",
+            "pair": "7,1.5",
+            "large": "3,5,8",
+            "copy": "41",
+            "release": "2,2",
+            "null_factory": "0",
+            "failed_copy": "1",
+            "balanced": "4,4",
+            "BOOL": "1",
+            "NSInteger": "8",
+            "NSUInteger": "8",
+            "int": "4",
+            "pointer": "8",
+            "float": "4",
+            "double": "8",
+            "layout.point": "16,8,0,8",
+            "layout.range": "24,8,0,8,16"
+          },
+          "encodings": {}
+        },
+        "profile": "portable C"
+      },
+      "blocks": {
+        "native": {
+          "captures": 9,
+          "freed": 9,
+          "bridge_copies": 8,
+          "bridge_releases": 8,
+          "starts": 6,
+          "stops": 6,
+          "done": 6,
+          "pool_entries": 10,
+          "pool_exits": 10,
+          "provider_copies": 10,
+          "provider_releases": 10,
+          "failed_posts": 1,
+          "full": 2,
+          "closed": 6,
+          "reentry": 1,
+          "reserved": 0,
+          "providers": 8,
+          "destroyed": 8
+        },
+        "managed": {
+          "sites": 62,
+          "final_bytes": 0,
+          "peak": 1504
+        },
+        "normal": {
+          "captures": 5,
+          "freed": 5,
+          "bridge_copies": 4,
+          "bridge_releases": 4,
+          "starts": 2,
+          "stops": 2,
+          "done": 2,
+          "pool_entries": 6,
+          "pool_exits": 6,
+          "provider_copies": 4,
+          "provider_releases": 4,
+          "failed_posts": 1,
+          "full": 1,
+          "closed": 2,
+          "reentry": 0,
+          "reserved": 0,
+          "providers": 4,
+          "destroyed": 4
+        },
+        "exits": {
+          "isolate": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 2,
+            "provider_releases": 2,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          },
+          "dispatch": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 1,
+            "provider_releases": 1,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          },
+          "full_cancel": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 1,
+            "provider_releases": 1,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          },
+          "fatal": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 1,
+            "provider_releases": 1,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          },
+          "shutdown": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 1,
+            "provider_releases": 1,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          }
+        },
+        "distribution": {
+          "exports": [
+            "mb_Feed_c_newFeed_",
+            "mb_Feed_c_newFeed__stop",
+            "mb_Feed_c_newOnce_",
+            "mb_Feed_c_newOnce__stop",
+            "mb_Feed_c_reply_"
+          ],
+          "dependencies": [
+            "libc.so.6",
+            "ld-linux-x86-64.so.2"
+          ],
+          "hashes": {
+            "bindings.h": "c673c9d12bca21ed3e28eb0cbb85adb77479def0ee7dc5f9d29e2d9544308610",
+            "libbindings.so": "c696a00b3b83f2288abaf38d40dc8a7f61fcccdf27a063e2a7754f24c9023893",
+            "meo.toml": "6fee8de29cb27e28731d8b39117c3e937da2fb354f291d219e2ecff91e58fdb3",
+            "src/notices/bindings.meo": "933c1041f9d2d2d1eee68eb69a2b98d8844bbac9e7bab511fbdcf1b932b5c027",
+            "src/notices/main.meo": "c0b0c1acb9c6d5c7fce4418af59cebd3fb658b6280042f562e55ea367f950063",
+            "support.h": "520e37e94df0c4c50999c7f860c3a9d11cc680ac86351a20ae514f810e161cf1"
+          },
+          "bytes": 11008,
+          "generated_bytes": 5663,
+          "provider_bytes": 8624
+        },
+        "release": {
+          "output": "9\n-7\n2\n3\n4\n42",
+          "preserved": {
+            "addapp": "a31889930d1621be506026b5215011649fda6f97d0906f69ceff2e3d3bfbcbea",
+            "libbindings.so": "c696a00b3b83f2288abaf38d40dc8a7f61fcccdf27a063e2a7754f24c9023893",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "repaired": "4068ea6a1e80a37f41f8ae30489c2309de1a70f8f02776ee266298afee29287c"
+        },
+        "debug": {
+          "output": "9\n-7\n2\n3\n4\n42",
+          "preserved": {
+            "addapp": "4068ea6a1e80a37f41f8ae30489c2309de1a70f8f02776ee266298afee29287c",
+            "libbindings.so": "c696a00b3b83f2288abaf38d40dc8a7f61fcccdf27a063e2a7754f24c9023893",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "debug/libbindings.so": "c696a00b3b83f2288abaf38d40dc8a7f61fcccdf27a063e2a7754f24c9023893",
+            "debug/addapp.meodbg.json": "b9fb3162ca4b8f991db635ec9909ae7b321d595f4ab5bf6e3ed72925b70dfb4b",
+            "debug/addapp": "33646d536342d2a6a63e004e3bc25205c1778c7877e6c884bd357cc9b316c173"
+          },
+          "repaired": "0ad050ae98deb6d619930a00e16e8b04daca5eeb7bde26bb51231c6f1d546974"
+        }
+      },
+      "frameworks": {
+        "route": "portable CPU",
+        "cpu": 1120,
+        "distribution": {
+          "exports": [
+            "mb_TransferJob_c_appkit",
+            "mb_TransferJob_c_foundation",
+            "mb_TransferJob_c_newCopy_",
+            "mb_TransferJob_c_newCopy__stop",
+            "mb_TransferJob_c_newHeld_",
+            "mb_TransferJob_c_newHeld__stop"
+          ],
+          "dependencies": [
+            "libc.so.6",
+            "ld-linux-x86-64.so.2"
+          ],
+          "hashes": {
+            "bindings.h": "288ce3261ec92f4ef501fc04b9f82b79d694837627386b71a59a100f188e2b97",
+            "libbindings.so": "204fc46c979830c0a82299d69ebfd1527228cfce85f85e1035e696a39b122eb0",
+            "meo.toml": "8dbf3ac2c8bf985f8d9360003a3a39f861ca2f06357f787330a6f012ce23f511",
+            "src/desktop/bindings.meo": "df84412fbcdba2312e1b37dc629eac2affc3d6294176af35d118e98743fc436d",
+            "src/desktop/main.meo": "fa0c3496e3de9a609f574328a12fe6b74c7eddbcd2f93e0ce2a0cb29e12ad6e5",
+            "support.h": "e819fd57941abfbd37d813cbcb1ea0c6bdac844874def3833ef9fd1748d80389"
+          },
+          "bytes": 10638,
+          "generated_bytes": 6651,
+          "provider_bytes": 8352
+        },
+        "ledger": [
+          "peak 1164 final 0",
+          "allocation attempts 42"
+        ],
+        "release": {
+          "output": "1120\n1234\n1120\n0",
+          "preserved": {
+            "addapp": "d9c48eed8a83308f2873da905ffcff192d2abed3cf390b0d15e4765b60bcbe54",
+            "libbindings.so": "204fc46c979830c0a82299d69ebfd1527228cfce85f85e1035e696a39b122eb0",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "repaired": "69754123f9983e6772c3cfc347e16e61046ba96bb43bcc282479b2cb1a4ee2c6"
+        },
+        "debug": {
+          "output": "1120\n1234\n1120\n0",
+          "preserved": {
+            "addapp": "69754123f9983e6772c3cfc347e16e61046ba96bb43bcc282479b2cb1a4ee2c6",
+            "libbindings.so": "204fc46c979830c0a82299d69ebfd1527228cfce85f85e1035e696a39b122eb0",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "debug/libbindings.so": "204fc46c979830c0a82299d69ebfd1527228cfce85f85e1035e696a39b122eb0",
+            "debug/addapp.meodbg.json": "ec56785e97d025f762151a594b9538b6db103bf44a114f4407f2daeb20b9405e",
+            "debug/addapp": "60a9b28fb705b36df1e54304b1792fe569c9af541ae635be6c0b6456627cc5ab"
+          },
+          "repaired": "6348107be53132418b5757c411f912f6f49aa11ff3fd7e66694ed19c075c97f1"
+        }
+      },
+      "ordinary": {
+        "distribution": {
+          "exports": [
+            "mb_MEOReference_c_defaultValue",
+            "mb_MEOReference_c_newWithValue_",
+            "mb_MEOReference_i_add_to_",
+            "mb_MEOReference_i_copy",
+            "mb_MEOReference_i_firstByte_",
+            "mb_MEOReference_i_matchesNumber_",
+            "mb_MEOReference_i_maybe_",
+            "mb_MEOReference_i_scale_by_",
+            "mb_MEOReference_i_setValue_",
+            "mb_MEOReference_i_value",
+            "mb_release_MEOReference"
+          ],
+          "dependencies": [
+            "libc.so.6"
+          ],
+          "hashes": {
+            "bindings.h": "2c9cf1489510cf516b4613ba1e3fc4055372de9dac4a26233860b650bcf0bfb6",
+            "libbindings.so": "fb660a6be499d52da25b3816cae58d9f5205a4f3607b301e4e1ec3d859ee1086",
+            "meo.toml": "f8b41ae9e566580c5ef163f861dbc2c047309d0bac80ac2305118cb802f8cc86",
+            "src/ordinary/bindings.meo": "059de0957b753963b24b3c716acacf80c1d3cc3f5fef0d12ca5782e26f88ad09",
+            "src/ordinary/main.meo": "391606ebf76d4b9d911d8c1efccf8bb09a96e133a0c8553259d23f8f41691e0e",
+            "support.h": "c6e2d9ef54bbb345ec8157095933a7752cca53fe9d4f53184de74b19b92eb90d"
+          },
+          "bytes": 12963,
+          "generated_bytes": 8748,
+          "provider_bytes": 8120
+        },
+        "selectors": [
+          "newWithValue:",
+          "defaultValue",
+          "add:to:",
+          "matchesNumber:",
+          "scale:by:",
+          "firstByte:",
+          "maybe:",
+          "copy",
+          "value",
+          "setValue:",
+          "release"
+        ],
+        "limits": {
+          "generation_ms_for_frozen_input": 2000,
+          "cold_additional_ns": 100000,
+          "repeated_ratio": 2.0,
+          "repeated_additional_ns_per_call": 100,
+          "compile_link_each_ratio": 1.5,
+          "compile_link_each_additional_ms": 50,
+          "binary_additional_bytes": 65536,
+          "peak_additional_bytes": 1048576,
+          "outstanding_after_teardown": 0
+        },
+        "comparisons": [
+          {
+            "calls": 4096,
+            "reference": {
+              "observed": {
+                "values": {
+                  "calls": "4096",
+                  "total": "86016",
+                  "create": "1",
+                  "constant": "21",
+                  "get": "21",
+                  "set": "41",
+                  "sum": "42",
+                  "flag": "1,0",
+                  "scale": "3.25",
+                  "byte": "255,-1",
+                  "maybe": "1,1",
+                  "nil": "0",
+                  "missing": "0",
+                  "throwing": "-4",
+                  "pair": "7,1.5",
+                  "large": "3,5,8",
+                  "copy": "41",
+                  "release": "2,2",
+                  "null_factory": "0",
+                  "failed_copy": "1",
+                  "balanced": "4,4",
+                  "BOOL": "1",
+                  "NSInteger": "8",
+                  "NSUInteger": "8",
+                  "int": "4",
+                  "pointer": "8",
+                  "float": "4",
+                  "double": "8",
+                  "layout.point": "16,8,0,8",
+                  "layout.range": "24,8,0,8,16"
+                },
+                "encodings": {}
+              },
+              "-O0": {
+                "samples": [
+                  {
+                    "cold_ns": 80,
+                    "repeated_ns": 9478,
+                    "peak_bytes": 2060288,
+                    "binary_bytes": 17144,
+                    "compile_ns": 40305596,
+                    "link_ns": 116419692
+                  },
+                  {
+                    "cold_ns": 90,
+                    "repeated_ns": 9467,
+                    "peak_bytes": 2060288,
+                    "binary_bytes": 17144,
+                    "compile_ns": 39407396,
+                    "link_ns": 118810873
+                  },
+                  {
+                    "cold_ns": 90,
+                    "repeated_ns": 9478,
+                    "peak_bytes": 2056192,
+                    "binary_bytes": 17144,
+                    "compile_ns": 40165134,
+                    "link_ns": 113615445
+                  }
+                ],
+                "median": {
+                  "cold_ns": 90,
+                  "repeated_ns": 9478,
+                  "peak_bytes": 2060288,
+                  "binary_bytes": 17144,
+                  "compile_ns": 40165134,
+                  "link_ns": 116419692
+                }
+              },
+              "-O2": {
+                "samples": [
+                  {
+                    "cold_ns": 170,
+                    "repeated_ns": 5200,
+                    "peak_bytes": 2060288,
+                    "binary_bytes": 16472,
+                    "compile_ns": 61079469,
+                    "link_ns": 119950859
+                  },
+                  {
+                    "cold_ns": 120,
+                    "repeated_ns": 5169,
+                    "peak_bytes": 2064384,
+                    "binary_bytes": 16472,
+                    "compile_ns": 60920691,
+                    "link_ns": 109471421
+                  },
+                  {
+                    "cold_ns": 111,
+                    "repeated_ns": 5199,
+                    "peak_bytes": 2064384,
+                    "binary_bytes": 16472,
+                    "compile_ns": 61188524,
+                    "link_ns": 112550902
+                  }
+                ],
+                "median": {
+                  "cold_ns": 120,
+                  "repeated_ns": 5199,
+                  "peak_bytes": 2064384,
+                  "binary_bytes": 16472,
+                  "compile_ns": 61079469,
+                  "link_ns": 112550902
+                }
+              },
+              "sanitizers": "ASan, UBSan, LSan"
+            },
+            "badge": {
+              "observed": {
+                "values": {
+                  "calls": "4096",
+                  "total": "86016",
+                  "get": "21"
+                },
+                "encodings": {}
+              },
+              "-O0": {
+                "samples": [
+                  {
+                    "cold_ns": 411,
+                    "repeated_ns": 15529,
+                    "peak_bytes": 1949696,
+                    "binary_bytes": 16688,
+                    "compile_ns": 34844002,
+                    "link_ns": 116727107
+                  },
+                  {
+                    "cold_ns": 350,
+                    "repeated_ns": 15529,
+                    "peak_bytes": 1953792,
+                    "binary_bytes": 16688,
+                    "compile_ns": 32702218,
+                    "link_ns": 116575804
+                  },
+                  {
+                    "cold_ns": 360,
+                    "repeated_ns": 15540,
+                    "peak_bytes": 1949696,
+                    "binary_bytes": 16688,
+                    "compile_ns": 33148193,
+                    "link_ns": 114765362
+                  }
+                ],
+                "median": {
+                  "cold_ns": 360,
+                  "repeated_ns": 15529,
+                  "peak_bytes": 1949696,
+                  "binary_bytes": 16688,
+                  "compile_ns": 33148193,
+                  "link_ns": 116575804
+                }
+              },
+              "-O2": {
+                "samples": [
+                  {
+                    "cold_ns": 381,
+                    "repeated_ns": 15539,
+                    "peak_bytes": 1949696,
+                    "binary_bytes": 16584,
+                    "compile_ns": 45354246,
+                    "link_ns": 115667583
+                  },
+                  {
+                    "cold_ns": 311,
+                    "repeated_ns": 15539,
+                    "peak_bytes": 1953792,
+                    "binary_bytes": 16584,
+                    "compile_ns": 46136145,
+                    "link_ns": 106794823
+                  },
+                  {
+                    "cold_ns": 321,
+                    "repeated_ns": 15539,
+                    "peak_bytes": 1949696,
+                    "binary_bytes": 16584,
+                    "compile_ns": 46102361,
+                    "link_ns": 116011658
+                  }
+                ],
+                "median": {
+                  "cold_ns": 321,
+                  "repeated_ns": 15539,
+                  "peak_bytes": 1949696,
+                  "binary_bytes": 16584,
+                  "compile_ns": 46102361,
+                  "link_ns": 115667583
+                }
+              },
+              "sanitizers": "ASan, UBSan, LSan"
+            },
+            "reference_cost": {
+              "-O0": {
+                "samples": [
+                  {
+                    "conversions_ns": 90,
+                    "copy_ns": 80
+                  },
+                  {
+                    "conversions_ns": 101,
+                    "copy_ns": 90
+                  },
+                  {
+                    "conversions_ns": 100,
+                    "copy_ns": 80
+                  }
+                ],
+                "median": {
+                  "conversions_ns": 100,
+                  "copy_ns": 80
+                }
+              },
+              "-O2": {
+                "samples": [
+                  {
+                    "conversions_ns": 30,
+                    "copy_ns": 60
+                  },
+                  {
+                    "conversions_ns": 50,
+                    "copy_ns": 110
+                  },
+                  {
+                    "conversions_ns": 20,
+                    "copy_ns": 60
+                  }
+                ],
+                "median": {
+                  "conversions_ns": 30,
+                  "copy_ns": 60
+                }
+              }
+            },
+            "candidate": {
+              "-O0": {
+                "samples": [
+                  {
+                    "cold_ns": 351,
+                    "repeated_ns": 12654,
+                    "conversions_ns": 821,
+                    "copy_ns": 360,
+                    "peak_bytes": 1957888,
+                    "binary_bytes": 17112,
+                    "compile_ns": 36021379,
+                    "link_ns": 118685117
+                  },
+                  {
+                    "cold_ns": 411,
+                    "repeated_ns": 12654,
+                    "conversions_ns": 842,
+                    "copy_ns": 371,
+                    "peak_bytes": 1949696,
+                    "binary_bytes": 17112,
+                    "compile_ns": 35910581,
+                    "link_ns": 119663120
+                  },
+                  {
+                    "cold_ns": 360,
+                    "repeated_ns": 12634,
+                    "conversions_ns": 841,
+                    "copy_ns": 360,
+                    "peak_bytes": 1957888,
+                    "binary_bytes": 17112,
+                    "compile_ns": 35729930,
+                    "link_ns": 99635076
+                  }
+                ],
+                "median": {
+                  "cold_ns": 360,
+                  "repeated_ns": 12654,
+                  "conversions_ns": 841,
+                  "copy_ns": 360,
+                  "peak_bytes": 1957888,
+                  "binary_bytes": 17112,
+                  "compile_ns": 35910581,
+                  "link_ns": 118685117
+                }
+              },
+              "-O2": {
+                "samples": [
+                  {
+                    "cold_ns": 361,
+                    "repeated_ns": 7273,
+                    "conversions_ns": 842,
+                    "copy_ns": 361,
+                    "peak_bytes": 1953792,
+                    "binary_bytes": 16984,
+                    "compile_ns": 62005555,
+                    "link_ns": 118558299
+                  },
+                  {
+                    "cold_ns": 361,
+                    "repeated_ns": 7274,
+                    "conversions_ns": 791,
+                    "copy_ns": 311,
+                    "peak_bytes": 1957888,
+                    "binary_bytes": 16984,
+                    "compile_ns": 61264636,
+                    "link_ns": 116136922
+                  },
+                  {
+                    "cold_ns": 350,
+                    "repeated_ns": 7274,
+                    "conversions_ns": 812,
+                    "copy_ns": 361,
+                    "peak_bytes": 1953792,
+                    "binary_bytes": 16984,
+                    "compile_ns": 60669507,
+                    "link_ns": 119494270
+                  }
+                ],
+                "median": {
+                  "cold_ns": 361,
+                  "repeated_ns": 7274,
+                  "conversions_ns": 812,
+                  "copy_ns": 361,
+                  "peak_bytes": 1953792,
+                  "binary_bytes": 16984,
+                  "compile_ns": 61264636,
+                  "link_ns": 118558299
+                }
+              }
+            },
+            "review": []
+          }
+        ],
+        "managed": {
+          "sites": 2,
+          "final_bytes": 0,
+          "peak": 288
+        },
+        "generation_us": [
+          {
+            "provider": 114751,
+            "link_check": 114533,
+            "project_create": 1765,
+            "project_build": 365190,
+            "generation": 143056,
+            "total": 739295
+          },
+          {
+            "provider": 114482,
+            "link_check": 64337,
+            "project_create": 1759,
+            "project_build": 365275,
+            "generation": 138788,
+            "total": 684641
+          },
+          {
+            "provider": 114420,
+            "link_check": 64202,
+            "project_create": 1729,
+            "project_build": 365003,
+            "generation": 138812,
+            "total": 684166
+          }
+        ],
+        "native": {
+          "owners": 2,
+          "retired": 2,
+          "releases": 2,
+          "pools": 6,
+          "drained": 6,
+          "created": 2,
+          "destroyed": 2
+        },
+        "release": {
+          "output": "41",
+          "preserved": {
+            "addapp": "b6d03094b5f632451d3ed49337c7b33a294b53cb6a9fe228c20f3f2cedd036e6",
+            "libbindings.so": "fb660a6be499d52da25b3816cae58d9f5205a4f3607b301e4e1ec3d859ee1086",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "repaired": "abe3502b4e7a6639570d88850e7eff371665967a596f340b560f58be1abc008d"
+        },
+        "debug": {
+          "output": "41",
+          "preserved": {
+            "addapp": "abe3502b4e7a6639570d88850e7eff371665967a596f340b560f58be1abc008d",
+            "libbindings.so": "fb660a6be499d52da25b3816cae58d9f5205a4f3607b301e4e1ec3d859ee1086",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "debug/libbindings.so": "fb660a6be499d52da25b3816cae58d9f5205a4f3607b301e4e1ec3d859ee1086",
+            "debug/addapp.meodbg.json": "f09ca72be33998126acd7ff9eb8babeb59d602dcebf9fdfe6d62b9c18d7e0d72",
+            "debug/addapp": "16594e0b114cc01c27fc8459d0d28ecf6a0b0aa5b3de9c56e90d212f5c5a00a8"
+          },
+          "repaired": "5cc3f68b439138e7e4109b8be978affee0d95d530a9883d52c2389d0e9bfa9e8"
+        }
+      }
+    },
+    "macos": {
+      "profile": {
+        "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+        "compiler": "c30bee7bdf9db3a9eb047e3a642eba3f0e4edaf478420133c36e87ce3a48a353",
+        "deployment": "11.0",
+        "mode": "apple",
+        "sdk": {
+          "build": "26B118",
+          "version": "27.2"
+        },
+        "support": {
+          "bindings.py": "9d7a02700e40dbb0d694912f43b7fad02c996ae4e593789b5f947ee6caaac0ff",
+          "blocks.h": "3d394c414de6f86e23376d9229150fd406441dd60f1d0ff2e7a83d0890bd1dbf",
+          "blocks.py": "790c1b2cbf7166b14e8c5c1ab9ad23cada6113b5ca7d42ef85447a59c12e9078",
+          "delegates.h": "9691a087c91942839149ea4b3a40785daed6c951b0ca8e66835f26ae1baeacff",
+          "delegates.py": "82f0afc00579134e2cb0225e9d54bcfff03966dac3f1f8688b65a56631cda9d5",
+          "dispatch.h": "3cd2d2c8f49890e10f0c2ddd034bb6d51b92c58ef7637ab14adf0c241a7e67ce",
+          "dispatch.m": "1623a0fcf6ba6aa7248a0f5c9d1398c0d42366ef46d3f944f6c88a0904464b2b",
+          "inventory.py": "9a190438c8ed9313250ff07a431e1cb190a29c5dfc706b6057b7c1fa6a10a3b6",
+          "owners.h": "a7a63696a80ed3d33d917018547157d0a9428337522dee8ba128f48c01c7bbc3",
+          "ownership.py": "c9cbf1221b5c791f3ffeadb5e8a2482e69a1f9aa820079f237556dfcfb24afb7",
+          "snapshot.inc": "99652fca0b54b5e000ae22585f3768cea31bfd2720be51b39f84eb82df60aba4"
+        },
+        "target": "arm64-apple-macos11.0"
+      },
+      "badge": {
+        "control": {
+          "client": "7\n0\n8\n8\n8\n8\n7\n7\n1\n0",
+          "allocation_sites": 19,
+          "library": "e7f273d96cd9678760f0e82e493d9467df6189463f8e180d76147cc0542c4464"
+        },
+        "objective-c": {
+          "client": "7\n0\n8\n8\n8\n8\n7\n7\n1\n0",
+          "allocation_sites": 19,
+          "library": "978aed4757c17e941b298015ded574636fab8c7ec489b2ce22fbcfb6c510fa5c"
+        }
+      },
+      "scalar": {
+        "sites": 7,
+        "final_bytes": 0,
+        "native_balance": 0
+      },
+      "ownership": {
+        "host": "darwin",
+        "compiler": "c30bee7bdf9db3a9eb047e3a642eba3f0e4edaf478420133c36e87ce3a48a353",
+        "library": "e812a8c0c432c8122c42fd5839cf59a68a6410cba99a354e897fcaa567c48769",
+        "native": {
+          "sites": 27,
+          "ledger": {
+            "objects": 0,
+            "owners": 0,
+            "pools": 0,
+            "buffers": 0,
+            "retains": 6,
+            "releases": 17,
+            "transfers": 3,
+            "made": 34,
+            "destroyed": 34,
+            "pool_entries": 41,
+            "nested": 7,
+            "calls": 4,
+            "injected": 0,
+            "close_order": 4,
+            "reuse": 0,
+            "busy": 0
+          }
+        },
+        "managed": {
+          "sites": 17,
+          "ledger": {
+            "objects": 0,
+            "owners": 0,
+            "pools": 0,
+            "buffers": 0,
+            "retains": 2,
+            "releases": 9,
+            "transfers": 2,
+            "made": 13,
+            "destroyed": 13,
+            "pool_entries": 19,
+            "nested": 1,
+            "calls": 16,
+            "injected": 0,
+            "close_order": 2121,
+            "reuse": 0,
+            "busy": 0
+          },
+          "final_bytes": 0,
+          "release_order": {
+            "return": 21,
+            "throw": 21,
+            "cancel": 21,
+            "parent": 21,
+            "replace": 5,
+            "reuse": 5,
+            "explicit": 5
+          }
+        },
+        "sanitizers": "ASan, UBSan",
+        "release": {
+          "output": "7\n8\n0",
+          "preserved": {
+            "libbindings.dylib": "e812a8c0c432c8122c42fd5839cf59a68a6410cba99a354e897fcaa567c48769",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "addapp": "5c1aae045e7a3adbe5bac3ae3323469fbd57c1c95d5626e72658e45d3b68cf11"
+          },
+          "repaired": "5c1aae045e7a3adbe5bac3ae3323469fbd57c1c95d5626e72658e45d3b68cf11"
+        },
+        "debug": {
+          "output": "7\n8\n0",
+          "preserved": {
+            "libbindings.dylib": "e812a8c0c432c8122c42fd5839cf59a68a6410cba99a354e897fcaa567c48769",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "addapp": "5c1aae045e7a3adbe5bac3ae3323469fbd57c1c95d5626e72658e45d3b68cf11",
+            "debug/libbindings.dylib": "e812a8c0c432c8122c42fd5839cf59a68a6410cba99a354e897fcaa567c48769",
+            "debug/addapp": "f0cd3aac4a850f06cec7697106c2cdf32598d0ce5da7b6b59d537100b2d0a6de",
+            "debug/addapp.meodbg.json": "791d12def4a88a3ad6750e0980f6204c632750ad514b8642b2450a7bbaff8c2c",
+            "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+            "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "d9074889916afbf9e0fbbafe8dffc65e8d27addd9ff788f0818727d702bec97d",
+            "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "c81bdb4339a20fc65315790dfc025e51096c1ea0eb1d231daddc3832d79a6445"
+          },
+          "repaired": "f3c1b4c104bd1093f6bac1b1914fd4047cc8345915cbb4bcc678cb544eccffb8"
+        }
+      },
+      "delegates": {
+        "host": "darwin",
+        "compiler": "c30bee7bdf9db3a9eb047e3a642eba3f0e4edaf478420133c36e87ce3a48a353",
+        "library": "222fdfa367a787d839178cf2bf3c8a77fc433715dcc0609a3cd6865c1d02c718",
+        "native": {
+          "reference": {
+            "made": 2,
+            "destroyed": 2,
+            "delegates": 6,
+            "deallocations": 6,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 6,
+            "suppressed": 14,
+            "optional_present": 3,
+            "optional_absent": 3,
+            "reused": 2,
+            "detached": 6,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 6
+          },
+          "generated": {
+            "made": 2,
+            "destroyed": 2,
+            "delegates": 6,
+            "deallocations": 6,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 6,
+            "suppressed": 14,
+            "optional_present": 3,
+            "optional_absent": 3,
+            "reused": 2,
+            "detached": 6,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 6
+          },
+          "total": {
+            "made": 10,
+            "destroyed": 10,
+            "delegates": 23,
+            "deallocations": 23,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 16,
+            "suppressed": 46,
+            "optional_present": 9,
+            "optional_absent": 7,
+            "reused": 5,
+            "detached": 18,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 23
+          }
+        },
+        "managed": {
+          "sites": 8,
+          "final_bytes": 0,
+          "normal": {
+            "made": 4,
+            "destroyed": 4,
+            "delegates": 6,
+            "deallocations": 6,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 3,
+            "suppressed": 11,
+            "optional_present": 2,
+            "optional_absent": 1,
+            "reused": 0,
+            "detached": 5,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 6
+          },
+          "cancel": {
+            "made": 1,
+            "destroyed": 1,
+            "delegates": 1,
+            "deallocations": 1,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 0,
+            "suppressed": 2,
+            "optional_present": 0,
+            "optional_absent": 0,
+            "reused": 0,
+            "detached": 1,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 1
+          },
+          "fatal": {
+            "made": 2,
+            "destroyed": 2,
+            "delegates": 1,
+            "deallocations": 1,
+            "observers": 0,
+            "retained": 0,
+            "queued": 0,
+            "delivered": 0,
+            "suppressed": 2,
+            "optional_present": 0,
+            "optional_absent": 0,
+            "reused": 0,
+            "detached": 1,
+            "owners": 0,
+            "pools": 0,
+            "attempts": 1
+          }
+        },
+        "sanitizers": "ASan, UBSan",
+        "release": {
+          "output": "7\n17\n-20\n42\n0",
+          "preserved": {
+            "libbindings.dylib": "222fdfa367a787d839178cf2bf3c8a77fc433715dcc0609a3cd6865c1d02c718",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "addapp": "c069c974ea34f4122ec51b9c74f64070a58544c01ebc990d19a6cbe68ff78d33"
+          },
+          "repaired": "c069c974ea34f4122ec51b9c74f64070a58544c01ebc990d19a6cbe68ff78d33"
+        },
+        "debug": {
+          "output": "7\n17\n-20\n42\n0",
+          "preserved": {
+            "libbindings.dylib": "222fdfa367a787d839178cf2bf3c8a77fc433715dcc0609a3cd6865c1d02c718",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "addapp": "c069c974ea34f4122ec51b9c74f64070a58544c01ebc990d19a6cbe68ff78d33",
+            "debug/libbindings.dylib": "222fdfa367a787d839178cf2bf3c8a77fc433715dcc0609a3cd6865c1d02c718",
+            "debug/addapp": "67612964f497fcbd96a075e2b7529b4ca3d6b638561bf60c3e5a1028c9edfdef",
+            "debug/addapp.meodbg.json": "dc7a2d545a78071e627b81db34ff78b6f5cd0ac8128600d1ab73ed5e7a3c7c44",
+            "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+            "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "871bab75d1cfceb819d95194c542f21f6d1357488f316df09820701f6587bef5",
+            "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "2fe0ecedb709980eba13b98630a04fcdfb4f3930dd3e0f6ccaa67e6b2a2c5f80"
+          },
+          "repaired": "65a9827efb6a5186edbeba8f517e8d206bd01318b1106b354dabc56f31476594"
+        }
+      },
+      "dispatch": {
+        "dispatch_ir": {
+          "constant": "%83 = invoke i32 @objc_msgSend(ptr noundef %81, ptr noundef %82)",
+          "get": "%90 = invoke i64 @objc_msgSend(ptr noundef %88, ptr noundef %89)",
+          "set": "invoke void @objc_msgSend(ptr noundef %94, ptr noundef %95, i64 noundef %97)",
+          "sum": "%106 = invoke i64 @objc_msgSend(ptr noundef %100, ptr noundef %101, i32 noundef %103, i64 noundef %105)",
+          "flag": "%114 = invoke zeroext i1 @objc_msgSend(ptr noundef %110, ptr noundef %111, i64 noundef %113)",
+          "scale": "%127 = invoke double @objc_msgSend(ptr noundef %121, ptr noundef %122, float noundef %124, double noundef %126)"
+        },
+        "runtime_imports": [
+          "_class_getClassMethod",
+          "_class_getInstanceMethod",
+          "_method_getTypeEncoding",
+          "_objc_lookUpClass",
+          "_objc_msgSend",
+          "_sel_registerName"
+        ],
+        "exports": [
+          "trial_call",
+          "trial_close",
+          "trial_live",
+          "trial_open",
+          "trial_start",
+          "trial_status"
+        ],
+        "-O0": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+        "-O2": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+        "sanitizers": "ASan, UBSan",
+        "ledger": {
+          "sites": 10,
+          "exits": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "final_bytes": 0,
+          "native_mask": 0
+        },
+        "provider": "d249385e6c0ab91dbc7ec62b55a933f636eed11476bd3e0d54efa904a6755a86",
+        "release": {
+          "output": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+          "rejection": "native library 1 is malformed, unsupported, or incompatible with macOS",
+          "preserved": {
+            "libtrial.dylib": "d249385e6c0ab91dbc7ec62b55a933f636eed11476bd3e0d54efa904a6755a86",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "addapp": "12d96ec691fde9e22a11d8c3cf748768e907a3c7263b46fde2e62d38cb248744"
+          },
+          "repaired": "12d96ec691fde9e22a11d8c3cf748768e907a3c7263b46fde2e62d38cb248744"
+        },
+        "debug": {
+          "output": "21\n21\n41\n42\n1\n0\n3.25\n1\n0\n-4\n0\n0",
+          "rejection": "native library 1 is malformed, unsupported, or incompatible with macOS",
+          "preserved": {
+            "libtrial.dylib": "d249385e6c0ab91dbc7ec62b55a933f636eed11476bd3e0d54efa904a6755a86",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "addapp": "12d96ec691fde9e22a11d8c3cf748768e907a3c7263b46fde2e62d38cb248744",
+            "debug/libtrial.dylib": "d249385e6c0ab91dbc7ec62b55a933f636eed11476bd3e0d54efa904a6755a86",
+            "debug/addapp": "a0a06d4f58cafcc2f3ac86c3ad4f5298993890fb10517ee2da6dc66366017817",
+            "debug/addapp.meodbg.json": "daca598848ee2a928fdb67467fdccd06e09d30ad16144de4d617f6380ac1a6b4",
+            "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+            "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "9e4316f051ba3b3279603388aaba49794f56d25860bf6682dab702cefeccfd76",
+            "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "dbfb502c51a0a5ff813070bc130c16fc9da8507b858da2376bdf84b23ec6c5e3"
+          },
+          "repaired": "20951ae1181eb842776d5250ead01ed3a1c73be08afead74cfddcd22a618cd32"
+        },
+        "compiler": "c30bee7bdf9db3a9eb047e3a642eba3f0e4edaf478420133c36e87ce3a48a353",
+        "oracle": "reference.m",
+        "operations": [
+          "constant",
+          "get",
+          "set",
+          "sum",
+          "flag",
+          "scale"
+        ],
+        "reference": {
+          "values": {
+            "calls": "4096",
+            "total": "86016",
+            "create": "1",
+            "constant": "21",
+            "get": "21",
+            "set": "41",
+            "sum": "42",
+            "flag": "1,0",
+            "scale": "3.25",
+            "byte": "255,-1",
+            "maybe": "1,1",
+            "nil": "0",
+            "missing": "0",
+            "throwing": "-4",
+            "pair": "7,1.5",
+            "large": "3,5,8",
+            "copy": "41",
+            "release": "2,2",
+            "null_factory": "0",
+            "failed_copy": "1",
+            "balanced": "4,4",
+            "BOOL": "1",
+            "NSInteger": "8",
+            "NSUInteger": "8",
+            "int": "4",
+            "pointer": "8",
+            "float": "4",
+            "double": "8",
+            "layout.point": "16,8,0,8",
+            "layout.range": "24,8,0,8,16",
+            "foundation": "3"
+          },
+          "encodings": {
+            "newWithValue:": "@24@0:8q16",
+            "defaultValue": "i16@0:8",
+            "value": "q16@0:8",
+            "setValue:": "v24@0:8q16",
+            "add:to:": "q28@0:8i16q20",
+            "matchesNumber:": "B24@0:8q16",
+            "scale:by:": "d28@0:8f16d20",
+            "firstByte:": "i24@0:8r*16",
+            "maybe:": "@20@0:8B16",
+            "copy": "@16@0:8",
+            "release": "Vv16@0:8",
+            "checkedValue:": "i20@0:8B16",
+            "point": "{?=id}16@0:8",
+            "range": "{?=qqq}16@0:8"
+          }
+        },
+        "profile": "arm64-apple-macosx11.0.0"
+      },
+      "blocks": {
+        "native": {
+          "captures": 9,
+          "freed": 9,
+          "bridge_copies": 8,
+          "bridge_releases": 8,
+          "starts": 6,
+          "stops": 6,
+          "done": 6,
+          "pool_entries": 10,
+          "pool_exits": 10,
+          "provider_copies": 10,
+          "provider_releases": 10,
+          "failed_posts": 1,
+          "full": 2,
+          "closed": 6,
+          "reentry": 1,
+          "reserved": 0,
+          "providers": 8,
+          "destroyed": 8
+        },
+        "managed": {
+          "sites": 62,
+          "final_bytes": 0,
+          "peak": 1360
+        },
+        "normal": {
+          "captures": 5,
+          "freed": 5,
+          "bridge_copies": 4,
+          "bridge_releases": 4,
+          "starts": 2,
+          "stops": 2,
+          "done": 2,
+          "pool_entries": 6,
+          "pool_exits": 6,
+          "provider_copies": 4,
+          "provider_releases": 4,
+          "failed_posts": 1,
+          "full": 1,
+          "closed": 2,
+          "reentry": 0,
+          "reserved": 0,
+          "providers": 4,
+          "destroyed": 4
+        },
+        "exits": {
+          "isolate": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 2,
+            "provider_releases": 2,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          },
+          "dispatch": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 1,
+            "provider_releases": 1,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          },
+          "full_cancel": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 1,
+            "provider_releases": 1,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          },
+          "fatal": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 1,
+            "provider_releases": 1,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          },
+          "shutdown": {
+            "captures": 1,
+            "freed": 1,
+            "bridge_copies": 1,
+            "bridge_releases": 1,
+            "starts": 1,
+            "stops": 1,
+            "done": 1,
+            "pool_entries": 1,
+            "pool_exits": 1,
+            "provider_copies": 1,
+            "provider_releases": 1,
+            "failed_posts": 0,
+            "full": 1,
+            "closed": 1,
+            "reentry": 0,
+            "reserved": 0,
+            "providers": 1,
+            "destroyed": 1
+          }
+        },
+        "distribution": {
+          "exports": [
+            "mb_Feed_c_newFeed_",
+            "mb_Feed_c_newFeed__stop",
+            "mb_Feed_c_newOnce_",
+            "mb_Feed_c_newOnce__stop",
+            "mb_Feed_c_reply_"
+          ],
+          "dependencies": [
+            "@loader_path/libbindings.dylib",
+            "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+            "/usr/lib/libSystem.B.dylib",
+            "/usr/lib/libobjc.A.dylib"
+          ],
+          "hashes": {
+            "bindings.h": "c673c9d12bca21ed3e28eb0cbb85adb77479def0ee7dc5f9d29e2d9544308610",
+            "libbindings.dylib": "52d31d92903de0b2c3552f86d0aaa714a468ad04393200289f82f07e27751f90",
+            "meo.toml": "a02532e45aa1ca48c3c3a57a4a029e95c60155e2254b0f901dabf1a4ebeca67a",
+            "src/notices/bindings.meo": "933c1041f9d2d2d1eee68eb69a2b98d8844bbac9e7bab511fbdcf1b932b5c027",
+            "src/notices/main.meo": "c0b0c1acb9c6d5c7fce4418af59cebd3fb658b6280042f562e55ea367f950063",
+            "support.h": "520e37e94df0c4c50999c7f860c3a9d11cc680ac86351a20ae514f810e161cf1"
+          },
+          "bytes": 56403,
+          "generated_bytes": 5663,
+          "provider_bytes": 54016
+        },
+        "release": {
+          "output": "9\n-7\n2\n3\n4\n42",
+          "preserved": {
+            "libbindings.dylib": "52d31d92903de0b2c3552f86d0aaa714a468ad04393200289f82f07e27751f90",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "addapp": "b203ecf2fa23fe957214ee6dbc8830fab237e8d2c1d30638f4825c848bbd044b"
+          },
+          "repaired": "b203ecf2fa23fe957214ee6dbc8830fab237e8d2c1d30638f4825c848bbd044b"
+        },
+        "debug": {
+          "output": "9\n-7\n2\n3\n4\n42",
+          "preserved": {
+            "libbindings.dylib": "52d31d92903de0b2c3552f86d0aaa714a468ad04393200289f82f07e27751f90",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "addapp": "b203ecf2fa23fe957214ee6dbc8830fab237e8d2c1d30638f4825c848bbd044b",
+            "debug/libbindings.dylib": "52d31d92903de0b2c3552f86d0aaa714a468ad04393200289f82f07e27751f90",
+            "debug/addapp": "b94ba004445409902846df602f96d3bf9e84c24fe6a5778bfea77cb086edb44f",
+            "debug/addapp.meodbg.json": "e92533d31643480055d642db1ec90d666e224ac7f057abc5a86fc1cc368ed426",
+            "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+            "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "2a27bed0b9f8fbc5b80fc3734d76e88f36ebc3dfb2d2cc7f845a9de1dc6e8c46",
+            "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "12a32cb57ece5359f3d34ad735304a2f43a5070d155bec912911ce7e1f311197"
+          },
+          "repaired": "094f076a4cce2fe70e6b1a7f913ab69703323166718d194123cf27044b4ca695"
+        }
+      },
+      "frameworks": {
+        "route": "Apple SDK",
+        "cpu": 1120,
+        "reference": {
+          "foundation": "1120",
+          "appkit": "1234",
+          "device": "Apple M4",
+          "metal": "1120"
+        },
+        "distribution": {
+          "exports": [
+            "mb_TransferJob_c_appkit",
+            "mb_TransferJob_c_foundation",
+            "mb_TransferJob_c_newCopy_",
+            "mb_TransferJob_c_newCopy__stop",
+            "mb_TransferJob_c_newHeld_",
+            "mb_TransferJob_c_newHeld__stop"
+          ],
+          "dependencies": [
+            "@loader_path/libbindings.dylib",
+            "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+            "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+            "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+            "/usr/lib/libSystem.B.dylib",
+            "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+            "/usr/lib/libobjc.A.dylib"
+          ],
+          "hashes": {
+            "bindings.h": "288ce3261ec92f4ef501fc04b9f82b79d694837627386b71a59a100f188e2b97",
+            "libbindings.dylib": "d8fec509f61f25bfdbd690a90af6d9b4359edd1817a14fdbea61fa9718f18a3f",
+            "meo.toml": "a745ba8f36f403406521230f5f50f168033a3a02104ace3dc4bcd1ad46526f09",
+            "src/desktop/bindings.meo": "df84412fbcdba2312e1b37dc629eac2affc3d6294176af35d118e98743fc436d",
+            "src/desktop/main.meo": "fa0c3496e3de9a609f574328a12fe6b74c7eddbcd2f93e0ce2a0cb29e12ad6e5",
+            "support.h": "e819fd57941abfbd37d813cbcb1ea0c6bdac844874def3833ef9fd1748d80389"
+          },
+          "bytes": 60081,
+          "generated_bytes": 6651,
+          "provider_bytes": 57792
+        },
+        "hardware": "completed=2 cancelled=1 flights=0 buffers=0",
+        "ledger": [
+          "peak 1020 final 0",
+          "allocation attempts 43"
+        ],
+        "release": {
+          "output": "1120\n1234\n1120\n0",
+          "preserved": {
+            "libbindings.dylib": "d8fec509f61f25bfdbd690a90af6d9b4359edd1817a14fdbea61fa9718f18a3f",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "addapp": "560cdc060cc98cdfdf54ffeb58fe896e63e468711542fb7979331f6e2ecb624f"
+          },
+          "repaired": "560cdc060cc98cdfdf54ffeb58fe896e63e468711542fb7979331f6e2ecb624f"
+        },
+        "debug": {
+          "output": "1120\n1234\n1120\n0",
+          "preserved": {
+            "libbindings.dylib": "d8fec509f61f25bfdbd690a90af6d9b4359edd1817a14fdbea61fa9718f18a3f",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "addapp": "560cdc060cc98cdfdf54ffeb58fe896e63e468711542fb7979331f6e2ecb624f",
+            "debug/libbindings.dylib": "d8fec509f61f25bfdbd690a90af6d9b4359edd1817a14fdbea61fa9718f18a3f",
+            "debug/addapp": "db54d1a5532a89d6f7a8f92a4afda0cfacdd9a74d81e6a1e22a591b2518ab054",
+            "debug/addapp.meodbg.json": "c677e6761d9060be5f42978f168efe8a596e29a150e899ae99d230938ef38209",
+            "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+            "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "22c501ad5a64b7658bdfef6e40039560bb311d9689ec3a42019c30a594b4ad51",
+            "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "db0d119c74f6d9ba5ce8b42612012c7c62dd4d17c595d00e69b57fbe236adf9d"
+          },
+          "repaired": "cea7dfa21ff0647c9eb0a45063f2507400e336887e746564ada9c69f6d7a0df9"
+        }
+      },
+      "ordinary": {
+        "distribution": {
+          "exports": [
+            "mb_MEOReference_c_defaultValue",
+            "mb_MEOReference_c_newWithValue_",
+            "mb_MEOReference_i_add_to_",
+            "mb_MEOReference_i_copy",
+            "mb_MEOReference_i_firstByte_",
+            "mb_MEOReference_i_matchesNumber_",
+            "mb_MEOReference_i_maybe_",
+            "mb_MEOReference_i_scale_by_",
+            "mb_MEOReference_i_setValue_",
+            "mb_MEOReference_i_value",
+            "mb_release_MEOReference"
+          ],
+          "dependencies": [
+            "@loader_path/libbindings.dylib",
+            "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+            "/usr/lib/libSystem.B.dylib",
+            "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+            "/usr/lib/libobjc.A.dylib"
+          ],
+          "hashes": {
+            "bindings.h": "2c9cf1489510cf516b4613ba1e3fc4055372de9dac4a26233860b650bcf0bfb6",
+            "libbindings.dylib": "429bad16d48dde712942cbcd30d5f28787003d82e147647b8f51dd60fd5cec47",
+            "meo.toml": "042f9f82dd42a1edc786e97fae3fab55be9a72e0ebd11185286ded332164316d",
+            "src/ordinary/bindings.meo": "059de0957b753963b24b3c716acacf80c1d3cc3f5fef0d12ca5782e26f88ad09",
+            "src/ordinary/main.meo": "391606ebf76d4b9d911d8c1efccf8bb09a96e133a0c8553259d23f8f41691e0e",
+            "support.h": "c6e2d9ef54bbb345ec8157095933a7752cca53fe9d4f53184de74b19b92eb90d"
+          },
+          "bytes": 59006,
+          "generated_bytes": 8748,
+          "provider_bytes": 54160
+        },
+        "selectors": [
+          "newWithValue:",
+          "defaultValue",
+          "add:to:",
+          "matchesNumber:",
+          "scale:by:",
+          "firstByte:",
+          "maybe:",
+          "copy",
+          "value",
+          "setValue:",
+          "release"
+        ],
+        "limits": {
+          "generation_ms_for_frozen_input": 2000,
+          "cold_additional_ns": 100000,
+          "repeated_ratio": 2.0,
+          "repeated_additional_ns_per_call": 100,
+          "compile_link_each_ratio": 1.5,
+          "compile_link_each_additional_ms": 50,
+          "binary_additional_bytes": 65536,
+          "peak_additional_bytes": 1048576,
+          "outstanding_after_teardown": 0
+        },
+        "comparisons": [
+          {
+            "calls": 4096,
+            "reference": {
+              "target": "arm64-apple-macosx11.0.0",
+              "signatures": {
+                "create": "%5 = call ptr @\"objc_msgSend$newWithValue:\"(ptr noundef %3, ptr noundef undef, i64 noundef %4)",
+                "constant": "%2 = call i32 @\"objc_msgSend$defaultValue\"(ptr noundef %1, ptr noundef undef)",
+                "get": "%4 = call i64 @\"objc_msgSend$value\"(ptr noundef %3, ptr noundef undef)",
+                "set": "call void @\"objc_msgSend$setValue:\"(ptr noundef %6, ptr noundef undef, i64 noundef %5)",
+                "sum": "%10 = call i64 @\"objc_msgSend$add:to:\"(ptr noundef %7, ptr noundef undef, i32 noundef %8, i64 noundef %9)",
+                "flag": "%7 = call zeroext i1 @\"objc_msgSend$matchesNumber:\"(ptr noundef %5, ptr noundef undef, i64 noundef %6)",
+                "scale": "%10 = call double @\"objc_msgSend$scale:by:\"(ptr noundef %7, ptr noundef undef, float noundef %8, double noundef %9)",
+                "byte": "%7 = call i32 @\"objc_msgSend$firstByte:\"(ptr noundef %5, ptr noundef undef, ptr noundef %6)",
+                "maybe": "%9 = call ptr @\"objc_msgSend$maybe:\"(ptr noundef %6, ptr noundef undef, i1 noundef zeroext %8)",
+                "copy": "%4 = call ptr @\"objc_msgSend$copy\"(ptr noundef %3, ptr noundef undef)",
+                "release": "call void @objc_release(ptr %3)",
+                "nil": "%4 = call i64 @\"objc_msgSend$value\"(ptr noundef %3, ptr noundef undef)",
+                "throwing": "%8 = invoke i32 @\"objc_msgSend$checkedValue:\"(ptr noundef %7, ptr noundef undef, i1 noundef zeroext true)",
+                "pair": "%5 = call [2 x i64] @\"objc_msgSend$point\"(ptr noundef %4, ptr noundef undef)",
+                "large": "call void @\"objc_msgSend$range\"(ptr dead_on_unwind writable sret(%struct.MEORange) align 8 %0, ptr noundef %4, ptr noundef undef)",
+                "foundation": "%4 = call i64 @\"objc_msgSend$length\"(ptr noundef %3, ptr noundef undef)",
+                "delegate": "call void @\"objc_msgSend$badgeChanged:\"(ptr noundef %5, ptr noundef undef, i64 noundef %6)",
+                "block": "call void @\"objc_msgSend$observe:\"(ptr noundef %5, ptr noundef undef, ptr noundef %6)",
+                "appkit": "%4 = call zeroext i1 @\"objc_msgSend$isEnabled\"(ptr noundef %3, ptr noundef undef)",
+                "metal": "%10 = call ptr @\"objc_msgSend$newBufferWithLength:options:\"(ptr noundef %7, ptr noundef undef, i64 noundef %8, i64 noundef %9)"
+              },
+              "rejection": {
+                "unavailable": "reference.m:73:51: error: 'retired' is unavailable",
+                "mismatch": "reference.m:75:58: error: incompatible integer to pointer conversion sending 'int' to parameter of type 'const unsigned char * _Nullable' [-Wint-conversion]"
+              },
+              "observed": {
+                "values": {
+                  "calls": "4096",
+                  "total": "86016",
+                  "create": "1",
+                  "constant": "21",
+                  "get": "21",
+                  "set": "41",
+                  "sum": "42",
+                  "flag": "1,0",
+                  "scale": "3.25",
+                  "byte": "255,-1",
+                  "maybe": "1,1",
+                  "nil": "0",
+                  "missing": "0",
+                  "throwing": "-4",
+                  "pair": "7,1.5",
+                  "large": "3,5,8",
+                  "copy": "41",
+                  "release": "2,2",
+                  "null_factory": "0",
+                  "failed_copy": "1",
+                  "balanced": "4,4",
+                  "BOOL": "1",
+                  "NSInteger": "8",
+                  "NSUInteger": "8",
+                  "int": "4",
+                  "pointer": "8",
+                  "float": "4",
+                  "double": "8",
+                  "layout.point": "16,8,0,8",
+                  "layout.range": "24,8,0,8,16",
+                  "foundation": "3"
+                },
+                "encodings": {
+                  "newWithValue:": "@24@0:8q16",
+                  "defaultValue": "i16@0:8",
+                  "value": "q16@0:8",
+                  "setValue:": "v24@0:8q16",
+                  "add:to:": "q28@0:8i16q20",
+                  "matchesNumber:": "B24@0:8q16",
+                  "scale:by:": "d28@0:8f16d20",
+                  "firstByte:": "i24@0:8r*16",
+                  "maybe:": "@20@0:8B16",
+                  "copy": "@16@0:8",
+                  "release": "Vv16@0:8",
+                  "checkedValue:": "i20@0:8B16",
+                  "point": "{?=id}16@0:8",
+                  "range": "{?=qqq}16@0:8"
+                }
+              },
+              "runtime": "/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)",
+              "-O0": {
+                "samples": [
+                  {
+                    "cold_ns": 167,
+                    "repeated_ns": 15791,
+                    "peak_bytes": 5816320,
+                    "binary_bytes": 54728,
+                    "compile_ns": 131186416,
+                    "link_ns": 53141667
+                  },
+                  {
+                    "cold_ns": 83,
+                    "repeated_ns": 10542,
+                    "peak_bytes": 5816320,
+                    "binary_bytes": 54728,
+                    "compile_ns": 130397291,
+                    "link_ns": 53730959
+                  },
+                  {
+                    "cold_ns": 84,
+                    "repeated_ns": 10500,
+                    "peak_bytes": 5816320,
+                    "binary_bytes": 54728,
+                    "compile_ns": 127875250,
+                    "link_ns": 52745083
+                  }
+                ],
+                "median": {
+                  "cold_ns": 84,
+                  "repeated_ns": 10542,
+                  "peak_bytes": 5816320,
+                  "binary_bytes": 54728,
+                  "compile_ns": 130397291,
+                  "link_ns": 53141667
+                }
+              },
+              "-O2": {
+                "samples": [
+                  {
+                    "cold_ns": 167,
+                    "repeated_ns": 14208,
+                    "peak_bytes": 5799936,
+                    "binary_bytes": 54632,
+                    "compile_ns": 141172750,
+                    "link_ns": 53900125
+                  },
+                  {
+                    "cold_ns": 84,
+                    "repeated_ns": 9542,
+                    "peak_bytes": 5799936,
+                    "binary_bytes": 54632,
+                    "compile_ns": 140687750,
+                    "link_ns": 52288541
+                  },
+                  {
+                    "cold_ns": 83,
+                    "repeated_ns": 9417,
+                    "peak_bytes": 5799936,
+                    "binary_bytes": 54632,
+                    "compile_ns": 141436541,
+                    "link_ns": 53064167
+                  }
+                ],
+                "median": {
+                  "cold_ns": 84,
+                  "repeated_ns": 9542,
+                  "peak_bytes": 5799936,
+                  "binary_bytes": 54632,
+                  "compile_ns": 141172750,
+                  "link_ns": 53064167
+                }
+              },
+              "sanitizers": "ASan, UBSan"
+            },
+            "badge": {
+              "observed": {
+                "values": {
+                  "calls": "4096",
+                  "total": "86016",
+                  "get": "21"
+                },
+                "encodings": {}
+              },
+              "-O0": {
+                "samples": [
+                  {
+                    "cold_ns": 292,
+                    "repeated_ns": 26459,
+                    "peak_bytes": 5799936,
+                    "binary_bytes": 50520,
+                    "compile_ns": 22233959,
+                    "link_ns": 24765458
+                  },
+                  {
+                    "cold_ns": 42,
+                    "repeated_ns": 13125,
+                    "peak_bytes": 5799936,
+                    "binary_bytes": 50520,
+                    "compile_ns": 42850291,
+                    "link_ns": 33050709
+                  },
+                  {
+                    "cold_ns": 42,
+                    "repeated_ns": 12542,
+                    "peak_bytes": 5799936,
+                    "binary_bytes": 50520,
+                    "compile_ns": 20286416,
+                    "link_ns": 24826667
+                  }
+                ],
+                "median": {
+                  "cold_ns": 42,
+                  "repeated_ns": 13125,
+                  "peak_bytes": 5799936,
+                  "binary_bytes": 50520,
+                  "compile_ns": 22233959,
+                  "link_ns": 24826667
+                }
+              },
+              "-O2": {
+                "samples": [
+                  {
+                    "cold_ns": 42,
+                    "repeated_ns": 18834,
+                    "peak_bytes": 5799936,
+                    "binary_bytes": 50440,
+                    "compile_ns": 21778417,
+                    "link_ns": 23609333
+                  },
+                  {
+                    "cold_ns": 41,
+                    "repeated_ns": 12500,
+                    "peak_bytes": 5799936,
+                    "binary_bytes": 50440,
+                    "compile_ns": 28331209,
+                    "link_ns": 26191625
+                  },
+                  {
+                    "cold_ns": 42,
+                    "repeated_ns": 12708,
+                    "peak_bytes": 5799936,
+                    "binary_bytes": 50440,
+                    "compile_ns": 21687125,
+                    "link_ns": 23786959
+                  }
+                ],
+                "median": {
+                  "cold_ns": 42,
+                  "repeated_ns": 12708,
+                  "peak_bytes": 5799936,
+                  "binary_bytes": 50440,
+                  "compile_ns": 21778417,
+                  "link_ns": 23786959
+                }
+              },
+              "sanitizers": "ASan, UBSan"
+            },
+            "reference_cost": {
+              "-O0": {
+                "samples": [
+                  {
+                    "conversions_ns": 458,
+                    "copy_ns": 417
+                  },
+                  {
+                    "conversions_ns": 458,
+                    "copy_ns": 333
+                  },
+                  {
+                    "conversions_ns": 417,
+                    "copy_ns": 333
+                  }
+                ],
+                "median": {
+                  "conversions_ns": 458,
+                  "copy_ns": 333
+                }
+              },
+              "-O2": {
+                "samples": [
+                  {
+                    "conversions_ns": 459,
+                    "copy_ns": 375
+                  },
+                  {
+                    "conversions_ns": 375,
+                    "copy_ns": 375
+                  },
+                  {
+                    "conversions_ns": 292,
+                    "copy_ns": 292
+                  }
+                ],
+                "median": {
+                  "conversions_ns": 375,
+                  "copy_ns": 375
+                }
+              }
+            },
+            "candidate": {
+              "-O0": {
+                "samples": [
+                  {
+                    "cold_ns": 875,
+                    "repeated_ns": 558333,
+                    "conversions_ns": 1792,
+                    "copy_ns": 917,
+                    "peak_bytes": 5783552,
+                    "binary_bytes": 51176,
+                    "compile_ns": 25163000,
+                    "link_ns": 25806250
+                  },
+                  {
+                    "cold_ns": 542,
+                    "repeated_ns": 288959,
+                    "conversions_ns": 1000,
+                    "copy_ns": 417,
+                    "peak_bytes": 5783552,
+                    "binary_bytes": 51176,
+                    "compile_ns": 31366917,
+                    "link_ns": 26523750
+                  },
+                  {
+                    "cold_ns": 584,
+                    "repeated_ns": 281458,
+                    "conversions_ns": 959,
+                    "copy_ns": 583,
+                    "peak_bytes": 5783552,
+                    "binary_bytes": 51176,
+                    "compile_ns": 20070375,
+                    "link_ns": 23355792
+                  }
+                ],
+                "median": {
+                  "cold_ns": 584,
+                  "repeated_ns": 288959,
+                  "conversions_ns": 1000,
+                  "copy_ns": 583,
+                  "peak_bytes": 5783552,
+                  "binary_bytes": 51176,
+                  "compile_ns": 25163000,
+                  "link_ns": 25806250
+                }
+              },
+              "-O2": {
+                "samples": [
+                  {
+                    "cold_ns": 708,
+                    "repeated_ns": 427041,
+                    "conversions_ns": 1500,
+                    "copy_ns": 833,
+                    "peak_bytes": 5783552,
+                    "binary_bytes": 51720,
+                    "compile_ns": 26531666,
+                    "link_ns": 25790334
+                  },
+                  {
+                    "cold_ns": 750,
+                    "repeated_ns": 289875,
+                    "conversions_ns": 917,
+                    "copy_ns": 459,
+                    "peak_bytes": 5783552,
+                    "binary_bytes": 51720,
+                    "compile_ns": 34304292,
+                    "link_ns": 26642917
+                  },
+                  {
+                    "cold_ns": 542,
+                    "repeated_ns": 293000,
+                    "conversions_ns": 1000,
+                    "copy_ns": 458,
+                    "peak_bytes": 5783552,
+                    "binary_bytes": 51720,
+                    "compile_ns": 26501750,
+                    "link_ns": 25636125
+                  }
+                ],
+                "median": {
+                  "cold_ns": 708,
+                  "repeated_ns": 293000,
+                  "conversions_ns": 1000,
+                  "copy_ns": 459,
+                  "peak_bytes": 5783552,
+                  "binary_bytes": 51720,
+                  "compile_ns": 26531666,
+                  "link_ns": 25790334
+                }
+              }
+            },
+            "review": []
+          }
+        ],
+        "managed": {
+          "sites": 2,
+          "final_bytes": 0,
+          "peak": 288
+        },
+        "generation_us": [
+          {
+            "provider": 270274,
+            "link_check": 48385,
+            "project_create": 6361,
+            "project_build": 146853,
+            "generation": 283310,
+            "total": 755183
+          },
+          {
+            "provider": 252114,
+            "link_check": 48435,
+            "project_create": 6319,
+            "project_build": 148108,
+            "generation": 221478,
+            "total": 676454
+          },
+          {
+            "provider": 270256,
+            "link_check": 48594,
+            "project_create": 6332,
+            "project_build": 150162,
+            "generation": 230419,
+            "total": 705763
+          }
+        ],
+        "native": {
+          "owners": 2,
+          "retired": 2,
+          "releases": 2,
+          "pools": 6,
+          "drained": 6,
+          "created": 2,
+          "destroyed": 2
+        },
+        "release": {
+          "output": "41",
+          "preserved": {
+            "libbindings.dylib": "429bad16d48dde712942cbcd30d5f28787003d82e147647b8f51dd60fd5cec47",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "addapp": "acfcface9099fa2474be795fcbd1827543d1bdf88d76098cd47259fd5b6b3688"
+          },
+          "repaired": "acfcface9099fa2474be795fcbd1827543d1bdf88d76098cd47259fd5b6b3688"
+        },
+        "debug": {
+          "output": "41",
+          "preserved": {
+            "libbindings.dylib": "429bad16d48dde712942cbcd30d5f28787003d82e147647b8f51dd60fd5cec47",
+            ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "addapp": "acfcface9099fa2474be795fcbd1827543d1bdf88d76098cd47259fd5b6b3688",
+            "debug/libbindings.dylib": "429bad16d48dde712942cbcd30d5f28787003d82e147647b8f51dd60fd5cec47",
+            "debug/addapp": "3ddab39362d5cf354b41c00c7c0f1353e8f10c46428012b9b401cb4ea17c2e7e",
+            "debug/addapp.meodbg.json": "3a3ff3949c35844ee5c3d4020bb1839c0458297d7d5492b912404d8584296ee7",
+            "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+            "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "02f6f44f6084d62d6bbcc342a0cf23b6c026fa504dae485edd2b0fee1e8a953d",
+            "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "6d9052f2d11d605aadb5ae99fe965c6d0bc207a52cb569bb5b5d64ad5a59bdec"
+          },
+          "repaired": "d8dd741382b43606904b035399f5ec974a49e908b0cb9c9495a61474694fd2b9"
+        }
+      }
+    }
+  }
+}

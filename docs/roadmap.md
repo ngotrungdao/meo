@@ -5,6 +5,7 @@
 [Phase 11 work order and architecture](records/phase-11/clean_house_1.md) · [Earlier phases and L1–L36 history](history/legacy-roadmap.md) · [Approval gates](history/legacy-roadmap.md#17-open-issues-and-approval-gates)
 
 [Phase 12 — Developer CLI and debugger](#phase-12--developer-cli-and-debugger) · [Phase 13 — Developer tooling](#phase-13--developer-tooling) · [Phase 14 — C interoperability](#phase-14--c-interoperability)
+· [Phase 15 — Generating C bindings for third-party packages](#phase-15--generating-c-bindings-for-third-party-packages)
 
 ## 11.1 — Pin the baseline
 
@@ -1369,7 +1370,8 @@ Remote WSL, stress, live TCP or 10.10 run was performed.
 
 ## Phase 14 — C interoperability
 
-**Planned.** Start with 14.1.1. The [C interoperability review](architecture/c-interop-review.md#evidence-from-real-projects)
+**Phase 14 complete through [14.6](#146--separate-queued-notifications-from-immediate-c-replies).**
+The [C interoperability review](architecture/c-interop-review.md#evidence-from-real-projects)
 records the initial reproductions and their limits. The goal is for an ordinary
 Meo package to wrap, test and ship a C library with explicit ownership and
 consistent diagnostics from the editor through the installed toolchain.
@@ -1423,72 +1425,223 @@ consistent diagnostics from the editor through the installed toolchain.
 
 ### 14.1 — Make analysis and installed builds agree
 
-- [ ] 14.1.1 Create offline projects calling `simple_add(4, 5)` through an
+- [x] 14.1.1 Create offline projects calling `simple_add(4, 5)` through an
   inline fragment, an independent unit, a target-built archive and a mixed
   provider. Repeat through a dependency. Save commands, diagnostics, output
   (`9` on success) and artifact hashes. For each host, record clean build
   time, generated C, executable and distribution sizes, bytes copied and
   handwritten C lines. Mark unavailable measurements with the reason.
-- [ ] 14.1.2 Reproduce the false prebuilt rejection in `meo check` and
+- [x] 14.1.2 Reproduce the false prebuilt rejection in `meo check` and
   `meo lsp --stdio`. Add controls for wrong arity, missing `unsafe`, bad
   ownership, missing providers and conflicting headers. Record which
   failures require the native build.
-- [ ] 14.1.3 Distinguish [analysis requests](../compiler/src/core/analysis.c#L785)
+- [x] 14.1.3 Distinguish [analysis requests](../compiler/src/core/analysis.c#L785)
   from builds in [generate_source](../compiler/src/core/compiler.c#L305).
   Preserve rejection of actual builds on hosts without native validation.
   Assert that analysis invokes no C tools or package code and writes no files.
-- [ ] 14.1.4 Exercise application, library and test documents through the
+- [x] 14.1.4 Exercise application, library and test documents through the
   [LSP client](../tests/harness/lsp_client.py). Check unsaved edits, repair,
   multi-root isolation, cancellation and close with no stale diagnostics
   or retained source and graph pointers.
-- [ ] 14.1.5 Reproduce the Linux `--ld-path` failure with the extracted
+- [x] 14.1.5 Reproduce the Linux `--ld-path` failure with the extracted
   toolchain. Split compile and link flags in the [wrapper](../scripts/package_posix_toolchain.py#L257).
   Keep [strict header validation](../driver/toolchain/clang_linux.c#L88)
   and verify a genuine warning still fails under `-Werror`.
-- [ ] 14.1.6 Check object compilation, partial linking, executable and
+- [x] 14.1.6 Check object compilation, partial linking, executable and
   shared-library output separately. Report the Meo declaration, C header
   or unit and first Clang failure. Check prior release, debug, map and
   library artifacts after rejection.
-- [ ] 14.1.7 Add the prebuilt project to the [extracted candidate checks](../tests/harness/check_release_candidate.py).
+- [x] 14.1.7 Add the prebuilt project to the [extracted candidate checks](../tests/harness/check_release_candidate.py).
   Run with no compiler override, ambient Clang or development-tree fallback.
   Exercise both a valid header and an incompatible replacement.
 
-**Exit test.** The valid package checks cleanly, opens without a false
-diagnostic and runs from the extracted distribution. Invalid Meo calls
-fail in analysis. A conflicting C prototype fails at build time.
+**14.1 results.** The [project matrix](../tests/harness/native_project_tests.py)
+uses `meo create cli addapp` with four providers, directly and through
+`adder`. The [measurements](records/phase-14/native-projects.json) identify
+each compiler, archive, command sequence, diagnostic, executable hash,
+size and single clean build time. All eight programs print `9` on each
+candidate. The call passes two integers and copies no buffer payload.
+The driver removes its private generated C on exit, so that size is
+unavailable. Timing is a single observation per case.
+
+- **Analysis.** The 13.15 candidates rejected the prebuilt and mixed
+  declarations in `check` and LSP. A diagnostic request now ends after
+  semantic analysis. Actual builds still require a capable host. The
+  [editor tests](../tests/harness/native_analysis_tests.py) run with
+  just the compiler and standard packages. They cover application,
+  library and test edits, two simultaneous project roots, cancellation,
+  repair, close and reopen. Project contents and modification times stay
+  unchanged. Bad arity, wrong scalar types, missing `unsafe`, discarded
+  owners and closed resources fail without invoking Clang.
+- **Ownership.** Analysis reuses native argument binding, dispatch and
+  resource flow. The effect graph lives in `CompilerContext`. The
+  [resource cases](../tests/fixtures/native_resource_flow_tests.py) passed
+  through a created project with 91 expected diagnostics and 47 valid
+  bodies. The [allocation probe](../tests/fixtures/native_analysis_probe.c)
+  rejected an emitting host without validation, exercised valid, invalid
+  and recovered dependency queries, injected four allocation failures
+  and finished with zero live tracked bytes on each host.
+- **Builds.** The old Linux archive passed `--ld-path` to strict compile-only
+  validation. The [wrapper checks](../tests/harness/linux_toolchain_tests.py)
+  cover warnings with and without `-Werror`, object generation, partial
+  linking, a shared object and an executable. Windows dependency scans now
+  treat temporary source files as C. A conflicting header reports the
+  original Clang error at `add.h:1:8` and refers back to `main.meo:3:18`.
+  An independent unit error retains its own C location. Missing libraries
+  and invalid inputs leave release, debug, map and library outputs intact.
+- **Installation.** [Candidate verification](../tests/harness/check_release_candidate.py)
+  builds a target provider with the extracted Clang and checks a good
+  header, rejection, rollback and repair without host tools on `PATH`.
+  The [platform matrix](architecture/platform-support.md#current-platform-matrix)
+  still applies.
+
+| Host | Prebuilt input | Release projects | Resource checks | Tracked bytes at teardown | Quick tier and extracted candidate |
+| --- | --- | --- | --- | --- | --- |
+| Windows x64 | COFF archive | 8/8 | 138/138 | 0 | Passed |
+| WSL Linux x64 | ELF archive | 8/8 | 138/138 | 0 | Passed |
+| Experimental macOS arm64 | Deferred dylib | 8/8 | 138/138 | 0 | Passed |
+
+The release and debug rollback checks cover a bad unit, a conflicting
+prototype and a missing library. The library bundle has its own rejection
+check. The Linux compiler also passed the project suite under ASan and
+the allocation probe under ASan and UBSan with leak detection enabled.
+Windows used tracked allocation checks. Apple’s `leaks` reported zero
+leaked bytes but warned of restricted visibility. The Mac result above
+comes from the independent allocation probe. The test provider acquires
+no native handles or heap storage.
+
+The macOS build used in this phase rejected static archives. See [15.2A](#152a--macos-static-archive-support).
+The test dylib uses an absolute install name inside the temporary project.
+Relocatable deployment remains in [14.4](#144--make-native-packages-reproducible-and-distributable).
+These were local candidate checks. No stress, live TCP, 10.10 or public
+release run was performed. The separate C definition mismatch and the
+SQLite and zlib results are in [14.2](#142--check-declarations-against-c-definitions).
 
 ### 14.2 — Check declarations against C definitions
 
-- [ ] 14.2.1 Reproduce the `int unit_value(int)` declaration paired with a
+- [x] 14.2.1 Reproduce the `int unit_value(int)` declaration paired with a
   `double unit_value(double)` definition in a separate unit. Compare with
   and without its header. Record build results without executing the
   incompatible binary.
-- [ ] 14.2.2 Trace each reachable import from its Meo span to the package,
+- [x] 14.2.2 Trace each reachable import from its Meo span to the package,
   target, C name, header and provider through the [manifest](../driver/common/package_manifest.c),
   [input selection](../driver/common/package_native.c) and [symbol checks](../driver/common/native_symbols.c).
   Use the same selection for build, run, debug, test and library output.
-- [ ] 14.2.3 Reproduce the type-header restriction with an opaque tag and
+- [x] 14.2.3 Reproduce the type-header restriction with an opaque tag and
   a complete tagged record in a source package. Review how to supply a
   validation-only header without a dummy library. Preserve [mixed provider](language/native-packages.md#r1-mixed-native-providers)
   and `linked_symbols` semantics. Obtain approval for any manifest change.
-- [ ] 14.2.4 Apply the agreed header selection to both the Meo-side
+- [x] 14.2.4 Apply the agreed header selection to both the Meo-side
   [C checks](../compiler/src/codegen/c/emit_c.c#L284) and the defining unit.
   Share only the required declarations and target settings. Check the
   definition even when the unit omits the include. Keep private helpers local.
-- [ ] 14.2.5 Reject missing, duplicate or incompatible definitions in checked
+- [x] 14.2.5 Reject missing, duplicate or incompatible definitions in checked
   units. Cover typedefs, qualifiers, calling conventions, target mismatch
   and name collisions. Point to the conflicting inputs before publication.
-- [ ] 14.2.6 For prebuilt providers, verify the target, selected symbols
+- [x] 14.2.6 For prebuilt providers, verify the target, selected symbols
   and header independently. Document the supplier's responsibility for
   binary compatibility. Never execute a library to discover its contract.
-- [ ] 14.2.7 Audit existing `source`, `sources` and `units` packages before
+- [x] 14.2.7 Audit existing `source`, `sources` and `units` packages before
   enforcement. Add migration diagnostics and [package independence tests](../tests/fixtures/package_independence_tests.py).
   Check selection of unused providers and restoration of borrowed link
   inputs on every failed plan, compile or link.
-- [ ] 14.2.8 Rebuild ordinary SQLite and zlib packages from an extracted
+- [x] 14.2.8 Rebuild ordinary SQLite and zlib packages from an extracted
   candidate without overrides. Check in-memory `SELECT 6*7` → 42, statement
   and connection release, CRC-32 of `abc` → 891568578 and a compression
   round trip. Record actual library versions and host exclusions.
+
+**Implementation.** The [created project](../tests/harness/native_unit_tests.py)
+builds the two incompatible cases without running them. With 14.1 the
+missing include let `double unit_value(double)` satisfy a call expecting
+`int unit_value(int)`. The explicit include made Clang reject the definition.
+
+- [Binding selection](../compiler/src/codegen/c/emit_c.c) records the
+  package owner, C spelling and Meo declaration location for reachable
+  source and linked bindings. The existing planner resolves the target,
+  conditional inputs and original paths. On failure the driver prints the
+  selected inputs after the tool's diagnostic. The compiler owns the
+  temporary prototypes. The driver copies them into private translation
+  units before the compiler arena expires.
+- [Independent units](language/native-packages.md#independent-c-units-and-embedded-providers)
+  now see the package's reachable Meo prototypes even without a manual
+  include. The original include directory, file-local helpers and target
+  settings are preserved. Existing standard manifests use `source`
+  (console, filesystem, native and process) or `sources` (net and text).
+  None declares `units`. The [independence suite](../tests/fixtures/package_independence_tests.py)
+  covers split units, a mixed adapter, a conditional unit, an unused
+  provider, locked builds and a separate C consumer.
+- [Provider controls](../tests/harness/native_binding_tests.py) vary the
+  binary target, symbol and header separately. A matching symbol cannot
+  prove that a supplied binary implements the header. Its supplier remains
+  responsible for that match. Before 14.2.5 a Windows build linked an
+  incompatible function from a dependency when the application omitted
+  `unit_value`. The binary was never run.
+- [Definition ownership](../driver/common/unit_check.h) checks the Clang
+  module consumed by the linker for each selected unit that could provide
+  another package's reachable source binding. The [project regression](../tests/harness/native_unit_tests.py)
+  rejects matching and incompatible foreign definitions, a macro-generated
+  name and a data symbol. It also runs a dependency with a file-local
+  namesake. Original paths and binding locations accompany rejection.
+  This covers ordinary C definitions in selected units. Assembly, linker
+  aliases and prebuilt implementation details remain outside this check.
+- [Cleanup probes](../tests/harness/native_contract_probe.py) cover early
+  planning failures, failed stream close, failed compilation, failed link,
+  restoration of borrowed link inputs, staged file removal, allocation
+  failures and recovery. A simulated removal failure must be reported
+  while cleanup continues for the remaining files.
+
+**14.2.3–14.2.4 approved.** [Source-only validation headers](language/native-packages.md#source-only-validation-headers)
+reuse `headers` with `source` or `sources`. Omit libraries and `linked_symbols`.
+The same guarded declarations reach the inline adapter, Meo layout checks
+and the package's selected C units even when a unit omits its include.
+Mixed providers retain the existing symbol split. The
+[binding projects](../tests/harness/native_binding_tests.py) cover opaque
+tags, complete records, explicit and omitted includes, conflicting layouts
+and prototypes, and preservation of the previous output.
+
+**14.2.5 verification.** Windows x64, Linux x64 under WSL and experimental
+macOS arm64 passed the independent unit, binding, package independence
+and quick suites, including output preservation. The cleanup probe
+injected failures at all 55 tracked allocation attempts on Windows and 69
+allocation attempts on each Unix host. No live tracked allocations or
+staged files remained. Linux also passed the unit suite under AddressSanitizer
+with leak detection. Linux and macOS exercised both host and bundled Clang.
+
+**Header verification.** Windows x64, Linux x64 under WSL and experimental
+macOS arm64 passed the binding projects, package independence checks,
+quick tier and native allocation probe. Four injected allocation failures
+left zero tracked allocations and no staged files on each host. Linux also
+passed the binding projects under AddressSanitizer with leak detection.
+
+**Before header approval.** [Measurements and exit statuses](records/phase-14/native-units.json)
+compare the same eight release projects to 14.1. The [real library projects](../tests/harness/native_real_packages.py)
+used extracted distributions without a compiler override. All three hosts
+passed the quick tier, archive checks, 138 resource cases, project tests
+and cleanup probes. On each host the mismatched definition failed with
+and without the include. The previous executable, debug map and library
+bundle survived the corresponding rejections.
+
+| Host | Projects | Live tracked allocations after cleanup | SQLite | zlib | Archive size change |
+| --- | --- | --- | --- | --- | --- |
+| Windows x64 | 8/8 | 0 | Skipped, no MinGW SQLite archive | 1.4 | +3,485 bytes |
+| WSL Linux x64 | 8/8 | 0 | 3.46.1 | 1.3.1 | +9,740 bytes |
+| Experimental macOS arm64 | 8/8 | 0 | Skipped, SDK stub only | Skipped, SDK stub only | +3,536 bytes |
+
+Linux used development packages extracted in a temporary directory. In
+release and debug, SQLite returned `42`, finalized the statement, rejected
+invalid SQL, closed the connection and reported zero bytes after shutdown.
+Both zlib builds returned `891568578`, rejected a short output buffer
+and recovered `abc`. macOS used a local target-built dylib for the
+provider checks. SQLite and zlib had no physical dylib for inspection.
+The Linux unit suite passed under ASan with leak detection. The Linux
+cleanup probe also passed UBSan. No sanitizer result is claimed on other
+hosts or inside third-party libraries.
+
+Compared to 14.1, the two independent-unit executables gained eight bytes
+each on Linux and stayed the same size on Windows and macOS. Each timing
+is a single clean build. The scalar payload and amount of handwritten C
+stayed unchanged. The package driver still removes private generated C.
+No stress, live TCP, 10.10 or public release run was performed.
 
 **Review before expanding the language.** The mismatched unit must fail
 even without its include. A source package must validate its types without
@@ -1497,43 +1650,43 @@ Use the remaining package workarounds to prioritize proposals in 14.3–14.5.
 
 ### 14.3 — Protect pointer, buffer and resource lifetimes
 
-- [ ] 14.3.1 Pin current [opaque pointer](language/syntax.md#native-opaque-pointer-types)
+- [x] 14.3.1 Pin current [opaque pointer](language/syntax.md#native-opaque-pointer-types)
   and [erasure](../compiler/src/lowering/emit_c_construction.c#L522) behavior
   using harmless C stubs. Contrast raw `Db *` passed as `Stmt *` with an
   owned handle mismatch. Record the existing `unsafe` obligations.
-- [ ] 14.3.2 Prototype checked package wrappers. Review any stronger typing
+- [x] 14.3.2 Prototype checked package wrappers. Review any stronger typing
   separately. For approved checks, carry pointee, constness and origin
   through aliases, branches and slots in [semantic analysis](../compiler/src/ownership/sema_resource_flow.c).
   Share the checked call information with diagnostics and C emission.
-- [ ] 14.3.3 Test mismatched handles, a null slot, a null pointee and an
+- [x] 14.3.3 Test mismatched handles, a null slot, a null pointee and an
   expired borrow. Count native entries to prove checked calls reject invalid
   arguments before C runs. Preserve explicit raw `NativePtr` use.
-- [ ] 14.3.4 Specify byte or element units, offset, requested length and
+- [x] 14.3.4 Specify byte or element units, offset, requested length and
   writable capacity in the wrapper. Evaluate arguments once left to right.
   Resolve storage after later arguments can resize it. Check conversions,
   overflow, alias identity and [borrow bounds](language/syntax.md#typed-byte-array-pointers).
-- [ ] 14.3.5 Test zlib short output, zero capacity, excessive input and
+- [x] 14.3.5 Test zlib short output, zero capacity, excessive input and
   incorrect returned lengths with bounded stubs. Validate counts before
   publication. Stage results when failure must preserve the destination.
   Document what C must guarantee during the call.
-- [ ] 14.3.6 Exercise SQLite text and blobs. Copy bound data explicitly
+- [x] 14.3.6 Exercise SQLite text and blobs. Copy bound data explicitly
   and copy counted column bytes before conversion, step, reset or finalize
   can invalidate them. Check [view expiry](language/syntax.md#bounded-native-views),
   SQL NULL, present-empty data, embedded NUL and failed allocation.
-- [ ] 14.3.7 Extend [transfer tests](../tests/fixtures/native_transfer_outputs_tests.py)
+- [x] 14.3.7 Extend [transfer tests](../tests/fixtures/native_transfer_outputs_tests.py)
   for failed open with a live handle, partial and duplicate outputs, address
   reuse and replacement. Apply transfer predicates to the raw result, disarm
   consumed inputs and secure each eligible unique output before any fallible
   conversion or copyback.
-- [ ] 14.3.8 Test multiple statements per connection, including a failed
+- [x] 14.3.8 Test multiple statements per connection, including a failed
   finalize. Use [field dependencies](language/syntax.md#resource-dependencies)
   within one owner and a package registry for dynamic children. Verify
   child-before-parent cleanup during throws and partial construction.
-- [ ] 14.3.9 Separate a [consuming release](language/syntax.md#status-returning-releases)
+- [x] 14.3.9 Separate a [consuming release](language/syntax.md#status-returning-releases)
   from SQLite close returning busy with a live handle. Test a package
   adapter with explicit retry and guaranteed final disposal. Require a
   design decision before generalizing close or dependency rules.
-- [ ] 14.3.10 Capture `errno`, `GetLastError()` or vendor details at the
+- [x] 14.3.10 Capture `errno`, `GetLastError()` or vendor details at the
   failing call before cleanup, conversion or worker handoff. Preserve
   partial progress and secondary close errors under the [native result rules](language/native-results.md).
   Inject failure at each acquisition and publication boundary.
@@ -1543,35 +1696,76 @@ Every successful acquisition has one release obligation until consumed,
 including failed opens, busy closes and cancelled operations. Native and
 Meo counters both return to baseline.
 
+**14.3 results.** The [checked examples](language/native-results.md#checked-package-examples)
+use current V1 rules. No new raw-pointer tracking, release policy, syntax
+or ABI was approved or introduced. A raw `Db *` passed through `NativePtr`
+to a `Stmt *` stub still compiles. The stub only compares addresses.
+Ownership mismatches still fail before publication. A future typed raw
+pointer would need a separate decision on erasure, alias joins, constness,
+slot replacement and lifetime provenance.
+
+- The [created project](../tests/harness/native_lifetime_tests.py) runs
+  release and debug builds. Slot checks distinguish null outer and inner
+  pointers. Entry counters stay at zero on invalid requests. An expired
+  view fails before the vendor marker. The wrapper observes a later
+  argument resizing the source, checks repeated pointer identity, stages
+  bytes and rejects short output and impossible reported lengths.
+- The [SQLite test unit](../tests/fixtures/native_sqlite_lifetime.c) loads
+  the system runtime only for this test. It verifies copied text and blobs,
+  NULL, present-empty values, embedded zeros, failed publication, invalidating
+  conversions, busy close, failed finalize, successful retry and zero bytes
+  after shutdown. The [registry](../tests/fixtures/native_lifetime_adapter.h)
+  checks partial acquisition, cancellation, progress and paired operation
+  and cleanup errors. Field dependencies produce child-first order on
+  both partial and complete construction followed by a throw.
+- [Transfer checks](../tests/fixtures/native_transfer_outputs_tests.py)
+  include a failed call with one live output replacing a previous owner.
+  The immediate-reuse and malloc providers check duplicates, raw result
+  predicates, failure during conversion and cleanup balance. The embedded
+  library fixture no longer imports an unused console module.
+- Windows x64, WSL Linux x64 and experimental macOS arm64 passed quick,
+  the project, 91 rejected and 47 accepted resource-flow cases, transfer
+  checks and [status releases](../tests/fixtures/native_release_status_tests.py)
+  including task cancellation, 151 injected allocation failures and seven
+  rejections per host. Checked resource ledgers returned to baseline.
+  Linux passed ASan on the malloc transfer probe and ASan/UBSan with leak
+  detection on the registry and SQLite adapter. No third-party library
+  instrumentation is claimed.
+- Installed zlib passed on Windows (1.4) and Linux (1.3.1). Installed
+  SQLite passed on Linux (3.46.1). Windows lacked a static SQLite archive.
+  macOS had SDK stubs only for both provider checks. A separate macOS
+  host C zlib test passed short output and recovery. The system SQLite
+  project passed on all three hosts. No live TCP or stress run was used.
+
 ### 14.4 — Make native packages reproducible and distributable
 
-- [ ] 14.4.1 Publish one ordinary package example per provider arrangement.
+- [x] 14.4.1 Publish one ordinary package example per provider arrangement.
   Reconcile [native forms](language/io-and-native.md#supported-native-forms)
   and [build inputs](language/syntax.md#native-calls-and-build-inputs) with
   [independent units](language/native-packages.md#independent-c-units-and-embedded-providers)
   and the verified 14.2 behavior. Preserve historical records.
-- [ ] 14.4.2 Review package-relative include roots, restricted definitions,
+- [x] 14.4.2 Review package-relative include roots, restricted definitions,
   platform libraries and frameworks. Specify resolution order, conflicting
   inputs and path containment before approving manifest additions. Exclude
   arbitrary flags, build scripts and automatic downloads.
-- [ ] 14.4.3 Resolve approved settings once for header checks, units,
+- [x] 14.4.3 Resolve approved settings once for header checks, units,
   linking and binding generation. Test nested dependencies, duplicate
   basenames, conflicting definitions, path escapes and relocation.
-- [ ] 14.4.4 Design and test an opt-in inventory of resolved target,
+- [x] 14.4.4 Design and test an opt-in inventory of resolved target,
   toolchain, transitive headers, native inputs and hashes. Detect drift in
   pinned builds. Preserve editable sources under the existing [package lock](../driver/common/package_lock.c#L34)
   and `--locked`.
-- [ ] 14.4.5 Record which archive, import-library and shared-library modes
+- [x] 14.4.5 Record which archive, import-library and shared-library modes
   each host accepts. Test build-time selection separately from runtime
   loading, including deferred macOS library validation.
-- [ ] 14.4.6 Stage declared redistributable dependencies atomically. Run
+- [x] 14.4.6 Stage declared redistributable dependencies atomically. Run
   from a clean directory and test missing or colliding dependencies,
   Windows DLL discovery, Linux shared-object paths and macOS install names.
   Preserve the previous installation on staging failure.
-- [ ] 14.4.7 Prototype offline, opt-in generation using the configured
+- [x] 14.4.7 Prototype offline, opt-in generation using the configured
   target Clang. Emit ordinary Meo declarations, original header locations
   and an unsupported-item report. Keep generation out of LSP and normal builds.
-- [ ] 14.4.8 Require author review of ownership, retention, release, error
+- [x] 14.4.8 Require author review of ownership, retention, release, error
   and blocking behavior. Regenerate twice, compare output, change a header
   and verify the diff. Reject ambiguous mappings and preserve prior files
   on failure. Measure tool and distribution size separately.
@@ -1580,31 +1774,146 @@ Meo counters both return to baseline.
 a clean installation. Changing a pinned input or removing a required library
 identifies the affected file and stage. Opening a project installs nothing.
 
+**14.4 results.** The [offline workflow](language/native-packages.md#offline-package-review-and-delivery)
+uses existing package settings. The original 14.4 work used no new keys. The follow-up below adds three
+approved settings while preserving lock semantics, ABI and editor startup.
+
+- The [example writer and regression](../tests/harness/native_delivery_tests.py)
+  create five provider arrangements. A second CLI consumes reviewed
+  declarations. Two dependencies with `add.c` build after relocation.
+  A conflicting definition, escaping include and transitive header drift
+  fail the corresponding checks. Normal locked builds accept local edits.
+- [Native review](../scripts/native_review.py) pins the local graph's
+  declared inputs and Clang dependency hashes, delegates to the normal
+  locked build, and publishes an explicit shipment through an atomic
+  image pointer. This offline prototype covers self-contained files with
+  literal or target-expanded paths and conservatively pins conditional inputs.
+  It does not reconstruct arbitrary compiler preprocessor state.
+- Clang inspection generates a deterministic, source-located scalar
+  fragment only after written author review. Unsupported declarations
+  are listed. Missing review, changed input and ambiguous redeclarations
+  leave the earlier fragment intact. The repository script measured
+  12,189 bytes (LF) before the scalar and selection extension. It adds zero installed bytes. No new binary or
+  bundled Clang component is required.
+- Windows x64, WSL Linux x64 and experimental macOS arm64 passed quick,
+  distribution manifest, native bindings, package independence and delivery.
+  Release launches returned `9` from clean directories with an adjacent
+  DLL, a child-only ELF library path or an `@loader_path` dylib.
+  Missing build inputs and staging collisions preserved the previous
+  runnable image. Linux and macOS separately rejected a missing runtime
+  library. Windows tested successful DLL discovery and a rejected import
+  library. The missing-DLL launch was not run. macOS application archives
+  were unsupported at this point. No stress, live network or public release run.
+
+### 14.4A — Broader offline binding and inventory support
+
+- [x] Extend [Clang inspection](../scripts/native_review.py) to C integer
+  ranks, standard fixed-width and size aliases, booleans, floating-point
+  types and void results. Preserve manual review for pointer lifetimes,
+  aggregates and variadic calls.
+- [x] Record `native.select` rules and all candidates. Pin absence as well
+  as file content. Leave reachability and missing active inputs with the
+  driver. Document the [conservative inventory](language/native-packages.md#offline-package-review-and-delivery).
+- [x] Approve [package C settings](language/native-packages.md#package-c-settings)
+  for package-relative `include_dirs`, integer `defines` and the macOS
+  `CoreFoundation` framework. Arbitrary flags and build hooks remain excluded.
+- [x] Verify settings through offline review and inventory, header checks,
+  generated C, independent units and macOS framework linking. Check rejection,
+  rollback, package isolation and cleanup on all three hosts.
+
+**Verification.** The [delivery regression](../tests/harness/native_delivery_tests.py)
+uses two dependencies with same-named private headers and different integer
+definitions. It checks typed calls, conditional candidate drift, invalid
+settings and rollback. Independent units get package-local include paths.
+Inline fragments and header checks share ordered roots, so use distinct
+names for shared includes. The offline review script measured 16,798 bytes
+(LF). Pins cover present and absent candidates, including dormant inputs.
+
+Windows x64, Linux x64 through WSL and experimental macOS arm64 passed
+quick, binding, independent unit, package independence, delivery and
+distribution checks. The native planning probe injected 72 allocation
+failures on Windows and 91 on each Unix host with zero tracked allocations
+or staged files left. Both Windows header probes passed, including 139
+allocation failures. Linux ran the planning probe under ASan and UBSan. Linux also
+passed the standalone header checks, 22 native library allocation failures
+with the sanitized link probe, and the integer suite after restoring the
+console import and measuring 57, 92 and 164 allocation positions. The larger
+aggregate header harness was not rerun through unrelated downstream suites.
+
+The first macOS build exposed missing framework directory links in
+the packaged SDK. The [packager](../scripts/package_posix_toolchain.py)
+now preserves SDK-local relative directory links. A freshly extracted
+archive passed release-candidate verification and called
+`CFStringGetTypeID` through the approved framework.
+
+### 14.4B — Package isolation, SDK frameworks and Linux coverage
+
+- [x] Preprocess configured validation headers and inline sources with
+  package-local search roots and definitions. Remove graph-wide include
+  paths from generated C. Exercise two private `config.h` files with the
+  same guard, a missing private header and preservation of prior output
+  through the [delivery projects](../tests/harness/native_delivery_tests.py).
+- [x] Accept multiple distinct public SDK framework names under the existing
+  [macOS setting](language/native-packages.md#package-c-settings). Pin SDK
+  stubs, link CoreFoundation and CoreGraphics and reject malformed, duplicate
+  and missing frameworks. Other targets check syntax without linking them.
+- [x] Run the entire [Linux header harness](../tests/harness/run_linux_native_header_tests.py)
+  through its downstream ownership and cleanup cases. Measure native C
+  integer struct allocations before injection and require the first run
+  beyond the measured count to succeed with matching output.
+
+**Verification.** Windows x64, Linux x64 through WSL and experimental
+macOS arm64 passed quick, distribution checks, delivery, independent units,
+bindings and package independence. The planning probe injected 72 allocation
+failures on Windows and 93 on each Unix host with zero live tracked allocations
+and no staged files left. Linux ran this probe with ASan, UBSan and leak
+detection. The bundled macOS SDK passed both framework calls and rejection
+of a missing framework with the previous build preserved.
+
+Linux completed the aggregate header harness, including the local socket-pair
+retirement probe, and the sanitized native library check with 22 allocation
+failures. Pointer copies, resources and views also use measured allocation
+counts. The transfer matrix exceeded five minutes on WSL and now uses the
+same 20-minute test timeout as the scalar pointer matrix. Its C consumer
+includes the console header from the repository standard library.
+
+Package-local preprocessing isolates configured roots, guards and definitions.
+Inline C still shares a translation unit and C symbol namespace. Independent
+units remain the option for private implementation symbols. Pointer lifetimes
+still require explicit review.
+
 ### 14.5 — Extend the verified C type subset
 
-- [ ] 14.5.1 Build a target-specific acceptance table for the [external parser](../compiler/src/frontend/parser_external.c),
+**Design decision.** The project owner approved [explicit `as` bindings](language/syntax.md#explicit-c-binding-names)
+for imported functions, C struct tags and typedefs. Fixed-array storage and
+pointer graphs stay inside verified package adapters. The [acceptance table](architecture/c-interop-review.md#verified-c-types-in-phase-145)
+pairs each supported form with a rejection or containment case on each
+desktop target. No public compiler API, export ABI, ownership rule or
+manifest key changes.
+
+- [x] 14.5.1 Build a target-specific acceptance table for the [external parser](../compiler/src/frontend/parser_external.c),
   [semantic checks](../compiler/src/sema/sema.c), generated declarations and
   Clang layout checks. Include one valid and one rejected case per form.
   Review each extension before enabling it.
-- [ ] 14.5.2 Start with named tags, typedef chains and anonymous typedef
+- [x] 14.5.2 Start with named tags, typedef chains and anonymous typedef
   records. Preserve the actual C spelling and identity. Reject ambiguous,
   incomplete by-value or conflicting declarations.
-- [ ] 14.5.3 Separate local binding names from C symbol names for approved
+- [x] 14.5.3 Separate local binding names from C symbol names for approved
   aliases. Check collisions across packages and ensure editor rename keeps
   the external symbol intact.
-- [ ] 14.5.4 Extract target-evaluated enum values, flags and simple numeric
+- [x] 14.5.4 Extract target-evaluated enum values, flags and simple numeric
   macros. Verify width, signedness and value against the selected headers.
   Retain existing [integer alias bindings](language/syntax.md#c-enum-calls-through-integer-aliases).
-- [ ] 14.5.5 Verify fixed arrays in nested records with C assertions for
+- [x] 14.5.5 Verify fixed arrays in nested records with C assertions for
   size, alignment, offset and stride. Round-trip by-value arguments and
   returns. Reject header drift before running any incompatible code.
-- [ ] 14.5.6 Apply 14.3 checks to proposed typed pointer members and output
+- [x] 14.5.6 Apply 14.3 checks to proposed typed pointer members and output
   slots. Require a known lifetime, mutability and release contract. Keep
   unsupported pointer graphs behind package adapters.
-- [ ] 14.5.7 Exercise a synthetic SDL 3 event offline. Decode the active
+- [x] 14.5.7 Exercise a synthetic SDL 3 event offline. Decode the active
   union member in C, copy valid data into a tagged record and test teardown.
   Keep packed records, bitfields, flexible arrays and globals behind accessors.
-- [ ] 14.5.8 Test fixed-signature adapters for inline APIs, function-like
+- [x] 14.5.8 Test fixed-signature adapters for inline APIs, function-like
   macros, variadic calls, alternate conventions and C++. Contain C++
   exceptions inside the adapter. Recheck hand-written packages and frozen
   [ABI v2 clients](language/io-and-native.md#abi-v2-compatibility-baseline).
@@ -1613,41 +1922,73 @@ identifies the affected file and stage. Opening a project installs nothing.
 Unsupported forms produce a precise diagnostic or a documented adapter
 example. Existing C and C++ export clients continue to work unchanged.
 
+**Verification.** Windows x64, WSL Linux x64 and experimental macOS arm64
+passed the quick tier, distribution checks, source and prebuilt bindings,
+independent units, [aliases](../tests/harness/native_alias_tests.py),
+[semantic rename](../tests/harness/lsp_rename_tests.py) and the original
+[ABI v2 C and C++ clients](../tests/harness/native_frozen_clients.py).
+The linked typedef case reports the original Meo declaration when the
+vendor prototype changes. A macro that redirects an explicit alias fails
+in the actual caller. Failed package builds preserved the previous output.
+
+[Constant review](../tests/harness/native_constants_tests.py) measured
+unsigned long as 32 bits on Windows and 64 bits on Linux and macOS.
+[Array adapters](../tests/harness/native_arrays_tests.py) rejected six
+kinds of layout drift. The C99 Linux system assertion macro discarded
+the diagnostic text, so the adapter uses Clang's built-in assertion.
+[Pointer and slot checks](../tests/harness/native_lifetime_tests.py)
+covered read-only children, matching release, partial initialization,
+throw cleanup and stale views in release and debug projects.
+[Offline adapters](../tests/harness/native_adapters_tests.py) verified
+synthetic event copies after close, balanced teardown, alternate conventions
+and C++ exception containment. Opaque typedefs retain a trusted vendor
+representation. Their pointer signature is checked without accessing
+the hidden layout.
+
+The [analysis probe](../tests/fixtures/native_analysis_probe.c) finished
+with zero tracked bytes on every host after four selected failure injections
+and context reuse. The [planning probe](../tests/harness/native_contract_probe.py)
+injected 72 allocation failures on Windows and 93 on each Unix host with
+no tracked allocations or staged files left. Linux ran both probes with
+ASan, UBSan and leak detection. Windows and macOS used tracked probes.
+Architecture and documentation checks passed. No stress or live TCP tests
+ran for this milestone.
+
 ### 14.6 — Separate queued notifications from immediate C replies
 
-- [ ] 14.6.1 Pin the [retained callback contract](language/syntax.md#retained-native-callbacks)
+- [x] 14.6.1 Pin the [retained callback contract](language/syntax.md#retained-native-callbacks)
   with the [provider fixture](../tests/fixtures/callback_int64_provider.c).
   Test the production queue of four `int64` messages. Verify that a successful
   post means admission only and that queue-full behavior is observable.
-- [ ] 14.6.2 Use deterministic barriers for a post during start, failed
+- [x] 14.6.2 Use deterministic barriers for a post during start, failed
   start, close during a post, handler throw, cancellation and shutdown.
   Revoke delivery and request stop exactly once where registration succeeded.
-- [ ] 14.6.3 Test inline and delayed acknowledgement of final native access.
+- [x] 14.6.3 Test inline and delayed acknowledgement of final native access.
   Hold storage and charges until the provider is finished. Check pending
   delivery, drain, repeated close and final release with independent counters.
-- [ ] 14.6.4 Evaluate bounded copied event payloads separately. Specify
+- [x] 14.6.4 Evaluate bounded copied event payloads separately. Specify
   ownership, size limits, backpressure and failure cleanup before approval.
   Keep foreign threads away from managed state and test rejected posts
   without leaking payload storage.
-- [ ] 14.6.5 Build an offline libcurl adapter with fixed-signature option
+- [x] 14.6.5 Build an offline libcurl adapter with fixed-signature option
   calls. Feed its C write callback local chunks and return the accepted
   byte count synchronously. Test short writes, abort and bounded storage
   before handing completed results to Meo.
-- [ ] 14.6.6 Exercise blocking and cancellable providers through the
+- [x] 14.6.6 Exercise blocking and cancellable providers through the
   [worker and readiness contracts](language/native-results.md#36-async-completion).
   Cancel before entry, during work and after completion. Verify leases
   survive until final access and no cancelled operation publishes stale data.
-- [ ] 14.6.7 Record whether a real provider still requires an immediate
+- [x] 14.6.7 Record whether a real provider still requires an immediate
   Meo decision. Keep [synchronous callbacks deferred](language/io-and-native.md#synchronous-callback-feasibility)
   and their rejection tests passing unless separately approved. Any proposal
   must specify active call, runtime, task and thread checks, no retention,
   reentry or suspension, a stop result and native cleanup before propagating
   errors. No exception may unwind through C.
-- [ ] 14.6.8 Register the focused regressions in the [test inventory](../tests/test_inventory.json).
+- [x] 14.6.8 Register the focused regressions in the [test inventory](../tests/test_inventory.json).
   Verify the [package examples](architecture/c-interop-review.md#packages-that-should-prove-the-design)
   on extracted candidates through check, LSP, run, debug, test and library
   builds as applicable. Report fixture and real-library coverage separately.
-- [ ] 14.6.9 Publish the host matrix, cleanup evidence, remaining unsafe
+- [x] 14.6.9 Publish the host matrix, cleanup evidence, remaining unsafe
   promises and deferred decisions. Compare clean build time, generated C
   bytes, executable bytes, bytes copied, handwritten C and distribution
   size with 14.1.1. Update the [implementation status](guides/status.md),
@@ -1657,3 +1998,1523 @@ example. Existing C and C++ export clients continue to work unchanged.
 rules. No callback storage is freed before final access or retained after
 teardown. Immediate results are tested independently of queued delivery.
 Document exactly which paths still require a C adapter.
+
+**14.6 results.** The [integer queue probe](../tests/harness/native_retained_tests.py)
+separates admission from dispatch. Of five admitted values, one belonged
+to a failed start, three reached the handler (including the throw) and one
+was discarded on close. With all four slots occupied, the next post
+returned full. Each successful registration received one stop and one
+final acknowledgement. Three providers acknowledged inline. The fourth
+held a post across close. That post returned closed before the provider
+acknowledged during shutdown. Its detached quota stayed charged until then.
+A targeted allocation failure after reservation refunded both budgets
+before recovery. The separate [byte experiment](../tests/fixtures/retained_callback_probe.h)
+checked 0 and 256 bytes, embedded NUL, reuse of the source, wraparound,
+invalid and full posts, cancellation and pending discard.
+
+The [worker and readiness probe](../tests/harness/native_worker_tests.py)
+cancelled a queued job, a running job and a completed but unclaimed result.
+Only the control delivered data. All four leases and three synthetic
+readiness sources were released once. Late completion and disarm could
+neither revive delivery nor outlive the source. No worker, registration,
+waiter, reserved byte or tracked allocation remained at teardown.
+
+**Package decision.** The [libcurl adapter](../tests/fixtures/curl146/adapter.c)
+answered each write in C. The deterministic chunks exercised overflow and
+a short second write. A real five-byte local file exercised success, abort,
+partial setup and cancellation before, during and after transfer. A short
+write staged three bytes and published none. Each easy handle was cleaned
+up before publishing output. None of the reviewed packages needed immediate
+Meo reentry. Synchronous callable parameters and returns still fail in
+check, LSP, release and debug with earlier outputs preserved. The
+[provider obligations and copied-event limits](language/native-packages.md#native-notifications-and-immediate-replies)
+remain explicit. Neither public byte callbacks nor synchronous C-to-Meo
+calls were added.
+
+**Extracted candidates.** All three passed the quick tier, installed
+distribution checks, 91 invalid and 47 valid resource cases, the eight
+14.1 projects and the original ABI v2 C and C++ clients. The
+[archive](../tests/harness/native_real_packages.py),
+[system library](../tests/harness/native_system_libraries.py),
+[libcurl](../tests/harness/native_curl_tests.py) and
+[synthetic SDL-style event](../tests/harness/native_adapters_tests.py)
+projects exercised check, LSP diagnostics, build, run, execution of
+the debug binary, test and library publication where the provider was
+available. The macOS driver now resets Clang's input language only when
+a subsequent native source needs it.
+
+| Host | Real SQLite | Real zlib | Real libcurl | Planning allocation failures checked |
+| --- | --- | --- | --- | ---: |
+| Windows x64 | System DLL | MinGW 1.4 | Git for Windows DLL | 72 |
+| WSL Linux x64 | System and 3.46.1 archive | 1.3.1 archive | System shared library | 93 |
+| Experimental macOS arm64 | System library | System library via SDK declarations | System library | 93 |
+
+Windows skipped the missing static SQLite archive. macOS skipped physical
+SQLite and zlib dylib validation because only SDK stubs were available.
+System adapters still exercised both libraries. The planning probes left
+no staged files or tracked allocations. Four analysis failures per host
+and context reuse ended with zero tracked bytes. Linux also ran ASan,
+UBSan and leak detection on the queue, copied events, worker, readiness,
+planning and analysis probes. A separate sanitized C test checked both
+chunk and file modes of the libcurl adapter, including unchanged output
+on failure.
+These checks cannot establish third-party internal allocation behavior
+or enforce a provider's final-access promise. SDL events and readiness
+watches were synthetic. No stress, live TCP or 10.10 run was performed.
+
+**Cost against 14.1.1.** The [measurements](records/phase-14/native-callbacks.json)
+use the same direct and dependency builds as the
+[14.1 baseline](records/phase-14/native-projects.json). Each row compares
+medians of eight clean builds, one observation per case. Archive and
+installed changes are whole-distribution byte deltas.
+
+| Host | Build ms, 14.1 → 14.6 | Executable bytes, 14.1 → 14.6 | Generated C bytes, 14.6 | Archive change | Installed change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Windows x64 | 2,169.650 → 2,273.525 | 89,600 → 89,600 | 232,860 | +12,594 | +22,016 |
+| WSL Linux x64 | 334.230 → 333.275 | 45,748 → 45,752 | 232,110 | +26,498 | +24,720 |
+| Experimental macOS arm64 | 112.215 → 113.275 | 73,108 → 73,108 | 232,550 | +206,705 | +17,216 |
+
+Each scalar project still copies zero buffer bytes and uses the same
+number of handwritten C and header lines as in 14.1. Windows had the
+largest timing increase at 4.8%. These single observations cannot isolate
+a compiler regression. The original builds did not retain generated C
+sizes. For a current measurement, pass `--measure-archive <archive>` and
+`--report <file>` to [native_project_tests.py](../tests/harness/native_project_tests.py)
+with the extracted `--compiler`. This enables `MEO_TRACE_NATIVE_BYTES=1`
+for the clean build only. The driver reports the staged application C
+size and removes the private file as usual.
+
+## Phase 15 — Generating C bindings for third-party packages
+
+**15.11 complete. 15.2H.4 remains deferred for focused Mac testing.**
+The [release review](records/phase-15/release-review.md) keeps macOS
+arm64 experimental. The [Objective-C record](records/phase-15/objc-verification.md)
+covers the ordinary selector target, cancellation, hardware and release checks.
+
+Package authors should be able to inspect C headers, review how a library
+uses memory and generate the repetitive parts of a binding. They write the
+public API in Meo. Consumers should be able to build the published package
+offline with the installed Meo toolchain.
+
+**Target.** Require zero handwritten C for the ordinary widget and input
+operations agreed in 15.1. Count custom rendering backends, manual adapters
+and reusable generator code separately. Publish any remaining gaps.
+Keep toolkit configuration, event policies, rendering and package APIs
+outside the compiler, runtime and standard library.
+
+| Work | Milestones | Proof |
+| --- | --- | --- |
+| Establish the baseline and fix linking | [15.1](#151--establish-the-baseline) · [15.2](#152--link-libraries-used-by-c-units) · [15.2A](#152a--macos-static-archive-support) · [15.2B](#152b--macos-sdk-frameworks-with-static-archives) | A C adapter can call a prebuilt library, including an archive that uses public Mac frameworks. |
+| Expand native inputs | [15.2C](#152c--broaden-macos-sdk-compatibility) · [15.2D](#152d--resolve-thin-archives-safely) · [15.2E](#152e--prepare-compatible-llvm-bitcode) | Verify more SDK layouts and archive members, and prepare compatible bitcode offline. |
+| Share archive handling | [15.2E.1A](#152e1a--share-archive-handling-across-targets) · [15.2E.1B](#152e1b--resolve-thin-archives-on-all-three-hosts) · [15.2E.1C](#152e1c--flatten-nested-archives-safely) | Each host selects the same providers for equivalent ordinary, thin and nested archives. |
+| Expand archive formats and verify delivery | [15.2E.1D](#152e1d--stream-archives-with-64-bit-indexes) · [15.2E.1E](#152e1e--expand-offline-bitcode-preparation) · [15.2E.1F](#152e1f--verify-archive-delivery-and-cleanup) | Verify memory bounds, prepared native libraries, rollback and cleanup on each supported host. |
+| Establish the Objective-C control | [15.2F](#152f--wrap-objective-c-behind-a-c-interface) | A C client and a Meo package use the same hand-authored library. |
+| Generate Objective-C calls | [15.2F.A](#152fa--establish-the-objective-c-runtime-and-abi-baseline) · [15.2F.B](#152fb--implement-typed-objective-c-runtime-calls) · [15.2F.C](#152fc--generate-meo-bindings-from-objective-c-headers) | Generate reviewed, typed calls and account for every requested selector. |
+| Manage objects and callbacks | [15.2F.D](#152fd--manage-retains-releases-and-autorelease-pools) · [15.2F.E](#152fe--bind-inheritance-protocols-and-delegates) · [15.2F.F](#152ff--bridge-blocks-and-callbacks) · [15.2F.G](#152fg--enforce-thread-affinity-and-cancellation) | Prove each owner, registration and pending operation retires on the correct thread. |
+| Verify generated Apple packages | [15.2F.H](#152fh--exercise-foundation-appkit-and-metal) · [15.2F.I](#152fi--verify-performance-cleanup-and-distribution) | Compare real framework calls, lifetime counts, costs and offline delivery with independent controls. |
+| Package a Swift provider | [15.2G](#152g--expose-swift-providers-through-c) | A C client and a Meo package use the same reviewed Swift library. |
+| Verify desktop behavior and support | [15.2H](#152h--verify-an-interactive-desktop-window) · [15.2I](#152i--review-macos-release-readiness) | A real window handles input and closes cleanly on the tested Mac configurations. |
+| Discover, review and generate | [15.3](#153--discover-the-configured-c-api) · [15.4](#154--review-ownership-and-lifetimes) · [15.5](#155--generate-meo-bindings-and-c-adapters) | A package author can account for every requested declaration. |
+| Protect resources and events | [15.6](#156--manage-native-resources-and-buffers) · [15.7](#157--generate-bounded-event-delivery) | The same mechanisms work with both GUI libraries absent. |
+| Exercise independent third-party packages | [15.8](#158--verify-an-immediate-mode-package) · [15.9](#159--verify-a-persistent-object-tree) | Nuklear and LVGL exercise different ownership models. SQLite supplies the non-GUI control. |
+| Review remaining gaps and ship | [15.10](#1510--decide-whether-synchronous-callbacks-are-needed) · [15.11](#1511--verify-the-published-workflow) | Installed consumers pass safety, compatibility and reproducibility checks. |
+
+### Phase 15 acceptance rules
+
+- Apply the [Phase 14 acceptance rules](#phase-14-acceptance-rules) and
+  [V1 rule hierarchy](language/specification.md#which-rule-governs).
+  Preserve explicit `v_`, `s_`, `w_`, `e_`, checked conversions and `unsafe`.
+  New syntax, manifest semantics, ownership, concurrency, public compiler
+  APIs or ABI changes require a separate [decision](history/legacy-roadmap.md#17-open-issues-and-approval-gates).
+- Keep discovery and generation in author tooling. Share build planning
+  through `driver/common` and use the existing guarded Clang/LLD pipeline.
+  Keep vendor names and special cases out of shared implementation code.
+  Every reusable feature needs a small independent fixture.
+- **Memory safety blocks completion.** Document each acquisition, transfer,
+  borrow expiry and final release. Exercise rejection, partial initialization,
+  allocation failure, exceptions, cancellation and shutdown. Mandatory cleanup
+  must work without allocating or requiring another Meo task to run.
+  Require exactly one release per acquisition and zero live tracked allocations
+  after teardown. Count native handles, buffers, registrations, workers and
+  outstanding operations independently. Identify unobservable vendor behavior
+  and leave any unverified cleanup contract open.
+- For each user-facing change, create a consumer with `meo create cli`, build
+  it and exercise `meo run` or the affected command. Keep `check` and LSP
+  read-only, with no generator, C compiler or vendor execution. Preserve the
+  first diagnostic, source location, cleanup evidence and previous published
+  artifacts on failure.
+
+### 15.1 — Establish the baseline
+
+**4 of 4 complete.** The [three-host baseline](records/phase-15/baseline.md)
+includes commands, toolchain hashes and per-host reports. Windows x64,
+WSL Linux x64 and experimental macOS arm64 matched all 31
+[original signatures](records/phase-15/windows-discovery.json) and 16
+additional workflow signatures. Nuklear v4.13.4 exposed 518 prefixed names
+and LVGL v9.6.1 exposed 1,979. The unchanged
+[inspector](../scripts/native_review.py) offered no candidates from either
+entry header. Following includes and omitting documentation nodes in a
+separate experiment yielded 61 scalar candidates for LVGL and zero for
+Nuklear. No GUI ran. Binding safety remains subject to review.
+
+- [x] 15.1.1 Pin the compiler, Clang, target, public headers, configurations
+  and provider versions. Reproduce the 14 Nuklear and 17 LVGL signatures
+  on each host. Record differences and keep vendor inputs out of the toolchain.
+- [x] 15.1.2 Extend the [created-project matrix](../tests/harness/native_project_tests.py)
+  with the three link cases. Save `check`, LSP, build and run results,
+  selected inputs, first errors and artifact hashes.
+- [x] 15.1.3 Freeze the [required operations](records/phase-15/workflows.json) for a button, counter and text
+  edit in Nuklear, a screen, label, click and parent deletion in LVGL, and
+  an in-memory SQLite query. Include the calls needed for setup and teardown.
+  Distinguish package glue from platform backends before measuring either.
+- [x] 15.1.4 Publish a [reproducible baseline](records/phase-15/baseline.md#cost-and-cleanup) for manual C, generated output,
+  review effort, build time, copies, peak memory and teardown. Mark unavailable
+  measurements with reasons. Register bounded fixtures in the
+  [test inventory](../tests/test_inventory.json).
+
+**Verified.** On all three hosts, the [link cases](records/phase-15/baseline.md#what-the-link-cases-isolate)
+need neither GUI dependency. A missing extern failed analysis. Declaring
+it with only a C caller passed analysis but omitted the library at link
+time. Both failures preserved the executable. The direct-call control
+printed `9`. The [15.2 fix](#152--link-libraries-used-by-c-units) preserves this baseline for comparison.
+
+The system SQLite query returned `42`. A failed prepare left no statement.
+Each database, statement and scratch allocation had a matching release,
+with zero SQLite bytes after shutdown. The macOS test explicitly enabled
+SQLite accounting before open. Native planning and analysis ended with
+zero tracked allocations. The [verification record](records/phase-15/baseline.md#cost-and-cleanup)
+separates these measurements from the future GUI package tests.
+
+### 15.2 — Link libraries used by C units
+
+**5 of 5 complete.** The [C-only caller](language/native-packages.md#calling-a-linked-function-from-an-independent-unit)
+now prints `9` on Windows x64, WSL Linux x64 and experimental macOS arm64.
+The [driver](../driver/common/package_native.c) checks selected units
+for references to declared linked functions and reuses the inspected
+Clang IR at link time. The private extern remains mandatory. No dummy
+Meo call, manifest change, new syntax or public ABI change was needed.
+
+- [x] 15.2.1 Separate the existing [mixed-provider declaration rule](language/native-packages.md#r1-mixed-native-providers)
+  from link selection. Keep the missing-extern diagnostic and compare
+  both successful callers with the [15.1 baseline](records/phase-15/baseline.md#what-the-link-cases-isolate).
+- [x] 15.2.2 Trace [native reachability](../compiler/src/codegen/c/emit_c.c#L198)
+  and [package selection](../driver/common/package_build_internal.h#L110).
+  Retain the validated provider required by a selected C unit. Preserve
+  pruning of unrelated packages and reject missing or ambiguous definitions.
+- [x] 15.2.3 Prove the fix with existing declarations first. If expressing a
+  C-only dependency requires a manifest change, record the smallest failing
+  case and obtain approval before extending the contract. Never emit a
+  dummy Meo call to force linking.
+- [x] 15.2.4 Exercise independent units, mixed providers, host-supported
+  archives and shared libraries. Measure command length for large unit lists
+  and address demonstrated host limits inside the existing build pipeline.
+- [x] 15.2.5 Test missing, incompatible and duplicate providers in release,
+  debug and library builds. Check rollback, temporary file cleanup and repair.
+
+**Verified.** The [three-host results](records/phase-15/unit-linking.md)
+cover the C-only caller, direct-call control, missing declaration,
+selective shared libraries and standalone installed packages. Each host
+rejected six provider faults in each of three output modes, preserved
+previous artifacts and rebuilt after repair. Native allocation probes
+finished with zero live tracked allocations. Clang parsed 384 unit
+arguments on each host. Windows uses a private response file when the
+unit list would exceed its command limit.
+
+### 15.2A — macOS static archive support
+
+**8 of 8 complete.** Experimental macOS arm64 now accepts
+[indexed C archives](language/native-packages.md#static-archives-on-macos-arm64)
+through the existing `headers` and `libraries` settings. Language syntax,
+ownership rules, manifest grammar and ABI are unchanged.
+
+- [x] 15.2A.1 Reuse the Mach-O reader to validate the host slice, index,
+  object format and unique provider. Keep unsupported archives and
+  incompatible targets out of the link.
+- [x] 15.2A.2 Capture objects, archives and the compiler runtime. Give
+  the linker checked read-only descriptors and a self-contained
+  [SDK export list](../driver/host/macos/native_macos_system.h).
+  Check for input changes and reject unknown SDK layouts.
+- [x] 15.2A.3 Mark declared archive providers with private local symbols.
+  Check the selected definition's code address and final imports without
+  forcing unused archive members into the image.
+- [x] 15.2A.4 Integrate the [archive linker](../driver/host/macos/native_macos_link.c)
+  into the shared source and project build path. Preserve locks, signing,
+  previous artifacts and atomic publication.
+- [x] 15.2A.5 Build and run release and debug applications, create debug
+  symbols and call a library export from C. Check library export isolation.
+- [x] 15.2A.6 Test archive-to-archive calls, an unused member with an
+  unresolved dependency, a system-name collision and mixed static and
+  dynamic providers. Verify the selected provider at runtime.
+- [x] 15.2A.7 Inject allocation and I/O failures. Check stage cleanup,
+  file descriptors, interrupted child reaping, rollback and repair.
+- [x] 15.2A.8 Run the [created-project matrix](../tests/harness/native_archive_project_tests.py)
+  sequentially on Windows x64, WSL Linux x64 and experimental macOS arm64.
+  Record installed toolchain results and the supported input subset.
+
+**Verified.** The [three-host report](records/phase-15/static-archives.md)
+records `10` through two static archives and `12` with an additional
+dynamic provider. All 45 rejection cases preserved prior artifacts.
+On macOS the additional application and library probes covered 132
+allocation failures and 70 I/O failures with no live tracked allocations
+or leaked descriptors. The archive path requires a compatible embedded
+TAPI v4 libSystem SDK stub. Framework combinations were deferred to
+[15.2B](#152b--macos-sdk-frameworks-with-static-archives).
+
+### 15.2B — macOS SDK frameworks with static archives
+
+**7 of 7 complete.** Experimental macOS arm64 supports
+[public SDK frameworks with indexed C archives](language/native-packages.md#combining-archives-and-sdk-frameworks)
+and optional vendor dylibs. The existing manifest, `unsafe` boundary,
+language ownership model, compiler API and ABI are unchanged.
+
+- [x] 15.2B.1 Locate each requested public framework in the selected SDK.
+  Resolve aliases inside its root, check TAPI v4 metadata and select
+  the compatible arm64 exports.
+- [x] 15.2B.2 Follow embedded and separate reexports in the
+  [SDK reader](../driver/host/macos/native_macos_framework.h). Share common
+  dependencies, reject missing edges and cycles, and retain a sorted C
+  export list for each requested framework.
+- [x] 15.2B.3 Combine verified stubs, archives and deferred dylib imports
+  in the [existing link path](../driver/host/macos/native_macos_link.c).
+  Check SDK names, versions, actual symbol bindings and provider identity
+  in the [finished image](../driver/host/macos/native_macos_image.c).
+- [x] 15.2B.4 Exercise public aliases, version directories, conflicting
+  roots, mixed architectures and malformed or escaping SDK inputs with
+  [synthetic and installed SDKs](../tests/fixtures/macos_framework_projection_probe.c).
+- [x] 15.2B.5 Run release and debug applications and an exported library
+  through a C client. Preserve prior artifacts when a framework is missing,
+  repair the build and keep `check` and LSP independent of Clang.
+- [x] 15.2B.6 Inject allocation and I/O failures, interrupt the linker,
+  substitute a dependency and redirect an import. Verify child reaping,
+  descriptor cleanup, unchanged publication and zero live tracked allocations.
+- [x] 15.2B.7 Exercise an [offscreen widget](../tests/harness/native_framework_project_tests.py)
+  through a created project on all three hosts. Check pixels, partial
+  initialization, native releases and an AppKit-only reexport build.
+
+**Verified.** The [three-host results and cleanup record](records/phase-15/framework-archives.md)
+show `5` for the archive and `7` with a shared provider. Windows x64 and
+WSL Linux x64 used software rendering. macOS arm64 used CoreGraphics.
+The Mac framework builds passed 156 injected allocation and 76 I/O
+failures. The SDK probes separately passed 30 allocation failures and
+rejected 22 invalid inputs. No interactive GUI or GPU was required.
+
+### Scope and verification for 15.2C through 15.2I
+
+Use independent fixtures for thin archives and bitcode preparation.
+Use the completed [Objective-C adapter](#152f--wrap-objective-c-behind-a-c-interface)
+as the independent control for 15.2F.A through 15.2F.I. This sequence
+covers Objective-C header discovery, reviewed bindings and native support
+in author tooling and packages. The window trial can run without Swift.
+General C binding discovery and generation stay in
+[15.3](#153--discover-the-configured-c-api) through
+[15.5](#155--generate-meo-bindings-and-c-adapters).
+
+- Keep package-specific code in packages. Use the existing C ABI, explicit
+  ownership, checked conversions and private `unsafe` calls. Consumers
+  receive Meo sources, headers and prepared native libraries. Keep Apple
+  runtime knowledge out of the compiler, core runtime and standard library.
+  This plan grants no new language syntax, Swift ABI access, manifest
+  inputs, build hooks, implicit ownership or callback semantics.
+- Apply the [Phase 15 acceptance rules](#phase-15-acceptance-rules) to
+  **each milestone**. Record acquisition, borrow expiry, transfer and
+  final release. Mandatory cleanup must work without allocating. After
+  teardown require zero live tracked allocations and no outstanding native
+  resources on success, rejection, partial failure, exception, cancellation
+  and shutdown. Missing cleanup evidence keeps the affected step open.
+- For each user-facing change, create a consumer with `meo create cli <name>`,
+  build it and exercise `meo run` or the affected command. Verify rollback
+  and repair. Keep `check` and LSP read-only and independent of author tools.
+  Run Windows x64, WSL Linux x64 and experimental macOS arm64 sequentially,
+  using portable controls where Apple APIs are unavailable. Follow the
+  [verification guide](guides/verification.md) and publish a new record
+  per milestone under `docs/records/phase-15/` with results by host.
+
+### 15.2C — Broaden macOS SDK compatibility
+
+**6 of 6 complete.** The [SDK compatibility table](records/phase-15/sdk-compatibility.md)
+extends the [15.2B results](records/phase-15/framework-archives.md) to
+bundled SDK 27.2 and external SDKs 26.5 and 27.2 on one arm64 Mac.
+macOS remains experimental through [15.2I](#152i--review-macos-release-readiness).
+
+- [x] 15.2C.1 Inventory the bundled and externally selected SDKs. Record
+  OS, Clang, SDK version, target, deployment minimum and stub layout.
+  Compare at least one additional real SDK configuration with 15.2B.
+  Keep synthetic cases separately identified.
+- [x] 15.2C.2 Reduce each difference to a small
+  [framework](../tests/fixtures/macos_framework_projection_probe.c) or
+  [libSystem](../tests/fixtures/macos_system_projection_probe.c) fixture.
+  Specify expected install names, versions, target slices and C exports.
+- [x] 15.2C.3 Extend the [SDK reader](../driver/host/macos/native_macos_system.h)
+  and [reexport walk](../driver/host/macos/native_macos_framework.h) for
+  verified cases. Preserve SDK confinement, canonical aliases, exact slice
+  preference and rejection of ambiguous roots, cycles and unknown formats.
+- [x] 15.2C.4 Diagnose failures with the requesting manifest or source
+  location, selected SDK, offending stub and reexport chain. Test missing
+  files, wrong targets and malformed metadata without a toolchain fallback.
+- [x] 15.2C.5 Run the [created widget project](../tests/harness/native_framework_project_tests.py)
+  on each candidate SDK. Check direct and umbrella-only imports, vendor
+  dylibs, debug symbols and C clients against the final image.
+- [x] 15.2C.6 Fail reads and allocations during a shared dependency walk.
+  Interrupt staging and linking. Verify graph teardown, closed descriptors,
+  prior output hashes and a successful rebuild after repair.
+
+**Verified.** The [three-host project reports](records/phase-15/sdk-compatibility.json)
+include the actual Mac deployment minimums, direct and umbrella imports,
+vendor bindings, matching debug UUIDs and C clients. Accelerate's nested
+vector call ran on both SDK versions. Wrong-target and malformed reexports
+identify the manifest line, SDK, stub and chain. The Mac framework
+application and library passed 154 allocation and 76 I/O failure cases.
+The separate SDK graph probe recovered from 27 allocation failures and
+32 read failures. The [cleanup record](records/phase-15/sdk-compatibility.md#failure-and-lifetime-checks)
+includes an earlier library run that failed once and passed on rerun.
+
+### 15.2D — Resolve thin archives safely
+
+**6 of 6 complete.** Experimental macOS arm64 package builds accept
+[indexed GNU thin archives](language/native-packages.md#thin-archives-in-macos-packages).
+The [verification record](records/phase-15/thin-archives.md) covers ownership,
+supported encodings, failure injection and reproduction.
+
+- [x] 15.2D.1 Add a thin archive fixture with two external Mach-O objects.
+  Compare it with a self-contained indexed archive in the
+  [archive project](../tests/harness/native_archive_project_tests.py).
+  Specify the accepted index, member-name encoding and path rules.
+- [x] 15.2D.2 Parse and bounds-check the index, name table and member
+  references. Resolve paths relative to the archive within the owning
+  package. Reject absolute paths, escapes, nested archives, nonregular
+  files, missing members and conflicting identities before linking.
+- [x] 15.2D.3 Include the resolved member set and content hashes in
+  [offline review](language/native-packages.md#offline-package-review-and-delivery).
+  Test relocation, changed objects with unchanged archive bytes, stale
+  pins and platform selection. Preserve existing lockfile semantics.
+- [x] 15.2D.4 Capture each referenced object once per build, verify its
+  target and definitions, and create a private indexed archive from those
+  bytes. Reuse [provider verification](../driver/host/macos/native_macos_static.c)
+  and lazy member selection. Never give the linker the original thin paths.
+- [x] 15.2D.5 Run release, debug and exported-library cases with a second
+  archive, an unused member, a framework and a shared provider. Replace a
+  member after capture and prove the linked result uses the checked bytes.
+- [x] 15.2D.6 Fail each open, read, allocation and staging step. Cancel
+  before publication. Check descriptor and buffer counts, unchanged
+  products and repair. Document every external file authors must ship.
+
+**Verified.** The [three-host reports](records/phase-15/thin-archives.json)
+include ordinary archive controls and the Mac comparison. Thin and ordinary
+builds returned `12` with identical import providers across release, debug
+and C-client library modes. Replacement after capture kept the checked
+bytes. All 41 rejected Mac project builds preserved published files.
+[Offline review](../tests/harness/native_thin_review_tests.py) detected a
+changed unused member with unchanged archive bytes on every host.
+
+The instrumented Mac application and library passed 178 allocation and
+428 I/O failures, including staging and readback. Both recovered after
+cancellation with zero live tracked allocations and no leaked descriptors.
+The [failure checks](records/phase-15/thin-archives.md#failure-injection-and-recovery)
+also exposed and fixed a missed SDK alias lookup error. Windows and WSL
+ran the portable reader and their existing native link paths.
+
+### 15.2E — Prepare compatible LLVM bitcode
+
+**6 of 6 complete.** The [offline author command](../scripts/prepare_bitcode.py)
+converts a [reviewed scalar C profile](language/native-packages.md#preparing-llvm-bitcode-offline)
+into a native macOS arm64 archive, matching header and receipt. No new
+consumer build step, manifest input, language syntax or ABI was needed.
+
+- [x] 15.2E.1 Create equivalent native and bitcode fixtures for a single
+  C function and an indexed library. Identify the producing Clang version,
+  target triple, data layout and required runtime dependencies.
+- [x] 15.2E.2 Define a narrow compatibility table for the approved Clang
+  toolchain. Diagnose incompatible versions, targets, malformed members,
+  unsupported optimization modes and mixed inputs by file and member.
+- [x] 15.2E.3 Add an explicit offline author step to compile captured
+  compatible bitcode to native objects. Record input, tool, options and
+  output hashes. Keep conversion out of analysis, installation and implicit
+  consumer builds. Exclude whole-program link-time optimization.
+- [x] 15.2E.4 Inspect the resulting [Mach-O objects and archive](../driver/native/macho64/native_macho_archive.c).
+  Rebuild the index and repeat target, definition, reference and provider
+  checks on the bytes that will actually link. Reject unexpected imports.
+- [x] 15.2E.5 Publish the prepared native library and C header together.
+  Compare results, exported symbols, checked arithmetic and floating-point
+  behavior with the native control in release, debug and a C consumer.
+  Rebuild offline from a relocated package without the author tools.
+- [x] 15.2E.6 Inject incompatible and truncated input, compiler failure,
+  interrupted conversion, short writes and allocation failure. Reap child
+  processes, close pipes, discard partial outputs and retain the last
+  verified package. Record conversion cost and toolchain size.
+
+**Verified.** The [three-host reports](records/phase-15/bitcode.json)
+record tool and input hashes, conversion cost, bundle size and negative
+cases. Windows and WSL produced and inspected arm64 Mach-O bytes. The
+[Mac project](../tests/harness/native_bitcode_project_tests.py) matched
+the native control in release, debug and exported-library modes after
+relocation, including checked overflow, floating-point rounding, signed
+zero and exported symbols. Six failed consumer builds preserved output.
+
+Each host recovered from 27 allocation failures, four short writes,
+one compiler error and one interruption. All tracked children were reaped
+with no handle growth or retained invocations. Direct bitcode linking,
+ThinLTO and whole-program LTO remain outside the supported profile.
+The [compatibility record](records/phase-15/bitcode.md#producer-and-optimization-limits)
+explains why some Clang 21 inputs carry no distinguishable full-LTO marker.
+
+### 15.2E.1A — Share archive handling across targets
+
+**7 of 7 complete.** The [reader and baseline record](records/phase-15/archive-expansion.md#152e1a--reader-and-baseline)
+compares the ordinary input before and after extraction. Shared range and
+index handling lives under `driver/native/archive`. Target readers still
+validate machine code and final providers. The [earlier thin archive record](records/phase-15/thin-archives.md)
+and [original bitcode record](records/phase-15/bitcode.md) remain historical.
+No language syntax, ownership rule, public compiler API or C ABI changed.
+
+- [x] 15.2E.1A.1 Trace the [COFF and ELF reader](../driver/native/archive/native_archive.c),
+  [Mach-O reader](../driver/native/macho64/native_macho_archive.c) and
+  [offline inventory](../scripts/native_review.py). Record supported
+  formats, index widths, object checks and copies made at each stage.
+- [x] 15.2E.1A.2 Freeze ordinary, thin and malformed fixtures in the
+  [archive matrix](../tests/harness/native_archive_project_tests.py).
+  Record member order, selected definitions, imports, diagnostics, output
+  hashes, peak memory and temporary storage before refactoring.
+- [x] 15.2E.1A.3 Define a private per-invocation archive reader under
+  `driver/native/archive`. Give each input, member range, index and
+  scratch buffer one owner. Specify when borrowed views expire.
+- [x] 15.2E.1A.4 Extract checked header, name, padding and offset handling.
+  Keep GNU, BSD and COFF index encodings explicit. Test truncation,
+  overlapping ranges, malformed names and integer overflow independently.
+- [x] 15.2E.1A.5 Migrate one format at a time. Keep machine, relocation,
+  symbol and final provider checks in the target implementations.
+  Preserve existing lazy extraction and provider verification.
+- [x] 15.2E.1A.6 Keep package selection and policy in `driver/common` and
+  filesystem operations in the host layer. Compare the author tool and
+  driver on the same fixtures. Review each architecture edge.
+- [x] 15.2E.1A.7 Fail each allocation and read during partial initialization.
+  Reject malformed inputs, retry in the same process and check teardown
+  before removing the old parsing paths.
+
+**Exit.** Existing inputs retain their acceptance, diagnostics and linked
+behavior. Explain any differences from the baseline. Require zero live
+tracked allocations, no leaked descriptors and no leftover temporary
+files after every case.
+
+### 15.2E.1B — Resolve thin archives on all three hosts
+
+**7 of 7 complete.** [Three-host evidence](records/phase-15/archive-expansion.md#152e1b--thin-archives)
+covers relocated packages, standalone resolution, preserved C output and
+linking with a shared provider on each native target.
+
+- [x] 15.2E.1B.1 Produce equivalent self-contained and GNU thin archives
+  for Windows x64 COFF, Linux x64 ELF and macOS arm64 Mach-O. Include
+  one unused member, a call into another archive and a shared provider.
+- [x] 15.2E.1B.2 Reuse the [package planner](../driver/common/package_native.c)
+  to establish the owning package for each selected library. Preserve
+  the [existing path rules](language/native-packages.md#portable-archive-inputs)
+  for members beneath its canonical archive directory.
+- [x] 15.2E.1B.3 Define the explicit directory boundary for standalone
+  `--native-lib` and `--emit-c` calls. Test a different working directory
+  and reject missing or ambiguous roots. Obtain a design decision
+  before changing the shared command grammar.
+- [x] 15.2E.1B.4 Open members by checked file identity on each host. Reject
+  traversal, symlinks, junctions, reparse points, hard links, nonregular
+  files, duplicate identities and changing sizes. Test Unicode and spaces.
+- [x] 15.2E.1B.5 Capture each object once and verify target, definitions
+  and index ownership. Build a private target-compatible archive from
+  captured bytes. Never pass an external member path to the linker.
+- [x] 15.2E.1B.6 Extend [review and pin tests](../tests/harness/native_thin_review_tests.py)
+  for host selection, relocation and changed unused members. Preserve
+  ordinary lockfile behavior and keep analysis independent of capture.
+- [x] 15.2E.1B.7 Replace a member after capture, then remove it before the
+  next build. Verify the original result, subsequent rejection, unchanged
+  products and successful repair. Inject open, read, close and staging failures.
+
+**Exit.** Each host links its own thin fixture with the same selected
+providers as the ordinary control. Standalone resolution cannot escape
+its declared root. Rejection and cancellation release every captured input.
+
+### 15.2E.1C — Flatten nested archives safely
+
+**7 of 7 complete.** [Nested archive evidence](records/phase-15/archive-expansion.md#152e1c--nested-archives)
+covers indexed embedded archives and GNU offset references. The driver
+captures external inputs once and preserves lazy extraction.
+
+- [x] 15.2E.1C.1 Collect real and minimal fixtures for GNU thin references
+  into another archive and embedded regular archives. Specify supported
+  combinations and the expected flat member order for each.
+- [x] 15.2E.1C.2 Walk the graph iteratively. Identify external files by
+  captured identity and embedded members by parent and checked byte range.
+  Distinguish a cycle on the active path from a repeated dependency.
+- [x] 15.2E.1C.3 Validate each inner header offset, member extent, index,
+  target and owning directory before descent. Report the outer input,
+  full member chain and offending byte offset on failure.
+- [x] 15.2E.1C.4 Bound depth, member count, expanded bytes and open handles
+  with checked accounting. Document and test each boundary using small
+  fixtures. Reject cycles, conflicting identities and ambiguous providers.
+- [x] 15.2E.1C.5 Flatten only when symbol order and lazy selection can be
+  preserved. Rebuild the target index and compare selected members with
+  the flat control. Reject a graph whose semantics cannot be preserved.
+- [x] 15.2E.1C.6 Pin the ordered transitive member graph and content hashes.
+  Test relocation, a stale inner index and a changed leaf with unchanged
+  ancestors. Verify that replacement after capture cannot change the link.
+- [x] 15.2E.1C.7 Interrupt traversal and fail allocation or I/O at each
+  nesting level. Release shared captures once, unwind without recursion
+  or fresh allocation and verify a clean retry.
+
+**Exit.** Supported nested inputs match the flat control. A bad inner
+member cannot start a link, change the last product or leave graph state
+in the next invocation.
+
+### 15.2E.1D — Stream archives with 64-bit indexes
+
+**7 of 7 complete within the bounded profile.** The [index and resource record](records/phase-15/archive-expansion.md#152e1d--index-widths-and-resource-bounds)
+covers GNU and BSD 64-bit input indexes, checked 32-bit private indexes
+and simulated offsets above 4 GiB. Real multi-gigabyte links remain unverified.
+
+- [x] 15.2E.1D.1 Inventory the 32-bit assumptions in archive parsing,
+  rewriting, provider markers, object formats, offline review and linking.
+  Separate archive offsets from fixed-width object and ABI fields.
+- [x] 15.2E.1D.2 Build small independent fixtures for GNU `/SYM64/` and
+  BSD `__.SYMDEF_64` variants. Check byte order, entry width, string
+  offsets and alignment against actual archive writers.
+- [x] 15.2E.1D.3 Use checked 64-bit ranges for archive positions and
+  lengths. Check each conversion to a file offset, buffer size or target
+  field. Test values below, at and above `2^32` and arithmetic overflow.
+- [x] 15.2E.1D.4 Replace whole-archive copies with bounded reads, incremental
+  hashing and private staging. Set and measure budgets for live buffers,
+  index storage, handles and temporary disk space before large-file trials.
+- [x] 15.2E.1D.5 Write and revalidate the selected index width after
+  repacking and provider marking. Retain narrower COFF or object limits
+  where required. Diagnose unsupported linker formats before publication.
+- [x] 15.2E.1D.6 Compare equivalent 32-bit and 64-bit archives. Exercise
+  large logical offsets with a simulated reader or small sparse fixture.
+  Record actual bytes read, written and resident separately from file size.
+- [x] 15.2E.1D.7 Force short reads, failed seeks, short writes, disk-full
+  errors and cancellation during staging. Check prior hashes, unmap or
+  close every resource and remove incomplete files before retrying.
+
+**Exit.** Publish a per-format read, write and link matrix. Demonstrate
+bounded memory for the verified ranges. Keep untested large-file claims
+open. Stress or multi-gigabyte runs require explicit authorization.
+
+### 15.2E.1E — Expand offline bitcode preparation
+
+**8 of 8 complete.** [Preparation evidence](records/phase-15/archive-expansion.md#152e1e--offline-preparation)
+covers COFF, ELF and Mach-O consumers. Mixed archives require explicit
+native review. Conversion stays in the offline author command.
+
+- [x] 15.2E.1E.1 Extend the [compatibility table](language/native-packages.md#preparing-llvm-bitcode-offline)
+  with each producer, target triple, data layout, CPU profile, object
+  format and runtime dependency. Start with native controls for all hosts.
+- [x] 15.2E.1E.2 Extend the [author input reader](../scripts/bitcode_input.py)
+  to handle the verified thin, nested and wide-index forms. Reuse the
+  archive fixtures and compare member order, paths and hashes with the driver.
+- [x] 15.2E.1E.3 Classify each captured member. Validate native members
+  directly and convert only compatible bitcode. Reject foreign objects,
+  conflicting signatures, unexpected imports and identifiable LTO inputs.
+- [x] 15.2E.1E.4 Add Windows x64 COFF and Linux x64 ELF output alongside
+  macOS arm64 Mach-O in the [offline command](../scripts/prepare_bitcode.py).
+  Recheck relocations, definitions, imports and rebuilt indexes with the
+  corresponding native driver before accepting a target.
+- [x] 15.2E.1E.5 Select additional scalar signatures from the existing
+  [binding baseline](records/phase-15/baseline.md). Add one reviewed ABI
+  case at a time. Verify widths, signedness, calling convention and
+  floating-point behavior against independent C callers.
+- [x] 15.2E.1E.6 Record original and converted hashes, member provenance,
+  exact tool identity, flags, costs and dependencies. Publish the verified
+  archive, matching header and receipt together in a fresh directory.
+- [x] 15.2E.1E.7 Extend the [fault harness](../tests/harness/native_bitcode_faults.py)
+  to interrupt mixed conversions and fail capture, compiler launch,
+  conversion, validation and publication. Reap children, close streams,
+  discard partial output and verify the prior version remains usable.
+- [x] 15.2E.1E.8 Relocate a created consumer with only the prepared native
+  inputs. Compare native and prepared release, debug and exported-library
+  results, including overflow, rounding, exports and C-client teardown.
+
+**Exit.** Each claimed target builds and runs its own prepared package
+offline. Conversion stays out of installation, analysis and consumer
+builds. Direct bitcode linking, ThinLTO and whole-program LTO stay deferred.
+Retain the [unmarked input limitation](records/phase-15/bitcode.md#producer-and-optimization-limits).
+
+### 15.2E.1F — Verify archive delivery and cleanup
+
+**7 of 7 complete.** The [verification record](records/phase-15/archive-expansion.md#152e1f--delivery-and-cleanup)
+and [host evidence](records/phase-15/archive-expansion.json) cover the quick
+tier, installed consumers, allocation and I/O failure, cancellation and
+repair. macOS arm64 remains experimental.
+
+- [x] 15.2E.1F.1 Register bounded suites in the [test inventory](../tests/test_inventory.json).
+  Map each supported host, format and input combination to a positive
+  fixture, rejection case, recovery check and expected resource counts.
+- [x] 15.2E.1F.2 Verify extracted distributions sequentially on Windows x64,
+  WSL Linux x64 and experimental macOS arm64. Run the quick tier, relevant
+  archive and author suites, distribution checks and architecture checks.
+  Keep package locking and the single Windows guard. Stop on an alarm.
+- [x] 15.2E.1F.3 Create projects with `meo create cli <name>` and relocate
+  them. Run `check` and LSP without Clang or author tools. Exercise
+  offline builds, `meo run`, debug symbols and exported libraries with
+  independent C clients.
+- [x] 15.2E.1F.4 Compare providers, lazy extraction, review pins, arithmetic,
+  diagnostics and artifact hashes with the ordinary controls. Replace
+  captured inputs, reject stale dependencies and demonstrate repair.
+- [x] 15.2E.1F.5 Audit success, rejection, partial initialization, exception,
+  cancellation, shutdown and repeated invocation. Inject faults at each
+  acquisition and transfer. Check exactly one release per acquisition
+  and allocation-free mandatory cleanup.
+- [x] 15.2E.1F.6 Collect sanitizer and allocation results. Count live
+  buffers, mappings, handles, children, temporary files and outstanding
+  operations independently. Compare peak memory, disk usage, conversion
+  and link time with the [baseline](#152e1a--share-archive-handling-across-targets).
+- [x] 15.2E.1F.7 Publish the host evidence, reproduction commands and
+  rollback instructions. Separate passed, failed, skipped and unsupported
+  cases. Update the [package guide](language/native-packages.md),
+  [platform matrix](architecture/platform-support.md#current-platform-matrix)
+  and [status](guides/status.md) for verified combinations only.
+
+**Exit.** Every supported combination has a native consumer result,
+unchanged prior products after failure, successful repair, zero live
+tracked allocations and no outstanding native resources. Missing cleanup
+evidence blocks completion. Carry the verified Mac cases into
+[15.2I](#152i--review-macos-release-readiness).
+
+### 15.2F — Wrap Objective-C behind a C interface
+
+**6 of 6 complete.** The [badge package](language/native-packages.md#objective-c-behind-a-c-interface)
+wraps a Foundation implementation in a C dylib. The [three-host record](records/phase-15/objc-adapter.md)
+and [test evidence](records/phase-15/objc-adapter.json) cover independent C
+and Meo consumers, failed registration, exceptions, thread enforcement,
+cancellation and rollback. All 19 tracked runtime allocation sites were
+exercised per provider with zero live tracked bytes after teardown.
+The clean Mac package ran offline without author sources or test hooks.
+
+- [x] 15.2F.1 Build a small Objective-C adapter on the author's Mac.
+  Export a C header and dylib with create, copy, query and close operations.
+  Keep Apple declarations, selectors, blocks and framework dependencies
+  private to the adapter. Review each ownership and error contract.
+- [x] 15.2F.2 Package the header and dylib through existing
+  [native settings](language/native-packages.md#objective-c-behind-a-c-interface).
+  Validate the exported C names, install name and deployment dependencies.
+  Exercise private `extern "C"` calls behind a public Meo wrapper.
+- [x] 15.2F.3 Prepare one [NativeResource](language/syntax.md#native-resource-ownership)
+  owner per acquired handle. Define the matching retain and release,
+  synchronous borrows and view invalidation. Copy data before a pool drains
+  or a borrow expires. Keep managed pointers out of native storage.
+- [x] 15.2F.4 Check the required thread before acquisition, use and teardown.
+  Scope autorelease pools, detach delegates and observers, break block
+  capture cycles and finish outstanding native access before final release.
+  Prove cleanup can run on the owning thread without posting another task.
+- [x] 15.2F.5 Map recoverable native errors to explicit C results. Prevent
+  exception unwinding across the ABI. Test null returns, failed registration,
+  partial construction, cancellation, duplicate close and a late event.
+  Count owners, registrations and native deallocations independently.
+- [x] 15.2F.6 Run an independent C client and a created Meo project from
+  an extracted installation. Compare output and teardown with a portable
+  C control. Test missing and incompatible dylibs and offline relocation.
+
+**Exit.** A consumer can use the packaged Objective-C implementation with
+no Objective-C source compilation. All observed objects and registrations
+return to baseline, including after failed initialization.
+
+### 15.2F.A — Establish the Objective-C runtime and ABI baseline
+
+**6 of 6 complete.** The [three-host baseline](records/phase-15/objc-baseline.md)
+and [measurement evidence](records/phase-15/objc-baseline.json) cover the
+original C and Meo badge consumers, 20 Apple Clang call sites, 14 runtime
+encodings, cleanup, rejection and performance. The [selector matrix](../tests/fixtures/objc152fa/selectors.tsv)
+freezes 24 cases including 11 ordinary operations. Six qualify for the
+typed runtime trial. The remaining cases require generated adapters,
+manual review or rejection. No new binding is enabled.
+
+**Scope for 15.2F.A through 15.2F.I.** A package author selects
+Objective-C declarations, reviews their contracts and generates bindings.
+A Meo caller uses ordinary methods through the package. Require zero
+handwritten C or Objective-C per operation in the agreed ordinary set.
+Report direct runtime calls, generated native adapters, reusable support
+code and manual exceptions separately. A generated adapter still counts
+as an adapter. Keep the public Meo API under the package author's control.
+
+Apply the [Phase 15 acceptance rules](#phase-15-acceptance-rules) and
+[three-host requirements](#scope-and-verification-for-152c-through-152i)
+to every step. Start with experimental macOS arm64. Use portable controls
+on Windows x64 and WSL Linux x64 and verify that their installations need
+no Apple tools. Any missing lifetime evidence blocks the affected binding
+and milestone. Keep experimental paths private until their ownership and
+thread checks pass.
+
+- [x] 15.2F.A.1 Reproduce the [badge baseline](records/phase-15/objc-adapter.md)
+  with the [C client and Meo project](../tests/harness/native_objc_project_tests.py).
+  Record compiler, SDK, runtime, deployment target, exports, behavior,
+  resource counts and the size of the handwritten adapter.
+- [x] 15.2F.A.2 Freeze a selector list and expected results before generating
+  anything. Include class and instance calls, arguments, properties, nullable
+  results, object creation, copying and release. Name the ordinary subset
+  and the separate delegate, block and framework trials.
+- [x] 15.2F.A.3 Compile small Objective-C reference calls with target Clang.
+  Record selector spelling, receiver, argument and return conventions,
+  integer and `BOOL` widths, floating-point values, pointer qualification
+  and aggregate layouts. Identify unavailable and unsupported forms.
+- [x] 15.2F.A.4 Compare the reference calls with Meo's [native ownership rules](language/native-packages.md#ownership-and-failure-rules).
+  Record nullability, ownership of each result, consumed inputs, pool
+  scope, error channels, required thread and final native access.
+- [x] 15.2F.A.5 Assign each selector a typed runtime call, a generated
+  Objective-C adapter, a reviewed manual adapter or rejection. Require a
+  reason and source location. Route unresolved ABI or lifetime questions
+  to review before enabling a binding.
+- [x] 15.2F.A.6 Save positive and negative fixtures, independent expected
+  values and reproduction commands. Measure cold and repeated calls,
+  compilation, linking, binary size and peak memory on the controls.
+  Set sample counts and comparison budgets, including generation cost,
+  before implementing the new paths.
+
+**Exit.** Publish the selector matrix and reference results. Every planned
+call has a test, an ownership contract and an explicit implementation route
+or a recorded blocker. Keep the original badge independently runnable.
+
+### 15.2F.B — Implement typed Objective-C runtime calls
+
+**6 of 6 complete.** The [private author library](../scripts/objc/dispatch.m)
+dispatches six reviewed scalar or void signatures on experimental macOS
+arm64. The [three-host record](records/phase-15/objc-dispatch.md) and
+[test evidence](records/phase-15/objc-dispatch.json) compare the independent
+reference, C client and offline Meo project. Windows and WSL ran portable
+C controls. Both guarded cases return only values. All ten managed
+allocation failure sites ended with zero live tracked bytes and balanced
+native resources. Escaping objects remain disabled.
+
+- [x] 15.2F.B.1 Build a small, reusable package library for class lookup,
+  selector registration and availability checks. Use the existing
+  [native settings](language/native-packages.md#objective-c-behind-a-c-interface)
+  and a private C interface. Do not embed framework or badge names in it.
+- [x] 15.2F.B.2 Implement one verified receiver and signature at a time.
+  Start with scalar queries on a native-owned fixture. Match the target
+  calling convention exactly. Reject untyped variadic dispatch, guessed
+  return layouts and mismatched method signatures before invocation.
+- [x] 15.2F.B.3 Exercise class and instance methods, zero and multiple
+  arguments, properties, null receivers and absent selectors. Preserve
+  valid zero, false and null results separately from lookup failures.
+- [x] 15.2F.B.4 Keep exception containment on the native side of every
+  potentially throwing call. Translate recoverable failures into explicit
+  statuses. Stage outputs and publish them only on documented success.
+  Use generated native code when a direct call cannot meet this rule.
+- [x] 15.2F.B.5 Keep lookup state within its documented lifetime. Separate
+  runtime-owned identities from package-owned entries. Test a failed
+  lookup, allocation failure, retry, repeated initialization and shutdown
+  without retaining managed pointers or invocation state.
+- [x] 15.2F.B.6 Compare each enabled call with the Clang reference, an
+  independent C caller and a created Meo project. Check release and debug
+  results, rejection before dispatch and the absence of stray imports.
+
+**Exit.** Demonstrate a typed runtime call with no method-specific
+handwritten adapter. Record which calls need generated exception or ABI
+handling. Keep escaping object results disabled until 15.2F.D.
+
+### 15.2F.C — Generate Meo bindings from Objective-C headers
+
+**6 of 6 complete.** The [author workflow](language/native-packages.md#generate-reviewed-objective-c-bindings)
+inspects Objective-C headers, requires explicit decisions and publishes a
+validated package with a source map. The [three-host record](records/phase-15/objc-bindings.md)
+and [test evidence](records/phase-15/objc-bindings.json) cover six generated
+bindings, ten exclusions, stable regeneration after relocation, rollback
+and offline release and debug consumers. The Mac ran generated Objective-C.
+Windows and WSL ran portable C controls. All seven managed failure sites
+finished with zero live tracked bytes and balanced native resources.
+
+- [x] 15.2F.C.1 Extend the [author inspection workflow](../scripts/native_review.py)
+  with a separately selected Objective-C input mode. Pin the header set,
+  include order, macros, SDK, target, deployment minimum and Clang version.
+  Keep the existing C workflow usable without Apple tools.
+- [x] 15.2F.C.2 Collect interfaces, categories, superclass and protocol
+  relationships, properties, selectors, types, availability and ownership
+  attributes with source spans. Preserve unresolved declarations for review.
+- [x] 15.2F.C.3 Define a deterministic mapping from class, receiver kind
+  and complete selector to Meo names and native symbols. Test duplicate
+  names, keyword collisions, overloaded spellings and conflicting headers.
+  Require explicit choices where names would be ambiguous.
+- [x] 15.2F.C.4 Store author decisions separately from `meo.toml`. Show
+  the expanded per-parameter and result contracts, including adapter
+  selection. Block missing reviews, changed ownership annotations and
+  stale target or header fingerprints.
+- [x] 15.2F.C.5 Emit private `extern "C"` declarations, typed call sites,
+  required native source and a mapping back to the original declarations.
+  Compile generated Objective-C on the author's Mac. Preserve handwritten
+  Meo files and publish a validated set of outputs atomically.
+- [x] 15.2F.C.6 Regenerate twice from relocated trees. Compare stable
+  sources and inventories. Test cancellation, invalid headers, compiler
+  failure and partial writes. Preserve the previous binding, close streams,
+  reap children and remove incomplete output before retrying.
+
+**Exit.** A clean consumer runs the approved scalar subset offline without
+a generator or Objective-C compiler. Every requested declaration appears
+once in the report, including exclusions. `check` and LSP remain read-only.
+
+### 15.2F.D — Manage retains, releases and autorelease pools
+
+**7 of 7 complete.** [Author-reviewed ownership](language/native-packages.md#review-objective-c-object-ownership)
+uses typed `NativeResource` handles, explicit retains and transfers,
+independent copies and bounded byte snapshots. The
+[three-host record](records/phase-15/objc-ownership.md) and
+[measured results](records/phase-15/objc-ownership.json) cover 27 native
+failure checkpoints and 17 managed allocation failures per host.
+Windows and WSL used portable C controls. Experimental macOS arm64 ran
+generated Objective-C with the actual runtime. All measured paths ended
+with zero live tracked bytes and no outstanding fixture resources.
+Classes must meet the reviewed main-thread and nonthrowing release
+contract. No language, compiler, runtime or manifest change was required.
+
+- [x] 15.2F.D.1 Classify owned, borrowed, autoreleased and nullable results,
+  consumed parameters and initializer behavior using the reviewed headers.
+  Check method families and explicit attributes together. Reject conflicts
+  and unknown lifetime or release contracts.
+- [x] 15.2F.D.2 Map each transferred native ownership obligation to one
+  [NativeResource](language/syntax.md#native-resource-ownership) and one
+  matching release. Prepare the owner before acquisition. Cover a null
+  result, a failed initializer and an initializer returning another object.
+- [x] 15.2F.D.3 Expose retain, independent copy and [explicit transfer](language/syntax.md#explicit-resource-transfers)
+  as distinct operations. Test alias identity, independent mutation and
+  consuming calls on success and failure. Never copy a resource implicitly
+  or turn a weak reference into an owner.
+- [x] 15.2F.D.4 Bound autorelease pools around native work, including
+  failure paths. Copy borrowed bytes or strings before invalidation.
+  Require a reviewed, visible acquisition for any object escaping the
+  pool. Test empty data, embedded NUL, overflow and a nested pool drain.
+- [x] 15.2F.D.5 Enforce [resource dependencies](language/syntax.md#resource-dependencies)
+  and test view lifetime. Live views move with the transferred resource.
+  Views of a closed or replaced destination expire. Test parent close,
+  address reuse and repeated close. Break native strong cycles explicitly.
+- [x] 15.2F.D.6 Inject allocation failure at every acquisition and
+  ownership handoff. Unwind in reverse dependency order on return, throw,
+  cancellation and fatal exit. Preserve [release failure priority](language/ownership.md#release-and-failure-priority)
+  and never retry a consumed handle.
+- [x] 15.2F.D.7 Compare generated bindings against the original create,
+  copy, query and close control. Count bridge retains and releases,
+  live owners, pools, buffers and fixture deallocations independently.
+  Distinguish shared object lifetime from an individual owner's release.
+
+**Exit.** Every acquired ownership obligation is discharged exactly once.
+No borrow survives its valid scope. Tracked allocations and outstanding
+native resources return to baseline on every tested exit.
+
+### 15.2F.E — Bind inheritance, protocols and delegates
+
+**6 of 6 complete.** [Reviewed inherited calls and delegates](language/native-packages.md#bind-an-inherited-method-or-native-delegate)
+reuse each subclass's existing typed owner. The [verification record](records/phase-15/objc-delegates.md)
+and [three-host reports](records/phase-15/objc-delegates.json) cover
+weak and retained registrations, missing methods, failed replacement,
+callbacks during detach and late calls after slot reuse. Experimental
+macOS arm64 ran the Objective-C reference and generated bindings.
+Windows x64 and WSL Linux x64 ran C controls. All eight managed
+allocation failure sites per host finished with zero live tracked bytes.
+No delegate, registration or pending reference survived teardown.
+Delivery and immediate replies stay native and synchronous.
+
+- [x] 15.2F.E.1 Create a small native hierarchy with a subclass override,
+  an inherited property, a protocol with required and optional methods
+  and a delegate that can be replaced. Record native dispatch results.
+- [x] 15.2F.E.2 Generate typed receiver checks and inherited method access.
+  Verify dynamic dispatch, superclass lookup, incompatible overrides and
+  safe rejection of invalid receiver types. Reuse the existing owner.
+- [x] 15.2F.E.3 Validate protocol conformance and optional selector
+  availability. Reject a missing required method before registration.
+  Test an absent optional method without invoking it.
+- [x] 15.2F.E.4 Generate a package-private native delegate for reviewed
+  signatures. Record who owns it, whether the provider retains it and
+  when callbacks can begin. Keep immediate replies in native code.
+- [x] 15.2F.E.5 Test weak and retained delegate relationships. Prepare
+  replacement before publishing it, detach the previous registration,
+  revoke its identity and prevent cycles. Do not expose raw pointers as
+  stable object identities.
+- [x] 15.2F.E.6 Fail construction and attachment independently. Exercise
+  delegate replacement, owner destruction, callbacks during detach and
+  late events after identity reuse. Compare active delegates, observers
+  and deallocations with the native control.
+
+**Exit.** Inherited and optional calls match the reference. No stale
+delegate reaches a replacement owner. No registration or retention cycle
+survives teardown. This delegate contract keeps delivery native.
+
+### 15.2F.F — Bridge blocks and callbacks
+
+**7 of 7 complete.** [Reviewed blocks](language/native-packages.md#bridge-a-reviewed-block)
+support fixed native replies and one-shot or repeated integer posts.
+The [block record](records/phase-15/objc-blocks.md) covers four-slot
+ordering, failed starts, early close, copy failure and deferred final use.
+All 62 managed failure sites per host ended with zero live tracked bytes.
+
+- [x] 15.2F.F.1 Classify each block by signature, escape behavior,
+  invocation count, thread, cancellation and reply deadline. Require an
+  explicit last-use guarantee for an escaping block. Reject unknown cases.
+- [x] 15.2F.F.2 Generate fixed-signature native blocks for a synchronous
+  operation, a one-shot completion and a repeated notification. Use
+  package-owned storage for escaping captures. Never capture a Meo
+  pointer, a scoped native borrow or a stack address beyond its lifetime.
+- [x] 15.2F.F.3 Balance each block copy and release. Account for provider
+  copies separately. Break owner-to-block cycles on completion, failed
+  registration, replacement and cancellation. Test a block that never runs.
+- [x] 15.2F.F.4 Use native polling or the executable-only [integer notification contract](language/syntax.md#retained-native-callbacks).
+  Copy only reviewed values. Test all four pending slots, full and closed
+  results, ordering, and delivery by the owning task. Never spin or
+  overwrite a pending notification.
+- [x] 15.2F.F.5 Exercise a post during startup. A failed start must return
+  with no remaining native access and no later stop or acknowledgement.
+  On success, revoke delivery before nonblocking stop. Call `done` exactly
+  once after the final post returns and future posts are impossible.
+- [x] 15.2F.F.6 Keep [immediate replies](language/native-packages.md#native-notifications-and-immediate-replies)
+  native. Reject unsupported payloads, reentry and signatures requiring
+  synchronous Meo execution. Send concrete unmet cases to
+  [15.10](#1510--decide-whether-synchronous-callbacks-are-needed).
+- [x] 15.2F.F.7 Inject a throwing handler, a failed block copy, late and
+  duplicate completions, close during delivery and cancellation with a
+  full queue. Reconcile live captures, blocks, context charges and pending
+  operations after shutdown.
+
+**Exit.** Only approved copied notifications reach Meo. No foreign
+thread directly enters managed code. No exceptions cross the native
+boundary and no post touches a context after final acknowledgement.
+
+### 15.2F.G — Enforce thread affinity and cancellation
+
+**6 of 6 complete.** [Thread and shutdown checks](records/phase-15/objc-affinity.md)
+cover entry-thread acquisition and transfer, a foreign worker, an isolate,
+reentry and cancellation before, during and after native use. Provider
+release and final callback acknowledgement are separately accounted for.
+
+- [x] 15.2F.G.1 Record the required thread for each acquire, use, callback,
+  detach and release. Verify the [entry thread and isolate worker rules](architecture/runtime.md#pinned-isolate-workers)
+  against the actual native thread. Reject unsupported combinations.
+- [x] 15.2F.G.2 Check affinity before acquisition and before committing
+  a consuming operation. Prevent an owner from escaping to a context
+  that cannot run its mandatory release. Test calls from a worker, a
+  different isolate and a reentrant native delivery.
+- [x] 15.2F.G.3 Define the order of admission, cancellation, final access
+  and release for each asynchronous operation. Use native-owned storage
+  through [completion or disarm](language/native-results.md#36-async-completion).
+  Never extend an ordinary synchronous borrow across suspension.
+- [x] 15.2F.G.4 Use deterministic barriers to cancel before submission,
+  during native access, after completion and during dispatch. Include a
+  delayed acknowledgement. Suppress revoked delivery while preserving
+  storage until the last native access ends.
+- [x] 15.2F.G.5 Test explicit close, automatic cleanup, failure, fatal
+  unwind and process shutdown. Require a valid release path on the owner
+  thread without allocation, queue space, a new task or a scheduler
+  deadlock. Exclude a provider if this cannot be guaranteed.
+- [x] 15.2F.G.6 Verify failure priority, no double close and balanced
+  resource counts after repeated open, cancel, close and reopen. Confirm
+  no observer, worker, callback context or native operation survives.
+
+**Exit.** Every supported operation has a tested last-use point and
+thread-correct release. A wrong-thread rejection cannot consume an owner
+or leave a closed Meo wrapper hiding a live native handle.
+
+### 15.2F.H — Exercise Foundation, AppKit and Metal
+
+**6 of 6 complete.** [Framework evidence](records/phase-15/objc-frameworks.md)
+covers Foundation, offscreen AppKit and a real Apple M4 Metal copy and
+cancellation. Windows x64 and WSL Linux x64 ran portable C controls.
+The Mac stayed locked. Visible interaction remains in 15.2H.
+
+- [x] 15.2F.H.1 Select a small public API set per framework and pin its SDK
+  and deployment requirements. Use the same inputs in independent native
+  programs and generated Meo packages. Record each call's route from 15.2F.A.
+- [x] 15.2F.H.2 Exercise Foundation string and data creation, checked byte
+  lengths, Unicode, empty input, independent copies, nullable results and
+  pool drainage. Compare bytes and errors with the reference.
+- [x] 15.2F.H.3 Exercise AppKit on the main thread with an offscreen
+  control, a property change and a delegate or action. Check event order,
+  detachment and destruction. Reserve visible interaction for
+  [15.2H](#152h--verify-an-interactive-desktop-window).
+- [x] 15.2F.H.4 Exercise Metal device discovery, a small buffer, a bounded
+  copy and completion. Compare exact bytes with a CPU control. Keep the
+  buffers alive through final GPU access, including cancellation. Record
+  device absence separately and leave the hardware test open if unrun.
+- [x] 15.2F.H.5 Remove author tools and sources from the consumer tree.
+  Run relocated, locked, offline release and debug projects. Test missing
+  frameworks or selectors, incompatible providers, failed initialization,
+  unchanged prior outputs and repair.
+- [x] 15.2F.H.6 Run portable controls on Windows and WSL with Apple inputs
+  excluded. Publish results by framework, host, SDK, actual hardware and
+  display state. Count generated, reusable and handwritten code separately.
+
+**Exit.** Real Foundation, AppKit and Metal runs match their controls on
+the tested Mac. Every agreed ordinary operation works without per-call
+handwritten native code. No simulation substitutes for a required device
+or focused desktop result.
+
+### 15.2F.I — Verify performance, cleanup and distribution
+
+**7 of 7 complete.** [Results and rollback](records/phase-15/objc-verification.md)
+and [raw measurements](records/phase-15/objc-verification.json) cover
+all eleven frozen operations with zero handwritten per-selector Apple
+wrappers. Extracted Windows x64, WSL Linux x64 and Mac arm64 installs
+passed the quick tier, adapter, generated consumers and cleanup checks.
+The separate macOS release review follows in 15.2I.
+
+**Limitations carried into 15.2I**
+
+- The generated Mac getter measured 71.53 ns per call at `-O2`,
+  compared with 2.33 ns for direct Objective-C. It stayed below the
+  100 ns additional-cost trigger. Revisit lookup and validation costs
+  before recommending this path for hot loops.
+- The ordinary operations have generated bindings. Multi-step AppKit
+  and Metal work still needs package-owned native code. Blocks accept
+  reviewed integer events and fixed native replies only.
+- The Mac tests use actual Apple frameworks. Windows and WSL run
+  portable controls. External framework allocations are not visible
+  to the Meo ledger. Windows used counters and the Mac used ASan
+  and UBSan with LeakSanitizer disabled.
+- Offscreen tests do not establish a focused desktop result. macOS
+  arm64 remains experimental until release review enables promotion.
+
+- [x] 15.2F.I.1 Register bounded suites in the [test inventory](../tests/test_inventory.json).
+  Map each selector and lifetime case to positive, rejection, recovery
+  and cleanup checks. Keep hardware, interactive and stress tiers distinct.
+- [x] 15.2F.I.2 Compare generated calls against the frozen native and
+  handwritten controls under the same build settings. Report cold lookup,
+  repeated dispatch, conversions, copies, allocation counts, peak memory,
+  generation, compile and link time, package size and executable size.
+- [x] 15.2F.I.3 Investigate regressions against the predeclared budgets.
+  Repeat with matched inputs and retain raw samples. Verify overflow
+  checks, floating-point behavior, ownership and diagnostics after each
+  optimization. Do not bypass validation to meet a timing target.
+- [x] 15.2F.I.4 Run the allocation ledger and applicable sanitizers.
+  Inject failures through author generation, publication and native use.
+  Count handles, native objects, buffers, block copies, registrations,
+  worker exits, pending operations, files and child processes separately.
+  Record any unobservable framework internals.
+- [x] 15.2F.I.5 Inspect exported symbols, dynamic dependencies, install
+  names, deployment targets and package contents. Exclude test hooks,
+  private SDK paths and author tools. Verify that generation failures
+  preserve the last working header, bindings and library together.
+- [x] 15.2F.I.6 Test extracted distributions sequentially on the three
+  hosts. Run the quick tier, architecture and distribution checks, the
+  [original adapter](#152f--wrap-objective-c-behind-a-c-interface) and
+  generated consumers. Confirm read-only analysis, offline relocation,
+  rollback and clean retry without an Objective-C compiler on the consumer.
+- [x] 15.2F.I.7 Publish commands, versions, hashes, coverage, limitations,
+  resource evidence and rollback instructions. Separate passed, failed,
+  skipped and unsupported cases. Update the package guide, status and
+  platform matrix only for verified combinations.
+
+**Exit.** Require the ordinary selector target, documented performance
+results, zero live tracked allocations and no outstanding native resources
+on every supported exit. Carry the evidence into
+[15.2I](#152i--review-macos-release-readiness). Keep macOS experimental.
+Continue with [15.2G](#152g--expose-swift-providers-through-c).
+
+### 15.2G — Expose Swift providers through C
+
+**6 of 6 complete.** The [Swift adapter](language/native-packages.md#swift-through-a-c-provider)
+exposes four C symbols with a typed Meo owner, a checked transfer and
+a caller-owned UTF-8 result. The Mac used Apple Swift 6.4.2. Windows
+and WSL used C controls. [Verification](records/phase-15/release-review.md)
+covers failed publication, stale views, cancellation, deinitialization
+and locked offline projects.
+
+- [x] 15.2G.1 Select a supported author toolchain and document how it
+  produces an explicit C export surface. Build a small Swift provider
+  with an opaque owner, a fallible operation and a caller-owned buffer.
+  Record generated headers, symbols and tool versions.
+- [x] 15.2G.2 Check the header with an independent C client. Verify widths,
+  nullability, size and capacity, UTF-8 lengths and failure results.
+  Exclude Swift-native layouts, mangled entry points, closures and async
+  operations from the public boundary.
+- [x] 15.2G.3 Pair each retained object with one matching native release
+  and a Meo resource owner. Check borrow expiry, copied results, failed
+  transfers, reference cycles and final deinitialization. Translate Swift
+  errors before returning to C and preserve outputs on failure.
+- [x] 15.2G.4 Inventory runtime libraries, deployment minimum, install names
+  and loader paths. Test on a clean Mac with the stated prerequisites.
+  Report missing dependencies precisely and document what authors ship.
+- [x] 15.2G.5 Publish a reviewed header and dylib. Run the same C client
+  and Meo package offline in release and debug without a consumer Swift
+  compiler. Verify that other hosts exclude Apple-specific providers.
+- [x] 15.2G.6 Inject failures before and after acquisition, during copying
+  and at cancellation. Exercise stale views, repeated close and shutdown.
+  Check retain, release and deinitialization counts against the expected
+  lifetime. Verify that a failed update preserves the working package.
+
+**Exit.** State the tested Swift, runtime and macOS versions. Require a
+working consumer with balanced ownership and a verified deployment path.
+Direct Swift ABI calls remain outside the C interface.
+
+### 15.2H — Verify an interactive desktop window
+
+**5 of 6 complete.** The [window provider](language/native-packages.md#window-provider-lifecycle)
+passed the software controls and offscreen AppKit tests. The
+[verification record](records/phase-15/release-review.md) distinguishes
+injected events from live interaction. The test Mac remained locked,
+so the visible, focused release and debug run is outstanding.
+
+- [x] 15.2H.1 Extend the [offscreen widget](../tests/harness/native_framework_project_tests.py)
+  with a package-owned window backend using the [verified AppKit bindings](#152fh--exercise-foundation-appkit-and-metal).
+  Keep the [handwritten adapter](#152f--wrap-objective-c-behind-a-c-interface)
+  as an independent control for ownership and event behavior.
+  Define open, draw, poll and close operations. Share the public Meo
+  interface and deterministic event sequence with the offscreen control.
+- [x] 15.2H.2 Verify the [entry thread](architecture/runtime.md#pinned-isolate-workers)
+  is the required UI thread before opening a window. Bound each event
+  pump turn, reject reentry and wrong-thread access, and keep immediate
+  replies native. Dispatch copied events only after returning to Meo.
+- [x] 15.2H.3 Test ordering, queue overflow, stale window identities and
+  close during delivery. Use native polling or the existing executable-only
+  [notification contract](language/syntax.md#retained-native-callbacks).
+  Keep invalidation and teardown independent of queue space.
+- [ ] 15.2H.4 Create and run a desktop project in a focused Mac session.
+  Verify visible drawing, click-to-increment, keyboard text input, resize,
+  redraw, close and reopen. Record observed state and exit status in
+  release and debug. Label injected input separately from live interaction.
+- [x] 15.2H.5 Fail initialization after each acquisition. Exercise handler
+  failure, cancellation and shutdown during drawing. Stop new events,
+  detach observers, finish native buffer access, release resources in
+  dependency order and verify that no window, callback or worker survives.
+- [x] 15.2H.6 Compare results on Windows x64, WSL Linux x64 and Mac arm64.
+  Record software, headless, injected and focused desktop results separately.
+  A locked session or absent display leaves the affected UI checks open.
+
+**Exit.** A real Mac window responds and closes cleanly in both build modes.
+Publish evidence separately from the [Nuklear](#158--verify-an-immediate-mode-package)
+and [LVGL](#159--verify-a-persistent-object-tree) package trials.
+
+### 15.2I — Review macOS release readiness
+
+**6 of 6 review steps complete.** [Decision and reproduction](records/phase-15/release-review.md)
+and [three-host evidence](records/phase-15/release-review.json) record
+the extracted distribution checks and the previous archive hashes.
+The support decision is to retain experimental status. Missing focused
+desktop evidence blocks promotion.
+
+- [x] 15.2I.1 Define the candidate support matrix by Mac architecture, OS,
+  SDK, Clang, deployment target and bundled or external toolchain. List
+  required checks, tested input forms and exclusions before evaluating
+  results. Keep iOS and other architectures separate.
+- [x] 15.2I.2 Test extracted distributions in clean relocated directories.
+  Run offline project creation, `check`, LSP, build, run, test, debugging
+  and exported-library consumption. Record host debugger prerequisites,
+  package size and any tool found outside the installation.
+- [x] 15.2I.3 Repeat the SDK, archive, converted bitcode, adapter, window
+  and [generated Objective-C package](#152fi--verify-performance-cleanup-and-distribution)
+  fixtures for each applicable configuration. Include incompatible inputs,
+  missing runtime libraries, cancellation, rollback and successful repair.
+  Keep portable controls in the sequential three-host matrix.
+- [x] 15.2I.4 Collect sanitizer results and per-resource counts for compiler
+  reuse, failed builds, project close and application shutdown. Compare
+  staged files, descriptors, child processes, foreign objects and UI
+  registrations with their initial counts. Investigate any discrepancy.
+- [x] 15.2I.5 Register bounded regression commands in the
+  [test inventory](../tests/test_inventory.json). Publish toolchain hashes,
+  reproduction steps, timings, pass, failure, skip and unsupported results,
+  and the last verified distribution for rollback.
+- [x] 15.2I.6 Review the evidence against the declared matrix. Update
+  [status](guides/status.md), [platform support](architecture/platform-support.md#current-platform-matrix),
+  [installation](guides/installation.md) and package guidance together.
+  Keep unverified configurations experimental and name each remaining gap.
+
+**Exit.** Record an explicit support decision for each tested configuration.
+Any missing required desktop or cleanup evidence blocks promotion.
+[15.3](#153--discover-the-configured-c-api) covers C discovery. The final generated-package
+workflow is recorded in [15.11](#1511--verify-the-published-workflow).
+
+### 15.3 — Discover the configured C API
+
+**4 of 4 complete.** The [offline inspector](language/native-packages.md#offline-package-review-and-delivery)
+now reports active public declarations and explains requested exclusions.
+The [created-project test](../tests/harness/native_configured_tests.py)
+covers include selection, target ABI, rejection and rollback. Windows x64,
+WSL Linux x64 and experimental macOS arm64 matched all 31 original and
+16 additional signatures in the [three-host comparison](records/phase-15/configured-headers.md).
+Of the 47 workflow functions, four LVGL functions meet the scalar filter.
+The other 43 require further review. The complete public headers yielded
+61 scalar candidates for LVGL and zero for Nuklear. No vendor GUI ran.
+Ownership decisions are covered in [15.4](#154--review-ownership-and-lifetimes).
+
+- [x] 15.3.1 Extend [header inspection](../scripts/native_discovery.py)
+  to traverse approved public include roots using target flags, include order
+  and defines. Track private and system dependencies without exporting them.
+- [x] 15.3.2 Preserve source spans, macro origins and documentation. Separate
+  Clang `FullComment` nodes from parameters. Merge compatible redeclarations
+  and diagnose conflicts and unknown ABI attributes.
+- [x] 15.3.3 Record typedef chains, tags, enum representation, integer rank,
+  constness, pointer depth, array bounds, calling conventions, callback
+  signatures and record layouts. Evaluate constants with target Clang.
+- [x] 15.3.4 Test conditional declarations, colliding include guards, changed
+  packing, aliases and unsupported constructs. Report exact reasons for
+  exclusions and compare all selected declarations with 15.1.
+
+**Exit.** Every requested symbol has a source location and classification
+or a precise explanation of why the chosen configuration excludes it.
+
+### 15.4 — Review ownership and lifetimes
+
+**4 of 4 complete.** [Schema 1](guides/native-review.md) records a call,
+result and ordered parameter decisions or an explicit exclusion for each
+selection. The [reviewer](../scripts/native_contracts.py) validates the
+expanded promises. [Upgrade checks](../scripts/native_author.py) identify
+affected contracts and reject stale generation before publication.
+
+Windows x64, WSL Linux x64 and experimental macOS arm64 passed the
+[created-project tests](../tests/harness/native_author_tests.py) and
+the pinned LVGL header comparison. The [verification record](records/phase-15/author-review.md)
+separates the executable lifetime control from the vendor declaration checks.
+Reinspect old five-answer reviews before regenerating. The original scalar fragment
+command remains available alongside
+[package generation](#155--generate-meo-bindings-and-c-adapters).
+
+- [x] 15.4.1 Extend the [offline author review](language/native-packages.md#offline-package-review-and-delivery)
+  with versioned decisions per function, result and parameter. Allow shared
+  rules with visible exceptions and show the expanded result before generation.
+- [x] 15.4.2 Describe direction, nullability, units, capacity, copy or retention,
+  owner, parent, release, transfer conditions, error results, blocking,
+  thread restrictions and callback lifetime. Reject unknown or conflicting
+  requirements for a requested binding.
+- [x] 15.4.3 Test identical signatures with different lifetimes. For example,
+  [LVGL's label setters](https://github.com/lvgl/lvgl/blob/v9.6.1/include/lvgl/widgets/lv_label.h#L85-L132)
+  copy or retain text. Permit a temporary string only for the copying case.
+  Require explicit stable storage or exclude the retaining case.
+- [x] 15.4.4 Tie each review to its provider version, headers, target,
+  configuration and tool versions. Show affected contracts on upgrade and
+  block stale generation. Keep author metadata separate from `meo.toml`.
+
+**Exit.** The tool explains each unsafe promise and refuses to infer
+ownership or retention from a pointer type alone.
+
+### 15.5 — Generate Meo bindings and C adapters
+
+**4 of 4 complete.** [Package generation](guides/native-review.md#generate-a-package)
+writes private Meo declarations and narrow C units for reviewed calls.
+The [binding planner](../scripts/native_bindings.py) maps each selection
+to its source and review decision. The [publisher](../scripts/native_package.py)
+builds a validation consumer with references to every generated symbol
+before switching the release pointer.
+
+The [clean project](../tests/harness/native_generation_tests.py) ran on
+Windows x64, WSL Linux x64 and experimental macOS arm64. SQLite returned
+`42` with nine direct bindings and one generated adapter. A failed prepare
+left no statement. Each owner released its handle once, even with repeated
+close calls. SQLite reported zero live bytes after shutdown. Both generated
+Linux consumers passed LeakSanitizer. See the
+[comparison record](records/phase-15/generated-packages.md).
+The author owns the public wrapper. Generated owner and buffer paths
+are covered in [15.6](#156--manage-native-resources-and-buffers).
+
+- [x] 15.5.1 Generate private `extern "C"` declarations for supported
+  signatures. Reuse [explicit C names](language/syntax.md#explicit-c-binding-names),
+  checked conversions and the existing ownership checks. Keep the public
+  Meo API in author-maintained files.
+- [x] 15.5.2 Generate a narrow header and [independent C units](language/native-packages.md#independent-c-units-and-embedded-providers)
+  for reviewed inline calls, fixed-arity macros, output slots and tagged
+  unions. Check evaluation count, tag, size, alignment and field offsets.
+  Leave arbitrary variadics and unresolved pointer graphs unsupported.
+- [x] 15.5.3 Give every requested declaration one outcome — direct binding,
+  generated adapter, explicit manual adapter or rejection. Map diagnostics
+  back to the declaration and review decision. Keep generated files separate
+  from author code and publish a complete validated set atomically.
+- [x] 15.5.4 Generate the [SQLite control](../tests/harness/native_real_packages.py)
+  with both GUI libraries absent. Exercise open, prepare, step, read,
+  finalize, failed prepare and close. Compare `42`, release counts and
+  shutdown memory with [14.6](#146--separate-queued-notifications-from-immediate-c-replies).
+
+**Exit.** A clean consumer uses the generated SQLite binding without
+handwritten C for the selected scalar query. Failed regeneration preserves
+the last working binding and all author-maintained files.
+
+### 15.6 — Manage native resources and buffers
+
+**4 of 4 complete.** [Offline generation](guides/native-review.md#generate-resource-owners)
+now emits private resource groups, typed transfers and checked byte
+transforms. The [native support template](../scripts/native_support.h.in)
+provides session-scoped child keys and a retained copy store. Package
+authors supply the native deletion, installation and detach hooks.
+Retained access is synchronous. Asynchronous retention remains deferred.
+
+The [clean consumer](../tests/harness/native_resources_tests.py) passed
+release and debug on Windows x64, WSL Linux x64 and experimental macOS
+arm64. Both failure modes at all 47 runtime allocation sites left zero
+live tracked allocations on each host. See the
+[verification record](records/phase-15/generated-resources.md).
+See also [bounded event delivery](#157--generate-bounded-event-delivery).
+
+- [x] 15.6.1 Generate acquire, borrow, transfer and release paths using
+  [NativeResource](language/syntax.md#native-resource-ownership) and
+  [field dependencies](language/syntax.md#resource-dependencies) where
+  applicable. Unwind partially acquired resources in reverse dependency order.
+- [x] 15.6.2 For dynamic parent-owned objects, generate a package-private
+  registry. Validate session, type, slot and generation on every lookup.
+  Invalidate children during native deletion before reuse, even if delivery
+  is disabled. Retire slots on generation exhaustion.
+- [x] 15.6.3 Reuse [synchronous buffer borrows](language/syntax.md#synchronous-native-buffer-arguments).
+  Check lengths, overflow, alignment, aliasing and writable capacity before
+  entry. Validate returned counts before publishing staged outputs.
+- [x] 15.6.4 Allocate retained storage within a native owner. Never retain
+  an ordinary Meo borrow. Test replacement, failed allocation, cancellation
+  and close during access. Defer asynchronous use until final access and
+  allocation-free cleanup can both be demonstrated.
+
+**Exit.** Independent fixtures reject stale, cross-owner and wrong-type
+handles, preserve outputs on failure and release each native allocation once.
+
+### 15.7 — Generate bounded event delivery
+
+**4 of 4 complete.** [Event generation](guides/native-review.md#generate-bounded-events)
+checks a registration, stop and identity validator together. The
+[adapter](../scripts/native_events.c.in) copies reviewed C integer fields
+into four private snapshots. The existing callback queue receives only
+integer tickets. Polling checks readiness without waiting. The adapter
+validates the subscription and object before each named Meo handler runs.
+Admission is FIFO with observable rejection and no coalescing.
+
+The [consumer and barrier tests](../tests/harness/native_events_tests.py)
+passed on Windows x64, WSL Linux x64 and experimental macOS arm64. Each
+binding permits one active entry-thread registration. Stop requires a
+final provider acknowledgement after the last native post. See the
+[verification record](records/phase-15/generated-events.md).
+[15.8](#158--verify-an-immediate-mode-package) applies the package tools
+to an immediate-mode library.
+
+- [x] 15.7.1 Generate a native registration and callback for reviewed event
+  shapes. Copy approved fields into a bounded package queue. Keep managed
+  pointers, borrowed event addresses and Meo closures out of native user data.
+- [x] 15.7.2 Provide nonblocking polling after the native call returns.
+  Revalidate object and subscription identities before dispatch. Preserve
+  [callable lifetimes](language/functions-and-closures.md) and the existing
+  [four-slot callback contract](language/syntax.md#retained-native-callbacks).
+- [x] 15.7.3 Specify queue capacity, ordering, observable overflow and which
+  events may be coalesced. Keep invalidation and mandatory cleanup independent
+  of queue capacity. Test full queues, unsubscribe and deletion during dispatch.
+- [x] 15.7.4 Use the [entry thread](architecture/runtime.md#pinned-isolate-workers)
+  for thread-affine providers. Guard against wrong-thread calls, reentry
+  and overlapping task turns. Test stop during a post, failed registration,
+  late acknowledgement and shutdown with [deterministic barriers](../tests/harness/native_retained_tests.py).
+
+**Exit.** No stale delivery or callback survives teardown. Storage remains
+valid through final native access. Immediate provider replies stay in C.
+
+### 15.8 — Verify an immediate-mode package
+
+[Verification record](records/phase-15/nuklear.md) ·
+[Package and consumer](../tests/fixtures/nuklear158/api.meo) ·
+[Reproduction](guides/native-review.md#exercise-an-immediate-mode-package)
+
+The independent `canvas` package uses 18 selected operations and a
+collapse control. Its Meo consumer counts one click and edits `aé`.
+The desktop presenters receive the same RGB frame while the Meo owner
+is alive. Input is scripted. No physical keyboard or mouse interaction
+was tested. All three hosts passed the release, debug, rollback and
+cleanup checks with zero final tracked bytes. The record separates
+the manual native backend from generated widget calls.
+
+- [x] 15.8.1 Build an independent [Nuklear](https://github.com/Immediate-Mode-UI/Nuklear/tree/v4.13.4)
+  package. Select one implementation unit, check consistent feature flags
+  and give the context, font, atlas and backing memory explicit owners.
+- [x] 15.8.2 Generate the reviewed input, layout, button, edit and draw
+  operations. Pair each valid begin with its end, including collapsed
+  windows. Consume draw commands before clearing the frame.
+- [x] 15.8.3 Drive the counter and text editor with deterministic input.
+  Verify UTF-8 capacity, output commands or pixels and a second frame after
+  early return, exception or cancellation.
+- [x] 15.8.4 Run a desktop window using the same public package API.
+  Report backend code, native font callbacks, input filters and any manual
+  binding work separately from ordinary widget calls.
+
+**Exit.** A Meo consumer exercises the selected operations without application
+C or unsafe calls. Account for every remaining line of package-specific C.
+
+### 15.9 — Verify a persistent object tree
+
+[Verification record](records/phase-15/lvgl.md) ·
+[Meo package](../tests/fixtures/lvgl159/api.meo) ·
+[Reproduction](guides/native-review.md#exercise-a-persistent-object-tree)
+
+The LVGL v9.6.1 package owns one entry-thread environment and a
+synchronous 320 × 240 software display. Its generated keys and click
+queue survive recursive replacement without delivering stale clicks.
+Windows, WSL Linux and experimental macOS passed desktop presentation,
+rollback, cancellation, in-flush shutdown and the independent SQLite
+controls. All tracked allocations returned to zero. The native backend
+still handles pointer snapshots and callbacks requiring an immediate
+answer. Desktop input was scripted.
+
+- [x] 15.9.1 Build an independent [LVGL](https://github.com/lvgl/lvgl/tree/v9.6.1)
+  package with one initial environment owner, a bounded event pump, native
+  input snapshots and a synchronous software display backend.
+- [x] 15.9.2 Create a screen, button and label. Deliver a click, update text,
+  delete the parent and recreate the tree. Reject old tokens and queued
+  events even when the provider reuses an address.
+- [x] 15.9.3 Test recursive deletion with a full queue, handler failure,
+  cancelled initialization and shutdown during display work. Signal flush
+  completion only after the final buffer access. Verify resource counts.
+- [x] 15.9.4 Compare deterministic framebuffer output with desktop behavior.
+  Report renderer-specific work and any unsupported callbacks. Repeat the
+  generic suite and SQLite control without either GUI dependency.
+
+**Exit.** The application can repeatedly replace the tree within a bounded
+test. Child invalidation and shutdown need no library-specific compiler,
+runtime, generator or standard-library branch.
+
+### 15.10 — Decide whether synchronous callbacks are needed
+
+[Decision and evidence](records/phase-15/replies.md) ·
+[Author guide](guides/native-review.md#choose-where-a-callback-gets-its-answer) ·
+[Offline comparison](../tests/harness/native_reply_tests.py)
+
+**Decision.** Keep synchronous C-to-Meo calls deferred. The reviewed
+packages need native answers now or application decisions between
+calls. No language, ownership, scheduler or ABI change was approved.
+
+- [x] 15.10.1 [Catalogued the callbacks](records/phase-15/replies.md#what-must-finish-before-return)
+  and their deadlines. Compared native snapshots and fixed replies with
+  Meo-controlled SQLite iteration and the
+  [file-only libcurl writer](../tests/harness/native_curl_tests.py).
+- [x] 15.10.2 Evaluated the conditional design review. No selected
+  workflow required synchronous Meo entry. Recorded the
+  [reproducer and safety requirements](records/phase-15/replies.md#what-would-reopen-the-decision)
+  for any future [proposal](language/io-and-native.md#synchronous-callback-feasibility).
+- [x] 15.10.3 Verified callable parameter and result rejection through
+  check, LSP, release, debug and run, including artifact preservation
+  and repair. Kept immediate event delivery and managed block replies
+  rejected. Documented unsupported operations and native alternatives.
+
+**Exit.** Windows x64, WSL Linux x64 and experimental macOS arm64
+passed the quick tier and focused offline checks. Each SQLite probe
+balanced five databases and four statements. Normal execution and
+all 148 injected failures per host ended with zero tracked Meo and
+SQLite bytes. GUI checks were headless.
+
+### 15.11 — Verify the published workflow
+
+**Complete.** The [publication checks](../tests/harness/native_publication_tests.py)
+produced nine [sample ZIPs](guides/native-review.md#build-a-published-sample).
+Two clean author directories gave identical ZIPs per sample and host.
+Windows x64, WSL Linux x64 and experimental macOS arm64 passed sequentially.
+The [verification record](records/phase-15/publication.md) compares 15.1
+with the [measured results and archive hashes](records/phase-15/publication.json).
+Tracked compiler, project, runtime and native ledgers finished at zero.
+Desktop tests used scripted input. Focused Mac interaction remains open.
+
+The SQLite scalar package and all three applications need no handwritten
+C. Both GUI packages still use C in their operation recipes. LVGL also
+needs native tree and input coordination. Keep rendering and deletion
+hooks in packages. Evaluate shared argument projection and constructor
+generation with an independent provider before generalizing either.
+
+- [x] 15.11.1 Regenerate twice in relocated clean directories and compare
+  outputs for the same target and configuration. Change a header, define,
+  provider and tool version separately. Verify review invalidation, useful
+  diagnostics, interrupted generation and recovery.
+- [x] 15.11.2 Ship the reviewed generated files with each sample package.
+  Build offline from extracted installations without Python, build hooks,
+  network access or an ambient C toolchain on the consumer path. Verify
+  provider deployment and version checks.
+- [x] 15.11.3 Run Windows x64, WSL Linux x64 and experimental macOS arm64
+  sequentially. Exercise check, LSP, release, run, debug execution, test,
+  library publication and [frozen C and C++ clients](../tests/harness/native_frozen_clients.py).
+  Separate simulated, headless and desktop results. Report skips and
+  unsupported paths on each host.
+- [x] 15.11.4 Run the quick tier, architecture, documentation, distribution
+  and supported sanitizer checks. Publish allocation and resource counts
+  on success and failure, including compiler reuse and project close.
+  Keep stress, live TCP and the 10.10 rerun outside this work order.
+- [x] 15.11.5 Compare with 15.1 by workflow. Count handwritten C including
+  one-off templates and snippets, reusable templates, upstream code, backend
+  code, generated bytes, review decisions, rejected operations, copies,
+  peak memory, clean build time and distribution size. Record remaining
+  unsafe obligations and update the package guide, status and roadmap.
+
+**Phase exit.** The independent tests pass without either GUI library.
+All three real packages meet their agreed workflows and cleanup gates.
+Any missed zero-handwritten-C target remains visible with the affected
+operation, reason and follow-up decision.

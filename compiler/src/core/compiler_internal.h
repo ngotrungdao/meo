@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef enum { END, NAME, NUMBER, STRING, CHARACTER, TEMPLATE, SYMBOL } Kind;
 typedef struct Module Module;
@@ -178,6 +179,12 @@ static inline Type native_array_element(Type kind) {
     default: return INVALID;
     }
 }
+static inline int native_unsigned_integer_type(Type type) {
+    return type == C_SIZE_T || type == C_UNSIGNED_LONG || type == C_UINTPTR_T ||
+           type == C_UNSIGNED_CHAR || type == C_UNSIGNED_SHORT || type == C_UNSIGNED_INT ||
+           type == C_UNSIGNED_LONG_LONG || type == C_UINTMAX_T;
+}
+
 static inline int is_native_pointer(Type type) {
     return type == NATIVE_PTR || type == NATIVE_CONST_PTR;
 }
@@ -443,6 +450,7 @@ struct StructType {
     int defined, ordered;
     int managed;
     int native_struct;
+    const char *native_alias; /* Exact C type spelling, or NULL for the local tag. */
     /* Explicit extern "C" struct Tag;: declared, but never a value/layout. */
     int native_opaque;
     /* Retain value uses parsed before a later opaque declaration. */
@@ -598,7 +606,8 @@ typedef struct Function {
     StructType *closure_signature;
     Binding *captures;
     int exported;
-    int external, linked_external;
+    int external, linked_external, unit_import;
+    const char *native_alias; /* Explicit C symbol, independent of the local token. */
     int atomic_safe;
     int c_export;
     int stream_wait, reachable;
@@ -687,6 +696,13 @@ Module *imported_module(SourceUnit *unit, const char *name);
 Module *resolve_import_qualifier(SourceUnit *unit, Token qualifier);
 Module *selective_module(SourceUnit *unit, const char *name);
 Module *token_module(Token token);
+static inline const char *native_symbol(const Function *fn) {
+    return fn->native_alias ? fn->native_alias : fn->name.text;
+}
+static inline const char *native_tag(const StructType *s) {
+    if (!s->native_alias) return s->name.text;
+    return !strncmp(s->native_alias, "struct ", 7) ? s->native_alias + 7 : NULL;
+}
 static inline int string_sink_result(Function *fn) {
     return fn->external && fn->external_result == TEXT;
 }
@@ -767,6 +783,9 @@ typedef struct FlowBranch {
 typedef int (*ResourceTarget)(void *, Function *, const char *);
 typedef int (*ResourceTargets)(Expression *, Expression *, Function *, ResourceTarget, void *);
 void check_resource_flow(Function *function, Statement *body, ResourceTargets targets);
+int sema_resource_targets(Expression *call, Expression *arg, Function *indirect,
+                            ResourceTarget visit, void *context);
+void sema_check_resource_flows(void);
 void sema_effects_reset(void);
 void sema_effects_check(void);
 int sema_reads_only(Function *function);
@@ -911,6 +930,10 @@ Binding *buffer_argument_binding(CallArgument *bound, unsigned order);
 Binding *resource_argument_binding(CallArgument *bound, unsigned order);
 
 void require_positional_arguments(Expression *call);
+int native_async_pointer(Binding *parameter);
+Function *resolve_buffer_worker(Expression *call, Binding *binding);
+Function *resolve_resource_wait(Expression *call, Binding *binding, int indirect);
+CallArgument *bind_native_arguments(Expression *argument, Function *function, unsigned count);
 CallArgument *bind_call_arguments(Expression *argument, Function *function, unsigned count);
 static inline int is_null_literal(Expression *e) {
     return e->kind == LITERAL && equal(e->token.text, "null");

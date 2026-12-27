@@ -1,0 +1,1523 @@
+{
+  "windows": {
+    "compiler": "91bb8749eff7dfa5c8b751de7dfacf0fb756da2884bd548795f1183cb2deb96a",
+    "host": "win32",
+    "toolchain_bytes": 559845680,
+    "rejected": [
+      "archive truncation",
+      "index offset",
+      "index mismatch",
+      "thin",
+      "header type",
+      "header policy",
+      "native mixed",
+      "nested",
+      "truncated module",
+      "foreign deployment",
+      "optimized",
+      "contracted",
+      "lto-thin",
+      "lto-full",
+      "unexpected import",
+      "ABI mismatch",
+      "producer"
+    ],
+    "single": {
+      "receipt": {
+        "exports": {
+          "step": [
+            "i32",
+            "i32"
+          ]
+        },
+        "format": 1,
+        "header": {
+          "bytes": 15,
+          "name": "one.h",
+          "sha256": "76376aca5f2e81c4593a4e69d27f65402d6f8e88c2e56ac54d64c607b3c1e965"
+        },
+        "input": {
+          "bytes": 3184,
+          "name": "step.bc",
+          "sha256": "666b6393aa0a0b9c75219338cc270bfce4694de1d6b0f505a07eed0d51f879af"
+        },
+        "members": [
+          {
+            "definitions": [
+              "step"
+            ],
+            "imports": [],
+            "input_bytes": 3184,
+            "input_sha256": "666b6393aa0a0b9c75219338cc270bfce4694de1d6b0f505a07eed0d51f879af",
+            "member": "meo_m_00000000.o",
+            "name": "step.bc",
+            "sha256": "ba781b8f5de2485e5627ec23bd1d0061a718499ce3609bb9e49f9bba790f3c12"
+          }
+        ],
+        "options": {
+          "compile": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-c",
+            "-x",
+            "ir",
+            "-",
+            "-o",
+            "-"
+          ],
+          "decode": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-S",
+            "-emit-llvm",
+            "-Xclang",
+            "-disable-llvm-passes",
+            "-x",
+            "ir",
+            "-",
+            "-o",
+            "-"
+          ],
+          "header": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-std=c17",
+            "-fsyntax-only",
+            "-pedantic-errors",
+            "-x",
+            "c",
+            "-"
+          ],
+          "profile": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-std=c17",
+            "-c",
+            "-emit-llvm",
+            "-x",
+            "c",
+            "-",
+            "-o",
+            "-"
+          ]
+        },
+        "outputs": {
+          "api.h": {
+            "bytes": 15,
+            "sha256": "76376aca5f2e81c4593a4e69d27f65402d6f8e88c2e56ac54d64c607b3c1e965"
+          },
+          "library.a": {
+            "bytes": 712,
+            "sha256": "ec588fd04fd8d061126bcb2b02214fc738b0efd507f0e0e976b56182102357c9"
+          }
+        },
+        "runtime_dependencies": [],
+        "tool": {
+          "clang": "clang.exe",
+          "files": {
+            "clang.exe": {
+              "bytes": 148632,
+              "sha256": "dd846a73e6570e594794e7b33cd06b994ef89c4f4bd04f22bc873723f5e5a34b"
+            },
+            "libLLVM-23.dll": {
+              "bytes": 152443747,
+              "sha256": "57f9977be88df7f88263da3db391b795e89d51d57bb8fbd93b903b6f06f28921"
+            },
+            "libclang-cpp.dll": {
+              "bytes": 61343130,
+              "sha256": "53244b9b6ce42153615b683803246e414b5e3c24c20a7176ef76d806028f94d5"
+            }
+          },
+          "layout": "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+          "llvm_ident": "LLVM23.1.8",
+          "producer": "clang version 23.1.8 (https://github.com/msys2/MINGW-packages ed04e36a0233efccfde5f923eaadc0da83971802)",
+          "target": "arm64-apple-macosx11.0.0"
+        }
+      },
+      "conversion_ms": 42.332,
+      "elapsed_ms": 603.145,
+      "members": 1,
+      "tool_bytes": 213935509
+    },
+    "indexed": {
+      "receipt": {
+        "exports": {
+          "chain": [
+            "i32",
+            "i32"
+          ],
+          "step": [
+            "i32",
+            "i32"
+          ]
+        },
+        "format": 1,
+        "header": {
+          "bytes": 35,
+          "name": "review.h",
+          "sha256": "418ea661b623eab5a5592af83a4cd51d990b01dc006c336338502706a71ff798"
+        },
+        "input": {
+          "bytes": 7222,
+          "name": "pair.a",
+          "sha256": "d095b85b4f58530fb34392afa87f6aeeee2e6916ac6f01d44eb97f1022a9ff0d"
+        },
+        "members": [
+          {
+            "definitions": [
+              "chain"
+            ],
+            "imports": [
+              "step"
+            ],
+            "input_bytes": 3824,
+            "input_sha256": "5f60d830ab197b0d02f4b106cbc2b60ead7c7d41323e7a162b620c2cdd923417",
+            "member": "meo_m_00000000.o",
+            "name": "chain.bc",
+            "sha256": "bc0e7c85107d1e47a739bbc6847df9eb8bd687c89887b1970ea8df970f29ddf2"
+          },
+          {
+            "definitions": [
+              "step"
+            ],
+            "imports": [],
+            "input_bytes": 3184,
+            "input_sha256": "666b6393aa0a0b9c75219338cc270bfce4694de1d6b0f505a07eed0d51f879af",
+            "member": "meo_m_00000001.o",
+            "name": "step.bc",
+            "sha256": "ba781b8f5de2485e5627ec23bd1d0061a718499ce3609bb9e49f9bba790f3c12"
+          }
+        ],
+        "options": {
+          "compile": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-c",
+            "-x",
+            "ir",
+            "-",
+            "-o",
+            "-"
+          ],
+          "decode": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-S",
+            "-emit-llvm",
+            "-Xclang",
+            "-disable-llvm-passes",
+            "-x",
+            "ir",
+            "-",
+            "-o",
+            "-"
+          ],
+          "header": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-std=c17",
+            "-fsyntax-only",
+            "-pedantic-errors",
+            "-x",
+            "c",
+            "-"
+          ],
+          "profile": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-std=c17",
+            "-c",
+            "-emit-llvm",
+            "-x",
+            "c",
+            "-",
+            "-o",
+            "-"
+          ]
+        },
+        "outputs": {
+          "api.h": {
+            "bytes": 35,
+            "sha256": "418ea661b623eab5a5592af83a4cd51d990b01dc006c336338502706a71ff798"
+          },
+          "library.a": {
+            "bytes": 1384,
+            "sha256": "52033c9850ea7be349f80a7501aa58f57e7535f996c93f9ae47fa9f6e5f371ca"
+          }
+        },
+        "runtime_dependencies": [],
+        "tool": {
+          "clang": "clang.exe",
+          "files": {
+            "clang.exe": {
+              "bytes": 148632,
+              "sha256": "dd846a73e6570e594794e7b33cd06b994ef89c4f4bd04f22bc873723f5e5a34b"
+            },
+            "libLLVM-23.dll": {
+              "bytes": 152443747,
+              "sha256": "57f9977be88df7f88263da3db391b795e89d51d57bb8fbd93b903b6f06f28921"
+            },
+            "libclang-cpp.dll": {
+              "bytes": 61343130,
+              "sha256": "53244b9b6ce42153615b683803246e414b5e3c24c20a7176ef76d806028f94d5"
+            }
+          },
+          "layout": "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+          "llvm_ident": "LLVM23.1.8",
+          "producer": "clang version 23.1.8 (https://github.com/msys2/MINGW-packages ed04e36a0233efccfde5f923eaadc0da83971802)",
+          "target": "arm64-apple-macosx11.0.0"
+        }
+      },
+      "conversion_ms": 79.639,
+      "elapsed_ms": 687.122,
+      "members": 2,
+      "tool_bytes": 213935509
+    },
+    "lto-thin": {
+      "sha256": "819a98d8585f3a87fb0c1442a9026ca31ea82e5942495206c0fe00b64e1eacfc",
+      "identical_to_ordinary": false,
+      "identical_ir": false
+    },
+    "lto-full": {
+      "sha256": "a55cdefa386dc7118e31c2732cda52e507e4222bfffa12372b98fd551ef85388",
+      "identical_to_ordinary": false,
+      "identical_ir": false
+    },
+    "faults": {
+      "allocation_failures": 27,
+      "short_writes": 4,
+      "compiler_failures": 1,
+      "interrupted": 1,
+      "reaped": 17,
+      "closed_streams": 182,
+      "live_handles_delta": 0,
+      "retained_invocations": 0,
+      "captured_before_replacement": true,
+      "repaired": true
+    }
+  },
+  "linux": {
+    "compiler": "2518e626eb54c07b5071e0cc689357f87d45286ada4f8d893278541a4e3a45e5",
+    "host": "linux",
+    "toolchain_bytes": 323159184,
+    "rejected": [
+      "archive truncation",
+      "index offset",
+      "index mismatch",
+      "thin",
+      "header type",
+      "header policy",
+      "native mixed",
+      "nested",
+      "truncated module",
+      "foreign deployment",
+      "optimized",
+      "contracted",
+      "lto-thin",
+      "lto-full-unified",
+      "unexpected import",
+      "ABI mismatch",
+      "producer"
+    ],
+    "single": {
+      "receipt": {
+        "exports": {
+          "step": [
+            "i32",
+            "i32"
+          ]
+        },
+        "format": 1,
+        "header": {
+          "bytes": 15,
+          "name": "one.h",
+          "sha256": "76376aca5f2e81c4593a4e69d27f65402d6f8e88c2e56ac54d64c607b3c1e965"
+        },
+        "input": {
+          "bytes": 2544,
+          "name": "step.bc",
+          "sha256": "78610ac390b15c9298586aa905a8641ee6c035cc76715f48bece0c8ac296a260"
+        },
+        "members": [
+          {
+            "definitions": [
+              "step"
+            ],
+            "imports": [],
+            "input_bytes": 2544,
+            "input_sha256": "78610ac390b15c9298586aa905a8641ee6c035cc76715f48bece0c8ac296a260",
+            "member": "meo_m_00000000.o",
+            "name": "step.bc",
+            "sha256": "ba781b8f5de2485e5627ec23bd1d0061a718499ce3609bb9e49f9bba790f3c12"
+          }
+        ],
+        "options": {
+          "compile": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-c",
+            "-x",
+            "ir",
+            "-",
+            "-o",
+            "-"
+          ],
+          "decode": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-S",
+            "-emit-llvm",
+            "-Xclang",
+            "-disable-llvm-passes",
+            "-x",
+            "ir",
+            "-",
+            "-o",
+            "-"
+          ],
+          "header": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-std=c17",
+            "-fsyntax-only",
+            "-pedantic-errors",
+            "-x",
+            "c",
+            "-"
+          ],
+          "profile": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-std=c17",
+            "-c",
+            "-emit-llvm",
+            "-x",
+            "c",
+            "-",
+            "-o",
+            "-"
+          ]
+        },
+        "outputs": {
+          "api.h": {
+            "bytes": 15,
+            "sha256": "76376aca5f2e81c4593a4e69d27f65402d6f8e88c2e56ac54d64c607b3c1e965"
+          },
+          "library.a": {
+            "bytes": 712,
+            "sha256": "ec588fd04fd8d061126bcb2b02214fc738b0efd507f0e0e976b56182102357c9"
+          }
+        },
+        "runtime_dependencies": [],
+        "tool": {
+          "clang": "clang",
+          "files": {
+            "clang": {
+              "bytes": 1288,
+              "sha256": "8c5a2fa40e05300d7b2bce3ab1dce66c273c6ca6ab3330fba19deee555ee0edb"
+            },
+            "clang.real": {
+              "bytes": 137584,
+              "sha256": "412bbe8c60571a1eb06f48fde89635033621caeb01a9b4ee76d46711bae8e932"
+            },
+            "libLLVM.so.21.1": {
+              "bytes": 138567144,
+              "sha256": "12dca1fc2d9f5d4ff35315fc2aa3a97b615b41ec6a71d3ce545efb62c075d902"
+            },
+            "libclang-cpp.so.21.1": {
+              "bytes": 60307904,
+              "sha256": "ff79833fd7e7707f3c715e9518f9edcec7371800ec22062c81d155fec3ad0daa"
+            }
+          },
+          "layout": "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+          "llvm_ident": "LLVM21.1.8",
+          "producer": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+          "target": "arm64-apple-macosx11.0.0"
+        }
+      },
+      "conversion_ms": 32.134,
+      "elapsed_ms": 466.267,
+      "members": 1,
+      "tool_bytes": 199013920
+    },
+    "indexed": {
+      "receipt": {
+        "exports": {
+          "chain": [
+            "i32",
+            "i32"
+          ],
+          "step": [
+            "i32",
+            "i32"
+          ]
+        },
+        "format": 1,
+        "header": {
+          "bytes": 35,
+          "name": "review.h",
+          "sha256": "418ea661b623eab5a5592af83a4cd51d990b01dc006c336338502706a71ff798"
+        },
+        "input": {
+          "bytes": 5910,
+          "name": "pair.a",
+          "sha256": "ee9de5566b1d6f146571b3669f88450758ac4fe004fa2baedd2c0d105f4942d0"
+        },
+        "members": [
+          {
+            "definitions": [
+              "chain"
+            ],
+            "imports": [
+              "step"
+            ],
+            "input_bytes": 3152,
+            "input_sha256": "99fe67395d96fc2d45f6527958eb2b542bf736a17e508c54a5a7407fc2ced472",
+            "member": "meo_m_00000000.o",
+            "name": "chain.bc",
+            "sha256": "bc0e7c85107d1e47a739bbc6847df9eb8bd687c89887b1970ea8df970f29ddf2"
+          },
+          {
+            "definitions": [
+              "step"
+            ],
+            "imports": [],
+            "input_bytes": 2544,
+            "input_sha256": "78610ac390b15c9298586aa905a8641ee6c035cc76715f48bece0c8ac296a260",
+            "member": "meo_m_00000001.o",
+            "name": "step.bc",
+            "sha256": "ba781b8f5de2485e5627ec23bd1d0061a718499ce3609bb9e49f9bba790f3c12"
+          }
+        ],
+        "options": {
+          "compile": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-c",
+            "-x",
+            "ir",
+            "-",
+            "-o",
+            "-"
+          ],
+          "decode": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-S",
+            "-emit-llvm",
+            "-Xclang",
+            "-disable-llvm-passes",
+            "-x",
+            "ir",
+            "-",
+            "-o",
+            "-"
+          ],
+          "header": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-std=c17",
+            "-fsyntax-only",
+            "-pedantic-errors",
+            "-x",
+            "c",
+            "-"
+          ],
+          "profile": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-std=c17",
+            "-c",
+            "-emit-llvm",
+            "-x",
+            "c",
+            "-",
+            "-o",
+            "-"
+          ]
+        },
+        "outputs": {
+          "api.h": {
+            "bytes": 35,
+            "sha256": "418ea661b623eab5a5592af83a4cd51d990b01dc006c336338502706a71ff798"
+          },
+          "library.a": {
+            "bytes": 1384,
+            "sha256": "52033c9850ea7be349f80a7501aa58f57e7535f996c93f9ae47fa9f6e5f371ca"
+          }
+        },
+        "runtime_dependencies": [],
+        "tool": {
+          "clang": "clang",
+          "files": {
+            "clang": {
+              "bytes": 1288,
+              "sha256": "8c5a2fa40e05300d7b2bce3ab1dce66c273c6ca6ab3330fba19deee555ee0edb"
+            },
+            "clang.real": {
+              "bytes": 137584,
+              "sha256": "412bbe8c60571a1eb06f48fde89635033621caeb01a9b4ee76d46711bae8e932"
+            },
+            "libLLVM.so.21.1": {
+              "bytes": 138567144,
+              "sha256": "12dca1fc2d9f5d4ff35315fc2aa3a97b615b41ec6a71d3ce545efb62c075d902"
+            },
+            "libclang-cpp.so.21.1": {
+              "bytes": 60307904,
+              "sha256": "ff79833fd7e7707f3c715e9518f9edcec7371800ec22062c81d155fec3ad0daa"
+            }
+          },
+          "layout": "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+          "llvm_ident": "LLVM21.1.8",
+          "producer": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+          "target": "arm64-apple-macosx11.0.0"
+        }
+      },
+      "conversion_ms": 64.453,
+      "elapsed_ms": 476.456,
+      "members": 2,
+      "tool_bytes": 199013920
+    },
+    "lto-thin": {
+      "sha256": "f59aff17853a08aca87ecf4776f7104d63d1df1d884c07fd8ecb64d5e62e19a8",
+      "identical_to_ordinary": false,
+      "identical_ir": false
+    },
+    "lto-full": {
+      "sha256": "78610ac390b15c9298586aa905a8641ee6c035cc76715f48bece0c8ac296a260",
+      "identical_to_ordinary": true,
+      "identical_ir": true,
+      "unified_sha256": "f46aa619302b0227179cf065aa1d195a478aeb244286efe8394e8c7200401ff1"
+    },
+    "faults": {
+      "allocation_failures": 27,
+      "short_writes": 4,
+      "compiler_failures": 1,
+      "interrupted": 1,
+      "reaped": 17,
+      "closed_streams": 186,
+      "live_handles_delta": 0,
+      "retained_invocations": 0,
+      "captured_before_replacement": true,
+      "repaired": true
+    }
+  },
+  "macos": {
+    "compiler": "aa6f805a4047fbd6b2e570407db1abee81411ca7b66775a10d709369ae1517a5",
+    "host": "darwin",
+    "toolchain_bytes": 1137166010,
+    "rejected": [
+      "archive truncation",
+      "index offset",
+      "index mismatch",
+      "thin",
+      "header type",
+      "header policy",
+      "native mixed",
+      "nested",
+      "truncated module",
+      "foreign deployment",
+      "optimized",
+      "contracted",
+      "lto-thin",
+      "lto-full-unified",
+      "unexpected import",
+      "ABI mismatch",
+      "producer"
+    ],
+    "single": {
+      "receipt": {
+        "exports": {
+          "step": [
+            "i32",
+            "i32"
+          ]
+        },
+        "format": 1,
+        "header": {
+          "bytes": 15,
+          "name": "one.h",
+          "sha256": "76376aca5f2e81c4593a4e69d27f65402d6f8e88c2e56ac54d64c607b3c1e965"
+        },
+        "input": {
+          "bytes": 2656,
+          "name": "step.bc",
+          "sha256": "7938ad80488bb509115b96fbeabb69c7449d6deb9648dfbc877a09ad59152e40"
+        },
+        "members": [
+          {
+            "definitions": [
+              "step"
+            ],
+            "imports": [],
+            "input_bytes": 2656,
+            "input_sha256": "7938ad80488bb509115b96fbeabb69c7449d6deb9648dfbc877a09ad59152e40",
+            "member": "meo_m_00000000.o",
+            "name": "step.bc",
+            "sha256": "b7763ab501f71fa886f3fd6aae36299f8db932d13e1570125f7a1a16d47ae7a9"
+          }
+        ],
+        "options": {
+          "compile": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-c",
+            "-x",
+            "ir",
+            "-",
+            "-o",
+            "-"
+          ],
+          "decode": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-S",
+            "-emit-llvm",
+            "-Xclang",
+            "-disable-llvm-passes",
+            "-x",
+            "ir",
+            "-",
+            "-o",
+            "-"
+          ],
+          "header": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-std=c17",
+            "-fsyntax-only",
+            "-pedantic-errors",
+            "-x",
+            "c",
+            "-"
+          ],
+          "profile": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-std=c17",
+            "-c",
+            "-emit-llvm",
+            "-x",
+            "c",
+            "-",
+            "-o",
+            "-"
+          ]
+        },
+        "outputs": {
+          "api.h": {
+            "bytes": 15,
+            "sha256": "76376aca5f2e81c4593a4e69d27f65402d6f8e88c2e56ac54d64c607b3c1e965"
+          },
+          "library.a": {
+            "bytes": 712,
+            "sha256": "f5e75a3636c8919e94c6fae8f0cf1488848f813052d0a03127baa2a020fd1ee5"
+          }
+        },
+        "runtime_dependencies": [],
+        "tool": {
+          "clang": "clang",
+          "files": {
+            "clang": {
+              "bytes": 209,
+              "sha256": "5351d048bae770075639a44c31a8116e0cf5e90a100e0a6f1b63fb5b8a982c78"
+            },
+            "clang.real": {
+              "bytes": 124520368,
+              "sha256": "fc5e3cbba6ad54059295cad716aacb05ace8235f5f7a6031f1d8c15d24bd6d66"
+            }
+          },
+          "layout": "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+          "llvm_ident": "APPLE_1_2100.4.1.1_0",
+          "producer": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+          "target": "arm64-apple-macosx11.0.0"
+        }
+      },
+      "conversion_ms": 11.853,
+      "elapsed_ms": 147.109,
+      "members": 1,
+      "tool_bytes": 124520577
+    },
+    "indexed": {
+      "receipt": {
+        "exports": {
+          "chain": [
+            "i32",
+            "i32"
+          ],
+          "step": [
+            "i32",
+            "i32"
+          ]
+        },
+        "format": 1,
+        "header": {
+          "bytes": 35,
+          "name": "review.h",
+          "sha256": "418ea661b623eab5a5592af83a4cd51d990b01dc006c336338502706a71ff798"
+        },
+        "input": {
+          "bytes": 6182,
+          "name": "pair.a",
+          "sha256": "94124a17717623c904132989ad2a5fedb5379dbc11281d97306d86f6f67dfd40"
+        },
+        "members": [
+          {
+            "definitions": [
+              "chain"
+            ],
+            "imports": [
+              "step"
+            ],
+            "input_bytes": 3312,
+            "input_sha256": "d5b875c754abc98b9b20c979be636bb5a3c091c47b27029e8286a610b357ebb8",
+            "member": "meo_m_00000000.o",
+            "name": "chain.bc",
+            "sha256": "42c46c2b01e8025e147b9ba9741ee83cbbe9dbf76ac92389aca4f1110e76b710"
+          },
+          {
+            "definitions": [
+              "step"
+            ],
+            "imports": [],
+            "input_bytes": 2656,
+            "input_sha256": "7938ad80488bb509115b96fbeabb69c7449d6deb9648dfbc877a09ad59152e40",
+            "member": "meo_m_00000001.o",
+            "name": "step.bc",
+            "sha256": "b7763ab501f71fa886f3fd6aae36299f8db932d13e1570125f7a1a16d47ae7a9"
+          }
+        ],
+        "options": {
+          "compile": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-c",
+            "-x",
+            "ir",
+            "-",
+            "-o",
+            "-"
+          ],
+          "decode": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-S",
+            "-emit-llvm",
+            "-Xclang",
+            "-disable-llvm-passes",
+            "-x",
+            "ir",
+            "-",
+            "-o",
+            "-"
+          ],
+          "header": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-std=c17",
+            "-fsyntax-only",
+            "-pedantic-errors",
+            "-x",
+            "c",
+            "-"
+          ],
+          "profile": [
+            "--no-default-config",
+            "-target",
+            "arm64-apple-macos11",
+            "-O0",
+            "-ffp-contract=off",
+            "-Werror",
+            "-Wno-unused-command-line-argument",
+            "-fintegrated-cc1",
+            "-fno-crash-diagnostics",
+            "-std=c17",
+            "-c",
+            "-emit-llvm",
+            "-x",
+            "c",
+            "-",
+            "-o",
+            "-"
+          ]
+        },
+        "outputs": {
+          "api.h": {
+            "bytes": 35,
+            "sha256": "418ea661b623eab5a5592af83a4cd51d990b01dc006c336338502706a71ff798"
+          },
+          "library.a": {
+            "bytes": 1384,
+            "sha256": "039979bc4911266e182e8fef8828c367743e0bbc4edd317d2c7fb36c8dd1cd3d"
+          }
+        },
+        "runtime_dependencies": [],
+        "tool": {
+          "clang": "clang",
+          "files": {
+            "clang": {
+              "bytes": 209,
+              "sha256": "5351d048bae770075639a44c31a8116e0cf5e90a100e0a6f1b63fb5b8a982c78"
+            },
+            "clang.real": {
+              "bytes": 124520368,
+              "sha256": "fc5e3cbba6ad54059295cad716aacb05ace8235f5f7a6031f1d8c15d24bd6d66"
+            }
+          },
+          "layout": "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+          "llvm_ident": "APPLE_1_2100.4.1.1_0",
+          "producer": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+          "target": "arm64-apple-macosx11.0.0"
+        }
+      },
+      "conversion_ms": 23.909,
+      "elapsed_ms": 172.082,
+      "members": 2,
+      "tool_bytes": 124520577
+    },
+    "lto-thin": {
+      "sha256": "e28074f847bcda02c32eedfbefcb7c8325c807369dcb2473682671771c9f2132",
+      "identical_to_ordinary": false,
+      "identical_ir": false
+    },
+    "lto-full": {
+      "sha256": "dbb5b3a2ab8be7c8f0b644326142efb360943e7896eab397b3c8a5c93e847037",
+      "identical_to_ordinary": false,
+      "identical_ir": true,
+      "unified_sha256": "d815262aa64ca7ce4e48f2c7bc8ea684438eefc7e7609f8f7c38768fe68b08ab"
+    },
+    "faults": {
+      "allocation_failures": 27,
+      "short_writes": 4,
+      "compiler_failures": 1,
+      "interrupted": 1,
+      "reaped": 17,
+      "closed_streams": 178,
+      "live_handles_delta": 0,
+      "retained_invocations": 0,
+      "captured_before_replacement": true,
+      "repaired": true
+    }
+  },
+  "macos-project": {
+    "compiler": "aa6f805a4047fbd6b2e570407db1abee81411ca7b66775a10d709369ae1517a5",
+    "preparation": {
+      "step": {
+        "receipt": {
+          "exports": {
+            "bc_step": [
+              "i32",
+              "i32"
+            ]
+          },
+          "format": 1,
+          "header": {
+            "bytes": 24,
+            "name": "step.h",
+            "sha256": "9f69a26fc00cfc3edc2ccc83c1aa79d96faceff90d30b8340c73455bbba8ba71"
+          },
+          "input": {
+            "bytes": 2656,
+            "name": "step.bc",
+            "sha256": "94970b4a8ce58d0ddaebf6858c9c87251f3b0f2e5510f90f73e5f27de1377219"
+          },
+          "members": [
+            {
+              "definitions": [
+                "bc_step"
+              ],
+              "imports": [],
+              "input_bytes": 2656,
+              "input_sha256": "94970b4a8ce58d0ddaebf6858c9c87251f3b0f2e5510f90f73e5f27de1377219",
+              "member": "meo_m_00000000.o",
+              "name": "step.bc",
+              "sha256": "8de3bc1d7afbecaf8be47a5dcf305368eff6e8fb13e92a125477dec3b357adc3"
+            }
+          ],
+          "options": {
+            "compile": [
+              "--no-default-config",
+              "-target",
+              "arm64-apple-macos11",
+              "-O0",
+              "-ffp-contract=off",
+              "-Werror",
+              "-Wno-unused-command-line-argument",
+              "-fintegrated-cc1",
+              "-fno-crash-diagnostics",
+              "-c",
+              "-x",
+              "ir",
+              "-",
+              "-o",
+              "-"
+            ],
+            "decode": [
+              "--no-default-config",
+              "-target",
+              "arm64-apple-macos11",
+              "-O0",
+              "-ffp-contract=off",
+              "-Werror",
+              "-Wno-unused-command-line-argument",
+              "-fintegrated-cc1",
+              "-fno-crash-diagnostics",
+              "-S",
+              "-emit-llvm",
+              "-Xclang",
+              "-disable-llvm-passes",
+              "-x",
+              "ir",
+              "-",
+              "-o",
+              "-"
+            ],
+            "header": [
+              "--no-default-config",
+              "-target",
+              "arm64-apple-macos11",
+              "-O0",
+              "-ffp-contract=off",
+              "-Werror",
+              "-Wno-unused-command-line-argument",
+              "-fintegrated-cc1",
+              "-fno-crash-diagnostics",
+              "-std=c17",
+              "-fsyntax-only",
+              "-pedantic-errors",
+              "-x",
+              "c",
+              "-"
+            ],
+            "profile": [
+              "--no-default-config",
+              "-target",
+              "arm64-apple-macos11",
+              "-O0",
+              "-ffp-contract=off",
+              "-Werror",
+              "-Wno-unused-command-line-argument",
+              "-fintegrated-cc1",
+              "-fno-crash-diagnostics",
+              "-std=c17",
+              "-c",
+              "-emit-llvm",
+              "-x",
+              "c",
+              "-",
+              "-o",
+              "-"
+            ]
+          },
+          "outputs": {
+            "api.h": {
+              "bytes": 24,
+              "sha256": "9f69a26fc00cfc3edc2ccc83c1aa79d96faceff90d30b8340c73455bbba8ba71"
+            },
+            "library.a": {
+              "bytes": 720,
+              "sha256": "c6b20b0e7af0321d03cb3091c31cf9c3711b385999a5cbd84c4d4b8ac3411dca"
+            }
+          },
+          "runtime_dependencies": [],
+          "tool": {
+            "clang": "clang",
+            "files": {
+              "clang": {
+                "bytes": 209,
+                "sha256": "5351d048bae770075639a44c31a8116e0cf5e90a100e0a6f1b63fb5b8a982c78"
+              },
+              "clang.real": {
+                "bytes": 124520368,
+                "sha256": "fc5e3cbba6ad54059295cad716aacb05ace8235f5f7a6031f1d8c15d24bd6d66"
+              }
+            },
+            "layout": "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+            "llvm_ident": "APPLE_1_2100.4.1.1_0",
+            "producer": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+            "target": "arm64-apple-macosx11.0.0"
+          }
+        },
+        "control": "f4a249221a96206e36c34064bacf99d73d136d7afef9b96581c25c19a5872c7c",
+        "elapsed_ms": 146.978,
+        "conversion_ms": 11.945,
+        "tool_bytes": 124520577
+      },
+      "pair": {
+        "receipt": {
+          "exports": {
+            "bc_chain": [
+              "double",
+              "double",
+              "double",
+              "double"
+            ],
+            "bc_round": [
+              "double",
+              "double",
+              "double",
+              "double"
+            ]
+          },
+          "format": 1,
+          "header": {
+            "bytes": 94,
+            "name": "pair.h",
+            "sha256": "2e6b856465928fd24de4ce67e712b3ead195e9a2fd28975aee96f3fcfbe68a43"
+          },
+          "input": {
+            "bytes": 6284,
+            "name": "pair.a",
+            "sha256": "a8dd99bf7278e911534e0cf3f6d39e02d4de6309c3a2c6ccf1edd570486645db"
+          },
+          "members": [
+            {
+              "definitions": [
+                "bc_chain"
+              ],
+              "imports": [
+                "bc_round"
+              ],
+              "input_bytes": 3360,
+              "input_sha256": "834ea7083a7b2adac99f3950433f17421832ee916a839b1e99de48b83522a909",
+              "member": "meo_m_00000000.o",
+              "name": "chain.bc",
+              "sha256": "67b82ff28ba58a7f32c2170cb9a1f6945841ce5a782ae74f95ec5a1f98dfb6b0"
+            },
+            {
+              "definitions": [
+                "bc_round"
+              ],
+              "imports": [],
+              "input_bytes": 2704,
+              "input_sha256": "2097872bdee82ccdeb475955d209c23cff481c489e5218224afe07073a1a20a1",
+              "member": "meo_m_00000001.o",
+              "name": "round.bc",
+              "sha256": "9f94002dbd2ae4b585da4d60ac9cac7cd5844646b35cae3aef377d401de07eda"
+            }
+          ],
+          "options": {
+            "compile": [
+              "--no-default-config",
+              "-target",
+              "arm64-apple-macos11",
+              "-O0",
+              "-ffp-contract=off",
+              "-Werror",
+              "-Wno-unused-command-line-argument",
+              "-fintegrated-cc1",
+              "-fno-crash-diagnostics",
+              "-c",
+              "-x",
+              "ir",
+              "-",
+              "-o",
+              "-"
+            ],
+            "decode": [
+              "--no-default-config",
+              "-target",
+              "arm64-apple-macos11",
+              "-O0",
+              "-ffp-contract=off",
+              "-Werror",
+              "-Wno-unused-command-line-argument",
+              "-fintegrated-cc1",
+              "-fno-crash-diagnostics",
+              "-S",
+              "-emit-llvm",
+              "-Xclang",
+              "-disable-llvm-passes",
+              "-x",
+              "ir",
+              "-",
+              "-o",
+              "-"
+            ],
+            "header": [
+              "--no-default-config",
+              "-target",
+              "arm64-apple-macos11",
+              "-O0",
+              "-ffp-contract=off",
+              "-Werror",
+              "-Wno-unused-command-line-argument",
+              "-fintegrated-cc1",
+              "-fno-crash-diagnostics",
+              "-std=c17",
+              "-fsyntax-only",
+              "-pedantic-errors",
+              "-x",
+              "c",
+              "-"
+            ],
+            "profile": [
+              "--no-default-config",
+              "-target",
+              "arm64-apple-macos11",
+              "-O0",
+              "-ffp-contract=off",
+              "-Werror",
+              "-Wno-unused-command-line-argument",
+              "-fintegrated-cc1",
+              "-fno-crash-diagnostics",
+              "-std=c17",
+              "-c",
+              "-emit-llvm",
+              "-x",
+              "c",
+              "-",
+              "-o",
+              "-"
+            ]
+          },
+          "outputs": {
+            "api.h": {
+              "bytes": 94,
+              "sha256": "2e6b856465928fd24de4ce67e712b3ead195e9a2fd28975aee96f3fcfbe68a43"
+            },
+            "library.a": {
+              "bytes": 1440,
+              "sha256": "e13536c3858be5b7ab3096ddd405638ad9fc81f655646d6b2d03730f3a93288a"
+            }
+          },
+          "runtime_dependencies": [],
+          "tool": {
+            "clang": "clang",
+            "files": {
+              "clang": {
+                "bytes": 209,
+                "sha256": "5351d048bae770075639a44c31a8116e0cf5e90a100e0a6f1b63fb5b8a982c78"
+              },
+              "clang.real": {
+                "bytes": 124520368,
+                "sha256": "fc5e3cbba6ad54059295cad716aacb05ace8235f5f7a6031f1d8c15d24bd6d66"
+              }
+            },
+            "layout": "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+            "llvm_ident": "APPLE_1_2100.4.1.1_0",
+            "producer": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+            "target": "arm64-apple-macosx11.0.0"
+          }
+        },
+        "control": "3495fc7be52609ba330e47b3a4fe0e8a445b2057fdb66b6646c599f90c7da744",
+        "elapsed_ms": 171.965,
+        "conversion_ms": 23.825,
+        "tool_bytes": 124520577
+      }
+    },
+    "control": {
+      "release": {
+        "image": "a4202400101de62bd0db15e663694ee563dc1c30bf025ad38ae785a6abc2fc1b",
+        "exports": [
+          "__mh_execute_header",
+          "_bc_chain",
+          "_bc_round",
+          "_bc_step",
+          "_main",
+          "_meo_f_322e636f6e736f6c652e5f73656e64_3",
+          "_meo_f_322e636f6e736f6c652e7772697465_1",
+          "_meo_f_332e70726f636573732e5f617267756d656e74436f756e74_0",
+          "_meo_f_332e70726f636573732e5f636865636b6564_1",
+          "_meo_f_332e70726f636573732e617267756d656e74436f756e74_0",
+          "_meo_f_342e61646465722e636865636b6564_1",
+          "_meo_f_342e61646465722e73616d706c65_3",
+          "_meo_f_352e6e61746976652e726169736552756e74696d654572726f72_2",
+          "_meo_f_362e746578742e656e636f646555746638_3",
+          "_meo_generic_1",
+          "_meo_generic_2"
+        ],
+        "output": "42\ntrue\ntrue\ntrue",
+        "overflow": "MEO integer arithmetic error"
+      },
+      "debug": {
+        "image": "1071f3fada541a63808baa2bd1f80eb6451836653c514095fb1d3b1202fae69a",
+        "exports": [
+          "__mh_execute_header",
+          "_bc_chain",
+          "_bc_round",
+          "_bc_step",
+          "_main",
+          "_meo_f_322e636f6e736f6c652e5f73656e64_3",
+          "_meo_f_322e636f6e736f6c652e7772697465_1",
+          "_meo_f_332e70726f636573732e5f617267756d656e74436f756e74_0",
+          "_meo_f_332e70726f636573732e5f636865636b6564_1",
+          "_meo_f_332e70726f636573732e617267756d656e74436f756e74_0",
+          "_meo_f_342e61646465722e636865636b6564_1",
+          "_meo_f_342e61646465722e73616d706c65_3",
+          "_meo_f_352e6e61746976652e726169736552756e74696d654572726f72_2",
+          "_meo_f_362e746578742e656e636f646555746638_3",
+          "_meo_generic_1",
+          "_meo_generic_2"
+        ],
+        "output": "42\ntrue\ntrue\ntrue",
+        "overflow": "MEO integer arithmetic error",
+        "uuid": "A90499CC-D30A-3A6D-B24E-32A8BECC5ACC"
+      },
+      "library": {
+        "image": "f98c687be03c1e9f9c0819f46d6b01e033dd0e1652f57a662d8c66ddb0372af6",
+        "exports": [
+          "_meo_p6_bridge_abi_version",
+          "_meo_p6_bridge_buffer_release",
+          "_meo_p6_bridge_checked",
+          "_meo_p6_bridge_context_create",
+          "_meo_p6_bridge_context_destroy",
+          "_meo_p6_bridge_last_error",
+          "_meo_p6_bridge_last_error_message",
+          "_meo_p6_bridge_sample"
+        ],
+        "output": "42\ntrue\ntrue\ntrue",
+        "header": "740b51f00bd5512e93f00a955f6a534e0771f2488457c2f5d102aea69408940b",
+        "overflow": "MEO_FATAL then MEO_FAILED, output preserved"
+      }
+    },
+    "prepared": {
+      "release": {
+        "image": "32d84eca4a30bd6355cf90023fe02f6e7afb011ced7d79d33b27fb4f5efc1eb7",
+        "exports": [
+          "__mh_execute_header",
+          "_bc_chain",
+          "_bc_round",
+          "_bc_step",
+          "_main",
+          "_meo_f_322e636f6e736f6c652e5f73656e64_3",
+          "_meo_f_322e636f6e736f6c652e7772697465_1",
+          "_meo_f_332e70726f636573732e5f617267756d656e74436f756e74_0",
+          "_meo_f_332e70726f636573732e5f636865636b6564_1",
+          "_meo_f_332e70726f636573732e617267756d656e74436f756e74_0",
+          "_meo_f_342e61646465722e636865636b6564_1",
+          "_meo_f_342e61646465722e73616d706c65_3",
+          "_meo_f_352e6e61746976652e726169736552756e74696d654572726f72_2",
+          "_meo_f_362e746578742e656e636f646555746638_3",
+          "_meo_generic_1",
+          "_meo_generic_2"
+        ],
+        "output": "42\ntrue\ntrue\ntrue",
+        "overflow": "MEO integer arithmetic error",
+        "preserved": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "32d84eca4a30bd6355cf90023fe02f6e7afb011ced7d79d33b27fb4f5efc1eb7"
+        },
+        "repaired": "f0b99cb527488a898e87b96b6d3f267351e45800827d0784e0d81e743e55577b"
+      },
+      "debug": {
+        "image": "80a883d67676704bf911b0ced69a7712daeeccc1d6c639e35890038a4eaa85a9",
+        "exports": [
+          "__mh_execute_header",
+          "_bc_chain",
+          "_bc_round",
+          "_bc_step",
+          "_main",
+          "_meo_f_322e636f6e736f6c652e5f73656e64_3",
+          "_meo_f_322e636f6e736f6c652e7772697465_1",
+          "_meo_f_332e70726f636573732e5f617267756d656e74436f756e74_0",
+          "_meo_f_332e70726f636573732e5f636865636b6564_1",
+          "_meo_f_332e70726f636573732e617267756d656e74436f756e74_0",
+          "_meo_f_342e61646465722e636865636b6564_1",
+          "_meo_f_342e61646465722e73616d706c65_3",
+          "_meo_f_352e6e61746976652e726169736552756e74696d654572726f72_2",
+          "_meo_f_362e746578742e656e636f646555746638_3",
+          "_meo_generic_1",
+          "_meo_generic_2"
+        ],
+        "output": "42\ntrue\ntrue\ntrue",
+        "overflow": "MEO integer arithmetic error",
+        "uuid": "3D2A49B8-369D-3886-A483-3F0A83E8BE64",
+        "preserved": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "addapp": "f0b99cb527488a898e87b96b6d3f267351e45800827d0784e0d81e743e55577b",
+          "debug/addapp": "80a883d67676704bf911b0ced69a7712daeeccc1d6c639e35890038a4eaa85a9",
+          "debug/addapp.meodbg.json": "7bb3d971e8fb96cd4e71bc0a21d06814b0cdcbacd57cb268b2c54946b72914a1",
+          "debug/addapp.dSYM/Contents/Info.plist": "d9f35256fa3072cf48376ff3f069ffa041a34bbc28e56baf678259b82517a621",
+          "debug/addapp.dSYM/Contents/Resources/Relocations/aarch64/executable.yml": "1785061d5c582db4eefa900f520f1228b919c442adc830112eb15303f45d97a1",
+          "debug/addapp.dSYM/Contents/Resources/DWARF/addapp": "a1f00572819737ddcd04302b65814212bf4025974312d81a8988bc27b2f25562"
+        },
+        "repaired": "cc91a03937d6b281a8bb1308acd8dcf69c05ee2d3a7d7a7608da2c79f1029f7b"
+      },
+      "library": {
+        "image": "7d07d144d5fb3f87a0a22aeb6b2c74388eacb4178a2eb04eac35dd8e65352240",
+        "exports": [
+          "_meo_p6_bridge_abi_version",
+          "_meo_p6_bridge_buffer_release",
+          "_meo_p6_bridge_checked",
+          "_meo_p6_bridge_context_create",
+          "_meo_p6_bridge_context_destroy",
+          "_meo_p6_bridge_last_error",
+          "_meo_p6_bridge_last_error_message",
+          "_meo_p6_bridge_sample"
+        ],
+        "output": "42\ntrue\ntrue\ntrue",
+        "header": "740b51f00bd5512e93f00a955f6a534e0771f2488457c2f5d102aea69408940b",
+        "overflow": "MEO_FATAL then MEO_FAILED, output preserved",
+        "preserved": {
+          ".meo-build.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bridge-frDycY.meolib/bridge.h": "740b51f00bd5512e93f00a955f6a534e0771f2488457c2f5d102aea69408940b",
+          "bridge-frDycY.meolib/client": "a341e6f56000846e13dcdd8c33eeabefe5f7f5e05050946c0df665a4fd74d187",
+          "bridge-frDycY.meolib/libbridge.dylib": "7d07d144d5fb3f87a0a22aeb6b2c74388eacb4178a2eb04eac35dd8e65352240"
+        },
+        "repaired": "6cd091983f9b53de5bffb502de7e49c5acb9d4d3e70c9342df5786e848e0594f"
+      }
+    }
+  }
+}

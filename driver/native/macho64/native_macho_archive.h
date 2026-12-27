@@ -5,6 +5,8 @@
 
 int native_inspect_macho_archive(const unsigned char *data, size_t size, unsigned cpu,
                                  NativeSymbol *symbols);
+/* Check the complete external definition set, including unselected members. */
+int native_check_macho_expanded(const unsigned char *data, size_t size, NativeSymbol *symbols);
 int native_macho_witness_names_available(const unsigned char *data, size_t size, unsigned cpu,
                                           const char *const *witnesses, size_t witness_count);
 
@@ -62,4 +64,8 @@ int native_verify_macho_local_witness_image(const unsigned char *data, size_t si
                                             NativeSymbol *symbols, const char *const *witnesses,
                                             size_t witness_count);
 
+/* Uncalled bindings may be absent only when both symbols are absent. */
+int native_verify_macho_selected_witnesses(const unsigned char *data, size_t size, unsigned cpu,
+                                           int library, NativeSymbol *symbols,
+                                           const char *const *witnesses, size_t witness_count);
 #endif

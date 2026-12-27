@@ -1,3 +1,5 @@
+#include "../../driver/common/native_units.h"
+_Thread_local NativeUnits meo_link_units;
 #include <windows.h>
 #include <io.h>
 #include <stdio.h>

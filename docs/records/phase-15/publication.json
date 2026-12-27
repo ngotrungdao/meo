@@ -1,0 +1,770 @@
+{
+  "hosts": {
+    "linux": {
+      "canvas": {
+        "archive_bytes": 237247,
+        "archive_sha256": "80b4b13a2100075afac5f2bfb5c6e208847e98525f87c50378b4ad0742961934",
+        "clean_build_ms": 1360.2,
+        "decisions": {
+          "direct binding": 21
+        },
+        "desktop": "X11",
+        "executable_bytes": 493960,
+        "generated_bytes": {
+          "bindings.c": 41,
+          "bindings.h": 1966,
+          "bindings.meo": 2784,
+          "operations.h": 5396,
+          "panel.h": 868
+        },
+        "generated_c_bytes": 427455,
+        "package_bytes": 1210155,
+        "probes": {
+          "allocation": {
+            "closed": 1,
+            "discarded": 0,
+            "draws": 1,
+            "final": 0,
+            "native_live": 0,
+            "peak": 534,
+            "sites_per_mode": 28
+          },
+          "consumer": {
+            "closed": 1,
+            "discarded": 1,
+            "draws": 22,
+            "final": 0,
+            "native_live": 0,
+            "peak": 789
+          },
+          "interrupt": {
+            "closed": 1,
+            "discarded": 2,
+            "draws": 2,
+            "final": 0,
+            "native_live": 0,
+            "peak": 2200
+          }
+        },
+        "review": "b3c276f1bf11acd4e666a9fb15feb55312334450412ef9e5501594ca3ca8d865",
+        "rgb_sha256": "75287b78b5ec89ef6a413fe70f42c3d76ade0f7479b2405854474883fa08225e",
+        "target": "x86_64-pc-linux-gnu",
+        "version": "4.13.4"
+      },
+      "compiler": "7dcaf19b63a33ba13d319c60cf9acdcfc0a6d463853140f0d2089f5898bd04ac",
+      "context": {
+        "analysis_project": {
+          "allocations": 134,
+          "final": 0,
+          "frees": 134,
+          "peak": 33456
+        },
+        "analysis_service": {
+          "final": 0,
+          "peak": 16384
+        },
+        "compiler_context": {
+          "final": 0,
+          "peak": 180224
+        },
+        "native_analysis": {
+          "final": 0,
+          "peak": 45740
+        }
+      },
+      "control": {
+        "interrupted_before_pointer": true,
+        "recovered": 42,
+        "rejected": {
+          "define": "defines",
+          "header": "meter.h",
+          "tool": "tools",
+          "unit": "meter.c",
+          "version": "provider"
+        }
+      },
+      "database": {
+        "answer": 42,
+        "archive_bytes": 731908,
+        "archive_sha256": "2f0308009d729c1bff76bb68fc69f592ae866f548bcfad073a3d4f0230555f75",
+        "clean_build_ms": 920.11,
+        "decisions": {
+          "direct binding": 9,
+          "generated adapter": 1
+        },
+        "executable_bytes": 1358840,
+        "generated_bytes": {
+          "bindings.c": 275,
+          "bindings.h": 1177,
+          "bindings.meo": 1675
+        },
+        "generated_c_bytes": 258460,
+        "package_bytes": 2269113,
+        "review": "cd74699e8fb2451ce93113e9030f17a73d04c61f4d690ada5edce4050f88ab88",
+        "sqlite_final": 0,
+        "sqlite_peak": 62104,
+        "target": "x86_64-pc-linux-gnu",
+        "version": "3.55.0"
+      },
+      "distribution_tar_bytes": 328069120,
+      "distribution_tar_sha256": "5abb9537eaaab973fa2eb9dc0ddd7ef4af20468c672852a8376e5e9ce2b4e361",
+      "events": {
+        "barriers": {
+          "final": 0,
+          "output": "attempts=3 starts=2 stops=1 acks=1 released=2 workers=0 pending=0",
+          "peak": 1064
+        },
+        "production": {
+          "final": 0,
+          "output": "42",
+          "peak": 2864
+        }
+      },
+      "installed_bytes": 326716416,
+      "leak_sanitizer": true,
+      "link": {
+        "bridge-only": {
+          "clean_build_ms": null,
+          "executable_bytes": null,
+          "generated_c_bytes": null
+        },
+        "control": {
+          "clean_build_ms": 570.51,
+          "executable_bytes": 46528,
+          "generated_c_bytes": 233273
+        },
+        "unused-extern": {
+          "clean_build_ms": 548.32,
+          "executable_bytes": 46208,
+          "generated_c_bytes": 232860
+        }
+      },
+      "link_manual_c_lines": {
+        "add.h": 1,
+        "bridge.c": 2,
+        "bridge.h": 1,
+        "provider.c": 2
+      },
+      "planning_failures": 96,
+      "reply": {
+        "databases": 5,
+        "final": 0,
+        "peak": 2125,
+        "sites_per_mode": 74,
+        "sqlite_live": 0,
+        "statements": 4,
+        "steps": 10
+      },
+      "resources": {
+        "fault_modes": [
+          "once",
+          "repeat"
+        ],
+        "faults_per_mode": 47,
+        "live_tracked_bytes": 0,
+        "native_copy_allocations": 4,
+        "native_copy_frees": 4,
+        "release_order": [
+          3,
+          2,
+          1
+        ]
+      },
+      "sanitized": true,
+      "widgets": {
+        "archive_bytes": 549788,
+        "archive_sha256": "eb89741d6a79ce17f7640d5d0094ea15eb3bee1366c9694a45574da62d16ea8c",
+        "clean_build_ms": 1071.33,
+        "decisions": {
+          "direct binding": 7,
+          "generated adapter": 3
+        },
+        "desktop": "X11",
+        "executable_bytes": 1456976,
+        "generated_bytes": {
+          "bindings.c": 7571,
+          "bindings.h": 965,
+          "bindings.meo": 1782,
+          "calls.h": 5083,
+          "registry.h": 5481
+        },
+        "generated_c_bytes": 483783,
+        "package_bytes": 2119359,
+        "probes": {
+          "allocation": {
+            "final": 0,
+            "native_live": 0,
+            "peak": 402,
+            "sites_per_mode": 14
+          },
+          "consumer": {
+            "final": 0,
+            "native_live": 0,
+            "peak": 664
+          },
+          "interrupt": {
+            "final": 0,
+            "native_live": 0,
+            "peak": 2376
+          },
+          "native": "reuse=3 clicks=4 ready=33 acks=8 scratch=4 live=0"
+        },
+        "review": "7135c93477f31a1c563c1c0e0cc7de9de68856874f86f16615e04ab16d81bd2a",
+        "rgb_sha256": "487b10f542395452276a1b6c3dd1f1ebf5b3b7c6a245eee586faf4d8035e8fee",
+        "target": "x86_64-pc-linux-gnu",
+        "version": "9.6.1"
+      }
+    },
+    "macos": {
+      "canvas": {
+        "archive_bytes": 237244,
+        "archive_sha256": "0ca0447f36117ac89d424c33a3444d228584a89e0d089063b3d87b35c5b89b12",
+        "clean_build_ms": 349.67,
+        "decisions": {
+          "direct binding": 21
+        },
+        "desktop": "AppKit",
+        "executable_bytes": 498200,
+        "generated_bytes": {
+          "bindings.c": 41,
+          "bindings.h": 1966,
+          "bindings.meo": 2784,
+          "operations.h": 5396,
+          "panel.h": 868
+        },
+        "generated_c_bytes": 431235,
+        "package_bytes": 1210155,
+        "probes": {
+          "allocation": {
+            "closed": 1,
+            "discarded": 0,
+            "draws": 1,
+            "final": 0,
+            "native_live": 0,
+            "peak": 534,
+            "sites_per_mode": 28
+          },
+          "consumer": {
+            "closed": 1,
+            "discarded": 1,
+            "draws": 22,
+            "final": 0,
+            "native_live": 0,
+            "peak": 789
+          },
+          "interrupt": {
+            "closed": 1,
+            "discarded": 2,
+            "draws": 2,
+            "final": 0,
+            "native_live": 0,
+            "peak": 1424
+          }
+        },
+        "review": "85152c2e412eb8e8607832a47d5ac83b21db8215739538e6febfab47145d72b9",
+        "rgb_sha256": "75287b78b5ec89ef6a413fe70f42c3d76ade0f7479b2405854474883fa08225e",
+        "target": "arm64-apple-darwin27.2.0",
+        "version": "4.13.4"
+      },
+      "compiler": "c30bee7bdf9db3a9eb047e3a642eba3f0e4edaf478420133c36e87ce3a48a353",
+      "context": {
+        "analysis_project": {
+          "allocations": 134,
+          "final": 0,
+          "frees": 134,
+          "peak": 33456
+        },
+        "analysis_service": {
+          "final": 0,
+          "peak": 16384
+        },
+        "compiler_context": {
+          "final": 0,
+          "peak": 180224
+        },
+        "native_analysis": {
+          "final": 0,
+          "peak": 45740
+        }
+      },
+      "control": {
+        "interrupted_before_pointer": true,
+        "recovered": 42,
+        "rejected": {
+          "define": "defines",
+          "header": "meter.h",
+          "tool": "tools",
+          "unit": "meter.c",
+          "version": "provider"
+        }
+      },
+      "database": {
+        "answer": 42,
+        "archive_bytes": 747168,
+        "archive_sha256": "b973b16814f0092956a096d31a3d7cb17dd1b6eb21c512ecf9292b3db0c35cdd",
+        "clean_build_ms": 345.25,
+        "decisions": {
+          "direct binding": 9,
+          "generated adapter": 1
+        },
+        "executable_bytes": 1368232,
+        "generated_bytes": {
+          "bindings.c": 275,
+          "bindings.h": 1177,
+          "bindings.meo": 1675
+        },
+        "generated_c_bytes": 259072,
+        "package_bytes": 2305693,
+        "review": "458cfbc059730aac450cc478dd48b33b8f665e678ece437e03ccf73f136705b5",
+        "sqlite_final": 0,
+        "sqlite_peak": 65408,
+        "target": "arm64-apple-darwin27.2.0",
+        "version": "3.55.0"
+      },
+      "distribution_tar_bytes": 1164332544,
+      "distribution_tar_sha256": "dcd16a6375585f28bd1dc165feb5a1e4e459d92138db95a7f12f001898b1020d",
+      "events": {
+        "barriers": {
+          "final": 0,
+          "output": "attempts=3 starts=2 stops=1 acks=1 released=2 workers=0 pending=0",
+          "peak": 1064
+        },
+        "production": {
+          "final": 0,
+          "output": "42",
+          "peak": 2088
+        }
+      },
+      "installed_bytes": 1631514771,
+      "leak_sanitizer": false,
+      "link": {
+        "bridge-only": {
+          "clean_build_ms": null,
+          "executable_bytes": null,
+          "generated_c_bytes": null
+        },
+        "control": {
+          "clean_build_ms": 172.62,
+          "executable_bytes": 73104,
+          "generated_c_bytes": 233817
+        },
+        "unused-extern": {
+          "clean_build_ms": 173.05,
+          "executable_bytes": 73072,
+          "generated_c_bytes": 233404
+        }
+      },
+      "link_manual_c_lines": {
+        "add.h": 1,
+        "bridge.c": 2,
+        "bridge.h": 1,
+        "provider.c": 2
+      },
+      "planning_failures": 96,
+      "reply": {
+        "databases": 5,
+        "final": 0,
+        "peak": 1349,
+        "sites_per_mode": 74,
+        "sqlite_live": 0,
+        "statements": 4,
+        "steps": 10
+      },
+      "resources": {
+        "fault_modes": [
+          "once",
+          "repeat"
+        ],
+        "faults_per_mode": 47,
+        "live_tracked_bytes": 0,
+        "native_copy_allocations": 4,
+        "native_copy_frees": 4,
+        "release_order": [
+          3,
+          2,
+          1
+        ]
+      },
+      "sanitized": true,
+      "widgets": {
+        "archive_bytes": 525898,
+        "archive_sha256": "eeecb692dd95e3c6c0fb262b4e4ffc073d6bbeefc5b826aedd23e52a08e24f50",
+        "clean_build_ms": 450.67,
+        "decisions": {
+          "direct binding": 7,
+          "generated adapter": 3
+        },
+        "desktop": "AppKit",
+        "executable_bytes": 1470856,
+        "generated_bytes": {
+          "bindings.c": 7571,
+          "bindings.h": 965,
+          "bindings.meo": 1782,
+          "calls.h": 5083,
+          "registry.h": 5481
+        },
+        "generated_c_bytes": 489175,
+        "package_bytes": 1907065,
+        "probes": {
+          "allocation": {
+            "final": 0,
+            "native_live": 0,
+            "peak": 402,
+            "sites_per_mode": 14
+          },
+          "consumer": {
+            "final": 0,
+            "native_live": 0,
+            "peak": 664
+          },
+          "interrupt": {
+            "final": 0,
+            "native_live": 0,
+            "peak": 1600
+          },
+          "native": "reuse=3 clicks=4 ready=33 acks=8 scratch=4 live=0"
+        },
+        "review": "824c24ed6ca011a457e20f3a5c443ae9128448d64add002b0f244e3395a8e0f6",
+        "rgb_sha256": "487b10f542395452276a1b6c3dd1f1ebf5b3b7c6a245eee586faf4d8035e8fee",
+        "target": "arm64-apple-darwin27.2.0",
+        "version": "9.6.1"
+      }
+    },
+    "windows": {
+      "canvas": {
+        "archive_bytes": 236636,
+        "archive_sha256": "d66dc6b87814c2acef3864b9ec2fa201b24629cd679d842995487035cdabc6e8",
+        "clean_build_ms": 2506.68,
+        "decisions": {
+          "direct binding": 21
+        },
+        "desktop": "Tk",
+        "executable_bytes": 543232,
+        "generated_bytes": {
+          "bindings.c": 41,
+          "bindings.h": 1966,
+          "bindings.meo": 2784,
+          "operations.h": 5396,
+          "panel.h": 868
+        },
+        "generated_c_bytes": 431361,
+        "package_bytes": 1210155,
+        "probes": {
+          "allocation": {
+            "closed": 1,
+            "discarded": 0,
+            "draws": 1,
+            "final": 0,
+            "native_live": 0,
+            "peak": 534,
+            "sites_per_mode": 28
+          },
+          "consumer": {
+            "closed": 1,
+            "discarded": 1,
+            "draws": 22,
+            "final": 0,
+            "native_live": 0,
+            "peak": 789
+          },
+          "interrupt": {
+            "closed": 1,
+            "discarded": 2,
+            "draws": 2,
+            "final": 0,
+            "native_live": 0,
+            "peak": 1192
+          }
+        },
+        "review": "5fa916a0491c1c3582cae4b1ee0a586bf55bd5da845ac94683f7c472b1b65673",
+        "rgb_sha256": "75287b78b5ec89ef6a413fe70f42c3d76ade0f7479b2405854474883fa08225e",
+        "target": "x86_64-w64-windows-gnu",
+        "version": "4.13.4"
+      },
+      "compiler": "09d65bc01cb0f0fa6e2dfa925e54d5e37b5a91f3f91849699ec703534455eb0e",
+      "context": {
+        "analysis_project": {
+          "allocations": 134,
+          "final": 0,
+          "frees": 134,
+          "peak": 33456
+        },
+        "analysis_service": {
+          "final": 0,
+          "peak": 16384
+        },
+        "compiler_context": {
+          "final": 0,
+          "peak": 180224
+        },
+        "native_analysis": {
+          "final": 0,
+          "peak": 45740
+        }
+      },
+      "control": {
+        "interrupted_before_pointer": true,
+        "recovered": 42,
+        "rejected": {
+          "define": "defines",
+          "header": "meter.h",
+          "tool": "tools",
+          "unit": "meter.c",
+          "version": "provider"
+        }
+      },
+      "database": {
+        "answer": 42,
+        "archive_bytes": 2736176,
+        "archive_sha256": "60ffd780a73544a425f7ee41538539ffbd4ae175fd86714ac679732843c1eaca",
+        "clean_build_ms": 3709.97,
+        "decisions": {
+          "direct binding": 9,
+          "generated adapter": 1
+        },
+        "executable_bytes": 1471488,
+        "generated_bytes": {
+          "bindings.c": 275,
+          "bindings.h": 1177,
+          "bindings.meo": 1675
+        },
+        "generated_c_bytes": 259441,
+        "package_bytes": 10500423,
+        "review": "179eb05061adc8778b2f134470884e8602b0d7807d31b0a75f47986202b89661",
+        "sqlite_final": 0,
+        "sqlite_peak": 62128,
+        "target": "x86_64-w64-windows-gnu",
+        "version": "3.55.0"
+      },
+      "distribution_tar_bytes": 767956480,
+      "distribution_tar_sha256": "cfdeb5e958b6f995afa9768e6bbc70b68240d742edc670c498cf2c38100e86cc",
+      "events": {
+        "barriers": {
+          "final": 0,
+          "output": "attempts=3 starts=2 stops=1 acks=1 released=2 workers=0 pending=0",
+          "peak": 1064
+        },
+        "production": {
+          "final": 0,
+          "output": "42",
+          "peak": 1856
+        }
+      },
+      "installed_bytes": 758060988,
+      "leak_sanitizer": false,
+      "link": {
+        "bridge-only": {
+          "clean_build_ms": null,
+          "executable_bytes": null,
+          "generated_c_bytes": null
+        },
+        "control": {
+          "clean_build_ms": 2405.29,
+          "executable_bytes": 80896,
+          "generated_c_bytes": 234145
+        },
+        "unused-extern": {
+          "clean_build_ms": 2386.03,
+          "executable_bytes": 80896,
+          "generated_c_bytes": 233732
+        }
+      },
+      "link_manual_c_lines": {
+        "add.h": 1,
+        "bridge.c": 2,
+        "bridge.h": 1,
+        "provider.c": 2
+      },
+      "planning_failures": 75,
+      "reply": {
+        "databases": 5,
+        "final": 0,
+        "peak": 1117,
+        "sites_per_mode": 74,
+        "sqlite_live": 0,
+        "statements": 4,
+        "steps": 10
+      },
+      "resources": {
+        "fault_modes": [
+          "once",
+          "repeat"
+        ],
+        "faults_per_mode": 47,
+        "live_tracked_bytes": 0,
+        "native_copy_allocations": 4,
+        "native_copy_frees": 4,
+        "release_order": [
+          3,
+          2,
+          1
+        ]
+      },
+      "sanitized": false,
+      "widgets": {
+        "archive_bytes": 585055,
+        "archive_sha256": "d6572757ca0e4e9bfa86e9a8b5bbdaf730387c165cf8293ba5a31a535da66836",
+        "clean_build_ms": 3342.06,
+        "decisions": {
+          "direct binding": 7,
+          "generated adapter": 3
+        },
+        "desktop": "Tk",
+        "executable_bytes": 1497600,
+        "generated_bytes": {
+          "bindings.c": 7571,
+          "bindings.h": 965,
+          "bindings.meo": 1782,
+          "calls.h": 5083,
+          "registry.h": 5481
+        },
+        "generated_c_bytes": 488567,
+        "package_bytes": 2100825,
+        "probes": {
+          "allocation": {
+            "final": 0,
+            "native_live": 0,
+            "peak": 402,
+            "sites_per_mode": 14
+          },
+          "consumer": {
+            "final": 0,
+            "native_live": 0,
+            "peak": 664
+          },
+          "interrupt": {
+            "final": 0,
+            "native_live": 0,
+            "peak": 1368
+          },
+          "native": "reuse=3 clicks=4 ready=33 acks=8 scratch=4 live=0"
+        },
+        "review": "513bd0c15c457fa8adf6773b1b5b2f2e75c4a5dd0115623a635fab900175b869",
+        "rgb_sha256": "487b10f542395452276a1b6c3dd1f1ebf5b3b7c6a245eee586faf4d8035e8fee",
+        "target": "x86_64-w64-windows-gnu",
+        "version": "9.6.1"
+      }
+    }
+  },
+  "inputs": {
+    "lvgl.tar.gz": "5ceff62b9d773b9c7b6e4f5ff062433c38283a5cc902ebff31dcc8ff19d9d7b8",
+    "nuklear.h": "96f1383bebb3c0a7eb167a79d3b614c1550dc280f6ba810d3a99f6f9f87409c1",
+    "sqlite-amalgamation-3550000.zip": "c3408626159420e3096ff78825648787eb92e3e1250ecbae1ea096cfeb1fd782"
+  },
+  "sources": {
+    "scripts/native_bindings.py": {
+      "bytes": 12386,
+      "lines": 261,
+      "sha256": "42ff51c3ae17fe104f8490ea35f7e533a999d369f3cddf7ca6ee480afdf61119"
+    },
+    "scripts/native_events.c.in": {
+      "bytes": 5753,
+      "lines": 171,
+      "sha256": "d2eebd274e294b9b153ac5610b392b5cdceb79ed7cccdd6d06b84eae8f7952a4"
+    },
+    "scripts/native_events.py": {
+      "bytes": 7355,
+      "lines": 126,
+      "sha256": "22e6ce7cdf10b2cb20833fad7bf4c5ef9c57780eaac1784318e796fc12c04ec3"
+    },
+    "scripts/native_package.py": {
+      "bytes": 8013,
+      "lines": 171,
+      "sha256": "0fd91421371fbc153ce99f6b47fe1c82d17a4cbf3ce0c3719a8823e8af647e45"
+    },
+    "scripts/native_resources.py": {
+      "bytes": 8893,
+      "lines": 156,
+      "sha256": "67687c53a5d1914226dfb70e6d2b71067bb43449fca6b3ba2e3e388251f441bd"
+    },
+    "scripts/native_support.h.in": {
+      "bytes": 5259,
+      "lines": 153,
+      "sha256": "34e75a61439ba13e686f58f03b77af44e497aa55940e85a771644ffb5d5e7b4f"
+    },
+    "tests/fixtures/analysis_project_probe.c": {
+      "bytes": 5184,
+      "lines": 121,
+      "sha256": "bb85c51b5b2bbf401aae0f941f2389b9b4e620feb6d3d9ecc0ee573f81ceaa6f"
+    },
+    "tests/fixtures/lvgl159/provider.c": {
+      "bytes": 11033,
+      "lines": 340,
+      "sha256": "d17b7f99262448be370255de56aebca843c07c1a8077be2b128e03fd00a39995"
+    },
+    "tests/fixtures/lvgl159/recipe.py": {
+      "bytes": 4864,
+      "lines": 83,
+      "sha256": "77297d76b262fec90e20a62fc1709647ad382284c44b1867f0a8bd9cdb236ef2"
+    },
+    "tests/fixtures/lvgl159/tree.h": {
+      "bytes": 531,
+      "lines": 15,
+      "sha256": "c0546f2164a43a581e5cb0151ceab0f2634b2dc2b8b550bdfed5c3212227ce26"
+    },
+    "tests/fixtures/lvgl159/vendor.py": {
+      "bytes": 4538,
+      "lines": 98,
+      "sha256": "c443f1b989fb996c0d65442bfc6ff7ae2c426124e645acd592f8afc0590af177"
+    },
+    "tests/fixtures/native_desktop/desktop.m": {
+      "bytes": 2505,
+      "lines": 62,
+      "sha256": "b844cb3a325c5d20b3e044e0de18c5c283a8130226df44c47dcb252c05986462"
+    },
+    "tests/fixtures/native_desktop/desktop.py": {
+      "bytes": 4261,
+      "lines": 98,
+      "sha256": "5ed8f9d79083f94d9427d296fc0ab3643234c74f1cfb261745bafe3fa45a961f"
+    },
+    "tests/fixtures/nuklear158/generate.py": {
+      "bytes": 6139,
+      "lines": 111,
+      "sha256": "c568f37cb948d3f01f85f437b0d1857949ee27ea309ed0bb51f1845d90f352bc"
+    },
+    "tests/fixtures/nuklear158/provider.c": {
+      "bytes": 2970,
+      "lines": 106,
+      "sha256": "8a2e562c923c105fecfb56fade09ae845010bb377f6b8160898cd1d3c2f32cc6"
+    },
+    "tests/fixtures/nuklear158/render.h": {
+      "bytes": 5283,
+      "lines": 125,
+      "sha256": "74068ecab834c21b5d93c553358fc5c6ea66d8fd1abab482aee3609b97afdd7a"
+    },
+    "tests/harness/native_contract_probe.py": {
+      "bytes": 6252,
+      "lines": 121,
+      "sha256": "28047aabe6661acaddf9907bc2a132975e75aede8e16dc441603782b7ce884d5"
+    },
+    "tests/harness/native_publication_tests.py": {
+      "bytes": 18089,
+      "lines": 369,
+      "sha256": "40a802f218b25dd62cdb0641b53875cefafdc0b07d33733e211670007a89ea25"
+    },
+    "tests/harness/phase11_context.py": {
+      "bytes": 6797,
+      "lines": 146,
+      "sha256": "15b0cc4e8939678cd6735e7d6c45e74e38e3ebfa198054b35169db1ed12a98c0"
+    }
+  },
+  "upstream": {
+    "lvgl_translation_units": {
+      "bytes": 3699003,
+      "lines": 107771,
+      "units": 186
+    },
+    "nuklear.h": {
+      "bytes": 1187361,
+      "lines": 31467
+    },
+    "sqlite3.c": {
+      "bytes": 9796105,
+      "lines": 276609
+    },
+    "sqlite3.h": {
+      "bytes": 699967,
+      "lines": 14527
+    }
+  }
+}

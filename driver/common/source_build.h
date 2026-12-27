@@ -3,19 +3,18 @@
 
 #include "compiler.h"
 
-#ifdef _WIN32
-typedef wchar_t PackagePath;
-#else
-typedef char PackagePath;
-#endif
+#include "native_units.h"
+/* Only available during prepare. The compiler owns the prototypes in its
+   invocation arena. The driver copies them into private translation units. */
+typedef struct MeoNativeContract {
+    const void *owner;
+    const char *prototypes;
+    MeoNativeImport *imports;
+    struct MeoNativeContract *next;
+    /* A typedef-dependent prototype needs its package headers first. */
+    int requires_headers;
+} MeoNativeContract;
 
-typedef struct {
-    const PackagePath **files;
-    size_t count;
-} NativeUnits;
-
-/* Borrowed only during synchronous backend invocation on this build thread. */
-extern _Thread_local NativeUnits meo_link_units;
 typedef struct MeoSourceBuild MeoSourceBuild;
 struct MeoSourceBuild {
     const MeoSource *sources;
@@ -38,6 +37,11 @@ struct MeoSourceBuild {
     MeoUsesSymbol uses_symbol;
     int (*needs_native)(const void *owner);
     int (*needs_units)(const void *owner);
+    void *provider_context;
+    const char *(*prepared_source)(void *, const void *);
+    int (*has_provider)(void *context, const void *owner, int units);
+    MeoNativeContract *contracts;
+    int source_headers;
     FILE *library_header;
     const PackagePath ***headers, ***libraries;
     size_t *header_count, *library_count;

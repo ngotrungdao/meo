@@ -1,4 +1,6 @@
 #define _GNU_SOURCE
+#include "../../driver/common/native_units.h"
+_Thread_local NativeUnits meo_link_units;
 #include "host/linux/native_linux_libraries.h"
 #include "native/elf64/native_linux_origin.h"
 #include "target/target.h"

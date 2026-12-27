@@ -5,6 +5,8 @@ include compiler/src/core/compiler_modules.c compiler/src/embedded_basic.h
 
 # Direct caller to callee bridges
 call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler.c emit_program->open_function_output
+call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c collect_unit_contracts->first_module
+call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c collect_unit_contracts->token_module
 call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c emit_ios_application_callbacks->token_module
 call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c emit_program->first_module
 call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c needs_native_units->first_module
@@ -261,6 +263,7 @@ state compiler/src/core/compiler.c compiler_with_context->meo_context
 state compiler/src/core/compiler.c generate_source->meo_context
 
 # Direct per-build field use through the scoped compiler binding
+context compiler/src/codegen/c/emit_c.c collect_unit_contracts->functions
 context compiler/src/codegen/c/emit_c.c emit_ios_application_callbacks->entry_module
 context compiler/src/codegen/c/emit_c.c emit_ios_application_callbacks->functions
 context compiler/src/codegen/c/emit_c.c emit_program->classes
@@ -415,6 +418,7 @@ context compiler/src/frontend/parser_types.c parser_check_disabled_collection->d
 context compiler/src/sema/sema.c validate_functions->classes
 context compiler/src/sema/sema.c validate_functions->entry_module
 context compiler/src/sema/sema.c validate_functions->functions
+context compiler/src/sema/sema.c validate_functions->structs
 context compiler/src/sema/sema.c validate_selective_imports->functions
 context compiler/src/sema/sema.c validate_specialization_types->map_types
 context compiler/src/sema/sema.c validate_specialization_types->structs
@@ -629,8 +633,11 @@ call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.
 context compiler/src/codegen/c/emit_c_struct.c emit_c_class_copies->classes
 context compiler/src/codegen/c/emit_c_struct.c emit_c_struct_collection_copies->classes
 context compiler/src/effects/sema_effects.c prepare_dispatch_targets->classes
+context compiler/src/effects/sema_effects.c sema_effects_builtin_method->report
+context compiler/src/effects/sema_effects.c sema_effects_call->report
 context compiler/src/effects/sema_effects.c sema_effects_check->classes
 context compiler/src/effects/sema_effects.c sema_effects_check->functions
+context compiler/src/effects/sema_effects.c sema_effects_reset->effect_state
 context compiler/src/effects/sema_initialization.c sema_check_static_cycles->classes
 context compiler/src/sema/sema_specialization.c arguments->effect_discovery
 context compiler/src/sema/sema_specialization.c discover->effect_discovery
@@ -698,6 +705,7 @@ state driver/common/package_compile.c package_run_build->meo_link_units
 state driver/common/package_compile.c prepare_output->meo_link_units
 state driver/common/source_build.c driver_run_source_build->meo_link_units
 state driver/common/source_build.c prepare_source->meo_link_units
+state driver/host/linux/driver_linux_backend.c driver_linux_build_library->meo_link_units
 state driver/host/linux/unit_arguments.h unit_arguments->meo_link_units
 state driver/host/windows/clang_backend.c append_c_units->meo_link_units
 state driver/host/windows/clang_backend.c build_output->meo_link_units

@@ -8,14 +8,25 @@ make the common C library patterns easier to express safely. Use SQLite and
 zlib as working examples throughout. Neither library needs a compiler special
 case for the paths tested here.
 
-The [Phase 14 roadmap](../roadmap.md#phase-14--c-interoperability) tracks
-the six milestones, their acceptance tests and pending design decisions.
+The [Phase 14 roadmap](../roadmap.md#phase-14--c-interoperability) records
+the six completed milestones and their acceptance tests.
+[Phase 15](../roadmap.md#phase-15--generating-c-bindings-for-third-party-packages)
+plans reusable binding generation and verification through independent packages.
 The [V1 rules](../language/specification.md#which-rule-governs),
 [unsafe responsibilities](../language/io-and-native.md#unsafe-responsibilities)
 and [native package contract](../language/native-packages.md#phase-10-native-package-contract)
 still govern. No language, manifest, ownership or ABI change is approved here.
 
 ## Evidence from real projects
+
+**Update.** [Phase 14.1](../roadmap.md#141--make-analysis-and-installed-builds-agree)
+resolved the first two findings below. The [before and after measurements](../records/phase-14/native-projects.json)
+cover eight offline projects per host. The observations below describe
+the earlier implementation. [14.2](../roadmap.md#142--check-declarations-against-c-definitions)
+checks reachable source bindings against the defining units, including
+the missing-include case. [Source-only validation headers](../language/native-packages.md#source-only-validation-headers)
+now supply shared record declarations without a dummy library. Selected C units may no longer supply another package's reachable
+source binding. See the [unit rules](../language/native-packages.md#independent-c-units-and-embedded-providers).
 
 I used `meo create cli`, `meo check`, `meo run` or `meo build`, and the
 [stdio language server client](../../tests/harness/lsp_client.py) on the
@@ -237,23 +248,44 @@ by opening a project.
 
 ### 5. Expand the directly representable C subset selectively
 
-The [external parser](../../compiler/src/frontend/parser_external.c),
-[semantic checks](../../compiler/src/sema/sema.c) and
-[C layout checks](../../compiler/src/codegen/c/emit_c.c#L284) must agree.
-For each feature, first implement a working adapter and measure the
-remaining boilerplate. Approve any direct spelling separately.
+#### Verified C types in Phase 14.5
 
-| Priority | Need | Proposed treatment |
+The approved [import aliases](../language/syntax.md#explicit-c-binding-names)
+reuse `as` for local type and function names. The [parser](../../compiler/src/frontend/parser_external.c)
+keeps the quoted C spelling separate. [Analysis](../../compiler/src/sema/sema.c)
+checks local lookup, C collisions and the whole ownership contract.
+The [C writer](../../compiler/src/codegen/c/emit_c.c) can forward-declare
+tags. It waits for the selected header before checking a prototype that
+needs a typedef. The caller and definition use the original C type.
+A successful `meo check` alone cannot establish vendor layout or linkage.
+
+| Target | C data model | `~0UL` at inspection | Provider and alternate calling convention exercised |
+| --- | --- | --- | --- |
+| Windows x64 | LLP64 | unsigned 32-bit, 4294967295 | COFF archive, DLL, SysV x64 behind a Windows C entry point |
+| WSL Linux x64 | LP64 | unsigned 64-bit, 18446744073709551615 | ELF archive, shared object, Microsoft x64 behind a SysV entry point |
+| Experimental macOS arm64 | LP64 | unsigned 64-bit, 18446744073709551615 | Mach-O dylib, `preserve_most` behind an ordinary C entry point |
+
+The following acceptance cases apply independently on all three targets.
+Only the first three rows add direct Meo spelling. All others use existing
+ownership forms, optional tooling or explicit adapters.
+
+| Form and regression | Accepted and verified | Rejection or containment |
 | --- | --- | --- |
-| First | Typedef names, anonymous typedef structs, C names colliding with Meo names | Preserve the exact C type spelling and symbol identity independently from the local binding name. Check each target header. A Windows named-tag control passed where an anonymous typedef failed. |
-| First | Enum values, flag constants and simple numeric macros | Extract target-evaluated values and assert their width, sign and value. Today [C enum bindings](../language/syntax.md#c-enum-calls-through-integer-aliases) can use compatible integer aliases but values are maintained manually. |
-| Next | Fixed arrays in records, typed pointer members, typed output slots | Extend the verified layout subset only with known size, alignment, stride, constness and lifetime. Test nesting and by-value calls on each target. |
-| Adapter first | Unions, packed records, bitfields, flexible arrays, global data, function-like macros and inline APIs | Use ordinary C accessors or a copy to a tagged record. Never guess layout or read an inactive union member in Meo. |
-| Adapter first | Variadic APIs, non-default calling conventions and C++ | Use fixed-signature C wrappers compiled with the vendor header. Catch C++ exceptions inside the bridge. Do not add general C varargs, raw pointer arithmetic or a C++ ABI to solve one package. |
+| [Named tag](../../tests/harness/lsp_rename_tests.py) | `Sample as "struct VendorPoint"` keeps its tag across rename | Empty tag, bare external rename and edits inside the quoted token fail |
+| [Typedef and record identity](../../tests/harness/native_alias_tests.py) | `Point as "VendorPoint"` follows a typedef chain to an anonymous record, including by-value results and nested fields | Two bindings for one underlying record, union substitution, incomplete values, macros and changed field types fail |
+| [External symbol](../../tests/harness/native_alias_tests.py) | `movePair` calls `vendor_translate` through selected C inputs. The linked client retains its Meo source location | Non-identifiers, competing package aliases, conflicting signatures and names shared with a typedef fail |
+| [Enums, flags and macros](../../tests/harness/native_constants_tests.py) | Target Clang evaluates negative enumerators, unsigned masks and narrow casts. Generated assertions check the expression type and value | Width, signedness and value drift fail. Function macros and floating expressions cannot enter this integer workflow |
+| [Nested fixed arrays](../../tests/fixtures/arrays145/adapter.c) | Explicit by-value copies with checks of count, element type, stride, size, alignment and offsets | Wrong field mapping, packing, dimensions or order fail before use |
+| [Typed members and output slots](../../tests/harness/native_lifetime_tests.py) | A C accessor checks a child with a live parent. Owned slots retain a matching release and children close first | Wrong pointee, wrong mutability, capture and direct typed pointer fields fail. The C side remains responsible for any erased raw pointer |
+| [Synthetic SDL 3-style events](../../tests/fixtures/adapters145/events.c) | Decode the common tag in C and copy the active payload into a value. The queue is released on close or throw. Copies survive close | Invalid tags or codes produce a sentinel with empty fields. Packed metadata, bitfields, flexible storage and globals stay private |
+| [Fixed C adapters](../../tests/harness/native_adapters_tests.py) | Inline, macro, variadic and alternate-convention functions run behind fixed signatures | Replacing the public signature with a variadic declaration fails without replacing the executable |
+| [C++ boundary](../../tests/fixtures/adapters145/bridge.cpp) | A C entry point converts exceptions to status codes. A subsequent call succeeds | Typed and unknown exceptions unwind the scoped lease before return. No C++ exception crosses Meo |
+| [Frozen ABI v2](../../tests/harness/native_frozen_clients.py) | Compile the original C and C++ consumers with the original header before building the current library | The clients check error statuses and unchanged outputs on failure |
 
-**Exit test.** Header drift, wrong layout and symbol collisions fail with
-the original Meo and C locations. Old hand-written bindings and frozen
-export clients still work.
+No SDL installation or external event loop is involved. These tests establish
+the behavior of the supplied adapters. A package author must still verify
+the lifetime of borrowed pointers, allocation and release pairing, and
+exception boundaries in any third-party implementation.
 
 ### 6. Separate queued notifications from synchronous callbacks
 
@@ -288,8 +320,12 @@ unsafe contract. The runtime cannot make arbitrary C code leak-free.
 | SDL 3 | Decode a synthetic [SDL_Event union](https://wiki.libsdl.org/SDL3/SDL_Event) in C into a tagged Meo record. | Check event type, embedded data lifetime, platform layout and resource teardown without a window. |
 | libcurl | Wrap [option-specific calls](https://curl.se/libcurl/c/curl_easy_setopt.html) with fixed C signatures. Test a [write callback](https://curl.se/libcurl/c/CURLOPT_WRITEFUNCTION.html) against offline data. | Return the accepted byte count synchronously. Verify short writes, abort, cancellation and final access without a live network request. |
 
-Only the SQLite scalar and zlib paths were exercised against these actual
-libraries in this review. The other rows are proposed acceptance tests.
+The original review exercised only SQLite scalars and zlib. The
+[Phase 14.6 verification](../roadmap.md#146--separate-queued-notifications-from-immediate-c-replies)
+adds real SQLite text and blob lifetimes, offline libcurl file transfers
+and a synthetic SDL-style union. No window or SDL installation is required.
+The [callback guidance](../language/native-packages.md#native-notifications-and-immediate-replies)
+separates deferred delivery from the immediate C write result.
 
 ## Release and memory requirements
 

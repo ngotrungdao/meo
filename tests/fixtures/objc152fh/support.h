@@ -1,0 +1,1 @@
+/* Consumer header has no Apple dependencies. */

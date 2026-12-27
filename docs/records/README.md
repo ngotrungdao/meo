@@ -12,7 +12,7 @@ for past revisions; they are not current setup instructions.
 
 Records are grouped as:
 
-- `phase-9/`, `phase-10/`, `phase-11/` — phase work records and measurements;
+- `phase-9/`, `phase-10/`, `phase-11/`, `phase-14/` and [Phase 15 evidence](phase-15/baseline.md) cover phase work and measurements.
 - `audits/` — subsystem audits and historical design research;
 - `platform/` — historical coroutine, native-runtime, Pico, macOS, Linux and
   Android platform evidence.

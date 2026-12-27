@@ -391,9 +391,16 @@ static void emit_callable_type(FILE *output, StructType *callable, const char *n
             emit_c_struct_weak_visitor(callable->type), name);
 }
 
+static void native_typedef(FILE *output, StructType *structure, const char *name) {
+    if (structure->native_alias)
+        fprintf(output, "typedef %s %s;\n", structure->native_alias, name);
+    else
+        fprintf(output, "typedef struct %s %s;\n", structure->name.text, name);
+}
+
 void emit_c_struct(FILE *output, StructType *structure) {
     if (structure->native_opaque) {
-        fprintf(output, "typedef struct %s %s;\n", structure->name.text, emit_c_type(structure->type));
+        native_typedef(output, structure, emit_c_type(structure->type));
         return;
     }
     if (structure->enum_type)
@@ -404,7 +411,7 @@ void emit_c_struct(FILE *output, StructType *structure) {
         return;
     }
     if (structure->native_struct) {
-        fprintf(output, "typedef struct %s %s;\n", structure->name.text, name);
+        native_typedef(output, structure, name);
     } else {
         fprintf(output, "typedef struct %s {\n", name);
         if (structure->endpoint_message)

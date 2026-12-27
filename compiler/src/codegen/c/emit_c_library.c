@@ -211,7 +211,7 @@ static const char *library_nested_array_helper_name(void) {
     for (;;) {
         int conflict = 0;
         for (Function *function = meo_context->functions; function; function = function->next)
-            if (function->external && equal(function->name.text, name)) {
+            if (function->external && equal(native_symbol(function), name)) {
                 conflict = 1;
                 break;
             }
@@ -360,7 +360,7 @@ static const char *library_image_struct_type(StructType *structure) {
     for (;;) {
         int conflict = 0;
         for (Function *function = meo_context->functions; function; function = function->next)
-            if (function->external && equal(function->name.text, name)) {
+            if (function->external && equal(native_symbol(function), name)) {
                 conflict = 1;
                 break;
             }
@@ -378,7 +378,7 @@ static const char *library_struct_helper(StructType *structure, const char *suff
     for (;;) {
         int conflict = 0;
         for (Function *function = meo_context->functions; function; function = function->next)
-            if (function->external && equal(function->name.text, name)) {
+            if (function->external && equal(native_symbol(function), name)) {
                 conflict = 1;
                 break;
             }
@@ -447,7 +447,7 @@ static const char *library_legacy_struct_type(StructType *structure) {
     for (Function *function = meo_context->functions; function; function = function->next)
         if ((library_export(function) &&
              equal(emit_c_format("%s%s", library_prefix(), function->name.text), name)) ||
-            (function->external && equal(function->name.text, name)))
+            (function->external && equal(native_symbol(function), name)))
             return NULL;
     return name;
 }
@@ -590,7 +590,7 @@ static const char *library_ranges_overlap_name(void) {
     for (;;) {
         int conflict = 0;
         for (Function *function = meo_context->functions; function; function = function->next)
-            if (function->external && equal(function->name.text, name)) {
+            if (function->external && equal(native_symbol(function), name)) {
                 conflict = 1;
                 break;
             }
@@ -603,7 +603,7 @@ static const char *library_ranges_overlap_name(void) {
 const char *native_struct_field_type(Binding *field) {
     StructType *nested = struct_for_type(field->native_field_type);
     if (nested && nested->native_struct)
-        return emit_c_format("struct %s", nested->name.text);
+        return emit_c_native_record(nested);
     return field->native_field_type == BOOL ? "_Bool" : emit_c_type(field->native_field_type);
 }
 
@@ -849,13 +849,13 @@ static void emit_collection_level(FILE *out, Function *function, unsigned index,
     if (!header) {
         for (Function *external = meo_context->functions; external; external = external->next)
             if (external->external &&
-                ((pair && equal(external->name.text, item)) ||
-                 (child && equal(external->name.text, emit_c_format("%s_view", name))) ||
-                 (mutable && (equal(external->name.text, emit_c_format("%s_ranges", name)) ||
-                              equal(external->name.text, emit_c_format("%s_stage", name)))) ||
-                 (output_prefix && equal(external->name.text, emit_c_format("%s_pack", name))) ||
-                 ((!output_prefix || both) && (equal(external->name.text, emit_c_format("%s_valid", name)) ||
-                                      equal(external->name.text, emit_c_format("%s_copy", name)))))) {
+                ((pair && equal(native_symbol(external), item)) ||
+                 (child && equal(native_symbol(external), emit_c_format("%s_view", name))) ||
+                 (mutable && (equal(native_symbol(external), emit_c_format("%s_ranges", name)) ||
+                              equal(native_symbol(external), emit_c_format("%s_stage", name)))) ||
+                 (output_prefix && equal(native_symbol(external), emit_c_format("%s_pack", name))) ||
+                 ((!output_prefix || both) && (equal(native_symbol(external), emit_c_format("%s_valid", name)) ||
+                                      equal(native_symbol(external), emit_c_format("%s_copy", name)))))) {
                 locate(external->name);
                 fail("external declaration conflicts with a C collection descriptor or helper");
             }
@@ -1073,7 +1073,7 @@ static void emit_managed_views(FILE *out, int header) {
         const char *release = managed_release_name(s);
         for (Function *f = meo_context->functions; f; f = f->next)
             if ((library_export(f) && equal(emit_c_format("%s%s", library_prefix(), f->name.text), release)) ||
-                (f->external && (equal(f->name.text, release) || equal(f->name.text, owned)))) {
+                (f->external && (equal(native_symbol(f), release) || equal(native_symbol(f), owned)))) {
                 locate(f->name);
                 fail("function declaration conflicts with a managed struct result or release");
             }
@@ -1115,12 +1115,12 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                 fail("standalone C libraries cannot define main");
             }
             if (function->external &&
-                (equal(function->name.text, emit_c_format("%scontext_create", prefix)) ||
-                 equal(function->name.text, emit_c_format("%scontext_destroy", prefix)) ||
-                 equal(function->name.text, emit_c_format("%slast_error", prefix)) ||
-                 equal(function->name.text, emit_c_format("%slast_error_message", prefix)) ||
-                 equal(function->name.text, emit_c_format("%sabi_version", prefix)) ||
-                 equal(function->name.text, emit_c_format("%sbuffer_release", prefix)))) {
+                (equal(native_symbol(function), emit_c_format("%scontext_create", prefix)) ||
+                 equal(native_symbol(function), emit_c_format("%scontext_destroy", prefix)) ||
+                 equal(native_symbol(function), emit_c_format("%slast_error", prefix)) ||
+                 equal(native_symbol(function), emit_c_format("%slast_error_message", prefix)) ||
+                 equal(native_symbol(function), emit_c_format("%sabi_version", prefix)) ||
+                 equal(native_symbol(function), emit_c_format("%sbuffer_release", prefix)))) {
                 locate(function->name);
                 fail("external declaration conflicts with a C library lifecycle export");
             }
@@ -1137,7 +1137,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                                 fail("C export '%s' conflicts with a nested array row descriptor", name);
                             }
                             for (Function *external = meo_context->functions; external; external = external->next)
-                                if (external->external && equal(external->name.text, row_type)) {
+                                if (external->external && equal(native_symbol(external), row_type)) {
                                     locate(function->name);
                                     fail("external declaration conflicts with a nested array row descriptor");
                                 }
@@ -1149,7 +1149,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                                 fail("C export '%s' conflicts with a typed array descriptor", name);
                             }
                             for (Function *external = meo_context->functions; external; external = external->next)
-                                if (external->external && equal(external->name.text, array_type)) {
+                                if (external->external && equal(native_symbol(external), array_type)) {
                                     locate(function->name);
                                     fail("external declaration conflicts with a typed array descriptor");
                                 }
@@ -1159,7 +1159,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                                 fail("C export '%s' conflicts with a typed array release export", name);
                             }
                             for (Function *external = meo_context->functions; external; external = external->next)
-                                if (external->external && equal(external->name.text, release)) {
+                                if (external->external && equal(native_symbol(external), release)) {
                                     locate(function->name);
                                     fail("external declaration conflicts with a typed array release export");
                                 }
@@ -1172,7 +1172,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                     fail("duplicate C export '%s'", name);
                 }
             for (Function *other = meo_context->functions; other; other = other->next)
-                if (other->external && equal(name, other->name.text)) {
+                if (other->external && equal(name, native_symbol(other))) {
                     locate(function->name);
                     fail("C export '%s' conflicts with an external declaration", name);
                 }

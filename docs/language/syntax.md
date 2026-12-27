@@ -2502,7 +2502,45 @@ void main() {
 }
 ```
 
-External declarations are module-private, non-generic, fixed-arity top-level functions using the platform's default C calling convention. The Meo name is the exact external C symbol and must be a portable ASCII C identifier; native symbol renaming and overloading are deferred. Other modules use ordinary public Meo wrappers. Declarations of the same C symbol in different modules must have matching signatures; conflicts are errors.
+External declarations are module-private, non-generic, fixed-arity top-level
+functions using the platform's default C calling convention. Other modules
+use ordinary public Meo wrappers. Every call still requires `unsafe`.
+
+### Explicit C binding names
+
+Phase 14.5 approves `as` after the local record name or the parameter
+list of an imported function. This decision changes only the spelling of
+an import. It adds no ownership, call conversion or export ABI.
+
+```meo
+extern "C" struct Point as "VendorPoint" { c_int v_x as "x"; }
+extern "C" struct Pair as "struct VendorPair" { Point v_first as "first"; }
+extern "C" c_int readPoint(Point v_p) as "vendor_read";
+```
+
+- Without `as` the function name is the exact C symbol and a record
+  name denotes the corresponding `struct` tag. Both must be portable
+  ASCII C identifiers.
+- With `as` the local name follows Meo rules. The quoted C function
+  name is a portable C identifier. For records, `"VendorPoint"` uses
+  the header typedef, including a chain ending at an anonymous struct.
+  `"struct VendorPair"` uses the named tag. Use exactly one separating
+  space. Arbitrary C expressions, pointers and escaped names are invalid.
+- Meo lookup and rename use the local name. Native selection, linked symbol
+  lists, header checking, calls and releases use the C spelling. Two
+  declarations of one C function must agree on the complete contract.
+  An explicit alias cannot introduce a second binding for that symbol
+  in its module or a competing declaration in another package.
+- Use one binding per C record identity. Duplicate tags, duplicate typedef
+  names and incompatible declarations fail. Clang also checks whether
+  distinct typedefs name the same record. A declaration ending in `;`
+  is opaque and usable only through the supported pointer forms. A record
+  passed by value needs a complete matching header definition. For
+  an opaque typedef, the header author remains responsible for its hidden
+  representation. Meo checks the declared pointer signature and never
+  inspects the hidden layout.
+- Use a [C adapter](../architecture/c-interop-review.md#verified-c-types-in-phase-145)
+  when a vendor representation has no direct Meo layout.
 
 Non-null fixed-width integers map to their corresponding C `int8_t`, `int16_t`,
 `int32_t`, `int64_t`, `uint8_t`, `uint16_t`, `uint32_t`, and `uint64_t`
@@ -2665,7 +2703,7 @@ void main() {
 }
 ```
 
-The private declaration names a C struct tag and maps each Meo field to an
+The private declaration names a C struct tag or [explicit typedef](#explicit-c-binding-names) and maps each Meo field to an
 explicit C member name. Supported fields are the 17 C integer aliases in
 the table above, all fixed-width signed and unsigned integer types (`int8`
 through `int64` and `uint8` through
@@ -4076,13 +4114,22 @@ This example releases the native handle explicitly; `NativePtr` does not provide
 
 An `unsafe` block is a normal lexical block for scope, control flow and cleanup. It permits these external calls but does not disable Meo ownership rules or runtime checks. An enclosing unsafe block does not make a separately executed closure body unsafe. C can still crash, corrupt memory or block; a header cannot prove a binary matches its declaration.
 
-The Windows source-file CLI accepts repeatable `--c-header` and `--native-lib` options for precompiled DLLs or compatible static libraries; compiling user-provided C sources is not part of this milestone. Experimental Linux x86-64 source and local package builds accept these options for indexed ELF static archives and shared objects, inspecting them without loading them. Each external function must be a real external function declared by a supplied header; when linking an executable, it must be provided by exactly one explicitly supplied native library. Missing declarations, incompatible signatures, missing providers and ambiguous providers are errors. Macros and `static inline` implementations cannot supply these functions. Users write Meo declarations explicitly; automatic header binding generation remains deferred.
+Source-file builds accept repeatable `--c-header` and `--native-lib`
+for precompiled providers. Each linked function needs a matching header
+declaration and exactly one provider. A macro or static inline function
+cannot supply an external link symbol. The compiler does not automatically
+generate bindings.
 
-Compiling C source included in packages is deferred. Consider it later as an explicit opt-in feature, with its toolchain, reproducibility and trust rules designed before implementation.
+Packages can also provide `source` or ordered `sources` for inline C,
+`units` for [independent C compilation](native-packages.md#independent-c-units-and-embedded-providers)
+and [validation headers](native-packages.md#source-only-validation-headers)
+without a library. To combine inline C and precompiled providers, declare
+[linked symbols](native-packages.md#r1-mixed-native-providers). These
+are package inputs, separate from the raw CLI options.
 
 For example, `meo --c-header api.h --native-lib api.dll app.meo` links an executable against a supplied DLL. Users deploy DLLs separately under the supplied filename; the compiler does not copy them. A static library is linked into the executable. `meo --emit-c --c-header api.h app.meo` validates the declarations and compiles the generated C without linking before emitting it; it does not require native libraries. If `--native-lib` is supplied with `--emit-c`, the explicitly listed libraries must provide each external function exactly once.
 
-On Windows and experimental Linux, package manifests may configure precompiled native inputs:
+Desktop package manifests may configure precompiled native inputs:
 
 ```toml
 [native]
@@ -4090,9 +4137,9 @@ headers = ["native/api.h"]
 libraries = ["native/api.a"]
 ```
 
-Both fields are optional ordered arrays of nonempty file paths. Each path is relative to the declaring package and, after resolving symbolic links, must name a file inside that package. Absolute paths, missing files and paths escaping the package are errors. Application and standalone library builds collect inputs from the whole local dependency graph, including dependencies whose modules are not imported. Packages are ordered deterministically with each dependent before its dependencies, including shared dependencies; entries retain their manifest order within a package. Repeated paths are used once. All collected headers and libraries participate in the same declaration and provider checks as source-file builds. Package-native configuration and local file contents are not pinned by the current local graph lockfile. Native shared providers are not copied into library bundles; consumers must deploy them separately using their platform's loader rules.
+Both fields are optional ordered arrays of nonempty file paths. Each path is relative to the declaring package and, after resolving symbolic links, must name a file inside that package. Absolute paths, missing files and paths escaping the package are errors. Application and standalone library builds collect selected inputs from reachable providers and their transitive native dependencies. Packages are ordered deterministically with each dependent before its dependencies, including shared dependencies; entries retain their manifest order within a package. Repeated paths are used once. All collected headers and libraries participate in the same declaration and provider checks as source-file builds. Package-native configuration and local file contents are not pinned by the current local graph lockfile. Native shared providers are not copied into library bundles; consumers must deploy them separately using their platform's loader rules.
 
-On Windows, provider inspection reads x64 DLL exports and indexed archives of x64 ELF objects without loading the libraries. Forwarded DLL exports and other archive formats are not yet supported. DLL export tables do not encode C signatures; inspection checks that an export is in an executable section but cannot prove it is callable or matches the header. Header validation treats Clang warnings as errors and supports Unicode header paths.
+The Windows Clang backend reads x64 DLL exports and indexed x64 COFF archives without loading the libraries. Forwarded DLL exports and other archive formats are not yet supported. DLL export tables do not encode C signatures; inspection checks that an export is in an executable section but cannot prove it is callable or matches the header. Header validation treats Clang warnings as errors and supports Unicode header paths.
 
 On Windows, executable builds stage and lock the library bytes before validation and link those same snapshots, without loading the DLLs. Explicit providers take priority over same-named implicit CRT symbols, and the linked executable's imports are checked against the selected providers. Names defined by the compiler's startup or runtime are rejected because overriding them would make startup or generated code unsafe. Repeated paths and hard links to the same library count once. Distinct DLLs with the same filename are rejected because Windows cannot distinguish their deployment names. DLL filenames must have an extension and be representable in the active Windows code page; Unicode parent directories are supported. Libraries are passed in the supplied order, so static-library dependencies must be ordered accordingly. Failed builds preserve any existing executable.
 

@@ -1112,7 +1112,7 @@ def check_library(compiler, root, cbuild, checked):
            [ROOT / "compiler" / "include", ROOT / "compiler" / "src", ROOT / "compiler" / "src" / "core", ROOT / "driver", ROOT / "runtime"])
     checked([generator])
     probe = root / "library-probe.exe"
-    cbuild(probe, [FIXTURES / "native_transfer_library_probe.c"], [root])
+    cbuild(probe, [FIXTURES / "native_transfer_library_probe.c"], [root, ROOT / "stdlib"])
     checked([probe])
     feature = root / "transfer-wide-feature.exe"
     supported, _ = run_command([feature], root)
@@ -1134,7 +1134,7 @@ def check_library(compiler, root, cbuild, checked):
             if count != 1:
                 raise RuntimeError("could not model library wide transfer")
         pilot.write_text(code, encoding="utf-8")
-        cbuild(probe, [FIXTURES / "native_transfer_library_probe.c"], [root],
+        cbuild(probe, [FIXTURES / "native_transfer_library_probe.c"], [root, ROOT / "stdlib"],
                ["-DSIMULATED_WIDE_TRANSFER"])
         checked([probe])
 

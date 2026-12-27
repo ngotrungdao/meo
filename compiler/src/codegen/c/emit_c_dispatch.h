@@ -12,6 +12,7 @@ const char *emit_c_parameter_name(Binding *parameter);
 int emit_c_has_call_site(Function *function);
 void emit_c_site_signature(FILE *output, Function *function);
 void emit_c_signature(FILE *output, Function *function);
+void emit_c_validation_declaration(FILE *output, Function *function);
 int emit_c_has_library_inout(Function *function);
 const char *emit_c_inout_name(Function *function);
 void emit_c_inout_signature(FILE *output, Function *function);

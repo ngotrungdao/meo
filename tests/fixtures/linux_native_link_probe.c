@@ -1,3 +1,5 @@
+#include "../../driver/common/native_units.h"
+_Thread_local NativeUnits meo_link_units;
 #include "host/linux/native_linux_libraries.h"
 #include "host/linux/native_linux_link.h"
 #include <stdio.h>

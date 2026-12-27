@@ -6,6 +6,7 @@
 #include "emit_c_dispatch.h"
 #include "emit_c_functions.h"
 #include "emit_c_lowering.h"
+#include "emit_c_literals.h"
 #include "emit_c_map.h"
 #include "emit_c_names.h"
 #include "emit_c_runtime.h"
@@ -195,7 +196,8 @@ static const void *provider(Token name) {
 /* Keep explicit host ABI checks and imported C layouts. Only package-owned
    declarations can drop their corresponding package link inputs. */
 static int needs_declaration(Function *fn) {
-    return fn->external && !source_external(fn) && (fn->reachable || !provider(fn->name));
+    return fn->external && !source_external(fn) &&
+           (fn->reachable || fn->unit_import || !provider(fn->name));
 }
 
 static int needs_native_units(const void *owner) {
@@ -217,12 +219,15 @@ static int uses_native_symbol(void *owner, const char *name) {
                 compiler_uses_helper(n->ready_uses, name)) return 1;
     }
     for (Function *fn = meo_context->functions; fn; fn = fn->next)
-        if (fn->external && equal(fn->name.text, name) && provider(fn->name) == owner) {
-            if (fn->reachable) return 1;
+        if (fn->external && equal(native_symbol(fn), name) && provider(fn->name) == owner) {
+            if (fn->reachable || fn->unit_import) return 1;
             declared = 1;
         }
-    for (StructType *s = meo_context->structs; s; s = s->next)
-        if (s->native_struct && provider(s->name) == owner && equal(s->name.text, name)) return 1;
+    for (StructType *s = meo_context->structs; s; s = s->next) {
+        if (!s->native_struct || provider(s->name) != owner) continue;
+        const char *tag = native_tag(s);
+        if (equal(tag ? tag : s->native_alias, name)) return 1;
+    }
     return declared ? 0 : -1;
 }
 
@@ -231,6 +236,82 @@ static int needs_native_paths(const void *owner) {
         if (needs_declaration(fn) && provider(fn->name) == owner) return 1;
     for (StructType *s = meo_context->structs; s; s = s->next)
         if (s->native_struct && provider(s->name) == owner) return 1;
+    return 0;
+}
+
+/* Compile each independently selected C unit with its own package's live
+   source bindings and declared mixed imports. Never copy inline bodies, helpers, unrelated tags
+   or the generated runtime into a user translation unit. Use the existing
+   compiler-owned scratch stream after the last recorded function range,
+   so an allocation failure cannot strand a driver stream or graph. */
+static void collect_unit_contracts(MeoSourceBuild *build, FILE *scratch) {
+    if (!build->has_provider) return;
+    for (Module *m = first_module(); m; m = m->next) {
+        const void *owner = m->standard_source ? m->standard_source : m->package;
+        if (!owner) continue;
+        int units = m->native_used && build->has_provider(build->provider_context, owner, 1);
+        if (!units && !build->has_provider(build->provider_context, owner, 0)) continue;
+        long begin = ftell(scratch);
+        if (begin < 0) fail("cannot record C unit declarations");
+        MeoNativeImport *imports = NULL;
+        int requires_headers = 0;
+        for (Function *f = meo_context->functions; f; f = f->next) {
+            if (!f->external || token_module(f->name) != m) continue;
+            /* Only the selected unit can tell us which of the remaining
+               mixed imports it uses. Keep these out of Meo reachability. */
+            if (!f->reachable && !(units && f->linked_external)) continue;
+            const SourceFile *file = f->name.range.file;
+            size_t column = file && f->name.line > 0 && (size_t)f->name.line <= file->line_count ?
+                            f->name.range.begin - file->lines[f->name.line - 1] + 1 : 1;
+            MeoNativeImport *entry = allocate(sizeof *entry);
+            *entry = (MeoNativeImport){file ? file->path : f->name.path, native_symbol(f),
+                                       f->name.line, !source_external(f), column, imports,
+                                       f->reachable ? NULL : &f->unit_import};
+            imports = entry;
+            if (!units) continue;
+            StructType *result = struct_for_type(f->external_result);
+            if (result) {
+                const char *tag = native_tag(result);
+                if (tag) fprintf(scratch, "struct %s;\n", tag);
+                else requires_headers = 1;
+            }
+            if (string_sink_result(f)) fputs("struct meo_string_sink;\n", scratch);
+            for (Binding *p = f->parameters; p; p = p->next) {
+                StructType *type = struct_for_type(p->type);
+                if (type) {
+                    const char *tag = native_tag(type);
+                    if (tag) fprintf(scratch, "struct %s;\n", tag);
+                    else requires_headers = 1;
+                }
+                if (p->type == TEXT) fputs("struct meo_utf8_view;\n", scratch);
+                if (p->native_string_depth > 0)
+                    fprintf(scratch, "struct meo_utf8_view_%d;\n", p->native_string_depth);
+            }
+            emit_c_validation_declaration(scratch, f);
+        }
+        long end = ftell(scratch);
+        if (end < begin || fflush(scratch) || ferror(scratch) || fseek(scratch, begin, SEEK_SET))
+            fail("cannot finish C unit declarations");
+        size_t size = (size_t)(end - begin);
+        char *text = allocate(size + 1);
+        if (fread(text, 1, size, scratch) != size || fseek(scratch, end, SEEK_SET))
+            fail("cannot read C unit declarations");
+        text[size] = 0;
+        MeoNativeContract *contract = allocate(sizeof *contract);
+        *contract = (MeoNativeContract){owner, units ? text : NULL, imports, build->contracts, requires_headers};
+        build->contracts = contract;
+    }
+}
+
+/* Tagged types can be forward declared. A typedef name only becomes
+   available in the second validation pass, after the selected headers. */
+static int signature_uses_typedef(Function *fn) {
+    StructType *record = struct_for_type(fn->external_result);
+    if (record && !native_tag(record)) return 1;
+    for (Binding *p = fn->parameters; p; p = p->next) {
+        record = struct_for_type(p->type);
+        if (record && !native_tag(record)) return 1;
+    }
     return 0;
 }
 
@@ -259,13 +340,22 @@ void emit_program(MeoSourceBuild *build) {
             record_dispatch(ctx, function);
     /* All virtual targets are known before resource flow and reachability. */
     for (EmitBody *b = functions_start; b; b = b->next)
-        if (b->resource_body) check_resource_flow(b->function, b->resource_body, emit_c_resource_targets);
+        if (b->resource_body) check_resource_flow(b->function, b->resource_body, sema_resource_targets);
     build->uses_symbol = uses_native_symbol;
     const char *late_source = select_functions(ctx, build);
     build->needs_native = needs_native_paths;
     build->needs_units = needs_native_units;
+    collect_unit_contracts(build, bodies);
     if (build->prepare && !build->prepare(build, build->prepare_context))
         fail("cannot prepare native build inputs");
+    if (build->prepared_source) {
+        for (Module *m = first_module(); m; m = m->next) {
+            if (!m->native_used || !m->native_source) continue;
+            const void *owner = m->standard_source ? m->standard_source : m->package;
+            const char *source = build->prepared_source(build->provider_context, owner);
+            if (source) m->native_source = source;
+        }
+    }
     emit_c_debug_set_generated_path(ctx, build->generated_source_path);
     FILE *destination = build->generated, *external_declarations = build->declarations;
     FILE *external_symbols = build->symbols, *library_header = build->library_header;
@@ -278,8 +368,8 @@ void emit_program(MeoSourceBuild *build) {
                 if (p->native_string_depth < 0)
                     string_vectors = 1;
             }
-    int has_native_structs = string_depth != 0;
-    if (string_depth && external_declarations) {
+    int has_native_structs = string_depth != 0 || build->source_headers;
+    if (has_native_structs && external_declarations) {
         fputs("#define MEO_NEEDS_NATIVE_STRUCT_HEADERS 1\n", external_declarations);
         for (int d = 1; d <= string_depth; ++d)
             fprintf(external_declarations, "struct meo_utf8_view_%d;\n", d);
@@ -291,7 +381,13 @@ void emit_program(MeoSourceBuild *build) {
             if (!has_native_structs)
                 fputs("#define MEO_NEEDS_NATIVE_STRUCT_HEADERS 1\n", external_declarations);
             has_native_structs = 1;
-            fprintf(external_declarations, "struct %s;\n", structure->name.text);
+            const char *tag = native_tag(structure);
+            if (tag) fprintf(external_declarations, "struct %s;\n", tag);
+            if (structure->native_alias)
+                fprintf(external_declarations,
+                        "#if defined(MEO_NATIVE_STRUCT_CHECKS) && defined(%s)\n"
+                        "#error C record alias must not be a macro\n#endif\n",
+                        tag ? tag : structure->native_alias);
         }
     for (Function *function = meo_context->functions; function; function = function->next) {
         if (!needs_declaration(function)) continue;
@@ -308,15 +404,17 @@ void emit_program(MeoSourceBuild *build) {
                     fputs("struct meo_utf8_view;\n", ctx->output);
                     break;
                 }
-            fputs("extern ", ctx->output);
-            emit_c_signature(ctx->output, function);
-            fputs(";\n", ctx->output);
+            int after_headers = has_native_structs && signature_uses_typedef(function);
+            if (after_headers) fputs("#ifdef MEO_NATIVE_STRUCT_CHECKS\n", ctx->output);
+            emit_c_validation_declaration(ctx->output, function);
             if (emit_c_has_library_inout(function)) {
                 emit_c_inout_signature(ctx->output, function);
                 fputs(";\n", ctx->output);
             }
-            fprintf(external_symbols, "%s %u %d\n", function->name.text,
-                    parameter_count(function) + string_sink_result(function), function->reachable && function->external_called);
+            if (after_headers) fputs("#endif\n", ctx->output);
+            fprintf(external_symbols, "%s %u %d\n", native_symbol(function),
+                    parameter_count(function) + string_sink_result(function),
+                    function->unit_import || (function->reachable && function->external_called));
         }
     }
     if (external_declarations)
@@ -337,39 +435,68 @@ void emit_program(MeoSourceBuild *build) {
                     tag, element, tag, tag, tag, tag, tag, tag, tag, tag, tag, element, tag);
         }
         for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
-            if (!structure->native_struct || structure->native_opaque)
+            if (!structure->native_struct) continue;
+            if (structure->native_alias && structure->name.path) {
+                fprintf(external_declarations, "#line %d ", structure->name.line);
+                emit_c_directive_path(external_declarations, structure->name.path);
+                fputc('\n', external_declarations);
+            }
+            /* Clang knows when two different typedef spellings (or a tag and
+               a typedef) refer to one record. Never invent two identities. */
+            for (StructType *other = meo_context->structs; other != structure; other = other->next) {
+                if (!other->native_struct || (native_tag(other) && native_tag(structure))) continue;
+                fprintf(external_declarations,
+                        "_Static_assert(!__builtin_types_compatible_p(%s, %s), "
+                        "\"duplicate C record identity for %s and %s\");\n",
+                        emit_c_native_record(other), emit_c_native_record(structure),
+                        other->name.text, structure->name.text);
+            }
+            if (structure->native_opaque) {
+                if (structure->native_alias) fputs("#line 1 \"<Meo native validation>\"\n", external_declarations);
                 continue;
-            const char *tag = structure->name.text;
+            }
+            const char *tag = structure->native_alias ?
+                              emit_c_symbol("alias_", structure->name) : structure->name.text;
+            const char *prefix = structure->native_alias ? "" : "struct ";
+            const char *record = structure->native_alias ? structure->native_alias : structure->name.text;
             fprintf(external_declarations, "struct __meo_shadow_%s {\n", tag);
             for (Binding *field = structure->fields; field; field = field->next)
                 fprintf(external_declarations, "    %s %s;\n", native_struct_field_type(field),
                         field->native_field_name);
             fprintf(external_declarations,
-                    "};\nstruct __meo_align_native_%s { char c; struct %s value; };\n"
+                    "};\nstruct __meo_align_native_%s { char c; %s%s value; };\n"
                     "struct __meo_align_shadow_%s { char c; struct __meo_shadow_%s value; };\n"
-                    "typedef char __meo_size_%s[(sizeof(struct %s) == sizeof(struct __meo_shadow_%s)) ? 1 : -1];\n"
+                    "typedef char __meo_size_%s[(sizeof(%s%s) == sizeof(struct __meo_shadow_%s)) ? 1 : -1];\n"
                     "typedef char __meo_align_%s[(offsetof(struct __meo_align_native_%s, value) == "
                     "offsetof(struct __meo_align_shadow_%s, value)) ? 1 : -1];\n",
-                    tag, tag, tag, tag, tag, tag, tag, tag, tag, tag);
+                    tag, prefix, record, tag, tag, tag, prefix, record, tag, tag, tag, tag);
+            /* A single-member union can have the same size, alignment,
+               offset and field type as a struct. Check the kind as well. */
+            if (!native_tag(structure))
+                fprintf(external_declarations,
+                        "typedef char __meo_record_%s[(__builtin_classify_type(*(%s *)0) == "
+                        "__builtin_classify_type(*(struct __meo_shadow_%s *)0)) ? 1 : -1];\n",
+                        tag, record, tag);
             unsigned index = 0;
             for (Binding *field = structure->fields; field; field = field->next, ++index) {
                 fprintf(external_declarations,
-                        "typedef char __meo_offset_%s_%u[(offsetof(struct %s, %s) == "
+                        "typedef char __meo_offset_%s_%u[(offsetof(%s%s, %s) == "
                         "offsetof(struct __meo_shadow_%s, %s)) ? 1 : -1];\n",
-                        tag, index, tag, field->native_field_name, tag, field->native_field_name);
+                        tag, index, prefix, record, field->native_field_name, tag, field->native_field_name);
                 fprintf(external_declarations,
                         "typedef char __meo_type_%s_%u[__builtin_types_compatible_p("
-                        "__typeof__(((struct %s *)0)->%s), %s) ? 1 : -1];\n",
-                        tag, index, tag, field->native_field_name,
+                        "__typeof__(((%s%s *)0)->%s), %s) ? 1 : -1];\n",
+                        tag, index, prefix, record, field->native_field_name,
                         native_struct_field_type(field));
             }
             fprintf(external_declarations, "static void __meo_fields_%s(void) {\n", tag);
             index = 0;
             for (Binding *field = structure->fields; field; field = field->next, ++index)
-                fprintf(external_declarations, "    %s *p%u = &((struct %s *)0)->%s; (void)p%u;\n",
+                fprintf(external_declarations, "    %s *p%u = &((%s%s *)0)->%s; (void)p%u;\n",
                         native_struct_field_type(field),
-                        index, tag, field->native_field_name, index);
+                        index, prefix, record, field->native_field_name, index);
             fputs("}\n", external_declarations);
+            if (structure->native_alias) fputs("#line 1 \"<Meo native validation>\"\n", external_declarations);
         }
         fputs("#endif\n", external_declarations);
     }
@@ -421,7 +548,7 @@ void emit_program(MeoSourceBuild *build) {
     if (isolates)
         fputs(meo_isolate_heap, destination);
     if (ctx->features & USE_READINESS) fputs(meo_readiness_api, ctx->output);
-    emit_c_runtime_prefix(ctx->output, late_source, ctx->features);
+    emit_c_runtime_prefix(ctx->output, late_source, ctx->features, build->source_headers);
     emit_native_transfer_literal_checks(ctx->output, 0);
     fputs("#ifdef MEO_LIBRARY_RUNTIME\n#define MEO_INTERNAL static\n"
           "#else\n#define MEO_INTERNAL\n#endif\n", ctx->output);
@@ -443,9 +570,21 @@ void emit_program(MeoSourceBuild *build) {
         fputs(meo_task_runtime, ctx->output);
     if (channels)
         fputs(meo_channel_types, ctx->output);
-    if (has_native_structs)
+    if (has_native_structs && !build->source_headers)
         fputs("/* MEO_NATIVE_HEADER_INCLUDES */\n#ifndef MEO_NATIVE_HEADERS_INCLUDED\n"
               "#error C struct headers must be supplied by the Meo driver\n#endif\n", ctx->output);
+    /* An inline fragment can introduce macros after the separate header
+       validation pass. Check the spelling again in the actual caller. */
+    for (StructType *s = meo_context->structs; s; s = s->next)
+        if (s->native_alias) {
+            const char *name = native_tag(s);
+            if (!name) name = s->native_alias;
+            fprintf(ctx->output, "#ifdef %s\n#error C record alias must not be a macro: %s\n#endif\n", name, name);
+        }
+    for (Function *fn = meo_context->functions; fn; fn = fn->next)
+        if (fn->reachable && fn->native_alias)
+            fprintf(ctx->output, "#ifdef %s\n#error C function alias must not be a macro: %s\n#endif\n",
+                    fn->native_alias, fn->native_alias);
     emit_native_string_arrays(ctx->output, string_vectors, string_depth);
     for (StructType *structure = meo_context->struct_layouts; structure; structure = structure->layout_next) {
         emit_c_struct(ctx->output, structure);
@@ -521,7 +660,7 @@ void emit_program(MeoSourceBuild *build) {
                   "#error C int must fit in int64_t for native release status\n"
                   "#endif\n", ctx->output);
         StructType *structure = struct_for_type(parameter->type);
-        const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
+        const char *type = structure ? emit_c_native_record(structure) :
                            parameter->type == BOOL ? "_Bool" : emit_c_type(parameter->type);
         if (parameter->native_release_nonzero && !parameter->native_pointer)
             fprintf(ctx->output, "static int64_t meo_native_release_thunk_%d(void *handle) { return (int64_t)%s(handle); }\n",

@@ -1,5 +1,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <ntsecapi.h>
+#include <sddl.h>
+#include <fcntl.h>
 #include <io.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -111,6 +114,56 @@ wchar_t *package_canonical(const wchar_t *path, int directory) {
     wchar_t *result = canonical_handle(h, directory);
     CloseHandle(h);
     return result;
+}
+
+/* Create the wrapper with a private ACL even if TEMP is a shared directory.
+   The handle passes to the descriptor, then to the returned binary stream. */
+FILE *package_open_unit(PackagePath **path) {
+    *path = NULL;
+    wchar_t temp[32768];
+    DWORD length = GetTempPathW(32768, temp);
+    unsigned char random[16];
+    if (!length || length >= 32768 || !RtlGenRandom(random, sizeof(random)))
+        return NULL;
+    static const wchar_t digits[] = L"0123456789abcdef";
+    wchar_t name[sizeof "meo-unit-.c" + sizeof(random) * 2] = L"meo-unit-";
+    wchar_t *end = name + wcslen(name);
+    for (size_t i = 0; i < sizeof(random); ++i) {
+        *end++ = digits[random[i] >> 4];
+        *end++ = digits[random[i] & 15];
+    }
+    wcscpy(end, L".c");
+    wchar_t *unit = package_join(temp, name);
+    PSECURITY_DESCRIPTOR security = NULL;
+    if (!unit || !ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            L"D:P(A;;FA;;;OW)(A;;FA;;;SY)", SDDL_REVISION_1, &security, NULL)) {
+        free(unit);
+        return NULL;
+    }
+    SECURITY_ATTRIBUTES attributes = {sizeof(attributes), security, FALSE};
+    HANDLE handle = CreateFileW(unit, GENERIC_WRITE | FILE_READ_ATTRIBUTES, 0,
+                                &attributes, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY, NULL);
+    LocalFree(security);
+    FILE *file = NULL;
+    if (handle != INVALID_HANDLE_VALUE) {
+        wchar_t *canonical = canonical_handle(handle, 0);
+        int fd = canonical ? _open_osfhandle((intptr_t)handle, _O_BINARY | _O_WRONLY) : -1;
+        if (fd >= 0) file = _fdopen(fd, "wb");
+        if (file) {
+            *path = canonical;
+        } else {
+            if (fd >= 0 ? _close(fd) : !CloseHandle(handle))
+                fputs("cannot close staged C unit\n", stderr);
+            if (!DeleteFileW(unit)) fputs("cannot remove staged C unit\n", stderr);
+            free(canonical);
+        }
+    }
+    free(unit);
+    return file;
+}
+
+int package_remove_unit(PackagePath *path) {
+    return DeleteFileW(path) != 0;
 }
 
 int package_inside(const wchar_t *root, const wchar_t *path) {

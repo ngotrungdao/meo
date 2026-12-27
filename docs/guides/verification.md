@@ -23,6 +23,14 @@ The tiers keep the fast feedback path separate from expensive proof:
   tasks and Test Explorer with a working native LLDB DAP.
 - **editor** — installed LSP and debugger suites with a VSIX, desktop VS Code
   and LLDB DAP. See the [installed workflow](installation.md#tests).
+- **hardware** — bounded framework checks. The Mac test requires a real
+  Metal device and an available AppKit session. Windows and WSL run CPU
+  controls only. Visible interaction and stress workloads are separate.
+- **desktop** — focused AppKit project with injected input. Run only
+  on an unlocked test Mac with an active graphical login.
+- **candidate** — extracted compiler, project shutdown, reuse, archives,
+  converted bitcode and both original and generated Apple adapters.
+  The Mac run needs Xcode, the LLDB adapter and a Metal device.
 - **matrix** — package, diagnostics, native flow and distribution contracts.
 - **fault** — every-allocation-site sweeps such as CLI status and class copy.
 - **scale** — large generic/acceptance matrices.

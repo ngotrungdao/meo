@@ -15,7 +15,7 @@ struct CallableWrapper {
 
 const char *emit_c_function_name(Function *function) {
     if (function->external)
-        return function->name.text;
+        return native_symbol(function);
     if (function->generic_instance)
         return emit_c_format("meo_generic_%u", function->generic_instance->id);
     if (function->struct_owner)

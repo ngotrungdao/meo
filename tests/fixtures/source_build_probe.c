@@ -26,6 +26,11 @@ static int validate_native(void *context, FILE *generated, FILE *declarations, F
 
 _Thread_local NativeUnits meo_link_units;
 
+int package_preprocess_native(const PackagePath *in, const PackagePath *out, NativeUnits units,
+                              size_t first, size_t count, NativeMode mode) {
+    return 0;
+}
+
 const char *package_readiness(void *context, const void *owner, const char *module) {
     (void)context;
     (void)owner;
@@ -43,6 +48,7 @@ int package_load_default_binding(void *context, const char *receiver, const char
 }
 
 static Graph *active;
+static const PackagePath *checked[] = {NULL};
 
 int package_load_source(void *context, const void *owner, const char *module, const char **source,
                         MeoMarkLinked mark_linked, void *binding, MeoUsesSymbol uses) {
@@ -59,12 +65,15 @@ int package_load_module(void *context, const void *owner, const char *name,
     return 0;
 }
 
-int package_collect_native_paths(Graph *graph, Package *root, NativePaths *paths) {
+int package_collect_native_paths(Graph *graph, Package *root, NativePaths *paths, const MeoNativeContract *contracts) {
+    if (contracts) return 0;
+    paths->staged = (NativeUnits){checked, 1};
     return graph == active && !root && !paths->header_count && !paths->library_count;
 }
 
-void package_free_native_paths(NativePaths *paths) {
+int package_free_native_paths(NativePaths *paths) {
     arguments_ok = arguments_ok && !paths->headers && !paths->libraries;
+    return 1;
 }
 
 void package_free_graph(Graph *graph) {
@@ -86,7 +95,7 @@ int compiler_generate_source_build(const MeoSourceBuild *b, MeoResolvePackage re
                    b->declarations == stdout && b->symbols == stdout && b->validate_native == validate_native &&
                    b->native_context == &native_context && b->disabled_features == MEO_DISABLE_WEAK_SETS;
     MeoSourceBuild out = *b;
-    return out.prepare(&out, out.prepare_context) && generate_ok;
+    return out.prepare(&out, out.prepare_context) && meo_link_units.files == checked && generate_ok;
 }
 
 static int save_generated(void *context, FILE *generated) {
@@ -98,7 +107,7 @@ static int save_generated(void *context, FILE *generated) {
 static int build_executable(void *context) {
     events[event_count++] = 'L';
     arguments_ok = arguments_ok && context == &output_context;
-    return link_ok;
+    return meo_link_units.files == checked && link_ok;
 }
 
 static int check_case(int generates, int saves, int links, int emit_only,

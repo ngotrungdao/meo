@@ -3,6 +3,7 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 from lsp_feature_tests import LspClient, position, test_uri
@@ -26,6 +27,9 @@ MESSY = SOURCE.replace("    int64", "\tint64").replace("        print(v_text);",
 
 
 def probe(cc, root, flags):
+    if sys.platform == "darwin":
+        # The POSIX path adapter uses the same iconv routines as the driver.
+        flags = [*flags, "-liconv"]
     if os.name == "nt":
         dist = cc.parents[2]
         flags = ["--no-default-config", "--target=x86_64-w64-windows-gnu",

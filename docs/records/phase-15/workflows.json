@@ -1,0 +1,65 @@
+{
+  "nk": {
+    "package": {
+      "context": ["nk_init_fixed", "nk_buffer_init_fixed"],
+      "input": ["nk_input_begin", "nk_input_motion", "nk_input_button", "nk_input_unicode", "nk_input_end"],
+      "widgets": ["nk_rect", "nk_begin", "nk_layout_row_dynamic", "nk_button_label", "nk_edit_string", "nk_end"],
+      "draw": ["nk_convert"],
+      "finish": ["nk_buffer_clear", "nk_clear", "nk_buffer_free", "nk_free"]
+    },
+    "backend": ["nk_filter_default"],
+    "comparison_only": ["nk_init_default"],
+    "fixture": {
+      "initial_counter": 0,
+      "clicks": 1,
+      "expected_counter": 1,
+      "initial_text": "",
+      "input": "aé",
+      "expected_utf8_hex": "61c3a9",
+      "edit_capacity_bytes": 16,
+      "draw": "Nonempty commands on a visible frame, consumed before clear. End a collapsed window and render another frame."
+    }
+  },
+  "lv": {
+    "package": {
+      "environment": ["lv_init"],
+      "screen": ["lv_display_get_screen_active", "lv_obj_create", "lv_screen_load"],
+      "widgets": ["lv_button_create", "lv_obj_set_size", "lv_obj_center", "lv_label_create", "lv_label_set_text"],
+      "events": ["lv_obj_add_event_cb", "lv_event_get_code", "lv_event_get_user_data", "lv_obj_remove_event_dsc"],
+      "finish": ["lv_obj_delete", "lv_deinit"]
+    },
+    "backend": [
+      "lv_display_create", "lv_display_set_buffers", "lv_display_set_flush_cb", "lv_display_flush_ready",
+      "lv_indev_create", "lv_indev_set_type", "lv_indev_set_read_cb", "lv_tick_inc", "lv_timer_handler",
+      "lv_indev_delete", "lv_display_delete"
+    ],
+    "comparison_only": ["lv_label_set_text_static"],
+    "fixture": {
+      "screen_pixels": [320, 240],
+      "button_pixels": [96, 48],
+      "initial_label": "0",
+      "pointer_click": [160, 120],
+      "expected_label": "1",
+      "generations": 2,
+      "delete": "Switch to the original screen. Delete the parent, reject stale child and event tokens, then recreate."
+    }
+  },
+  "sqlite": {
+    "package": {
+      "database": ["sqlite3_open"],
+      "query": ["sqlite3_prepare_v2", "sqlite3_step", "sqlite3_column_int", "sqlite3_finalize"],
+      "finish": ["sqlite3_close_v2"]
+    },
+    "backend": [],
+    "measurement": ["sqlite3_libversion", "sqlite3_memory_highwater", "sqlite3_shutdown", "sqlite3_memory_used"],
+    "macos_measurement": ["sqlite3_config"],
+    "fixture": {
+      "database": ":memory:",
+      "query": "SELECT 6*7",
+      "column": 0,
+      "expected": 42,
+      "failed_prepare": "SELECT FROM",
+      "expected_statements_after_failure": 0
+    }
+  }
+}

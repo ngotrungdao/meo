@@ -1,0 +1,4 @@
+module addapp;
+import std.console { print };
+import widget;
+void main() { print(widget.exercise(0)); }

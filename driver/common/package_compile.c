@@ -47,10 +47,10 @@ static int validate_library_native(void *context, FILE *generated, FILE *declara
 static int prepare_output(MeoSourceBuild *out, void *context) {
     PackageBuild *build = context;
     package_select_native_paths(build->graph, out);
-    if (!package_collect_native_paths(build->graph, build->package, build->paths) ||
+    if (!package_collect_native_paths(build->graph, build->package, build->paths, out->contracts) ||
         !build->prepare(build))
         return 0;
-    meo_link_units = build->paths->units;
+    meo_link_units = package_link_units(build->paths);
     if (!build->generated || !build->declarations || !build->symbols ||
         (out->emit_only && !build->library_header)) {
         fputs("cannot prepare package output\n", stderr);
@@ -85,6 +85,9 @@ int package_run_build(PackageBuild *build) {
     source.inline_provider = package_inline_provider;
     source.load_source = package_load_source;
     source.load_default_binding = package_load_default_binding;
+    source.provider_context = build->graph;
+    source.prepared_source = package_prepared_source;
+    source.has_provider = package_has_provider;
     source.prepare = prepare_output;
     source.prepare_context = build;
     source.debug_map = build->debug_map;
@@ -117,6 +120,18 @@ int package_run_build(PackageBuild *build) {
     ok = compiler_generate_source_build(&source, package_resolve_module, package_load_module,
                                         build->graph);
     free(combined);
+    /* Measure the actual package translation unit before the host removes
+       its private staging files. Native validation can reposition the stream. */
+    const char *measure = getenv("MEO_TRACE_NATIVE_BYTES");
+    if (ok && measure && !strcmp(measure, "1")) {
+        long bytes;
+        if (fseek(build->generated, 0, SEEK_END) || (bytes = ftell(build->generated)) < 0) {
+            fputs("cannot measure generated C file\n", stderr);
+            ok = 0;
+        } else {
+            fprintf(stderr, "MEO generated C bytes: %ld\n", bytes);
+        }
+    }
     if (ok)
         ok = finish_stream(&build->generated, "generated C file") &&
              finish_stream(&build->declarations, "temporary declaration file") &&
@@ -132,6 +147,7 @@ int package_run_build(PackageBuild *build) {
     if (ok)
         ok = build->finish(build);
 done:
+    if (!ok && build->paths->trace) fputs(build->paths->trace, stderr);
     meo_link_units = saved;
     return ok;
 }

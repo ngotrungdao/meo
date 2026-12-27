@@ -362,6 +362,7 @@ static int datum_copy(toml_datum_t *dst, toml_datum_t src, pool_t *pool,
       goto bail;
     }
     dst->u.str.len = src.u.str.len;
+    dst->u.str.line = src.u.str.line;
     memcpy((char *)dst->u.str.ptr, src.u.str.ptr, src.u.str.len + 1);
     break;
   case TOML_TABLE:
@@ -850,6 +851,7 @@ static int token_to_string(parser_t *pp, token_t tok, toml_datum_t *ret) {
   DO(parse_norm(pp, tok, &span));
   ret->u.str.ptr = (char *)span.ptr;
   ret->u.str.len = span.len;
+  ret->u.str.line = tok.lineno;
   return 0;
 }
 

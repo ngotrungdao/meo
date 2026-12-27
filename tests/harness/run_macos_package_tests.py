@@ -3,6 +3,7 @@
 
 import argparse
 import fcntl
+import inspect
 import os
 from pathlib import Path
 import re
@@ -23,27 +24,288 @@ def dylib_exports(path):
             for name in result.stdout.splitlines()}
 
 
+def check_sdk_projections(root, clang):
+    sdk = subprocess.check_output(["/usr/bin/xcrun", "--show-sdk-path"], text=True, timeout=30).strip()
+    for name in ("macos_system_projection_probe", "macos_framework_projection_probe"):
+        probe = root / name
+        subprocess.run([clang, "-std=c99", "-Wall", "-Wextra", "-Werror",
+                        "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+                        ROOT / f"tests/fixtures/{name}.c", "-o", probe], check=True, timeout=60)
+        result = subprocess.run([probe, sdk], cwd=root, capture_output=True, text=True, timeout=60)
+        if result.returncode or "AddressSanitizer" in result.stderr or "runtime error:" in result.stderr:
+            raise RuntimeError(f"{name} failed\n{result.stdout}{result.stderr}")
+        if name == "macos_framework_projection_probe":
+            for marker in ("widget/meo.toml:15:", "Left.framework/Left.tbd", "SDK 'sdk'",
+                           "no compatible arm64 macOS target", "invalid or unsupported TAPI v4 metadata",
+                           "invalid or cyclic SDK reexport", "missing embedded framework library",
+                           "Missing.framework/Versions/A/Missing required by ",
+                           "Left.framework/Versions/A/Left required by "):
+                if marker not in result.stderr:
+                    raise RuntimeError(f"missing SDK diagnostic {marker!r}")
+        print(result.stdout.strip(), flush=True)
+
+
+def build_driver_probe(root, clang):
+    # Use the same source list and installation steps as the production driver.
+    # Replace just the units compiled into the fault-injection fixture.
+    fixture = ROOT / "tests/fixtures/macos_driver_allocation_probe.c"
+    units = re.findall(r'^#include "([^"]+\.c)"', fixture.read_text(encoding="utf-8"), re.M)
+    original, *included = [str((fixture.parent / source).resolve()) for source in units]
+    wrapper = root / "clang-probe"
+    wrapper.write_text(
+        f"#!{sys.executable}\n"
+        "import os, sys\n"
+        f"original = {original!r}\n"
+        f"replacement = {str(fixture)!r}\n"
+        f"included = {included!r}\n"
+        "if not set([original, *included]).issubset(sys.argv[1:]):\n"
+        "    sys.exit('macOS allocation probe and production sources disagree')\n"
+        f"os.execv({str(clang)!r}, [{str(clang)!r}, '-fsanitize=address', '-fno-omit-frame-pointer']"
+        " + [replacement if arg == original else arg for arg in sys.argv[1:]"
+        " if arg not in included])\n", encoding="utf-8")
+    wrapper.chmod(0o755)
+    install = root / "probe-install"
+    install.mkdir()
+    probe_compiler = install / "meo"
+    subprocess.run([sys.executable, "-B", str(ROOT / "scripts" / "build.py"), "--clang", str(wrapper),
+                    "--output", str(probe_compiler)], check=True, timeout=180)
+    return probe_compiler
+
+
+def archive_products(project, package):
+    folder = project / package / "build"
+    return {p.relative_to(folder): p.read_bytes() if p.is_file() else None for p in folder.rglob("*")}
+
+
+def check_archive_failures(project, probe, run, env, package, thin):
+    def build(status=0, **variables):
+        result = run(package, "build", status=status, executable_compiler=probe,
+                     environment=dict(env, **variables))
+        counts = re.search(r"MEO_PROBE_ALLOCATIONS=(\d+) MEO_PROBE_OS_CALLS=(\d+)", result.stderr)
+        if not counts or "AddressSanitizer" in result.stderr:
+            raise RuntimeError(f"Archive probe did not finish cleanly: {result.stderr}")
+        return tuple(map(int, counts.groups()))
+
+    counts = build()
+    before = archive_products(project, package)
+    if not min(counts) or not before:
+        raise RuntimeError(f"Empty archive probe: {counts}")
+    member = project / "lib/extra/unused.o"
+    if thin:
+        # Reject after the first member has been captured, both before and
+        # after transferring ownership of the second member to the packer.
+        original = member.read_bytes()
+        for data in (None, bytes(len(original))):
+            try:
+                if data is None:
+                    member.unlink()
+                else:
+                    member.write_bytes(data)
+                build(status=1)
+                if archive_products(project, package) != before:
+                    raise RuntimeError("Rejected thin member changed a published artifact")
+            finally:
+                member.write_bytes(original)
+        print(f"PASS {package} missing and invalid unused object cleanup", flush=True)
+    for variable, total in zip(("MEO_PROBE_FAIL_AT", "MEO_PROBE_OS_FAIL_AT"), counts):
+        for index in range(1, total + 1):
+            try:
+                build(status=1, **{variable: str(index)})
+                if archive_products(project, package) != before:
+                    raise RuntimeError("Failed build changed a published artifact")
+            except RuntimeError as error:
+                raise RuntimeError(f"{package} {variable}={index}: {error}") from error
+    if build() != counts:
+        raise RuntimeError("Archive probe did not recover after fault injection")
+    print(f"PASS macOS static {package}, {counts[0]} allocation and {counts[1]} I/O failures, "
+          "zero live tracked allocations and no leaked descriptors", flush=True)
+
+
+def wrong_framework_ordinal(image):
+    """Keep every load command intact and change one chained import's ordinal."""
+    import struct
+
+    data = bytearray(image.read_bytes())
+    position, fixups = 32, None
+    dependencies = []
+    for _ in range(struct.unpack_from("<I", data, 16)[0]):
+        kind, length, offset = struct.unpack_from("<III", data, position)
+        if kind in (0xc, 0x80000018, 0x8000001f, 0x80000023, 0x20):
+            end = data.index(0, position + offset, position + length)
+            dependencies.append(bytes(data[position + offset:end]))
+        elif kind == 0x80000034:
+            fixups = offset
+        position += length
+    system = dependencies.index(b"/usr/lib/libSystem.B.dylib") + 1
+    if fixups is None or fixups < position:
+        raise RuntimeError("Fixture lacks chained fixups after the load commands")
+    imports, strings, count, fmt, encoding = struct.unpack_from("<IIIII", data, fixups + 8)
+    if fmt != 1 or encoding:
+        raise RuntimeError("Unexpected chained import format")
+    for i in range(count):
+        entry = fixups + imports + 4 * i
+        value = struct.unpack_from("<I", data, entry)[0]
+        if data.startswith(b"_CGColorSpaceGetTypeID\0", fixups + strings + (value >> 9)):
+            ordinal = value & 0xff
+            if not ordinal or b"/CoreGraphics.framework/" not in dependencies[ordinal - 1]:
+                raise RuntimeError("Fixture is missing the original CoreGraphics binding")
+            data[entry] = system
+            image.write_bytes(data)
+            return
+    raise RuntimeError("Fixture lacks CGColorSpaceGetTypeID")
+
+
+def check_archive_origin(root, project, clang, run, env, package, framework, probe):
+    archive = project / "lib/provider.a"
+    executable = project / "app/build/app"
+    other = root / "competing.o"
+    subprocess.run([clang, "-x", "c", "-c", "-", "-o", other], check=True, text=True, timeout=60,
+                   input="long long add(long long a, long long b) { return 999; }\n")
+    # Inject an otherwise valid dependency in the final link only. Its
+    # framework-shaped install name must not be accepted by prefix alone.
+    spurious = "/System/Library/Frameworks/MeoUnexpected.framework/Versions/A/MeoUnexpected"
+    extra, caller = root / "extra.dylib", root / "caller.o"
+    needle = b"CoreGraphics.framework/" if framework else b"libSystem.B.dylib"
+    if framework:
+        subprocess.run([clang, "-x", "c", "-", "-dynamiclib", f"-Wl,-install_name,{spurious}", "-o", extra],
+                       check=True, text=True, timeout=60, input="int unexpected(void) { return 0; }\n")
+        subprocess.run([clang, "-x", "c", "-", "-c", "-o", caller], check=True, text=True, timeout=60,
+                       input="int unexpected(void); __attribute__((used)) int anchor(void) { return unexpected(); }\n")
+    wrapper = root / "clang-archive"
+    marker = root / "archive-case"
+    wrapper.write_text(
+        f"#!{sys.executable}\n"
+        "import os, pathlib, subprocess, sys\n"
+        f"{inspect.getsource(wrong_framework_ordinal) if framework else ''}\n"
+        f"clang = {str(clang)!r}\n"
+        "args = sys.argv[1:]\n"
+        "if '-nostdlib' in args and '-o' in args and '-c' not in args:\n"
+        "    action = os.environ['MEO_TEST_ACTION']\n"
+        "    if action == 'staging':\n"
+        f"        pathlib.Path({str(marker)!r}).write_text('unexpected linker launch')\n"
+        "        sys.exit(2)\n"
+        "    if action == 'cancel':\n"
+        "        import signal, time\n"
+        f"        pathlib.Path({str(marker)!r}).write_text(str(os.getpid()))\n"
+        "        os.kill(os.getppid(), signal.SIGTERM)\n"
+        "        time.sleep(8)\n"
+        "        sys.exit(2)\n"
+        "    if action == 'replace':\n"
+        f"        pathlib.Path({str(archive)!r}).write_bytes(b'replaced')\n"
+        "        os.execv(clang, [clang, *args])\n"
+        "    image = pathlib.Path(args[args.index('-o')+1])\n"
+        "    if action == 'mutate':\n"
+        f"        staged = next(p for p in image.parent.glob('*.tbd') if {needle!r} in p.read_bytes())\n"
+        "        staged.chmod(0o600)\n"
+        "        data = staged.read_bytes()\n"
+        "        staged.write_bytes(data)\n"
+        "        staged.chmod(0o400)\n"
+        "    elif action == 'spurious':\n"
+        f"        args.extend([{str(caller)!r}, {str(extra)!r}])\n"
+        "    elif action == 'compete':\n"
+        f"        args.insert(0, {str(other)!r})\n"
+        "    status = subprocess.call([clang, *args], close_fds=False)\n"
+        "    if action == 'ordinal' and not status:\n"
+        "        wrong_framework_ordinal(image)\n"
+        f"    if action == 'spurious' and not status and {spurious.encode()!r} not in image.read_bytes():\n"
+        "        sys.exit('linker dropped the unexpected dependency')\n"
+        f"    pathlib.Path({str(marker)!r}).write_text(str(status))\n"
+        "    sys.exit(status)\n"
+        "os.execv(clang, [clang, *args])\n", encoding="utf-8")
+    wrapper.chmod(0o755)
+    env = dict(env, MEO_CLANG=str(wrapper))
+    if package == "app":
+        original = archive.read_bytes()
+        try:
+            run(package, "build", environment=dict(env, MEO_TEST_ACTION="replace"))
+            if archive.read_bytes() != b"replaced":
+                raise RuntimeError("Archive replacement probe missed the link step")
+            result = subprocess.run([executable], cwd=root, check=True, capture_output=True, text=True, timeout=30)
+            if result.stdout != "3\n":
+                raise RuntimeError("Linked program did not use the captured archive")
+        finally:
+            archive.write_bytes(original)
+        print("PASS captured archive survives replacement", flush=True)
+
+    before = archive_products(project, package)
+    preserved = "previous executable preserved" if package == "app" else "previous bundles preserved"
+    actions = ["compete", "mutate"]
+    if framework:
+        actions.extend(["spurious", "ordinal"])
+    for action in actions:
+        result = run(package, "build", status=1, contains=preserved, environment=dict(env, MEO_TEST_ACTION=action))
+        if not marker.exists() or marker.read_text() != "0" or not before or archive_products(project, package) != before:
+            raise RuntimeError(f"{package} {action} must link successfully, then fail validation and preserve output")
+        if action in ("spurious", "ordinal") and "could not verify native imports" not in result.stderr:
+            raise RuntimeError(f"{package} {action} did not reach import verification: {result.stderr}")
+        marker.unlink()
+        print(f"PASS {package} rejected archive link after {action}", flush=True)
+
+    def interrupt(action, instrumented):
+        variables = dict(env, MEO_TEST_ACTION=action)
+        if action == "staging":
+            variables["MEO_PROBE_CANCEL_STAGING"] = "1"
+        options = dict(executable_compiler=probe) if instrumented else {}
+        result = run(package, "build", status=1, contains="macOS archive build interrupted",
+                     environment=variables, **options)
+        if preserved not in result.stderr or archive_products(project, package) != before:
+            raise RuntimeError(f"Cancelled {package} {action} did not preserve output: {result.stderr}")
+        if instrumented and ("MEO_PROBE_ALLOCATIONS=" not in result.stderr or "AddressSanitizer" in result.stderr):
+            raise RuntimeError(f"Interrupted {package} {action} missed cleanup checks: {result.stderr}")
+        if action == "staging":
+            if marker.exists() or result.stderr.count("MEO_PROBE_INTERRUPTED_FRAMEWORK_WRITE") != 1:
+                raise RuntimeError(f"{package} must stop during framework staging before linking: {result.stderr}")
+            return
+        pid = int(marker.read_text())
+        marker.unlink()
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            pass
+        else:
+            raise RuntimeError("Cancelled archive link left the child alive")
+
+    interrupt("cancel", False)
+    if framework:
+        interrupt("staging", True)
+        interrupt("cancel", True)
+        print(f"PASS {package} framework staging and linker interruption, restored signals and resources", flush=True)
+    print(f"PASS {package} archive cancellation with child reaped", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     parser.add_argument("--reference-cc", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--archive-only", action="store_true",
+                      help="Check just the static provider and its instrumented rollback paths")
+    mode.add_argument("--framework-archive-only", action="store_true",
+                      help="Check CoreGraphics through a static provider and instrumented rollback paths")
+    mode.add_argument("--thin-archive-only", action="store_true",
+                      help="Check external Mach-O member capture, link and instrumented rollback")
     args = parser.parse_args()
+    framework = args.framework_archive_only or args.thin_archive_only
+    archive_only = args.archive_only or framework
     compiler, cc, clang = args.compiler.resolve(), args.cc.resolve(), args.reference_cc.resolve()
     unsafe = "--allow-unsafe-macos-native-snapshots"
-    subprocess.run([sys.executable, "-B", str(ROOT / "tests" / "fixtures" / "library_stage_tests.py"),
-                    "--compiler", str(compiler), "--cc", str(cc)],
-                   check=True, timeout=300)
-    for suite in ("package_independence", "scoped_buffer", "utf8_streaming"):
-        subprocess.run([sys.executable, "-B", ROOT / f"tests/fixtures/{suite}_tests.py",
-                        "--compiler", compiler, "--cc", clang], check=True, timeout=300)
+    if not archive_only:
+        subprocess.run([sys.executable, "-B", str(ROOT / "tests" / "fixtures" / "library_stage_tests.py"),
+                        "--compiler", str(compiler), "--cc", str(cc)],
+                       check=True, timeout=300)
+        for suite in ("package_independence", "scoped_buffer", "utf8_streaming"):
+            subprocess.run([sys.executable, "-B", ROOT / f"tests/fixtures/{suite}_tests.py",
+                            "--compiler", compiler, "--cc", clang], check=True, timeout=300)
     with tempfile.TemporaryDirectory(prefix="meo-macos-package-", dir="/tmp") as directory:
-        root = Path(directory)
+        root = Path(directory).resolve()
+        if args.framework_archive_only:
+            check_sdk_projections(root, clang)
         project = root / "project café;$(touch injected)"
         temporary = root / "tmp"
         temporary.mkdir()
         env = dict(os.environ, MEO_CLANG=str(clang), TMPDIR=str(temporary))
-        for name in ("package_compile_probe", "package_path_probe"):
+        for name in (() if archive_only else ("package_compile_probe", "package_path_probe")):
             probe = root / name
             subprocess.run([str(cc), "-std=c99", "-I", str(ROOT / "compiler" / "include"),
                             "-I", str(ROOT / "driver"),
@@ -83,11 +345,74 @@ def main():
         lib_manifest = "[package]\nname = 'lib'\nkind = 'library'\n"
         app_source = "module app; import std.console { print }; import lib; void main() { print(lib.value()); }"
         lib_source = "module lib; public int64 value() { return 42; }"
+        executable = project / "app" / "build" / "app"
+
+        def write_provider():
+            write("lib/api.h", "#include <stdint.h>\nint64_t add(int64_t, int64_t);\n")
+            imports = "#include <CoreGraphics/CGColorSpace.h>\n" if framework else ""
+            guard = "if (!CGColorSpaceGetTypeID()) return -1; " if framework else ""
+            write("lib/provider.c", "#include <stdint.h>\n" + imports +
+                  "int64_t add(int64_t a, int64_t b) { " + guard + "return a+b; }\n"
+                  + ("" if args.thin_archive_only else "int meo_p3_lib_unexpected(void) { return 7; }\n"))
+
+        def check_archive_packages(probe=None):
+            folder = project / "lib"
+            subprocess.run([clang, "-c", folder / "provider.c", "-o", folder / "provider.o"],
+                           check=True, timeout=60)
+            if args.thin_archive_only:
+                from native_thin_fixture import thin_archive
+                write("lib/extra/unused.c", "int meo_p3_lib_unexpected(void) { return 7; }\n")
+                subprocess.run([clang, "-c", folder / "extra/unused.c", "-o", folder / "extra/unused.o"],
+                               check=True, timeout=60)
+                entries = [(name, (folder / name).read_bytes()) for name in ("provider.o", "extra/unused.o")]
+                (folder / "provider.a").write_bytes(
+                    thin_archive(entries, symbols=[b"_add", b"_meo_p3_lib_unexpected"]))
+            else:
+                subprocess.run(["ar", "rcs", folder / "provider.a", folder / "provider.o"],
+                               check=True, timeout=60)
+            settings = "[native.platform.macos]\nframeworks = ['CoreGraphics']\n" if framework else ""
+            write("lib/meo.toml", lib_manifest + "[native]\nheaders = ['api.h']\nlibraries = ['provider.a']\n" + settings)
+            for package, modifier in (("app", "public"), ("lib", 'export "C"')):
+                write("lib/src/lib/main.meo",
+                      'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
+                      + modifier + ' int64 value() { unsafe { return add(1, 2); } }')
+                def check_product(result):
+                    if package == "app":
+                        execute(executable, "3\n")
+                    else:
+                        names = dylib_exports(Path(result.stdout.strip()) / "liblib.dylib")
+                        if ("meo_p3_lib_value" not in names or "add" in names or
+                                "meo_p3_lib_unexpected" in names or any(n.startswith("meo_witness_") for n in names)):
+                            raise RuntimeError(f"Incorrect archive-backed library exports: {names}")
+
+                for flags in ((), (unsafe,)):
+                    result = run(package, "build", *flags)
+                    if flags and "unsafe native snapshots have been removed" not in result.stderr:
+                        raise RuntimeError("Retired unsafe flag did not warn for an archive")
+                    check_product(result)
+                if package == "app" and run("app", "run").stdout != "3\n":
+                    raise RuntimeError("Static package did not run")
+                if package == "app" or framework:
+                    check_archive_origin(root, project, clang, run, env, package, framework, probe)
+                    check_product(run(package, "build"))
+                    print(f"PASS {package} rebuilt successfully after cancellation", flush=True)
+                if probe:
+                    check_archive_failures(project, probe, run, env, package, args.thin_archive_only)
+
+        if archive_only:
+            project.mkdir()
+            run("", "create", "cli", "app")
+            with (project / "app/meo.toml").open("a", encoding="utf-8") as manifest:
+                manifest.write("\n[dependencies]\nlib = { path = '../lib' }\n")
+            write("app/src/app/main.meo", app_source)
+            write_provider()
+            check_archive_packages(build_driver_probe(root, clang))
+            return
+
         write("app/meo.toml", app_manifest)
         write("app/src/app/main.meo", app_source)
         write("lib/meo.toml", lib_manifest)
         write("lib/src/lib/main.meo", lib_source)
-        executable = project / "app" / "build" / "app"
         run("app", "build", contains=str(executable))
         execute(executable, "42\n")
         pinned = "--require-pinned-native-libraries"
@@ -269,9 +594,7 @@ def main():
         run("app", "build", "--no-weak-sets", status=1, contains="weak sets are disabled")
         write("app/src/app/main.meo", app_source)
 
-        write("lib/api.h", "#include <stdint.h>\nint64_t add(int64_t, int64_t);\n")
-        write("lib/provider.c", "#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }\n"
-              "int meo_p3_lib_unexpected(void) { return 7; }\n")
+        write_provider()
         provider = project / "lib" / "provider.dylib"
         subprocess.run([str(clang), "-dynamiclib", "-o", str(provider), str(project / "lib" / "provider.c")],
                        check=True, capture_output=True, timeout=60)
@@ -303,20 +626,7 @@ def main():
                 if executable.read_bytes() != prior_executable or (
                         first_library.read_bytes(), first_header.read_bytes()) != original_library:
                     raise RuntimeError("Rejected runtime identity requirement changed previous package output")
-        object_file, archive = project / "lib" / "provider.o", project / "lib" / "provider.a"
-        subprocess.run([str(clang), "-c", str(project / "lib" / "provider.c"), "-o", str(object_file)],
-                       check=True, capture_output=True, timeout=60)
-        subprocess.run(["ar", "rcs", str(archive), str(object_file)], check=True, capture_output=True, timeout=60)
-        write("lib/meo.toml", lib_manifest +
-              "[native]\nheaders = ['api.h']\nlibraries = ['provider.a']\n")
-        previous_native_binary = executable.read_bytes()
-        for package in ("app", "lib"):
-            for flags in ((), (unsafe,)):
-                run(package, "build", *flags, status=1,
-                    contains="macOS static archive inputs are not supported for linking yet")
-                if executable.read_bytes() != previous_native_binary or (
-                        first_library.read_bytes(), first_header.read_bytes()) != original_library:
-                    raise RuntimeError("Rejected static archive changed previous package output")
+        check_archive_packages()
         write("lib/meo.toml", lib_manifest +
               "[native]\nheaders = ['api.h', './api.h']\nlibraries = ['provider.dylib', './provider.dylib']\n")
         write("lib/src/lib/main.meo",
@@ -357,23 +667,7 @@ def main():
         write("lib/src/lib/main.meo",
               'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
               'public int64 value() { unsafe { return add(1, 2); } }')
-        wrapper = root / "clang-probe"
-        wrapper.write_text(
-            f"#!{sys.executable}\n"
-            "import os, sys\n"
-            f"original = {str(ROOT / 'compiler' / 'src' / 'driver' / 'cli' / 'main_macos.c')!r}\n"
-            f"replacement = {str(ROOT / 'tests' / 'fixtures' / 'macos_driver_allocation_probe.c')!r}\n"
-            f"package = {str(ROOT / 'compiler' / 'src' / 'driver' / 'host' / 'macos' / 'package_macos.c')!r}\n"
-            f"image = {str(ROOT / 'compiler' / 'src' / 'driver' / 'host' / 'macos' / 'native_macos_image.c')!r}\n"
-            f"dylib = {str(ROOT / 'compiler' / 'src' / 'driver' / 'native' / 'macho64' / 'native_macho_dylib.c')!r}\n"
-            f"os.execv({str(clang)!r}, [{str(clang)!r}, '-fsanitize=address', '-fno-omit-frame-pointer']"
-            " + [replacement if arg == original else arg for arg in sys.argv[1:]"
-            " if arg not in (package, image, dylib)])\n",
-            encoding="utf-8")
-        wrapper.chmod(0o755)
-        probe_compiler = root / "meo-allocation-probe"
-        subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py"), "--clang", str(wrapper),
-                        "--output", str(probe_compiler)], check=True, capture_output=True, timeout=120)
+        probe_compiler = build_driver_probe(root, clang)
         result = run("app", "build", executable_compiler=probe_compiler)
         match = re.search(r"MEO_PROBE_ALLOCATIONS=(\d+)", result.stderr)
         os_match = re.search(r"MEO_PROBE_OS_CALLS=(\d+)", result.stderr)

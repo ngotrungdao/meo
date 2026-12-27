@@ -17,6 +17,8 @@ from package_vscode_extension import verify as verify_vsix
 from package_windows_toolchain import verify_toolchain
 from release_archive import archive_record, filename, host
 from run_quick import load_entries
+from linux_toolchain_tests import check_linux_toolchain
+from native_project_tests import check_installed_native
 
 
 def clean_env(adapter):
@@ -68,6 +70,9 @@ def isolated_project(compiler, work, env):
     isolated = dict(env, PATH=str(path))
     for key in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH"):
         isolated.pop(key, None)
+    if sys.platform.startswith("linux"):
+        check_linux_toolchain(compiler, work, isolated)
+    check_installed_native(compiler, work, isolated)
     subprocess.run([compiler, "create", "cli", "shipped"], cwd=work, env=isolated, check=True)
     project = work / "shipped"
     folder = project / "src/shipped"

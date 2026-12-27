@@ -6,6 +6,8 @@
 #include "driver_linux_backend.h"
 #include "package_linux.h"
 #include "../../target/target.h"
+#include "../linux/preprocess_posix.h"
+
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -284,6 +286,9 @@ int meo_build_linux_package(int locked, int update, const char *target, unsigned
     host.validate_native = validate_native;
     host.library_build = plan.library_build;
     graph.target = meo_adapter_target();
+    graph.preprocess = package_preprocess_native;
+    graph.unit_mode = plan.library_build ? MEO_UNIT_LIBRARY_IR :
+                      plan.profile == MEO_BUILD_PROFILE_DEBUG ? MEO_UNIT_DEBUG_IR : MEO_UNIT_IR;
     compilation.graph = &graph;
     compilation.package = package;
     compilation.extra_sources = override ? override->extra_sources : NULL;
@@ -360,7 +365,7 @@ cleanup:
         fputs(host.library_build ? "library build failed; previous bundles preserved\n" :
               "package build failed; previous executable preserved\n", stderr);
     package_free_graph(&graph);
-    package_free_native_paths(&paths);
+    if (!package_free_native_paths(&paths)) status = 1;
     free(host.temporary);
     free(host.stage);
     free(host.header);

@@ -187,7 +187,7 @@ int meo_windows_clang_dependencies_command(const MeoWindowsClang *toolchain, wch
         return 0;
     return meo_wide_format(command, capacity,
         L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
-        L"-std=c99 -M -MT __meo -MF \"%ls\" \"%ls\"",
+        L"-std=c99 -M -MT __meo -MF \"%ls\" -x c \"%ls\"",
         toolchain->executable, toolchain->sysroot, dependencies, source) >= 0;
 }
 
