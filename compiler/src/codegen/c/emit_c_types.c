@@ -160,12 +160,41 @@ const char *emit_c_type(Type type) {
 }
 
 const char *emit_c_reply_abi(Type type) {
+    StructType *record = struct_for_type(type);
+    if (record) return emit_c_native_record(record);
+    if (type == WEAK) return "uint64_t";
     return type == BOOL ? "_Bool" : emit_c_type(type);
+}
+
+/* Share the exact flattened ABI between header validation, the provider
+   function pointer and the entry definition. Provider arguments have
+   independent types and need not be forwarded by the native callee. */
+void emit_c_reply_parameters(FILE *out, const Binding *reply, int named) {
+    fputs(named ? "uint64_t ticket" : "uint64_t", out);
+    unsigned i = 0;
+    for (Binding *p = reply->reply_inputs; p; p = p->next, ++i) {
+        MapType *map = map_type(p->list_type);
+        if (p->type == TEXT || p->list_type) {
+            fprintf(out, ", const %s *%s, uint64_t%s", p->type == TEXT ? "uint8_t" : "int64_t",
+                    named ? emit_c_format("a%u", i) : "", named ? emit_c_format(" n%u", i) : "");
+            if (map && map->value != VOID)
+                fprintf(out, ", const int64_t *%s, uint64_t%s",
+                        named ? emit_c_format("b%u", i) : "", named ? emit_c_format(" m%u", i) : "");
+        } else {
+            fprintf(out, ", %s%s", emit_c_reply_abi(p->type), named ? emit_c_format(" a%u", i) : "");
+        }
+    }
+    if (reply->reply_output == TEXT)
+        fputs(named ? ", uint8_t *out, uint64_t capacity, uint64_t *written" :
+                      ", uint8_t *, uint64_t, uint64_t *", out);
+    else
+        fprintf(out, ", %s *%s", emit_c_reply_abi(reply->reply_output), named ? "out" : "");
 }
 
 const char *emit_c_reply_suffix(const Binding *reply) {
     /* The original int64 adapter is shared by both spellings. char4 has
        the same C representation as uint32 but a distinct validation path. */
+    if (reply->reply_inputs) return emit_c_format("_ordered_%u", reply->reply_id);
     if (reply->reply_input == INTEGER && reply->reply_output == INTEGER)
         return "";
     return emit_c_format("_%s_%s", type_name(reply->reply_input), type_name(reply->reply_output));

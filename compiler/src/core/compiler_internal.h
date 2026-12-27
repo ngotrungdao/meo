@@ -332,6 +332,7 @@ typedef struct Expression {
     int weak_access;
     int readonly_argument;
     int cast_nullable;
+    int text_concatenation;
     int coalesce_throw_line; /* Zero for an ordinary fallback. */
     int iterator_check;
     struct Class *iterator_cursor; /* Exact receiver of a generated step. */
@@ -406,7 +407,11 @@ typedef struct Binding {
     uint64_t native_take_magnitude;
     int native_take_negative;
     int native_struct_array;
-    Type reply_input, reply_output; /* Only C_REPLY has these scalar ABI types. */
+    /* Parenthesized replies own an ordered list of up to four input slots.
+       The original two-type spelling keeps its exact provider constraint. */
+    Type reply_input, reply_output;
+    struct Binding *reply_inputs, *reply_result;
+    unsigned reply_id;
     int native_string_depth; /* -1: cstring vector; positive: UTF-8 view dimensions */
     int native_nullable;
     enum { BUFFER_LOCAL, BUFFER_READ, BUFFER_MUT } buffer_mode;
@@ -455,7 +460,7 @@ struct StructType {
     const char *native_alias; /* Exact C type spelling, or NULL for the local tag. */
     /* Explicit extern "C" struct Tag;: declared, but never a value/layout. */
     int native_opaque;
-    int native_array_fields;
+    int native_array_fields, reply_checked;
     /* Retain value uses parsed before a later opaque declaration. */
     Token value_use;
     int exception_type;
@@ -612,6 +617,7 @@ typedef struct Function {
     int external, linked_external, unit_import;
     const char *native_alias; /* Explicit C symbol, independent of the local token. */
     int atomic_safe;
+    unsigned reply_roots, reply_verified;
     enum { REPLY_NONE, REPLY_ROOT, REPLY_VISITING, REPLY_VERIFIED } reply_state;
     int c_export;
     int stream_wait, reachable;
@@ -656,8 +662,16 @@ Specialization *set_specialization_context(Specialization *entry);
 
 /* Sema validates the complete registration signature for this marker. */
 static inline int reply_provider(Function *function) {
-    Binding *seed = function->parameters;
-    return function->external && seed && seed->next && seed->next->type == C_REPLY;
+    if (!function->external) return 0;
+    for (Binding *p = function->parameters; p; p = p->next)
+        if (p->type == C_REPLY) return 1;
+    return 0;
+}
+
+static inline Binding *reply_parameter(Function *fn) {
+    Binding *p = fn->parameters;
+    while (p && p->type != C_REPLY) p = p->next;
+    return p;
 }
 
 static inline int callback_start(Function *function) {

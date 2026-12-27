@@ -186,30 +186,71 @@ static void discover_value(Expression *e, Type expected, Class *weak) {
 /* A reply is a declaration reference, never an escaping Meo function value.
    Resolve it in the caller's scope. Verify its body only after discovery has
    resolved all forward calls, including those in other modules. */
-static int reply_function(Function *fn) {
-    if (!fn || !is_primitive_scalar(fn->type) || fn->owner || fn->struct_owner || fn->external ||
+static int reply_value(Type type, int extended) {
+    if (is_primitive_scalar(type)) return 1;
+    StructType *record = struct_for_type(type);
+    return extended && (type == TEXT || (record && record->reply_checked));
+}
+
+static int reply_function(Function *fn, int extended) {
+    if (!fn || !reply_value(fn->type, extended) || fn->owner || fn->struct_owner || fn->external ||
         fn->generic_template || fn->generic_instance || fn->closure_invoke ||
         fn->task_body || fn->isolate_body || fn->captures || !fn->body)
         return 0;
-    for (Binding *p = fn->parameters; p; p = p->next)
-        if (!is_primitive_scalar(p->type)) return 0;
+    for (Binding *p = fn->parameters; p; p = p->next) {
+        if (reply_value(p->type, extended)) continue;
+        if (!extended || p->type != WEAK || p->runtime_type) return 0;
+        if (!p->list_type && (!p->class_type || p->class_type->interface_type)) return 0;
+        MapType *map = map_type(p->list_type);
+        if (p->list_type && p->list_type != value_list_type(INTEGER) &&
+            (!map || map->key != INTEGER || (map->value != INTEGER && map->value != VOID))) return 0;
+    }
     return 1;
 }
 
 static void discover_reply(Expression *args, Function *target) {
-    CallArgument *bound = bind_native_arguments(args, target, 2);
-    Binding *reply = bound[1].parameter;
-    discover_value(bound[0].input, reply->reply_input, NULL);
-    Expression *arg = bound[1].input;
+    unsigned last = parameter_count(target) - 1;
+    CallArgument *bound = bind_native_arguments(args, target, last + 1);
+    Binding *reply = bound[last].parameter;
+    for (unsigned i = 0; i < last; ++i) {
+        Binding *p = bound[i].parameter;
+        Expression *input = bound[i].input;
+        if (p->type == WEAK) {
+            locate(input->token);
+            Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            if (!local || (local->type != OBJECT && local->type != WEAK) ||
+                local->class_type != p->class_type || local->list_type || equal(input->token.text, "this"))
+                fail("c_reply weak ID requires a matching pre-existing class local");
+            if (local->local_owner) local->local_owner->owner_exposed = 1;
+        }
+        discover_value(input, p->type, p->class_type);
+    }
+    Expression *arg = bound[last].input;
     locate(arg->token);
+    unsigned arity = 0;
+    for (Binding *slot = reply->reply_inputs; slot; slot = slot->next) ++arity;
     Function *fn = NULL;
     if (arg->kind == VARIABLE && !arg->type_arguments && !arg->token.generic_type &&
         !find_local(arg->token.text))
-        fn = find_function_with_arity(arg->token, 1);
-    if (!reply_function(fn) || parameter_count(fn) != 1 || fn->parameters->named_parameter ||
-        fn->parameters->type != reply->reply_input || fn->type != reply->reply_output)
-        fail("c_reply requires a named top-level %s(%s) Meo function",
-             type_name(reply->reply_output), type_name(reply->reply_input));
+        fn = find_function_with_arity(arg->token, arity ? arity : 1);
+    if (!arity) {
+        if (!reply_function(fn, 0) || parameter_count(fn) != 1 || fn->parameters->named_parameter ||
+            fn->parameters->type != reply->reply_input || fn->type != reply->reply_output)
+            fail("c_reply requires a named top-level %s(%s) Meo function",
+                 type_name(reply->reply_output), type_name(reply->reply_input));
+    } else {
+        if (!reply_function(fn, 1) || parameter_count(fn) != arity || fn->type != reply->reply_output)
+            fail("c_reply requires a named top-level handler with %u positional inputs and exact result", arity);
+        Binding *p = fn->parameters;
+        unsigned index = 0;
+        for (Binding *slot = reply->reply_inputs; slot; slot = slot->next, p = p->next) {
+            ++index;
+            if (p->named_parameter || p->type != slot->type || p->list_type != slot->list_type ||
+                p->class_type != slot->class_type)
+                fail("c_reply handler input %u must match the declared positional type", index);
+        }
+    }
+    fn->reply_roots |= arity ? 2 : 1;
     require_visible(arg->token, fn->exported);
     semantic_observe(MEO_SEMANTIC_FUNCTION_REFERENCE, &arg->token, fn->type, fn, NULL);
     arg->callable_target = fn;
@@ -232,39 +273,99 @@ static void queue_reply(ReplyCheck **work, Function *fn, Token site) {
     *work = item;
 }
 
-static void reply_expression(Expression *e, ReplyCheck **work) {
+static Binding *reply_parameter_read(Function *fn, Expression *e) {
+    if (!e || e->kind != VARIABLE || e->static_access || e->token.qualified) return NULL;
+    for (Binding *p = fn->parameters; p; p = p->next)
+        if (equal(p->name, e->token.text)) return p;
+    return NULL;
+}
+
+/* The only weak field read is a direct, guarded scalar observation.
+   Neither the observation nor a collection can be returned or updated. */
+static int reply_readable_field(Function *fn, Expression *e) {
+    if (e->static_access || e->callable_target || e->token.qualified) return 0;
+    if (!e->weak_access) {
+        Expression *base = e->left;
+        while (base && (base->kind == FIELD || base->kind == INDEX)) {
+            if (base->weak_access) return 0;
+            base = base->left;
+        }
+        Binding *p = reply_parameter_read(fn, base);
+        return base && base->kind == VARIABLE && (!p || p->type != WEAK);
+    }
+    Binding *p = reply_parameter_read(fn, e->left);
+    if (!p || p->type != WEAK || !p->class_type) return 0;
+    for (Class *c = p->class_type; c; c = c->base)
+        for (Binding *f = c->fields; f; f = f->next)
+            if (equal(f->name, e->token.text)) return is_primitive_scalar(f->type);
+    return 0;
+}
+
+static void reply_expression(Expression *e, ReplyCheck **work, Function *fn, int extended) {
     if (!e) return;
     locate(e->token);
     switch (e->kind) {
     case VARIABLE:
-        /* All bindings available here are scalar parameters or locals. */
+        /* No free variables or implicit receiver. */
         if (!e->static_access && !e->callable_target && !e->token.qualified) return;
         break;
     case LITERAL:
-        if (e->token.kind == NUMBER || e->token.kind == CHARACTER ||
+        if ((extended && e->token.kind == STRING) || e->token.kind == NUMBER || e->token.kind == CHARACTER ||
             (e->token.kind == NAME && (equal(e->token.text, "true") ||
                                        equal(e->token.text, "false")))) return;
         break;
     case BINARY:
-        if (e->coalesce_throw_line || equal(e->token.text, "??")) break;
-        reply_expression(e->left, work);
-        reply_expression(e->right, work);
+        if (e->text_concatenation)
+            fail("c_reply permits string copies and comparisons only");
+        if (e->coalesce_throw_line || (!extended && equal(e->token.text, "??"))) break;
+        reply_expression(e->left, work, fn, extended);
+        reply_expression(e->right, work, fn, extended);
         return;
     case LOGICAL_NOT: case NEGATE:
-        reply_expression(e->left, work);
+        reply_expression(e->left, work, fn, extended);
         return;
+    case FIELD:
+        if (!extended || !reply_readable_field(fn, e)) break;
+        reply_expression(e->left, work, fn, extended);
+        return;
+    case INDEX: {
+        Binding *p = reply_parameter_read(fn, e->left);
+        if (!extended || (e->left->kind != FIELD && (!p || !p->list_type))) break;
+        reply_expression(e->left, work, fn, extended);
+        reply_expression(e->right, work, fn, extended);
+        return;
+    }
+    case METHOD: {
+        Binding *p = reply_parameter_read(fn, e->left);
+        if (!extended || !p || !p->list_type || e->direct_call ||
+            !(equal(e->token.text, "count") || equal(e->token.text, "contains") ||
+              equal(e->token.text, "containsKey"))) break;
+        for (Expression *arg = e->arguments; arg; arg = arg->next)
+            reply_expression(arg, work, fn, extended);
+        return;
+    }
     case CALL:
-        if (!e->left || e->left->kind != VARIABLE || !reply_function(e->direct_call)) break;
+        if (!e->left || e->left->kind != VARIABLE) break;
+        if (extended && !e->direct_call) {
+            StructType *s = find_struct(e->token);
+            if (!s || !s->reply_checked || s->constructor) break;
+            for (Expression *arg = e->arguments; arg; arg = arg->next)
+                reply_expression(arg, work, fn, extended);
+            return;
+        }
+        if (!reply_function(e->direct_call, extended)) break;
         queue_reply(work, e->direct_call, e->token);
         for (Expression *arg = e->arguments; arg; arg = arg->next)
-            reply_expression(arg, work);
+            reply_expression(arg, work, fn, extended);
         return;
     default: break;
     }
+    if (extended)
+        fail("c_reply requires checked values, read-only observations and verified direct helpers");
     fail("c_reply allows only scalar expressions and direct scalar helpers");
 }
 
-static void reply_statements(Statement *body, ReplyCheck **work) {
+static void reply_statements(Statement *body, ReplyCheck **work, Function *fn, int extended) {
     for (Statement *s = body; s; s = s->next) {
         locate(s->token);
         switch (s->kind) {
@@ -274,14 +375,25 @@ static void reply_statements(Statement *body, ReplyCheck **work) {
                 fail("c_reply forbids unsafe and atomic blocks");
             break;
         case DECLARE:
-            if (!is_primitive_scalar(s->type))
-                fail("c_reply requires non-null scalar locals");
+            if (!reply_value(s->type, extended))
+                fail(extended ? "c_reply requires an approved value local" :
+                                "c_reply requires non-null scalar locals");
             break;
-        case ASSIGN:
-            if (!s->destination || s->destination->kind != VARIABLE || s->assign_if_absent)
+        case ASSIGN: {
+            Expression *place = s->destination;
+            if (extended) {
+                while (place && (place->kind == FIELD || place->kind == INDEX)) {
+                    if (place->weak_access || (place->kind == INDEX && place->left->kind != FIELD))
+                        fail("c_reply requires read-only weak access");
+                    place = place->left;
+                }
+            }
+            Binding *p = reply_parameter_read(fn, place);
+            if (!place || place->kind != VARIABLE || (p && p->type == WEAK) || s->assign_if_absent)
                 fail("c_reply requires local assignment");
-            reply_expression(s->destination, work);
+            reply_expression(s->destination, work, fn, extended);
             break;
+        }
         case THROW: {
             Expression *e = s->value;
             StructType *ex = e && e->kind == CALL && !e->arguments ? find_struct(e->token) : NULL;
@@ -292,15 +404,15 @@ static void reply_statements(Statement *body, ReplyCheck **work) {
         default:
             fail("c_reply forbids waits, loops and unverified statements");
         }
-        reply_expression(s->value, work);
-        reply_statements(s->body, work);
-        reply_statements(s->alternative, work);
+        reply_expression(s->value, work, fn, extended);
+        reply_statements(s->body, work, fn, extended);
+        reply_statements(s->alternative, work, fn, extended);
     }
 }
 
-static void verify_replies(void) {
+static void verify_reply_mode(unsigned mode) {
     for (Function *fn = meo_context->functions; fn; fn = fn->next) {
-        if (fn->reply_state != REPLY_ROOT) continue;
+        if (!(fn->reply_roots & mode)) continue;
         ReplyCheck *work = NULL;
         queue_reply(&work, fn, fn->name);
         while (work) {
@@ -308,10 +420,11 @@ static void verify_replies(void) {
             work = item->next;
             Function *target = item->fn;
             if (item->finish) {
+                target->reply_verified |= mode;
                 target->reply_state = REPLY_VERIFIED;
                 continue;
             }
-            if (target->reply_state == REPLY_VERIFIED) continue;
+            if (target->reply_verified & mode) continue;
             if (target->reply_state == REPLY_VISITING) {
                 locate(item->site);
                 fail("c_reply forbids recursive helper calls");
@@ -319,9 +432,14 @@ static void verify_replies(void) {
             target->reply_state = REPLY_VISITING;
             item->finish = 1;
             work = item;
-            reply_statements(target->body, &work);
+            reply_statements(target->body, &work, target, mode == 2);
         }
     }
+}
+
+static void verify_replies(void) {
+    verify_reply_mode(1);
+    verify_reply_mode(2);
 }
 
 static void arguments(Expression *args, Function *target, StructType *callable) {
@@ -705,6 +823,8 @@ static void discover(Expression *e, Type expected, Class *weak) {
             operand = inference_hint(e->right);
         if (!operand && !comparison(e->token.text))
             operand = expected;
+        if (equal(e->token.text, "+") && (operand == TEXT || hint(e->left) == TEXT || hint(e->right) == TEXT))
+            e->text_concatenation = 1;
         Type left = operand;
         if (equal(e->token.text, "??")) {
             if (!operand)

@@ -256,6 +256,7 @@ Choose the boundary by asking when the native caller needs its answer.
 | Return the number of bytes accepted before C continues | Use a [fixed-signature C adapter](../../tests/fixtures/curl146/adapter.c) and a private, bounded C buffer. | Keep callback data alive through handle cleanup. Publish only the completed result. |
 | Decide in Meo whether to request another row | Use a [pull loop](../../tests/fixtures/replies1510/api.meo). Call the predicate on an independent value after the native call returns. | Copy each column before advancing. Finalize the statement before closing its database. |
 | Compute a scalar while a provider is running | Use [`c_reply<Input, Output>`](syntax.md#synchronous-scalar-replies) with the exact callback and ticket ABI. The provider supplies the writable result slot. | Stop on status 1 and release all native state before returning. |
+| Compare values, transform records, copy text or observe a snapshot during a call | Use [ordered replies](syntax.md#ordered-synchronous-replies) with [reviewed slot contracts](../guides/native-review.md#generate-an-ordered-synchronous-reply). | Discard dispatch scratch after each answer. Expire every ID and ticket before returning to Meo. |
 | Run blocking work or wait for readiness | Use [staging and leases](native-results.md#36-async-completion). Keep native work off the managed heap. | Cancellation revokes delivery. Wait for final native access or disarm before releasing the lease. |
 
 A successful integer post copies eight payload bytes into one of four

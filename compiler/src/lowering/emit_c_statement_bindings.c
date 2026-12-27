@@ -126,24 +126,26 @@ Binding *emit_c_resource_field(EmitCContext *ctx, Expression *expression,
 }
 
 Value emit_c_lower_reply(EmitCContext *ctx, Expression *e, Function *provider) {
-    /* Only the seed is an evaluated expression. The second argument was
-       resolved during discovery and never becomes a callable or context. */
-    /* An arity mismatch can reach lowering through the name-only diagnostic
-       fallback. Bind before accessing either argument, just like other externs. */
-    CallArgument *bound = bind_native_arguments(e->arguments, provider, 2);
-    Function *handler = bound[1].input->callable_target;
+    unsigned last = parameter_count(provider) - 1;
+    CallArgument *bound = bind_native_arguments(e->arguments, provider, last + 1);
+    Function *handler = bound[last].input->callable_target;
     if (!handler || handler->reply_state != REPLY_VERIFIED)
         fail("synchronous reply handler has not been verified");
     ctx->features |= USE_REPLY;
     emit_c_note_native(ctx, provider);
     emit_c_reference(ctx, handler);
     const char *mark = emit_c_lowering_cleanup_mark(ctx);
-    Binding *reply = bound[1].parameter;
-    Value seed = emit_c_lowering_expect(ctx, bound[0].input, reply->reply_input);
-    seed = emit_c_lowering_temporary(ctx, seed);
-    Value result = {emit_c_format("meo_reply_invoke%s(%s, %s, %s)", emit_c_reply_suffix(reply),
-                                 seed.code, emit_c_function_name(handler), emit_c_function_name(provider)),
-                    reply->reply_output};
+    Binding *reply = bound[last].parameter;
+    /* C does not specify evaluation order. Stage values and weak controls
+       in source order before opening the ticket, including throwing inputs. */
+    const char *inputs = "";
+    for (unsigned i = 0; i < last; ++i) {
+        Value v = emit_c_value_argument(ctx, bound[i].parameter, bound[i].input);
+        inputs = emit_c_format("%s%s, ", inputs, v.code);
+    }
+    Value result = {emit_c_format("meo_reply_invoke%s(%s%s, %s)", emit_c_reply_suffix(reply),
+                                 inputs, emit_c_function_name(handler), emit_c_function_name(provider)),
+                    provider->type};
     result = emit_c_lowering_temporary(ctx, result);
     emit_c_lowering_cleanup_to(ctx, mark);
     flow_invalidate_receiver();

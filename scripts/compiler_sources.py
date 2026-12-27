@@ -27,7 +27,7 @@ GROUPS = {
     ),
     "codegen": (
         "codegen/c/emit_c.c", "codegen/c/emit_c_class.c", "codegen/c/emit_c_debug.c", "codegen/c/emit_c_dispatch.c",
-        "codegen/c/emit_c_library.c", "codegen/c/emit_c_names.c", "codegen/c/emit_c_runtime.c",
+        "codegen/c/emit_c_library.c", "codegen/c/emit_c_names.c", "codegen/c/emit_c_reply.c", "codegen/c/emit_c_runtime.c",
         "codegen/c/emit_c_statics.c", "codegen/c/emit_c_struct.c", "codegen/c/emit_c_types.c",
         "lowering/emit_c_assignment.c", "lowering/emit_c_builtin_receiver.c",
         "lowering/emit_c_callable.c", "lowering/emit_c_closure.c", "lowering/emit_c_collections.c",

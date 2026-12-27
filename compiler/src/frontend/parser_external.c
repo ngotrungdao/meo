@@ -205,6 +205,50 @@ static Type reply_scalar(Parser *p) {
     return type;
 }
 
+/* Keep weak and copy contextual. A native record named weak can still
+   appear before an ordinary v_ parameter, or alone in a reply slot. */
+static int reply_modifier(Parser *p, const char *word, int provider) {
+    if (!equal(p->token.text, word)) return 0;
+    Parser probe = *p;
+    advance(&probe);
+    if (probe.token.kind != NAME) return 0;
+    if (provider) {
+        Parser after = probe;
+        advance(&after);
+        if (after.token.kind != NAME && !equal(after.token.text, ".")) return 0;
+    }
+    *p = probe;
+    return 1;
+}
+
+static Binding *reply_slot(Parser *p, int output) {
+    Binding *slot = allocate(sizeof(*slot));
+    slot->declaration = p->token;
+    if (reply_modifier(p, "copy", 0)) {
+        if (take(p, "string")) slot->type = TEXT;
+        else {
+            if (output || !parser_starts_collection(p))
+                fail("c_reply copy requires string or an input collection");
+            slot->type = WEAK;
+            slot->class_name = parser_object_type(p, &slot->list_type, &slot->runtime_type);
+            MapType *map = map_type(slot->list_type);
+            if (slot->list_type != value_list_type(INTEGER) &&
+                (!map || map->key != INTEGER || (map->value != INTEGER && map->value != VOID)))
+                fail("c_reply snapshots require List<int64>, Map<int64, int64> or Set<int64>");
+        }
+    } else if (!output && reply_modifier(p, "weak", 0)) {
+        slot->type = WEAK;
+        slot->class_name = parser_named_type(p);
+    } else if (p->token.kind == NAME && !type_of(p->token.text)) {
+        Token name = parser_named_type(p);
+        slot->type = intern_struct(name)->type;
+    } else {
+        slot->type = reply_scalar(p);
+    }
+    if (equal(p->token.text, "?")) syntax_error(p->token, "c_reply types cannot be nullable");
+    return slot;
+}
+
 /* Keep c_reply contextual so an existing C record with this name still works. */
 static int parse_reply_parameter(Parser *p, Binding *parameter) {
     if (take(p, "c_reply_int64")) {
@@ -215,9 +259,24 @@ static int parse_reply_parameter(Parser *p, Binding *parameter) {
         advance(&probe);
         if (!take(&probe, "<")) return 0;
         *p = probe;
-        parameter->reply_input = reply_scalar(p);
-        require(p, ",");
-        parameter->reply_output = reply_scalar(p);
+        if (take(p, "(")) {
+            Binding **tail = &parameter->reply_inputs;
+            unsigned count = 0;
+            do {
+                if (++count > 4 || equal(p->token.text, ")"))
+                    syntax_error(p->token, "c_reply requires one to four positional inputs");
+                *tail = reply_slot(p, 0);
+                tail = &(*tail)->next;
+            } while (take(p, ","));
+            require(p, ")");
+            require(p, ",");
+            parameter->reply_result = reply_slot(p, 1);
+            parameter->reply_output = parameter->reply_result->type;
+        } else {
+            parameter->reply_input = reply_scalar(p);
+            require(p, ",");
+            parameter->reply_output = reply_scalar(p);
+        }
         require(p, ">");
     }
     parameter->type = C_REPLY;
@@ -542,10 +601,15 @@ Function *parser_external(Parser *p) {
                     }
                     (*parameter)->native_nullable = take(p, "?");
                 }
+            } else if (!(*parameter)->type && reply_modifier(p, "weak", 1)) {
+                (*parameter)->type = WEAK;
+                (*parameter)->class_name = parser_named_type(p);
             } else if ((*parameter)->type != NATIVE_CONST_BUFFER_ARG && !parse_reply_parameter(p, *parameter)) {
                 (*parameter)->type = parse_external_type(p, 0);
             }
-            (*parameter)->name = parser_binding_name(p, *parameter, 1);
+            (*parameter)->name = parser_binding_name(p, *parameter, (*parameter)->type != WEAK);
+            if ((*parameter)->type == WEAK && !parser_has_prefix((*parameter)->name, 'w'))
+                fail("c_reply weak parameter requires a w_ name");
             parameter = &(*parameter)->next;
             if (take(p, ")"))
                 break;

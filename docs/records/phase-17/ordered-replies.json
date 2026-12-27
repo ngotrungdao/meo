@@ -1,0 +1,288 @@
+{
+  "baseline": "73fc1b8c",
+  "baseline_bridges": {
+    "scalar166a": [
+      "MEO_DEFINE_REPLY(_int64_bool, int64_t, uint8_t, int64_t, _Bool, MEO_REPLY_VALUE, MEO_REPLY_VALUE)",
+      "MEO_DEFINE_REPLY(_uint32_uint32, uint32_t, uint32_t, uint32_t, uint32_t, MEO_REPLY_VALUE, MEO_REPLY_VALUE)",
+      "MEO_DEFINE_REPLY(_char4_char4, uint32_t, uint32_t, uint32_t, uint32_t, meo_native_char4_result, meo_native_char4_result)",
+      "MEO_DEFINE_REPLY(_float64_float64, double, double, double, double, MEO_REPLY_VALUE, MEO_REPLY_VALUE)"
+    ],
+    "sync166": [
+      "MEO_DEFINE_REPLY(, int64_t, int64_t, int64_t, int64_t, MEO_REPLY_VALUE, MEO_REPLY_VALUE)"
+    ]
+  },
+  "baseline_rejection": "2: c_reply requires fixed-width integer, bool, float32, float64 or char4 types",
+  "compatibility_groups": [
+    "bundle",
+    "call-plans",
+    "constants",
+    "deferred",
+    "event-queues",
+    "event-registrations",
+    "fixed-fields",
+    "generated-events",
+    "generated-resources",
+    "ordered-replies",
+    "package-generation",
+    "records",
+    "replies",
+    "scalar-replies",
+    "sync"
+  ],
+  "diagnostics": [
+    "13: c_reply requires zero to four positional provider scalars or weak class IDs",
+    "12: c_reply requires one to four positional inputs",
+    "12: c_reply requires one to four positional inputs",
+    "12: c_reply types cannot be nullable",
+    "77: c_reply handler input 1 must match the declared positional type",
+    "77: c_reply handler input 2 must match the declared positional type",
+    "77: c_reply requires a named top-level handler with 1 positional inputs and exact result",
+    "4: c_reply ineligible record field Bound_Box.v_origin.v_x",
+    "16: c_reply requires fixed-width integer, bool, float32, float64 or char4 types",
+    "18: c_reply snapshots require List<int64>, Map<int64, int64> or Set<int64>",
+    "18: c_reply snapshots require List<int64>, Map<int64, int64> or Set<int64>",
+    "16: c_reply copy requires string or an input collection",
+    "18: c_reply snapshots require List<int64>, Map<int64, int64> or Set<int64>",
+    "19: c_reply weak class IDs require a scalar answer",
+    "19: c_reply weak ID requires a matching provider class",
+    "97: c_reply weak ID requires a matching pre-existing class local",
+    "65: c_reply requires read-only weak access",
+    "35: c_reply forbids waits, loops and unverified statements",
+    "27: c_reply forbids waits, loops and unverified statements",
+    "57: c_reply permits string copies and comparisons only",
+    "57: c_reply forbids unsafe and atomic blocks"
+  ],
+  "hosts": {
+    "linux-x64": {
+      "build_ms": 525.81,
+      "checkpoint": {
+        "cancelled": 1,
+        "closed": 3,
+        "final": 0
+      },
+      "controls": {
+        "scalar166a": {
+          "baseline": {
+            "bytes": 255525,
+            "emit_ms": 314.77
+          },
+          "current": {
+            "bytes": 256992,
+            "emit_ms": 1003.96
+          }
+        },
+        "sync166": {
+          "baseline": {
+            "bytes": 258101,
+            "emit_ms": 269.49
+          },
+          "current": {
+            "bytes": 259568,
+            "emit_ms": 282.79
+          }
+        }
+      },
+      "installed_bindings": 9,
+      "installed_project_build_ms": 543.26,
+      "leak_detection": true,
+      "legacy_scalar": {
+        "acquisitions": 7,
+        "final": 0,
+        "peak": 184,
+        "releases": 7,
+        "sites_per_mode": 11,
+        "unicode_faults": 4
+      },
+      "legacy_sqlite": {
+        "calls": 12,
+        "cancel": 1,
+        "db": 5,
+        "drops": 5,
+        "final": 0,
+        "guards": 7,
+        "peak": 1760,
+        "rejected": 6,
+        "sites_per_mode": 18,
+        "sqlite_live": 0,
+        "stmt": 5,
+        "stops": 2,
+        "suppressed": 2
+      },
+      "probe": {
+        "bridges": 8,
+        "bytes": 383923,
+        "counts": {
+          "attempts": 153,
+          "final": 0,
+          "owners": 38,
+          "peak": 2097369,
+          "pending": 0,
+          "releases": 38
+        },
+        "emit_ms": 497.19
+      },
+      "sanitized": true,
+      "sqlite_final": 0,
+      "widgets": {
+        "delivered": 8,
+        "live": 0,
+        "rejected": 1,
+        "rgb_sha256": "487b10f542395452276a1b6c3dd1f1ebf5b3b7c6a245eee586faf4d8035e8fee"
+      }
+    },
+    "macos-arm64": {
+      "build_ms": 170.75,
+      "checkpoint": {
+        "cancelled": 1,
+        "closed": 3,
+        "final": 0
+      },
+      "controls": {
+        "scalar166a": {
+          "baseline": {
+            "bytes": 257237,
+            "emit_ms": 145.11
+          },
+          "current": {
+            "bytes": 258448,
+            "emit_ms": 148.7
+          }
+        },
+        "sync166": {
+          "baseline": {
+            "bytes": 260021,
+            "emit_ms": 116.65
+          },
+          "current": {
+            "bytes": 261232,
+            "emit_ms": 111.62
+          }
+        }
+      },
+      "installed_bindings": 9,
+      "installed_project_build_ms": 170.28,
+      "leak_detection": false,
+      "legacy_scalar": {
+        "acquisitions": 7,
+        "final": 0,
+        "peak": 184,
+        "releases": 7,
+        "sites_per_mode": 11,
+        "unicode_faults": 4
+      },
+      "legacy_sqlite": {
+        "calls": 12,
+        "cancel": 1,
+        "db": 5,
+        "drops": 5,
+        "final": 0,
+        "guards": 7,
+        "peak": 984,
+        "rejected": 6,
+        "sites_per_mode": 18,
+        "sqlite_live": 0,
+        "stmt": 5,
+        "stops": 2,
+        "suppressed": 2
+      },
+      "probe": {
+        "bridges": 8,
+        "bytes": 387875,
+        "counts": {
+          "attempts": 153,
+          "final": 0,
+          "owners": 38,
+          "peak": 2097369,
+          "pending": 0,
+          "releases": 38
+        },
+        "emit_ms": 208.81
+      },
+      "sanitized": true,
+      "sqlite_final": 0,
+      "widgets": {
+        "delivered": 8,
+        "live": 0,
+        "rejected": 1,
+        "rgb_sha256": "487b10f542395452276a1b6c3dd1f1ebf5b3b7c6a245eee586faf4d8035e8fee"
+      }
+    },
+    "windows-x64": {
+      "build_ms": 1941.32,
+      "checkpoint": {
+        "cancelled": 1,
+        "closed": 3,
+        "final": 0
+      },
+      "controls": {
+        "scalar166a": {
+          "baseline": {
+            "bytes": 256433,
+            "emit_ms": 1392.33
+          },
+          "current": {
+            "bytes": 257644,
+            "emit_ms": 1501.68
+          }
+        },
+        "sync166": {
+          "baseline": {
+            "bytes": 259125,
+            "emit_ms": 1478.53
+          },
+          "current": {
+            "bytes": 260336,
+            "emit_ms": 1381.17
+          }
+        }
+      },
+      "installed_bindings": 9,
+      "installed_project_build_ms": 1998.14,
+      "leak_detection": false,
+      "legacy_scalar": {
+        "acquisitions": 7,
+        "final": 0,
+        "peak": 184,
+        "releases": 7,
+        "sites_per_mode": 11,
+        "unicode_faults": 4
+      },
+      "legacy_sqlite": {
+        "calls": 12,
+        "cancel": 1,
+        "db": 5,
+        "drops": 5,
+        "final": 0,
+        "guards": 7,
+        "peak": 752,
+        "rejected": 6,
+        "sites_per_mode": 18,
+        "sqlite_live": 0,
+        "stmt": 5,
+        "stops": 2,
+        "suppressed": 2
+      },
+      "probe": {
+        "bridges": 8,
+        "bytes": 385965,
+        "counts": {
+          "attempts": 153,
+          "final": 0,
+          "owners": 38,
+          "peak": 2097369,
+          "pending": 0,
+          "releases": 38
+        },
+        "emit_ms": 1719.58
+      },
+      "sanitized": false,
+      "sqlite_final": 0,
+      "widgets": {
+        "delivered": 8,
+        "live": 0,
+        "rejected": 1,
+        "rgb_sha256": "487b10f542395452276a1b6c3dd1f1ebf5b3b7c6a245eee586faf4d8035e8fee"
+      }
+    }
+  }
+}

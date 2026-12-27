@@ -607,6 +607,66 @@ must not block waiting for a queued handler. General C function pointers,
 retained synchronous handlers and foreign-thread execution remain unsupported.
 `NativeCallback` still reports queue admission and dispatches separately.
 
+#### Ordered reply ABI
+
+The [ordered form](syntax.md#ordered-synchronous-replies) keeps the same
+ticket, task, thread, atomic guard, cleanup and failure rules. For example,
+a provider returning its own status can ask a two-input predicate.
+
+```c
+int64_t decide(int64_t seed,
+               int (*policy)(uint64_t ticket, int64_t left, int64_t right, _Bool *out),
+               uint64_t ticket);
+```
+
+The final provider parameters are always the exact function pointer
+and ticket. The callback receives the ticket first, the following input
+groups in order and one output group last. No variadic arguments or
+generic function pointer casts are permitted.
+
+| Logical slot | Input group | Output group |
+| --- | --- | --- |
+| Scalar | Exact C value as above | Writable pointer to that C type |
+| Verified record | Native struct by value | Writable pointer to that struct |
+| Copied text | `const uint8_t *, uint64_t length` | `uint8_t *, uint64_t capacity, uint64_t *written` |
+| List or set snapshot | `const int64_t *, uint64_t count` | Unsupported |
+| Map snapshot | Key array and count, then value array and count, each as for lists | Unsupported |
+| Weak class | `uint64_t` ID originally supplied to this provider | Unsupported |
+
+1. Validate records against the actual target headers. A complete record
+   may occupy at most 4,096 bytes. Existing member, extent, offset,
+   alignment and identity checks apply recursively. Pointers, bitfields,
+   unions, flexible arrays, managed fields and unverified layouts need
+   adapters. Field copies never use padding as data.
+2. For text the combined input and answer budget is 1,048,576 UTF-8
+   bytes per callback. Preserve embedded NUL. Validate and materialize
+   independent inputs before the handler. A zero-length range can use
+   null. The caller owns the output buffer and a separate aligned length
+   slot. Stage the complete answer, check capacity and cancellation, then
+   publish bytes and length. Capacity failure leaves both untouched.
+   There is no length probe, implicit retry or truncation. Input and
+   output bytes may overlap because all input reads finish first.
+3. Copy at most 1,024 elements per snapshot in supplied order. Map
+   counts must match. Reject duplicate map keys and set entries.
+   Count and address arithmetic, alignment and null checks precede
+   array reads. Native code guarantees readable, stable ranges through
+   the copy and writable output storage through completion. The runtime
+   cannot verify the actual extent of foreign storage.
+4. Each weak provider argument registers a separate call-only ID in
+   the typed stack frame. IDs and tickets share a non-recycling serial.
+   C may echo an ID for a matching input during this call. It must never
+   retain or forward it. Matching resolves only a weak observation.
+   Normal weak reads revalidate the target. Neither a managed address
+   nor its control block is a native argument. Stale, wrong-class and
+   unknown IDs cannot reach the handler.
+5. The dispatch scratch scope tracks materialized strings, snapshot
+   owners and weak controls. Drop them on normal and rejected paths
+   or unwind to the callback boundary on failure. The entry owns any
+   staged string answer until commit or discard, including cancellation
+   at the exit checkpoint. Retire the active ticket before releasing
+   argument observations or forwarding a pending exception. No cleanup
+   step needs another allocation.
+
 The experimental iOS Simulator host uses a separate, fixed lifecycle bridge,
 not the general C callback ABI described here. It invokes `main()` during
 UIKit launch and optional entry-module lifecycle hooks synchronously on the

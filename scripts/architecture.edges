@@ -832,9 +832,17 @@ include driver/debug/task_snapshot.h compiler/src/debug/task_layout.h
 # 16.6. Resolve handler visibility in the caller, then walk the current
 # compilation's functions once their direct helper targets are known.
 call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover_reply->require_visible
-context compiler/src/sema/sema_specialization.c verify_replies->functions
+context compiler/src/sema/sema_specialization.c verify_reply_mode->functions
 
 # 16.6A. External reply arguments reuse scalar lookup and the parser's
 # token-specific diagnostic for unsupported or nullable types.
 call compiler/src/frontend/parser_external.c compiler/src/core/compiler.c reply_scalar->syntax_error
 call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c reply_scalar->type_of
+
+# Phase 17. Contextual slots use the existing diagnostic and type registry.
+call compiler/src/frontend/parser_external.c compiler/src/core/compiler.c parse_reply_parameter->syntax_error
+call compiler/src/frontend/parser_external.c compiler/src/core/compiler.c reply_slot->syntax_error
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c reply_slot->intern_struct
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c reply_slot->map_type
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c reply_slot->type_of
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c reply_slot->value_list_type

@@ -1020,6 +1020,10 @@ writer accepted or whether a visitor should stop.
   Stopping at 5 leaves 7 unread. Returning or throwing releases the
   statement before its database. No callback enters Meo from C.
 
+- **The provider supplies several inputs or copied data.** Use an
+  [ordered reply](#generate-an-ordered-synchronous-reply) if every
+  lifetime fits the synchronous call.
+
 - **Meo must supply a scalar during the call.** Use the
   [reviewed reply form](#generate-a-synchronous-scalar-reply) only
   when the provider can stop and release its state synchronously.
@@ -1044,6 +1048,63 @@ python -B tests/harness/native_sync_tests.py --compiler <meo> --sqlite <sqlite-a
 The SQLite test uses Clang and `ar` on POSIX. Add `--sanitize` there to
 instrument its runtime and native probes. See the
 [callback review](../records/phase-15/replies.md) for the tested scope.
+
+### Generate an ordered synchronous reply
+
+Use a fixed C prototype for a named, noncapturing handler. The provider
+can compute its inputs independently. For example, this review matches
+the [two-input comparator](../../tests/fixtures/reply17/provider.h) whose
+provider takes one seed and returns its own status.
+
+```json
+{
+  "decide": {
+    "reply": {
+      "provider": ["int64"],
+      "result": "int64",
+      "inputs": ["int64", "int64"],
+      "output": "bool",
+      "lifetime": "call",
+      "thread": "caller",
+      "reentrant": false,
+      "stop": 1,
+      "cleanup": "before-return"
+    }
+  }
+}
+```
+
+`provider` contains only the zero to four native seed or weak ID slots.
+`inputs` describes one to four logical handler parameters. Leave the
+ticket, callback and output pointers out of both arrays. The author tool
+checks every expanded C position against the [ordered ABI](../language/io-and-native.md#ordered-reply-abi).
+Change the reviewed signature whenever a position or its meaning changes,
+even when the C layout is identical. Reinspect changed headers and their
+dependencies before publishing a replacement.
+
+For a record, use the measured tag such as `"struct Box"`. The generator
+declares `Bound_Box` with its nested dependencies in order. Include the
+provider header before `bindings.h` in the package. Use a verified tagged
+adapter for a type that cannot be identified by the generator. A
+handwritten declaration can also use an explicit C typedef mapping.
+
+Add the matching contract inside `reply` for each kind present. Omit
+contracts for unused kinds. See [all example decisions](../../tests/harness/native_ordered_reply_tests.py)
+and the [Meo handlers](../../tests/fixtures/reply17/main.meo).
+
+| Slot spelling | Required review field and exact value |
+| --- | --- |
+| `copy string` | `"text": {"encoding":"UTF-8","unit":"bytes","limit":1048576,"input":"copy","output":"caller-buffer","capacity":"argument","retain":false,"release":"after-dispatch"}` |
+| `copy List<int64>`, `copy Map<int64, int64>`, `copy Set<int64>` | `"snapshots": {"direction":"input","count":"per-array","order":"insertion","limit":1024,"duplicate":"reject","ownership":"copy","release":"after-dispatch"}` |
+| `weak Item` | `"handles": {"owner":"caller","lifetime":"call","access":"weak-read","expired":"null","unknown":"stop","retain":false,"forward":false}` |
+
+For weak IDs, provide the class in the same Meo module and list the
+matching type in `provider`. The native parameter is an opaque integer
+for this call. Review the actual provider implementation for range
+validity, stop handling, ownership, thread affinity and retention.
+Header inspection cannot establish those promises. Keep borrowed
+strings, live container storage, callbacks that outlive the call and
+object-valued answers behind separately reviewed APIs.
 
 ### Generate a synchronous scalar reply
 

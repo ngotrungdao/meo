@@ -1,4 +1,5 @@
 #include "sema_internal.h"
+#include <string.h>
 
 static int ios_lifecycle_callback_name(const char *name) {
     static const char *callbacks[] = {
@@ -439,6 +440,75 @@ void validate_specialization_types(void) {
     }
 }
 
+static int same_reply_inputs(Binding *a, Binding *b) {
+    for (; a && b; a = a->next, b = b->next) {
+        if (a->type != b->type || a->list_type != b->list_type) return 0;
+        if (a->type == WEAK && !a->list_type &&
+            reference_class(a->class_name, 0) != reference_class(b->class_name, 0)) return 0;
+    }
+    return !a && !b;
+}
+
+/* Native fields are declared in dependency order. Avoid expanding repeated
+   subtrees of a nested record more than once. Clang checks the final size. */
+static void check_reply_record(StructType *record, const char *path) {
+    if (!record->native_struct || record->native_opaque || record->managed)
+        fail("c_reply requires a complete pointer-free extern C struct at %s", path);
+    if (record->reply_checked) return;
+    for (Binding *f = record->fields; f; f = f->next) {
+        locate(f->declaration);
+        StructType *nested = struct_for_type(f->type);
+        if (nested) {
+            size_t n = strlen(path) + strlen(f->name) + 2;
+            char *child = allocate(n);
+            snprintf(child, n, "%s.%s", path, f->name);
+            check_reply_record(nested, child);
+        } else if (!is_primitive_scalar(f->type) || f->native_field_count > 4096)
+            fail("c_reply ineligible record field %s.%s", path, f->name);
+    }
+    record->reply_checked = 1;
+}
+
+static void check_reply_shape(Function *fn, Binding *reply) {
+    locate(reply->declaration);
+    if (reply->next || fn->atomic_safe || !is_primitive_scalar(fn->external_result) ||
+        fn->external_owned_result || fn->external_borrowed_result || fn->external_erased_result)
+        fail("c_reply requires a final marker and ordinary scalar provider result");
+    unsigned count = 0;
+    for (Binding *p = fn->parameters; p != reply; p = p->next) {
+        locate(p->declaration);
+        if (++count > 4 || (!is_primitive_scalar(p->type) && p->type != WEAK) ||
+            p->native_pointer || p->native_erased_pointer || p->native_string_depth ||
+            p->native_nullable || p->native_take_policy || p->native_release_nonzero)
+            fail("c_reply requires zero to four positional provider scalars or weak class IDs");
+        if (p->type == WEAK) {
+            if (!is_primitive_scalar(reply->reply_output))
+                fail("c_reply weak class IDs require a scalar answer");
+            resolve_parameter(fn, p);
+            if (!p->class_type || p->class_type->interface_type || p->class_type->task_result ||
+                p->class_type->channel_message || p->class_type->generic_instance)
+                fail("c_reply weak ID requires a concrete class");
+        }
+    }
+    for (Binding *p = reply->reply_inputs; p; p = p->next) {
+        locate(p->declaration);
+        StructType *record = struct_for_type(p->type);
+        if (record) check_reply_record(record, record->name.text);
+        if (p->type != WEAK) continue;
+        if (!is_primitive_scalar(reply->reply_output))
+            fail("c_reply snapshots and weak class IDs require a scalar answer");
+        if (p->list_type) continue;
+        p->class_type = reference_class(p->class_name, 0);
+        Binding *source = fn->parameters;
+        while (source != reply && (source->type != WEAK || source->class_type != p->class_type))
+            source = source->next;
+        if (source == reply) fail("c_reply weak ID requires a matching provider class");
+    }
+    locate(reply->reply_result->declaration);
+    StructType *result = struct_for_type(reply->reply_output);
+    if (result) check_reply_record(result, result->name.text);
+}
+
 static int same_external_signature(Function *left, Function *right) {
     Binding *a = left->parameters, *b = right->parameters;
     if (left->external_result != right->external_result ||
@@ -459,6 +529,8 @@ static int same_external_signature(Function *left, Function *right) {
             a->native_struct_array != b->native_struct_array ||
             a->native_string_depth != b->native_string_depth ||
             a->reply_input != b->reply_input || a->reply_output != b->reply_output ||
+            !same_reply_inputs(a->reply_inputs, b->reply_inputs) ||
+            (a->type == WEAK && reference_class(a->class_name, 0) != reference_class(b->class_name, 0)) ||
             a->native_nullable != b->native_nullable)
             return 0;
     return !a && !b;
@@ -586,7 +658,14 @@ void validate_functions(int require_main) {
                        parameter->type == BOOL || parameter->type == CHAR4 ||
                        parameter->type == FLOAT || parameter->type == FLOAT32)))
                     fail("c_out string requires scalar or c_in string inputs");
-                if (parameter->type == C_REPLY) {
+                if (parameter->type == WEAK && (!reply_provider(function) ||
+                    !reply_parameter(function)->reply_inputs)) {
+                    locate(parameter->declaration);
+                    fail("weak class IDs require a parenthesized c_reply");
+                }
+                if (parameter->type == C_REPLY && parameter->reply_inputs) {
+                    check_reply_shape(function, parameter);
+                } else if (parameter->type == C_REPLY) {
                     Binding *seed = function->parameters;
                     if (parameter != seed->next || parameter->next || seed->type != parameter->reply_input ||
                         seed->native_pointer || seed->native_erased_pointer || seed->native_string_depth ||
@@ -685,5 +764,19 @@ void validate_functions(int require_main) {
                      function->name.text);
         }
         validate_parameters(function);
+    }
+    unsigned next_reply = 0;
+    for (Function *fn = meo_context->functions; fn; fn = fn->next) {
+        if (!reply_provider(fn)) continue;
+        Binding *reply = reply_parameter(fn);
+        if (!reply->reply_inputs) continue;
+        reply->reply_id = 0;
+        for (Function *other = meo_context->functions; other != fn; other = other->next) {
+            if (reply_provider(other) && same_external_signature(fn, other)) {
+                reply->reply_id = reply_parameter(other)->reply_id;
+                break;
+            }
+        }
+        if (!reply->reply_id) reply->reply_id = ++next_reply;
     }
 }

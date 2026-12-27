@@ -82,12 +82,14 @@ def rejections(p, app):
     p.generate(error="functions.listen_events")
     p.review(decisions_now)
     header = p.pkg / "vendor.h"
-    code = header.read_text()
-    put(header, code.replace("typedef void (*Notify)", "typedef int (*Notify)"))
+    # Preserve the original bytes even when the fixture was archived on
+    # another host. Text I/O normalizes CRLF and changes the author hash.
+    code = header.read_bytes()
+    header.write_bytes(code.replace(b"typedef void (*Notify)", b"typedef int (*Notify)"))
     p.generate(error="changed")
     p.inspect(decisions_now)
     p.review(decisions_now, error="fixed void callback")
-    put(header, code)
+    header.write_bytes(code)
     require(tree(p.out) == original and tree(p.pkg) == author and published(app) == outputs,
             "failed review or regeneration changed published or author files")
     require(run(p.compiler, "run", cwd=app) == "42", "prior consumer no longer works")

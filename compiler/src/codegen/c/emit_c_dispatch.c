@@ -126,6 +126,16 @@ static void named_signature(FILE *output, Function *function, const char *name, 
             if (parameter->next) fputs(", ", output);
             continue;
         }
+        if (parameter->type == C_REPLY && parameter->reply_inputs) {
+            fprintf(output, "int (*%s)(", emit_c_parameter_name(parameter));
+            emit_c_reply_parameters(output, parameter, 0);
+            fputs("), uint64_t", output);
+            continue;
+        }
+        if (function->external && parameter->type == WEAK) {
+            fprintf(output, "uint64_t %s, ", emit_c_parameter_name(parameter));
+            continue;
+        }
         if (parameter->type == C_REPLY) {
             fprintf(output, "int (*%s)(uint64_t, %s, %s *), uint64_t",
                     emit_c_parameter_name(parameter), emit_c_reply_abi(parameter->reply_input),

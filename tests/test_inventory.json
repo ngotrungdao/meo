@@ -794,6 +794,17 @@
       "command": ["{python}", "-B", "tests/harness/native_scalar_reply_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/scalar.json"]
     },
     {
+      "id": "native-ordered-replies",
+      "subsystem": "compiler and native author tooling",
+      "rules": ["17.1.1", "17.1.2", "17.1.3", "17.1.4", "17.1.5", "17.1.6", "17.1.7", "17.1.8", "17.2.1", "17.2.2", "17.2.3", "17.2.4", "17.2.5", "17.2.6", "17.2.7", "17.2.8", "17.3.1", "17.3.2", "17.3.3", "17.3.4", "17.3.5", "17.3.6", "17.3.7", "17.3.8", "17.4.1", "17.4.2", "17.4.3", "17.4.4", "17.4.5", "17.4.6", "17.4.7", "17.4.8", "17.5.1", "17.5.2", "17.5.3", "17.5.4", "17.5.5", "17.5.6", "17.5.7", "17.5.8"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "Clang on POSIX"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "Check ordered callbacks, by-value records, UTF-8 copies, snapshots, weak IDs, rollback and every allocation failure.",
+      "command": ["{python}", "-B", "tests/harness/native_ordered_reply_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/ordered.json"]
+    },
+    {
       "id": "native-records",
       "subsystem": "compiler and offline native author tooling",
       "rules": ["16.4.1", "16.4.1a", "16.4.1b", "16.4.2", "16.4.3", "16.4.3a", "16.4.4", "16.4.5", "16.4.6", "16.4.7", "16.4.8"],

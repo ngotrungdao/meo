@@ -9,6 +9,7 @@
 #include "emit_c_literals.h"
 #include "emit_c_map.h"
 #include "emit_c_names.h"
+#include "emit_c_reply.h"
 #include "emit_c_runtime.h"
 #include "emit_c_statics.h"
 #include "emit_c_statements.h"
@@ -58,7 +59,8 @@ static void emit_scalar_replies(FILE *stream, Function *functions) {
     fputs(meo_reply_runtime, stream);
     for (Function *fn = functions; fn; fn = fn->next) {
         if (!fn->reachable || !reply_provider(fn)) continue;
-        Binding *reply = fn->parameters->next;
+        Binding *reply = reply_parameter(fn);
+        if (reply->reply_inputs) continue;
         Type input = reply->reply_input, output = reply->reply_output;
         if (emitted[input][output]) continue;
         emitted[input][output] = 1;
@@ -301,6 +303,11 @@ static void collect_unit_contracts(MeoSourceBuild *build, FILE *scratch) {
                     if (tag) fprintf(scratch, "struct %s;\n", tag);
                     else requires_headers = 1;
                 }
+                if (p->reply_inputs) {
+                    if (struct_for_type(p->reply_output)) requires_headers = 1;
+                    for (Binding *slot = p->reply_inputs; slot; slot = slot->next)
+                        if (struct_for_type(slot->type)) requires_headers = 1;
+                }
                 if (p->type == TEXT) fputs("struct meo_utf8_view;\n", scratch);
                 if (p->native_string_depth > 0)
                     fprintf(scratch, "struct meo_utf8_view_%d;\n", p->native_string_depth);
@@ -329,6 +336,11 @@ static int signature_uses_typedef(Function *fn) {
     for (Binding *p = fn->parameters; p; p = p->next) {
         record = struct_for_type(p->type);
         if (record && !native_tag(record)) return 1;
+        if (p->type == C_REPLY && p->reply_inputs) {
+            if (struct_for_type(p->reply_output)) return 1;
+            for (Binding *s = p->reply_inputs; s; s = s->next)
+                if (struct_for_type(s->type)) return 1;
+        }
     }
     return 0;
 }
@@ -501,6 +513,10 @@ void emit_program(MeoSourceBuild *build) {
                         "__builtin_classify_type(*(struct __meo_shadow_%s *)0), "
                         "\"expected C struct %s\");\n", record, tag, record);
             }
+            if (structure->reply_checked)
+                fprintf(external_declarations,
+                        "_Static_assert(sizeof(%s%s) <= 4096, \"c_reply record exceeds 4096 bytes\");\n",
+                        prefix, record);
             /* Report a bad member before any consequent size/alignment change. */
             for (Binding *field = structure->fields; field; field = field->next) {
                 const char *name = field->native_field_name;
@@ -634,6 +650,8 @@ void emit_program(MeoSourceBuild *build) {
     /* Managed results need their generated layout before the package bridge. */
     for (MapType *type = meo_context->map_types; type; type = type->next)
         emit_c_map_type(ctx->output, &ctx->temporary_id, type);
+    if (ctx->features & USE_REPLY)
+        emit_c_ordered_replies(ctx->output, meo_context->struct_layouts, meo_context->functions);
     emit_c_struct_collection_copies(ctx->output);
     for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
         emit_c_class(ctx->output, class_type);

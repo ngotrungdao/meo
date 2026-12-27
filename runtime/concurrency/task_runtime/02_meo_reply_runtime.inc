@@ -95,6 +95,31 @@ static void meo_reply_close(MeoReplyCall *call) {
     if (call->failed) meo_exception_forward();
 }
 
+/* External ranges are a provider promise. Reject invalid shapes and
+   overflowing address arithmetic before the first read. */
+static int meo_reply_range(const void *p, uint64_t count, size_t width, size_t align) {
+    return !count || (p && (uintptr_t)p % align == 0 &&
+                       count <= (UINTPTR_MAX - (uintptr_t)p) / width);
+}
+
+static int meo_reply_text_output(uint8_t *bytes, uint64_t capacity, uint64_t *written) {
+    if (!meo_reply_range(bytes, capacity, 1, 1) ||
+        !meo_reply_range(written, 1, sizeof(*written), _Alignof(uint64_t))) return 0;
+    return !capacity || (uintptr_t)bytes + capacity <= (uintptr_t)written ||
+           (uintptr_t)written + sizeof(*written) <= (uintptr_t)bytes;
+}
+
+static int meo_reply_text_input(const uint8_t *bytes, uint64_t count, size_t *remaining) {
+    if (count > *remaining || !meo_reply_range(bytes, count, 1, 1)) return 0;
+    size_t bad = 0;
+    *remaining -= (size_t)count;
+    return meo_string_valid_utf8(meo_string_view((const char *)bytes, (size_t)count), &bad);
+}
+
+static int meo_reply_elements(const int64_t *values, uint64_t count) {
+    return count <= 1024 && meo_reply_range(values, count, sizeof(*values), _Alignof(int64_t));
+}
+
 /* Generate one small typed bridge per reachable pair. The first member
    gives the common guard access to the call without erasing any function
    pointer type. The provider sees only its own exact C signature.

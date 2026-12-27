@@ -113,6 +113,66 @@ def tagged_result(api, ctype, spec):
     return checks + offsets
 
 
+def ordered_slot(surface, records, slot, answer):
+    if slot == "copy string":
+        if answer:
+            return slot, ["uint8_t *", "uint64_t", "uint64_t *"]
+        return slot, ["const uint8_t *", "uint64_t"]
+    if slot.startswith("copy "):
+        pair = ["const int64_t *", "uint64_t"]
+        return slot, [*pair, *pair] if slot.startswith("copy Map") else pair
+    if slot.startswith("weak "):
+        return slot, ["uint64_t"]
+    if slot.startswith("struct "):
+        declare(surface["api"], slot, records)
+        row = surface["api"][slot]
+        require(row["layout"]["size_bits"] <= 32768, "reply record exceeds 4096 bytes")
+        return record_name(slot), [slot + (" *" if answer else "")]
+    return slot, [REPLY_ABI[slot] + (" *" if answer else "")]
+
+
+def exact_reply_slot(t, spelling):
+    quals = [dict(depth=1, qualifiers="const")] if spelling.startswith("const ") else []
+    return (t["spelling"] == spelling and t["qualifiers"] == quals and not t["array_bounds"] and
+            "unresolved" not in t and "declared" not in t and "function" not in t and
+            t["pointer_depth"] == spelling.count("*"))
+
+
+def ordered_binding(surface, symbol, api, spec):
+    records, seeds, abi, slots, args = {}, [], [], [], ["uint64_t"]
+    for i, seed in enumerate(spec["provider"]):
+        name, types = ordered_slot(surface, records, seed, False)
+        prefix = "w" if seed.startswith("weak ") else "v"
+        seeds.append(f"{name} {prefix}_arg{i}")
+        abi.extend(types)
+    for slot in spec["inputs"]:
+        name, types = ordered_slot(surface, records, slot, False)
+        slots.append(name)
+        args.extend(types)
+    out, types = ordered_slot(surface, records, spec["output"], True)
+    args.extend(types)
+    result = spec["result"]
+    co = REPLY_ABI[result]
+    params = api.get("parameters", [])
+    require(symbol[0].isalpha() and prototype(api) and not api.get("requires_wrapper") and
+            exact_reply_slot(api["result"], co) and len(params) == len(abi) + 2 and
+            all(exact_reply_slot(t, s) for t, s in zip(params, abi)) and
+            exact_reply_slot(params[-1], "uint64_t"), "reply provider prototype mismatch")
+    cb = params[-2]
+    fn = cb.get("function", {})
+    require(cb["pointer_depth"] == 1 and not cb["qualifiers"] and not cb["array_bounds"] and
+            "declared" not in cb and "unresolved" not in cb and prototype(fn) and
+            exact_reply_slot(fn["result"], "int") and len(fn["parameters"]) == len(args) and
+            all(exact_reply_slot(t, s) for t, s in zip(fn["parameters"], args)),
+            "reply callback prototype mismatch")
+    seeds.append(f"c_reply<({', '.join(slots)}), {out}> v_policy")
+    abi.append(f"int (*)({', '.join(args)})")
+    abi.append("uint64_t")
+    return dict(outcome="direct binding", local=symbol, external=symbol, unit=[], records=records,
+                declaration=f'extern "C" {result} {symbol}({", ".join(seeds)});',
+                prototype=f"{co} {symbol}({', '.join(abi)});")
+
+
 def reply_binding(symbol, api, spec):
     """The compiler supplies the trampoline and ticket. Never guess the ABI."""
     def exact(t, spelling):
@@ -153,6 +213,8 @@ def lower(surface, symbol, entry):
         require(not api.get("attributes") and not api.get("parameter_attributes"),
                 "unreviewed ABI attributes")
     if "reply" in entry:
+        if "inputs" in entry["reply"]:
+            return ordered_binding(surface, symbol, api, entry["reply"])
         return reply_binding(symbol, api, entry["reply"])
     if "byte_adapter" in entry:
         return byte_adapter(symbol, api, entry)

@@ -44,6 +44,7 @@ and [verification record](../guides/verification.md).
 | What does a branch, call or failure guarantee? | [Flow](control-flow.md), [functions, closures and exceptions](functions-and-closures.md) |
 | Who can access a declaration? | [Classes and modules](classes-and-modules.md), [visibility prefixes](syntax.md#ownership-and-visibility-prefixes) |
 | What may suspend or cross an isolate? | [Concurrency](concurrency.md), [asynchronous operations](async-runtime.md) |
+| How does C request an immediate answer? | [Ordered replies](syntax.md#ordered-synchronous-replies), [exact ABI and lifetime rules](io-and-native.md#ordered-reply-abi) |
 | What crosses the native boundary? | [Static state and native I/O](io-and-native.md), [resource transfers](syntax.md#explicit-resource-transfers) |
 | Which APIs can move to packages? | [Core language and standard library boundary](core-library-boundary.md) |
 | How is the language implemented and tested? | [Compiler](../architecture/compiler.md), [runtime](../architecture/runtime.md), [current status](../guides/status.md), [platform matrix](../architecture/platform-support.md#current-platform-matrix), [test inventory](../../tests/test_inventory.json), [macOS linker audit](../records/audits/macos-lld-trace-audit.md) |

@@ -4108,6 +4108,60 @@ extern "C" int64 query(int64 v_seed, c_reply_int64 v_policy);
 `c_reply_int64` and `c_reply<int64, int64>` select the same C signature,
 runtime guard and handler checks. Existing packages need no migration.
 
+### Ordered synchronous replies
+
+Use parentheses around one to four positional handler inputs when the
+provider chooses the values. The provider takes zero to four explicit
+scalar or weak-ID arguments followed by the marker. Its scalar return
+type is independent of the handler answer. The unparenthesized form
+above retains its original constraints.
+
+```meo
+extern "C" int64 decide(int64 v_seed, c_reply<(int64, int64), bool> v_policy);
+
+bool less(int64 v_a, int64 v_b) { return v_a < v_b; }
+
+int64 checkOrder() {
+    unsafe { return decide(2, less); }
+}
+```
+
+The provider can compare the seed with a computed value, make another
+comparison or stop. Only the provider arguments are expressions. Evaluate
+each once in order before entering C. The handler must name a visible
+non-generic top-level Meo function with exactly the declared positional
+types and answer. The compiler checks direct helpers transitively.
+No implicit numeric conversions, captures, recursion, indirect calls,
+suspension, loops, mutable shared state, unsafe handler code or entry
+from `finally` are permitted. Calls require an explicit `unsafe` boundary.
+
+| Marker slot | Handler binding | Permitted answer |
+| --- | --- | --- |
+| Any scalar from the scalar form above | Ordinary `v_` value | Scalar, approved record or copied string |
+| Complete pointer-free `extern "C" struct` | Independent `v_` record, including nested records and checked fixed fields | Same choices as scalars |
+| `copy string` | Owned UTF-8 string value, with local copies and comparisons | Use `copy string` to return text |
+| `copy List<int64>`, `copy Map<int64, int64>`, `copy Set<int64>` | Read-only `w_` observation of a private snapshot | Scalar only |
+| `weak Item` | Existing `Item w_item` with guarded scalar reads | Scalar only |
+
+A snapshot or weak ID anywhere in the signature restricts the answer
+to a scalar. Native records allow value construction, checked field
+reads and writes to local copies. String concatenation, retained views,
+address-taking, class mutation and collection mutation are outside this
+subset. Snapshot access includes count, checked list indexing, map
+lookup and membership where defined. Use the normal `?.` and `??`
+rules, including for missing keys. The provider cannot acquire an owner.
+
+```meo
+class Item { int64 v_number; }
+extern "C" int64 consult(weak Item w_source, c_reply<(weak Item), int64> v_read);
+int64 number(Item w_item) { return w_item?.v_number ?? -1; }
+```
+
+Pass a matching existing local owner or weak local. Observe an embedded
+child through a weak local. An expired observer reads as null. An unknown
+ID stops dispatch before any field read. See the [C layouts and ownership
+rules](io-and-native.md#ordered-reply-abi) and the [working examples](../../tests/fixtures/reply17/main.meo).
+
 ### Retained native callbacks
 
 Desktop executables can register a named `void(int64)` Meo function for

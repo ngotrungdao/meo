@@ -20,6 +20,12 @@ instruction.
 | iOS simulator / Apple clang smoke | Feasibility smoke path | Limited CI smoke coverage only |
 | Pico 2 / RP2350 | Feasibility experiments only | No validated target support |
 
+The [ordered callback ABI](../language/io-and-native.md#ordered-reply-abi)
+uses each host's Clang record layout and calling convention. The
+[callback regression](../../tests/harness/native_ordered_reply_tests.py)
+covers Windows x64, WSL Linux x64 and experimental macOS arm64.
+No mobile or embedded callback support is implied.
+
 [Installed tooling verification](../guides/installation.md#tests) has separate
 CLI/LSP, native LLDB DAP and desktop VS Code results. Windows uses the
 full bundled debugger. Linux and experimental macOS require a host adapter.

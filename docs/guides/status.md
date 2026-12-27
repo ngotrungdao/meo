@@ -66,8 +66,12 @@ The current compiler supports:
   with four pending values, explicit dispatch and final acknowledgement.
   [Immediate replies](native-review.md#choose-where-a-callback-gets-its-answer)
   support [`c_reply<Input, Output>`](../language/syntax.md#synchronous-scalar-replies) for named scalar handlers
-  on the calling thread. Applications can also decide between cursor calls.
-  General synchronous Meo callbacks and public byte events remain deferred.
+  on the calling thread. [Ordered replies](../language/syntax.md#ordered-synchronous-replies)
+  also support up to four inputs, verified native records, explicit UTF-8
+  copies, bounded integer snapshots and call-only weak IDs. The
+  [review format](native-review.md#generate-an-ordered-synchronous-reply)
+  separates provider results from handler answers. Retained synchronous
+  handlers, arbitrary closures and public byte events remain deferred.
 - explicit class copies for eligible classes, including inherited fields,
   generic base/specialization fields and constructor bypass;
 - standard packages (`console`, `filesystem`, `process`, `net`, `text`,

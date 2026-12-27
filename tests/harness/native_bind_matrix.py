@@ -10,7 +10,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 CASES = """constants package-generation records event-queues event-registrations
 generated-events generated-resources call-plans fixed-fields deferred replies sync
-scalar-replies bundle""".split()
+scalar-replies ordered-replies bundle""".split()
 
 
 def main():

@@ -1,0 +1,16 @@
+import std.console { print };
+extern "C" int64 checkCopy(int64 v_mode, c_reply<(copy string), copy string> v_policy);
+extern "C" int64 exercise(int64 v_mode);
+string echo(string v_text) { return v_text; }
+
+void main() {
+    unsafe {
+        if (checkCopy(0, echo) != 42 || exercise(1) != 42) { return; }
+        {
+            Task<void> s_child = async { unsafe { exercise(2); } };
+            yield();
+        }
+        yield();
+        if (exercise(3) == 42) { print(42); }
+    }
+}

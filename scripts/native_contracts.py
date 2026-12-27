@@ -32,6 +32,47 @@ def explanation(value):
             "a specific reason is required")
 
 
+def ordered_reply(spec):
+    """Pin the logical slots independently of the flattened C prototype."""
+    fields(spec, ("lifetime", "thread", "reentrant", "stop", "cleanup", "provider",
+                  "result", "inputs", "output"), ("text", "snapshots", "handles"))
+    provider, inputs, result, out = spec["provider"], spec["inputs"], spec["result"], spec["output"]
+    require(isinstance(provider, list) and len(provider) <= 4 and
+            isinstance(inputs, list) and 1 <= len(inputs) <= 4, "reply arity is outside the approved range")
+    slots = [*provider, *inputs, result, out]
+    require(all(isinstance(t, str) for t in slots), "expected reply slot names")
+    handles = [t for t in provider if t.startswith("weak ")]
+    containers = ("copy List<int64>", "copy Map<int64, int64>", "copy Set<int64>")
+    require(result in REPLY_ABI and all(t in REPLY_ABI or t in handles for t in provider),
+            "reply provider requires scalars or weak IDs and a scalar result")
+    require(all(t in REPLY_ABI or t in handles or t in containers or t == "copy string" or
+                t.startswith("struct ") for t in inputs), "unsupported reply input or unbound weak ID")
+    require(out in REPLY_ABI or out == "copy string" or out.startswith("struct "),
+            "unsupported reply output")
+    snapshots = any(t in containers for t in inputs)
+    if handles or snapshots:
+        require(out in REPLY_ABI, "snapshots and weak IDs require a scalar answer")
+    if "copy string" in slots:
+        require(spec.get("text") == dict(encoding="UTF-8", unit="bytes", limit=1048576,
+                input="copy", output="caller-buffer", capacity="argument", retain=False,
+                release="after-dispatch"), "reply requires an explicit UTF-8 copy contract")
+    else:
+        require("text" not in spec, "unexpected text contract")
+    if snapshots:
+        require(spec.get("snapshots") == dict(direction="input", count="per-array", order="insertion",
+                limit=1024, duplicate="reject", ownership="copy", release="after-dispatch"),
+                "reply requires an explicit bounded snapshot contract")
+    else:
+        require("snapshots" not in spec, "unexpected snapshot contract")
+    if handles:
+        require(all(IDENT.fullmatch(t[5:]) for t in handles) and
+                spec.get("handles") == dict(owner="caller", lifetime="call", access="weak-read",
+                expired="null", unknown="stop", retain=False, forward=False),
+                "reply requires an explicit call-only weak ID contract")
+    else:
+        require("handles" not in spec, "unexpected handle contract")
+
+
 def scalar(ctype):
     return not ctype["pointer_depth"] and "base" in ctype and ctype["base"] != "void"
 
@@ -393,11 +434,15 @@ def expand(report, decisions):
             elif "reply" in decision:
                 fields(decision, ("reply",))
                 reply = decision["reply"]
-                types = ("input", "output") if "input" in reply or "output" in reply else ()
-                fields(reply, ("lifetime", "thread", "reentrant", "stop", "cleanup", *types))
-                for key in types:
-                    require(isinstance(reply[key], str) and reply[key] in REPLY_ABI,
-                            f"reply {key} must be a supported non-null scalar")
+                require(isinstance(reply, dict), "expected a reply object")
+                if "inputs" in reply:
+                    ordered_reply(reply)
+                else:
+                    types = ("input", "output") if "input" in reply or "output" in reply else ()
+                    fields(reply, ("lifetime", "thread", "reentrant", "stop", "cleanup", *types))
+                    for key in types:
+                        require(isinstance(reply[key], str) and reply[key] in REPLY_ABI,
+                                f"reply {key} must be a supported non-null scalar")
                 require(reply["lifetime"] == "call" and reply["thread"] == "caller" and
                         reply["reentrant"] is False and reply["cleanup"] == "before-return",
                         "reply requires caller-thread, non-reentrant execution and cleanup before return")

@@ -5,6 +5,7 @@
 
 const char *emit_c_type(Type type);
 const char *emit_c_reply_abi(Type type);
+void emit_c_reply_parameters(FILE *out, const Binding *reply, int named);
 const char *emit_c_reply_suffix(const Binding *reply);
 const char *emit_c_native_record(StructType *structure);
 int64_t emit_c_integer_min(Type type);

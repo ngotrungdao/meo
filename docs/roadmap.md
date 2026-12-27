@@ -7,6 +7,7 @@
 [Phase 12 — Developer CLI and debugger](#phase-12--developer-cli-and-debugger) · [Phase 13 — Developer tooling](#phase-13--developer-tooling) · [Phase 14 — C interoperability](#phase-14--c-interoperability)
 · [Phase 15 — Generating C bindings for third-party packages](#phase-15--generating-c-bindings-for-third-party-packages)
 · [Phase 16 — Expanding C interoperability for package authors](#phase-16--expanding-c-interoperability-for-package-authors)
+· [Phase 17 — Synchronous C callbacks](#phase-17--synchronous-c-callbacks)
 
 ## 11.1 — Pin the baseline
 
@@ -4170,3 +4171,340 @@ Publish reproducible commands and rollback instructions. Update the
 and this roadmap with measured results. Identify unsupported cases and
 unapproved proposals explicitly. Any missing cleanup evidence keeps the
 affected milestone open.
+
+## Phase 17 — Synchronous C callbacks
+
+**17.1 through 17.5 complete.** The approved
+[ordered reply form](language/syntax.md#ordered-synchronous-replies)
+supports one to four handler inputs and zero to four provider arguments.
+The provider can return its own scalar result. The
+[original scalar forms](language/syntax.md#synchronous-scalar-replies)
+retain their rules. See the [ABI and cleanup contract](language/io-and-native.md#ordered-reply-abi),
+[author workflow](guides/native-review.md#generate-an-ordered-synchronous-reply)
+and [three-host results](records/phase-17/ordered-replies.md).
+
+| Milestone | First useful case | Boundary to prove |
+| --- | --- | --- |
+| [17.1 Multiple parameters](#171--multiple-callback-parameters) | Compare two values supplied by C | Exact argument order, types and one answer |
+| [17.2 Unmanaged structs](#172--unmanaged-structs-by-value) | Transform a point or test a rectangle | Verified C layout and independent value copies |
+| [17.3 Strings](#173--explicit-string-copies) | Filter a UTF-8 label or supply replacement text | Explicit copies and a known owner on both sides |
+| [17.4 Collections](#174--bounded-collection-snapshots) | Inspect a list, map or set during a call | Bounded independent storage with deterministic cleanup |
+| [17.5 Classes](#175--opaque-handles-for-class-instances) | Consult an existing instance during a native decision | Call-scoped identity without a second owner |
+
+The [handwritten program](../tests/fixtures/reply17/main.meo) and
+[generated package](../tests/harness/native_ordered_reply_tests.py)
+use the same independent C provider. Verified records are limited to
+4 KiB each. Copied UTF-8 has a combined 1 MiB budget per callback.
+List, map and set inputs contain only int64 elements or pairs, up to
+1,024 entries each. Class inputs use read-only weak IDs. Both snapshots
+and IDs require scalar answers. Capturing, retained and foreign-thread
+synchronous handlers remain unsupported.
+
+### Phase 17 design and acceptance rules
+
+- Follow the [V1 rule hierarchy](language/specification.md#which-rule-governs),
+  [ownership rules](language/ownership.md) and
+  [Phase 16 acceptance rules](#phase-16-acceptance-rules). Each design step
+  must compare the documented rule, implementation and a reproducer.
+  Obtain [explicit approval](history/legacy-roadmap.md#17-open-issues-and-approval-gates)
+  before adopting new syntax, ABI, review schema, handler effects, ownership
+  or lifetime rules. The five subsets below were explicitly approved.
+  Additional forms require their own decisions.
+- Preserve `c_reply_int64`, all 144 existing `c_reply<Input, Output>` pairs,
+  ordinary imports, queued notifications and worker callbacks. Keep explicit
+  `unsafe` at the call site and visible `v_`, `s_`, `w_` and `e_` roles.
+  Continue to require a named, noncapturing, non-generic top-level handler
+  and verify its entire direct helper graph. Allow only reviewed operations.
+  Keep suspension, recursion, indirect dispatch, mutable shared state,
+  re-entry, retention and calls from `finally` outside this work.
+- Preserve the [runtime protocol](language/io-and-native.md#synchronous-callback-feasibility).
+  One live ticket permits repeated sequential calls on the original thread
+  and task. Reject stale, foreign, mismatched and nested entry before
+  accessing payloads or managed state. Preserve the exception boundary,
+  cancellation checkpoints and protection against task switches. No
+  exception or fatal unwind may jump across a native frame.
+- Keep callback status separate from the answer. Stage a complete answer
+  in private storage. Commit once after validation and the exit checkpoint.
+  Status 0 includes valid zero, false and empty answers. Status 1 leaves
+  the destination unchanged. A stopped or failed active call cannot enter
+  the handler again. Require provider cleanup before return, expire the
+  ticket and propagate the first pending failure. Reclaim scratch storage
+  between invocations, including when the provider requests several answers.
+- **Memory safety blocks completion.** For every temporary, owner, weak
+  control, handle, native allocation and output buffer, record acquisition,
+  permitted access, last use, expiry and release responsibility. Inject
+  one-time and persistent failures at each allocation site. Exercise partial
+  construction, rejection, early stop, throw, cancellation and shutdown.
+  Require exactly one release per acquisition and zero live tracked bytes,
+  pending tickets, handles and registrations after teardown. Mandatory
+  cleanup must require neither allocation nor another task. Report provider
+  promises that cannot be measured. Missing cleanup evidence keeps the
+  affected step open.
+- Keep compiler state in [CompilerContext](../compiler/src/core/context/compiler_context.h).
+  Leave eligibility and ownership checks in analysis. Edit readable runtime
+  fragments and regenerate snapshots. Test repeated compilation and LSP
+  document close. Keep `check` and LSP read-only. Verify the first diagnostic
+  and source span at the appropriate layer. Preserve existing executables,
+  libraries, reviews and published packages after failed changes.
+- **Apply to every milestone.** Register tests in the
+  [inventory](../tests/test_inventory.json). Start with the
+  [quick tier](guides/verification.md). Create real projects with
+  `meo create cli`, build and run them, then compare release and debug
+  results with direct C probes. Test Windows x64, WSL Linux x64 and
+  experimental macOS arm64 sequentially. Keep package locks and the single
+  Windows guard. Stop on an alarm. Run supported sanitizers and report
+  passes, failures, skips and unsupported paths separately. Exclude stress,
+  live TCP, the 10.10 rerun and focused desktop input.
+
+### 17.1 — Multiple callback parameters
+
+- [x] 17.1.1 **Freeze the baseline.** Run the [SQLite reply tests](../tests/harness/native_sync_tests.py)
+  and [scalar matrix](../tests/harness/native_scalar_reply_tests.py).
+  Save current signatures, emitted bridges, diagnostic spans, output
+  sentinels and allocation counts. Reproduce rejection of a two-input
+  comparator in a created project.
+- [x] 17.1.2 **Decide the call shape.** Compare provider arguments with
+  callback arguments using a comparator and a provider that computes a
+  second input internally. Decide how to describe their relationship,
+  whether the answer and provider result must match, permitted arities,
+  argument order and limits. Propose fixed positional inputs and one
+  answer. Submit the Meo spelling, exact C prototypes and review format
+  for approval. Exclude variadic calls.
+- [x] 17.1.3 **Represent signatures.** Trace the [parser](../compiler/src/frontend/parser_external.c)
+  and [binding representation](../compiler/src/core/compiler_internal.h).
+  Replace assumptions about a single input with an invocation-owned
+  ordered signature. Preserve each parameter's span and the legacy
+  spellings. Diagnose empty, malformed, excessive and nullable arguments.
+- [x] 17.1.4 **Verify calls and effects.** Update [declaration checks](../compiler/src/sema/sema.c)
+  and [handler verification](../compiler/src/sema/sema_specialization.c).
+  Check exact arity, positions, result and direct helpers. Reject implicit
+  conversions, wrong signedness, named handler parameters, captures and
+  prohibited effects hidden behind helpers.
+- [x] 17.1.5 **Lower and validate.** Evaluate provider arguments once,
+  left to right, in [call lowering](../compiler/src/lowering/emit_c_statement_bindings.c).
+  Clean earlier values if a later argument throws. Check the complete
+  provider and callback prototypes against the header. Emit one typed
+  [bridge](../compiler/src/codegen/c/emit_c.c) per reachable signature.
+  Keep order and logical type identity even for identical C layouts.
+- [x] 17.1.6 **Guard dispatch.** Extend the [reply runtime](../runtime/concurrency/task_runtime/02_meo_reply_runtime.inc)
+  to validate the full signature before interpreting slots. Check every
+  `char4` position. Exercise stale tickets, wrong dispatch, recursive entry,
+  null output, repeated answers and failure on a later invocation.
+- [x] 17.1.7 **Generate bindings.** Extend the [review rules](../scripts/native_contracts.py)
+  and [binding generator](../scripts/native_bindings.py). Preserve old
+  reviews under their original rules. Verify ordered C arguments, reject
+  ambiguous prototypes and require re-review after signature drift.
+  Compare the Python reference with installed `meo-bind`.
+- [x] 17.1.8 **Prove compatibility.** Test two equal-typed operands, mixed
+  integer, Boolean, float and Unicode operands, the approved arity limits
+  and one beyond them. Make swapped operands observable. Check signed zero,
+  infinities, NaN, checked arithmetic, invalid scalars and a throwing last
+  argument. Rerun all 144 pairs and the legacy SQLite control.
+
+**Exit.** Handwritten and generated comparators agree with the C reference
+on every host. Failed argument evaluation prevents provider entry. A
+failure during the callback leaves its answer slot unchanged and allows
+the provider to finish cleanup. Existing scalar clients build unchanged.
+
+### 17.2 — Unmanaged structs by value
+
+- [x] 17.2.1 **Classify records.** Compare [ordinary C records](language/syntax.md#scoped-pointers-to-c-structs),
+  [fixed fields](language/syntax.md#fixed-arrays-in-c-records) and ordinary
+  Meo structs. Capture direct import and callback outcomes for a point,
+  nested rectangle, fixed array and a record containing a borrowed pointer.
+- [x] 17.2.2 **Decide eligibility.** Propose starting with verified,
+  pointer-free `extern "C" struct` values. Decide input and answer layouts,
+  eligible fields, nested records, fixed arrays and copy limits. Require
+  an explicit layout mapping or adapter for ordinary Meo structs. Submit
+  separate C signatures for by-value inputs and the answer slot.
+- [x] 17.2.3 **Check fields recursively.** Reuse [record checks](../tests/harness/native_types_tests.py)
+  and [fixed-field tests](../tests/harness/native_fixed_fields_tests.py).
+  Report the first ineligible field path. Reject managed fields, pointers,
+  resources, unions, bitfields, flexible arrays, packed layouts and cycles
+  outside the approved subset, including inside an otherwise valid record.
+- [x] 17.2.4 **Verify the target ABI.** Compare tag or typedef identity,
+  field order, exact member types, array extents, offsets, size and alignment
+  with Clang. Probe small and large records with a separate C translation
+  unit. Reject same-size substitutions and stale headers before linking.
+- [x] 17.2.5 **Verify handler operations.** Define the permitted field reads,
+  local construction, updates and direct helper calls. Apply checked field
+  conversions, Unicode validation and bounds checks. Reject escaping field
+  addresses and any helper that reaches unsupported state.
+- [x] 17.2.6 **Copy and commit.** Use typed local storage for input and
+  result. Initialize every exposed field, copy approved arrays independently
+  and validate the complete result before publication. Never use padding
+  bytes for equality or expose uninitialized storage.
+- [x] 17.2.7 **Review and generate.** Pin nested record dependencies and
+  type aliases in the review. Map errors to the original C field and Meo
+  declaration. Compare native and reference output. Require an explicit
+  adapter decision when direct layout proof is missing.
+- [x] 17.2.8 **Verify independence.** Exercise a point transform, rectangle
+  predicate and mixed scalar/record call. Change the original after copying,
+  return the input unchanged, fail on the last field and alter a nested
+  header. Check untouched sentinel outputs and preserved prior builds.
+
+**Exit.** Every admitted record crosses the boundary as an independent
+value verified on the target. Unsupported layouts fail with a field path.
+
+### 17.3 — Explicit string copies
+
+- [x] 17.3.1 **Trace both directions.** Compare [Meo string values](language/collections.md#strings),
+  [borrowed UTF-8 inputs](language/syntax.md#synchronous-utf-8-inputs-and-managed-string-results)
+  and the [string sink](../compiler/include/meo_string_sink.h). Diagram
+  separately the provider input, C-to-handler text, handler answer and
+  provider result. Record when each source ceases to be readable.
+- [x] 17.3.2 **Decide the copy contract.** Propose a length-delimited input
+  copied into an owned Meo string and a separately staged answer copied
+  into caller-owned storage. Compare a bounded output buffer with a
+  transactional sink. Specify explicit copy intent, byte limits, capacity,
+  required-length reporting, empty versus absent values and failure status.
+  Obtain approval before adding managed handler operations or ABI forms.
+- [x] 17.3.3 **Constrain handlers.** Allow only the approved string
+  parameters, local values, operations, returns and direct helpers. Check
+  them transitively. Reject retained views, implicit C-string conversions,
+  borrowed results, forced unwraps and escapes through another call.
+- [x] 17.3.4 **Validate and copy input.** Check length, conversion to host
+  size, allocation arithmetic, null with nonzero length and complete UTF-8.
+  Preserve embedded NUL and exact spelling. Track ownership immediately
+  and unwind earlier copies if a later input fails. Require the provider
+  to guarantee a readable range until copying finishes.
+- [x] 17.3.5 **Publish an answer.** Finish validation, capacity checks and
+  cancellation checks before exposing bytes or length. Avoid partial
+  writes, truncation, pointer escape and implicit handler retries. Exercise
+  aliased input and output. Separate callback storage from any
+  [managed provider result](language/native-packages.md#managed-string-results).
+- [x] 17.3.6 **Close every lifetime.** Register scratch and result owners
+  with the existing unwind machinery. Release exactly once after copy,
+  refusal, throw, invalid UTF-8, cancellation and native abort. Verify a
+  later call cannot read an earlier invocation's bytes.
+- [x] 17.3.7 **Review and generate.** Require explicit encoding, byte units,
+  capacity source, owner, retention and release decisions. Validate each
+  pointer and length pair against the header. Reject ambiguous `char *`
+  or ownership changes. Generate only the selected copy path.
+- [x] 17.3.8 **Verify text behavior.** Test a label predicate and replacement
+  text with empty, embedded NUL, multibyte, supplementary, malformed and
+  truncated input. Check exact fit, one byte short, overflow and denial
+  at every copy. Report copied bytes, peaks and final live storage.
+
+**Exit.** The recipient can use its copy after the source is destroyed.
+An unsuccessful callback leaves the original output bytes and length intact.
+
+### 17.4 — Bounded collection snapshots
+
+- [x] 17.4.1 **Identify usable cases.** Build independent C controls for
+  a list of samples, an ordered key/value table and a set of selected IDs.
+  Compare current byte views and [collection semantics](language/collections.md#collections).
+  Record the minimum handler operations each example needs.
+- [x] 17.4.2 **Decide snapshot scope.** Propose flat, non-null, approved
+  value elements first. Specify separate list, map and set representations,
+  element counts, aggregate byte budgets, key eligibility, duplicate
+  handling and lifetime. Decide input and output separately. Evaluate
+  caller-owned destinations for results without permitting strong returns.
+  Obtain approval for any new handler operations or storage convention.
+- [x] 17.4.3 **Enforce element policy.** Reuse existing hashability and
+  equality rules. Reject unsupported float keys, arbitrary hash callbacks,
+  mutable aliases, managed identities, weak or embedded elements, nested
+  graphs and native resources. Keep string elements gated on 17.3 and a
+  reviewed cumulative copy bound.
+- [x] 17.4.4 **Check sizes before allocation.** Validate counts, strides,
+  alignment, readable ranges, count × width, offsets and total scratch
+  plus payload bytes. Reject inconsistent key/value lengths and excess
+  capacity before reading elements. Never expose spare capacity, hash
+  buckets or a live backing-store pointer.
+- [x] 17.4.5 **Build independent inputs.** Track initialized elements and
+  key/value pairs separately. Preserve list order and map/set insertion
+  order. Check duplicate and missing-key behavior against Meo. Prove a
+  failed value copy also retires its already-copied key.
+- [x] 17.4.6 **Bound access and output.** Verify permitted reads, checked
+  indexing and lookups in the helper graph. Keep arbitrary loops and
+  mutation outside the initial handler subset. For approved output forms
+  stage complete contents before a single commit. Test overlapping ranges,
+  unchanged destinations on failure and teardown of partially built snapshots.
+- [x] 17.4.7 **Review and generate.** Require the element schema, ordering,
+  size sources, budgets, duplicate policy, copy direction and release
+  points. Validate C declarations and reject ambiguous container pointers.
+  Emit equivalent checked adapters from the reference and installed tools.
+- [x] 17.4.8 **Verify bounds and isolation.** Exercise all three containers
+  with zero, one, exact-limit and over-limit inputs. Use small fixtures
+  and synthetic overflow counts. Mutate the original after snapshotting,
+  test duplicate keys and failed last-element copies, and reconcile native
+  frees, Meo owners and copied bytes after repeated callbacks.
+
+**Exit.** List, map and set examples use independent, explicitly bounded
+snapshots. Publish the supported element and direction matrix. No live
+collection storage or ownership crosses into C.
+
+### 17.5 — Opaque handles for class instances
+
+- [x] 17.5.1 **Model identity.** Trace a local owner, an embedded child
+  and a weak observer through [destruction and revalidation](language/ownership.md#32-weak-access-and-revalidation).
+  Contrast a managed object with a [native resource](language/syntax.md#native-resource-ownership).
+  Document why a managed address, strong pointer or retained callback
+  context cannot serve as the C identity.
+- [x] 17.5.2 **Decide the handle contract.** Propose a call-local opaque
+  identifier for a pre-existing Meo target. Keep one owner and a weak
+  observation. Decide allowed targets, null and expiry behavior, type
+  matching, lookup authority and whether C may echo an existing ID.
+  Scope the first case to read-only access and a value answer. Require
+  separate approval for mutation, retention or object-valued results.
+- [x] 17.5.3 **Check capabilities.** Define the exact weak reads permitted
+  in named handlers and direct helpers. Preserve `w_` and `?.` behavior.
+  Require explicit handling of an expired read before producing a non-null
+  answer. Reject strong promotion, ownership transfer, escape through
+  returns or fields, exposure of partially constructed targets, arbitrary
+  methods and hidden captures. Do not add a general integer-to-object
+  conversion.
+- [x] 17.5.4 **Bind identity to the call.** Keep a bounded table in the
+  active call scope. Distinguish the callback ticket from each object
+  identity. Check runtime, task, thread, ticket, type, slot and generation
+  before resolving a weak observation. Prevent reuse after wrap or expiry.
+  Expose no managed address or control block to C.
+- [x] 17.5.5 **Revalidate access.** Resolve only after the entry guards
+  succeed. Recheck immediately before final access and after any potentially
+  invalidating operation. Preserve expired weak reads and skipped work.
+  Never cache a raw target across a call. Test destruction through an
+  owning parent and replacement at the same logical position.
+- [x] 17.5.6 **Retire observations.** Invalidate IDs before releasing weak
+  metadata on success, partial registration, provider stop, failed answer,
+  cancellation and unwind. Test multiple aliases to one target, arbitrary
+  release order and late native use. Reconcile control blocks separately
+  from the objects they observe. An ID must never delay destruction.
+- [x] 17.5.7 **Review and generate.** Require explicit target type,
+  permitted access, original owner, call lifetime and expiry action.
+  Reject providers that store or forward IDs beyond the call. Keep
+  vendor user-data conventions in an adapter. Verify the same decision
+  and rejection location in the reference and installed generator.
+- [x] 17.5.8 **Verify misuse and recovery.** Build a class-backed decision
+  example and a plain-value control. Exercise expired, unknown, reused,
+  wrong-type, cross-call and foreign-thread IDs without dereferencing
+  invalid storage. Use fixed call-frame slots to eliminate table
+  growth. Deny weak registration allocations and all further allocations
+  while retiring entries. Demonstrate ordinary owner destruction and a
+  clean subsequent call.
+
+**Exit.** A native decision can consult an eligible existing instance
+through a checked, expiring identity. No second owner, retained managed
+address, leaked weak metadata or surviving lookup entry is permitted.
+
+### Phase 17 verification and handoff
+
+The [verification record](records/phase-17/ordered-replies.md) covers the
+approved design, acquisition and cleanup paths, reproducible commands
+and [measurements](records/phase-17/ordered-replies.json). Windows x64,
+WSL Linux x64 and experimental macOS arm64 passed the quick tier, the
+handwritten and generated CLI projects, and the 15 installed compatibility
+groups. All 144 scalar pairs and the SQLite control passed. The ordered
+suite matched 21 diagnostic cases across check, build and LSP. Each host
+balanced 38 provider scopes and ended with zero live tracked bytes after
+153 allocation attempts denied individually and persistently. The
+cancellation probe preserved the uncommitted answer and retired its ticket.
+
+The [installed workflow](../tests/harness/native_bind_tests.py) covered
+pinned SQLite, Nuklear and LVGL, interrupted publication and offline
+consumers. The [compatibility matrix](../tests/harness/native_bind_matrix.py)
+skipped its optional archived LVGL repeat. The installed workflow checked
+the same burst on a fresh package. Linux ran ASan, UBSan and leak detection.
+macOS ran ASan and UBSan with leak detection disabled. Windows used
+allocation and resource counters. No stress, live TCP, 10.10 rerun or
+focused desktop input was included. Native memory extents and absence of
+retention still require provider review.
