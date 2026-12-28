@@ -1,0 +1,66 @@
+module toml;
+import std.text;
+import std.math;
+
+extern "C" atomic_safe float64 meoConfigDouble(const nativebuffer v_bytes);
+
+public struct Calendar {
+    string v_kind;
+    int64 v_year;
+    int64 v_month;
+    int64 v_day;
+    int64 v_hour;
+    int64 v_minute;
+    int64 v_second;
+    int64 v_microseconds;
+    int64 v_offsetMinutes;
+}
+
+string _quoted(string v_text, int64 v_limit) {
+    if (v_limit < 2) { throw TomlError("", "limit"); }
+    return "\"" + text.escape(v_text, v_limit - 2) + "\"";
+}
+
+// A bounded root table. Quote keys so dots cannot create nested tables.
+public class Writer {
+    final int64 _v_limit;
+    string _v_data;
+
+    constructor(int64 v_limit) {
+        if (v_limit < 0) { throw TomlError("", "limit"); }
+        this._v_limit = v_limit;
+        this._v_data = "";
+    }
+
+    void _put(string v_key, string v_literal) {
+        string v_before = this?._v_data ?? "";
+        int64 v_left = (this?._v_limit ?? 0) - v_before.byteLength();
+        string v_name = _quoted(v_key, v_left);
+        if (v_literal.byteLength() > v_left - v_name.byteLength() - 4) { throw TomlError(v_key, "limit"); }
+        this?._v_data = v_before + v_name + " = " + v_literal + "\n";
+    }
+    void writeString(string v_key, string v_value) { this?._put(v_key, _quoted(v_value, this?._v_limit ?? 0)); }
+    void writeInteger(string v_key, int64 v_value) { this?._put(v_key, v_value.toString()); }
+    void writeBool(string v_key, bool v_value) {
+        if (v_value) { this?._put(v_key, "true"); }
+        else { this?._put(v_key, "false"); }
+    }
+    void writeFloat(string v_key, float64 v_value) {
+        if (!math.isFinite(v_value)) { throw TomlError(v_key, "nonfinite"); }
+        string v_text = v_value.toString();
+        if (!v_text.contains(".") && !v_text.contains("e") && !v_text.contains("E")) { v_text = v_text + ".0"; }
+        this?._put(v_key, v_text);
+    }
+    void writeCalendar(string v_key, string v_value) {
+        if (v_value.byteLength() > 64 || v_value.contains("\n") || v_value.contains("\r") ||
+            v_value.contains("#")) { throw TomlError(v_key, "invalid date"); }
+        Document s_test = new Document("d = " + v_value, 68);
+        s_test.calendarAt("/d");
+        this?._put(v_key, v_value);
+    }
+    string snapshot() {
+        string v_result = this?._v_data ?? "";
+        Document s_check = new Document(v_result, this?._v_limit ?? 0);
+        return v_result;
+    }
+}

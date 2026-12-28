@@ -74,11 +74,9 @@ int64_t emit_c_integer_min(Type type) {
 }
 
 int64_t emit_c_integer_max(Type type) {
-    static const int64_t limits[] = {INT64_MAX, INT8_MAX, INT16_MAX, INT32_MAX,
-                                     UINT8_MAX, UINT16_MAX, UINT32_MAX};
     if (type < INTEGER || type >= TYPE_UINT64)
         fatal_error("internal error: integer bounds require an int64-representable type");
-    return limits[type - INTEGER];
+    return (int64_t)integer_maximum(type);
 }
 
 int emit_c_native_field_unsigned(Type type) {

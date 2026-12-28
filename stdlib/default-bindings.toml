@@ -1,6 +1,6 @@
 # Default string methods. Signatures are owned by package declarations.
 version = 1
-stdlib_revision = 55
+stdlib_revision = 59
 
 [default.string]
 contains = "std.text"

@@ -104,7 +104,7 @@ def render():
             "numbers": {
                 "patterns": [
                     {"name": "constant.numeric.meo",
-                     "match": r"\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b"},
+                     "match": r"\b(?:0[xX][0-9a-fA-F](?:_?[0-9a-fA-F])*|0[bB][01](?:_?[01])*|[0-9](?:_?[0-9])*(?:\.[0-9](?:_?[0-9])*)?(?:[eE][+-]?[0-9](?:_?[0-9])*)?)\b"},
                 ]
             },
             "loop-labels": {

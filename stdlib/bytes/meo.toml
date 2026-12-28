@@ -1,4 +1,4 @@
 [package]
 name = "bytes"
 kind = "library"
-stdlib_revision = 55
+stdlib_revision = 59

@@ -2,8 +2,10 @@
 
 > **Status:** current · **Authority:** current implementation status · **Owner:** language implementation
 
-See [standard library foundations](standard-foundations.md) for the revision
-55 package APIs, host dependencies and limits. New installations build
+See [standard library foundations](standard-foundations.md) and the
+[Wave A](wave-a.md), [Wave B](wave-b.md) and [Wave C](wave-c.md) package guides for APIs, host dependencies and limits.
+[Phase 23](phase-23.md) adds numeric spellings and ownership and generic diagnostics.
+New installations build
 `meo-bind` from [Meo sources](../../tools/bind/meo/README.md). The historical
 C++ tool remains available for comparison and rollback.
 

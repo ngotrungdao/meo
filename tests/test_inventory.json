@@ -959,6 +959,50 @@
       "command": ["{python}", "-B", "tests/harness/phase20_tests.py", "--compiler", "{compiler}"]
     },
     {
+      "id": "phase22-wave-a",
+      "subsystem": "standard packages",
+      "rules": ["22.1", "22.2", "22.3", "22.4", "22.8"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "installed compiler and Clang"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "Installed debug and release projects, time and byte vectors, allocation denial and zero live allocations",
+      "command": ["{python}", "-B", "tests/harness/phase22_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "phase22-wave-b",
+      "subsystem": "standard packages",
+      "rules": ["22.6", "22.7", "22.10", "22.11", "22.12", "22.13"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "installed compiler, meo-bind and Clang"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "Installed debug and release projects, decimal vectors, documents, CLI, assertions and logs, allocation denial and zero live allocations",
+      "command": ["{python}", "-B", "tests/harness/phase22b_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "phase23-usability",
+      "subsystem": "language and ownership",
+      "rules": ["23.1", "23.2", "23.3", "23.4", "23.5", "23.6", "23.7", "23.8", "23.9", "23.10"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "installed compiler and Clang", "system SQLite"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "Installed projects, CLI and LSP diagnostics, ABI headers, offline resources and allocation denial",
+      "command": ["{python}", "-B", "tests/harness/phase23_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "phase22-wave-c",
+      "subsystem": "standard packages",
+      "rules": ["22.5", "22.9", "22.14"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "installed compiler and Clang"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "Installed debug and release projects, value algorithms, buffered files, pipes, compile-only socket, staged allocation profiles and utility, allocation denial and zero live allocations",
+      "command": ["{python}", "-B", "tests/harness/phase22c_tests.py", "--compiler", "{compiler}"]
+    },
+    {
       "id": "final-values",
       "subsystem": "compiler and editor",
       "rules": ["19A"],

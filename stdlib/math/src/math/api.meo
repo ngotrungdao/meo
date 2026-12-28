@@ -1,0 +1,246 @@
+module math;
+
+public exception MathError { string v_operation; }
+public final float64 v_pi = 3.141592653589793;
+public final float64 v_tau = 6.283185307179586;
+public final float64 v_e = 2.718281828459045;
+
+extern "C" atomic_safe int64 meoMathClass(float64 v_x);
+public bool isFinite(float64 v_x) { unsafe { return meoMathClass(v_x) == 0; } }
+public bool isInfinite(float64 v_x) { unsafe { return meoMathClass(v_x) == 1; } }
+public bool isNaN(float64 v_x) { unsafe { return meoMathClass(v_x) == 2; } }
+
+float64 _checked(float64 v_x, string v_name) {
+    if (!isFinite(v_x)) { throw MathError(v_name); }
+    return v_x;
+}
+
+public int64 absInt(int64 v_x) {
+    if (v_x == -9223372036854775808) { throw MathError("abs"); }
+    if (v_x < 0) { return -v_x; }
+    return v_x;
+}
+
+public int64 gcd(int64 v_a, int64 v_b) {
+    // Keep magnitudes negative so the minimum integer is representable.
+    if (v_a > 0) { v_a = -v_a; }
+    if (v_b > 0) { v_b = -v_b; }
+    while (v_b != 0) {
+        if (v_b == -1) { return 1; }
+        int64 v_r = v_a % v_b;
+        v_a = v_b;
+        v_b = v_r;
+    }
+    return absInt(v_a);
+}
+
+public int64 lcm(int64 v_a, int64 v_b) {
+    if (v_a == 0 || v_b == 0) { return 0; }
+    int64 v_x = absInt(v_a) / gcd(v_a, v_b);
+    int64 v_y = absInt(v_b);
+    if (v_x > 9223372036854775807 / v_y) { throw MathError("lcm"); }
+    return v_x * v_y;
+}
+
+public int64 integerSqrt(int64 v_x) {
+    if (v_x < 0) { throw MathError("integerSqrt"); }
+    int64 v_lo = 0;
+    int64 v_hi = 3037000500;
+    while (v_hi - v_lo > 1) {
+        int64 v_mid = (v_lo + v_hi) / 2;
+        if (v_mid <= v_x / v_mid) { v_lo = v_mid; }
+        else { v_hi = v_mid; }
+    }
+    return v_lo;
+}
+
+public bool near(float64 v_a, float64 v_b, float64 v_tolerance) {
+    if (!isFinite(v_tolerance) || v_tolerance < 0.0) { throw MathError("tolerance"); }
+    if (!isFinite(v_a) || !isFinite(v_b)) { return false; }
+    return v_a - v_b <= v_tolerance && v_b - v_a <= v_tolerance;
+}
+
+public float64 lerp(float64 v_a, float64 v_b, float64 v_t) {
+    if (!isFinite(v_a) || !isFinite(v_b) || !isFinite(v_t)) { throw MathError("lerp"); }
+    if (v_a < 0.0 && v_b > 0.0 || v_b < 0.0 && v_a > 0.0) {
+        return _checked((1.0 - v_t) * v_a + v_t * v_b, "lerp");
+    }
+    return _checked(v_a + (v_b - v_a) * v_t, "lerp");
+}
+
+public int64 minInt(int64 v_a, int64 v_b) {
+    if (v_a < v_b) { return v_a; }
+    return v_b;
+}
+
+public int64 maxInt(int64 v_a, int64 v_b) {
+    if (v_a > v_b) { return v_a; }
+    return v_b;
+}
+
+public int64 clampInt(int64 v_x, int64 v_lo, int64 v_hi) {
+    if (v_lo > v_hi) { throw MathError("clamp"); }
+    return minInt(maxInt(v_x, v_lo), v_hi);
+}
+
+public int64 signInt(int64 v_x) {
+    if (v_x < 0) { return -1; }
+    if (v_x > 0) { return 1; }
+    return 0;
+}
+
+public float64 min(float64 v_a, float64 v_b) {
+    if (!isFinite(v_a) || !isFinite(v_b)) { throw MathError("comparison"); }
+    if (v_a < v_b) { return v_a; }
+    return v_b;
+}
+
+public float64 max(float64 v_a, float64 v_b) {
+    if (!isFinite(v_a) || !isFinite(v_b)) { throw MathError("comparison"); }
+    if (v_a > v_b) { return v_a; }
+    return v_b;
+}
+
+public float64 clamp(float64 v_x, float64 v_lo, float64 v_hi) {
+    if (v_lo > v_hi) { throw MathError("clamp"); }
+    return min(max(v_x, v_lo), v_hi);
+}
+
+public int64 sign(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("sign"); }
+    if (v_x < 0.0) { return -1; }
+    if (v_x > 0.0) { return 1; }
+    return 0;
+}
+
+extern "C" atomic_safe float64 meoMathAbs(float64 v_x);
+public float64 abs(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("abs"); }
+    unsafe { return _checked(meoMathAbs(v_x), "abs"); }
+}
+
+extern "C" atomic_safe float64 meoMathFloor(float64 v_x);
+public float64 floor(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("floor"); }
+    unsafe { return _checked(meoMathFloor(v_x), "floor"); }
+}
+
+extern "C" atomic_safe float64 meoMathCeil(float64 v_x);
+public float64 ceil(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("ceil"); }
+    unsafe { return _checked(meoMathCeil(v_x), "ceil"); }
+}
+
+extern "C" atomic_safe float64 meoMathRound(float64 v_x);
+public float64 round(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("round"); }
+    unsafe { return _checked(meoMathRound(v_x), "round"); }
+}
+
+extern "C" atomic_safe float64 meoMathTrunc(float64 v_x);
+public float64 trunc(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("trunc"); }
+    unsafe { return _checked(meoMathTrunc(v_x), "trunc"); }
+}
+
+extern "C" atomic_safe float64 meoMathSqrt(float64 v_x);
+public float64 sqrt(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("sqrt"); }
+    unsafe { return _checked(meoMathSqrt(v_x), "sqrt"); }
+}
+
+extern "C" atomic_safe float64 meoMathCbrt(float64 v_x);
+public float64 cbrt(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("cbrt"); }
+    unsafe { return _checked(meoMathCbrt(v_x), "cbrt"); }
+}
+
+extern "C" atomic_safe float64 meoMathExp(float64 v_x);
+public float64 exp(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("exp"); }
+    unsafe { return _checked(meoMathExp(v_x), "exp"); }
+}
+
+extern "C" atomic_safe float64 meoMathExp2(float64 v_x);
+public float64 exp2(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("exp2"); }
+    unsafe { return _checked(meoMathExp2(v_x), "exp2"); }
+}
+
+extern "C" atomic_safe float64 meoMathLog(float64 v_x);
+public float64 log(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("log"); }
+    unsafe { return _checked(meoMathLog(v_x), "log"); }
+}
+
+extern "C" atomic_safe float64 meoMathLog2(float64 v_x);
+public float64 log2(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("log2"); }
+    unsafe { return _checked(meoMathLog2(v_x), "log2"); }
+}
+
+extern "C" atomic_safe float64 meoMathLog10(float64 v_x);
+public float64 log10(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("log10"); }
+    unsafe { return _checked(meoMathLog10(v_x), "log10"); }
+}
+
+extern "C" atomic_safe float64 meoMathSin(float64 v_x);
+public float64 sin(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("sin"); }
+    unsafe { return _checked(meoMathSin(v_x), "sin"); }
+}
+
+extern "C" atomic_safe float64 meoMathCos(float64 v_x);
+public float64 cos(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("cos"); }
+    unsafe { return _checked(meoMathCos(v_x), "cos"); }
+}
+
+extern "C" atomic_safe float64 meoMathTan(float64 v_x);
+public float64 tan(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("tan"); }
+    unsafe { return _checked(meoMathTan(v_x), "tan"); }
+}
+
+extern "C" atomic_safe float64 meoMathAsin(float64 v_x);
+public float64 asin(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("asin"); }
+    unsafe { return _checked(meoMathAsin(v_x), "asin"); }
+}
+
+extern "C" atomic_safe float64 meoMathAcos(float64 v_x);
+public float64 acos(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("acos"); }
+    unsafe { return _checked(meoMathAcos(v_x), "acos"); }
+}
+
+extern "C" atomic_safe float64 meoMathAtan(float64 v_x);
+public float64 atan(float64 v_x) {
+    if (!isFinite(v_x)) { throw MathError("atan"); }
+    unsafe { return _checked(meoMathAtan(v_x), "atan"); }
+}
+
+extern "C" atomic_safe float64 meoMathAtan2(float64 v_x, float64 v_y);
+public float64 atan2(float64 v_x, float64 v_y) {
+    if (!isFinite(v_x) || !isFinite(v_y)) { throw MathError("atan2"); }
+    unsafe { return _checked(meoMathAtan2(v_x, v_y), "atan2"); }
+}
+
+extern "C" atomic_safe float64 meoMathPow(float64 v_x, float64 v_y);
+public float64 pow(float64 v_x, float64 v_y) {
+    if (!isFinite(v_x) || !isFinite(v_y)) { throw MathError("pow"); }
+    unsafe { return _checked(meoMathPow(v_x, v_y), "pow"); }
+}
+
+extern "C" atomic_safe float64 meoMathHypot(float64 v_x, float64 v_y);
+public float64 hypot(float64 v_x, float64 v_y) {
+    if (!isFinite(v_x) || !isFinite(v_y)) { throw MathError("hypot"); }
+    unsafe { return _checked(meoMathHypot(v_x, v_y), "hypot"); }
+}
+
+extern "C" atomic_safe float64 meoMathCopySign(float64 v_x, float64 v_y);
+public float64 copySign(float64 v_x, float64 v_y) {
+    if (!isFinite(v_x) || !isFinite(v_y)) { throw MathError("copySign"); }
+    unsafe { return _checked(meoMathCopySign(v_x, v_y), "copySign"); }
+}

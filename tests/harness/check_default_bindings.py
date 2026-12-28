@@ -30,13 +30,14 @@ def check(root: Path) -> None:
     root = root.resolve(strict=True)
     index_path = root / "default-bindings.toml"
     header = read_section(index_path, "")
-    assert header == {"version": 1, "stdlib_revision": 55}
+    assert header == {"version": 1, "stdlib_revision": 59}
     catalog = root / "providers.toml"
     metadata = read_section(catalog, "")
     assert metadata == {**header, "defaults": "text", "conversions": "native"}
     providers = read_section(catalog, "providers")
     assert "textcase" not in providers
-    for name in ("filesystem", "native", "console", "process", "net", "text", "bytes", "builder", "order", "paths", "hash", "json", "toml", "zip"):
+    for name in ("filesystem", "native", "console", "process", "net", "text", "bytes", "builder", "order", "paths", "hash", "json", "toml", "zip",
+                 "math", "time", "random", "encoding", "format", "testing", "cli", "log", "io"):
         assert providers[name] == {"filesystem": "filesystem", "process": "process", "paths": "filesystem"}.get(name, "all")
     sections = [line.strip()[1:-1] for line in index_path.read_text(encoding="utf-8").splitlines()
                 if line.strip().startswith("[") and line.strip().endswith("]")]
@@ -74,7 +75,7 @@ def check(root: Path) -> None:
     assert set(sources) == methods
     assert set(sources.values()).isdisjoint(private)
     assert {path.stem for path in folder.glob("*.meo")} == (
-        {"api", "text"} | set(sources.values()) | set(private))
+        {"api", "text", "tokens"} | set(sources.values()) | set(private))
     assert all(stem.isascii() and stem.isidentifier() for stem in sources.values())
     for name in methods:
         assert (root / "text/src/text" / (sources.get(name, name) + ".meo")).is_file()

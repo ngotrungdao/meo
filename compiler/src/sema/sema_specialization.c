@@ -1,4 +1,6 @@
 #include "sema_internal.h"
+#include <errno.h>
+#include <stdlib.h>
 
 typedef struct GenericImplementation {
     Function *method;
@@ -176,6 +178,14 @@ static void discover_value(Expression *e, Type expected, Class *weak) {
     if (e->kind == FIELD && e->callable_target) return;
     Type base = base_value_type(expected);
     Type actual = expression_value_type(e);
+    if (e->kind == LITERAL && e->token.kind == NUMBER && is_integer_type(base) && !has_fractional_literal(e)) {
+        errno = 0;
+        unsigned long long n = strtoull(e->token.text, NULL, 10);
+        if (errno == ERANGE || n > integer_maximum(base)) {
+            locate(e->token);
+            fail("%s literal is out of range", type_name(base));
+        }
+    }
     if (e->kind == LITERAL && e->token.kind == NUMBER &&
         (is_float_type(base) || (is_integer_type(base) && !has_fractional_literal(e))))
         actual = base;
@@ -1061,14 +1071,18 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                     if (!owner->constructor && !owner->base) s->local_class = owner;
                 }
             }
-            if (meo_context->effect_discovery && s->kind == OWN && ready_owner(s->runtime_type)) {
+            ReadyOp *factory_op = NULL;
+            if ((meo_context->effect_discovery || meo_context->report) &&
+                s->kind == OWN && ready_owner(s->runtime_type)) {
                 Expression *e = s->value;
                 Binding *source = e->kind == METHOD && e->left->kind == VARIABLE ?
                     find_local(e->left->token.text) : NULL;
                 ReadyOp *op = source && source->type == OBJECT && ready_owner(source->runtime_type) ?
                     ready_operation(NULL, source->runtime_type, e->token.text) :
                     e->kind == CALL ? ready_operation(token_module(e->token), RT_NONE, e->token.text) : NULL;
-                if (op && ready_waits(op)) sema_effects_suspension(op->name);
+                if (op && ready_waits(op) && meo_context->effect_discovery)
+                    sema_effects_suspension(op->name);
+                if (meo_context->report && e->kind == CALL && op) factory_op = op;
             }
             if (meo_context->effect_discovery && s->kind == OBSERVE &&
                 s->value && s->value->kind == VARIABLE) {
@@ -1094,7 +1108,33 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                     semantic_observe(MEO_SEMANTIC_LOCAL_REFERENCE, &event->token, listener->type, listener->id, NULL);
                 }
             }
-            if (s->copy_constructor) {
+            if (factory_op) {
+                // Direct readiness factories have provider signatures, not Function entries.
+                Expression *call = s->value;
+                locate(call->token);
+                if (call->weak_access || call->type_arguments ||
+                    (call->left && (call->left->kind != VARIABLE || call->left->type_arguments ||
+                                    find_local(call->left->token.text))))
+                    fail("%s requires a direct initializer", s->class_name.text);
+                if (factory_op->creates != s->runtime_type)
+                    fail("%s requires a direct factory initializer", s->class_name.text);
+                require_positional_arguments(call);
+                Expression *arg = call->arguments;
+                ReadyParameter *param = factory_op->parameters;
+                unsigned count = factory_op->typed ? factory_op->arity : 2;
+                for (unsigned i = 0; i < count; ++i) {
+                    if (!arg) fail("%s expects %u factory arguments", factory_op->name, count);
+                    Type expected = param ? param->type : (i == 0 ? TEXT : INTEGER);
+                    discover_value(arg, expected, NULL);
+                    if (param) param = param->next;
+                    arg = arg->next;
+                }
+                if (arg && ready_waits(factory_op)) {
+                    discover_value(arg, INTEGER, NULL);
+                    arg = arg->next;
+                }
+                if (arg) fail("too many arguments for %s", factory_op->name);
+            } else if (s->copy_constructor) {
                 class_copy_source(s, owner);
             } else if (s->kind == OWN && s->constructor.text &&
                        (meo_context->report || meo_context->effect_discovery || needs_expression(s->value))) {

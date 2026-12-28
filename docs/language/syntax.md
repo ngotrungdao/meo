@@ -296,7 +296,7 @@ add its C ABI mapping.
 | Boolean | Lowercase `true` and `false` |
 | Null | Lowercase `null` where the type permits null |
 | Character | Single quotes around exactly one valid Unicode scalar after escape processing, as in `'a'`, `'ế'`, and `'\n'`. The type is `char4`. |
-| Integer | Decimal digits, as in `0`, `23`, `1000`, and `00023`; leading ASCII zero digits are accepted |
+| Integer | Decimal `00023`, hexadecimal `0xFF` or binary `0b1010`. Leading decimal zeros never imply octal. |
 | Floating point | Decimal fractions and scientific notation, as in `3.14`, `1.0`, and `1e-3`. A decimal point requires digits on both sides. |
 
 The supported character escapes are `\n`, `\r`, `\t`, `\\`, and `\'`. A
@@ -312,7 +312,21 @@ host conversion routine reports a range error for a subnormal result. Overflow
 and nonzero literals that underflow to zero are compile-time errors; exact zero
 literals are accepted.
 
-Hexadecimal and binary literals, digit separators, and numeric suffixes are deferred.
+Integer magnitudes may use `0x` or `0X` for hexadecimal and `0b` or
+`0B` for binary. Require at least one digit in that base. Hexadecimal
+letters are case insensitive. Prefixed magnitudes must fit uint64 before
+contextual conversion. A minus sign remains a separate unary operator.
+For example, `int8 v_min = -0x80;` is valid and `int8 v_bad = 0x80;`
+exceeds the positive range.
+
+A single ASCII underscore may separate adjacent digits of the same digit
+sequence, including fractional and exponent digits. Examples include
+`0xFF_00`, `0b1010_0101`, `1_000` and `1_2.5_0e+0_1`. Separators
+cannot touch a radix prefix, point, sign or exponent marker. Consecutive
+or trailing separators are errors. Only decimal literals support fractions
+and exponents. Numeric suffixes remain deferred. Source formatting keeps
+the original spelling. These rules apply to source tokens and do not
+change string parsing APIs.
 
 ### Numeric conversions
 

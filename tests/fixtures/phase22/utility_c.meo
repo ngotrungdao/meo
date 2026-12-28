@@ -1,0 +1,35 @@
+import std.filesystem;
+import std.io;
+import std.text;
+import std.order;
+import std.console;
+import std.json;
+import std.time;
+
+int64 compare(string v_a, string v_b) { return v_a.compare(v_b); }
+
+// Normalize line endings, sort stably and print the result as JSON.
+void main() {
+    time.Instant v_start = time.monotonic();
+    filesystem.FileReader s_reader = new filesystem.FileReader("input.txt");
+    io.Buffer s_source = new io.Buffer(4096);
+    List<string> s_rows = new List<string>();
+    bool v_eof = false;
+    while (!v_eof) {
+        v_eof = s_source.readFile(s_reader, 1024) == 0;
+        while (true) {
+            string? v_line = s_source.readLine(v_eof);
+            if (v_line == null) { break; }
+            if (s_rows.count() >= 512) { throw io.StreamError("too many lines"); }
+            s_rows.add(v_line ?? "");
+        }
+    }
+    s_reader.close();
+    order.sort(s_rows, compare);
+    json.Writer s_json = new json.Writer(65536);
+    s_json.beginArray(null);
+    for (string v_row in s_rows) { s_json.writeString(null, v_row); }
+    s_json.end();
+    console.writeExact(s_json.snapshot());
+    console.writeError(time.elapsed(v_start).v_millis.toString() + "\n");
+}

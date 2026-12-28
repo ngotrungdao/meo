@@ -1,0 +1,127 @@
+import std.text;
+import std.format;
+import std.json;
+import std.toml;
+import std.cli;
+import std.testing;
+import std.log;
+import std.console { print };
+
+exception Failed {}
+
+void bad() { throw Failed(); }
+
+void words() {
+    List<string> s_parts = new List<string>();
+    s_parts.add("prefix");
+    text.split("🦊界界é界", "界", s_parts, 4, 30);
+    if (s_parts.count() != 5 || s_parts[1] != "🦊" || s_parts[2] != "" ||
+        s_parts[3] != "é" || s_parts[4] != "") { throw Failed(); }
+    try { text.split("x:y", ":", s_parts, 1, 4); throw Failed(); }
+    catch (text.TextError v_limit) {}
+    testing.equal(5, s_parts.count());
+    text.Tokens s_words = new text.Tokens(" a　b\tc ", text.SplitMode.Words, "", 3, 32);
+    text.Tokens s_once = new text.Tokens("q=r=s", text.SplitMode.Once, "=", 2, 5);
+    text.Tokens s_lines = new text.Tokens("a\r\n\nb\r", text.SplitMode.Lines, "", 3, 8);
+    testing.equalText("r=s", s_once.at(1));
+    testing.equalText("b", s_words.at(1));
+    testing.equal(3, s_lines.count());
+    testing.equalText("", s_lines.at(1));
+    testing.equalText("é\n\t\\\"", text.unescape(text.escape("é\n\t\\\"", 12), 12));
+    testing.equalText("·猫··", format.align("猫", 4, "·", format.Alignment.Center, 9));
+    testing.equalText("-8000000000000000", format.hex(-9223372036854775808));
+    testing.equalText("2.12", format.fixed(2.125, 2));
+    testing.equalText("-2.38", format.fixed(-2.375, 2));
+    testing.equalText("1.0e+01", format.scientific(9.99, 1));
+    try { format.radix(1, 37); throw Failed(); } catch (format.FormatError v_radix) {}
+}
+
+void documents() {
+    json.Writer s_writer = new json.Writer(256);
+    s_writer.beginObject(null);
+    s_writer.beginArray("a/b");
+    s_writer.writeInteger(null, -7);
+    s_writer.writeBool(null, true);
+    s_writer.writeString(null, "é");
+    s_writer.writeNull(null);
+    s_writer.writeFloat(null, 2.5);
+    s_writer.end();
+    s_writer.end();
+    json.Document s_doc = new json.Document(s_writer.snapshot(), 256, 10, 4);
+    json.Node v_values = s_doc.requireField(s_doc.root(), "a/b");
+    testing.equal(5, s_doc.count(v_values));
+    json.Node v_number = s_doc.at(v_values, 0) ?? throw Failed();
+    testing.equal(-7, s_doc.integerAt(v_number));
+    testing.equalText("/a~1b/0", s_doc.path(v_number));
+    if (!s_doc.booleanAt(s_doc.at(v_values, 1) ?? throw Failed())) { throw Failed(); }
+    testing.equalText("é", s_doc.stringAt(s_doc.at(v_values, 2) ?? throw Failed()));
+    testing.near(2.5, s_doc.floatAt(s_doc.at(v_values, 4) ?? throw Failed()), 0.0);
+    try { s_doc.requireField(s_doc.root(), "a~"); throw Failed(); }
+    catch (json.JsonError v_missing) { testing.equalText("missing /a~0", v_missing.v_reason); }
+    try { s_doc.integerAt(v_values); throw Failed(); }
+    catch (json.JsonError v_wrong) { testing.equalText("wrong type /a~1b", v_wrong.v_reason); }
+    json.Lines s_rows = new json.Lines(4, 1);
+    s_rows.feed(34);
+    s_rows.feed(195);
+    s_rows.feed(169);
+    s_rows.feed(34);
+    testing.equalText("\"é\"", s_rows.feed(10) ?? "");
+    s_rows.feed(49);
+    testing.equalText("1", s_rows.finish() ?? "");
+    if (s_doc.at(v_values, 3) == null || s_doc.at(v_values, 5) != null) { throw Failed(); }
+    json.Writer s_invalid = new json.Writer(32);
+    s_invalid.beginObject(null);
+    try { s_invalid.snapshot(); throw Failed(); } catch (json.JsonError v_incomplete) {}
+    s_invalid.writeNull("key");
+    s_invalid.writeNull("key");
+    s_invalid.end();
+    try { s_invalid.snapshot(); throw Failed(); } catch (json.JsonError v_duplicate) {}
+    toml.Writer s_duplicate = new toml.Writer(32);
+    s_duplicate.writeInteger("a", 1);
+    s_duplicate.writeInteger("a", 2);
+    try { s_duplicate.snapshot(); throw Failed(); } catch (toml.TomlError v_bad) {}
+    toml.Writer s_out = new toml.Writer(256);
+    s_out.writeString("label", "a\nb");
+    s_out.writeFloat("rate", 1.5);
+    s_out.writeBool("active", true);
+    s_out.writeInteger("n", 7);
+    s_out.writeCalendar("when", "2024-02-29T12:34:56.123456+05:30");
+    toml.Document s_cfg = new toml.Document(s_out.snapshot(), 256);
+    testing.near(1.5, s_cfg.floatAt("/rate"), 0.0);
+    testing.equalText("a\nb", s_cfg.stringAt("/label"));
+    toml.Calendar v_date = s_cfg.calendarAt("/when");
+    if (v_date.v_day != 29 || v_date.v_microseconds != 123456 || v_date.v_offsetMinutes != 330) { throw Failed(); }
+}
+
+void options() {
+    cli.Parser s_parser = new cli.Parser("demo");
+    s_parser.command("build");
+    s_parser.option("input", "i", true, true, null);
+    s_parser.option("mode", "", false, false, "fast");
+    s_parser.flag("verbose", "v");
+    List<string> s_args = new List<string>();
+    s_args.add("build");
+    s_args.add("--input=a");
+    s_args.add("-i");
+    s_args.add("b");
+    s_args.add("-v");
+    s_args.add("--");
+    s_args.add("--help");
+    s_parser.parseArgs(s_args);
+    testing.equalText("build", s_parser.selected());
+    testing.equalText("b", s_parser.value("input", 1) ?? "");
+    testing.equalText("fast", s_parser.value("mode", 0) ?? "");
+    testing.equal(1, s_parser.count("verbose"));
+    testing.equalText("--help", s_parser.argument(0));
+    testing.check(s_parser.help().contains("--input"), "help");
+    testing.expectThrows(bad);
+    log.Logger s_logger = new log.Logger(log.Level.Error, log.Destination.Output, "", 512);
+    s_logger.write(log.Level.Debug, "filtered", null);
+}
+
+void main() {
+    words();
+    documents();
+    options();
+    print("wave-ok");
+}

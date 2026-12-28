@@ -192,6 +192,12 @@ static inline int is_native_pointer(Type type) {
 static inline int is_integer_type(Type type) {
     return type >= INTEGER && type <= TYPE_UINT64;
 }
+/* Magnitudes for nonnegative integer literals, indexed by integer Type. */
+static inline uint64_t integer_maximum(Type type) {
+    static const uint64_t limits[] = {INT64_MAX, INT8_MAX, INT16_MAX, INT32_MAX,
+                                      UINT8_MAX, UINT16_MAX, UINT32_MAX, UINT64_MAX};
+    return limits[type - INTEGER];
+}
 static inline int is_float_type(Type type) {
     return type == FLOAT || type == FLOAT32;
 }

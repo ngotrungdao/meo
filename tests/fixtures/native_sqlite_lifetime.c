@@ -46,7 +46,18 @@ static int publish_copy(struct counts *c, unsigned char *out, const void *data, 
     return 1;
 }
 
+#ifdef PHASE23_QUERY
+#include <stdint.h>
+static int cancel_query(void *seen) {
+    ++*(int *)seen;
+    return 1;
+}
+int sqlite_rows(void *out, int64_t capacity) {
+    if (!out || capacity < 2) return -1;
+    unsigned char rows[2];
+#else
 int sqlite_lifetime(void) {
+#endif
 #ifdef _WIN32
     HMODULE lib = LoadLibraryExW(L"winsqlite3.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
 #elif defined(__APPLE__)
@@ -56,6 +67,10 @@ int sqlite_lifetime(void) {
 #endif
     if (!lib) return -1;
     int rc = 0, value = 0;
+#ifdef PHASE23_QUERY
+    LOAD(progress_handler, void, (sqlite3 *, int, int (*)(void *), void *))
+    LOAD(column_int, int, (sqlite3_stmt *, int))
+#endif
     LOAD(open, int, (const char *, sqlite3 **))
     LOAD(close, int, (sqlite3 *))
     LOAD(close_v2, int, (sqlite3 *))
@@ -94,6 +109,31 @@ int sqlite_lifetime(void) {
     char input[] = {'a', 0, 'b'};
     REQUIRE(api_open(":memory:", &db) == 0 && db);
     c.opens++;
+#ifdef PHASE23_QUERY
+    /* Cancel inside the VM. Remove the callback before the stack cookie expires.
+       Finalize acknowledges interruption and returns the connection to service. */
+    int seen = 0;
+    REQUIRE(api_prepare_v2(db, "SELECT 1 UNION ALL SELECT 2", -1, &query, NULL) == 0 && query);
+    ++c.prepared;
+    api_progress_handler(db, 1, cancel_query, &seen);
+    int interrupted = api_step(query);
+    api_progress_handler(db, 0, NULL, NULL);
+    int acknowledged = api_finalize(query);
+    query = NULL;
+    ++c.finalized;
+    REQUIRE(seen && interrupted == 9 && acknowledged == 9);
+    REQUIRE(api_prepare_v2(db, "SELECT 7 UNION ALL SELECT 42", -1, &query, NULL) == 0 && query);
+    ++c.prepared;
+    for (int i = 0; i < 2; ++i) {
+        REQUIRE(api_step(query) == 100);
+        rows[i] = (unsigned char)api_column_int(query, 0);
+    }
+    REQUIRE(api_step(query) == 101);
+    int complete = api_finalize(query);
+    query = NULL;
+    ++c.finalized;
+    REQUIRE(complete == 0);
+#endif
 #ifdef DBPROBE_BASELINE
     /* A separate process keeps the scalar high-water mark independent. */
     if (mode && !strcmp(mode, "scalar")) {
@@ -186,6 +226,9 @@ unload:
     if (!FreeLibrary(lib) && !rc) rc = __LINE__;
 #else
     if (dlclose(lib) && !rc) rc = __LINE__;
+#endif
+#ifdef PHASE23_QUERY
+    if (!rc) memcpy(out, rows, sizeof rows);
 #endif
     return rc ? rc : value;
 }

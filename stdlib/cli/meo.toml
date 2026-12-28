@@ -1,0 +1,4 @@
+[package]
+name = "cli"
+kind = "library"
+stdlib_revision = 59

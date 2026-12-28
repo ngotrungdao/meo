@@ -149,7 +149,17 @@ def check_standalone(root, compiler):
             assert code.count(definition) == int(bool(body) and symbol == expected), (imports, definition)
 
 
-def check_legacy_host(root, cc):
+def check_legacy_host(root, cc, compiler):
+    def build(target, inputs, directories):
+        if sys.platform == "win32" and cc == (compiler.parent / "llvm/bin/clang.exe").resolve():
+            sys.path.insert(0, str(ROOT / "tests/fixtures"))
+            from test_support import build_windows_executable
+            build_windows_executable(compiler, target, inputs, root, directories)
+        else:
+            flags = [arg for path in directories for arg in ("-I", path)]
+            libraries = ["-lm", "-pthread"] if sys.platform.startswith("linux") else []
+            subprocess.run([cc, "-std=c99", *flags, *inputs, *libraries, "-o", target], check=True)
+
     # A resolver-free C host can still load legacy packages whose own
     # imports use std.*. Both files of the native provider are needed.
     host = root / "host.c"
@@ -223,11 +233,10 @@ int main(void) {
         "io.write(s_d.decode(s_b, 0, 1)); s_d.finish(); }", stdout, 1);
 }
 """)
-    includes = [arg for name in ("compiler/include", "compiler/src", "compiler/src/core", "driver", "runtime") for arg in ("-I", ROOT / name)]
+    includes = [ROOT / name for name in ("compiler/include", "compiler/src", "compiler/src/core", "driver", "runtime")]
     units = [path for group in ("core", "frontend", "sema", "codegen") for path in sources(group)]
     generator = root / "host.exe"
-    subprocess.run([cc, "-std=c99", *includes, host, ROOT / "compiler/src/core/compiler.c",
-                    *units, "-o", generator], check=True)
+    build(generator, [host, ROOT / "compiler/src/core/compiler.c", *units], includes)
     output = root / "legacy.c"
     with output.open("wb") as stream:
         result = subprocess.run([generator], stdout=stream, stderr=subprocess.PIPE, text=True)
@@ -236,7 +245,7 @@ int main(void) {
     print("PASS host feature values, disabled imports, callable compatibility and child mask")
     print("PASS scoped provider identity, rejected resolver and resolver-free aliases")
     program = root / "legacy.exe"
-    subprocess.run([cc, "-std=c99", "-I", root / "stdlib", output, "-o", program], check=True)
+    build(program, [output], [root / "stdlib"])
     assert subprocess.check_output([program]) == b"A"
     print("PASS source-only legacy imports with standard provider dependencies")
 
@@ -261,7 +270,7 @@ def main():
         assert installed_snapshot == reference_snapshot
         verify_install(root, ROOT)
         if args.cc:
-            check_legacy_host(root, args.cc.resolve())
+            check_legacy_host(root, args.cc.resolve(), compiler)
         check_standalone(root, compiler)
         check_packages(root, compiler)
     print("PASS standard library distribution, package loading and rollback")

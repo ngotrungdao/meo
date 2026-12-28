@@ -1,7 +1,7 @@
 [package]
 name = "toml"
 kind = "library"
-stdlib_revision = 55
+stdlib_revision = 59
 
 [native]
 sources = ["native/parser.h", "native/toml.h"]

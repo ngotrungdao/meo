@@ -1,0 +1,148 @@
+module lab;
+import std.testing;
+import std.console { print };
+import std.text;
+
+exception Invalid {}
+extern "C" struct Plane;
+extern "C" c_owned Plane plane_new(int64 v_n);
+extern "C" void plane_drop(c_inout Plane v_p);
+extern "C" float32 plane_get(c_in Plane v_p, int64 v_index);
+extern "C" void plane_set(c_inout Plane v_p, int64 v_index, float32 v_value);
+
+class Matrix {
+    NativeResource<plane_drop> _e_store;
+    final int64 v_rows;
+    final int64 v_cols;
+    constructor(int64 v_rows, int64 v_cols) {
+        if (v_rows <= 0 || v_cols <= 0 || v_rows > 9223372036854775807 / 4 / v_cols) { throw Invalid(); }
+        this.v_rows = v_rows;
+        this.v_cols = v_cols;
+        unsafe {
+            NativeResource s_data = new NativeResource(plane_new(v_rows * v_cols), plane_drop);
+            if (!s_data.isOpen()) { throw Invalid(); }
+            this._e_store = transfer s_data;
+        }
+    }
+    int64 index(int64 v_r, int64 v_c) {
+        int64 v_width = this?.v_cols ?? 0;
+        if (v_r < 0 || v_r >= (this?.v_rows ?? 0) || v_c < 0 || v_c >= v_width) { throw Invalid(); }
+        return v_r * v_width + v_c;
+    }
+    float32 read(int64 v_r, int64 v_c) {
+        int64 v_at = this?.index(v_r, v_c) ?? throw Invalid();
+        unsafe { return plane_get(this?._e_store, v_at); }
+    }
+    void write(int64 v_r, int64 v_c, float32 v_value) {
+        int64 v_at = this?.index(v_r, v_c) ?? throw Invalid();
+        unsafe { plane_set(this?._e_store, v_at, v_value); }
+    }
+}
+
+struct Row {
+    Matrix w_matrix;
+    int64 v_index;
+    float32 at(int64 v_col) { return this.w_matrix?.read(this.v_index, v_col) ?? throw Invalid(); }
+}
+
+extern "C" struct Link;
+extern "C" c_owned Link link_new();
+extern "C" void link_drop(c_inout Link v_p);
+extern "C" c_int link_begin(c_inout Link v_p);
+extern "C" c_int link_finish(c_inout Link v_p, c_int v_cancel);
+extern "C" c_int balanced();
+extern "C" c_int sqlite_rows(nativebuffer v_out, int64 v_n);
+
+void query(List<int64> w_out, bool v_cancel) {
+    int64 v_old = w_out?.count() ?? throw Invalid();
+    NativeBuffer s_rows = new NativeBuffer(2);
+    unsafe { if (sqlite_rows(s_rows, s_rows.count()) != 0) { throw Invalid(); } }
+    bool v_done = false;
+    try {
+        w_out?.add(s_rows[0]);
+        if (v_cancel) { throw Invalid(); }
+        w_out?.add(s_rows[1]);
+        v_done = true;
+    } finally {
+        if (!v_done) {
+            while ((w_out?.count() ?? 0) > v_old) { w_out?.removeAt((w_out?.count() ?? 1) - 1); }
+        }
+    }
+}
+class QueryRows {
+    List<int64> e_items;
+    constructor() {
+        this.e_items = new List<int64>();
+        query(this.e_items, false);
+    }
+}
+
+class Connection {
+    NativeResource<link_drop> _e_link;
+    constructor() {
+        unsafe {
+            NativeResource s_link = new NativeResource(link_new(), link_drop);
+            if (!s_link.isOpen()) { throw Invalid(); }
+            this._e_link = transfer s_link;
+        }
+    }
+    void begin() {
+        unsafe { if (link_begin(this?._e_link) != 1) { throw Invalid(); } }
+    }
+    void finish(int64 v_cancel) {
+        unsafe { if (link_finish(this?._e_link, v_cancel) != 1) { throw Invalid(); } }
+    }
+    string request(string v_request) {
+        if (v_request != "GET / HTTP/1.1\r\nHost: local\r\n\r\n") { throw Invalid(); }
+        this?.begin();
+        text.Tokens s_parts = new text.Tokens("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
+            text.SplitMode.Once, "\r\n\r\n", 2, 128);
+        string v_reply = s_parts.at(1);
+        this?.finish(0);
+        return v_reply;
+    }
+}
+
+void pool() {
+    List<embed Connection> s_pool = new List<embed Connection>();
+    s_pool.add(new Connection());
+    Connection w_lease = s_pool[0];
+    testing.equalText("ok", w_lease?.request("GET / HTTP/1.1\r\nHost: local\r\n\r\n") ?? "");
+    w_lease?.begin();
+    try { w_lease?.begin(); throw testing.AssertionError("double lease"); } catch (Invalid v_busy) {}
+    w_lease?.finish(1);
+    try { w_lease?.finish(1); throw testing.AssertionError("double ack"); } catch (Invalid v_ack) {}
+    s_pool.replaceAt(0, new Connection());
+    testing.check(w_lease == null, "stale lease");
+    s_pool[0]?.begin();
+    throw Invalid();
+}
+
+void main() {
+    try { Matrix s_bad = new Matrix(0, 2); throw testing.AssertionError("zero"); } catch (Invalid v_zero) {}
+    try { Matrix s_big = new Matrix(0x4000_0000_0000_0000, 2); throw testing.AssertionError("overflow"); } catch (Invalid v_size) {}
+    Row v_view;
+    {
+        Matrix s_matrix = new Matrix(2, 3);
+        s_matrix.write(1, 2, 1.25);
+        v_view = Row(s_matrix, 1);
+        testing.check(v_view.at(2) == 1.25, "float32 view");
+        try { v_view.at(3); throw testing.AssertionError("bounds"); } catch (Invalid v_bad) {}
+    }
+    try { v_view.at(0); throw testing.AssertionError("stale"); } catch (Invalid v_dead) {}
+    try { pool(); } catch (Invalid v_cancel) {}
+    unsafe {
+        testing.check(balanced() == 1, "release counts");
+    }
+    List<int64> s_existing = new List<int64>();
+    s_existing.add(99);
+    try { query(s_existing, true); } catch (Invalid v_stop) {}
+    testing.equal(1, s_existing.count());
+    testing.equal(99, s_existing[0]);
+    query(s_existing, false);
+    QueryRows s_snapshot = new QueryRows();
+    testing.equal(7, s_existing[1]);
+    testing.equal(42, s_existing[2]);
+    testing.equal(s_existing[2], s_snapshot.e_items?.[1] ?? 0);
+    print("lab-ok");
+}

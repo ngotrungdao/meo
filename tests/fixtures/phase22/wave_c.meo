@@ -1,0 +1,122 @@
+import std.order;
+import std.io;
+import std.filesystem;
+import std.testing;
+import std.json;
+import std.text;
+import std.console { print };
+
+exception Failed {}
+struct Row { int64 v_key; string v_label; }
+int64 compare(Row v_x, Row v_y) { return v_x.v_key - v_y.v_key; }
+int64 reject(Row v_a, Row v_b) {
+    if (v_b.v_key == 3) { throw Failed(); }
+    return compare(v_a, v_b);
+}
+bool small(Row v_item) { return v_item.v_key == 1; }
+string label(Row v_item) { return v_item.v_label; }
+string rejectLabel(Row v_item) {
+    if (v_item.v_key == 3) { throw Failed(); }
+    return v_item.v_label;
+}
+void algorithms() {
+    List<Row> s_rows = new List<Row>();
+    List<string> s_out = new List<string>();
+    s_out.add("before");
+    order.sort(s_rows, compare);
+    s_rows.add(Row(2, "a"));
+    s_rows.add(Row(1, "b"));
+    s_rows.add(Row(2, "c"));
+    s_rows.add(Row(3, "d"));
+    bool v_threw = false;
+    try { order.sort(s_rows, reject); }
+    catch (Failed v_e) { v_threw = true; }
+    testing.check(v_threw, "comparator");
+    testing.equalText("a", s_rows[0].v_label);
+    try { order.transform(s_rows, s_out, rejectLabel); }
+    catch (Failed v_error) { testing.equal(1, s_out.count()); }
+    order.sort(s_rows, compare);
+    testing.equal(1, order.search(s_rows, Row(2, ""), compare));
+    testing.equal(-1, order.search(s_rows, Row(9, ""), compare));
+    testing.check(order.any(s_rows, small) && !order.all(s_rows, small), "predicate");
+    order.transform(s_rows, s_out, label);
+    testing.equal(5, s_out.count());
+    testing.equalText("a", s_out[2]);
+    testing.equalText("c", s_out[3]);
+    order.reverse(s_rows);
+    testing.equal(3, order.find(s_rows, small));
+}
+
+void buffering() {
+    io.Buffer s_in = new io.Buffer(6);
+    io.Buffer s_out = new io.Buffer(4);
+    NativeBuffer s_bytes = new NativeBuffer(8);
+    text.encodeUtf8("a\né\r\nx", s_bytes, 0);
+    s_in.writeAll(s_bytes, 0, 3);
+    testing.equalText("a", s_in.readLine(false) ?? "missing");
+    testing.check(s_in.readLine(false) == null, "split utf8");
+    s_in.writeAll(s_bytes, 3, 4);
+    testing.equalText("é", s_in.readLine(false) ?? "missing");
+    try { s_in.readExact(s_bytes, 0, 2); throw Failed(); } catch (io.StreamError v_short) {}
+    testing.equal(97, s_bytes[0]);
+    try { s_in.writeAll(s_bytes, 0, 6); throw Failed(); } catch (io.StreamError v_full) {}
+    testing.equal(1, s_in.count());
+    s_in.copyTo(s_out, 1);
+    testing.equalText("x", s_out.readLine(true) ?? "");
+    s_out.writeAll(s_bytes, 0, 2);
+    s_out.readExact(s_bytes, 2, 2);
+    testing.equal(97, s_bytes[2]);
+    testing.equal(10, s_bytes[3]);
+    testing.equal(0, s_out.count());
+}
+
+void files(string v_dir) {
+    string v_path = v_dir + "/out";
+    filesystem.writeText(v_path, "abc");
+    io.Buffer s_io = new io.Buffer(4);
+    NativeBuffer s_text = new NativeBuffer(2);
+    text.encodeUtf8("xy", s_text, 0);
+    s_io.writeAll(s_text, 0, 2);
+    s_io.writeFile(v_path, 1);
+    testing.equalText("axy", filesystem.readText(v_path));
+    filesystem.FileReader s_file = new filesystem.FileReader(v_path);
+    testing.equal(3, s_io.readFile(s_file, 4));
+    testing.equalText("axy", s_io.readLine(true) ?? "");
+    s_file.close();
+}
+
+void compactBytes() {
+    io.Buffer s_queue = new io.Buffer(257);
+    NativeBuffer s_src = new NativeBuffer(256);
+    NativeBuffer s_dst = new NativeBuffer(256);
+    int64 v_i = 0;
+    while (v_i < 256) { s_src[v_i] = v_i; v_i = v_i + 1; }
+    s_queue.writeAll(s_src, 0, 256);
+    s_queue.consume(128);
+    s_queue.writeAll(s_src, 0, 128);
+    s_queue.readExact(s_dst, 0, 256);
+    v_i = 0;
+    while (v_i < 256) {
+        testing.equal((v_i + 128) % 256, s_dst[v_i]);
+        v_i = v_i + 1;
+    }
+    testing.equal(257, s_queue.space());
+    json.Writer s_doc = new json.Writer(12);
+    s_doc.beginArray(null);
+    s_doc.beginObject(null);
+    s_doc.end();
+    try { s_doc.writeString(null, "too long"); throw Failed(); } catch (json.JsonError v_limit) {}
+    s_doc.beginArray(null);
+    s_doc.end();
+    s_doc.end();
+    testing.equalText("[{},[]]", s_doc.snapshot());
+    testing.equalText("[{},[]]", s_doc.snapshot());
+}
+
+void main() {
+    compactBytes();
+    testing.withTemp(".", files);
+    algorithms();
+    buffering();
+    print("wave-ok");
+}

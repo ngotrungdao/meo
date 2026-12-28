@@ -1,0 +1,4 @@
+[package]
+name = "log"
+kind = "library"
+stdlib_revision = 59

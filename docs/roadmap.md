@@ -6451,6 +6451,349 @@ five negative controls and exact handle checks after observing the idle
 warm-up period. An earlier run saw two parent handles close during the
 C++ reference measurement. The handle equality requirement stayed in place.
 
-**Proposed follow-on work.** Phase 22 covers application libraries, Phase 23
-numerical computing and AI, and Phase 24 evaluates broader self-hosting.
-These are planning directions only.
+## Publication strategy — Developer preview through 1.0
+
+See the [pre-release readiness assessment](pre_release_preparing.md) for
+the baseline findings, design trade-offs and rationale behind Phases 22–27.
+
+**Planned.** Make everyday applications practical while keeping the language
+core small. Start from the [revision 55 standard library](guides/standard-foundations.md),
+[implementation status](guides/status.md) and [platform matrix](architecture/platform-support.md#current-platform-matrix).
+The milestones below describe work to evaluate and deliver. Listing a syntax,
+API, command or ABI proposal does not approve it.
+
+### Release checkpoints
+
+Release checkpoints draw from multiple phases. Bring forward the installation,
+documentation and verification work needed for each preview. Collect feedback
+from external developers starting with 0.1.
+
+| Target | Minimum evidence |
+| --- | --- |
+| 0.1 Developer Preview | Essential Phase 22 APIs for a tested CLI utility, numeric literals and ownership diagnostics, working help and version reporting, a clean installation and a beginner tutorial. |
+| 0.2 Application Preview | A working HTTPS client, DNS, safe resource composition, package consumption and offline rebuilds. |
+| 0.3 Ecosystem Preview | SQLite and GUI packages, an official catalogue and applications that exercise those packages. |
+| 0.5 Beta | Stable ownership rules, a documented compatibility policy and broader application validation. |
+| 1.0 Stable | Published compatibility commitments, verified release artifacts, resolved release blockers and evidence from sustained external use. |
+
+### Requirements across Phases 22–27
+
+- Follow the [V1 rule hierarchy](language/specification.md#which-rule-governs).
+  Review syntax, ownership, concurrency and ABI decisions explicitly before implementation.
+  Keep ownership visible and arithmetic consistent across debug and release.
+- Keep reusable policy in Meo packages. Use narrow native adapters for host
+  services and established providers. Keep GUI, database and AI integrations
+  outside the compiler and standard library. Defer compiler self-hosting.
+- Specify ownership, limits, aliasing, failure behavior and cancellation for
+  each public API. Preserve prior outputs on failed publication. Require zero
+  live tracked allocations and balanced native resources on tested success,
+  rejection, allocation failure, exception and cancellation paths. Never free
+  storage while a native provider can still access it.
+- Exercise real projects through the installed CLI. Follow the
+  [verification guide](guides/verification.md) and [working guide](../AGENTS.md).
+  Run host groups sequentially and record passed, failed, skipped and
+  unsupported checks separately. Stress and live TCP tests require explicit
+  authorization. Record outstanding limitations before advancing a release.
+
+## Phase 22 — Standard library foundations
+
+Build the reusable pieces needed by ordinary CLI and data-processing programs.
+Use [meo-bind](../tools/bind/meo/README.md) to identify duplicated application helpers.
+
+- [x] **22.1 API conventions.** Define errors, size limits, caller-owned destinations, explicit copies, append versus replace behavior and rollback on failure.
+- [x] **22.2 Mathematics.** Add integer and floating-point helpers, rounding, powers, logarithms, trigonometry and constants. Specify overflow, domain errors and special values.
+- [x] **22.3 Time.** Separate monotonic intervals from UTC timestamps. Add checked durations, calendar operations, ISO 8601 parsing and formatting, and elapsed-time measurement.
+- [x] **22.4 Randomness.** Provide seeded generators, bounded sampling and shuffle. Expose secure OS randomness separately and verify deterministic test vectors.
+- [x] **22.5 Algorithms.** Extend string ordering to generic value sorting, search, reversal, predicates and transformations. Verify comparator failures and identity preservation before admitting embedded elements.
+- [x] **22.6 Text.** Add bounded delimiter, whitespace and line splitting, split-once, token scanning, padding and escaping. Test Unicode and empty fields.
+- [x] **22.7 Formatting.** Add precision, rounding, scientific notation, radix, alignment and padding with predictable locale-independent output.
+- [x] **22.8 Encoding.** Add hex, Base64, URL-safe Base64 and percent encoding. Check invalid inputs, binary widths, byte order and destination capacity.
+- [x] **22.9 Streaming I/O.** Design scoped reader and writer capabilities across files, buffers, pipes and sockets. Implement buffering, exact reads, complete writes, line decoding and bounded copies.
+- [x] **22.10 JSON and TOML.** Preserve document-owned nodes. Add typed access, missing-field handling, bounded JSON construction, error paths and streaming. Extend TOML getters and writing.
+- [x] **22.11 CLI parsing.** Support subcommands, options, defaults, repeated arguments, help and the `--` terminator. Compare behavior with existing tools.
+- [x] **22.12 Testing.** Extend [meo test](guides/testing.md) with informative assertions, expected exceptions, fixtures, temporary storage and cleanup checks.
+- [x] **22.13 Logging.** Add levels, timestamps, structured fields and configurable destinations. Specify redaction, flush and write-failure behavior.
+- [x] **22.14 Verification.** Exercise the installed APIs in a real utility on each host. Record throughput, peak storage, allocation failures and cleanup. Update package revisions, generated artifacts and API guides together.
+
+### Wave A — Revision 56 verification
+
+Completed 22.1–22.4 and 22.8. The [API guide](guides/wave-a.md) covers
+limits, exceptions, ownership, prefix replacement and rollback. The four
+packages add no syntax, compiler ABI or ownership changes.
+
+- [std.math](../stdlib/math/src/math/api.meo) uses int64 and float64
+  helpers with distinct integer names and a package-local math adapter.
+- [std.time](../stdlib/time/src/time/api.meo) keeps monotonic measurements
+  separate from Unix milliseconds. Calendar conversion and ISO parsing use
+  years 1–9999, UTC and explicit offsets. Named zones remain deferred.
+- [std.random](../stdlib/random/src/random/api.meo) separates repeatable
+  sampling from OS random bytes. Sampling and shuffle cover int64 lists.
+- [std.encoding](../stdlib/encoding/src/encoding/api.meo) covers hex,
+  percent escapes, padded Base64 and unpadded Base64url. Reuse the existing
+  byte cursor for unsigned widths 1–8 and explicit byte order.
+
+The [Wave A harness](../tests/harness/phase22_tests.py) created a real CLI
+project on Windows x64, Linux x64 through WSL and experimental macOS arm64.
+Debug and release passed independent binary and Gregorian vectors. Each host
+reported a 740-byte tracked peak and zero live allocations in the combined
+fixture. Single and repeated allocation denial at all 167 observed attempts
+and a clean retry passed. ASan and UBSan ran on Linux and macOS with leak
+detection enabled on Linux. The count covers the fixture, not every possible
+input, host failure or allocation in a system provider.
+
+All three hosts passed installed distribution verification, the quick tier,
+final-value tests, all 14 Phase 20 projects, architecture checks and the
+standalone distribution and rollback probe. The latter now uses the bundled
+Windows sysroot and the Linux math and threading link flags. No stress or
+live TCP tests were run.
+
+### Wave B — Revision 57 verification
+
+Completed 22.6, 22.7 and 22.10–22.13. The [package guide](guides/wave-b.md)
+covers limits and ownership. Existing string methods, Boolean test discovery,
+language syntax and compiler ABI stay unchanged.
+
+- [std.text](../stdlib/text/src/text/tokens.meo) adds explicit UTF-8 scanning,
+  splitting, padding and reversible escaping. [std.format](../stdlib/format/src/format/api.meo)
+  adds signed radix conversion, alignment and locale-independent binary64
+  formatting with ties to even.
+- [std.json](../stdlib/json/src/json/writer.meo) adds typed access with JSON
+  Pointer diagnostics, validated construction and bounded JSON Lines input.
+  Nodes remain document-owned. [std.toml](../stdlib/toml/src/toml/writer.meo)
+  adds calendar and floating reads and validated root scalar writing.
+- [std.cli](../stdlib/cli/src/cli/api.meo) handles commands and options.
+  The regression compares a shared generate-support invocation with meo-bind,
+  which keeps its specialized grammar.
+- [std.testing](../stdlib/testing/src/testing/api.meo) adds assertions,
+  exception checks and scoped temporary fixtures. [std.log](../stdlib/log/src/log/api.meo)
+  emits synchronous UTC JSON lines with explicit sensitive fields. Files
+  require a single writer and an interrupted append may be partial.
+
+The [installed project suite](../tests/harness/phase22b_tests.py) exercised
+debug and release builds, independent decimal vectors, invalid input,
+real command arguments, passing and failing tests, redaction and three
+logging destinations. Each fixture denied each observed allocation once
+and repeatedly, then ran a clean retry. All probes ended with zero live
+tracked bytes. No fixture directory remained after any attempt.
+
+| Host | Combined attempts / peak bytes | Fixture and log attempts / peak bytes |
+| --- | ---: | ---: |
+| Windows x64 | 1,240 / 4,564 | 307 / 196,978 |
+| Linux x64 (WSL) | 1,240 / 4,564 | 306 / 131,491 |
+| Experimental macOS arm64 | 1,240 / 4,564 | 305 / 131,543 |
+
+ASan and UBSan ran on Linux and macOS, with leak detection on Linux.
+The counts cover exercised paths and tracked allocations. All three hosts
+also passed Wave A, the quick tier, final values, Phase 20, architecture,
+installation and distribution rollback checks. No stress or live TCP tests
+ran. Wave C below covers the remaining Phase 22 work.
+
+The author build emitted unused-expression warnings in generated C on all
+hosts. The Mac SDK also flagged the existing process launcher call to
+`posix_spawn_file_actions_addchdir_np` as deprecated.
+
+### Wave C — Revision 58 verification
+
+Completed 22.5, 22.9 and 22.14. See the [Wave C guide](guides/wave-c.md)
+for the public contracts and [project suite](../tests/harness/phase22c_tests.py)
+for reproduction. These were the final three open Phase 22 items.
+
+- [std.order](../stdlib/order/src/order/values.meo) adds stable generic
+  sorting, first-match binary search, reversal, predicates and transformation
+  with append rollback. Comparator failure leaves the original order intact
+  when callbacks honor the no-mutation contract. Only value elements qualify.
+  Embedded identity and implicit class copies remain outside the API.
+- [std.io](../stdlib/io/src/io/api.meo) owns bounded byte queues, with exact
+  reads, complete buffered writes, staged copies, UTF-8 line decoding,
+  file transfers and nonblocking child pipes. Socket code uses caller-owned
+  local scratch across suspension. The [example](../tests/fixtures/phase22/sock_c.meo)
+  passed check and build only. The checker now resolves direct readiness
+  factories from their provider signatures. Missing arguments fail at the
+  source call and preserve the prior executable.
+- The [utility](../tests/fixtures/phase22/utility_c.meo) reads 128 UTF-8
+  lines, sorts them and emits JSON. Throughput uses the median of five
+  release invocations, including process startup and captured output, for
+  1,406 input bytes. These numbers describe this host workload only.
+  Tracked bytes are from a separate instrumented run and exclude OS memory.
+
+| Host | KiB/s | Utility peak bytes | Combined fixture denial points |
+| --- | ---: | ---: | ---: |
+| Windows x64 | 84.4 | 50,668 | 253 |
+| Linux x64 through WSL | 330.9 | 50,668 | 252 |
+| Experimental macOS arm64 | 243.2 | 50,668 | 251 |
+
+The full utility recorded 17,226 allocation attempts. High allocation
+volume and the int64-per-byte queue are performance follow-ups.
+Single and repeated allocation denial covered all observed attempts in the
+combined fixture and a two-line utility run (185 points), followed by a
+clean retry. The full benchmark did not undergo exhaustive denial.
+All measured runs ended with zero live tracked bytes. Linux and macOS
+used ASan and UBSan for these probes, with leak detection on Linux.
+
+All hosts passed the quick tier, Waves A and B, Phase 20, final-value,
+architecture, installed distribution and rollback checks. The socket
+example was never executed. No stress or live TCP tests ran.
+
+### Phase 22 follow-up — Allocation profile and buffered I/O, revision 59
+
+Completed before Phase 23. Public signatures, ownership, ABI and byte limits
+are unchanged. The [profile](../tests/harness/phase22_profile.py) measures
+cumulative utility stages in separate processes and a standalone queue.
+The [installed suite](../tests/harness/phase22c_tests.py) checks complete
+output, byte values 0–255 across compaction, repeated JSON snapshots,
+rejection, retry, allocation counts and peak storage.
+
+| Workload | Rev 58 attempts | Rev 59 attempts | Rev 58 peak bytes | Rev 59 peak bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 4 KiB queue round trip | 8,210 | 11 | 53,936 | 8,904 |
+| Read lines | 5,030 | 1,065 | 30,778 | 9,298 |
+| Through sort | 13,193 | 4,460 | 30,778 | 12,584 |
+| Through writer construction | 16,541 | 7,039 | 30,778 | 19,239 |
+| Full utility including validated snapshot | 17,226 | 7,719 | 50,668 | 38,173 |
+
+The isolated rev 58 stages were measured on Windows. The full rev 58
+utility used the Wave C baseline above. Rev 59 counts and peaks matched
+on all three hosts. The queue measurement includes a 4 KiB caller buffer.
+Thresholds in the harness guard these fixtures only.
+
+- io.Buffer stores uint8 elements and keeps a scoped weak reference for
+  each loop. It reserves space by chunk with geometric growth capped at
+  the configured limit. JSON Lines uses byte elements too.
+- Stable sort snapshots values once, preallocates scratch and swaps index
+  lists after each merge pass. Comparators still receive values.
+- JSON construction joins fragments at snapshot time. A bounded stack
+  tracks container kinds. The same parser checks duplicate keys, depth
+  and syntax with preallocated node storage.
+
+| Host | Rev 58 → 59 KiB/s | Combined fixture denial points |
+| --- | ---: | ---: |
+| Windows x64 | 84.4 → 81.5 | 325 |
+| Linux x64 through WSL | 330.9 → 400.9 | 324 |
+| Experimental macOS arm64 | 243.2 → 254.9 | 323 |
+
+The five-run median includes startup. Windows was slightly slower.
+The measured benefit across hosts is lower allocation volume and peak
+tracked storage. The full utility ran normally. Single and repeated
+denials covered every observed attempt in the combined fixture and 156
+points in the two-line utility, with clean retries and zero tracked bytes
+live at exit. Linux and macOS used ASan and UBSan with leak detection on
+Linux. All hosts passed the quick tier, final values, Waves A–C, Phase 20,
+architecture, installed distribution and rollback checks. No stress or live
+TCP tests ran.
+
+## Phase 23 — Language usability and ownership
+
+Use application evidence to decide which changes need compiler support.
+Keep existing ownership prefixes and avoid implicit class copies or unrestricted strong returns.
+
+- [x] **23.1 Numeric literals.** Review hexadecimal, binary and digit separator syntax. Cover contextual types, overflow, malformed tokens, formatting and editor support.
+- [x] **23.2 Ownership diagnostics.** Explain owner origins, invalid escapes, weak expiry, embedded replacement, captures and safe alternatives with source spans.
+- [x] **23.3 Generic diagnostics.** Show inferred types, failed constraints and originating call sites. Test CLI and LSP agreement.
+- [x] **23.4 Collection outputs.** Compare caller-owned destinations and constructor results for split, filter and query operations. Test aliasing, partial failure and existing contents before considering new ownership rules.
+- [x] **23.5 Native resource composition.** Prototype scoped access, connection ownership, pooling, replacement and cancellation using HTTP and SQLite. Verify final acknowledgement and exactly-once release.
+- [x] **23.6 Collection literals.** Evaluate value-only construction first. Specify evaluation order, duplicate keys and partial initialization cleanup.
+- [x] **23.7 Local inference.** Evaluate unambiguous initialized locals while retaining ownership prefixes and explicit public signatures.
+- [x] **23.8 Numerical constraints.** Test generic reductions and arithmetic against existing constraints. Review any additional capabilities before changing the type system.
+- [x] **23.9 Typed buffers.** Prototype contiguous numerical storage in a package. Check dimensions, alignment, indexing, byte-size overflow, views and native borrow lifetimes.
+- [x] **23.10 Compatibility audit.** Compare existing projects, diagnostics, editor behavior, debug and release results, memory use and ABI compatibility. Record accepted and deferred decisions.
+
+### Phase 23 verification and decisions
+
+Completed 23.1–23.10. See the [decision guide](guides/phase-23.md) and
+[installed project suite](../tests/harness/phase23_tests.py). The approved
+syntax change is limited to [numeric literals](language/syntax.md#literals).
+
+- **23.1** Decimal separators, binary and hexadecimal integer magnitudes
+  retain original source spelling, existing contextual widths and checked
+  conversions. The generated TextMate grammar and formatter cover them.
+- **23.2–23.3** Local owner and weak declarations, capture and replacement
+  advice, class return diagnostics and generic bound evidence use existing
+  source tokens. CLI check, build and stdio LSP tests agree on the primary
+  message and line for the regression cases. Failed builds preserve output.
+- **23.4** Keep caller-owned append with explicit rollback, and constructor-owned
+  results for independent snapshots. Tested split, aliased filter and SQLite
+  row output with populated destinations and partial failure.
+- **23.5** The [native lab](../tests/fixtures/phase23/lab.meo) exercised
+  scoped handles, a one-slot offline HTTP pool, stale leases, double-use
+  rejection, cancellation and final acknowledgement. Real SQLite interruption,
+  statement finalization, reuse and release ran against system libraries.
+  No production HTTP client, network traffic or concurrent pool is implied.
+- **23.6–23.7** Evaluation complete. Keep explicit construction and typed
+  locals. Left-to-right staging, duplicate-key policy, partial cleanup,
+  ambiguous initializers and contextual width loss are documented.
+  Collection literal syntax and contextual `var` remain unapproved.
+- **23.8–23.9** Existing numeric constraints handle seeded reductions and
+  multiplication. A package-local float32 matrix checks dimensions, byte-size
+  overflow, alignment, indexing, borrowed access and weak view expiry.
+  No public tensor package, additional constraint or ownership change.
+- **23.10** Windows x64, WSL Linux x64 and experimental macOS arm64 passed
+  debug and release projects, ABI v2 fixture header comparison, native
+  lifetime and flow tests, quick tier, final values, Phase 20, all three
+  Phase 22 waves, architecture and distribution rollback. The ABI check
+  compares headers for equivalent numeric spellings. Editor evidence is
+  automated grammar and LSP testing, without interactive UI testing.
+
+| Allocation fixture | Attempts | Peak tracked bytes | Final tracked bytes |
+| --- | ---: | ---: | ---: |
+| Values, collections and generics | 135 | 2,101 | 0 |
+| Offline resources and typed storage | 87 | 1,350 | 0 |
+
+All hosts matched. Both fixtures passed single and repeated allocation
+denial at each observed point and a clean retry. ASan and UBSan ran on
+Linux and macOS with leak detection on Linux. The ledger covers the probe
+and compiled adapter allocations. SQLite also checks its own counters at
+shutdown. No stress or live TCP tests ran.
+
+## Phase 24 — Networking and application services
+
+Extend [the TCP contract](language/syntax.md#built-in-tcp) through packages.
+Keep deadlines and cancellation meaningful through resolution, connection,
+streaming and shutdown.
+
+- [ ] **24.1 Addressing and DNS.** Add IP and socket address values, hostname resolution and cancellable lookup without blocking scheduler workers.
+- [ ] **24.2 TCP streams.** Integrate bounded buffering, delimiter reads, exact transfers, socket options and graceful half-close with existing ownership rules.
+- [ ] **24.3 URLs.** Parse, construct and resolve URLs. Test IPv6 hosts, relative paths, query parameters and invalid encodings.
+- [ ] **24.4 TLS.** Select a maintained provider, review packaging and trust-store requirements, and test certificate and hostname verification failures.
+- [ ] **24.5 HTTP client.** Implement common methods, headers, bodies, redirects, connection reuse, deadlines and explicit response limits.
+- [ ] **24.6 Streaming HTTP.** Support incremental uploads and downloads, bounded buffering, cancellation, partial transfers and backpressure.
+- [ ] **24.7 HTTP server.** Exercise concurrent requests, routing, parsing limits, response writing and graceful shutdown.
+- [ ] **24.8 WebSocket.** Verify handshake, framing, fragmentation, message limits, control frames and closure.
+- [ ] **24.9 UDP.** Add datagram endpoints with explicit truncation, timeout and cancellation behavior.
+- [ ] **24.10 Runtime audit.** Measure worker capacity, outstanding operations and retained buffers. Diagnose stalled providers and verify late acknowledgements without premature release.
+
+## Phase 25 — Developer experience and packages
+
+- [ ] **25.1 CLI consistency.** Make `meo --help`, `meo --version` and command help discoverable. Test exit codes and report compiler and standard library versions.
+- [ ] **25.2 Installation diagnostics.** Design `meo doctor` to check the compiler, packages, toolchain, debugger, binding tool and optional prerequisites.
+- [ ] **25.3 Project creation.** Add a library template with a public API, test module and consuming application. Specify safe build cleanup.
+- [ ] **25.4 Dependency commands.** Design add, remove and tree views over existing path and Git dependencies. Preserve pins and explain conflicts.
+- [ ] **25.5 Offline distribution.** Support vendoring, integrity checks, portable cache management and reproducible locked builds in a clean environment.
+- [ ] **25.6 API documentation.** Reuse compiler analysis for signatures, constraints, ownership, exceptions, examples and cross-references.
+- [ ] **25.7 Build performance.** Baseline clean, unchanged and edited builds, generic workloads, debug startup and LSP latency. Validate cache invalidation before adopting incremental builds.
+- [ ] **25.8 VS Code onboarding.** Verify installation, compiler discovery, diagnostics, completion, tests and debugging from a clean editor profile.
+- [ ] **25.9 Official catalogue.** Start with reviewed Git packages. Document maintainers, versions, native dependencies, compatibility and update policy.
+- [ ] **25.10 Learning materials.** Publish a first-hour tutorial, ownership recipes, package authoring guide, troubleshooting and runnable examples.
+
+## Phase 26 — Real-world application validation
+
+- [ ] **26.1 File-search CLI.** Combine traversal, text search, argument parsing, JSON output, timing and cancellation on real files.
+- [ ] **26.2 REST client.** Exercise HTTPS, authentication headers, JSON construction, downloads, streaming and deadline recovery.
+- [ ] **26.3 SQLite.** Build an external package and application covering prepared statements, nullable rows, transactions, rollback and connection lifetime.
+- [ ] **26.4 GUI.** Package LVGL or Nuklear externally. Verify windows, user input, callbacks, timers, file opening and orderly destruction.
+- [ ] **26.5 REST service.** Combine concurrent requests, database access, structured logging, cancellation and shutdown.
+- [ ] **26.6 Pure Meo numerical example.** Implement vectors, matrices, activations, weight loading and small-model inference. Compare against known results.
+- [ ] **26.7 Native AI integration.** Wrap an external inference runtime. Verify tensor layout, model lifetime, output conversion, cancellation and performance.
+- [ ] **26.8 Findings.** Publish reproducible builds and summarize usability problems, native glue, performance, peak memory and outstanding resource risks. Assign fixes to the appropriate layer.
+
+## Phase 27 — Public release preparation
+
+- [ ] **27.1 API review.** Inventory supported language and package APIs, experimental features, deferred work and compatibility commitments.
+- [ ] **27.2 Redistribution.** Inventory dependencies, notices and license requirements. Resolve Apple SDK and toolchain redistribution before public packaging.
+- [ ] **27.3 Clean-machine installation.** Extract and run a project without Python or a separate C compiler on supported standalone builds. Check debugger and Git prerequisites separately.
+- [ ] **27.4 Archive size.** Measure download and extracted sizes. Remove unused components only after verifying build, link, debug and rollback workflows.
+- [ ] **27.5 Platform compatibility.** Publish exact host, architecture, runtime and debugger requirements. Distinguish supported, experimental and unverified configurations.
+- [ ] **27.6 Memory and resources.** Audit cleanup, allocation failures, handles, cancellation and shutdown. Report coverage and unresolved exclusions.
+- [ ] **27.7 Stability.** Run compiler, package, editor and application regression suites against the staged artifacts. Investigate repeatable performance regressions.
+- [ ] **27.8 Documentation site.** Publish versioned installation, tutorials, API references, examples, known issues and migration guidance.
+- [ ] **27.9 Release candidate.** Build from a clean tagged source, record artifact provenance and checksums, review signing and verify upgrade and rollback.
+- [ ] **27.10 Publication.** Release the verified archives, matching VSIX, notices and release notes. Collect feedback and track regressions against the published version.

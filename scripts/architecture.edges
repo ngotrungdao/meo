@@ -99,6 +99,7 @@ call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_ca
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_generic_layout->validate_message_argument
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_type_argument->validate_generic_value_storage
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_type_argument->validate_message_argument
+call compiler/src/frontend/parser_generic_validation.c compiler/src/types/sema_types.c reject_argument->type_name
 call compiler/src/frontend/parser_generic_validation.c compiler/src/types/sema_types.c satisfies_layout_bound->base_value_type
 call compiler/src/frontend/parser_generic_validation.c compiler/src/types/sema_types.c satisfies_layout_bound->map_key_supported
 call compiler/src/frontend/parser_generic_validation.c compiler/src/types/sema_types.c validate_type_argument->base_value_type
@@ -527,6 +528,7 @@ context compiler/src/sema/sema_finals.c validate_module_finals->functions
 context compiler/src/sema/sema_finals.c validate_module_finals->structs
 context compiler/src/sema/sema_structs.c infer_struct_mutation->structs
 context compiler/src/sema/sema_structs.c validate_late_generic_structs->structs
+context compiler/src/sema/sema_structs.c validate_structs->functions
 context compiler/src/sema/sema_structs.c validate_structs->struct_layouts
 context compiler/src/sema/sema_structs.c validate_structs->structs
 context compiler/src/types/sema_types.c find_struct->structs
@@ -543,6 +545,8 @@ import stdlib/builder/src/builder/api.meo std.text
 import stdlib/bytes/src/bytes/api.meo std.text
 import stdlib/console/src/console/api.meo std.native
 import stdlib/console/src/console/api.meo std.text
+import stdlib/encoding/src/encoding/api.meo std.bytes
+import stdlib/encoding/src/encoding/api.meo std.text
 import stdlib/filesystem/src/filesystem/api.meo std.native
 import stdlib/filesystem/src/filesystem/api.meo std.text
 import stdlib/hash/src/hash/api.meo std.filesystem
@@ -553,10 +557,32 @@ import stdlib/order/src/order/api.meo std.native
 import stdlib/paths/src/paths/api.meo std.filesystem
 import stdlib/paths/src/paths/api.meo std.order
 import stdlib/paths/src/paths/api.meo std.text
+import stdlib/random/src/random/api.meo std.bytes
+import stdlib/time/src/time/api.meo std.text
 import stdlib/toml/src/toml/api.meo std.text
 import stdlib/zip/src/zip/api.meo std.bytes
 import stdlib/zip/src/zip/api.meo std.hash
+import stdlib/cli/src/cli/api.meo std.process
+import stdlib/cli/src/cli/api.meo std.text
+import stdlib/format/src/format/api.meo std.text
+import stdlib/json/src/json/writer.meo std.text
+import stdlib/io/src/io/api.meo std.filesystem
+import stdlib/io/src/io/api.meo std.process
+import stdlib/io/src/io/api.meo std.text
+import stdlib/log/src/log/api.meo std.console
+import stdlib/log/src/log/api.meo std.filesystem
+import stdlib/log/src/log/api.meo std.json
+import stdlib/log/src/log/api.meo std.text
+import stdlib/log/src/log/api.meo std.time
+import stdlib/testing/src/testing/api.meo std.math
+import stdlib/testing/src/testing/api.meo std.paths
+import stdlib/toml/src/toml/writer.meo std.math
+import stdlib/toml/src/toml/writer.meo std.text
+native stdlib/format/meo.toml 0 native/meo_format.h
 native stdlib/hash/meo.toml 0 native/hash.h
+native stdlib/math/meo.toml 0 native/meo_math.h
+native stdlib/random/meo.toml 0 native/meo_random.h
+native stdlib/time/meo.toml 0 native/meo_time.h
 native stdlib/paths/meo.toml 0 native/meo_paths.h
 native stdlib/toml/meo.toml 0 native/parser.h
 native stdlib/toml/meo.toml 1 native/toml.h
@@ -808,6 +834,7 @@ context compiler/src/sema/sema.c validate_functions->allow_non_entry_main
 context compiler/src/core/compiler_internal.h semantic_observe->semantic_observer
 context compiler/src/sema/sema_specialization.c visit_function->semantic_function
 context compiler/src/symbols/sema_lookup.c bind_parameter->semantic_function
+context compiler/src/symbols/sema_lookup.c bind_token->locals
 context compiler/src/symbols/sema_lookup.c bind_token->semantic_function
 context compiler/src/symbols/sema_lookup.c enter_lambda_scope->semantic_function
 context compiler/src/symbols/sema_lookup.c restore_scope->semantic_function

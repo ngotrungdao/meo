@@ -47,6 +47,12 @@ static int meoConfigEqual(const char *key, int len, const char *path, size_t n) 
     return pos == len;
 }
 
+static double meoConfigDouble(const void *bytes) {
+    double value;
+    memcpy(&value, bytes, sizeof value);
+    return value;
+}
+
 static int64_t meoConfigRead(void *state, const void *path, int64_t n, int64_t mode,
                              int64_t index, void *out, int64_t cap) {
     MeoConfig *doc = state;
@@ -91,8 +97,22 @@ static int64_t meoConfigRead(void *state, const void *path, int64_t n, int64_t m
         if (d.type == TOML_STRING) value = "string";
         if (d.type == TOML_BOOLEAN) value = "bool";
         if (d.type == TOML_INT64) value = "int64";
+        if (d.type == TOML_FP64) value = "float64";
+        if (d.type == TOML_DATE) value = "date";
+        if (d.type == TOML_TIME) value = "time";
+        if (d.type == TOML_DATETIME) value = "datetime";
+        if (d.type == TOML_DATETIMETZ) value = "offset-datetime";
         if (d.type == TOML_ARRAY) value = "array";
         if (d.type == TOML_TABLE) value = "table";
+    } else if (mode == 9 && d.type == TOML_FP64) {
+        return meoConfigBytes((const char *)&d.u.fp64, sizeof d.u.fp64, out, cap);
+    } else if (mode == 10 && (d.type == TOML_DATE || d.type == TOML_TIME ||
+               d.type == TOML_DATETIME || d.type == TOML_DATETIMETZ)) {
+        const int parts[] = {d.u.ts.year, d.u.ts.month, d.u.ts.day, d.u.ts.hour,
+                             d.u.ts.minute, d.u.ts.second, d.u.ts.usec, d.u.ts.tz};
+        if (index < 0 || index >= 8) return -3;
+        snprintf(number, sizeof number, "%d", parts[index]);
+        value = number;
     } else if (mode == 2 && d.type == TOML_STRING) {
         return meoConfigBytes(d.u.str.ptr, d.u.str.len, out, cap);
     } else if (mode == 3 && d.type == TOML_INT64) {

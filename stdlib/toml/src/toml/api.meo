@@ -49,6 +49,31 @@ public class Document {
         return text.decodeUtf8(s_out, 0, v_len);
     }
 
+    float64 floatAt(string v_path) {
+        NativeBuffer s_key = new NativeBuffer(v_path.byteLength());
+        int64 v_n = text.encodeUtf8(v_path, s_key, 0);
+        NativeBuffer s_value = new NativeBuffer(8);
+        unsafe {
+            int64 v_size = meoConfigRead(this?._e_state, s_key, v_n, 9, 0, s_value, 8);
+            if (v_size == -1) { throw TomlError(v_path, "missing"); }
+            if (v_size != 8) { throw TomlError(v_path, "expected float"); }
+            return meoConfigDouble(s_value);
+        }
+    }
+
+    Calendar calendarAt(string v_path) {
+        string v_kind = this?.kind(v_path) ?? "";
+        return Calendar(v_kind,
+            (this?._read(v_path, 10, 0) ?? "").parseInt64(),
+            (this?._read(v_path, 10, 1) ?? "").parseInt64(),
+            (this?._read(v_path, 10, 2) ?? "").parseInt64(),
+            (this?._read(v_path, 10, 3) ?? "").parseInt64(),
+            (this?._read(v_path, 10, 4) ?? "").parseInt64(),
+            (this?._read(v_path, 10, 5) ?? "").parseInt64(),
+            (this?._read(v_path, 10, 6) ?? "").parseInt64(),
+            (this?._read(v_path, 10, 7) ?? "").parseInt64());
+    }
+
     string kind(string v_path) { return this?._read(v_path, 1, 0) ?? ""; }
     string stringAt(string v_path) { return this?._read(v_path, 2, 0) ?? ""; }
     int64 integerAt(string v_path) { return (this?._read(v_path, 3, 0) ?? "").parseInt64(); }

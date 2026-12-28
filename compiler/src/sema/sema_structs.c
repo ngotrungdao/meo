@@ -13,8 +13,16 @@ void validate_structs(void) {
         locate(structure->name);
         if (structure->endpoint_message)
             validate_message_argument(structure->endpoint_message->type, structure->name);
-        if (!structure->defined && find_class(structure->name))
+        if (!structure->defined && find_class(structure->name)) {
+            for (Function *fn = meo_context->functions; fn; fn = fn->next)
+                if (fn->type == structure->type && !fn->result_class_name.text) {
+                    locate(fn->name);
+                    fail("class '%s' cannot be returned by value from '%s'; a strong local ends with its "
+                         "scope. Construct in the caller or return a weak observation of a surviving owner",
+                         structure->name.text, fn->name.text);
+                }
             fail("catch type '%s' is not an exception", structure->name.text);
+        }
         if (!structure->defined)
             fail("unknown struct '%s'", structure->name.text);
         if (structure->native_opaque && structure->value_use.text) {

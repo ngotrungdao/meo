@@ -2,6 +2,9 @@
 
 > **Status:** current · **Authority:** package usage · **Owner:** standard library
 
+[Revision 56](wave-a.md) adds explicit imports for `std.math`, `std.time`,
+`std.random` and `std.encoding`, with checked inputs and scoped storage.
+
 Revision 51 adds eight explicit imports. The [installed projects](../../tests/fixtures/phase20)
 show their use. Caller limits count bytes unless the API names another unit.
 Treat partially filled output buffers as scratch until the call succeeds.
@@ -61,8 +64,8 @@ tree may be live together.
 [std.toml](../../stdlib/toml/src/toml/api.meo) keeps source and parser state
 inside a native resource. Use paths like /input/header and /items/0.
 Escape a tilde as ~0 and slash as ~1. Read copied strings, signed integers
-and Booleans. Check types before access. Dates and floating values have no
-typed getter. The [vendored parser](../../third_party/tomlc17) supplies
+and Booleans. Check types before access. [Revision 57](wave-b.md) adds floatAt,
+calendarAt and a validated scalar writer. The [vendored parser](../../third_party/tomlc17) supplies
 syntax diagnostics. When parsing fails after a key was recognized,
 `TomlError.v_path` holds the key as written, including quotes and dots.
 For an inline table the failing inner key takes precedence. `v_reason`

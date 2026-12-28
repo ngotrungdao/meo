@@ -31,7 +31,8 @@ void require_value_binding(Binding *binding) {
     if (meo_context->current_struct && !meo_context->current_struct->enum_type && equal(binding->name, "this"))
         fail("struct 'this' cannot escape; use a field or method on it");
     if (binding->type == OBJECT)
-        fail("strong owner '%s' can only be used for field access", binding->name);
+        fail("strong owner '%s' can only be used for field access; ownership cannot escape its scope. "
+             "Construct in the caller or pass a destination", binding->name);
 }
 
 /* A strong closure has callable value storage, but its environment is a
@@ -41,7 +42,8 @@ void require_reassignable(Binding *binding) {
         return;
     if (binding->static_member)
         fail("cannot reassign static strong property '%s'", binding->name);
-    fail("cannot reassign strong owner '%s'", binding->name);
+    fail("cannot reassign strong owner '%s' (declared on line %d); construct a fresh owner in a new scope",
+         binding->name, binding->declaration.line);
 }
 
 void validate_return_ownership(Expression *value) {
@@ -245,6 +247,10 @@ void require_capture(Function *lambda, Binding *local) {
         fail("isolate capture '%s' must be a plain value or string", local->name);
     if (local->buffer_mode) fail(local->list_type ? "cannot capture a scoped List" : "cannot capture a scoped NativeBuffer");
     if (resource_borrowed(local)) fail("cannot capture a weak resource parameter");
+    if (local->type == OBJECT && local->declaration.line)
+        fail("closure cannot capture strong owner '%s'; capture a weak reference and check for expiry "
+             "or copy a value. The owner declared on line %d ends with its scope",
+             local->name, local->declaration.line);
     if (local->type == OBJECT)
         fail("closure cannot capture strong owner '%s'; capture a weak reference",
              local->name);

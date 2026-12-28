@@ -24,6 +24,11 @@ precedence, and the implementation status for current platform scope.
 - [CI/CD and releases](guides/ci-cd.md)
 - [Testing Meo projects](guides/testing.md)
 - [Roadmap](roadmap.md)
+- [Pre-release readiness assessment](pre_release_preparing.md) — library gaps, language priorities and release criteria
+- [Phase 23 usability decisions](guides/phase-23.md) — literals, diagnostics, output ownership and prototypes
+- [Wave C standard packages](guides/wave-c.md) — generic value algorithms and buffered I/O
+- [Wave B standard packages](guides/wave-b.md) — text, formatting, documents, CLI, testing and logging
+- [Wave A standard packages](guides/wave-a.md) — math, time, randomness, encoding and API conventions
 
 ## Language reference
 

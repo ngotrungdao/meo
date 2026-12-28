@@ -28,8 +28,15 @@ void parser_register_bounds(TypeParameter *parameters, TypeParameter *outer) {
             }
 }
 
-static void reject_argument(Token use, TypeParameter *parameter, Constraint kind) {
+static void reject_argument(Token use, TypeParameter *parameter, TypeArgument *argument, Constraint kind) {
     locate(use);
+    const char *actual = argument->class_type ? argument->class_type->name.text :
+        argument->unresolved_name.text ? argument->unresolved_name.text :
+        argument->type ? type_name(argument->type) : "unresolved";
+    if (use.text && parameter->name.line)
+        fail("type argument for '%s' must be %s; got %s at '%s' (constraint %s declared on line %d)",
+             parameter->name.text, builtin_constraint(kind)->requirement, actual, use.text,
+             builtin_constraint(kind)->name, parameter->name.line);
     fail("type argument for '%s' must be %s", parameter->name.text, builtin_constraint(kind)->requirement);
 }
 
@@ -75,18 +82,18 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgu
         }
         check_generic_reference(use, RT_NONE, argument->class_type, LIST_NONE, parameter->iterable_items[0]);
         if (argument->type != OBJECT || !argument->class_type)
-            reject_argument(use, parameter, OBJECT_CONSTRAINT);
+            reject_argument(use, parameter, argument, OBJECT_CONSTRAINT);
         return;
     }
 
     Constraint first = parameter->constraints->constraint;
     if (argument->type == OBJECT)
-        reject_argument(use, parameter, first);
+        reject_argument(use, parameter, argument, first);
     if (name.text) {
         if (name.generic_type ? generic_class_export(name) >= 0 : find_class(name) != NULL) {
             if (first == VALUE_CONSTRAINT && !name.generic_type)
                 fail("generic type argument '%s' must be a defined value type", name.text);
-            reject_argument(use, parameter, first);
+            reject_argument(use, parameter, argument, first);
         }
         StructType *value = name.generic_type ? resolve_generic_struct(name.generic_type) : intern_struct(name);
         if (name.qualified && value->defined)
@@ -95,7 +102,7 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgu
     }
     Type type = argument->type;
     if (!value_type_candidate(type))
-        reject_argument(use, parameter, first);
+        reject_argument(use, parameter, argument, first);
     StructType *structure = struct_for_type(base_value_type(type));
     if (structure) {
         locate(use);
@@ -116,7 +123,7 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgu
         if (facts & kind)
             continue;
         if (kind == NUMERIC_CONSTRAINT || kind == INTEGER_CONSTRAINT)
-            reject_argument(use, parameter, kind);
+            reject_argument(use, parameter, argument, kind);
         if (structure && !structure->defined && kind != UNMANAGED_CONSTRAINT && kind != HASHABLE_CONSTRAINT)
             fail("generic type argument '%s' must be a defined value type", structure->name.text);
         if (kind == MESSAGE_CONSTRAINT)
@@ -128,7 +135,7 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgu
                 if (!pending->text)
                     *pending = use;
             } else if (!satisfies_layout_bound(type, structure, kind))
-                reject_argument(use, parameter, kind);
+                reject_argument(use, parameter, argument, kind);
         }
         facts |= kind;
     }

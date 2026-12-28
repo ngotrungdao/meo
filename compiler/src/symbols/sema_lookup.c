@@ -86,6 +86,7 @@ static void bind_local(BindingId id, const char *name, Type type) {
 
 void bind_token(const Token *declaration, Type type) {
     bind_local(declaration, declaration->text, type);
+    meo_context->locals->declaration = *declaration;
     semantic_observe(MEO_SEMANTIC_LOCAL_DECLARATION, declaration, type,
                      declaration, meo_context->semantic_function);
 }
@@ -596,7 +597,9 @@ ReferenceKind check_builtin_index(Expression *e, Binding *receiver, int write) {
         if (traits.kind == REF_SET)
             fail("set elements are accessed with contains() or for-in");
         if (traits.kind == REF_LIST)
-            fail("embedded list elements cannot be assigned");
+            fail("embedded list elements cannot be assigned; '%s' owns its elements (line %d). "
+                 "Use replaceAt with a fresh constructor. Weak references to the old element expire",
+                 receiver->name, receiver->declaration.line);
         if (traits.kind == REF_MAP)
             fail("embedded map elements require insert or replace with a constructor");
         if (traits.kind == REF_UNTAGGED)
@@ -681,6 +684,11 @@ static Binding *resolve_member(Expression *e) {
         fail("expected a managed object or struct value");
     if (owner->list_type)
         fail("a list has no field '%s'", e->token.text);
+    if (owner->type == WEAK && !e->weak_access && owner->declaration.line) {
+        locate(e->token);
+        fail("use '?.' for weak field access; '%s' declared on line %d can expire when its owner "
+             "leaves scope or replaces the target. Handle absence with ?? and a fallback", owner->name, owner->declaration.line);
+    }
     if ((owner->type != OBJECT) != e->weak_access)
         fail("use '%s' for %s field access", owner->type == OBJECT ? "." : "?.",
              owner->type == WEAK ? "weak" : owner->type == EMBEDDED ? "embedded" : "strong");

@@ -1,0 +1,189 @@
+module time;
+import std.text;
+
+public exception TimeError { string v_reason; }
+public struct Instant { int64 v_ticks; }
+public struct Duration { int64 v_millis; }
+public struct Timestamp { int64 v_unixMillis; }
+public struct Date { int64 v_year; int64 v_month; int64 v_day; }
+public struct Time { int64 v_hour; int64 v_minute; int64 v_second; int64 v_millis; }
+public struct UtcOffset { int64 v_minutes; }
+public struct DateTime { Date v_date; Time v_time; UtcOffset v_offset; }
+
+extern "C" atomic_safe int64 meoMonotonicMillis();
+extern "C" atomic_safe int64 meoUtcMillis();
+
+public Instant monotonic() {
+    int64 v_n = 0;
+    unsafe { v_n = meoMonotonicMillis(); }
+    if (v_n < 0) { throw TimeError("monotonic clock"); }
+    return Instant(v_n);
+}
+
+public Timestamp now() {
+    int64 v_n = 0;
+    unsafe { v_n = meoUtcMillis(); }
+    if (v_n == -9223372036854775808) { throw TimeError("UTC clock"); }
+    return Timestamp(v_n);
+}
+
+public Duration elapsed(Instant v_start) {
+    Instant v_end = monotonic();
+    if (v_start.v_ticks < 0 || v_end.v_ticks < v_start.v_ticks) { throw TimeError("instant"); }
+    return Duration(v_end.v_ticks - v_start.v_ticks);
+}
+
+public Timestamp add(Timestamp v_time, Duration v_delta) {
+    return Timestamp(v_time.v_unixMillis + v_delta.v_millis);
+}
+
+public Duration between(Timestamp v_start, Timestamp v_end) {
+    return Duration(v_end.v_unixMillis - v_start.v_unixMillis);
+}
+
+public Duration plus(Duration v_left, Duration v_right) {
+    return Duration(v_left.v_millis + v_right.v_millis);
+}
+
+public Duration seconds(int64 v_seconds) { return Duration(v_seconds * 1000); }
+
+public bool isLeapYear(int64 v_y) {
+    return v_y % 4 == 0 && (v_y % 100 != 0 || v_y % 400 == 0);
+}
+
+public int64 daysInMonth(int64 v_y, int64 v_m) {
+    if (v_y < 1 || v_y > 9999 || v_m < 1 || v_m > 12) { throw TimeError("calendar"); }
+    if (v_m == 2) {
+        if (isLeapYear(v_y)) { return 29; }
+        return 28;
+    }
+    if (v_m == 4 || v_m == 6 || v_m == 9 || v_m == 11) { return 30; }
+    return 31;
+}
+
+// Zero-based Gregorian day ordinal relative to 0001-01-01.
+int64 _yearStart(int64 v_year) {
+    int64 v_n = v_year - 1;
+    return v_n * 365 + v_n / 4 - v_n / 100 + v_n / 400;
+}
+
+int64 _ordinal(Date v_d) {
+    int64 v_max = daysInMonth(v_d.v_year, v_d.v_month);
+    if (v_d.v_day < 1 || v_d.v_day > v_max) { throw TimeError("day"); }
+    int64 v_day = _yearStart(v_d.v_year) + v_d.v_day - 1;
+    int64 v_month = 1;
+    while (v_month < v_d.v_month) {
+        v_day = v_day + daysInMonth(v_d.v_year, v_month);
+        v_month = v_month + 1;
+    }
+    return v_day;
+}
+
+Date _date(int64 v_day) {
+    if (v_day < 0 || v_day >= _yearStart(10000)) { throw TimeError("year"); }
+    int64 v_lo = 1;
+    int64 v_hi = 10000;
+    while (v_hi - v_lo > 1) {
+        int64 v_mid = (v_hi + v_lo) / 2;
+        if (_yearStart(v_mid) <= v_day) { v_lo = v_mid; }
+        else { v_hi = v_mid; }
+    }
+    v_day = v_day - _yearStart(v_lo);
+    int64 v_m = 1;
+    while (v_day >= daysInMonth(v_lo, v_m)) {
+        v_day = v_day - daysInMonth(v_lo, v_m);
+        v_m = v_m + 1;
+    }
+    return Date(v_lo, v_m, v_day + 1);
+}
+
+public Date addDays(Date v_date, int64 v_days) { return _date(_ordinal(v_date) + v_days); }
+
+int64 _offset(UtcOffset v_zone) {
+    if (v_zone.v_minutes < -840 || v_zone.v_minutes > 840) { throw TimeError("offset"); }
+    return v_zone.v_minutes * 60000;
+}
+
+public Timestamp timestamp(DateTime v_local) {
+    Time v_t = v_local.v_time;
+    if (v_t.v_hour < 0 || v_t.v_hour > 23 || v_t.v_minute < 0 || v_t.v_minute > 59 ||
+        v_t.v_second < 0 || v_t.v_second > 59 || v_t.v_millis < 0 || v_t.v_millis > 999) {
+        throw TimeError("time");
+    }
+    int64 v_ms = (_ordinal(v_local.v_date) - _yearStart(1970)) * 86400000;
+    return Timestamp(v_ms + v_t.v_hour * 3600000 + v_t.v_minute * 60000 +
+        v_t.v_second * 1000 + v_t.v_millis - _offset(v_local.v_offset));
+}
+
+public DateTime atOffset(Timestamp v_stamp, UtcOffset v_zone) {
+    int64 v_ms = v_stamp.v_unixMillis + _offset(v_zone);
+    int64 v_rem = v_ms % 86400000;
+    int64 v_day = v_ms / 86400000;
+    if (v_rem < 0) { v_rem = v_rem + 86400000; v_day = v_day - 1; }
+    return DateTime(_date(v_day + _yearStart(1970)),
+        Time(v_rem / 3600000, v_rem / 60000 % 60, v_rem / 1000 % 60, v_rem % 1000), v_zone);
+}
+
+string _pad(int64 v_value, int64 v_width) {
+    string v_text = v_value.toString();
+    while (v_text.byteLength() < v_width) { v_text = "0" + v_text; }
+    return v_text;
+}
+
+public string formatIso(Timestamp v_stamp, UtcOffset v_zone) {
+    DateTime v_local = atOffset(v_stamp, v_zone);
+    Date v_d = v_local.v_date;
+    Time v_t = v_local.v_time;
+    string v_suffix = "Z";
+    int64 v_n = v_zone.v_minutes;
+    if (v_n != 0) {
+        v_suffix = "+";
+        if (v_n < 0) { v_suffix = "-"; v_n = -v_n; }
+        v_suffix = v_suffix + _pad(v_n / 60, 2) + ":" + _pad(v_n % 60, 2);
+    }
+    return _pad(v_d.v_year, 4) + "-" + _pad(v_d.v_month, 2) + "-" + _pad(v_d.v_day, 2) +
+        "T" + _pad(v_t.v_hour, 2) + ":" + _pad(v_t.v_minute, 2) + ":" +
+        _pad(v_t.v_second, 2) + "." + _pad(v_t.v_millis, 3) + v_suffix;
+}
+
+int64 _digits(const NativeBuffer s_data, int64 v_start, int64 v_size) {
+    int64 v_x = 0;
+    int64 v_i = v_start;
+    while (v_i < v_start + v_size) {
+        int64 v_c = s_data[v_i];
+        if (v_c < 48 || v_c > 57) { throw TimeError("digit"); }
+        v_x = v_x * 10 + v_c - 48;
+        v_i = v_i + 1;
+    }
+    return v_x;
+}
+
+public Timestamp parseIso(string v_source) {
+    int64 v_n = v_source.byteLength();
+    if (v_n < 20 || v_n > 29) { throw TimeError("length"); }
+    NativeBuffer s_data = new NativeBuffer(v_n);
+    text.encodeUtf8(v_source, s_data, 0);
+    if (s_data[4] != 45 || s_data[7] != 45 || s_data[10] != 84 || s_data[13] != 58 ||
+        s_data[16] != 58) { throw TimeError("separator"); }
+    int64 v_at = 19;
+    int64 v_ms = 0;
+    if (s_data[v_at] == 46) {
+        v_at = 20;
+        while (v_at < v_n && v_at < 23 && s_data[v_at] >= 48 && s_data[v_at] <= 57) {
+            v_ms = v_ms * 10 + s_data[v_at] - 48;
+            v_at = v_at + 1;
+        }
+        if (v_at == 20) { throw TimeError("fraction"); }
+        if (v_at == 21) { v_ms = v_ms * 100; }
+        if (v_at == 22) { v_ms = v_ms * 10; }
+    }
+    int64 v_offset = 0;
+    if (v_n == v_at + 6 && (s_data[v_at] == 43 || s_data[v_at] == 45) && s_data[v_at + 3] == 58) {
+        int64 v_minute = _digits(s_data, v_at + 4, 2);
+        if (v_minute > 59) { throw TimeError("offset minute"); }
+        v_offset = _digits(s_data, v_at + 1, 2) * 60 + v_minute;
+        if (s_data[v_at] == 45) { v_offset = -v_offset; }
+    } else if (v_n != v_at + 1 || s_data[v_at] != 90) { throw TimeError("zone"); }
+    return timestamp(DateTime(Date(_digits(s_data, 0, 4), _digits(s_data, 5, 2), _digits(s_data, 8, 2)),
+        Time(_digits(s_data, 11, 2), _digits(s_data, 14, 2), _digits(s_data, 17, 2), v_ms), UtcOffset(v_offset)));
+}

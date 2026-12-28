@@ -1,0 +1,46 @@
+module format;
+import std.text;
+
+public exception FormatError { string v_reason; }
+extern "C" atomic_safe int64 meoFormatDecimal(float64 v_value, int64 v_digits, int64 v_scientific, nativebuffer v_out);
+
+string _decimal(float64 v_value, int64 v_digits, int64 v_mode) {
+    // Sign, at most 309 integral digits, point and 64 fractional digits.
+    NativeBuffer s_out = new NativeBuffer(384);
+    int64 v_n = 0;
+    unsafe { v_n = meoFormatDecimal(v_value, v_digits, v_mode, s_out); }
+    if (v_n < 0) { throw FormatError("nonfinite value or precision outside 0..64"); }
+    return text.decodeUtf8(s_out, 0, v_n);
+}
+
+public string fixed(float64 v_value, int64 v_precision) { return _decimal(v_value, v_precision, 0); }
+public string scientific(float64 v_value, int64 v_precision) { return _decimal(v_value, v_precision, 1); }
+
+public string radix(int64 v_value, int64 v_base) {
+    if (v_base < 2 || v_base > 36) { throw FormatError("base outside 2..36"); }
+    NativeBuffer s_digits = new NativeBuffer(65);
+    int64 v_at = 65;
+    bool v_negative = v_value < 0;
+    if (!v_negative) { v_value = -v_value; }
+    while (true) {
+        int64 v_digit = -(v_value % v_base);
+        v_at = v_at - 1;
+        if (v_digit < 10) { s_digits[v_at] = v_digit + 48; }
+        else { s_digits[v_at] = v_digit + 55; }
+        v_value = v_value / v_base;
+        if (v_value == 0) { break; }
+    }
+    if (v_negative) { v_at = v_at - 1; s_digits[v_at] = 45; }
+    return text.decodeUtf8(s_digits, v_at, 65 - v_at);
+}
+
+public string hex(int64 v_value) { return radix(v_value, 16); }
+public string binary(int64 v_value) { return radix(v_value, 2); }
+public enum Alignment { Left, Center, Right }
+public string align(string v_value, int64 v_width, string v_fill, Alignment v_side, int64 v_limit) {
+    if (v_side == Alignment.Center && v_width > v_value.codePointCount()) {
+        int64 v_mid = v_value.codePointCount() + (v_width - v_value.codePointCount()) / 2;
+        v_value = text.pad(v_value, v_mid, v_fill, true, v_limit);
+    }
+    return text.pad(v_value, v_width, v_fill, v_side == Alignment.Right, v_limit);
+}

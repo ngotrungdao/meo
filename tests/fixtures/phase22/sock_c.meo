@@ -1,0 +1,29 @@
+module wavec;
+import std.net as tcp;
+import std.io;
+
+// Compile-only example. The strong local owns both the connection and its close.
+void exchange(string v_host, int64 v_port, io.Buffer w_out, io.Buffer w_in) {
+    tcp.TcpStream s_stream = tcp.connectAsync(v_host, v_port, 1000);
+    NativeBuffer s_wire = new NativeBuffer(1024);
+    while ((w_out?.count() ?? 0) > 0) {
+        int64 v_n = w_out?.count() ?? 0;
+        if (v_n > 1024) { v_n = 1024; }
+        w_out?.peek(s_wire, 0, v_n);
+        int64 v_sent = s_stream.writeAsync(s_wire, 0, v_n, 1000);
+        if (v_sent <= 0) { throw io.StreamError("socket stalled"); }
+        w_out?.consume(v_sent);
+    }
+    int64 v_space = w_in?.space() ?? 0;
+    if (v_space > 1024) { v_space = 1024; }
+    if (v_space > 0) {
+        int64 v_used = s_stream.readAsync(s_wire, 0, v_space, 1000);
+        if (v_used > 0) { w_in?.writeAll(s_wire, 0, v_used); }
+    }
+    s_stream.close();
+}
+void main() {
+    io.Buffer s_out = new io.Buffer(64);
+    io.Buffer s_in = new io.Buffer(64);
+    exchange("127.0.0.1", 1, s_out, s_in);
+}

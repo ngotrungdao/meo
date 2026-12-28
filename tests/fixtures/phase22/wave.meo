@@ -1,0 +1,100 @@
+import std.math;
+import std.time;
+import std.random;
+import std.encoding;
+import std.bytes;
+import std.console { print };
+
+exception Failed { string v_case; }
+
+void verifyMath() {
+    if (math.absInt(-12) != 12 || math.minInt(7, -8) != -8 || math.maxInt(1, 2) != 2 ||
+        math.signInt(0) != 0 || math.clampInt(7, 1, 4) != 4 ||
+        math.gcd(-9223372036854775808, 2) != 2 || math.lcm(-12, 18) != 36 ||
+        math.integerSqrt(9223372036854775807) != 3037000499) { throw Failed("integers"); }
+    if (math.sqrt(81.0) != 9.0 || math.pow(2.0, 8.0) != 256.0 ||
+        math.hypot(3.0, 4.0) != 5.0 || math.round(-1.5) != -2.0 ||
+        math.floor(-0.75) != -1.0 || math.ceil(0.2) != 1.0 || math.trunc(-0.2) != 0.0 ||
+        math.clamp(2.0, -1.0, 1.0) != 1.0 || math.sign(-2.0) != -1 ||
+        math.lerp(-1.0, 3.0, 0.5) != 1.0 ||
+        !math.near(math.log(math.v_e), 1.0, 0.000000000001) ||
+        !math.near(math.sin(math.v_pi / 2.0), 1.0, 0.000000000001)) { throw Failed("float"); }
+    try { math.sqrt(-1.0); throw Failed("sqrt"); } catch (math.MathError v_err1) {}
+    try { math.absInt(-9223372036854775808); throw Failed("abs"); } catch (math.MathError v_err2) {}
+    try { math.lcm(9223372036854775807, 2); throw Failed("lcm"); } catch (math.MathError v_err3) {}
+    try { math.log(0.0); throw Failed("log"); } catch (math.MathError v_err4) {}
+}
+
+void verifyTime() {
+    time.Instant v_start = time.monotonic();
+    time.Timestamp v_now = time.now();
+    time.Duration v_duration = time.elapsed(v_start);
+    if (v_now.v_unixMillis <= 0 || v_duration.v_millis < 0) { throw Failed("clock"); }
+    time.Timestamp v_epoch = time.parseIso("1970-01-01T05:30:00+05:30");
+    time.Timestamp v_before = time.parseIso("1969-12-31T23:59:59.999Z");
+    time.Duration v_gap = time.between(v_before, v_epoch);
+    if (v_epoch.v_unixMillis != 0 || v_gap.v_millis != 1 ||
+        time.formatIso(v_before, time.UtcOffset(0)) != "1969-12-31T23:59:59.999Z") { throw Failed("epoch"); }
+    time.Timestamp v_leap = time.parseIso("2000-02-29T23:59:59.1-01:30");
+    if (time.formatIso(time.add(v_leap, time.seconds(1)), time.UtcOffset(0)) != "2000-03-01T01:30:00.100Z") {
+        throw Failed("leap");
+    }
+    time.Date v_next = time.addDays(time.Date(1900, 2, 28), 1);
+    if (v_next.v_day != 1 || v_next.v_month != 3) { throw Failed("century"); }
+    try { time.parseIso("1900-02-29T00:00:00Z"); throw Failed("date"); } catch (time.TimeError v_err5) {}
+    try { time.parseIso("2024-01-01T00:00:00+14:01"); throw Failed("offset"); } catch (time.TimeError v_err6) {}
+    try { time.parseIso("2024-01-01T00:00:00."); throw Failed("fraction"); } catch (time.TimeError v_err7) {}
+}
+
+void verifyRandom() {
+    random.Generator s_rng = new random.Generator(0);
+    NativeBuffer s_data = new NativeBuffer(12);
+    s_rng.fill(s_data, 12);
+    if (encoding.hex(s_data, 12, 24) != "03DD875E4873698129368516") { throw Failed("seed"); }
+    try { s_rng.nextInt(3, 3); throw Failed("empty"); } catch (random.RandomError v_err8) {}
+    if (s_rng.nextInt(-4, -3) != -4) { throw Failed("single"); }
+    int64 v_draw = s_rng.nextInt(-9223372036854775808, 9223372036854775807);
+    float64 v_f = s_rng.nextFloat64();
+    if (v_draw == 9223372036854775807 || v_f < 0.0 || v_f >= 1.0) { throw Failed("range"); }
+    List<int64> s_items = new List<int64>();
+    s_items.add(1);
+    s_items.add(2);
+    s_items.add(3);
+    s_rng.shuffle(s_items);
+    if (!s_items.contains(1) || !s_items.contains(2) || !s_items.contains(3) ||
+        !s_items.contains(s_rng.sample(s_items))) { throw Failed("shuffle"); }
+    random.secureBytes(s_data, 11);
+    try { random.secureBytes(s_data, 13); throw Failed("length"); } catch (random.RandomError v_err9) {}
+    if (s_data[11] != 22) { throw Failed("suffix"); }
+}
+
+void verifyEncoding() {
+    NativeBuffer s_out = new NativeBuffer(8);
+    if (encoding.decodeHex("00fbFF", s_out) != 3 || encoding.base64(s_out, 3, false, 4) != "APv/" ||
+        encoding.percent(s_out, 3, 9) != "%00%FB%FF") { throw Failed("bytes"); }
+    if (encoding.decodePercent("a+b%20~", s_out) != 5 || encoding.percent(s_out, 5, 9) != "a%2Bb%20~") {
+        throw Failed("url");
+    }
+    if (encoding.decodeBase64("-_8", true, s_out) != 2 || encoding.base64(s_out, 2, true, 3) != "-_8" ||
+        encoding.base64(s_out, 2, false, 4) != "+/8=") { throw Failed("unpadded"); }
+    if (encoding.decodeBase64("Zg==", false, s_out) != 1 || s_out[0] != 102) { throw Failed("padding"); }
+    try { encoding.decodeBase64("Zh==", false, s_out); throw Failed("bits"); } catch (encoding.EncodingError v_err10) {}
+    try { encoding.decodePercent("x%", s_out); throw Failed("incomplete"); } catch (encoding.EncodingError v_err11) {}
+    try { encoding.decodeHex("00GG", s_out); throw Failed("bad hex"); } catch (encoding.EncodingError v_err12) {}
+    try { encoding.hex(s_out, 3, 5); throw Failed("limit"); } catch (encoding.EncodingError v_err13) {}
+    if (s_out[0] != 102) { throw Failed("rollback"); }
+    bytes.Cursor s_cursor = new bytes.Cursor(8);
+    s_cursor.write(s_out, 4660, 2, false);
+    s_cursor.write(s_out, 4660, 2, true);
+    if (encoding.hex(s_out, 4, 8) != "12343412") { throw Failed("endian"); }
+    try { s_cursor.write(s_out, 256, 1, false); throw Failed("width"); } catch (bytes.ByteError v_err14) {}
+    if (s_cursor.position() != 4) { throw Failed("cursor"); }
+}
+
+void main() {
+    verifyMath();
+    verifyTime();
+    verifyRandom();
+    verifyEncoding();
+    print("wave-ok");
+}

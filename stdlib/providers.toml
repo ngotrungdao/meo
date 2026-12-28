@@ -1,5 +1,5 @@
 version = 1
-stdlib_revision = 55
+stdlib_revision = 59
 defaults = "text"
 conversions = "native"
 
@@ -19,3 +19,12 @@ hash = "all"
 json = "all"
 toml = "all"
 zip = "all"
+math = "all"
+time = "all"
+random = "all"
+encoding = "all"
+format = "all"
+cli = "all"
+log = "all"
+io = "all"
+testing = "all"

@@ -1,0 +1,33 @@
+module wavec;
+import std.process;
+import std.testing;
+import std.io;
+import std.text;
+import std.console;
+
+void main() {
+    string v_exe = process.argumentAt(0) ?? "";
+    if (v_exe == "echo") {
+        console.writeExact(console.readLine() ?? "");
+        console.writeError("ok");
+        return;
+    }
+    List<string> s_args = new List<string>();
+    s_args.add("echo");
+    process.ChildProcess s_child = new process.ChildProcess(v_exe, s_args);
+    io.Buffer s_queue = new io.Buffer(32);
+    NativeBuffer s_bytes = new NativeBuffer(6);
+    text.encodeUtf8("hello\n", s_bytes, 0);
+    s_queue.writeAll(s_bytes, 0, 6);
+    while (s_queue.count() > 0) {
+        if (s_child.wait(process.StreamReady.Stdin, 3000) == process.StreamReady.none) { throw io.StreamError("stdin timeout"); }
+        if (s_queue.writePipe(s_child) <= 0) { throw io.StreamError("stdin stalled"); }
+    }
+    if (s_child.wait(process.StreamReady.Exit, 3000) == process.StreamReady.none) { throw io.StreamError("exit timeout"); }
+    testing.equal(0, s_child.exitCode() ?? -1);
+    testing.equal(5, s_queue.readPipe(s_child, false, 32));
+    testing.equalText("hello", s_queue.readLine(true) ?? "");
+    testing.equal(2, s_queue.readPipe(s_child, true, 32));
+    testing.equalText("ok", s_queue.readLine(true) ?? "");
+    console.writeExact("pipe-ok");
+}

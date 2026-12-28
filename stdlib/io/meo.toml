@@ -1,0 +1,4 @@
+[package]
+name = "io"
+kind = "library"
+stdlib_revision = 59

@@ -87,6 +87,13 @@ def main():
             if json.dumps(word, ensure_ascii=False)[1:-1] not in stripped:
                 raise RuntimeError("grammar is missing " + category + " token " + word)
     syntax = json.loads(stripped)
+    number = re.compile(syntax["repository"]["numbers"]["patterns"][0]["match"])
+    for literal in ("0xFe_ED", "0B1_0", "0_001", "1_2.0_5e-0_2"):
+        if not number.fullmatch(literal):
+            raise RuntimeError("missing numeric token " + literal)
+    for bad in ("0x", "0b2", "1__0", "1_.0", "0x_1", "1e_2"):
+        if number.fullmatch(bad):
+            raise RuntimeError("malformed numeric token " + bad)
     for name in ("comments", "strings", "numbers", "keywords", "operators",
                  "punctuation", "embedded-expression"):
         if name not in syntax.get("repository", {}):

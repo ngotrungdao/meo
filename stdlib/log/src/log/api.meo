@@ -1,0 +1,75 @@
+module log;
+import std.console;
+import std.filesystem;
+import std.json;
+import std.text;
+import std.time;
+
+public exception LogError { string v_message; }
+public enum Level { Debug, Info, Warn, Error }
+public enum Destination { Output, ErrorStream, File }
+public struct Field { string v_key; string v_value; bool v_sensitive; }
+
+int64 _rank(Level v_level) {
+    if (v_level == Level.Debug) { return 0; }
+    if (v_level == Level.Info) { return 1; }
+    if (v_level == Level.Warn) { return 2; }
+    return 3;
+}
+
+string _name(Level v_level) {
+    if (v_level == Level.Debug) { return "debug"; }
+    if (v_level == Level.Info) { return "info"; }
+    if (v_level == Level.Warn) { return "warn"; }
+    return "error";
+}
+
+public class Logger {
+    final Level _v_threshold;
+    final Destination _v_destination;
+    final string _v_file;
+    final int64 _v_limit;
+
+    constructor(Level v_threshold, Destination v_destination, string v_file, int64 v_limit) {
+        if (v_limit < 1 || (v_destination == Destination.File && v_file == "")) {
+            throw LogError("invalid destination or byte limit");
+        }
+        this._v_threshold = v_threshold;
+        this._v_destination = v_destination;
+        this._v_file = v_file;
+        this._v_limit = v_limit;
+    }
+
+    bool enabled(Level v_level) { return _rank(v_level) >= _rank(this?._v_threshold ?? Level.Error); }
+
+    void write(Level v_level, string v_message, List<Field> w_fields) {
+        if (this?.enabled(v_level) != true) { return; }
+        json.Writer s_line = new json.Writer((this?._v_limit ?? 1) - 1);
+        s_line.beginObject(null);
+        s_line.writeString("time", time.formatIso(time.now(), time.UtcOffset(0)));
+        s_line.writeString("level", _name(v_level));
+        s_line.writeString("message", v_message);
+        s_line.beginObject("fields");
+        for (Field v_item in w_fields) {
+            if (v_item.v_sensitive) { s_line.writeString(v_item.v_key, "[redacted]"); }
+            else { s_line.writeString(v_item.v_key, v_item.v_value); }
+        }
+        s_line.end();
+        s_line.end();
+        string v_line = s_line.snapshot() + "\n";
+        if (this?._v_destination == Destination.Output) { console.writeExact(v_line); }
+        else if (this?._v_destination == Destination.ErrorStream) { console.writeError(v_line); }
+        else {
+            // Single writer. Each write closes the file before returning.
+            string v_path = this?._v_file ?? throw LogError("expired logger");
+            NativeBuffer s_bytes = new NativeBuffer(v_line.byteLength());
+            int64 v_n = text.encodeUtf8(v_line, s_bytes, 0);
+            filesystem.FileInfo v_info = filesystem.info(v_path);
+            if (!v_info.v_exists) { filesystem.publishNew(v_path, s_bytes, v_n); }
+            else {
+                if (v_info.v_kind != filesystem.PathKind.File) { throw LogError("expected file"); }
+                if (filesystem.writeAt(v_path, s_bytes, v_n, v_info.v_size) != v_n) { throw LogError("short write"); }
+            }
+        }
+    }
+}

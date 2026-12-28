@@ -1,0 +1,129 @@
+module order;
+
+public alias Compare<T : value> = int64 Function(T, T);
+public alias Predicate<T : value> = bool Function(T);
+public alias Transform<T : value, U : value> = U Function(T);
+
+int64 _size<T : value>(List<T> w_items) {
+    return w_items?.count() ?? throw OrderError("expired list");
+}
+
+T _item<T : value>(List<T> w_items, int64 v_i) {
+    return w_items?.[v_i] ?? throw OrderError("expired list");
+}
+
+// Comparators see values. No caller list writes until the last merge succeeds.
+public void sort<T : value>(List<T> w_items, Compare<T> v_compare) {
+    int64 v_n = _size(w_items);
+    if (v_n < 2) { return; }
+    // Keep the callback snapshot stable. Merge indices, not managed payloads.
+    List<T> s_values = new List<T>();
+    List<int64> s_work = new List<int64>();
+    List<int64> s_next = new List<int64>();
+    s_values.reserve(v_n);
+    s_work.reserve(v_n);
+    s_next.reserve(v_n);
+    for (T v_item in w_items) {
+        s_work.add(s_values.count());
+        s_values.add(v_item);
+    }
+    int64 v_width = 1;
+    while (v_width < v_n) {
+        int64 v_start = 0;
+        while (v_start < v_n) {
+            int64 v_mid = v_start + v_width;
+            if (v_mid > v_n) { v_mid = v_n; }
+            int64 v_end = v_mid + v_width;
+            if (v_end > v_n) { v_end = v_n; }
+            int64 v_a = v_start;
+            int64 v_b = v_mid;
+            while (v_a < v_mid || v_b < v_end) {
+                if (v_b == v_end || (v_a < v_mid && (v_compare(
+                    s_values[s_work[v_a]], s_values[s_work[v_b]]) ?? throw OrderError("expired callback")) <= 0)) {
+                    s_next.add(s_work[v_a]);
+                    v_a = v_a + 1;
+                } else {
+                    s_next.add(s_work[v_b]);
+                    v_b = v_b + 1;
+                }
+            }
+            v_start = v_end;
+        }
+        s_work.swapContents(s_next);
+        s_next.clear();
+        v_width = v_width * 2;
+    }
+    if (_size(w_items) != v_n) { throw OrderError("list changed during sort"); }
+    int64 v_at = 0;
+    while (v_at < v_n) {
+        w_items?.[v_at] = s_values[s_work[v_at]];
+        v_at = v_at + 1;
+    }
+}
+
+public int64 search<T : value>(List<T> w_items, T v_key, Compare<T> v_compare) {
+    int64 v_lo = 0;
+    int64 v_hi = _size(w_items);
+    int64 v_n = v_hi;
+    while (v_lo < v_hi) {
+        int64 v_mid = v_lo + (v_hi - v_lo) / 2;
+        if ((v_compare(_item(w_items, v_mid), v_key) ?? throw OrderError("expired callback")) < 0) { v_lo = v_mid + 1; }
+        else { v_hi = v_mid; }
+    }
+    if (v_lo < v_n && (v_compare(_item(w_items, v_lo), v_key) ?? throw OrderError("expired callback")) == 0) { return v_lo; }
+    return -1;
+}
+
+public void reverse<T : value>(List<T> w_items) {
+    int64 v_end = _size(w_items) - 1;
+    int64 v_i = 0;
+    while (v_i < v_end) {
+        T v_tmp = _item(w_items, v_i);
+        w_items?.[v_i] = _item(w_items, v_end);
+        w_items?.[v_end] = v_tmp;
+        v_i = v_i + 1;
+        v_end = v_end - 1;
+    }
+}
+
+public int64 find<T : value>(List<T> w_items, Predicate<T> v_test) {
+    int64 v_n = _size(w_items);
+    int64 v_i = 0;
+    while (v_i < v_n) {
+        if ((v_test(_item(w_items, v_i)) ?? throw OrderError("expired callback"))) { return v_i; }
+        v_i = v_i + 1;
+    }
+    return -1;
+}
+
+public bool any<T : value>(List<T> w_items, Predicate<T> v_test) {
+    return find(w_items, v_test) >= 0;
+}
+
+public bool all<T : value>(List<T> w_items, Predicate<T> v_test) {
+    int64 v_n = _size(w_items);
+    int64 v_i = 0;
+    while (v_i < v_n) {
+        if (!(v_test(_item(w_items, v_i)) ?? throw OrderError("expired callback"))) { return false; }
+        v_i = v_i + 1;
+    }
+    return true;
+}
+
+public void transform<T : value, U : value>(List<T> w_items, List<U> w_out, Transform<T, U> v_convert) {
+    int64 v_n = _size(w_items);
+    int64 v_old = _size(w_out);
+    int64 v_i = 0;
+    bool v_done = false;
+    try {
+        while (v_i < v_n) {
+            w_out?.add((v_convert(_item(w_items, v_i)) ?? throw OrderError("expired callback")));
+            v_i = v_i + 1;
+        }
+        v_done = true;
+    } finally {
+        if (!v_done) {
+            while ((w_out?.count() ?? 0) > v_old) { w_out?.removeAt((w_out?.count() ?? 0) - 1); }
+        }
+    }
+}

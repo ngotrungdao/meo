@@ -1,0 +1,107 @@
+import std.console { print };
+import std.testing;
+import std.text;
+
+exception Stop {}
+final uint8 v_flags = 0b1010_0101;
+
+T reduce<T : numeric>(List<T> w_data, T v_total) {
+    for (T v_x in w_data) { v_total = v_total + v_x; }
+    return v_total;
+}
+
+T multiply<T : numeric>(T v_a, T v_b) { return v_a * v_b; }
+
+void collect(List<string> w_input, List<string> w_output, bool v_stop) {
+    int64 v_n = w_input?.count() ?? throw Stop();
+    int64 v_old = w_output?.count() ?? throw Stop();
+    bool v_ok = false;
+    try {
+        int64 v_i = 0;
+        while (v_i < v_n) {
+            string v_value = w_input?.[v_i] ?? throw Stop();
+            if (v_value != "") { w_output?.add(v_value); }
+            if (v_stop && v_i == 1) { throw Stop(); }
+            v_i = v_i + 1;
+        }
+        v_ok = true;
+    } finally {
+        if (!v_ok) {
+            while ((w_output?.count() ?? 0) > v_old) {
+                w_output?.removeAt((w_output?.count() ?? 1) - 1);
+            }
+        }
+    }
+}
+
+class Results {
+    List<string> e_rows;
+    constructor(List<string> w_input, bool v_fail) {
+        this.e_rows = new List<string>();
+        collect(w_input, this.e_rows, v_fail);
+    }
+}
+
+int64 mark(List<int64> w_trace, int64 v_i) {
+    w_trace?.add(v_i);
+    if (v_i == 3) { throw Stop(); }
+    return v_i;
+}
+
+void staged(List<int64> w_trace) {
+    List<int64> s_items = new List<int64>();
+    s_items.add(mark(w_trace, 1));
+    s_items.add(mark(w_trace, 2));
+    s_items.add(mark(w_trace, 3));
+    s_items.add(mark(w_trace, 4));
+}
+
+void construction() {
+    List<int64> s_trace = new List<int64>();
+    try { staged(s_trace); } catch (Stop v_early) {}
+    testing.equal(3, s_trace.count());
+    testing.equal(1, s_trace[0]);
+    testing.equal(2, s_trace[1]);
+    testing.equal(3, s_trace[2]);
+    Map<string, int64> s_values = new Map<string, int64>();
+    s_values.insert("key", 1);
+    if (s_values["key"] == null) { s_values.insert("key", 2); }
+    testing.equal(1, s_values["key"] ?? -1);
+}
+
+class Owner { int64 v_value; }
+void main() {
+    construction();
+    final uint64 v_max = 0XFFFF_FFFF_FFFF_FFFF;
+    int64 v_min = -0x8000_0000_0000_0000;
+    float64 v_float = 1_2.5_0e+0_1;
+    int64 v_count = 0_012;
+    testing.check(v_flags == 165 && v_max == 18446744073709551615 && v_min == -9223372036854775808, "ranges");
+    testing.equal(12, v_count);
+    testing.near(125.0, v_float, 0.0);
+    List<int64> s_values = new List<int64>();
+    s_values.add(0B1_0);
+    s_values.add(0xE);
+    testing.equal(16, reduce(s_values, 0));
+    List<float64> s_floats = new List<float64>();
+    s_floats.add(1.25);
+    testing.near(2.5, multiply(reduce(s_floats, 0.0), 2.0), 0.0);
+    List<string> s_rows = new List<string>();
+    s_rows.add("old");
+    try { text.split("a,b", ",", s_rows, 1, 3); throw Stop(); } catch (text.TextError v_bad) {}
+    testing.equal(1, s_rows.count());
+    text.split("a,,b", ",", s_rows, 3, 4);
+    text.Tokens s_parts = new text.Tokens("a,,b", text.SplitMode.Delimiter, ",", 3, 4);
+    testing.equalText(s_parts.at(2), s_rows[3]);
+    try { collect(s_rows, s_rows, true); } catch (Stop v_stop) {}
+    testing.equal(4, s_rows.count());
+    try { Results s_partial = new Results(s_rows, true); } catch (Stop v_partial) {}
+    Results s_result = new Results(s_rows, false);
+    collect(s_rows, s_rows, false);
+    testing.equal(7, s_rows.count());
+    testing.equalText(s_result.e_rows?.[2] ?? "", s_rows[6]);
+    Owner w_expired;
+    { Owner s_local = new Owner(); w_expired = s_local; }
+    testing.check(w_expired == null, "expired");
+    print("wave-ok");
+}

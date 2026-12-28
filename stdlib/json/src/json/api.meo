@@ -254,6 +254,74 @@ public class Document {
         return this?._e_nodes?.[v_node.v_index] ?? Entry(Kind.Null, "", "", 0, 0, -1);
     }
 
+    // Use RFC 6901 spelling so keys containing dots, slashes or tildes
+    // are unambiguous. The document owns every traversed index.
+    string path(Node v_node) {
+        Entry v_current = this?._get(v_node) ?? throw JsonError("invalid node", -1);
+        int64 v_index = v_node.v_index;
+        string v_path = "";
+        while (v_index != 0) {
+            Entry v_parent = this?._e_nodes?.[v_current.v_parent] ?? throw JsonError("invalid parent", -1);
+            string v_key = v_current.v_key;
+            if (v_parent.v_kind == Kind.Array) {
+                int64 v_at = v_current.v_parent + 1;
+                int64 v_n = 0;
+                while (v_at < v_index) {
+                    Entry v_sibling = this?._e_nodes?.[v_at] ?? throw JsonError("invalid sibling", -1);
+                    v_at = v_sibling.v_end;
+                    v_n = v_n + 1;
+                }
+                v_key = v_n.toString();
+            }
+            v_path = "/" + v_key.replaceAll("~", "~0").replaceAll("/", "~1") + v_path;
+            v_index = v_current.v_parent;
+            v_current = v_parent;
+        }
+        return v_path;
+    }
+
+    Node requireField(Node v_parent, string v_key) {
+        Node? v_child = this?.child(v_parent, v_key);
+        if (v_child == null) {
+            string v_path = (this?.path(v_parent) ?? "") + "/" + v_key.replaceAll("~", "~0").replaceAll("/", "~1");
+            throw JsonError("missing " + v_path, (this?._get(v_parent) ?? throw JsonError("expired", -1)).v_at);
+        }
+        return v_child ?? throw JsonError("expired", -1);
+    }
+
+    string _typed(Node v_node, Kind v_kind) {
+        Entry v_item = this?._get(v_node) ?? throw JsonError("expired", -1);
+        if (v_item.v_kind != v_kind) { throw JsonError("wrong type " + (this?.path(v_node) ?? ""), v_item.v_at); }
+        return v_item.v_text;
+    }
+
+    string stringAt(Node v_node) { return this?._typed(v_node, Kind.Text) ?? throw JsonError("expired", -1); }
+    bool booleanAt(Node v_node) { return this?._typed(v_node, Kind.Boolean) == "true"; }
+    int64 integerAt(Node v_node) {
+        string v_raw = this?._typed(v_node, Kind.Number) ?? throw JsonError("expired", -1);
+        return v_raw.tryParseInt64() ?? throw JsonError("invalid integer " + (this?.path(v_node) ?? ""),
+            (this?._get(v_node) ?? throw JsonError("expired", -1)).v_at);
+    }
+    float64 floatAt(Node v_node) {
+        string v_raw = this?._typed(v_node, Kind.Number) ?? throw JsonError("expired", -1);
+        return v_raw.tryParseFloat64() ?? throw JsonError("invalid float " + (this?.path(v_node) ?? ""),
+            (this?._get(v_node) ?? throw JsonError("expired", -1)).v_at);
+    }
+    int64 count(Node v_parent) {
+        Entry v_root = this?._get(v_parent) ?? throw JsonError("expired", -1);
+        if (v_root.v_kind != Kind.Array && v_root.v_kind != Kind.Object) {
+            throw JsonError("expected container " + (this?.path(v_parent) ?? ""), v_root.v_at);
+        }
+        int64 v_n = 0;
+        int64 v_at = v_parent.v_index + 1;
+        while (v_at < v_root.v_end) {
+            Entry v_item = this?._e_nodes?.[v_at] ?? throw JsonError("invalid child", -1);
+            v_at = v_item.v_end;
+            v_n = v_n + 1;
+        }
+        return v_n;
+    }
+
     Kind kind(Node v_node) { return (this?._get(v_node) ?? Entry(Kind.Null, "", "", 0, 0, -1)).v_kind; }
     string value(Node v_node) { return (this?._get(v_node) ?? Entry(Kind.Null, "", "", 0, 0, -1)).v_text; }
 
