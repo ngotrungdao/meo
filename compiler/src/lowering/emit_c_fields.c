@@ -29,8 +29,11 @@ const char *emit_c_lowering_field_code(Expression *e, const char *receiver) {
         e->static_access = field;
         return emit_c_format("(*%s())", emit_c_static_field_getter(field));
     }
-    return emit_c_format("((%s *)(%s))->%s", emit_c_symbol("meo_class_", field->declaring_class->name),
-                  receiver, emit_c_name("meo_field_", e->token.text));
+    const char *slot = emit_c_format("((%s *)(%s))->%s", emit_c_symbol("meo_class_", field->declaring_class->name),
+                                     receiver, emit_c_name("meo_field_", e->token.text));
+    if (!e->reply_field) return slot;
+    return emit_c_format("(*(%s *)meo_reply_field((MeoObject *)(%s), &(%s), sizeof(%s), %d))",
+                         emit_c_type(field->type), receiver, slot, slot, e->reply_field == 2);
 }
 
 const char *emit_c_lowering_strong_collection_receiver(EmitCContext *ctx, Expression *expression, Binding *binding) {

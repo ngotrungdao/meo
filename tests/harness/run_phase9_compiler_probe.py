@@ -19,6 +19,7 @@ def main():
                         help="Link Winsock for Windows TCP callers")
     parser.add_argument("--positive", type=Path,
                         help="Override the accepted resolver-free fixture")
+    parser.add_argument("--negative", type=Path, action="append", default=[])
     parser.add_argument("--run-generated", action="store_true",
                         help="Compile and run the final resolver-free generated C")
     parser.add_argument("--require-helper", nargs="+", default=[])
@@ -38,6 +39,11 @@ def main():
                     ROOT / "driver", ROOT / "runtime",
                     ROOT / "third_party/tomlc17", root]
         command = [args.cc.resolve(), "-std=c99", "-DCOMPILER_PROBE"]
+        if sys.platform == "win32" and (args.cc.resolve().parents[2] / "mingw").is_dir():
+            dist = args.cc.resolve().parents[2]
+            command.extend(["--no-default-config", "--target=x86_64-w64-windows-gnu",
+                            "--sysroot=" + str(dist / "mingw"), "--ld-path=" + str(dist / "llvm/bin/ld.lld.exe"),
+                            "-rtlib=libgcc", "-static"])
         for path in includes:
             command.extend(["-I", path])
         command.extend([fixtures / "allocation_probe.c", *units, "-lm"])
@@ -60,7 +66,7 @@ void main() {}
         result = subprocess.run(
             [str(probe), str(args.positive.resolve() if args.positive else fixtures / "phase9_resolution_compiler.meo"),
              str(fixtures / "reject_generic_inference.meo"),
-             str(fixtures / "reject_generic_inference_conflict.meo")],
+             str(fixtures / "reject_generic_inference_conflict.meo"), *(str(p.resolve()) for p in args.negative)],
             cwd=root, capture_output=True, text=True, timeout=120)
         if result.returncode or "PASS compiler arena cleanup after diagnostics and " not in result.stdout:
             raise RuntimeError(f"compiler probe failed ({result.returncode})\n"

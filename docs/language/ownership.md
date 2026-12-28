@@ -2,6 +2,12 @@
 
 > **Status:** current · **Authority:** normative language design · **Owner:** ownership
 
+[Final values](syntax.md#final-values) retain the same ownership and
+cleanup rules as their mutable counterparts. Copying a final struct
+preserves normal value semantics and weak expiry. Constructor failure
+still releases initialized storage. A final field is copied as part of
+fresh explicit class construction without rerunning its initializer.
+
 Code fragments that call `print` assume `import std.console { print };` at the top of the file.
 
 **Scope:** strong roots, weak references, embedded objects, construction,

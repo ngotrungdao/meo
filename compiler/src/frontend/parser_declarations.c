@@ -25,13 +25,15 @@ void parser_function_parameters(Parser *p, Function *function) {
                 (*parameter)->library_struct_pointer = 1;
             else if (function->c_export && take(p, "c_inout"))
                 (*parameter)->library_struct_pointer = 2;
+            (*parameter)->final_site = parser_final(p);
             (*parameter)->type_parameter = parser_inference_parameter_index(p);
             int collection_pattern = 0;
             Parser pattern = *p;
             Parser mode = *p;
             int readonly = take(&mode, "const");
             int buffer = take_runtime(&mode, RT_NATIVE_BUFFER);
-            int resource = !buffer && take_runtime(&mode, RT_NATIVE_RESOURCE) && equal(mode.token.text, "<");
+            int view = readonly && !buffer && take_runtime(&mode, RT_NATIVE_VIEW);
+            int resource = !view && !buffer && take_runtime(&mode, RT_NATIVE_RESOURCE) && equal(mode.token.text, "<");
             /* A release function is a fixed contract, never inference evidence. */
             if (p->generic_signature_probe && !resource && !buffer) {
                 (*parameter)->type_pattern = parser_type_pattern(&pattern, 0);
@@ -61,6 +63,17 @@ void parser_function_parameters(Parser *p, Function *function) {
                     fail("resource parameter requires a w_ name");
                 b->type = WEAK;
                 b->runtime_type = RT_NATIVE_RESOURCE;
+            } else if (view) {
+                if (function->external || function->c_export || function->owner || function->struct_owner)
+                    fail("const NativeView requires a top-level reply handler");
+                Binding *b = *parameter;
+                *p = mode;
+                b->type = OBJECT;
+                b->runtime_type = RT_NATIVE_VIEW;
+                b->buffer_mode = BUFFER_READ;
+                b->native_resource_const = 1;
+                b->name = parser_binding_name(p, b, 0);
+                if (!parser_has_prefix(b->name, 's')) fail("const NativeView requires an s_ name");
             } else if (buffer) {
                 Binding *b = *parameter;
                 if (function->c_export && readonly)
@@ -91,6 +104,10 @@ void parser_function_parameters(Parser *p, Function *function) {
                 parser_binding(p, *parameter, 0, !function->c_export && !function->external &&
                                !function->owner && !function->struct_owner && !function->closure_invoke);
             }
+            if ((*parameter)->final_site && (function->c_export || function->external ||
+                !parser_has_prefix((*parameter)->name, 'v') || (*parameter)->buffer_mode))
+                fail("final requires a Meo value parameter");
+            (*parameter)->declaration.final_decl = (*parameter)->final_site != NULL;
             (*parameter)->named_parameter = named;
             parameter = &(*parameter)->next;
             if (named) {
@@ -194,6 +211,45 @@ static void parse_collection_clauses(Parser *p, Class *source) {
     source->indexed = take(p, "indexed");
 }
 
+/* Field initializers follow the ordinary constructor assignment path.
+   In particular, the owner already exists when a managed value throws. */
+static void prepend_final_initializers(Binding *fields, Function **ctor, Class *owner, StructType *record) {
+    Statement **tail = NULL;
+    for (Binding *f = fields; f; f = f->next) {
+        if (!f->final_site || !f->initializer) continue;
+        if (!*ctor) {
+            *ctor = allocate(sizeof(Function));
+            (*ctor)->name = f->declaration;
+            (*ctor)->name.text = "constructor";
+            (*ctor)->type = VOID;
+            (*ctor)->owner = owner;
+            (*ctor)->struct_owner = record;
+        }
+        if (!tail) {
+            tail = &(*ctor)->body;
+            if (*tail && (*tail)->kind == SUPER) tail = &(*tail)->next;
+        }
+        Statement *s = allocate(sizeof(*s));
+        s->kind = ASSIGN;
+        s->token = f->declaration;
+        s->range = s->token.range;
+        s->value = f->initializer;
+        f->initializer = NULL;
+        Expression *dest = s->destination = allocate(sizeof(*dest));
+        dest->kind = FIELD;
+        dest->token = s->token;
+        dest->range = s->range;
+        dest->left = allocate(sizeof(*dest));
+        dest->left->kind = VARIABLE;
+        dest->left->token = s->token;
+        dest->left->token.text = "this";
+        dest->left->range = s->range;
+        s->next = *tail;
+        *tail = s;
+        tail = &s->next;
+    }
+}
+
 void parser_class_body(Parser *p, Class *class_type) {
     Binding **tail = &class_type->fields;
     Binding **static_tail = &class_type->static_fields;
@@ -216,11 +272,20 @@ void parser_class_body(Parser *p, Class *class_type) {
     parse_collection_clauses(p, class_type);
     require(p, "{");
     while (!take(p, "}")) {
-        int protected_member = take(p, "protected");
+        Parser member_start = *p;
+        int public_final = take(p, "public");
+        int protected_member = !public_final && take(p, "protected");
         int abstract_method = take(p, "abstract");
         int virtual_method = !abstract_method && take(p, "virtual");
         int override_method = !virtual_method && take(p, "override");
         int static_member = take(p, "static");
+        Token *final_site = parser_final(p);
+        if (public_final && (!static_member || !final_site)) {
+            locate(member_start.token);
+            fail("public member modifier requires static final");
+        }
+        if (final_site && (abstract_method || virtual_method || override_method || parser_starts_method(p)))
+            fail("final applies to value fields, not methods");
         if (equal(p->token.text, "constructor")) {
             if (protected_member || virtual_method || override_method || abstract_method || static_member)
                 fail("these modifiers apply to fields or ordinary methods");
@@ -246,6 +311,7 @@ void parser_class_body(Parser *p, Class *class_type) {
         if (virtual_method || override_method || abstract_method)
             fail("virtual, override and abstract require a method");
         Binding *field = allocate(sizeof(*field));
+        field->final_site = final_site;
         if (static_member) {
             field->static_member = 1;
             field->protected_member = protected_member;
@@ -294,12 +360,16 @@ void parser_class_body(Parser *p, Class *class_type) {
             }
         } else {
             parser_binding(p, field, 1, 0);
+            if (final_site && take(p, "=")) field->initializer = parse_expression(p, 1, 0);
             if (take(p, "dependsOn")) {
                 if (!field->native_resource_contract.text)
                     fail("dependsOn requires a NativeResource field");
                 field->resource_dependency = parser_name(p, 0);
             }
         }
+        field->declaration.final_decl = final_site != NULL;
+        if (final_site && (!parser_has_prefix(field->name, 'v') || (static_member && !field->initializer)))
+            fail("final requires a v_ field and static fields require an initializer");
         field->protected_member = protected_member;
         if (field->type == VOID)
             fail("field cannot have type void");
@@ -324,6 +394,7 @@ void parser_class_body(Parser *p, Class *class_type) {
             tail = &field->next;
         }
     }
+    prepend_final_initializers(class_type->fields, &class_type->constructor, class_type, NULL);
 }
 
 void parser_interface_body(Parser *p, Class *interface_type) {
@@ -365,7 +436,11 @@ void parser_struct_body(Parser *p, StructType *structure) {
             continue;
         }
         Binding *field = allocate(sizeof(*field));
+        field->final_site = parser_final(p);
         parser_binding(p, field, 1, 0);
+        field->declaration.final_decl = field->final_site != NULL;
+        if (field->final_site && !parser_has_prefix(field->name, 'v')) fail("final requires a v_ field");
+        if (field->final_site && take(p, "=")) field->initializer = parse_expression(p, 1, 0);
         if (field->native_resource_contract.text)
             fail("NativeResource fields require a class");
         for (Binding *previous = structure->fields; previous; previous = previous->next)
@@ -375,6 +450,7 @@ void parser_struct_body(Parser *p, StructType *structure) {
         *tail = field;
         tail = &field->next;
     }
+    prepend_final_initializers(structure->fields, &structure->constructor, NULL, structure);
 }
 
 void parser_exception(Parser *p, int exported) {

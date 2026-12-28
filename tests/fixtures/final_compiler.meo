@@ -1,0 +1,11 @@
+final int64 v_value = 6 * 7;
+class Entry {
+    final string v_name = "value";
+    final int64 v_data;
+    constructor(int64 v_input) { this.v_data = v_input; }
+}
+void main() {
+    final int64 v_n = v_value;
+    Entry s_item = new Entry(v_n);
+    final string v_text = s_item.v_name;
+}

@@ -211,6 +211,10 @@ static Expression *native_owner_input(CallArgument arg) {
 /* c_in and c_inout borrow the actual local. Alias integers use their
    Meo storage type, while record identity must match exactly. */
 int validate_native_local(Binding *parameter, Binding *local, Token site) {
+    if (parameter->native_pointer == 2 && local && local->final_site) {
+        locate(site);
+        require_local_write(local);
+    }
     Type expected = parameter->type;
     if (expected >= C_INT && expected <= C_UINTMAX_T)
         expected = native_unsigned_integer_type(expected) ? TYPE_UINT64 : INTEGER;
@@ -233,6 +237,11 @@ CallArgument *bind_native_arguments(Expression *argument, Function *function, un
     CallArgument *bound = bind_call_arguments(argument, function, count);
     for (unsigned i = 0; i < count; ++i) {
         Binding *p = bound[i].parameter;
+        if (p->native_pointer == 2 && bound[i].input && bound[i].input->kind == VARIABLE) {
+            locate(bound[i].input->token);
+            Binding *input = find_local(bound[i].input->token.text);
+            if (input && input->final_site) require_local_write(input);
+        }
         if (function->external && (p->native_pointer || p->type == NATIVE_RESOURCE_ARG))
             bound[i].input->resource_parameter = p;
         if (!p->native_take_policy && !p->native_owned_out) continue;
@@ -328,6 +337,7 @@ static int buffer_access(const Binding *parameter) {
 Binding *buffer_argument_binding(CallArgument *bound, unsigned order) {
     Binding *param = bound[order].parameter;
     Expression *input = bound[order].input;
+    if (param->runtime_type == RT_NATIVE_VIEW) fail("borrowed view requires c_reply dispatch");
     Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
     if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_BUFFER)
         fail("%s argument requires a strong NativeBuffer local", type_name(param->type));
@@ -442,8 +452,8 @@ void validate_specialization_types(void) {
 
 static int same_reply_inputs(Binding *a, Binding *b) {
     for (; a && b; a = a->next, b = b->next) {
-        if (a->type != b->type || a->list_type != b->list_type) return 0;
-        if (a->type == WEAK && !a->list_type &&
+        if (a->type != b->type || a->list_type != b->list_type || a->runtime_type != b->runtime_type) return 0;
+        if (a->type == WEAK && (!a->list_type || weak_list(a->list_type)) &&
             reference_class(a->class_name, 0) != reference_class(b->class_name, 0)) return 0;
     }
     return !a && !b;
@@ -463,10 +473,27 @@ static void check_reply_record(StructType *record, const char *path) {
             char *child = allocate(n);
             snprintf(child, n, "%s.%s", path, f->name);
             check_reply_record(nested, child);
-        } else if (!is_primitive_scalar(f->type) || f->native_field_count > 4096)
+        } else if (!is_primitive_scalar(f->type) || f->native_field_count > 8192)
             fail("c_reply ineligible record field %s.%s", path, f->name);
     }
     record->reply_checked = 1;
+}
+
+/* This is a list-only encoding. Never set reply_checked for a managed
+   record: its Meo representation cannot be used as a C value. */
+static void check_reply_text_row(StructType *row) {
+    if (row->reply_text_fields) return;
+    if (!row->fields || row->constructor || row->exception_type || row->enum_type ||
+        row->callable_type || row->contains_native_pointer)
+        fail("c_reply requires a plain struct of non-null string fields");
+    unsigned count = 0;
+    for (Binding *field = row->fields; field; field = field->next) {
+        locate(field->declaration);
+        if (field->type != TEXT)
+            fail("c_reply requires a non-null string field at %s.%s", row->name.text, field->name);
+        ++count;
+    }
+    row->reply_text_fields = count;
 }
 
 static void check_reply_shape(Function *fn, Binding *reply) {
@@ -474,15 +501,38 @@ static void check_reply_shape(Function *fn, Binding *reply) {
     if (reply->next || fn->atomic_safe || !is_primitive_scalar(fn->external_result) ||
         fn->external_owned_result || fn->external_borrowed_result || fn->external_erased_result)
         fail("c_reply requires a final marker and ordinary scalar provider result");
+    Binding *sink = reply->reply_result;
+    MapType *output_map = map_type(sink->list_type);
+    if (sink->list_type) {
+        locate(sink->declaration);
+        if (output_map) {
+            if (!is_primitive_scalar(output_map->key) || output_map->key == FLOAT ||
+                output_map->key == FLOAT32 ||
+                (output_map->value != VOID && !is_primitive_scalar(output_map->value)))
+                fail("c_reply output requires scalar keys and values");
+        } else if (value_list(sink->list_type)) {
+            Type type = list_element_type(sink->list_type);
+            StructType *record = struct_for_type(type);
+            if (record) check_reply_record(record, record->name.text);
+            else if (!is_primitive_scalar(type)) fail("c_reply output requires a scalar or verified record list");
+        } else if (sink->list_type == LIST_WEAK) {
+            sink->class_type = reference_class(sink->class_name, LIST_WEAK);
+            Binding *q = fn->parameters;
+            while (q != reply && (q->type != WEAK || q->list_type ||
+                   reference_class(q->class_name, 0) != sink->class_type)) q = q->next;
+            if (q == reply) fail("c_reply weak output requires a matching individual provider ID");
+        } else fail("c_reply requires a flat output collection");
+    }
     unsigned count = 0;
     for (Binding *p = fn->parameters; p != reply; p = p->next) {
         locate(p->declaration);
-        if (++count > 4 || (!is_primitive_scalar(p->type) && p->type != WEAK) ||
+        count += p->list_type ? 2 : 1;
+        if (count > 30 || (!is_primitive_scalar(p->type) && p->type != WEAK) ||
             p->native_pointer || p->native_erased_pointer || p->native_string_depth ||
             p->native_nullable || p->native_take_policy || p->native_release_nonzero)
-            fail("c_reply requires zero to four positional provider scalars or weak class IDs");
+            fail("c_reply requires zero to 30 provider scalars or weak class IDs within 32 C parameters");
         if (p->type == WEAK) {
-            if (!is_primitive_scalar(reply->reply_output))
+            if (!is_primitive_scalar(reply->reply_output) && !sink->list_type)
                 fail("c_reply weak class IDs require a scalar answer");
             resolve_parameter(fn, p);
             if (!p->class_type || p->class_type->interface_type || p->class_type->task_result ||
@@ -490,17 +540,54 @@ static void check_reply_shape(Function *fn, Binding *reply) {
                 fail("c_reply weak ID requires a concrete class");
         }
     }
+    /* Ticket first, then logical inputs, then one answer group. */
+    unsigned expanded = sink->list_type ? (output_map && output_map->value != VOID ? 6 : 4) :
+                        reply->reply_output == TEXT ? 4 : 2;
     for (Binding *p = reply->reply_inputs; p; p = p->next) {
         locate(p->declaration);
+        MapType *map = map_type(p->list_type);
+        if (p->runtime_type == RT_NATIVE_VIEW) {
+            if (p != reply->reply_inputs || p->next || !is_primitive_scalar(reply->reply_output) || sink->list_type)
+                fail("borrow bytes requires one input and a scalar answer");
+            expanded += 2;
+            continue;
+        }
+        expanded += (map && map->value != VOID) || nested_list(p->list_type) ? 4 : (p->type == TEXT || p->list_type ? 2 : 1);
+        if (expanded > 32) fail("c_reply inputs exceed 32 expanded C parameters");
         StructType *record = struct_for_type(p->type);
         if (record) check_reply_record(record, record->name.text);
         if (p->type != WEAK) continue;
-        if (!is_primitive_scalar(reply->reply_output))
+        if (!is_primitive_scalar(reply->reply_output) && !sink->list_type)
             fail("c_reply snapshots and weak class IDs require a scalar answer");
-        if (p->list_type) continue;
+        if (p->list_type) {
+            if (map) {
+                if (!is_primitive_scalar(map->key) || map->key == FLOAT || map->key == FLOAT32 ||
+                    (map->value != VOID && !is_primitive_scalar(map->value)))
+                    fail("c_reply map and set snapshots require hashable scalar keys and scalar values");
+            } else if (nested_list(p->list_type)) {
+                int child = nested_list_child(p->list_type);
+                if (weak_list(p->list_type) || !value_list(child) ||
+                    !is_primitive_scalar(list_element_type(child)))
+                    fail("c_reply rows require one level of embedded scalar lists");
+            } else if (value_list(p->list_type)) {
+                Type element = list_element_type(p->list_type);
+                StructType *row = struct_for_type(element);
+                if (row && !row->native_struct) check_reply_text_row(row);
+                else if (row) check_reply_record(row, row->name.text);
+                else if (!is_primitive_scalar(element) && element != TEXT)
+                    fail("c_reply list snapshots require scalars, strings or verified records");
+            } else if (p->list_type == LIST_WEAK) {
+                p->class_type = reference_class(p->class_name, p->list_type);
+                Binding *source = fn->parameters;
+                while (source != reply && (!source->list_type || source->class_type != p->class_type))
+                    source = source->next;
+                if (source == reply) fail("c_reply ID array requires a matching provider list");
+            } else fail("c_reply requires a supported snapshot element type");
+            continue;
+        }
         p->class_type = reference_class(p->class_name, 0);
         Binding *source = fn->parameters;
-        while (source != reply && (source->type != WEAK || source->class_type != p->class_type))
+        while (source != reply && (source->type != WEAK || source->list_type || source->class_type != p->class_type))
             source = source->next;
         if (source == reply) fail("c_reply weak ID requires a matching provider class");
     }
@@ -529,8 +616,11 @@ static int same_external_signature(Function *left, Function *right) {
             a->native_struct_array != b->native_struct_array ||
             a->native_string_depth != b->native_string_depth ||
             a->reply_input != b->reply_input || a->reply_output != b->reply_output ||
+            a->reply_bytes != b->reply_bytes || a->reply_entries != b->reply_entries ||
             !same_reply_inputs(a->reply_inputs, b->reply_inputs) ||
-            (a->type == WEAK && reference_class(a->class_name, 0) != reference_class(b->class_name, 0)) ||
+            !same_reply_inputs(a->reply_result, b->reply_result) ||
+            (a->type == WEAK && (a->list_type != b->list_type ||
+             reference_class(a->class_name, a->list_type) != reference_class(b->class_name, b->list_type))) ||
             a->native_nullable != b->native_nullable)
             return 0;
     return !a && !b;

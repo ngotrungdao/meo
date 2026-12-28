@@ -155,13 +155,19 @@ void parser_native_struct(Parser *p) {
         if (take(p, "[")) {
             if (field->native_field_type != C_INT && field->native_field_type != TYPE_UINT8)
                 fail("C struct array fields require uint8 or c_int elements");
-            char *end;
-            errno = 0;
-            unsigned long long count = p->token.kind == NUMBER ? strtoull(p->token.text, &end, 10) : 0;
             size_t width = field->native_field_type == C_INT ? sizeof(int) : sizeof(uint8_t);
-            if (!count || errno == ERANGE || *end || count > PTRDIFF_MAX / width)
-                fail("C struct array bound requires a positive representable integer literal");
-            advance(p);
+            unsigned long long count = 1;
+            if (p->token.kind == NAME) {
+                field->final_bound = allocate(sizeof(Token));
+                *field->final_bound = parser_named_type(p);
+            } else {
+                char *end = NULL;
+                errno = 0;
+                count = p->token.kind == NUMBER ? strtoull(p->token.text, &end, 10) : 0;
+                if (!count || errno == ERANGE || *end || count > PTRDIFF_MAX / width)
+                    fail("C struct array bound requires a positive representable integer literal");
+                advance(p);
+            }
             require(p, "]");
             if (equal(p->token.text, "["))
                 fail("multidimensional C struct arrays require a checked native adapter");
@@ -215,7 +221,7 @@ static int reply_modifier(Parser *p, const char *word, int provider) {
     if (provider) {
         Parser after = probe;
         advance(&after);
-        if (after.token.kind != NAME && !equal(after.token.text, ".")) return 0;
+        if (after.token.kind != NAME && !equal(after.token.text, ".") && !equal(after.token.text, "<")) return 0;
     }
     *p = probe;
     return 1;
@@ -224,17 +230,18 @@ static int reply_modifier(Parser *p, const char *word, int provider) {
 static Binding *reply_slot(Parser *p, int output) {
     Binding *slot = allocate(sizeof(*slot));
     slot->declaration = p->token;
-    if (reply_modifier(p, "copy", 0)) {
+    if (!output && reply_modifier(p, "borrow", 0)) {
+        require(p, "bytes");
+        slot->type = OBJECT;
+        slot->runtime_type = RT_NATIVE_VIEW;
+    } else if (reply_modifier(p, "copy", 0)) {
         if (take(p, "string")) slot->type = TEXT;
         else {
-            if (output || !parser_starts_collection(p))
-                fail("c_reply copy requires string or an input collection");
+            if (!parser_starts_collection(p))
+                fail("c_reply copy requires string or a collection");
             slot->type = WEAK;
             slot->class_name = parser_object_type(p, &slot->list_type, &slot->runtime_type);
-            MapType *map = map_type(slot->list_type);
-            if (slot->list_type != value_list_type(INTEGER) &&
-                (!map || map->key != INTEGER || (map->value != INTEGER && map->value != VOID)))
-                fail("c_reply snapshots require List<int64>, Map<int64, int64> or Set<int64>");
+            /* Eligibility is checked after all record declarations resolve. */
         }
     } else if (!output && reply_modifier(p, "weak", 0)) {
         slot->type = WEAK;
@@ -249,8 +256,19 @@ static Binding *reply_slot(Parser *p, int output) {
     return slot;
 }
 
+static unsigned reply_limit(Parser *p, unsigned maximum) {
+    char *end;
+    errno = 0;
+    unsigned long long n = p->token.kind == NUMBER ? strtoull(p->token.text, &end, 10) : 0;
+    if (!n || errno == ERANGE || *end || n > maximum)
+        syntax_error(p->token, "c_reply limit must be a positive integer at most %u", maximum);
+    advance(p);
+    return (unsigned)n;
+}
+
 /* Keep c_reply contextual so an existing C record with this name still works. */
 static int parse_reply_parameter(Parser *p, Binding *parameter) {
+    SourceRange start = p->token.range;
     if (take(p, "c_reply_int64")) {
         parameter->reply_input = parameter->reply_output = INTEGER;
     } else {
@@ -263,8 +281,8 @@ static int parse_reply_parameter(Parser *p, Binding *parameter) {
             Binding **tail = &parameter->reply_inputs;
             unsigned count = 0;
             do {
-                if (++count > 4 || equal(p->token.text, ")"))
-                    syntax_error(p->token, "c_reply requires one to four positional inputs");
+                if (++count > 30 || equal(p->token.text, ")"))
+                    syntax_error(p->token, "c_reply requires one to 30 positional inputs within 32 C parameters");
                 *tail = reply_slot(p, 0);
                 tail = &(*tail)->next;
             } while (take(p, ","));
@@ -278,7 +296,16 @@ static int parse_reply_parameter(Parser *p, Binding *parameter) {
             parameter->reply_output = reply_scalar(p);
         }
         require(p, ">");
+        if (parameter->reply_inputs && take(p, "limits")) {
+            require(p, "(");
+            parameter->reply_bytes = reply_limit(p, 16777216);
+            require(p, ",");
+            parameter->reply_entries = reply_limit(p, 65536);
+            require(p, ")");
+        }
     }
+    parameter->reply_span = allocate(sizeof(*parameter->reply_span));
+    *parameter->reply_span = consumed(p, start);
     parameter->type = C_REPLY;
     return 1;
 }
@@ -603,7 +630,12 @@ Function *parser_external(Parser *p) {
                 }
             } else if (!(*parameter)->type && reply_modifier(p, "weak", 1)) {
                 (*parameter)->type = WEAK;
-                (*parameter)->class_name = parser_named_type(p);
+                if (parser_starts_collection(p)) {
+                    (*parameter)->class_name = parser_object_type(p, &(*parameter)->list_type,
+                                                                   &(*parameter)->runtime_type);
+                    if ((*parameter)->list_type != LIST_EMBED && (*parameter)->list_type != LIST_WEAK)
+                        fail("c_reply ID source requires a weak or embedded class list");
+                } else (*parameter)->class_name = parser_named_type(p);
             } else if ((*parameter)->type != NATIVE_CONST_BUFFER_ARG && !parse_reply_parameter(p, *parameter)) {
                 (*parameter)->type = parse_external_type(p, 0);
             }

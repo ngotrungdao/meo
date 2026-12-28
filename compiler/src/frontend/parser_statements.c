@@ -112,6 +112,22 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded, int allow_s
     }
 }
 
+/* Leave calls, names, labels and a user type named final alone. */
+Token *parser_final(Parser *p) {
+    if (!equal(p->token.text, "final")) return NULL;
+    Parser next = *p;
+    advance(&next);
+    if (!parser_current_type(&next) && !starts_owner(&next) &&
+        !parser_current_type_argument(&next)) {
+        locate(p->token);
+        return NULL;
+    }
+    Token *site = allocate(sizeof(*site));
+    *site = p->token;
+    advance(p);
+    return site;
+}
+
 static void parse_object_local(Parser *p, Statement *node) {
     const char *name;
     int channel = equal(p->token.text, "Channel");
@@ -282,6 +298,7 @@ static void parse_switch_statement(Parser *p, Statement *node, int depth) {
 Statement *parser_statement(Parser *p, int depth) {
     Statement *node = allocate(sizeof(*node));
     SourceRange range = p->token.range;
+    node->final_site = parser_final(p);
     if (p->token.kind == NAME) {
         Parser probe = *p;
         advance(&probe);
@@ -414,6 +431,11 @@ Statement *parser_statement(Parser *p, int depth) {
     if ((node->kind == BREAK || node->kind == CONTINUE) && p->token.kind == NAME) {
         node->loop_label = allocate(sizeof(Token));
         *node->loop_label = parser_name(p, 0);
+    }
+    if (node->final_site) node->token.final_decl = 1;
+    if (node->final_site && (node->kind != DECLARE || !node->value || !parser_has_prefix(node->token.text, 'v'))) {
+        locate(*node->final_site);
+        fail("final requires an initialized v_ value local");
     }
     if (node->kind != BLOCK && node->kind != IF && node->kind != WHILE &&
         node->kind != FOR_IN && node->kind != TRY && node->kind != SWITCH)

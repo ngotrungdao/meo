@@ -60,6 +60,17 @@ def check(compiler, work):
             raise RuntimeError((name, constants[name]))
     tool(*verify)
     prior = checks.read_bytes()
+    fragment = work / "finals.meo"
+    tool("verify-constants", "adder/add.h", report, "--finals", fragment)
+    from native_author_tests import require
+    from native_contracts import final_declarations
+    require(fragment.read_text() == final_declarations(constants), "verified final declarations differ")
+    run(compiler, "create", "cli", "measured", cwd=work)
+    project = work / "measured"
+    put(project / "src/measured/main.meo", "module measured;\nimport std.console { print };\n" +
+        fragment.read_text() + "void main() { print(v_HIGH); }\n")
+    if run(compiler, "run", cwd=project) != "3":
+        raise RuntimeError("generated constant read failed")
     for names, error in [(("VARIABLE",), "function-like"), (("FRACTION",), "FRACTION"),
                          (("READ_BIT", "READ_BIT"), "duplicate"), (("X;Y",), "invalid constant")]:
         tool(*inspect, *names, error=error)

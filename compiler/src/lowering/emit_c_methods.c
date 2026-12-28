@@ -19,6 +19,7 @@ static Value lower_struct_method(EmitCContext *ctx, Expression *e, StructType *s
     const char *scope = emit_c_lowering_cleanup_mark(ctx);
     const char *receiver;
     if (method->mutates_receiver) {
+        require_mutable_path(e->left);
         const char *place = emit_c_lowering_struct_place(ctx, e->left, 1);
         receiver = emit_c_format("meo_struct_address_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    %s *%s = &%s;\n", emit_c_type(structure->type), receiver, place);

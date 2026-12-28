@@ -1,0 +1,26 @@
+module captions;
+import std.console { print };
+struct Label {
+    string v_title;
+    string v_detail;
+}
+extern "C" int64 labels(int64 v_mode, c_reply<(copy List<Label>), int64> limits(168, 4) v_handler);
+int64 readLabels(List<Label> w_rows) {
+    if ((w_rows?.count() ?? 0) == 0) { return 17; }
+    Label v_a = w_rows?.[0] ?? Label("", "");
+    Label v_b = w_rows?.[1] ?? Label("", "");
+    if (v_a.v_title == v_b.v_title && v_a.v_title != "a" && v_a.v_detail == "" && v_b.v_detail == "ok") {
+        return 42;
+    }
+    return 0;
+}
+int64 verify() {
+    unsafe {
+        if (labels(0, readLabels) != 42 || labels(1, readLabels) != 42 ||
+            labels(2, readLabels) != 42 || labels(3, readLabels) != 42 ||
+            labels(4, readLabels) != 42 || labels(5, readLabels) != 42 ||
+            labels(6, readLabels) != 42 || labels(7, readLabels) != 42) { return -1; }
+    }
+    return 42;
+}
+void main() { print(verify()); }

@@ -2,6 +2,9 @@ module process;
 import std.native;
 import std.text;
 
+final int64 v_statusRadix = 4294967296;
+final string v_closedOperation = "closed";
+
 public flags StreamReady { Stdout = 1, Stderr = 2, Stdin = 4, Exit = 8 }
 
 public exception ProcessError {
@@ -15,7 +18,7 @@ extern "C" atomic_safe int64 meoProcessEncodingError();
 extern "C" atomic_safe void meoProcessExit(uint32 v_code);
 
 int64 _checked(int64 v_result) {
-    if (v_result == -4294967296) { throw ProcessError("unsupported", 0); }
+    if (v_result == -v_statusRadix) { throw ProcessError("unsupported", 0); }
     if (v_result < 0) {
         int64 v_code = 0 - v_result;
         unsafe {
@@ -100,8 +103,8 @@ string _operation(int64 v_id) {
 
 int64 _result(int64 v_raw) {
     if (v_raw >= -1) { return v_raw; }
-    int64 v_id = (0 - v_raw) / 4294967296;
-    throw ProcessError(_operation(v_id), (0 - v_raw) - v_id * 4294967296);
+    int64 v_id = (0 - v_raw) / v_statusRadix;
+    throw ProcessError(_operation(v_id), (0 - v_raw) - v_id * v_statusRadix);
 }
 
 public class ChildProcess {
@@ -165,13 +168,13 @@ public class ChildProcess {
         int64 v_start = 0;
         unsafe { v_start = meoChildClock(); }
         if (v_start == -1 || v_timeout == 0 || v_timeout < -1 || v_timeout > 4294967294) {
-            return this?.wait(v_interests, v_timeout) ?? throw ProcessError("closed", 0);
+            return this?.wait(v_interests, v_timeout) ?? throw ProcessError(v_closedOperation, 0);
         }
         if (v_start < 0) { throw ProcessError("wait", 0); }
         unsafe {
             NativeResource s_watch = new NativeResource(meoWatchCreate(), meoWatchDrop);
             while (true) {
-                StreamReady v_ready = this?.wait(v_interests, 0) ?? throw ProcessError("closed", 0);
+                StreamReady v_ready = this?.wait(v_interests, 0) ?? throw ProcessError(v_closedOperation, 0);
                 if (v_ready != StreamReady.none) { return v_ready; }
                 int64 v_remaining = v_timeout;
                 if (v_timeout > 0) {

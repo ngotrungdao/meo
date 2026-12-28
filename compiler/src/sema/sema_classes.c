@@ -271,6 +271,7 @@ void validate_class_members(Class *class_type) {
                 fail("method '%s' conflicts with a property", method->name.text);
         validate_parameters(method);
     }
+    verify_final_fields(class_type->fields, class_type->constructor);
     if (class_type->constructor) {
         locate(class_type->constructor->name);
         validate_parameters(class_type->constructor);

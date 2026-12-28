@@ -18,6 +18,9 @@
       "include": "#loop-labels"
     },
     {
+      "include": "#native-replies"
+    },
+    {
       "include": "#keywords"
     },
     {
@@ -122,6 +125,22 @@
         }
       ]
     },
+    "native-replies": {
+      "patterns": [
+        {
+          "name": "support.type.builtin.meo",
+          "match": "\\bc_reply(?=\\s*<)"
+        },
+        {
+          "match": "(?<=>)\\s*(limits)(?=\\s*\\(\\s*[0-9])",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.meo"
+            }
+          }
+        }
+      ]
+    },
     "keywords": {
       "patterns": [
         {
@@ -131,6 +150,10 @@
         {
           "name": "keyword.declaration.meo",
           "match": "\\b(?:constructor|implements|exception|interface|abstract|override|transfer|builtin|extends|isolate|virtual|export|extern|import|module|static|struct|unsafe|alias|async|await|class|embed|flags|copy|enum|weak|new)\\b"
+        },
+        {
+          "name": "storage.modifier.meo",
+          "match": "\\bfinal\\b(?=\\s+[\\w.]+\\??\\s+v_\\w+)"
         },
         {
           "name": "storage.modifier.meo",

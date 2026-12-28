@@ -57,6 +57,28 @@ void parser_declarations(Parser *p) {
             continue;
         }
         int exported = take(p, "public");
+        Token *final_site = parser_final(p);
+        if (final_site) {
+            /* A private implementation detail for the existing declaration
+               index. Only value reads can reference this zero-argument body. */
+            Function *f = *tail = allocate(sizeof(*f));
+            f->type = parser_type(p);
+            f->name = parser_name(p, 1);
+            f->exported = exported;
+            f->module_final = final_site;
+            f->name.final_decl = 1;
+            meo_context->has_module_finals = 1;
+            require_visible(f->name, exported);
+            require(p, "=");
+            Statement *s = f->body = allocate(sizeof(*s));
+            s->kind = RETURN;
+            s->token = f->name;
+            s->value = parse_expression(p, 1, 0);
+            s->range = s->value->range;
+            require(p, ";");
+            tail = &f->next;
+            continue;
+        }
         int c_export = take(p, "export");
         if (c_export) {
             require(p, "\"C\"");

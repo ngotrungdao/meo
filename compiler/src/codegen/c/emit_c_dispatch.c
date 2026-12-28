@@ -133,6 +133,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
             continue;
         }
         if (function->external && parameter->type == WEAK) {
+            if (parameter->list_type) fputs("const uint64_t *, ", output);
             fprintf(output, "uint64_t %s, ", emit_c_parameter_name(parameter));
             continue;
         }
@@ -180,6 +181,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
         StructType *native_struct = function->external ? struct_for_type(parameter->type) : NULL;
         const char *type = native_struct ? emit_c_native_record(native_struct) :
                            parameter->type == OBJECT && parameter->list_type ? "MeoEmbeddedList *" :
+                           parameter->runtime_type == RT_NATIVE_VIEW ? "const MeoReplyBytes *" :
                            parameter->type == OBJECT && parameter->runtime_type == RT_NATIVE_BUFFER ?
                            "MeoNativeBuffer *" : function->external && parameter->type == BOOL ?
                            "_Bool" : emit_c_type(parameter->type);

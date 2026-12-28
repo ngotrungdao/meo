@@ -166,6 +166,18 @@ const char *emit_c_reply_abi(Type type) {
     return type == BOOL ? "_Bool" : emit_c_type(type);
 }
 
+const char *emit_c_reply_array(const Binding *slot) {
+    if (slot->type == TEXT || slot->runtime_type == RT_NATIVE_VIEW) return "uint8_t";
+    if (nested_list(slot->list_type))
+        return emit_c_reply_abi(list_element_type(nested_list_child(slot->list_type)));
+    if (slot->list_type == LIST_WEAK) return "uint64_t";
+    MapType *map = map_type(slot->list_type);
+    Type element = map ? map->key : list_element_type(slot->list_type);
+    StructType *row = struct_for_type(element);
+    return element == TEXT || (row && row->reply_text_fields) ?
+           "struct meo_utf8_view" : emit_c_reply_abi(element);
+}
+
 /* Share the exact flattened ABI between header validation, the provider
    function pointer and the entry definition. Provider arguments have
    independent types and need not be forwarded by the native callee. */
@@ -174,17 +186,26 @@ void emit_c_reply_parameters(FILE *out, const Binding *reply, int named) {
     unsigned i = 0;
     for (Binding *p = reply->reply_inputs; p; p = p->next, ++i) {
         MapType *map = map_type(p->list_type);
-        if (p->type == TEXT || p->list_type) {
-            fprintf(out, ", const %s *%s, uint64_t%s", p->type == TEXT ? "uint8_t" : "int64_t",
+        if (p->type == TEXT || p->list_type || p->runtime_type == RT_NATIVE_VIEW) {
+            fprintf(out, ", const %s *%s, uint64_t%s", emit_c_reply_array(p),
                     named ? emit_c_format("a%u", i) : "", named ? emit_c_format(" n%u", i) : "");
-            if (map && map->value != VOID)
-                fprintf(out, ", const int64_t *%s, uint64_t%s",
+            if ((map && map->value != VOID) || nested_list(p->list_type))
+                fprintf(out, ", const %s *%s, uint64_t%s", map ? emit_c_reply_abi(map->value) : "uint64_t",
                         named ? emit_c_format("b%u", i) : "", named ? emit_c_format(" m%u", i) : "");
         } else {
             fprintf(out, ", %s%s", emit_c_reply_abi(p->type), named ? emit_c_format(" a%u", i) : "");
         }
     }
-    if (reply->reply_output == TEXT)
+    Binding *sink = reply->reply_result;
+    if (sink->list_type) {
+        MapType *map = map_type(sink->list_type);
+        fprintf(out, ", %s *%s, uint64_t%s", emit_c_reply_array(sink),
+                named ? "out" : "", named ? " capacity" : "");
+        if (map && map->value != VOID)
+            fprintf(out, ", %s *%s, uint64_t%s", emit_c_reply_abi(map->value),
+                    named ? "values" : "", named ? " value_capacity" : "");
+        fputs(named ? ", uint64_t *written" : ", uint64_t *", out);
+    } else if (reply->reply_output == TEXT)
         fputs(named ? ", uint8_t *out, uint64_t capacity, uint64_t *written" :
                       ", uint8_t *, uint64_t, uint64_t *", out);
     else

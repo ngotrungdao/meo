@@ -25,13 +25,125 @@ Binding *assignment_local(Statement *s) {
     return binding;
 }
 
+/* Each bit represents a possible assignment count on a live path.
+   A terminated path contributes nothing at the next join. */
+enum { FINAL_EMPTY = 1, FINAL_SET = 2 };
+
+static int final_self(Expression *e) {
+    return e && e->kind == VARIABLE && equal(e->token.text, "this");
+}
+
+static void check_final_read(Expression *e, Binding *field) {
+    for (; e; e = e->next) {
+        if (e->kind == FIELD && final_self(e->left)) {
+            if (equal(e->token.text, field->name)) {
+                locate(e->token);
+                fail("read before initialization of final '%s'", field->name);
+            }
+        } else {
+            if (final_self(e) || e->lambda) {
+                locate(e->token);
+                fail("initialize final '%s' before exposing this", field->name);
+            }
+            check_final_read(e->left, field);
+        }
+        check_final_read(e->right, field);
+        check_final_read(e->arguments, field);
+        for (SwitchArm *a = e->switch_arms; a; a = a->next) check_final_read(a->result, field);
+    }
+}
+
+static unsigned final_paths(Statement *s, Binding *field, unsigned state, int repeated) {
+    for (; s && state; s = s->next) {
+        Expression *d = s->destination;
+        int write = s->kind == ASSIGN && d && d->kind == FIELD &&
+                    final_self(d->left) && equal(d->token.text, field->name);
+        if (state & FINAL_EMPTY) {
+            check_final_read(s->value, field);
+            if (!write) check_final_read(d, field);
+        }
+        locate(s->token);
+        if (write) {
+            if (repeated || (state & FINAL_SET) || s->assign_if_absent)
+                fail("cannot reinitialize final '%s' declared on line %d", field->name, field->final_site->line);
+            d->final_init = 1;
+            state = FINAL_SET;
+        } else if (s->kind == RETURN) {
+            if (state & FINAL_EMPTY) fail("constructor returns before initializing final '%s'", field->name);
+            return 0;
+        } else if (s->kind == THROW || s->kind == RETHROW) {
+            return 0;
+        } else if (s->kind == IF) {
+            unsigned yes = final_paths(s->body, field, state, repeated);
+            state = yes | final_paths(s->alternative, field, state, repeated);
+        } else if (s->kind == BLOCK) {
+            state = final_paths(s->body, field, state, repeated);
+        } else if (s->kind == SWITCH) {
+            unsigned joined = 0;
+            int fallback = 0;
+            for (SwitchArm *a = s->switch_arms; a; a = a->next) {
+                if (!a->pattern || a->pattern->kind == SWITCH_DEFAULT) fallback = 1;
+                joined |= final_paths(a->body, field, state, repeated);
+            }
+            state = joined | (fallback ? 0 : state);
+        } else if (s->kind == TRY) {
+            unsigned normal = final_paths(s->body, field, state, repeated || s->catches != NULL);
+            for (CatchClause *c = s->catches; c; c = c->next)
+                normal |= final_paths(c->body, field, state, repeated);
+            if (s->finally_body) final_paths(s->finally_body, field, state | normal, 1);
+            state = normal;
+        } else {
+            final_paths(s->body, field, state, 1);
+            for (SwitchArm *a = s->switch_arms; a; a = a->next) final_paths(a->body, field, state, 1);
+        }
+    }
+    return state;
+}
+
+void verify_final_fields(Binding *fields, Function *ctor) {
+    for (Binding *f = fields; f; f = f->next) {
+        if (!f->final_site) continue;
+        if (!ctor || (final_paths(ctor->body, f, FINAL_EMPTY, 0) & FINAL_EMPTY)) {
+            locate(*f->final_site);
+            fail("constructor must initialize final '%s' on every successful path", f->name);
+        }
+    }
+}
+
+static void reject_final(Binding *binding) {
+    if (binding && binding->final_site)
+        fail("cannot modify final '%s' declared at %s:%d", binding->name,
+             binding->final_site->path, binding->final_site->line);
+}
+
+void require_mutable_path(Expression *dest) {
+    while (dest) {
+        if (dest->final_read)
+            fail("cannot modify module final '%s'", dest->token.text);
+        if (dest->kind == INDEX) {
+            dest = dest->left;
+            continue;
+        }
+        if (dest->kind != FIELD) break;
+        Binding *field = resolve_field(dest);
+        if (!field) return;
+        reject_final(field);
+        if (field->static_member || field->declaring_class) return;
+        dest = dest->left;
+    }
+    if (dest && dest->kind == VARIABLE) reject_final(find_local(dest->token.text));
+}
+
 void require_local_write(Binding *binding) {
+    reject_final(binding);
     require_reassignable(binding);
     if (binding->exception_value)
         fail("exception values are immutable");
 }
 
 void require_field_write(Expression *dest, Binding *binding) {
+    if (!dest->final_init) reject_final(binding);
+    if (!binding->static_member && !binding->declaring_class) require_mutable_path(dest->left);
     require_reassignable(binding);
     if (!binding->native_resource_contract.text && !binding->static_member && !binding->declaring_class) {
         StructType *structure = struct_for_type(hint(dest->left));

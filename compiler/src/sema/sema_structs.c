@@ -102,6 +102,7 @@ void validate_structs(void) {
         }
         if (structure->enum_type && structure->fields)
             fail("enum '%s' cannot have instance fields", structure->name.text);
+        verify_final_fields(structure->fields, structure->constructor);
         if (structure->constructor)
             validate_parameters(structure->constructor);
         remaining++;

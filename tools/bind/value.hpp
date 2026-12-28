@@ -122,6 +122,8 @@ V r_point(V, V, V);
 V r_describe(V);
 V r_type_nodes(V);
 V r_where(V);
+V r_final_declarations(V);
+V r_draft_decisions(V);
 V r_preview(V, V);
 V r_expand(V, V);
 V r_render(V, V, V, V);

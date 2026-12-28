@@ -101,7 +101,7 @@ def reopen(compiler, app, path, source):
             client.send_notification("textDocument/didOpen", {"textDocument": dict(
                 doc, version=version, languageId="meo", text=text)})
             errors = client.notification("textDocument/publishDiagnostics")["params"]["diagnostics"]
-            require((not errors if version != 2 else errors and "snapshots require" in errors[0]["message"]), errors)
+            require((not errors if version != 2 else errors and "not a supported set element" in errors[0]["message"]), errors)
             client.send_notification("textDocument/didClose", {"textDocument": doc})
             require(not client.notification("textDocument/publishDiagnostics")["params"]["diagnostics"], "close")
         client.request("shutdown")
@@ -133,19 +133,19 @@ def project(compiler, root, source):
     require(saved == published(app) and path.read_text(encoding="utf8") == source, "LSP mutated project")
     print("PASS CLI, release and debug", flush=True)
     cases = [
-        ("int64 v_d, c_reply", "int64 v_d, int64 v_e, c_reply", "zero to four"),
-        ("(int64, int64), bool", "(), bool", "one to four"),
-        ("(int64, int64), bool", "(int64, int64, int64, int64, int64), bool", "one to four"),
+        ("int64 v_d, c_reply", "int64 v_d, " + "".join(f"int64 v_p{i}, " for i in range(27)) + "c_reply", "zero to 30"),
+        ("(int64, int64), bool", "(), bool", "one to 30"),
+        ("(int64, int64), bool", "(" + ", ".join(["int64"]*31) + "), bool", "one to 30"),
         ("(int64, int64), bool", "(int64, int64?), bool", "cannot be nullable"),
         ("(int64, int64), bool", "(uint64, int64), bool", "handler input 1"),
         ("(int64, int64), bool", "(int64, uint64), bool", "handler input 2"),
         ("(int64, int64), bool", "(int64), bool", "named top-level"),
         ("int64 v_x as", "NativePtr v_x as", "v_x"),
         ("copy string,", "string,", "fixed-width"),
-        ("copy List<int64>", "copy List<string>", "snapshots require"),
-        ("copy Map<int64, int64>", "copy Map<float64, int64>", "snapshots require"),
-        ("copy string> v_policy", "copy List<int64>> v_policy", "copy requires"),
-        ("copy Set<int64>", "copy Set<float64>", "snapshots require"),
+        ("copy List<int64>", "copy List<int64?>", "snapshots require"),
+        ("copy Map<int64, int64>", "copy Map<float64, int64>", "not a supported"),
+        ("copy string> v_policy", "copy List<string>> v_policy", "output requires"),
+        ("copy Set<int64>", "copy Set<float64>", "not a supported set element"),
         ("weak Item), int64>", "weak Item), copy string>", "require a scalar answer"),
         ("weak Item),", "weak Parent),", "matching provider class"),
         ("consult(s_item, s_other, 0", "consult(s_other, s_item, 0", "class local"),
@@ -215,9 +215,9 @@ def checkpoint(compiler, root, sanitize):
                              "-DISOLATE_PROBE", "-DMEO_WORKERS=1", "-DTEST_INVOKE=" + targets.pop())
     result = subprocess.run([exe, "count"], env=env, cwd=root, text=True, capture_output=True, timeout=25)
     require(result.returncode == 0 and result.stdout.strip() == "42" and "final 0" in result.stderr
-            and "closed=3 cancelled=1" in result.stderr and "Sanitizer" not in result.stderr, result)
-    print("PASS stale and nested entry, cancellation with pending string answer, zero live bytes", flush=True)
-    return dict(cancelled=1, closed=3, final=0)
+            and "closed=4 cancelled=2" in result.stderr and "Sanitizer" not in result.stderr, result)
+    print("PASS stale and nested entry, first and second chunk cancellation with staged answer and edits, zero live bytes", flush=True)
+    return dict(cancelled=2, closed=4, final=0)
 
 
 def generated(compiler, root, source):

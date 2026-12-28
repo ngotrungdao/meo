@@ -15,6 +15,7 @@ from native_author_tests import VALUE, binding, require
 from native_bundle_tests import create_install
 from native_generation_tests import Project, tree, put, run
 from native_publication_tests import Review, bundle, consume, isolated
+from native_contracts import draft_decisions
 from native_author import review_document
 from native_bindings import render
 
@@ -50,6 +51,15 @@ def reference(compiler, work, entry, report, choices, approved, image):
     return expected
 
 
+def decision_fields(value):
+    """Count supplied decision leaves, excluding generated inspection metadata."""
+    if isinstance(value, dict):
+        return sum(decision_fields(v) for v in value.values())
+    if isinstance(value, list):
+        return sum(decision_fields(v) for v in value)
+    return 1
+
+
 def control(compiler, binary, env, work):
     p = Project(compiler, work, "meter", "meter.h", "meter.c",
                 "module meter;\npublic int64 verify() { unsafe { return answer(); } }\n")
@@ -68,7 +78,19 @@ def control(compiler, binary, env, work):
     author("generate-support", "support.h", "--slots", "2", "--prefix", "control")
     functions = dict(answer=binding(VALUE))
     choices = dict(schema=1, inspection=report["inspection"], functions=functions, rules={})
-    put(p.author, json.dumps(choices))
+    print("Control decision fields", decision_fields(functions), flush=True)
+    author("draft", p.report, p.author, error="allocation failed", MEO_BIND_FAIL_ALLOCATION="1")
+    author("draft", p.report, p.author, error="interrupted", MEO_BIND_INTERRUPT_PUBLICATION="1")
+    require(not p.author.exists(), "partial draft")
+    author("draft", p.report, p.author)
+    author("draft", p.report, p.author, error="new output")
+    draft = json.loads(p.author.read_bytes())
+    require(draft == draft_decisions(report), draft)
+    author("review", p.report, p.approved, "--decisions", p.author, error="meo-bind")
+    require(not p.approved.exists(), "draft published")
+    draft["functions"]["answer"]["call"] = functions["answer"]["call"]
+    require(draft == choices, draft)
+    put(p.author, json.dumps(draft))
     review = ("review", p.report, p.approved, "--decisions", p.author)
     author(*review)
     before = p.approved.read_bytes()
@@ -125,6 +147,10 @@ def sample(compiler, binary, env, work, inputs, name, baseline):
         if place != source:
             source.rename(place)
         start = time.monotonic()
+        if place == source:
+            execute(binary, env, place, "draft", "inspect.json", "draft.json")
+            draft = json.loads((place / "draft.json").read_bytes())
+            require(draft == draft_decisions(json.loads((place / "inspect.json").read_bytes())), name)
         execute(binary, env, place, "review", "inspect.json", "approved.json", "--decisions", "decisions.json")
         execute(binary, env, place, "generate-package", entry, "published", "--review", "approved.json")
         generate_ms = round((time.monotonic()-start)*1000)
@@ -152,7 +178,14 @@ def sample(compiler, binary, env, work, inputs, name, baseline):
     archive = work / "consumer.zip"
     receipt = bundle(p, image, report, env, archive)
     metrics, _ = consume(compiler, work / "extracted", archive, receipt, env, False)
-    metrics.update(sample_ms=prepare_ms, review_generate_ms=generate_ms, decisions=len(choices["functions"]),
+    def matched(a, b):
+        if isinstance(a, dict) and isinstance(b, dict):
+            return sum(matched(v, b.get(k)) for k, v in a.items())
+        if isinstance(a, list) and isinstance(b, list):
+            return sum(matched(x, y) for x, y in zip(a, b))
+        return int(a != "?" and isinstance(a, str) and a == b)
+    metrics.update(prefilled=matched(draft["functions"], choices["functions"]), sample_ms=prepare_ms, review_generate_ms=generate_ms, decisions=len(choices["functions"]),
+                   decision_fields=decision_fields(choices["functions"]) + decision_fields(choices["rules"]),
                    image_bytes=sum(f.stat().st_size for f in image.parent.rglob("*") if f.is_file()))
     if name == "widgets":
         from native_event_queue_tests import queued_consumer, HERE

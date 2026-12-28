@@ -248,6 +248,8 @@ call compiler/src/sema/sema_specialization.c compiler/src/frontend/parser_generi
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/parser_generics.c scan_expression->generic_struct_export
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c validate_specializations->specialize_functions
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c visit_function->set_specialization_context
+call compiler/src/sema/sema_finals.c compiler/src/core/compiler_modules.c definition->require_visible
+call compiler/src/sema/sema_finals.c compiler/src/core/compiler_modules.c resolve_final_read->require_visible
 call compiler/src/sema/sema_structs.c compiler/src/core/compiler_modules.c validate_structs->require_visible
 call compiler/src/sema/sema_structs.c compiler/src/frontend/parser_generic_validation.c validate_structs->validate_generic_layout
 call compiler/src/sema/sema_structs.c compiler/src/frontend/parser_generics.c validate_structs->generic_class_export
@@ -518,6 +520,11 @@ context compiler/src/sema/sema_specialization.c prepare_dispatches->functions
 context compiler/src/sema/sema_specialization.c visit_function->current_class
 context compiler/src/sema/sema_specialization.c visit_function->current_struct
 context compiler/src/sema/sema_specialization.c visit_function->current_this_live
+context compiler/src/frontend/parser.c parser_declarations->has_module_finals
+context compiler/src/sema/sema_finals.c definition->functions
+context compiler/src/sema/sema_finals.c resolve_final_read->has_module_finals
+context compiler/src/sema/sema_finals.c validate_module_finals->functions
+context compiler/src/sema/sema_finals.c validate_module_finals->structs
 context compiler/src/sema/sema_structs.c infer_struct_mutation->structs
 context compiler/src/sema/sema_structs.c validate_late_generic_structs->structs
 context compiler/src/sema/sema_structs.c validate_structs->struct_layouts
@@ -829,10 +836,11 @@ call driver/debug/debug_view.c compiler/src/debug/debug_map.c translate_stack_tr
 include driver/debug/debug_view.c compiler/src/debug/source_stamp.h
 include driver/debug/task_snapshot.h compiler/src/debug/task_layout.h
 
-# 16.6. Resolve handler visibility in the caller, then walk the current
-# compilation's functions once their direct helper targets are known.
+# 16.6 and 18.6. Register visible handlers, including owned closures,
+# in this compilation only. Check them after resolving direct calls.
 call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover_reply->require_visible
-context compiler/src/sema/sema_specialization.c verify_reply_mode->functions
+context compiler/src/sema/sema_specialization.c discover_reply->reply_handlers
+context compiler/src/sema/sema_specialization.c verify_reply_mode->reply_handlers
 
 # 16.6A. External reply arguments reuse scalar lookup and the parser's
 # token-specific diagnostic for unsupported or nullable types.
@@ -843,6 +851,5 @@ call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c rep
 call compiler/src/frontend/parser_external.c compiler/src/core/compiler.c parse_reply_parameter->syntax_error
 call compiler/src/frontend/parser_external.c compiler/src/core/compiler.c reply_slot->syntax_error
 call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c reply_slot->intern_struct
-call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c reply_slot->map_type
+call compiler/src/frontend/parser_external.c compiler/src/core/compiler.c reply_limit->syntax_error
 call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c reply_slot->type_of
-call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c reply_slot->value_list_type

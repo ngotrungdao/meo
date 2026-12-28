@@ -109,6 +109,7 @@ Type declaration_type(Statement *s, Class **owner) {
 
 void bind_declaration(Statement *s, Type type, Class *owner) {
     bind_token(&s->token, type);
+    meo_context->locals->final_site = s->final_site;
     meo_context->locals->class_type = owner;
     meo_context->locals->list_type = s->list_type;
     meo_context->locals->runtime_type = s->runtime_type;
@@ -126,6 +127,7 @@ void bind_catch(CatchClause *c) {
 void bind_parameter(Binding *parameter) {
     parameter->id = parameter;
     bind_local(parameter->id, parameter->name, parameter->type);
+    meo_context->locals->final_site = parameter->final_site;
     meo_context->locals->class_type = parameter->class_type;
     meo_context->locals->list_type = parameter->list_type;
     meo_context->locals->runtime_type = parameter->runtime_type;
@@ -280,6 +282,8 @@ Function *find_function_call(Expression *call) {
     for (Expression *argument = call->arguments; argument; argument = argument->next)
         ++count;
     Function *function = find_function_with_arity(call->token, count);
+    if (function && function->module_final && !call->final_read)
+        fail("module final '%s' is a value and cannot be called", call->token.text);
     if (function)
         require_visible(call->token, function->exported);
     return function;

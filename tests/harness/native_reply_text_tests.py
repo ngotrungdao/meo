@@ -1,0 +1,91 @@
+"""Deep-copy reviewed string records. Never expose the managed layout to C."""
+import argparse
+from copy import deepcopy
+import json
+from pathlib import Path
+import shutil
+import tempfile
+from types import SimpleNamespace
+
+from native_advanced_reply_tests import contracts, rejected
+from native_author_tests import require
+from native_bindings import render
+from native_call_plan_tests import compile_probe, sweep_program
+from native_generation_tests import Project, published, put, run, tree
+
+HERE = Path(__file__).resolve().parents[1] / "fixtures/reply18_text"
+
+
+def verify(compiler, root, sanitize):
+    source = (HERE / "main.meo").read_text()
+    run(compiler, "create", "cli", "captions", cwd=root)
+    app = root / "captions"
+    path = app / "src/captions/main.meo"
+    with (app / "meo.toml").open("a") as f:
+        f.write('\n[native]\nsource="bridge.h"\nheaders=["provider.h"]\nunits=["provider.c"]\n')
+    put(app / "bridge.h", "/* separate unit */\n")
+    for name in ("provider.c", "provider.h"):
+        shutil.copyfile(HERE / name, app / name)
+    put(path, source)
+    run(compiler, "check", cwd=app)
+    run(compiler, "build", cwd=app)
+    require(run(compiler, "run", cwd=app) == "42", "copy or validation")
+    run(compiler, "build", "--debug", cwd=app)
+    require(run(app / "build/debug" / ("captions" + compiler.suffix), cwd=app) == "42", "debug")
+    print("PASS separate C provider, release and debug", flush=True)
+    for bad in ("string? v_detail", "int64 v_detail"):
+        rejected(compiler, app, path, source.replace("string v_detail", bad), "non-null string field")
+    rejected(compiler, app, path, source.replace("copy List<Label>", "Label"), "pointer-free extern C")
+    put(path, source)
+    put(root / "raw.meo", source.split("\n", 1)[1])
+    run(compiler, "--emit-c", "--c-header", HERE / "provider.h", root / "raw.meo", root / "program.c", cwd=root)
+    probe = SimpleNamespace(compiler=compiler, root=root)
+    exe, env = compile_probe(probe, "reference", HERE / "reference.c", HERE, sanitize)
+    require(run(exe, cwd=root, env=env) == "42", "C control")
+    counts = sweep_program(probe, HERE, sanitize, HERE, "42", "-finstrument-functions")
+    require(counts["copied"] == 4 and counts["retired"] == 1 and counts["row_drops"] >= 2 and
+            counts["field_drops"] == counts["row_drops"] * 2 and counts["owners"] == 8, counts)
+    require(run(compiler, "run", cwd=app) == "42", "recovery")
+    print("PASS source retirement, partial field cleanup and recovery", counts, flush=True)
+
+    code = source[source.index("int64 readLabels"):source.index("void main()")]
+    author = Project(compiler, root / "author", "captions", "provider.h", "provider.c",
+                     "module captions;\n" + code.replace("int64 verify()", "public int64 verify()"))
+    for name in ("provider.c", "provider.h"):
+        shutil.copyfile(HERE / name, author.pkg / name)
+    manifest = author.pkg / "meo.toml"
+    put(manifest, manifest.read_text().replace('headers=["bindings.h"]', 'headers=["provider.h","bindings.h"]'))
+    put(author.pkg / "VERSION", "1\n")
+    spec = contracts()["lines"]["reply"]
+    spec.update(inputs=["copy List<Label>"], limits=dict(bytes=168, entries=4),
+                text_records=dict(Label=["v_title", "v_detail"]))
+    spec["text"]["limit"] = 168
+    spec["snapshots"]["limit"] = 4
+    functions = dict(labels=dict(reply=spec))
+    report = author.inspect(functions)
+    author.review(functions)
+    image, rows = author.generate()
+    files, expected = render("captions", "provider.h", report, json.loads(author.approved.read_bytes())["contracts"])
+    require(rows == expected and all((image / name).read_bytes() == data for name, data in files.items()), rows)
+    client, lines = author.consumer(image)
+    require(lines == ["42"], lines)
+    before = tree(author.out), author.approved.read_bytes(), published(client)
+    for layout in ({"Label": []}, {"Label": ["v_x", "v_x"]}, {"Label": ["s_owner"]}, {"Missing": ["v_x"]}):
+        bad = deepcopy(functions)
+        bad["labels"]["reply"]["text_records"] = layout
+        author.review(bad, error="text record")
+        require(before == (tree(author.out), author.approved.read_bytes(), published(client)), "review rollback")
+    print("PASS reviewed field order, independent consumer, invalid review rollback")
+    return counts
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", required=True, type=Path)
+    parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--report", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="text records ") as folder:
+        counts = verify(args.compiler.resolve(strict=True), Path(folder).resolve(), args.sanitize)
+        if args.report:
+            put(args.report, json.dumps(counts, indent=2, sort_keys=True) + "\n")

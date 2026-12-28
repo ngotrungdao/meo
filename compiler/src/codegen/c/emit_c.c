@@ -304,9 +304,13 @@ static void collect_unit_contracts(MeoSourceBuild *build, FILE *scratch) {
                     else requires_headers = 1;
                 }
                 if (p->reply_inputs) {
-                    if (struct_for_type(p->reply_output)) requires_headers = 1;
+                    if (struct_for_type(p->reply_output) || (value_list(p->reply_result->list_type) &&
+                        struct_for_type(list_element_type(p->reply_result->list_type)))) requires_headers = 1;
                     for (Binding *slot = p->reply_inputs; slot; slot = slot->next)
-                        if (struct_for_type(slot->type)) requires_headers = 1;
+                        if (struct_for_type(slot->type) || (value_list(slot->list_type) &&
+                            struct_for_type(list_element_type(slot->list_type)) &&
+                            struct_for_type(list_element_type(slot->list_type))->native_struct)) requires_headers = 1;
+                    fputs("struct meo_utf8_view;\n", scratch);
                 }
                 if (p->type == TEXT) fputs("struct meo_utf8_view;\n", scratch);
                 if (p->native_string_depth > 0)
@@ -337,9 +341,12 @@ static int signature_uses_typedef(Function *fn) {
         record = struct_for_type(p->type);
         if (record && !native_tag(record)) return 1;
         if (p->type == C_REPLY && p->reply_inputs) {
-            if (struct_for_type(p->reply_output)) return 1;
+            if (struct_for_type(p->reply_output) || (value_list(p->reply_result->list_type) &&
+                struct_for_type(list_element_type(p->reply_result->list_type)))) return 1;
             for (Binding *s = p->reply_inputs; s; s = s->next)
-                if (struct_for_type(s->type)) return 1;
+                if (struct_for_type(s->type) || (value_list(s->list_type) &&
+                    struct_for_type(list_element_type(s->list_type)) &&
+                    struct_for_type(list_element_type(s->list_type))->native_struct)) return 1;
         }
     }
     return 0;
@@ -439,20 +446,35 @@ void emit_program(MeoSourceBuild *build) {
             if (string_sink_result(function))
                 fputs("struct meo_string_sink;\n", ctx->output);
             for (Binding *p = function->parameters; p; p = p->next)
-                if (p->type == TEXT) {
+                if (p->type == TEXT || p->reply_inputs) {
                     fputs("struct meo_utf8_view;\n", ctx->output);
                     break;
                 }
             int after_headers = has_native_structs && signature_uses_typedef(function);
             if (after_headers) fputs("#ifdef MEO_NATIVE_STRUCT_CHECKS\n", ctx->output);
+            if (after_headers && reply_provider(function)) {
+                Binding *reply = function->parameters;
+                while (reply->type != C_REPLY) reply = reply->next;
+                validation_origin(ctx->output, reply->declaration);
+                fputs("_Static_assert(0", ctx->output);
+                for (Binding *s = reply->reply_inputs; s; s = s->next)
+                    if (struct_for_type(s->type))
+                        fprintf(ctx->output, " + sizeof(%s)", emit_c_reply_abi(s->type));
+                if (struct_for_type(reply->reply_output))
+                    fprintf(ctx->output, " + sizeof(%s)", emit_c_reply_abi(reply->reply_output));
+                fputs(" <= 20480, \"c_reply record payload exceeds 20480 bytes\");\n", ctx->output);
+                validation_origin(ctx->output, function->name);
+            }
             emit_c_validation_declaration(ctx->output, function);
             if (emit_c_has_library_inout(function)) {
                 emit_c_inout_signature(ctx->output, function);
                 fputs(";\n", ctx->output);
             }
             if (after_headers) fputs("#endif\n", ctx->output);
-            fprintf(external_symbols, "%s %u %d\n", native_symbol(function),
-                    parameter_count(function) + string_sink_result(function) + reply_provider(function),
+            unsigned arity = parameter_count(function) + string_sink_result(function) + reply_provider(function);
+            for (Binding *p = function->parameters; p; p = p->next)
+                if (p->type == WEAK && p->list_type) ++arity; /* IDs and count */
+            fprintf(external_symbols, "%s %u %d\n", native_symbol(function), arity,
                     function->unit_import || (function->reachable && function->external_called));
         }
     }
@@ -515,7 +537,7 @@ void emit_program(MeoSourceBuild *build) {
             }
             if (structure->reply_checked)
                 fprintf(external_declarations,
-                        "_Static_assert(sizeof(%s%s) <= 4096, \"c_reply record exceeds 4096 bytes\");\n",
+                        "_Static_assert(sizeof(%s%s) <= 8192, \"c_reply record exceeds 8192 bytes\");\n",
                         prefix, record);
             /* Report a bad member before any consequent size/alignment change. */
             for (Binding *field = structure->fields; field; field = field->next) {
@@ -624,6 +646,8 @@ void emit_program(MeoSourceBuild *build) {
         fputs(meo_task_runtime, ctx->output);
     if (ctx->features & USE_REPLY)
         emit_scalar_replies(ctx->output, meo_context->functions);
+    else
+        fputs("#define meo_reply_field(obj, slot, size, write) (slot)\n", ctx->output);
     if (channels)
         fputs(meo_channel_types, ctx->output);
     if (has_native_structs && !build->source_headers)

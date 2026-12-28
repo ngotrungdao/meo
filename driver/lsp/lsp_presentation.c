@@ -12,6 +12,7 @@ static int token_kind(const char *kind) {
         "module_alias", "class", "interface", "struct", "enum", "enum_member",
         "function", "method", "field", "parameter", "local", "loop_label"
     };
+    if (!strcmp(kind, "constant")) return 10;
     if (!strcmp(kind, "flags")) return 4;
     if (!strcmp(kind, "external") || !strcmp(kind, "task") || !strcmp(kind, "isolate")) return 6;
     for (size_t i = 0; i < sizeof(kinds)/sizeof(*kinds); ++i)

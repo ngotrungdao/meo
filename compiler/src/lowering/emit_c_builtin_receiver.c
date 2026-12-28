@@ -193,6 +193,11 @@ Value emit_c_runtime_index(EmitCContext *ctx, Expression *e, Binding *binding, E
     const char *object = emit_c_name("meo_v_", binding->name);
     const char *kind = view ? "view" : "buffer";
     Value index = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->right, INTEGER));
+    if (view && binding->buffer_mode == BUFFER_READ) {
+        if (assignment) fail("cannot write through a borrowed view");
+        return emit_c_lowering_temporary(ctx, (Value){
+            emit_c_format("meo_reply_byte(%s, %s)", object, index.code), INTEGER});
+    }
     if (!assignment)
         return emit_c_lowering_temporary(ctx, (Value){
             emit_c_format("meo_native_%s_get(%s, %s)", kind, object, index.code), INTEGER});

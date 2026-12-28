@@ -222,6 +222,7 @@ error:
 
 static int completion_kind(const char *kind) {
     if (!strcmp(kind, "method")) return 2;
+    if (!strcmp(kind, "constant")) return 21;
     if (!strcmp(kind, "function")) return 3;
     if (!strcmp(kind, "constructor")) return 4;
     if (!strcmp(kind, "field")) return 5;

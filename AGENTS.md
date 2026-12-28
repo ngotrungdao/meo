@@ -43,6 +43,11 @@ Meo is an experimental, statically typed systems language with these goals:
   [CompilerContext](compiler/src/core/context/compiler_context.h). Do not retain
   callbacks, sources or graph pointers across compilations. Restore borrowed
   state before freeing scratch or arena storage.
+- **Preserve [final value semantics](docs/language/syntax.md#final-values).**
+  Keep `final` contextual and limited to value bindings. Check writes before
+  lowering, including native copyback and receiver mutation. Preserve ordinary
+  weak expiry, copy and cleanup behavior. Run
+  `python tests/harness/final_tests.py --compiler dist/meo.exe` for these changes.
 - **Keep public contracts stable.** Do not change the public compiler API,
   ownership rules or ABI unless an approved work order explicitly requires it.
 - **Keep the layering honest.**

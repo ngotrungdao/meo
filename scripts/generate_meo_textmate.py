@@ -60,6 +60,7 @@ def render():
             {"include": "#strings"},
             {"include": "#numbers"},
             {"include": "#loop-labels"},
+            {"include": "#native-replies"},
             {"include": "#keywords"},
             {"include": "#operators"},
             {"include": "#punctuation"},
@@ -115,12 +116,22 @@ def render():
                                   "2": {"name": "entity.name.label.meo"}}},
                 ]
             },
+            "native-replies": {
+                "patterns": [
+                    {"name": "support.type.builtin.meo",
+                     "match": r"\bc_reply(?=\s*<)"},
+                    {"match": r"(?<=>)\s*(limits)(?=\s*\(\s*[0-9])",
+                     "captures": {"1": {"name": "storage.modifier.meo"}}},
+                ]
+            },
             "keywords": {
                 "patterns": [
                     {"name": "keyword.control.meo",
                      "match": word_pattern(words["CONTROL"])},
                     {"name": "keyword.declaration.meo",
                      "match": word_pattern(words["DECLARATION"])},
+                    {"name": "storage.modifier.meo",
+                     "match": r"\bfinal\b(?=\s+[\w.]+\??\s+v_\w+)"},
                     {"name": "storage.modifier.meo",
                      "match": word_pattern(words["MODIFIER"])},
                     {"name": "constant.language.meo",

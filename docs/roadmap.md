@@ -8,6 +8,10 @@
 · [Phase 15 — Generating C bindings for third-party packages](#phase-15--generating-c-bindings-for-third-party-packages)
 · [Phase 16 — Expanding C interoperability for package authors](#phase-16--expanding-c-interoperability-for-package-authors)
 · [Phase 17 — Synchronous C callbacks](#phase-17--synchronous-c-callbacks)
+· [Phase 18 — Advanced C callback interoperability](#phase-18--advanced-c-callback-interoperability)
+· [Phase 19 — Practical C interoperability](#phase-19--practical-c-interoperability)
+· [Phase 19A — Final declarations and single assignment](#phase-19a--final-declarations-and-single-assignment)
+· [Phase 20 — Standard library foundations for meo-bind](#phase-20--standard-library-foundations-for-meo-bind)
 
 ## 11.1 — Pin the baseline
 
@@ -4508,3 +4512,1137 @@ macOS ran ASan and UBSan with leak detection disabled. Windows used
 allocation and resource counters. No stress, live TCP, 10.10 rerun or
 focused desktop input was included. Native memory extents and absence of
 retention still require provider review.
+
+## Phase 18 — Advanced C callback interoperability
+
+**Complete. All 95 steps verified within the approved scope.** The [verification record](records/phase-18/advanced-replies.md)
+covers design decisions, memory ownership, test commands and target
+measurements. See the [Meo example](../tests/fixtures/reply18/main.meo),
+[C header](../tests/fixtures/reply18/provider.h) and
+[author reviews](../tests/harness/native_advanced_reply_tests.py).
+
+The approved scope extends ordered `c_reply` with bounded positions,
+record payloads, explicit copy budgets, typed collections and call-only
+weak observations. Collection answers use a Boolean handler and a final
+private output parameter. Scalar method edits and answers commit after
+validation. Scoped closures stay under an enclosing Meo owner, including
+queued delivery through `NativeCallback`. The [old forms](language/syntax.md#ordered-synchronous-replies)
+and [registration rules](language/syntax.md#retained-native-callbacks)
+remain compatible. Foreign threads may post copies. Blocking callbacks
+lack an independent progress guarantee and remain disabled.
+
+[18.4C](#184c--lists-of-strings-and-managed-structs) supports
+[plain records of non-null strings](../tests/fixtures/reply18_text/main.meo)
+through a flat UTF-8 view array. Reviews pin field names and order.
+The bridge owns and drops each partial row. Optional and nested managed
+fields, mixed ownership graphs and implicit class copies remain excluded.
+
+**Verification**
+
+Windows x64, Linux x64 through WSL and experimental macOS arm64 passed
+the quick tier, installed author cases and focused projects in stages.
+The advanced probe paired all 41 provider acquisitions and releases and
+tested 259 allocation sites in both failure modes. The separate
+[text-record probe](records/phase-18/advanced-replies.md#text-only-record-verification)
+tested another 31 sites, including failure between two field copies.
+Both ended with zero tracked bytes and zero pending entries. See the
+[resource counts](records/phase-18/advanced-replies.md#copied-payloads-and-cleanup)
+and [stack measurements](records/phase-18/advanced-replies.md#target-layouts-and-receiver-lifetime)
+for the scope and limits of those checks.
+
+| Milestone | First useful case | Required proof |
+| --- | --- | --- |
+| [18.1 Fixed arity](#181--generalize-fixed-arity) | Five or more callback arguments | Exact order and a bounded call frame |
+| [18.2 Large records](#182--handle-large-records) | A record larger than 4 KiB | Verified layout and safe stack use |
+| [18.3 Copy budgets](#183--configure-copy-budgets-and-stream-text) | A label or document larger than 1 MiB | Enforced limits and complete publication |
+| [18.4 Collections](#184--generalize-collection-snapshots-and-results) | Typed lists, maps, sets and caller-owned results | Independent values or explicit weak observations |
+| [18.5 Class access](#185--verify-class-methods-and-controlled-mutation) | Update a counter during a native decision | Verified effects and target revalidation |
+| [18.6 Scoped closures](#186--support-scoped-capturing-closures) | Compare against a captured threshold | One environment owner and no escape |
+| [18.7 Registrations](#187--own-retained-callback-registrations) | A widget subscription with application state | Stop, final acknowledgement and release |
+| [18.8 Foreign threads](#188--deliver-foreign-thread-events-and-requests) | Receive work from a native worker | Isolate safety and a demonstrated path to progress |
+| [18.9 Tooling](#189--integrate-generation-diagnostics-and-tooling) | Generate and diagnose a package end to end | Compiler, LSP and both author tools agree |
+| [18.10 Verification](#1810--verify-real-packages-and-audit-cleanup) | Ship an offline consumer | Reproducible three-host evidence and rollback |
+
+Build the common limits in 18.1–18.3 before expanding collections. Start
+the 18.4H fault tests with 18.4A. Complete the observation rules in 18.4D–E
+before permitting mutation. Prove scoped capture before retention, and
+retirement before cross-thread delivery. Apply 18.9 to each feature as it
+lands. Reserve 18.10 for integrated verification.
+
+### Phase 18 design and acceptance rules
+
+- Follow the [V1 rule hierarchy](language/specification.md#which-rule-governs).
+  For each extension, reproduce the current result, compare the documented
+  rule with the code and tests, then record the proposed behavior, rejected
+  alternatives and compatibility impact. Obtain [explicit approval](history/legacy-roadmap.md#17-open-issues-and-approval-gates)
+  before changing syntax, ABI, limits exposed to users, author review fields,
+  ownership, handler effects or concurrency. Keep unresolved steps open.
+- Preserve explicit `unsafe` calls and the `v_`, `s_`, `w_` and `e_` roles.
+  Keep existing imports, scalar replies, ordered replies, queued callbacks,
+  C exports and reviews compatible. Keep target-specific protocols in
+  packages. No GC, implicit strong transfer, managed address passed to C,
+  unbounded input allocation or exception unwinding across a C frame.
+- **Memory safety blocks every milestone.** Name the owner, acquisition,
+  last permitted access and release for each temporary, partial element,
+  weak control, ID, registration, native handle, queue entry and result.
+  Inject one-time and persistent failure at every allocation attempt.
+  Exercise rejection, early stop, throw, cancellation, late completion
+  and shutdown. Require exactly one release per acquisition, zero live
+  tracked bytes and zero pending work after teardown. Mandatory cleanup
+  must work with further allocation denied. Missing evidence blocks closure.
+- Preserve status separately from the answer. Stage and validate outputs
+  before a single commit after the final cancellation check. On failure
+  preserve caller storage, lengths and the first failure. Stop further
+  handler entry, allow native cleanup, expire the ticket and only then
+  propagate. Record any native obligations that tests cannot enforce.
+- Keep eligibility and effects in analysis, invocation data in
+  [CompilerContext](../compiler/src/core/context/compiler_context.h) and
+  typed emission in the [C writer](../compiler/src/codegen/c/emit_c_reply.c).
+  Edit [readable runtime fragments](../runtime/concurrency/task_runtime/02_meo_reply_runtime.inc)
+  and regenerate snapshots. Exercise repeated compilation and LSP close.
+  Require both a handwritten import with an independent C control and a
+  generated package for every supported shape.
+- Register cases in the [inventory](../tests/test_inventory.json). Start
+  with the [quick tier](guides/verification.md). Create real projects with
+  `meo create cli`, check, build, run and compare debug and release. Test
+  Windows x64, WSL Linux x64 and experimental macOS arm64 sequentially.
+  Keep package locks and the Windows guard. Stop on an alarm. Use supported
+  sanitizers and separate skips from passes. No stress, live TCP or 10.10
+  rerun without explicit authorization.
+
+### 18.1 — Generalize fixed arity
+
+- [x] 18.1.1 **Pin the baseline.** Repeat the [ordered tests](../tests/harness/native_ordered_reply_tests.py),
+  [scalar matrix](../tests/harness/native_scalar_reply_tests.py) and
+  [SQLite control](../tests/harness/native_sync_tests.py). Record a fifth
+  provider argument and a fifth handler input failing independently.
+  Save diagnostics, emitted C, timings and allocation counts.
+- [x] 18.1.2 **Approve a resource policy.** Propose replacing the
+  four-slot ceiling with checked limits on expanded C arguments, per-call
+  storage, stack use and target feasibility. Distinguish logical slots
+  from pointer/count groups, ticket and answer. Keep variadic calls out.
+- [x] 18.1.3 **Represent the signature.** Trace the [parser](../compiler/src/frontend/parser_external.c),
+  [declaration checks](../compiler/src/sema/sema.c) and [handler checks](../compiler/src/sema/sema_specialization.c).
+  Preserve per-slot spans, exact order, arity, signedness and logical
+  identity even when two C layouts coincide.
+- [x] 18.1.4 **Lower and dispatch.** Stage [provider expressions](../compiler/src/lowering/emit_c_statement_bindings.c)
+  once left to right. Size ID storage before native entry. Unwind earlier
+  values on a late failure. Emit one checked bridge per reachable shape.
+- [x] 18.1.5 **Match the header.** Verify the complete expanded prototype
+  in Clang and both review paths. Reject ambiguous types, reordered
+  mixed arguments and stale reviews. Preserve legacy spellings.
+- [x] 18.1.6 **Verify the boundary.** Cover zero provider arguments, one
+  handler input, four, five, the approved maximum and one beyond. Use
+  synthetic oversized counts. Exercise a bad last Unicode scalar, a
+  throwing final expression, repeated calls and wrong dispatch.
+
+**Exit.** A provider can compute more than four ordered inputs. Both
+the compiler and author tool explain any remaining resource limit.
+
+### 18.2 — Handle large records
+
+- [x] 18.2.1 **Measure copies.** Probe small, exactly 4 KiB and larger
+  nested records on every ABI. Count by-value argument copies, return
+  slots, local temporaries and aggregate stack cost in both build modes.
+- [x] 18.2.2 **Choose the ABI explicitly.** Compare direct values with
+  reviewed copy-in, copy-out and read-only pointer adapters. Heap scratch
+  cannot eliminate copies required by a by-value C prototype. Keep the
+  original signature intact and reject unsafe direct layouts.
+- [x] 18.2.3 **Validate layout.** Extend [record checks](../tests/harness/native_types_tests.py)
+  and [fixed-field tests](../tests/harness/native_fixed_fields_tests.py).
+  Check tags, typedefs, offsets, alignment, extents, size arithmetic,
+  nested fields and Unicode. Diagnose the first unsupported field path.
+- [x] 18.2.4 **Bound staging.** Allocate aligned, tracked scratch before
+  use. Initialize fields independently of padding. Reject null, short,
+  misaligned and overflowing ranges before copying. Require stable
+  provider storage and forbid escape of a borrowed view.
+- [x] 18.2.5 **Publish safely.** Validate the full result and handle
+  input/output overlap before writing. Release partial scratch on a late
+  bad field, provider abort, cancellation and allocation failure.
+- [x] 18.2.6 **Compare paths.** Link a separate C translation unit.
+  Check an unchanged record, an edited nested array, concurrent storage
+  demands within one signature, header drift and unchanged sentinels.
+
+**Exit.** Publish a per-target table of direct, adapter-only and rejected
+layouts, including peak temporary bytes and stack measurements.
+
+### 18.3 — Configure copy budgets and stream text
+
+- [x] 18.3.1 **Separate costs.** Replay the [Phase 17 measurements](records/phase-17/ordered-replies.md).
+  Distinguish logical UTF-8 bytes, actual scratch and capacity, element
+  counts, nesting depth, ID slots and outstanding queue storage.
+- [x] 18.3.2 **Approve configuration.** Specify how authors request bounded
+  increases and how compiler, target and application limits interact.
+  Preserve existing defaults and reviewed packages. Reject contradictory,
+  unrepresentable or unbounded requests before publication.
+- [x] 18.3.3 **Share checked accounting.** Validate additions, products,
+  alignment and cumulative charges before allocation or access. Account
+  for simultaneous inputs, answers and partial copies. Return each charge
+  on rollback, expiry or release. Test repeated calls for budget drift.
+- [x] 18.3.4 **Extend whole-string copies.** Check null versus empty,
+  embedded NUL, exact UTF-8 spelling and output capacity. Preserve the
+  existing no-truncation, no-retry and unchanged-length failure contract.
+- [x] 18.3.5 **Design streaming separately.** Compare pull-based chunks
+  with a transactional sink. Define chunk ownership, progress, backpressure,
+  split Unicode sequences, finalization and abort. Require a commit or
+  rollback protocol for all-or-nothing delivery. Reject implicit re-entry.
+- [x] 18.3.6 **Test limits.** Cover small configured budgets, exact fit,
+  one byte over, an approved larger document, malformed final bytes and
+  cancellation at each chunk boundary. Simulate extreme sizes without
+  large allocations. Measure peak memory and verify cleanup after reuse.
+
+**Exit.** Existing calls retain their limits. Larger copies and chunked
+delivery expose their distinct lifetime, capacity and failure behavior.
+
+### 18.4 — Generalize collection snapshots and results
+
+Use the existing [list](language/syntax.md#lists), [map](language/syntax.md#maps),
+[set](language/syntax.md#sets) and [collection ownership](language/collections.md)
+rules. Track each element type separately for input, output, native layout,
+hashability, ownership, expiry and release. An ordinary Meo list, an
+[imported array](language/syntax.md#typed-byte-array-pointers) and a copied
+callback snapshot have different lifetimes. Approval for one never implies
+approval for the others.
+
+| Work item | Proposed boundary |
+| --- | --- |
+| [18.4A](#184a--primitive-lists) | Copy typed scalar arrays |
+| [18.4B](#184b--lists-of-unmanaged-structs) | Verify each record and preserve value semantics |
+| [18.4C](#184c--lists-of-strings-and-managed-structs) | Copy managed fields explicitly |
+| [18.4D](#184d--lists-of-weak-class-references) | Resolve scoped identities to weak observations |
+| [18.4E](#184e--observe-embedded-class-lists) | Observe objects owned by the original list |
+| [18.4F](#184f--nested-lists-maps-and-sets) | Bound recursive copies and preserve key semantics |
+| [18.4G](#184g--collection-results-and-transactional-construction) | Commit complete answers to caller-owned destinations |
+| [18.4H](#184h--collection-failure-and-lifetime-tests) | Prove cleanup and recovery at every partial state |
+
+#### 18.4A — Primitive lists
+
+- [x] 18.4A.1 Compare the current copied int64 list with typed native
+  arrays. Record strides, alignment and conversion rules for all signed
+  and unsigned widths, `bool`, `float32`, `float64` and `char4`.
+- [x] 18.4A.2 Approve exact array/count groups, null and empty behavior,
+  configurable count and byte budgets and read-only handler operations.
+  Distinguish logical types such as `char4` and `uint32`.
+- [x] 18.4A.3 Validate count × stride, range, alignment and scalar
+  representation before publication. Track the private list before
+  appending. Reject an invalid final element and retire the prefix.
+- [x] 18.4A.4 Verify checked indexing, count and permitted searches in
+  direct helpers. Reject mutation, escaping storage and hidden conversions.
+  Preserve floating-point semantics across debug and release.
+- [x] 18.4A.5 Compare a C sample processor with generated and handwritten
+  handlers. Exercise integer extremes, signed zero, NaN, infinity,
+  malformed Unicode, changed source bytes and a reviewed count above 1,024.
+
+#### 18.4B — Lists of unmanaged structs
+
+- [x] 18.4B.1 Build a point list and a list of rectangles containing
+  nested records and fixed fields. Compare ordinary value reads, native
+  array borrowing and the proposed independent callback copy.
+- [x] 18.4B.2 Reuse 18.2 layout checks for the element and the complete
+  array stride. Require a verified mapping for ordinary Meo structs.
+  Reject hidden pointers, unions, bitfields and flexible tails.
+- [x] 18.4B.3 Define the reviewed typed array/count ABI. Check the total
+  byte range and every nested field. Preserve element order, value copies
+  and target alignment. Never interpret record padding as data.
+- [x] 18.4B.4 Construct into tracked private storage. Handle partial
+  batches without exposing spare capacity. Verify local changes cannot
+  update C input or another copy of the record.
+- [x] 18.4B.5 Compare geometry results with an independent C program.
+  Change a nested type or extent without changing overall size, corrupt
+  the last field and confirm diagnostic location and package rollback.
+
+#### 18.4C — Lists of strings and managed structs
+
+- [x] 18.4C.1 Classify fields using the [capability tables](language/type-capabilities.md).
+  Begin with strings and value records containing strings. Separate
+  nullable fields, nested values and weak references from owned resources.
+- [x] 18.4C.2 Approve length-delimited UTF-8 views and explicit record
+  descriptors. Specify absent versus empty values and field release
+  points. Keep raw Meo layouts, opaque resources and unreviewed pointers out.
+- [x] 18.4C.3 Charge descriptors, elements and text to one aggregate
+  budget. Validate every source range. Deep-copy each managed field,
+  tracking both completed elements and the current partial record.
+- [x] 18.4C.4 Verify independent reads after source mutation and release.
+  Reuse 18.4D only for explicitly authorized weak fields. Reject hidden
+  retention, graph cycles and implicit ownership changes.
+- [x] 18.4C.5 Test repeated source pointers, embedded NUL, empty strings,
+  malformed UTF-8 at the last field and failure between two field copies.
+  Reconcile per-field destruction with the native input ledger.
+
+#### 18.4D — Lists of weak class references
+
+- [x] 18.4D.1 Trace `List<weak Person>` through duplicate references,
+  automatic removal on expiry and iteration. Keep ambiguous `List<Person>`
+  invalid for classes. Record how this differs from a single expired ID.
+- [x] 18.4D.2 Approve a call-scoped ID array and explicit rules for order,
+  duplicate aliases, expired entries and positional correspondence. Use
+  a separate representation if a provider requires stable holes.
+- [x] 18.4D.3 Register only existing authorized targets. Bound ID and weak
+  metadata storage, disallow serial reuse or wrap and revoke a partially
+  built table on failure. Keep native IDs distinct from tickets.
+- [x] 18.4D.4 Resolve IDs only after checking call, thread, task, type and
+  lifetime. Revalidate on access. Reject forged, stale and wrong-class
+  IDs before exposing any collection. Never promote a weak observation.
+- [x] 18.4D.5 Exercise repeated aliases, removal during observation,
+  expiry before dispatch, cross-call replay and foreign-thread misuse.
+  Prove that registrations never postpone destruction of the target.
+
+#### 18.4E — Observe embedded class lists
+
+- [x] 18.4E.1 Build a `List<embed Person>` under one owner. Trace fresh
+  construction, replacement, removal, clear and destruction through an
+  owning parent. Record when each weak observation becomes invalid.
+- [x] 18.4E.2 Approve projecting live children to the weak observations
+  from 18.4D. Preserve the original list as sole owner. Forbid extraction,
+  insertion of an existing owner and implicit cloning of the subtree.
+- [x] 18.4E.3 Bind IDs to object identity, never list positions or
+  addresses. Distinguish a replacement at the same index from its
+  predecessor. Respect active iteration and structural mutation rules.
+- [x] 18.4E.4 Revalidate the parent, list and target after invalidating
+  operations. Verify skipped work on expiry and normal bounds errors
+  for a live receiver. Discard late observations after teardown.
+- [x] 18.4E.5 Test replacement failure preserving the old child, parent
+  destruction, aliases and interrupted registration. Count child
+  destruction, weak releases and revoked IDs independently.
+
+#### 18.4F — Nested lists, maps and sets
+
+- [x] 18.4F.1 Compare current int64 snapshots with [isolate snapshots](language/concurrency.md#11-isolates-and-communication)
+  and collection exports. List eligible map keys, values and set elements.
+  Preserve hashability rules, including rejection of float keys.
+- [x] 18.4F.2 Specify typed keys and values with matching lengths,
+  insertion order, duplicate rejection, missing-key handling and null
+  policy. Require explicit ownership at each nesting level.
+- [x] 18.4F.3 Define bounded descriptors for nested rows and tables.
+  Validate depth, node count, products, offsets and cumulative bytes.
+  Reject cycles and unsupported identity graphs before traversal can
+  exhaust the stack or repeatedly expand shared data.
+- [x] 18.4F.4 Construct children under tracked owners. Preserve list order
+  and map/set equality rules. If value construction fails after key
+  acquisition, release the key, current child and completed prefix.
+- [x] 18.4F.5 Test ragged and empty rows, duplicate keys and set members,
+  inconsistent lengths, shared inputs and exact depth boundaries. Verify
+  independent results against C and ordinary Meo controls.
+
+#### 18.4G — Collection results and transactional construction
+
+- [x] 18.4G.1 Separate Meo answers copied into C-owned destinations from
+  C data used to populate an existing Meo destination. Approve the
+  direction, capacity, lengths, release API and failure status for each.
+- [x] 18.4G.2 Stage complete value lists, maps and sets privately. Validate
+  every field, capacity, alias and overlapping output range. Commit bytes
+  and counts together after the exit checkpoint. Never return a strong list.
+- [x] 18.4G.3 For object results allow only authorized existing IDs
+  within their approved lifetime. Revalidate each before commit. Reject
+  invented IDs, escaped call IDs and returned managed addresses.
+- [x] 18.4G.4 Design caller-owned embedded construction from validated
+  value descriptions. Build fresh children under their final owner using
+  unpublished storage. Require a viable atomic replacement operation,
+  constructor safety and iteration checks before enabling this path.
+- [x] 18.4G.5 Fail the last constructor, last allocation and final
+  validation. Preserve the prior destination and its observers on failure.
+  On success invalidate displaced observations and destroy old children
+  exactly once. Document the boundary of rollback for external effects.
+
+#### 18.4H — Collection failure and lifetime tests
+
+- [x] 18.4H.1 Build a shared case table for 18.4A–G by element, direction,
+  owner, host and failure point. Record expected copies and releases.
+  Include direct imports, generated consumers and raw ABI controls.
+- [x] 18.4H.2 Instrument descriptor storage, payload bytes, initialized
+  fields, keys, children, weak controls, IDs and output buffers separately.
+  Include a negative control that proves missing cleanup is detected.
+- [x] 18.4H.3 Deny each allocation once and persistently. Cover partial
+  acquisition of the first, middle and last element, failure during table
+  growth and cleanup with all further allocation denied.
+- [x] 18.4H.4 Force stop, exception, cancellation before and after commit,
+  expiry and shutdown. Check output sentinels, release order, unchanged
+  prior builds and a clean subsequent invocation.
+- [x] 18.4H.5 Publish the per-host support and rejection matrix, peak
+  storage, copied bytes and final counters. Enable a shape only after it passes
+  its own lifetime checks.
+
+**18.4 exit.** All eight items have evidence. A value copy, weak
+observation and freshly constructed embedded element each retain their
+own ownership rules. No collection storage or managed owner escapes.
+
+### 18.5 — Verify class methods and controlled mutation
+
+- [x] 18.5.1 **Pin current behavior.** Compare a read-only scalar field,
+  a getter and a counter increment through an expiring ID. Record current
+  rejection sites and the [weak revalidation rules](language/ownership.md#32-weak-access-and-revalidation).
+- [x] 18.5.2 **Approve effects separately.** Begin with verified read-only
+  methods. Specify exactly which receivers, fields and operations may
+  later change. Decide whether updates are staged or immediately visible,
+  including what a later throw, stop or cancellation can leave observable.
+- [x] 18.5.3 **Check the full call graph.** Prove visibility, exact method
+  target, argument types and transitive effects. Reject unproven virtual
+  calls, suspension, recursion, unsafe re-entry, owner promotion, capture
+  and unrelated shared mutation.
+- [x] 18.5.4 **Revalidate at use.** Evaluate arguments once, preserve skipped
+  evaluation on expiry and resolve the receiver again after invalidating
+  work. Never cache a managed address across calls or expose partial objects.
+- [x] 18.5.5 **Implement the approved commit rule.** Check arithmetic,
+  aliasing and cancellation before committing staged writes. Keep C answer
+  publication separate from application-side effects. Reject operations
+  whose failure semantics cannot be guaranteed.
+- [x] 18.5.6 **Exercise a widget decision.** Test an expired receiver,
+  repeated aliases, replacement during argument evaluation, checked
+  overflow, a later failed answer and successful recovery.
+
+**Exit.** Authors can identify which methods can run, what state can change
+and which side effects survive each failure.
+
+### 18.6 — Support scoped capturing closures
+
+- [x] 18.6.1 **Trace existing closures.** Compare [callable ownership](language/functions-and-closures.md#callable-ownership)
+  with the named handler path. Reproduce a threshold comparison using
+  copied values and a guarded object observation.
+- [x] 18.6.2 **Approve a capture matrix.** Specify explicit creation,
+  lifetime and permitted captures for scalars, strings, eligible structs
+  and weak references. Preserve bans on strong or embedded captures,
+  reference capture of locals, native pointers and returning closure owners.
+- [x] 18.6.3 **Prove non-escape.** Verify the closure body and direct
+  helpers under the same effect policy as a named handler. Reject storage
+  by C, indirect unknown targets and use after the enclosing call.
+- [x] 18.6.4 **Stage the environment.** Account for each captured copy or
+  weak control. Retain one explicit Meo owner. Give native code only the
+  typed entry and ticket. Unwind partial captures if creation fails.
+- [x] 18.6.5 **Protect active invocation.** Keep invocation state valid if
+  an observation expires. Invalidate dispatch before releasing the final
+  environment. Test rejection of recursive entry and stale tickets.
+- [x] 18.6.6 **Verify lifetime.** Change the original value after capture,
+  destroy an observed parent, throw on a second invocation and cancel with
+  an answer staged. Check every capture release and ordinary closure regressions.
+
+**Exit.** A scoped callback can use approved captures without passing a
+closure address to C or transferring its owner.
+
+### 18.7 — Own retained callback registrations
+
+- [x] 18.7.1 **Model registration.** Trace [current subscriptions](language/syntax.md#retained-native-callbacks)
+  through creation, immediate post, start failure, active dispatch, close,
+  stop and final acknowledgement. Identify the owner at each transition.
+- [x] 18.7.2 **Approve retention explicitly.** Specify registration-scoped
+  weak IDs and any owned closure environment. Separate queued notifications
+  from providers that need an immediate answer. Keep Phase 17 tickets
+  call-only. Require a proven unregister and final-access protocol.
+- [x] 18.7.3 **Acquire safely.** Reserve bounded registration and queue
+  capacity before start. Support a post during start and rollback of a
+  failed start only after native access has ceased. Prevent ID reuse.
+- [x] 18.7.4 **Coordinate close.** Reject new work, request stop once and
+  track in-flight posts and dispatches. Handle close from inside a handler,
+  cancellation and repeated close without waiting on the current callback.
+- [x] 18.7.5 **Retire after final access.** Drain or discard pending work
+  by the approved rule. Release native context, weak metadata, payloads
+  and captures only when their users have finished. A timeout cannot prove
+  native access ended. Exclude providers without a safe completion signal.
+- [x] 18.7.6 **Prove independence.** Extend [registration tests](../tests/harness/native_event_registration_tests.py)
+  with two subscriptions, owner destruction, delayed acknowledgement,
+  competing posts, failed setup and shutdown. Reconcile starts and stops
+  separately from successful registrations and acknowledgements.
+
+**Exit.** Closing one subscription leaves the other usable. No handle,
+environment, weak registration or queued payload survives acknowledged teardown.
+
+### 18.8 — Deliver foreign-thread events and requests
+
+- [x] 18.8.1 **Classify providers.** Separate same-thread immediate replies,
+  queued notifications, asynchronous requests and native callers that must
+  block for an answer. Draw the wait dependencies for each example.
+- [x] 18.8.2 **Extend copied events.** Review multi-argument payloads,
+  admission status, ordering, full and closed behavior. Reserve byte and
+  entry capacity before accepting a post. Dispatch only on the owner.
+  Validate against the [existing queue tests](../tests/harness/native_event_queue_tests.py).
+- [x] 18.8.3 **Design request and reply.** Use an approved copied message,
+  request identity and a single completion decision. Specify cancellation,
+  timeout, late replies, queue refusal and final release. Never let a late
+  result write through a caller buffer that has expired.
+- [x] 18.8.4 **Evaluate a dedicated callback isolate.** Compare owner
+  dispatch with an independently serviced execution context under the
+  [isolation rules](language/concurrency.md#11-isolates-and-communication).
+  Permit only eligible copied messages. No shared objects, weak controls,
+  live stacks or captured closure environments across isolates.
+- [x] 18.8.5 **Gate blocking replies on progress.** Model a blocked
+  originating worker, a callback under a provider lock and a worker
+  waiting on its own queue. A second isolate may share the same
+  worker. Require explicit scheduling approval and a demonstrated way to
+  complete or abort independently. Reject unsatisfied cases before entry.
+- [x] 18.8.6 **Coordinate shutdown.** Follow [native shutdown rules](language/concurrency.md#native-blocking-and-shutdown).
+  Stop admission, wake waiters, cancel pending work and wait for final
+  native access before freeing shared request storage. Never hold a
+  registry lock while calling provider or handler code.
+- [x] 18.8.7 **Test deterministically.** Use bounded local providers and
+  barriers for competing completion, cancellation, full queues, late
+  posts and shutdown. Model circular waits without hanging the host.
+  Verify zero workers, waiters, pending requests and payload bytes.
+
+**Exit.** Publish which callbacks can queue, request a reply or block.
+Keep direct foreign-thread entry into an existing Meo task prohibited.
+Leave any unproven blocking mode open.
+
+### 18.9 — Integrate generation, diagnostics and tooling
+
+- [x] 18.9.1 **Pin reviewed inputs.** Extend [shared contracts](../scripts/native_contracts.py)
+  for approved shapes, budgets, effects, retention, thread and release
+  obligations. Preserve old reviews under their original rules. Require
+  re-review after relevant header, layout or lifetime changes.
+- [x] 18.9.2 **Generate equivalent bindings.** Update the [reference renderer](../scripts/native_bindings.py)
+  and rebuild [standalone meo-bind](../scripts/build_bind.py). Compare
+  declarations, adapters, source mappings and rejection locations.
+  Require author review of ownership and an adapter when direct binding is unsafe.
+- [x] 18.9.3 **Keep errors actionable.** Report the offending slot, field
+  path, capture, limit or operation at its source span. Compare `check`,
+  `build` and LSP with valid, invalid and repaired documents. Preserve
+  read-only analysis and the first failure through cleanup.
+- [x] 18.9.4 **Check editor and debugger behavior.** Verify highlighting,
+  signature help, hover and navigation for approved syntax. Keep generated
+  bridge frames mapped to user code. Test pause, resume and invalidation
+  without retaining environments or invoking handlers for inspection.
+- [x] 18.9.5 **Protect publication.** Fail a changed review, generation,
+  compile, link and interrupted publication. Preserve the last executable,
+  library, lock, approved review and usable package. Rebuild offline from a
+  relocated installation with no author tool in the consumer path.
+- [x] 18.9.6 **Document the workflow.** Update the [author guide](guides/native-review.md),
+  examples, test inventory and diagnostic controls for each verified case.
+  Keep compiler support, generated adapters and manual review distinct.
+
+**Exit.** An author can reproduce a binding, diagnose a rejection and
+deliver a package through the existing project pipeline.
+
+### 18.10 — Verify real packages and audit cleanup
+
+- [x] 18.10.1 **Choose pinned workloads.** Reuse SQLite, Nuklear and LVGL
+  from the [installed workflow](../tests/harness/native_bind_tests.py).
+  Map actual library operations to the new capabilities. Use independent
+  C fixtures for gaps and label synthetic cases separately.
+- [x] 18.10.2 **Compare results.** Build handwritten and generated packages
+  with the same headers and options. Compare rows, geometry, pixels,
+  callback order, errors and release traces with direct C on each host.
+  Keep vendor-specific code outside the compiler and standard library.
+- [x] 18.10.3 **Run compatibility checks.** Repeat the quick tier,
+  [installed matrix](../tests/harness/native_bind_matrix.py), all 144
+  scalar pairs, Phase 17 controls, queued events and frozen C clients.
+  Verify debug and release behavior, interrupted publication and rollback.
+- [x] 18.10.4 **Audit memory.** Combine 18.4H with registration, closure,
+  request and compiler teardown probes. Require verified failure detection,
+  zero final counters, supported sanitizer results and a clean subsequent
+  call. Report uninstrumented vendor allocations and unverified promises.
+- [x] 18.10.5 **Measure costs.** Compare matched builds with 18.1.1.
+  Report generated and handwritten C bytes, executable size, emission
+  and compile/link times separately, callback latency, copy volume, peak
+  stack and heap use, and queue occupancy. Investigate regressions.
+- [x] 18.10.6 **Publish the handoff.** Record commands, host versions,
+  decisions, direct and adapter-only support, deferred forms and known
+  risks. Run [architecture checks](../tests/harness/check_architecture.py)
+  for boundary changes and [documentation checks](../scripts/check_docs.py).
+  Update the [specification](language/specification.md), [status](guides/status.md),
+  [platform matrix](architecture/platform-support.md#current-platform-matrix)
+  and roadmap only for verified behavior.
+
+**Exit.** Every enabled form has an approved contract, a reproducible
+consumer, per-host results and complete cleanup evidence. Record skipped,
+unsupported and failed checks separately. Headless GUI evidence leaves
+the focused Mac window check in [15.2H.4](#152h--verify-an-interactive-desktop-window)
+open.
+
+## Phase 19 — Practical C interoperability
+
+See [C interop status](guides/c-interop-status.md) for the post-Phase 19
+assessment, remaining limitations and criteria for future work.
+
+**Complete for the approved scope.** The [Phase 19 evidence](records/phase-19/practical-interop.md#implementation-and-verification)
+records the baseline, approved contracts and sequential Windows x64,
+WSL Linux x64 and experimental Mac arm64 results. Ordered handlers
+can iterate direct scalar list snapshots and inspect a sole read-only
+`borrow bytes` input. The installed `meo-bind draft` command starts a
+review without approving any provider promises. Nested and helper loops,
+escaping views and automatic approval carryover remain excluded.
+See the [Phase 18 measurements](records/phase-18/advanced-replies.md)
+for comparison. Small
+package-owned C adapters remain appropriate for toolkit conventions,
+threading and native lifetimes. Keep vendor logic out of the compiler
+and standard library. Application developers should only need Meo.
+
+| Milestone | Primary work | Acceptance example |
+| --- | --- | --- |
+| [19.1](#191--bounded-iteration-in-synchronous-replies) | Compiler analysis and cleanup | Sum an arbitrary admitted list in a synchronous handler |
+| [19.2](#192--scoped-zero-copy-buffer-access) | Compiler, runtime and native ABI | Inspect a frame without copying its payload |
+| [19.3](#193--simpler-binding-review-and-generation) | Author tooling and documentation | Turn a header into a reviewed package with fewer manual edits |
+
+### Phase 19 acceptance rules
+
+- Follow the [V1 hierarchy](language/specification.md#which-rule-governs)
+  and [approval gates](history/legacy-roadmap.md#17-open-issues-and-approval-gates).
+  The three scoped changes were approved. Obtain further decisions before
+  changing handler effects, syntax, lifetime, ABI, limits, review schemas
+  or public commands. Preserve existing programs and reviewed packages.
+- Keep ownership visible, checked arithmetic and indexing intact, and
+  native calls explicitly unsafe. No GC, implicit strong transfer, escaped
+  borrows, foreign-thread entry or exception unwinding through C.
+- For each milestone identify owners, acquisitions, last use and release.
+  Deny each observed allocation once and persistently. Exercise partial
+  setup, failure, early exit and shutdown with further allocation denied.
+  Require balanced releases, zero live tracked bytes and pending work,
+  a negative control that detects missed cleanup and a successful retry.
+  Preserve the first diagnostic and all previously published artifacts.
+- Register regressions in the [inventory](../tests/test_inventory.json).
+  Start with the [quick tier](guides/verification.md). Create real projects
+  with `meo create cli`, check, build and run in debug and release. Compare
+  direct C controls, handwritten imports and generated packages where
+  applicable. Run Windows x64, WSL Linux x64 and experimental macOS arm64
+  sequentially with existing locks and guards. Stop on alarms. Report
+  sanitizer coverage, unsupported checks and skips separately. No stress,
+  live TCP or 10.10 reruns without explicit authorization.
+- Before closing each milestone, publish per-host evidence and limitations,
+  update the affected language and author guides, status and roadmap, and
+  run documentation and applicable architecture and distribution checks.
+
+### 19.1 — Bounded iteration in synchronous replies
+
+- [x] 19.1.1 **Reproduce the restriction.** Extend the
+  [callback project controls](../tests/harness/native_practical_tests.py)
+  with an ordinary list sum and the same loop in an ordered reply.
+  Record current check, build and LSP diagnostics and a direct C result.
+- [x] 19.1.2 **Decide eligibility.** Review the existing `for ... in`
+  rules against [ordered replies](language/syntax.md#ordered-synchronous-replies).
+  Propose read-only scalar list snapshots first. Decide separately on
+  records, strings, maps, sets, nested rows and weak observations.
+  Keep unsupported sources and open-ended loops rejected.
+- [x] 19.1.3 **Bound total work.** Define how admitted counts, repeated
+  loops, nesting and direct helpers contribute to a single dispatch.
+  Include element copy cost. Prove finite work with checked arithmetic
+  or reject the shape. Review any new limit and its failure semantics.
+- [x] 19.1.4 **Verify effects.** Extend the
+  [handler checker](../compiler/src/sema/sema_specialization.c) to trace
+  sources and aliases through helpers. Reject structural mutation,
+  escaping elements, recursion, suspension and reentry at the offending
+  span. Preserve existing restrictions on staged writes.
+- [x] 19.1.5 **Reuse ordinary loop lowering.** Evaluate the source once,
+  preserve iteration order and checked operations, and release each
+  iteration's local values and iterator guards exactly once. Check
+  fallthrough, break, continue, permitted labels, return and throw.
+- [x] 19.1.6 **Protect the commit.** Exercise overflow, late failure and
+  cancellation with an answer and a scalar edit staged. Preserve caller
+  buffers, lengths and receiver state on failure. Confirm that provider
+  cleanup finishes before Meo resumes or propagates an error.
+- [x] 19.1.7 **Check boundaries and diagnostics.** Test empty, singleton,
+  exact limit, first excess, early exit and disguised unbounded helpers.
+  Compare check, build and repaired LSP documents. Rerun ordinary
+  [labeled loops](../tests/harness/labeled_loop_tests.py) and old replies.
+- [x] 19.1.8 **Measure and publish.** Compare the same reduction in C and
+  Meo. Report dispatch latency, allocations, copied bytes and peak stack
+  separately. Document accepted forms, cost rules and rejection examples.
+
+**Exit.** A synchronous handler can process every element of an admitted
+snapshot without unrolling it or weakening the call and cleanup rules.
+
+### 19.2 — Scoped zero-copy buffer access
+
+- [x] 19.2.1 **Identify the missing direction.** Measure existing
+  [native views](language/syntax.md#bounded-native-views),
+  [outbound buffer arguments](language/syntax.md#synchronous-native-buffer-arguments)
+  and copied replies. Trace a C-owned frame that Meo needs to read
+  during a callback. Record the current adapter and copy costs.
+- [x] 19.2.2 **Approve the borrow contract.** Compare reusing existing
+  view operations with a distinct scoped parameter. Start with contiguous,
+  read-only bytes valid only for the synchronous dispatch. Specify pointer,
+  length, empty ranges, expiry, thread and provider obligations. Preserve
+  explicit copy semantics and existing copy limits.
+- [x] 19.2.3 **Prove lifetime and alias safety.** Require stable backing
+  and exclude writes through other aliases, resize, move, release and
+  overlapping writable outputs while borrowed. Separate enforceable Meo
+  checks from native promises. Require an explicit copy or adapter when
+  the lifetime cannot be guaranteed.
+- [x] 19.2.4 **Reject escape in analysis.** Track derived ranges and
+  helper parameters. Reject returns, field or collection storage, closure
+  capture, suspension, queueing and forwarding to retaining APIs. Verify
+  diagnostics for indirect escapes and keep state invocation-local.
+- [x] 19.2.5 **Implement checked access.** Validate nullability, length
+  conversions, alignment and address arithmetic before access. Check
+  subranges by subtraction. Bind access to the active call and invalidate
+  every derived view before returning control to C. Never free C-owned bytes.
+- [x] 19.2.6 **Exercise teardown.** Extend the
+  [view](../tests/fixtures/native_view_tests.py) and
+  [buffer](../tests/fixtures/native_buffer_tests.py) probes. Cover empty,
+  last-byte, one-past-end, forged sizes, stale tickets, nested entry,
+  throw, cancellation and partial setup. Check invalidation before native
+  release without dereferencing freed storage.
+- [x] 19.2.7 **Verify bindings.** Match C pointer constness and length
+  types against the target header. Require explicit review of stability,
+  non-retention and release timing. Compare handwritten and generated
+  imports, wrong-header rejection, LSP recovery and publication rollback.
+- [x] 19.2.8 **Demonstrate zero payload copies.** Compare identical
+  frame reads through a copy and a borrow at several bounded sizes.
+  Instrument backing identity, bytes copied, descriptor allocations,
+  peak storage and latency. Simulate extreme counts without allocating
+  large buffers. Publish when copying remains necessary.
+
+**Exit.** An approved native range can be read in place with checked
+access, no payload-sized staging allocation and no usable view after exit.
+
+### 19.3 — Simpler binding review and generation
+
+- [x] 19.3.1 **Measure author effort.** Replay the
+  [installed workflow](guides/native-review.md#installed-c-author-workflow)
+  for a small header and the pinned SQLite, Nuklear and LVGL samples.
+  Count manual decisions, edited fields, commands, handwritten C and
+  failed iterations separately from generated output.
+- [x] 19.3.2 **Classify evidence.** Separate header facts such as target
+  layout, scalar widths and pointer depth from author promises about
+  ownership, extent, retention, threading, cancellation and final access.
+  Include callback protocols and any approved 19.2 borrows.
+- [x] 19.3.3 **Decide the workflow.** Prototype a draft from inspection
+  using the existing [review process](guides/native-review.md#from-inspection-to-a-scalar-binding).
+  Show direct candidates, generated adapters, unresolved decisions and
+  exclusions with source locations. Obtain approval for interface changes.
+- [x] 19.3.4 **Generate deterministic drafts.** Fill only verifiable facts.
+  Keep unresolved promises explicit and block publication until reviewed.
+  Never infer ownership from names or constness. Keep approval separate
+  from generation and preserve existing review files.
+- [x] 19.3.5 **Handle upgrades.** Diff a changed header, provider version,
+  target and build configuration. Invalidate affected decisions including
+  dependent layouts and callbacks. Preserve unaffected work only when
+  its evidence still matches. Never silently approve a changed contract.
+- [x] 19.3.6 **Keep one implementation.** Reuse the
+  [contract validator](../scripts/native_contracts.py) and
+  [renderer](../scripts/native_bindings.py) in the installed author tool.
+  Compare normalized decisions, generated files and diagnostics. Keep
+  author logic outside compiler analysis and consumer builds.
+- [x] 19.3.7 **Test failure and recovery.** Extend the
+  [author](../tests/harness/native_author_tests.py) and
+  [delivery](../tests/harness/native_delivery_tests.py) suites with
+  conflicting decisions, stale inputs, interruption and allocation denial.
+  Verify atomic publication, unchanged approvals, no orphaned subprocesses,
+  temporary directories or locks, and a successful offline retry.
+- [x] 19.3.8 **Repeat the author study.** Build independent CLI consumers
+  from relocated packages without an author tool on the consumer path.
+  Compare results and cleanup with the baseline. Publish before-and-after
+  effort, remaining C responsibilities and a worked header-to-package guide.
+
+**Exit.** Authors can generate a working package with fewer manual edits
+while every safety-sensitive promise remains explicit and auditable.
+
+## Phase 19A — Final declarations and single assignment
+
+**Complete for the approved value subset.** Windows x64, WSL Linux x64
+and experimental macOS arm64 passed the project, cleanup, editor protocol
+and interoperability checks. See the
+[decisions and host evidence](records/phase-19a/final-values.md).
+
+### Design direction
+
+Use `final` for single assignment and keep `const` for existing native
+read-only contracts. A successful initialization fixes the binding.
+Initializing to `null` counts. Preserve ordinary value copying, ownership
+roles, weak expiry and deterministic destruction.
+
+```meo
+module sizes;
+public final int64 v_kib = 1024;
+public final int64 v_mib = 1024 * v_kib;
+```
+
+```meo
+class Player {
+    public static final int64 v_maxHealth = 100;
+    final int64 v_id;
+
+    constructor(int64 v_id) {
+        this.v_id = v_id;
+    }
+}
+```
+
+| Context | Approved rule |
+| --- | --- |
+| Module | Public or private. Require a compile-time initializer, including for imported dependencies. |
+| Local | Permit runtime initialization such as `final string v_name = getUserName();`. Fold eligible expressions without changing observable behavior. |
+| Class instance | Initialize at declaration or exactly once on every successful constructor path. |
+| Class static | Keep existing isolate-local lazy initialization. |
+| Values | Cover primitive values, strings, enums, flags and eligible nullable forms. |
+| Struct | Protect the value and nested value fields from mutation. Allow ordinary independent copies. Require recursively constant-compatible fields for compile-time storage. Runtime managed copies keep existing cleanup. |
+
+**Approved scope.** Contextual `final` applies to initialized value locals,
+value parameters, module values and fields. Reject `s_`, `w_` and `e_`
+modifiers and mutating value receivers. Allow positional constant-compatible
+records without arbitrary constructor execution, verified positive named
+array bounds and opt-in public constant generation.
+
+**Out of scope.** General-purpose `const`, deep object freezing, immutable
+class hierarchies, read-only method qualifiers, arbitrary user code at
+compile time, a general interpreter, changes to native resource ownership,
+strong transfer or garbage collection.
+
+### Acceptance rules for every milestone
+
+- Compare the [ownership rules](language/ownership.md), [syntax](language/syntax.md),
+  compiler and tests before changing semantics. Keep analysis independent of
+  C emission. Store per-invocation state in [CompilerContext](../compiler/src/core/context/compiler_context.h).
+- Begin with the [quick tier](guides/verification.md). Register tests in
+  the [inventory](../tests/test_inventory.json). For each user-visible change,
+  create a real project with `meo create cli`, build and run it or exercise
+  the affected command. Include low-level probes where appropriate.
+- Require zero live tracked allocations after success, rejection, partial
+  construction, exception, cancellation and shutdown. Deny each observed
+  allocation once and persistently. Verify cleanup can finish without
+  further allocation. Include negative controls for missed cleanup.
+- Preserve the first diagnostic, source span and previous executable or
+  library on failure. Compare check, build and repaired editor documents.
+  Debug and release must agree on checked arithmetic and floating point.
+- Keep package locks and the Windows guard. Compile serially on Windows
+  x64, WSL Linux x64 and experimental macOS arm64. Stop on alarms.
+  No stress, live TCP or 10.10 reruns without explicit authorization.
+  Record evidence and remaining limitations before checking off work.
+
+### 19A.1 — Design and baseline
+
+- [x] 19A.1.1 Trace declarations, assignment checks and existing initialization analysis.
+- [x] 19A.1.2 Trace struct copying, inheritance, constructors and static initialization.
+- [x] 19A.1.3 Inventory native `const` uses and record their current diagnostics and ABI.
+- [x] 19A.1.4 Search source, package, editor and generated fixtures for identifiers named `final`.
+- [x] 19A.1.5 Decide contextual versus reserved wording and document compatibility tests.
+- [x] 19A.1.6 Approve the eligibility table, modifier order, delayed locals and initialization rules.
+- [x] 19A.1.7 Map ownership, last use and cleanup on every normal and exceptional exit.
+- [x] 19A.1.8 Capture per-host compile time, generated C size, runtime and allocation baselines.
+
+### 19A.2 — Frontend representation
+
+- [x] 19A.2.1 Recognize `final` only in approved contexts and preserve existing identifiers as decided.
+- [x] 19A.2.2 Parse local declarations with explicit types and existing prefixes.
+- [x] 19A.2.3 Parse module declarations with private and public visibility.
+- [x] 19A.2.4 Represent struct and class field modifiers separately from binding ownership.
+- [x] 19A.2.5 Parse static class properties and verify modifier ordering.
+- [x] 19A.2.6 Retain modifier, name and initializer spans for diagnostics and tooling.
+- [x] 19A.2.7 Reject duplicate modifiers, invalid combinations and unsupported declaration sites.
+- [x] 19A.2.8 Update grammar and add positive, negative and recovery parser fixtures.
+
+### 19A.3 — Single-assignment analysis
+
+- [x] 19A.3.1 Track uninitialized, definitely initialized and possibly initialized states.
+- [x] 19A.3.2 Reject direct reassignment, including a second write after null initialization.
+- [x] 19A.3.3 Reject compound and increment or decrement writes wherever supported.
+- [x] 19A.3.4 Check conditional writes, nested targets and indirect writable aliases.
+- [x] 19A.3.5 Merge branch states and diagnose reads before definite initialization.
+- [x] 19A.3.6 Check loop back edges, breaks, continues and early returns per binding lifetime.
+- [x] 19A.3.7 Model throw, catch and finally paths without treating failed initialization as success.
+- [x] 19A.3.8 Verify closure captures, async suspension and cancellation preserve assignment state.
+- [x] 19A.3.9 Report the invalid access and original declaration with matching CLI and LSP locations.
+
+### 19A.4 — Compile-time expression evaluation
+
+- [x] 19A.4.1 Inventory existing folding and share checked operations with runtime semantics.
+- [x] 19A.4.2 Evaluate typed literals and references to eligible declarations.
+- [x] 19A.4.3 Check integer widths, signedness, arithmetic and shifts.
+- [x] 19A.4.4 Verify floating-point rounding, exceptional values and target consistency.
+- [x] 19A.4.5 Support logical short-circuiting, comparisons and approved conversions.
+- [x] 19A.4.6 Evaluate enum and flag expressions under existing type rules.
+- [x] 19A.4.7 Diagnose overflow, invalid conversions and division errors at the responsible expression.
+- [x] 19A.4.8 Detect cycles with a dependency chain and release evaluator scratch state.
+- [x] 19A.4.9 Reject side effects, runtime calls and unsupported operations in required constant contexts.
+- [x] 19A.4.10 Compare folded and runtime results in debug and release on all three hosts.
+
+### 19A.5 — Module declarations and imports
+
+- [x] 19A.5.1 Resolve private module values across source files.
+- [x] 19A.5.2 Export public values with type and origin information.
+- [x] 19A.5.3 Exercise explicit imports, qualified references and aliases.
+- [x] 19A.5.4 Check visibility, duplicate names, shadowing and prefix rules.
+- [x] 19A.5.5 Resolve dependencies independently of file order across packages.
+- [x] 19A.5.6 Report cross-module cycles with actionable source locations.
+- [x] 19A.5.7 Verify immutable storage is safe across isolates without shared mutable state.
+- [x] 19A.5.8 Check deterministic generated C and elimination of unused declarations.
+
+### 19A.6 — Strings and managed values
+
+- [x] 19A.6.1 Audit literal representation, materialization, copying and destruction.
+- [x] 19A.6.2 Emit immutable compile-time strings without dynamic initialization.
+- [x] 19A.6.3 Track runtime-initialized final strings using ordinary owners.
+- [x] 19A.6.4 Copy into mutable locals and verify independent subsequent changes.
+- [x] 19A.6.5 Reject writes and verify static storage is never freed.
+- [x] 19A.6.6 Exercise returns, throws, cancellation and partial initialization.
+- [x] 19A.6.7 Deny each observed string allocation once and persistently.
+- [x] 19A.6.8 Assert balanced releases and zero tracked bytes after shutdown and retry.
+
+### 19A.7 — Structs
+
+- [x] 19A.7.1 Support primitive-only structs and existing value-copy semantics.
+- [x] 19A.7.2 Validate nested constant-compatible fields recursively.
+- [x] 19A.7.3 Support literal string fields without dynamic ownership in static storage.
+- [x] 19A.7.4 Initialize runtime managed structs through existing construction paths.
+- [x] 19A.7.5 Reject direct and nested writes into a final value.
+- [x] 19A.7.6 Check mutating receivers, indexed writes and writable aliases.
+- [x] 19A.7.7 Copy into mutable values and verify the original stays unchanged.
+- [x] 19A.7.8 Verify weak expiry, collection behavior and field cleanup without deep freezing.
+- [x] 19A.7.9 Inject failures during construction and copying and check partial cleanup.
+- [x] 19A.7.10 Verify approved field construction never executes arbitrary constructors at compile time.
+
+### 19A.8 — Class fields and constructors
+
+- [x] 19A.8.1 Support declaration-initialized instance fields.
+- [x] 19A.8.2 Recognize direct constructor initialization of the current instance.
+- [x] 19A.8.3 Require definite initialization on all successful constructor exits.
+- [x] 19A.8.4 Reject premature reads and exposure of partially initialized fields.
+- [x] 19A.8.5 Reject repeated initialization including declaration plus constructor writes.
+- [x] 19A.8.6 Reject initialization through ordinary methods or unrelated receivers.
+- [x] 19A.8.7 Check inherited fields and base constructor responsibilities.
+- [x] 19A.8.8 Verify [explicit class copies](language/class-copy-and-field-prefixes.md) preserve final values and create fresh identities.
+- [x] 19A.8.9 Test approved static initialization, cycles, failure and isolate-local state.
+- [x] 19A.8.10 Verify failed constructors, destruction and static shutdown release each owner once.
+
+### 19A.9 — Ownership decisions and integration
+
+- [x] 19A.9.1 Decide whether redundant `final s_` is rejected given permanent strong bindings.
+- [x] 19A.9.2 Decide whether `final w_` can prohibit explicit rebinding.
+- [x] 19A.9.3 Preserve automatic weak expiration even when explicit writes are prohibited.
+- [x] 19A.9.4 Decide whether `final e_` can prevent replacement while allowing content changes.
+- [x] 19A.9.5 Verify embedded destruction and weak observer invalidation.
+- [x] 19A.9.6 Specify collection replacement versus element mutation for each admitted form.
+- [x] 19A.9.7 Decide value parameter support and reject unapproved parameter modes.
+- [x] 19A.9.8 Test generic specializations, callable arguments and captured values.
+- [x] 19A.9.9 Check for hidden retention, new ownership cycles and missed releases.
+- [x] 19A.9.10 Document single assignment versus object mutability with accepted and rejected examples.
+
+### 19A.10 — Native interoperability
+
+- [x] 19A.10.1 Replay existing native `const` and scoped borrow fixtures unchanged.
+- [x] 19A.10.2 Pass eligible final values to by-value and read-only native inputs.
+- [x] 19A.10.3 Reject writable outputs and in/out arguments targeting final storage.
+- [x] 19A.10.4 Check aliasing and native copyback paths for indirect writes.
+- [x] 19A.10.5 Review named compile-time array bounds against current literal-only restrictions.
+- [x] 19A.10.6 Evaluate `meo-bind` emission of verified C constants with compatibility fixtures.
+- [x] 19A.10.7 Compare native layouts, exported prototypes and frozen clients.
+- [x] 19A.10.8 Rerun the [Phase 19 interoperability suites](records/phase-19/practical-interop.md#reproduction).
+
+### 19A.11 — Code generation and performance
+
+- [x] 19A.11.1 Emit verified constants without relying on different C arithmetic semantics.
+- [x] 19A.11.2 Eliminate unnecessary runtime setup without reordering observable work.
+- [x] 19A.11.3 Check allocation counts for static literals and aggregate values.
+- [x] 19A.11.4 Retain cleanup on all runtime initialization and unwind paths.
+- [x] 19A.11.5 Preserve source mappings and debugger visibility for folded values.
+- [x] 19A.11.6 Compare debug and release outputs, errors and exit status.
+- [x] 19A.11.7 Measure compile and link times, emitted bytes, executable size and runtime against 19A.1.
+- [x] 19A.11.8 Profile material regressions and record their resolution before closure.
+
+### 19A.12 — Developer tooling
+
+- [x] 19A.12.1 Match LSP assignment and declaration diagnostics to compiler spans.
+- [x] 19A.12.2 Show final status and verified constant values in hover where available.
+- [x] 19A.12.3 Exercise completion, references, rename and imported symbols.
+- [x] 19A.12.4 Update semantic tokens and VS Code highlighting for approved contexts.
+- [x] 19A.12.5 Verify formatter round trips and idempotence.
+- [x] 19A.12.6 Inspect folded and runtime final values in the debugger.
+- [x] 19A.12.7 Prevent writes through supported debugger editing operations.
+- [x] 19A.12.8 Test malformed edits, document repair and cross-file navigation.
+
+### 19A.13 — Standard library adoption
+
+- [x] 19A.13.1 Inventory repeated literals and distinguish stable constants from runtime configuration.
+- [x] 19A.13.2 Replace selected numeric literals with meaningful named values.
+- [x] 19A.13.3 Replace appropriate repeated string literals and compare allocations.
+- [x] 19A.13.4 Test private and exported package declarations without accidental API changes.
+- [x] 19A.13.5 Build a CLI consumer importing constants from a separate package.
+- [x] 19A.13.6 Demonstrate mathematical, configuration and binary-size values.
+- [x] 19A.13.7 Verify installed offline builds, package locking and publication rollback.
+- [x] 19A.13.8 Record outstanding library needs before Phase 20.
+
+### 19A.14 — Verification and release evidence
+
+- [x] 19A.14.1 Update the specification and language design documents to match approved behavior.
+- [x] 19A.14.2 Update compiler architecture and ownership documentation.
+- [x] 19A.14.3 Reconcile the test inventory with every admitted and rejected form.
+- [x] 19A.14.4 Run compiler and runtime allocation-denial sweeps.
+- [x] 19A.14.5 Demonstrate that negative controls detect intentional leaks and missed cleanup.
+- [x] 19A.14.6 Verify failed builds preserve executables, libraries and first diagnostics.
+- [x] 19A.14.7 Record Windows x64 results with the package guard enabled.
+- [x] 19A.14.8 Record WSL Linux x64 results and available sanitizer coverage.
+- [x] 19A.14.9 Record experimental macOS arm64 results and unsupported checks separately.
+- [x] 19A.14.10 Run architecture, documentation, distribution and quick verification.
+- [x] 19A.14.11 Publish per-host measurements, remaining limits, skips and failures.
+- [x] 19A.14.12 Update `AGENTS.md` and this roadmap with verified behavior and evidence.
+
+**Exit.** A real installed project imports a compile-time value, initializes
+runtime final fields, copies a final struct into a mutable value and rejects
+illegal writes consistently across tools. All admitted forms meet the
+cleanup, compatibility and three-host verification requirements.
+
+
+## Phase 20 — Standard library foundations for meo-bind
+
+**Planned. Start with 20.1.** Phase 20 delivers reusable libraries and
+small Meo projects that prove they can do the work of the current author
+tool. Phase 21 replaces the tool after command parity. Keep the installed
+C++ executable as the reference until that comparison passes.
+
+### What the current tool needs
+
+| Source | Available today | Gap to prove |
+| --- | --- | --- |
+| [Command dispatch](../tools/bind/main.cpp) and [host](../tools/bind/host.cpp) | [Process](../stdlib/process/src/process/api.meo) exposes arguments, exit status and child pipes. Console supports separate errors. | Executable discovery, child working directory, controlled environment, bounded capture, interruption and descendant cleanup. |
+| [Inventory](../tools/bind/inventory.cpp), [paths](../tools/bind/paths.cpp) and [publication](../tools/bind/publish.cpp) | [Filesystem](../stdlib/filesystem/src/filesystem/api.meo) has offset reads and writes, metadata, directory listing, rename and text saves. | Stable path identities, link policy, bounded tree traversal, exclusive staging and recoverable publication. |
+| [Values](../tools/bind/value.hpp), [operations](../tools/bind/value.cpp) and [data](../tools/bind/data.cpp) | Typed collections, checked numbers, [UTF-8](../stdlib/text/src/text/api.meo), string search, case and normalization. | Exact integer handling, deterministic ordering, byte and text builders, structured documents and streaming digests. |
+| [Inspection](../tools/bind/inspect.cpp), [providers](../tools/bind/providers.cpp) and [project](../tools/bind/project.cpp) | Existing packages can invoke tools and read text. | Reliable tool execution and bounded scanning of Clang and platform output. |
+| [Archive inspection](../tools/bind/archive.cpp) and [release](../tools/bind/release.cpp) | Native buffers and checked indexing. | Endian-aware binary access, archive index validation, CRC and reproducible ZIP output. |
+| [Build](../scripts/build_bind.py) and [rule compiler](../tools/bind/compile_rules.py) | The installed tool already runs without Python. | Build-time rules, Unicode tables and sample data still generate C++ includes. Track these separately from runtime dependencies. |
+
+### Scope and acceptance gates
+
+- Follow the [V1 hierarchy](language/specification.md#which-rule-governs),
+  [ownership rules](language/ownership.md) and [working guide](../AGENTS.md).
+  Use ordinary Meo packages and explicit ownership. Prefer Meo for algorithms
+  and package-local native adapters for OS services and established libraries.
+  Keep command grammar, binding rules, target policy and review decisions in
+  the author tool. Keep the driver responsible for package planning and builds.
+- The headings describe capabilities. Public names, signatures, limits,
+  dependencies and error contracts need review before adoption. Record any
+  missing compiler capability with a minimal reproducer. New syntax, ownership,
+  ABI, runtime primitives or manifest keys need a separate approved decision.
+- At each milestone register tests in the [inventory](../tests/test_inventory.json).
+  Create a CLI project, build and run it from an installed distribution.
+  Exercise a non-binding use case for each reusable API. Verify arguments,
+  working directory, output, exit code and first diagnostic as applicable.
+- For each owner document acquisition, last use, transfer if any and release.
+  Inject partial initialization, short I/O, exceptions, cancellation and retry.
+  Deny every observed allocation once and persistently. Require zero live
+  tracked bytes and balanced native handles, children and temporary paths.
+  Include intentional leak and skipped-close controls. Cleanup must work
+  after allocation failure and expose secondary errors without hiding the first.
+- Start with the [quick tier](guides/verification.md). Compile serially on
+  guarded Windows x64, WSL Linux x64 and experimental macOS arm64. Stop on
+  alarms. Keep stress, live TCP and 10.10 excluded without explicit approval.
+  Run available sanitizers, architecture checks for dependency changes and
+  documentation checks. Record skips and platform-specific evidence separately.
+
+### 20.1 — Freeze requirements and establish the baseline
+
+- [ ] 20.1.1 Trace all 14 commands from dispatch through inputs, outputs, subprocesses and cleanup. Include repeated options, help, invalid combinations and `verify-constants --finals`.
+- [ ] 20.1.2 Map each operation to an existing API, missing reusable capability, package-local adapter or tool-specific code. Record the owning source file and test.
+- [ ] 20.1.3 Capture small valid and failing fixtures from the [installed workflow](../tests/harness/native_bind_tests.py) and [native matrix](../tests/harness/native_bind_matrix.py). Retain the pinned canvas, SQLite and LVGL inputs.
+- [ ] 20.1.4 Record exact output bytes, diagnostics, status, file lists, hashes, tool versions and unchanged prior artifacts. Identify host-variable fields explicitly.
+- [ ] 20.1.5 Measure clean build, execution, peak memory, allocation count, installed bytes, open handles and temporary disk use per host. Agree on regression review criteria.
+- [ ] 20.1.6 Prove the harness detects altered bytes, lost diagnostics, a leaked native handle and a damaged prior publication before using it for acceptance.
+
+### 20.2 — Byte buffers and bounded binary I/O
+
+- [ ] 20.2.1 Audit NativeBuffer, existing UTF-8 conversion and filesystem offset operations. List copying, bounds checks and ownership at each boundary.
+- [ ] 20.2.2 Provide checked append, reserve, reset, range copy and comparison. Define overlapping copies, empty ranges and capacity overflow.
+- [ ] 20.2.3 Add bounded cursors for little-endian and big-endian unsigned fields. Preserve the cursor on failure. Use approved adapters where Meo lacks operators.
+- [ ] 20.2.4 Provide chunked reads and complete writes with explicit limits. Distinguish EOF, short progress, truncation, growth and close failure.
+- [ ] 20.2.5 Compare persistent file handles with repeated offset calls for identity and performance. Require deterministic close on every exit if handles are introduced.
+- [ ] 20.2.6 Round-trip binary fixtures containing NUL, invalid UTF-8 and unaligned fields. Deny growth and verify the original buffer remains usable.
+
+### 20.3 — Text generation and scanning
+
+- [ ] 20.3.1 Profile existing join, formatting and interpolation on representative generated headers and Meo modules. Identify repeated copying.
+- [ ] 20.3.2 Add bounded incremental text output with append, numeric formatting, reset and explicit snapshot semantics. Verify earlier snapshots survive reuse.
+- [ ] 20.3.3 Provide line and token scanning with byte offsets, checked UTF-8 boundaries, CRLF handling and diagnostics for malformed sequences crossing chunks.
+- [ ] 20.3.4 Separate ASCII identifier and decimal scanning from Unicode text operations. Preserve exact spelling and locale-independent generation.
+- [ ] 20.3.5 Replay directive lines, anonymous declaration locations, device names and provider output. Implement format-specific parsers in fixtures. Require evidence before adding a general regex dependency.
+- [ ] 20.3.6 Compare generated bytes, peak memory and allocation counts against the baseline. Check failures during append, formatting and final conversion.
+
+### 20.4 — Deterministic collections and exact numbers
+
+- [ ] 20.4.1 Inventory ordered tables, sets, duplicate counts, stable sorts and lower-bound searches in the reference tool. Document which order affects output.
+- [ ] 20.4.2 Exercise typed lists and maps with strings, records and nested data. Add only missing reusable ordering, search and key-enumeration operations.
+- [ ] 20.4.3 Specify bytewise ordering, equal-key stability, comparator failure and mutation during traversal. Test repeated runs with shuffled insertion order.
+- [ ] 20.4.4 Trace the C++ `__int128` intermediates and numeric strings through rule evaluation. Separate lossless spelling, signed arithmetic and unsigned C ranges.
+- [ ] 20.4.5 Test signed minima, unsigned maxima, values beyond 64 bits and invalid conversions. Use checked representations or a reviewed adapter. Never route integer tokens through floating point.
+- [ ] 20.4.6 Measure sorting and lookup on actual inventories. Verify cleanup on comparator failure, reallocation, replacement and partial collection construction.
+
+### 20.5 — Paths, Unicode and directory inventories
+
+- [ ] 20.5.1 Define lexical join, parent, name, extension, absolute and relative operations. Cover POSIX roots, Windows drives, UNC, separators and dot components.
+- [ ] 20.5.2 Distinguish existing canonical paths from missing output leaves. Compare components for containment and reject ambiguous roots and traversal.
+- [ ] 20.5.3 Expose link-aware metadata and file identity where supported. Test symbolic links, junctions, hard links, loops and changed entries between inspection and use.
+- [ ] 20.5.4 Compare existing normalization and casing against [generated path keys](../tools/bind/path_keys.py). Pin Unicode data and check combining order, Hangul and multi-character folds.
+- [ ] 20.5.5 Preserve the original path bytes for output. Keep portable-name restrictions and collision decisions in the tool. Leave language identifier equality unchanged.
+- [ ] 20.5.6 Implement deterministic traversal with entry, depth and byte limits. Include empty directories and close enumeration resources on early exit.
+- [ ] 20.5.7 Compare two independently enumerated fixture trees and reject collisions or inaccessible entries with the original path and operation.
+
+### 20.6 — Temporary workspaces and publication
+
+- [ ] 20.6.1 Separate exclusive creation, replacement and no-clobber publication. Compare current save and rename contracts across hosts.
+- [ ] 20.6.2 Create private sibling workspaces using OS randomness and exclusive creation. Exercise collisions and inaccessible parents. Track exactly which paths the operation owns.
+- [ ] 20.6.3 Provide checked file copies and explicit file finalization. Verify length and digest before committing. Handle cross-device failures without exposing partial results.
+- [ ] 20.6.4 Demonstrate immutable image staging followed by a single current-pointer update. Keep receipt layout and release naming in the fixture.
+- [ ] 20.6.5 Interrupt before and after each commit point. Preserve the previous usable image or the complete new image. Never delete unrelated or linked targets.
+- [ ] 20.6.6 Verify cleanup and restart after failed close, rename, hard-link creation or directory removal. Distinguish atomic visibility from crash durability.
+
+### 20.7 — Process execution and cancellation
+
+- [ ] 20.7.1 Reuse ChildProcess, argument access, exit codes and stream readiness. Document missing executable location, working-directory and environment operations.
+- [ ] 20.7.2 Launch a specified executable with exact arguments, child-only working directory and explicit environment policy. Avoid shell parsing and global process mutation.
+- [ ] 20.7.3 Support bounded binary stdin, stdout and stderr. Drain both output streams while writing input or use owned temporary files. Preserve raw bytes until a caller requests text conversion.
+- [ ] 20.7.4 Exercise the current 96 MiB per-output policy with scaled fixtures around a configurable test boundary. Keep tool policy out of general process defaults.
+- [ ] 20.7.5 Define interruption checkpoints, monotonic deadlines and child-tree cleanup. Verify Windows job and POSIX process-group behavior, including spawn and cancellation races.
+- [ ] 20.7.6 Reap every child and close pipes, handles and temporary files on exit, timeout, output overflow, exception and cancellation. Distinguish launch failure from child failure.
+- [ ] 20.7.7 Probe the installed Clang with Unicode paths, whitespace, quotes, empty arguments and diagnostics on both streams. Verify the parent environment and working directory remain unchanged.
+
+### 20.8 — Streaming digests and checksums
+
+- [ ] 20.8.1 Trace file, provider, tool, review, receipt and release hashing. Pin byte inputs and output spelling using the reference fixtures.
+- [ ] 20.8.2 Wrap established host SHA-256 implementations behind an incremental package API. Audit provider availability, deployment dependencies and native cleanup.
+- [ ] 20.8.3 Support file and buffer updates, checked finalization and explicit reuse rules. Test empty input, chunk splits, repeated finalization and provider failure.
+- [ ] 20.8.4 Add CRC-32 for ZIP compatibility with independent known vectors. Keep integrity digests and archive checksums distinct.
+- [ ] 20.8.5 Compare output with the installed tool and demonstrate bounded working memory for file hashing. Verify failed reads cannot publish a partial digest.
+
+### 20.9 — Structured document ownership and JSON
+
+- [ ] 20.9.1 Inventory the JSON consumed by Clang inspection, decisions, reviews, receipts and releases. Pin the current [driver parser](../driver/common/json.c) behavior separately from tool restrictions.
+- [ ] 20.9.2 Prototype an owning document with checked node identifiers or typed records. Compare with streaming traversal. Reject stale or foreign identifiers and avoid strong parent cycles.
+- [ ] 20.9.3 Specify null versus missing, duplicate keys, object order, escaped Unicode, exact numeric tokens and source offsets. Test malformed and truncated inputs.
+- [ ] 20.9.4 Bound input bytes, nesting, node count and output size. Preserve the current writer's depth checks in the reference fixture. Test partial-tree disposal and failed insertion.
+- [ ] 20.9.5 Provide deterministic compact and pretty emission. Compare escaping, key order, whitespace, trailing newline and digest byte-for-byte with the reference.
+- [ ] 20.9.6 Stream or selectively read large Clang output. Measure memory against whole-document parsing and verify early termination releases every owner.
+- [ ] 20.9.7 Decide whether to extract an independent parser or implement a package reader. Prohibit a standard-library dependency on driver internals. Test an unrelated configuration reader.
+
+### 20.10 — TOML and typed configuration
+
+- [ ] 20.10.1 Inventory actual manifests and the conversion rules in [data.cpp](../tools/bind/data.cpp). Record supported types, rejected values, nesting and size limits.
+- [ ] 20.10.2 Compare a package-local [tomlc17](../third_party/tomlc17/tomlc17.c) adapter with a Meo implementation. Review licensing, allocator accounting, source lifetime and diagnostic locations.
+- [ ] 20.10.3 Provide typed access to tables, arrays and scalar values with explicit missing-key and wrong-type behavior. Preserve integer precision and source spelling where required.
+- [ ] 20.10.4 Validate quoted keys, dotted paths, duplicate definitions, conflicting tables and malformed UTF-8. Report the first path and position with the offending key.
+- [ ] 20.10.5 Exercise repeated parse, failure, disposal and reuse. Prove copied values outlive the document and borrowed native data cannot escape.
+- [ ] 20.10.6 Compare fixture results with the installed author tool. Keep manifest interpretation, platform selection and package locking in the existing pipeline.
+
+### 20.11 — Binary formats and reproducible releases
+
+- [ ] 20.11.1 Separate generic binary readers and ZIP writing from C archive policy. Document the exact formats consumed by inspection, samples and distribution.
+- [ ] 20.11.2 Build a Meo fixture using checked cursors to read supported archive headers, indexes and names. Verify widths, alignment, offsets, member counts and total byte budgets.
+- [ ] 20.11.3 Replay malformed and missing-member cases from the existing archive tests. Keep target, linker and thin-member eligibility decisions in their current owners.
+- [ ] 20.11.4 Match the existing ZIP subset with explicit ordering, empty directories, names, timestamps, permissions, CRC and size limits. Reject unsupported sizes before publication.
+- [ ] 20.11.5 Reproduce a release fixture twice in different roots. Compare ZIP bytes, receipt contents and digest. Check author paths do not leak into shipped files.
+- [ ] 20.11.6 Inventory external sample extraction tools and their dependencies. Keep reviewed host tools where sufficient. Defer general compression and extraction until justified by a consumer.
+- [ ] 20.11.7 Inject truncated input, failed final write, close failure and interrupted staging. Require cleanup, prior release preservation and successful retry.
+
+### 20.12 — Prepare the rule and data migration
+
+- [ ] 20.12.1 Inventory the rule sources, skipped functions, host calls and supported operations in [compile_rules.py](../tools/bind/compile_rules.py). Map each to typed Meo code, library calls or explicit Phase 21 work.
+- [ ] 20.12.2 Compare direct Meo implementations with generation of typed Meo sources. Prototype one deterministic rule with nested collections, wide numbers and rejection diagnostics.
+- [ ] 20.12.3 Reproduce a Unicode table slice and a [sample-data](../tools/bind/sample_data.py) fixture without C++ includes. Check version pinning, licensing and deterministic regeneration.
+- [ ] 20.12.4 Audit dynamic value sharing, mutation, sorting, substitutions and exception paths. Use typed records and explicit document owners rather than introducing a language-wide dynamic value type.
+- [ ] 20.12.5 Track development-time Python generation separately from installed runtime requirements. List every remaining C++, Python and native dependency with its removal or retention decision.
+- [ ] 20.12.6 Confirm the prototype cannot run arbitrary author scripts and needs no interpreter in consumer builds. Keep generated outputs reproducible from reviewed sources.
+
+### 20.13 — Prove the workflow in Meo and hand off to Phase 21
+
+- [ ] 20.13.1 Build an installed CLI fixture that finds sibling tools, reads a manifest, walks a header tree and writes a deterministic digest inventory.
+- [ ] 20.13.2 Run Clang on a pinned header, read its JSON, select a declaration and emit a reviewed constant or wrapper. Compile and run a separate consumer using the existing package pipeline.
+- [ ] 20.13.3 Build a second fixture that compares reviews, stages an image and verifies receipt and ZIP bytes. Inject malformed input, interrupted tools and failed publication.
+- [ ] 20.13.4 Compare each slice against the C++ reference on all three hosts. Record command coverage, expected differences, peak bytes, timing, toolchain size and cleanup ledgers.
+- [ ] 20.13.5 Verify offline installed use without a source checkout or Python on the consumer path. Confirm unrelated programs do not link unused parsers, hash providers or archive helpers.
+- [ ] 20.13.6 Update package documentation, examples, provider indexes, generated snapshots, standard-library revision and distribution checks as applicable. Run the quick tier, architecture and documentation checks and the [Phase 19 suites](records/phase-19/practical-interop.md#reproduction).
+- [ ] 20.13.7 Publish a per-command readiness table covering all 14 commands. Link each remaining gap to an owner, failing fixture and Phase 21 migration step. Block the handoff on missing library functionality or unbalanced cleanup.
+
+**Exit.** Installed Meo projects independently demonstrate inspection,
+generation, consumer builds and release verification with the measured
+library contracts. Every required reusable capability has evidence on
+each supported target or an explicit unresolved blocker. The reference
+tool remains available for Phase 21 comparison. Replacing it requires
+full command parity, a verified build path and a rollback plan.
+
+**Proposed follow-on work.** Phase 21 ports `meo-bind` to Meo and verifies
+parity before switching the distribution. Phase 22 covers
+application libraries, Phase 23 numerical computing and AI, and Phase 24
+evaluates broader self-hosting. These are planning directions only.

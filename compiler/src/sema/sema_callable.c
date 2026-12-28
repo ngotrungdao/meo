@@ -264,7 +264,7 @@ Function *resolve_callable_reference(Expression *expression, StructType *callabl
         if (!target && generic_signature(name))
             target = specialize_reference(expression, NULL, callable);
     }
-    if (!target || !callable_matches_function(callable, target)) {
+    if (!target || target->module_final || !callable_matches_function(callable, target)) {
         locate(name);
         fail("%s '%s' does not match callable '%s'", method ? "method" : "function",
              name.text, callable->name.text);

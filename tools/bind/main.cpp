@@ -14,13 +14,36 @@ void Review::execute() {
         publish(dest, json(inspect(first, options.at("constants"), options.at("public-root"),
                                    options.at("symbols"), options.get("provider-version-file"),
                                    options.get("delivery"))));
+    } else if (action == "draft") {
+        auto data = json(r_draft_decisions(replay(document(path(first)), V())));
+        Temporary stage(dest.parent_path());
+        auto next = stage.path / "draft.json";
+        if (std::getenv("MEO_BIND_FAIL_ALLOCATION"))
+            throw std::bad_alloc();
+        write(next, data);
+        if (std::getenv("MEO_BIND_INTERRUPT_PUBLICATION"))
+            fail("interrupted before draft publication");
+        std::error_code error;
+        fs::create_hard_link(next, dest, error);
+        check(!error, "cannot create draft, choose a new output path");
     } else if (action == "review") {
         auto result =
             decisions(replay(document(path(first)), V()), document(path(options.at("decisions"))));
         publish(dest, json(result));
         std::cout << json(result.at("contracts"));
     } else if (action == "verify-constants") {
-        auto checks = verify_constants(first, document(dest));
+        auto report = document(dest);
+        auto checks = verify_constants(first, report);
+        if (options.contains("finals")) {
+            check(!options.contains("assertions"), "choose assertions or finals");
+            auto target = fs::absolute(path(options.at("finals")));
+            Temporary stage(target.parent_path());
+            auto fragment = stage.path / "finals.meo";
+            write(fragment, r_final_declarations(report.at("constants")).text);
+            std::error_code error;
+            fs::create_hard_link(fragment, target, error);
+            check(!error, "choose a new finals output path");
+        }
         if (options.contains("assertions"))
             publish(path(options.at("assertions")), checks.text);
     } else if (action == "generate-package" || action == "generate") {
@@ -67,9 +90,10 @@ static void invoke(const List &argv) {
                   {"public-root", arr()},
                   {"ship", arr()}});
     std::map<string, std::set<string>> commands = {
+        {"draft", {}},
         {"sample", {}},
         {"inspect", {"constants", "symbols", "public-root", "provider-version-file", "delivery"}},
-        {"verify-constants", {"assertions"}},
+        {"verify-constants", {"assertions", "finals"}},
         {"review", {"decisions"}},
         {"review-diff", {}},
         {"generate", {"review"}},
@@ -86,10 +110,11 @@ static void invoke(const List &argv) {
         if (key == "--help" || key == "-h") {
             std::cout
                 << "meo-bind [--compiler FILE] [--root DIR] COMMAND arguments\n"
+                   "draft REPORT NEW_DECISIONS\n"
                    "sample database|canvas|widgets INPUT NEW_WORKSPACE\n"
                    "inspect HEADER OUT [--symbols NAME ...] [--constants NAME ...] [--public-root DIR]\n"
                    "                   [--provider-version-file FILE] [--delivery FILE]\n"
-                   "verify-constants HEADER REPORT [--assertions FILE]\nreview REPORT OUT --decisions "
+                   "verify-constants HEADER REPORT [--assertions FILE | --finals FILE]\nreview REPORT OUT --decisions "
                    "FILE\n"
                    "review-diff BEFORE AFTER\ngenerate|generate-package HEADER OUT --review FILE\n"
                    "generate-support OUT --prefix NAME --slots N\npin|verify|build PROJECT PIN\n"

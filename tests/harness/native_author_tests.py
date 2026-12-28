@@ -14,7 +14,7 @@ from native_project_tests import EXTERN
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from native_contracts import expand
+from native_contracts import expand, draft_decisions
 
 
 HEADER = """#ifndef TEST_LABEL_H
@@ -154,6 +154,23 @@ def check(compiler, work):
     tool(*inspect)
     data = json.loads(report.read_bytes())
     selected = decisions(data)
+    draft = draft_decisions(data)
+    require(draft == draft_decisions(data), "non-deterministic draft")
+    tool("draft", report, choices)
+    require(json.loads(choices.read_bytes()) == draft, "reference draft")
+    tool("draft", report, choices, error="exists")
+    proposals = draft["functions"]
+    require(proposals["simple_add"]["parameters"] == [VALUE, VALUE] and
+            proposals["open_label"]["result"] == {"kind": "?"} and
+            proposals["subscribe_label"]["parameters"][1] == {"kind": "?"}, proposals)
+    try:
+        expand(data, draft)
+    except ValueError:
+        pass
+    else:
+        raise RuntimeError("unresolved draft approved")
+    proposals["simple_add"]["call"] = CALL
+    require(proposals["simple_add"] == selected["functions"]["simple_add"], proposals)
     count = reject_cases(data, selected)
     put(choices, json.dumps(selected))
     preview = ("review", report, review, "--decisions", choices)

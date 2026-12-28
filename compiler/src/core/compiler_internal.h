@@ -43,6 +43,7 @@ typedef struct {
     Module *qualified;
     GenericTypeUse *generic_type;
     SourceRange range;
+    int final_decl;
 } Token;
 typedef struct ImportSelection {
     Token name;
@@ -333,6 +334,7 @@ typedef struct Expression {
     int readonly_argument;
     int cast_nullable;
     int text_concatenation;
+    int reply_field; /* Verified scalar observation (1) or staged method write (2). */
     int coalesce_throw_line; /* Zero for an ordinary fallback. */
     int iterator_check;
     struct Class *iterator_cursor; /* Exact receiver of a generated step. */
@@ -342,6 +344,7 @@ typedef struct Expression {
     int unsafe_context;
     struct Function *callable_target;
     struct SuspensionCall *call_result;
+    int final_init, final_read;
     struct Binding *static_access;
     struct Function *direct_call;
     int exact_receiver;
@@ -407,11 +410,13 @@ typedef struct Binding {
     uint64_t native_take_magnitude;
     int native_take_negative;
     int native_struct_array;
-    /* Parenthesized replies own an ordered list of up to four input slots.
+    /* Parenthesized replies own an ordered list of typed input slots.
        The original two-type spelling keeps its exact provider constraint. */
     Type reply_input, reply_output;
     struct Binding *reply_inputs, *reply_result;
+    SourceRange *reply_span;
     unsigned reply_id;
+    unsigned reply_bytes, reply_entries; /* Zero uses the original copy limits. */
     int native_string_depth; /* -1: cstring vector; positive: UTF-8 view dimensions */
     int native_nullable;
     enum { BUFFER_LOCAL, BUFFER_READ, BUFFER_MUT } buffer_mode;
@@ -430,6 +435,7 @@ typedef struct Binding {
     const char *native_field_name;
     unsigned type_parameter, iterable_items[2];
     TypePattern *type_pattern;
+    Token *final_site, *final_bound;
 } Binding;
 
 static inline int resource_borrowed(const Binding *b) {
@@ -461,6 +467,7 @@ struct StructType {
     /* Explicit extern "C" struct Tag;: declared, but never a value/layout. */
     int native_opaque;
     int native_array_fields, reply_checked;
+    unsigned reply_text_fields; /* Validated flat UTF-8 views per copied record. */
     /* Retain value uses parsed before a later opaque declaration. */
     Token value_use;
     int exception_type;
@@ -584,7 +591,14 @@ typedef struct Statement {
     Class *resource_class;
     int owner_exposed, callback_exposed;
     SourceRange range;
+    Token *final_site;
 } Statement;
+typedef struct FinalValue {
+    Type type;
+    uint64_t bits;
+    double real;
+    Expression *literal;
+} FinalValue;
 typedef struct Function {
     Token name;
     Type type;
@@ -617,7 +631,10 @@ typedef struct Function {
     int external, linked_external, unit_import;
     const char *native_alias; /* Explicit C symbol, independent of the local token. */
     int atomic_safe;
+    Binding *reply_sink;
+    struct Function *next_reply_handler;
     unsigned reply_roots, reply_verified;
+    int reply_loop, reply_helper;
     enum { REPLY_NONE, REPLY_ROOT, REPLY_VISITING, REPLY_VERIFIED } reply_state;
     int c_export;
     int stream_wait, reachable;
@@ -641,6 +658,9 @@ typedef struct Function {
     struct InitNode *init_node;
     struct Function *next;
     struct Function *next_in_bucket;
+    Token *module_final;
+    int final_state;
+    struct FinalValue *constant;
 } Function;
 
 /* Each cache has one result kind. The key is the declaration and
@@ -973,6 +993,7 @@ static inline int is_null_literal(Expression *e) {
 void require_conditional_target(const Binding *binding);
 void require_variable(const Binding *binding, const char *name);
 Binding *assignment_local(Statement *s);
+void require_mutable_path(Expression *dest);
 void require_local_write(Binding *binding);
 void require_field_write(Expression *dest, Binding *binding);
 void require_value_type(Type expected, Type actual, int optional);
@@ -1007,6 +1028,8 @@ StructType *resolve_generic_struct(GenericTypeUse *use);
 void validate_late_generic_structs(void);
 Class *resolve_generic_class(GenericTypeUse *use);
 void validate_late_generic_classes(void);
+void resolve_final_read(Expression *e);
+void validate_module_finals(void);
 void validate_selective_imports(SourceUnit *units);
 
 struct MeoSourceBuild;

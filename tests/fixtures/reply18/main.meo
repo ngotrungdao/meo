@@ -1,0 +1,223 @@
+module advanced;
+import std.console { print };
+extern "C" struct Bound_Point as "struct Point" {
+    int64 v_x as "x";
+    int64 v_y as "y";
+}
+extern "C" struct Bound_Rect as "struct Rect" {
+    Bound_Point v_point as "point";
+    uint8[2] v_size as "size";
+}
+extern "C" struct Bound_Tile as "struct Tile" {
+    uint8[8192] v_bytes as "bytes";
+}
+extern "C" int64 rectangles(c_reply<(copy List<Bound_Rect>), int64> v_cb);
+extern "C" int64 chunks(int64 v_mode, c_reply<(copy string), copy string> limits(8, 1) v_cb);
+extern "C" int64 rotate(int64 v_a, int64 v_b, int64 v_c, int64 v_d, int64 v_e, c_reply<(int64, int64, int64, int64, int64), int64> v_cb);
+extern "C" int64 draw(c_reply<(Bound_Tile), Bound_Tile> v_cb);
+extern "C" int64 samples(c_reply<(copy List<int8>,
+                              copy List<int16>,
+                              copy List<int32>,
+                              copy List<int64>,
+                              copy List<uint8>,
+                              copy List<uint16>,
+                              copy List<uint32>,
+                              copy List<uint64>,
+                              copy List<bool>,
+                              copy List<float32>,
+                              copy List<float64>,
+                              copy List<char4>), int64> v_cb);
+extern "C" int64 rows(int64 v_mode, c_reply<(copy List<embed List<int64>>), int64> v_cb);
+extern "C" int64 points(c_reply<(copy List<Bound_Point>), int64> v_cb);
+extern "C" int64 lines(int64 v_mode, c_reply<(copy List<string>), int64> v_cb);
+extern "C" int64 large(int64 v_mode, c_reply<(copy string), copy string> limits(2097154, 1024) v_cb);
+extern "C" int64 table(int64 v_mode, c_reply<(copy List<uint8>, copy Map<int64, bool>, copy Set<uint32>), int64> limits(2048, 1025) v_cb);
+
+extern "C" int64 people(weak List<weak Person> w_people, int64 v_mode, c_reply<(copy List<weak Person>), int64> v_cb);
+extern "C" int64 children(weak List<embed Person> w_people, int64 v_mode, c_reply<(copy List<weak Person>), int64> v_cb);
+
+extern "C" int64 output(int64 v_mode, c_reply<(int64), copy List<int64>> v_cb);
+extern "C" int64 pairs(c_reply<(int64), copy Map<int64, int64>> v_cb);
+extern "C" int64 unique(c_reply<(int64), copy Set<int64>> v_cb);
+extern "C" int64 selectPerson(weak Person w_person, c_reply<(weak Person), copy List<weak Person>> v_cb);
+extern "C" int64 adjust(weak Person w_person, int64 v_mode, c_reply<(weak Person, int64), int64> v_cb);
+class Person {
+    int64 v_number;
+    constructor(int64 v_n) { if (v_n < 0) { throw Stop(); } this.v_number = v_n; }
+    int64 bump(int64 v_delta) {
+        this?.v_number = (this?.v_number ?? 0) + v_delta;
+        return this?.v_number ?? -1;
+    }
+}
+// A batch is one replacement unit. A failed final child must leave
+// the previous subtree and all of its observations intact.
+class Batch {
+    List<embed Person> e_items;
+    constructor(int64 v_first, int64 v_last) {
+        this.e_items = new List<embed Person>();
+        this.e_items?.add(new Person(v_first));
+        this.e_items?.add(new Person(v_last));
+    }
+}
+exception Stop {}
+alias Comparator = int64 Function(int64, int64, int64, int64, int64);
+bool fill(int64 v_n, List<int64> w_out) {
+    w_out?.add(40);
+    w_out?.add(2);
+    if (v_n == 3) { throw Stop(); }
+    return v_n != 2;
+}
+bool makePairs(int64 v_n, Map<int64, int64> w_out) {
+    w_out?.insert(v_n, 2);
+    w_out?.insert(2, v_n);
+    return true;
+}
+bool makeSet(int64 v_n, Set<int64> w_out) {
+    w_out?.add(v_n);
+    w_out?.add(2);
+    return true;
+}
+bool choose(Person w_person, List<weak Person> w_out) {
+    w_out?.add(w_person);
+    return true;
+}
+int64 apply(Person w_person, int64 v_delta) {
+    int64 v_changed = w_person?.bump(v_delta) ?? -1;
+    if (v_delta == 13) { throw Stop(); }
+    if (v_changed != 43) { return -1; }
+    return w_person?.v_number ?? -1;
+}
+int64 inspectPeople(List<weak Person> w_people) {
+    if ((w_people?.count() ?? 0) == 0) { return 0; }
+    return w_people?.[0]?.v_number ?? -1;
+}
+int64 digits(int64 v_a, int64 v_b, int64 v_c, int64 v_d, int64 v_e) {
+    return (((v_a * 10 + v_b) * 10 + v_c) * 10 + v_d) * 10 + v_e;
+}
+Bound_Tile paint(Bound_Tile v_old) {
+    Bound_Tile v_next = v_old;
+    v_next.v_bytes[8191] = 42;
+    return v_next;
+}
+int64 checkSamples(List<int8> w_a0,
+             List<int16> w_a1,
+             List<int32> w_a2,
+             List<int64> w_a3,
+             List<uint8> w_a4,
+             List<uint16> w_a5,
+             List<uint32> w_a6,
+             List<uint64> w_a7,
+             List<bool> w_a8,
+             List<float32> w_a9,
+             List<float64> w_a10,
+             List<char4> w_a11) {
+    if ((w_a0?.count() ?? 0) != 1) { return -1; }
+    if ((w_a1?.count() ?? 0) != 1) { return -1; }
+    if ((w_a2?.count() ?? 0) != 1) { return -1; }
+    if ((w_a3?.count() ?? 0) != 1) { return -1; }
+    if ((w_a4?.count() ?? 0) != 1) { return -1; }
+    if ((w_a5?.count() ?? 0) != 1) { return -1; }
+    if ((w_a6?.count() ?? 0) != 1) { return -1; }
+    if ((w_a7?.count() ?? 0) != 1) { return -1; }
+    if ((w_a8?.count() ?? 0) != 1) { return -1; }
+    if ((w_a9?.count() ?? 0) != 2) { return -1; }
+    if ((w_a10?.count() ?? 0) != 2) { return -1; }
+    if ((w_a11?.count() ?? 0) != 2) { return -1; }
+    float64 v_nan = w_a10?.[0] ?? 0.0;
+    if (v_nan == v_nan || (w_a9?.[0] ?? 1.0) != 0.0) { return -1; }
+    if ((w_a3?.[0] ?? 0) >= 0 || !(w_a8?.[0] ?? false)) { return -1; }
+    return 42;
+}
+int64 sumRows(List<embed List<int64>> w_rows) {
+    return (w_rows?.[0]?.[1] ?? -1) + (w_rows?.[2]?.[0] ?? -1);
+}
+int64 rectangle(List<Bound_Rect> w_rects) {
+    Bound_Rect v_one = w_rects?.[0] ?? Bound_Rect();
+    Bound_Rect v_two = w_rects?.[0] ?? Bound_Rect();
+    v_one.v_size[1] = 9;
+    if (v_two.v_size[1] != 2) { return 0; }
+    return v_two.v_point.v_x + 2;
+}
+int64 sumPoint(List<Bound_Point> w_points) {
+    Bound_Point v_p = w_points?.[0] ?? Bound_Point(0,0);
+    return v_p.v_x + v_p.v_y;
+}
+int64 matchLines(List<string> w_lines) {
+    string v_one = w_lines?.[0] ?? "";
+    string v_two = w_lines?.[2] ?? "";
+    if (v_one == v_two && v_one != "a") { return 42; }
+    return 0;
+}
+string echo(string v_value) { return v_value; }
+int64 lookup(List<uint8> w_bytes, Map<int64, bool> w_flags, Set<uint32> w_ids) {
+    if ((w_bytes?.count() ?? 0) == 1025 && (w_flags?.[7] ?? false) && (w_ids?.contains(3) ?? false)) { return 42; }
+    return 0;
+}
+int64 verify() {
+    Person s_person = new Person(42);
+    List<weak Person> s_observers = new List<weak Person>();
+    s_observers.add(s_person);
+    s_observers.add(s_person);
+    List<embed Person> s_children = new List<embed Person>();
+    s_children.add(new Person(42));
+    s_children.add(new Person(3));
+    int64 v_original = 54321;
+    string v_tag = "yes";
+    Person w_captured = s_person;
+    Person w_child = s_children[0];
+    Bound_Point v_expected = Bound_Point(43, 0);
+    Comparator s_compare = (int64 v_a, int64 v_b, int64 v_c, int64 v_d, int64 v_e) {
+        if (v_a == 13) { throw Stop(); }
+        if ((w_child?.v_number ?? -1) != -1) { return -1; }
+        if (v_tag == "yes" && (w_captured?.v_number ?? 0) == v_expected.v_x && v_a == 5) { return v_original; }
+        return 0;
+    };
+    v_original = 0;
+    v_expected.v_x = 0;
+    unsafe {
+        if (people(s_observers, 0, inspectPeople) != 42 || people(s_observers, 1, inspectPeople) != 42) { return -6; }
+        if (children(s_children, 0, inspectPeople) != 42) { return -7; }
+        Person w_old = s_children[0];
+        try { s_children.replaceAt(0, new Person(-1)); return -18; } catch (Stop v_ctorStop) {}
+        if ((w_old?.v_number ?? 0) != 42) { return -19; }
+        int64 v_description = points(sumPoint);
+        if (v_description != 42) { return -20; }
+        List<embed Batch> s_batches = new List<embed Batch>();
+        s_batches.add(new Batch(1,2));
+        List<embed Person> w_before = s_batches[0]?.e_items;
+        Person w_first = w_before?.[0];
+        try { s_batches.replaceAt(0, new Batch(v_description, -1)); return -24; } catch (Stop v_lastStop) {}
+        if ((w_first?.v_number ?? 0) != 1 || (w_before?.count() ?? 0) != 2) { return -25; }
+        s_batches.replaceAt(0, new Batch(v_description, 2));
+        if (w_first != null || w_before != null) { return -26; }
+        List<embed Person> w_after = s_batches[0]?.e_items;
+        if (children(w_after, 0, inspectPeople) != 42) { return -27; }
+        s_batches.clear();
+        if (w_after != null || children(w_after, 2, inspectPeople) != 42) { return -28; }
+        s_children.replaceAt(0, new Person(v_description));
+        if (w_old != null || children(s_children, 1, inspectPeople) != 42) { return -8; }
+        s_children.clear();
+        if (children(s_children, 2, inspectPeople) != 42) { return -9; }
+        if (output(0, fill) != 42 || output(1, fill) != 42 || output(2, fill) != 42) { return -14; }
+        if (output(4, fill) != 42 || output(5, fill) != 42) { return -17; }
+        try { output(3, fill); return -15; } catch (Stop v_outputStop) {}
+        if (pairs(makePairs) != 42 || unique(makeSet) != 42 || selectPerson(s_person, choose) != 42) { return -16; }
+        try { adjust(s_person, 1, apply); return -10; } catch (Stop v_stop) {}
+        if (s_person.v_number != 42 || adjust(s_person, 0, apply) != 42 || s_person.v_number != 43) { return -11; }
+        if (rotate(1,2,3,4,5,digits) != 42) { return -1; }
+        if (rotate(1,2,3,4,5,s_compare) != 42) { return -12; }
+        try { rotate(1,2,3,4,13,s_compare); return -29; } catch (Stop v_secondStop) {}
+        if (rotate(1,2,3,4,5,s_compare) != 42 || s_compare(5,4,3,2,1) != 54321) { return -30; }
+        if (draw(paint) != 42 || points(sumPoint) != 42) { return -2; }
+        if (samples(checkSamples) != 42) { return -23; }
+        if (rows(0, sumRows) != 42 || rows(1, sumRows) != 42 || rows(2, sumRows) != 42) { return -13; }
+        if (lines(0, matchLines) != 42 || lines(1, matchLines) != 42) { return -3; }
+        if (rectangles(rectangle) != 42) { return -21; }
+        if (chunks(0, echo) != 42 || chunks(1, echo) != 42 || chunks(2, echo) != 42) { return -22; }
+        if (large(0, echo) != 42 || large(1, echo) != 42) { return -4; }
+        if (table(0, lookup) != 42 || table(1, lookup) != 42 ||
+            table(2, lookup) != 42 || table(3, lookup) != 42) { return -5; }
+    }
+    return 42;
+}
+void main() { print(verify()); }

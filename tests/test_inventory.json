@@ -805,6 +805,94 @@
       "command": ["{python}", "-B", "tests/harness/native_ordered_reply_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/ordered.json"]
     },
     {
+      "id": "final-values",
+      "subsystem": "compiler and editor",
+      "rules": ["19A"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "installed compiler with Clang"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "Final declarations, cross-package reads, rejection and allocation denial",
+      "command": ["{python}", "-B", "tests/harness/final_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "native-practical-baseline",
+      "subsystem": "compiler and native author tooling",
+      "rules": ["19.1.1", "19.2.1"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "Phase 18 compiler", "Clang on POSIX"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "Compare ordinary and rejected synchronous reductions and account for a copied frame.",
+      "command": ["{python}", "-B", "tests/harness/native_practical_tests.py", "--compiler", "{compiler}", "--baseline"]
+    },
+    {
+      "id": "native-practical",
+      "subsystem": "compiler and native author tooling",
+      "rules": ["19.1", "19.2"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "Meo compiler", "Clang on POSIX"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "Compare ordinary and admitted synchronous reductions and account for copied and borrowed frames.",
+      "command": ["{python}", "-B", "tests/harness/native_practical_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "native-reply-lifetime",
+      "subsystem": "compiler and native author tooling",
+      "rules": ["18.4B.5", "18.4D.5", "18.5.1", "18.5.6"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "Clang on POSIX"],
+      "cost": "seconds",
+      "tier": "matrix",
+      "expected": "Recheck weak arguments after receiver expiry and reject invalid final scalars and arithmetic overflow.",
+      "command": ["{python}", "-B", "tests/harness/native_reply_lifetime_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "native-reply-layout",
+      "subsystem": "compiler and native author tooling",
+      "rules": ["18.2.1", "18.2.3", "18.2.6"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "Clang on POSIX"],
+      "cost": "seconds",
+      "tier": "matrix",
+      "expected": "Check nested records, aggregate layout caps, stack use and header drift.",
+      "command": ["{python}", "-B", "tests/harness/native_reply_layout_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/layout.json"]
+    },
+    {
+      "id": "native-reply-tools",
+      "subsystem": "compiler and native author tooling",
+      "rules": ["18.9.3", "18.9.4"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "LLDB DAP for --dap"],
+      "cost": "seconds",
+      "tier": "matrix",
+      "expected": "Check closure references, repair and signature help in a real callback project.",
+      "command": ["{python}", "-B", "tests/harness/native_reply_tools_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "native-reply-text",
+      "subsystem": "compiler and native author tooling",
+      "rules": ["18.4C.2", "18.4C.3", "18.4C.4", "18.4C.5"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "system Clang on POSIX"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "Verify text-only record snapshots, field order, early source release and failure cleanup.",
+      "command": ["{python}", "-B", "tests/harness/native_reply_text_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/text.json"]
+    },
+    {
+      "id": "native-advanced-replies",
+      "subsystem": "compiler and native author tooling",
+      "rules": ["18.1", "18.2", "18.3", "18.4A", "18.4B", "18.4C", "18.4D", "18.4E", "18.4F", "18.5", "18.6", "18.9"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python", "extracted release", "Clang on POSIX"],
+      "cost": "minutes",
+      "tier": "matrix",
+      "expected": "Check expanded prototypes, budgets, typed snapshots, weak ID lifetimes and transactional replies under allocation failure.",
+      "command": ["{python}", "-B", "tests/harness/native_advanced_reply_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/advanced.json"]
+    },
+    {
       "id": "native-records",
       "subsystem": "compiler and offline native author tooling",
       "rules": ["16.4.1", "16.4.1a", "16.4.1b", "16.4.2", "16.4.3", "16.4.3a", "16.4.4", "16.4.5", "16.4.6", "16.4.7", "16.4.8"],

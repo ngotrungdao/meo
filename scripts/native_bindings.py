@@ -1,5 +1,5 @@
 """Lower reviewed C signatures into private Meo declarations and narrow C wrappers."""
-from native_contracts import REPLY_ABI, const_pointee, fixed_variadic, macro_prototype, require
+from native_contracts import REPLY_ABI, snapshot_types, const_pointee, fixed_variadic, macro_prototype, require
 from native_records import add_accessors, declare, record_name
 from native_types import IDENT, SCALAR
 from native_resources import byte_adapter, owner_class
@@ -113,20 +113,36 @@ def tagged_result(api, ctype, spec):
     return checks + offsets
 
 
-def ordered_slot(surface, records, slot, answer):
+def ordered_slot(surface, records, slot, answer, text_records=()):
+    if slot == "borrow bytes":
+        return slot, ["const uint8_t *", "uint64_t"]
     if slot == "copy string":
         if answer:
             return slot, ["uint8_t *", "uint64_t", "uint64_t *"]
         return slot, ["const uint8_t *", "uint64_t"]
     if slot.startswith("copy "):
-        pair = ["const int64_t *", "uint64_t"]
-        return slot, [*pair, *pair] if slot.startswith("copy Map") else pair
+        args = []
+        name = slot
+        for item in snapshot_types(slot, text_records):
+            if item == "string" or item in text_records:
+                native = "struct meo_utf8_view"
+            else:
+                local, types = ordered_slot(surface, records, item, False)
+                native = types[0]
+                if item.startswith("struct "):
+                    name = f"copy List<{local}>"
+            args.extend([f"{native} *" if answer else f"const {native} *", "uint64_t"])
+        if answer:
+            args.append("uint64_t *")
+        return name, args
+    if slot.startswith("weak List<"):
+        return slot, ["const uint64_t *", "uint64_t"]
     if slot.startswith("weak "):
         return slot, ["uint64_t"]
     if slot.startswith("struct "):
         declare(surface["api"], slot, records)
         row = surface["api"][slot]
-        require(row["layout"]["size_bits"] <= 32768, "reply record exceeds 4096 bytes")
+        require(row["layout"]["size_bits"] <= 65536, "reply record exceeds 8192 bytes")
         return record_name(slot), [slot + (" *" if answer else "")]
     return slot, [REPLY_ABI[slot] + (" *" if answer else "")]
 
@@ -146,11 +162,18 @@ def ordered_binding(surface, symbol, api, spec):
         seeds.append(f"{name} {prefix}_arg{i}")
         abi.extend(types)
     for slot in spec["inputs"]:
-        name, types = ordered_slot(surface, records, slot, False)
+        name, types = ordered_slot(surface, records, slot, False, spec.get("text_records", {}))
         slots.append(name)
         args.extend(types)
     out, types = ordered_slot(surface, records, spec["output"], True)
     args.extend(types)
+    require(len(abi) <= 30, "reply provider exceeds 32 expanded C parameters")
+    require(len(args) <= 32, "reply inputs exceed 32 expanded C parameters")
+    bits = 0
+    for item in [*spec["inputs"], spec["output"]]:
+        if item.startswith("struct "):
+            bits += surface["api"][item]["layout"]["size_bits"]
+    require(bits <= 163840, "reply record payload exceeds 20480 bytes")
     result = spec["result"]
     co = REPLY_ABI[result]
     params = api.get("parameters", [])
@@ -165,7 +188,11 @@ def ordered_binding(surface, symbol, api, spec):
             exact_reply_slot(fn["result"], "int") and len(fn["parameters"]) == len(args) and
             all(exact_reply_slot(t, s) for t, s in zip(fn["parameters"], args)),
             "reply callback prototype mismatch")
-    seeds.append(f"c_reply<({', '.join(slots)}), {out}> v_policy")
+    limits = ""
+    if "limits" in spec:
+        size, count = spec["limits"]["bytes"], spec["limits"]["entries"]
+        limits = f" limits({size}, {count})"
+    seeds.append(f"c_reply<({', '.join(slots)}), {out}>{limits} v_policy")
     abi.append(f"int (*)({', '.join(args)})")
     abi.append("uint64_t")
     return dict(outcome="direct binding", local=symbol, external=symbol, unit=[], records=records,
@@ -299,7 +326,11 @@ def plan(report, contracts):
     surface = report["discovery"]
     planned = {}
     names, symbols = set(), set()
+    layouts = {}
     for symbol, entry in contracts.items():
+        for name, members in entry.get("reply", {}).get("text_records", {}).items():
+            require(layouts.setdefault(name, members) == members,
+                    f"{entry['source']}: functions.{symbol}.reply: inconsistent text record order for {name}")
         if "exclude" in entry:
             row = dict(outcome="rejection", reason=entry["exclude"])
         elif "manual" in entry:
@@ -373,6 +404,14 @@ def render(module, header, report, contracts):
     if any("helper" in row for row in planned.values()):
         unit += ["#include <limits.h>", "#include <stdlib.h>", "#include <string.h>"]
     records = {k: v for row in planned.values() for k, v in row.get("records", {}).items()}
+    # Emit the reviewed definition once, in the pinned order. Only the
+    # flat view pointer and its count are present in the C prototype.
+    layouts = {name: members for entry in contracts.values()
+               for name, members in entry.get("reply", {}).get("text_records", {}).items()}
+    for name, members in layouts.items():
+        meo.append(f"struct {name} {{")
+        meo.extend(f"    string {field};" for field in members)
+        meo.append("}")
     for tag, definition in records.items():
         prototypes.append(tag + ";")
         meo.extend(definition.splitlines())

@@ -63,9 +63,54 @@ The confirmed declaration form is:
 int64 v_đôi_mắt = 23;
 ```
 
+### Final values
+
+`final` is contextual. It precedes an explicit value type. The name
+keeps its usual `v_` prefix. An initialized value cannot be reassigned,
+including via `??=`, a writable C argument, a nested value field or a
+mutating struct method. A mutable copy retains ordinary value semantics.
+
+```meo
+module sizes;
+public final int64 v_kib = 1024;
+public final int64 v_mib = v_kib * v_kib;
+
+class Packet {
+    public static final int64 v_limit = v_mib;
+    final int64 v_id;
+    constructor(int64 v_id) { this.v_id = v_id; }
+}
+
+int64 size(final int64 v_blocks) {
+    final int64 v_bytes = v_blocks * v_kib;
+    return v_bytes;
+}
+```
+
+- Locals require an initializer. Parameters receive their one value at
+  call entry. A nullable initializer of `null` counts as initialization.
+- Module declarations require compile-time values. The evaluator accepts
+  typed literals, other module finals, checked numeric operations, finite
+  floating results, numeric conversions, Boolean logic, comparisons,
+  enum members, flag operations and positional value records whose fields
+  are recursively eligible. Runtime calls, cycles, arbitrary constructors
+  and owned or weak object graphs are excluded. Ordinary visibility,
+  qualified aliases and selective imports apply. A module value cannot be
+  called as a function.
+- Static class finals require an initializer and retain isolate-local
+  lazy initialization. Instance fields may have a declaration initializer
+  or receive one direct `this` assignment on every successful constructor
+  path. Declaration initializers execute in field order after explicit
+  `super`. Reads before initialization, repeated writes and initialization
+  from ordinary methods are errors. The checker conservatively disallows
+  first writes in loops, protected bodies with catches and `finally`.
+- `final` does not introduce an owner or freeze a referenced object graph.
+  Strong, weak and embedded binding modifiers are excluded. Native
+  `const` continues to describe read-only access.
+
 ### Assignment and initialization
 
-An omitted initializer gives a value its type default. For example, an
+An omitted initializer gives an ordinary mutable value its type default. For example, an
 `int64` starts at zero, a `bool` at false, and a `string` at the empty
 string. Nullable values and weak references start absent. Struct fields
 use their own type defaults. Strong owners require fresh construction
@@ -2767,7 +2812,7 @@ void main() {
 #### Fixed arrays in C records
 
 In an `extern "C" struct` a field can use `uint8[N]` or `c_int[N]`.
-The bound is a positive decimal integer literal. The element count and
+The bound is a positive decimal integer literal or a positive representable integer module `final`. The element count and
 byte extent must be representable on the target. Use one dimension only.
 
 ```meo
@@ -4110,11 +4155,12 @@ runtime guard and handler checks. Existing packages need no migration.
 
 ### Ordered synchronous replies
 
-Use parentheses around one to four positional handler inputs when the
-provider chooses the values. The provider takes zero to four explicit
-scalar or weak-ID arguments followed by the marker. Its scalar return
-type is independent of the handler answer. The unparenthesized form
-above retains its original constraints.
+Parenthesize one or more positional inputs when the provider chooses
+their values. The provider can take zero or more seeds and returns an
+independent scalar. Each expanded C prototype has at most 32 parameters,
+including the function pointer, ticket, counts and output slots where
+applicable. This allows 30 scalar seeds and 30 scalar inputs independently.
+The unparenthesized forms retain their original constraints.
 
 ```meo
 extern "C" int64 decide(int64 v_seed, c_reply<(int64, int64), bool> v_policy);
@@ -4128,28 +4174,79 @@ int64 checkOrder() {
 
 The provider can compare the seed with a computed value, make another
 comparison or stop. Only the provider arguments are expressions. Evaluate
-each once in order before entering C. The handler must name a visible
-non-generic top-level Meo function with exactly the declared positional
-types and answer. The compiler checks direct helpers transitively.
-No implicit numeric conversions, captures, recursion, indirect calls,
-suspension, loops, mutable shared state, unsafe handler code or entry
-from `finally` are permitted. Calls require an explicit `unsafe` boundary.
+each once in order before entering C. Pass a visible non-generic top-level
+function or an enclosing `s_` callable local initialized directly by a
+closure literal. Parameter types and order must match exactly. A scoped
+closure can capture scalar, string and verified record copies or weak class
+observations. The invoking task owns the closure for the entire call.
+Indirect calls, recursion, suspension, unsafe handler code and entry
+from `finally` remain invalid. The provider call requires `unsafe`.
 
 | Marker slot | Handler binding | Permitted answer |
 | --- | --- | --- |
 | Any scalar from the scalar form above | Ordinary `v_` value | Scalar, approved record or copied string |
 | Complete pointer-free `extern "C" struct` | Independent `v_` record, including nested records and checked fixed fields | Same choices as scalars |
 | `copy string` | Owned UTF-8 string value, with local copies and comparisons | Use `copy string` to return text |
-| `copy List<int64>`, `copy Map<int64, int64>`, `copy Set<int64>` | Read-only `w_` observation of a private snapshot | Scalar only |
-| `weak Item` | Existing `Item w_item` with guarded scalar reads | Scalar only |
+| `borrow bytes` (sole input) | `const NativeView s_bytes`, read only during dispatch | Scalar only |
+| `copy List<T>` | Read-only `w_` snapshot of scalars, verified C records, strings or plain text records | Scalar or explicit collection output |
+| `copy Map<K, V>`, `copy Set<K>` | Hashable scalar keys and scalar map values | Scalar or explicit collection output |
+| `copy List<embed List<T>>` | One level of embedded scalar rows | Scalar or explicit collection output |
+| `weak Item`, `copy List<weak Item>` | Existing weak observations via call-only IDs | Scalar or explicit collection output |
 
-A snapshot or weak ID anywhere in the signature restricts the answer
-to a scalar. Native records allow value construction, checked field
-reads and writes to local copies. String concatenation, retained views,
-address-taking, class mutation and collection mutation are outside this
-subset. Snapshot access includes count, checked list indexing, map
-lookup and membership where defined. Use the normal `?.` and `??`
-rules, including for missing keys. The provider cannot acquire an owner.
+An ordered handler may use `for (int64 v_item in w_values)` on a direct
+`copy List<int64>` input, and likewise for other primitive scalar elements.
+The snapshot is private and read-only. Ordinary labels, `break`, `continue`,
+return and throw retain their cleanup rules. Sequential loops are allowed.
+Each site visits at most the admitted element count once per invocation.
+The copy is paid once per input. A membership scan inside a loop can still
+make work quadratic. Helpers must form an acyclic graph without loops.
+Nested loops, iteration over captures or outputs, and other loop forms
+are rejected. These bounds apply per dispatch, not to C provider behavior.
+
+A borrowed view permits only `s_bytes.count()` and checked `s_bytes[i]`
+reads. Never assign, pass on, capture or store the view. A failed range
+check stops publication. See the [ABI](io-and-native.md#ordered-reply-abi).
+
+Use count, checked indexing, lookup and membership where defined. The
+usual `?.` and `??` rules apply. Input snapshots are read-only. Supply
+`weak List<weak Item>` or `weak List<embed Item>` as a provider parameter
+to authorize a list of observations. Expired entries disappear. Aliases
+and the relative order of live entries are preserved.
+
+A text record is an ordinary, nonempty Meo struct with only non-null
+`string` fields and no explicit constructor. In `copy List<Label>` the
+bridge constructs a private value for each complete group of UTF-8 views.
+The field order is declaration order. A handler may copy an element into
+a local and compare its fields. A missing field, nullable field, nested
+record, weak reference or owner is ineligible. This encoding is input-only.
+See the [complete example](../../tests/fixtures/reply18_text/main.meo).
+
+A collection answer adds a final `w_` parameter to a Boolean handler.
+The bridge owns this initially empty list, map or set. Only its handler
+may populate it by guarded addition or insertion. Returning `true`
+requests publication. Returning `false` discards all staged changes.
+The caller supplies separate writable storage. Flat scalar collections,
+verified record lists and lists of individually authorized weak IDs are
+eligible. Nested, string and embedded-object results need explicit
+adapters. Construct fresh children under their destination owner.
+
+```meo
+extern "C" int64 collect(c_reply<(int64), copy List<int64>> limits(2048, 64) v_policy);
+
+bool fill(int64 v_n, List<int64> w_out) {
+    w_out?.add(v_n);
+    return true;
+}
+```
+
+A guarded call on a single weak class observation may invoke an exactly
+resolved nonvirtual method with scalar arguments and scalar or void
+result. The compiler verifies the method and its direct helpers. Only
+scalar writes through the method's own `this` can be staged. Aliases
+read the staged value immediately. Publish it after the handler and
+answer checks and final cancellation checkpoint succeed. A later callback
+is a separate transaction. Direct weak assignment and shared static
+mutation remain invalid.
 
 ```meo
 class Item { int64 v_number; }
@@ -4201,7 +4298,12 @@ void unsubscribe(void *handle);
 ```
 
 `NativeCallback` is a strong local, not a copyable function pointer. Construct
-it in `unsafe` with the start and stop declarations and a named Meo handler.
+it in `unsafe` with the start and stop declarations and either a named
+Meo handler or an enclosing strong local initialized with a
+`void Function(int64)` closure. Only the Meo owner borrows this local.
+The registration never receives the environment. Close disconnects the
+handler before stop. The native queue remains valid until acknowledgement.
+See the [two-subscription example](../../tests/fixtures/events162/api.meo).
 The external-only types `c_callback_int64` and `c_callback_done` describe
 the adapter and acknowledgment, not general-purpose C function pointers.
 Use a native shim for other provider signatures.

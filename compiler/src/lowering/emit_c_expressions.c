@@ -319,6 +319,21 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         return read;
     }
     case CALL: {
+        if (e->final_read && e->specialization && e->specialization->constant) {
+            Function *f = e->specialization;
+            FinalValue *v = f->constant;
+            if (v->literal && v->literal->kind == LITERAL && !has_nullable_storage(f->type))
+                return emit_c_lowering_lower(ctx, v->literal, f->type);
+            if (f->type == BOOL) return (Value){v->bits ? "1" : "0", BOOL};
+            if (f->type == FLOAT32) return (Value){emit_c_format("%.9ef", v->real), FLOAT32};
+            if (f->type == FLOAT) return (Value){emit_c_format("%.17e", v->real), FLOAT};
+            if (is_integer_type(f->type)) {
+                if (f->type == TYPE_UINT64)
+                    return (Value){emit_c_format("UINT64_C(%llu)", (unsigned long long)v->bits), f->type};
+                if ((int64_t)v->bits == INT64_MIN) return (Value){"INT64_MIN", f->type};
+                return (Value){emit_c_format("INT64_C(%lld)", (long long)v->bits), f->type};
+            }
+        }
         ReadyOp *factory = ready_operation(token_module(e->token), RT_NONE, text);
         if (factory)
             fail("%s requires a strong %s local initializer", text, runtime_traits(factory->creates).name);

@@ -1,0 +1,56 @@
+module lifetime;
+import std.console { print };
+extern "C" struct Pixel as "struct Pixel" {
+    int64 v_number as "number";
+    char4 v_scalar as "scalar";
+}
+extern "C" int64 checkPixels(c_reply<(copy List<Pixel>), int64> v_policy);
+extern "C" int64 change(weak Item w_item, int64 v_mode, c_reply<(weak Item, int64), int64> v_policy);
+extern "C" int64 project(weak List<weak Item> w_list, int64 v_mode, c_reply<(copy List<weak Item>), int64> v_policy);
+class Item {
+    int64 v_number;
+    int64 read() { return this?.v_number ?? -1; }
+    int64 increment(int64 v_n) {
+        this?.v_number = (this?.v_number ?? 0) + v_n;
+        return this?.v_number ?? -1;
+    }
+}
+class Parent { Item e_child; }
+int64 removeChild(Parent w_parent) {
+    w_parent?.e_child = new Item();
+    return 1;
+}
+int64 sample(List<Pixel> w_pixels) {
+    return w_pixels?.count() ?? -1;
+}
+int64 observe(List<weak Item> w_list) {
+    return w_list?.count() ?? -1;
+}
+int64 update(Item w_item, int64 v_n) {
+    int64 v_before = w_item?.read() ?? -1;
+    int64 v_after = w_item?.increment(v_n) ?? -1;
+    if (v_before == -1) { return v_after; }
+    return w_item?.read() ?? -1;
+}
+int64 verify() {
+    Parent s_parent = new Parent();
+    s_parent.e_child = new Item();
+    Item w_original = s_parent.e_child;
+    List<weak Item> s_list = new List<weak Item>();
+    s_list.add(w_original);
+    s_list.add(w_original);
+    unsafe {
+        if (checkPixels(sample) != 42 || project(s_list, 0, observe) != 42) { return -1; }
+        if (change(w_original, removeChild(s_parent), update) != 42) { return -2; }
+        if (w_original != null || s_list.count() != 0) { return -3; }
+        Item w_new = s_parent.e_child;
+        w_new?.v_number = 41;
+        s_list.add(w_new);
+        if (project(s_list, removeChild(s_parent), observe) != 42 || w_new != null) { return -4; }
+        Item w_live = s_parent.e_child;
+        w_live?.v_number = 41;
+        if (change(w_live, 0, update) != 42 || (w_live?.v_number ?? -1) != 42) { return -5; }
+    }
+    return 42;
+}
+void main() { print(verify()); }

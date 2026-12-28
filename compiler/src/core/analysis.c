@@ -148,7 +148,11 @@ static int symbol_add(SymbolCapture *capture, const char *kind, const char *name
     CapturedSymbol entry = {0};
     entry.symbol.kind = copy_text(kind);
     entry.symbol.name = copy_text(name ? name : "");
-    entry.symbol.type = copy_text(type ? type : "");
+    if (token.final_decl && type) {
+        size_t size = strlen(type) + sizeof("final ");
+        entry.symbol.type = malloc(size);
+        if (entry.symbol.type) snprintf(entry.symbol.type, size, "final %s", type);
+    } else entry.symbol.type = copy_text(type ? type : "");
     entry.symbol.owner = copy_text(owner ? owner : "");
     entry.symbol.path = copy_text(token.path ? token.path : "");
     if (!entry.symbol.kind || !entry.symbol.name || !entry.symbol.type ||
@@ -262,13 +266,29 @@ static int capture_function_symbol(SymbolCapture *symbols, Function *function) {
         if (symbols->items[i].target == function &&
             symbols->items[i].target_kind == ANALYSIS_TARGET_FUNCTION)
             return 1;
-    const char *kind = function->task_body ? "task" :
+    const char *kind = function->module_final ? "constant" : function->task_body ? "task" :
                        function->isolate_body ? "isolate" :
                        function->external && !function->native_alias ? "external" :
                        function->owner || function->struct_owner ? "method" : "function";
     const char *owner = function->owner ? function->owner->name.text :
                         function->struct_owner ? function->struct_owner->name.text : "";
-    return symbol_add(symbols, kind, function->name.text, type_name(function->type),
+    const char *display = type_name(function->type);
+    char detail[96];
+    const FinalValue *v = function->constant;
+    if (function->module_final && v && !v->literal) {
+        Type t = function->type;
+        if (t == BOOL)
+            snprintf(detail, sizeof(detail), "%s = %s", display, v->bits ? "true" : "false");
+        else if (t == FLOAT || t == FLOAT32)
+            snprintf(detail, sizeof(detail), "%s = %.*g", display, t == FLOAT32 ? 9 : 17, v->real);
+        else if (t >= TYPE_UINT8 && t <= TYPE_UINT64)
+            snprintf(detail, sizeof(detail), "%s = %llu", display, (unsigned long long)v->bits);
+        else if (t >= INTEGER && t <= TYPE_INT32)
+            snprintf(detail, sizeof(detail), "%s = %lld", display, (long long)(int64_t)v->bits);
+        else detail[0] = 0;
+        if (detail[0]) display = detail;
+    }
+    return symbol_add(symbols, kind, function->name.text, display,
                       owner, function->name, function, ANALYSIS_TARGET_FUNCTION);
 }
 
@@ -334,6 +354,7 @@ static int build_occurrences(AnalysisCapture *capture, MeoAnalysisResult *result
         const char *type = event->type != INVALID ? type_name(event->type) :
             capture->symbols.items[symbol_index].symbol.type;
         occurrence->path = copy_text(event->token.path);
+        if (!strncmp(target->type, "final ", 6)) type = target->type;
         occurrence->resolved_type = copy_text(type ? type : "");
         if (!occurrence->path || !occurrence->resolved_type) {
             free(occurrence->path);
@@ -385,6 +406,19 @@ static const char *cursor_parameter(TypeParameter *list, unsigned index) {
     return list && index ? list->name.text : NULL;
 }
 
+/* Display the author's actual marker, including aliases and copy
+   limits. The cursor callback consumes the label within this invocation. */
+static const char *cursor_binding_type(Binding *p) {
+    SourceRange *span = p->type == C_REPLY ? p->reply_span : NULL;
+    if (!span || !span->file || span->end <= span->begin || span->end > span->file->length)
+        return cursor_type(p->type, p->class_type);
+    size_t length = span->end - span->begin;
+    char *label = allocate(length + 1);
+    memcpy(label, span->file->text + span->begin, length);
+    label[length] = 0;
+    return label;
+}
+
 static void cursor_callable(MeoCursorQuery *q, const char *name, const char *kind,
                             Function *fn, Binding *fields, GenericFunction *generic) {
     MeoCursorItem item = {.name = name, .kind = kind, .type = name};
@@ -401,7 +435,7 @@ static void cursor_callable(MeoCursorQuery *q, const char *name, const char *kin
         if (item.count == MEO_CURSOR_PARAMS) return;
         const char *type = cursor_parameter(types, p->type_parameter);
         item.parameters[item.count++] = (MeoCursorParameter){
-            p->name, type ? type : cursor_type(p->type, p->class_type), p->named_parameter};
+            p->name, type ? type : cursor_binding_type(p), p->named_parameter};
     }
     q->emit(q->context, &item);
 }

@@ -57,7 +57,9 @@ typedef struct CompilerContext {
     ReadyOp *ready_ops;
     struct StandardIdentity *identities;
 
+    int has_module_finals;
     Function *functions, **unindexed;
+    Function *reply_handlers;
     FunctionBucket function_index[256];
     Class *classes, *current_class;
     StructType *structs, *struct_layouts, *current_struct;

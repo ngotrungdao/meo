@@ -138,8 +138,25 @@ meo-bind --root demo/unit inspect adder/add.h report.json --provider-version-fil
 ```
 
 Read the selected declarations and the original API documentation.
-Create `decisions.json` and copy the exact `inspection` digest from
-`report.json` into the field below. Each function needs a call contract,
+Run the following from the same directory.
+
+```text
+meo-bind --root demo/unit draft report.json decisions.json
+```
+
+Draft replays inspection and fills the digest, function names and
+recognizable scalar and void slots. It requires a new output path on a
+filesystem supporting hard links. Replace each `?` using the provider
+contract. An empty object needs a decision or explicit exclusion. For
+`simple_add`, supply the three call policies in the example below.
+A pointer alone cannot establish lifetime or ownership. An incomplete
+draft fails review. On upgrade, inspect to a new path, run
+`meo-bind review-diff old.json new.json` and draft a fresh file.
+Check changed layouts, callback signatures and provider promises before
+carrying forward any previously verified decisions. Keep the old file
+until the replacement passes review and generation.
+
+Each function needs a call contract,
 one result and one decision per parameter in C order. Indices start at
 zero. With `--symbols`, account for every named selection, including absent
 names, types and macros. Without that option the scope is the scalar
@@ -183,6 +200,20 @@ Older reviews with five free-text answers need a fresh inspection and
 schema 1 decisions. Previously published source continues to build.
 No tool can prove a provider obeys a declared promise or detect an
 incorrect author classification from a pointer signature alone.
+
+## Generate verified integer finals
+
+```text
+meo-bind verify-constants adder/add.h report.json --finals values.meo
+```
+
+Inspect the selected integer constants with `--constants` first.
+Verification remeasures target, header, width, signedness and value.
+The optional output is a declaration fragment such as
+`public final int32 v_HIGH = 3;`. Add it after your module and imports.
+Choose a new file path. Publication requires hard links and refuses
+overwrite. Use `--assertions` separately for C assertions. Existing
+package generation is unchanged.
 
 ## Generate a package
 
@@ -1051,7 +1082,19 @@ instrument its runtime and native probes. See the
 
 ### Generate an ordered synchronous reply
 
-Use a fixed C prototype for a named, noncapturing handler. The provider
+For `"inputs":["borrow bytes"]` include this field in the reply object
+only after confirming the [provider obligations](../language/io-and-native.md#ordered-reply-abi).
+
+```json
+{"borrow":{"access":"read","unit":"bytes","stable":true,"retain":false,"release":"after-dispatch"}}
+```
+
+The [project test](../../tests/harness/native_practical_tests.py) shows the
+typed header, handler and independent consumer. A writable byte pointer
+or a different count type requires a corrected declaration or adapter.
+
+
+Use a fixed C prototype for a named handler or a scoped closure. The provider
 can compute its inputs independently. For example, this review matches
 the [two-input comparator](../../tests/fixtures/reply17/provider.h) whose
 provider takes one seed and returns its own status.
@@ -1074,8 +1117,8 @@ provider takes one seed and returns its own status.
 }
 ```
 
-`provider` contains only the zero to four native seed or weak ID slots.
-`inputs` describes one to four logical handler parameters. Leave the
+`provider` lists the native seeds or weak IDs. `inputs` describes one or
+more logical handler parameters. Each C signature has 32 positions at most. Leave the
 ticket, callback and output pointers out of both arrays. The author tool
 checks every expanded C position against the [ordered ABI](../language/io-and-native.md#ordered-reply-abi).
 Change the reviewed signature whenever a position or its meaning changes,
@@ -1097,6 +1140,31 @@ and the [Meo handlers](../../tests/fixtures/reply17/main.meo).
 | `copy string` | `"text": {"encoding":"UTF-8","unit":"bytes","limit":1048576,"input":"copy","output":"caller-buffer","capacity":"argument","retain":false,"release":"after-dispatch"}` |
 | `copy List<int64>`, `copy Map<int64, int64>`, `copy Set<int64>` | `"snapshots": {"direction":"input","count":"per-array","order":"insertion","limit":1024,"duplicate":"reject","ownership":"copy","release":"after-dispatch"}` |
 | `weak Item` | `"handles": {"owner":"caller","lifetime":"call","access":"weak-read","expired":"null","unknown":"stop","retain":false,"forward":false}` |
+
+The [advanced decisions](../../tests/harness/native_advanced_reply_tests.py)
+match the [tested declarations](../../tests/fixtures/reply18/main.meo).
+Use `"limits":{"bytes":2048,"entries":1025}` inside `reply` to generate
+`limits(2048, 1025)`. Match `text.limit` to the bytes and `snapshots.limit`
+to the entries. Omit `limits` to preserve the original defaults.
+
+Use the same snapshot fields for scalar collections, verified
+`copy List<struct Point>`, `copy List<string>`, `copy List<weak Person>`
+and `copy List<embed List<int64>>`. Include `text` for strings and `handles`
+for IDs. Use snapshot direction `output` for a collection answer or `inout`
+when both sides have collections. The private output remains independent
+of every input. The handler takes a final weak destination and returns
+a Boolean. Its success is distinct from the C entry status and provider
+return. Review the [capacities and lifetime](../language/io-and-native.md#ordered-reply-abi)
+before accepting a header.
+
+For [lists of text records](../../tests/harness/native_reply_text_tests.py),
+set `inputs` to `["copy List<Label>"]` and add
+`"text_records":{"Label":["v_title","v_detail"]}` inside `reply`.
+Keep the `text` and `snapshots` contracts. The generator declares `Label`
+once with non-null string fields in that exact order. Every use of the
+same name must agree. The C count is the total number of UTF-8 views.
+For two records the order is title, detail, title, detail. Review provider
+field order manually because the C prototype cannot distinguish them.
 
 For weak IDs, provide the class in the same Meo module and list the
 matching type in `provider`. The native parameter is an opaque integer

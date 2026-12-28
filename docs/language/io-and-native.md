@@ -609,6 +609,19 @@ retained synchronous handlers and foreign-thread execution remain unsupported.
 
 #### Ordered reply ABI
 
+For `c_reply<(borrow bytes), int64>` the callback type is
+`int (*)(uint64_t, const uint8_t *, uint64_t, int64_t *)`.
+The provider keeps storage readable, stable and free of concurrent writes
+through dispatch. A zero count permits null. Length must fit `int64`,
+address addition must fit the target, and the answer must be aligned and
+disjoint from the input. Only the provider can guarantee the actual extent.
+The stack descriptor references the original bytes and active ticket.
+No payload is allocated or freed by Meo. Invalid input or indexing stops
+the reply and discards its answer and edits. The descriptor expires before
+C regains control. Choose an explicit copy when stability cannot be
+guaranteed across the handler. Never use either mode with invalid storage.
+
+
 The [ordered form](syntax.md#ordered-synchronous-replies) keeps the same
 ticket, task, thread, atomic guard, cleanup and failure rules. For example,
 a provider returning its own status can ask a two-input predicate.
@@ -629,16 +642,39 @@ generic function pointer casts are permitted.
 | Scalar | Exact C value as above | Writable pointer to that C type |
 | Verified record | Native struct by value | Writable pointer to that struct |
 | Copied text | `const uint8_t *, uint64_t length` | `uint8_t *, uint64_t capacity, uint64_t *written` |
-| List or set snapshot | `const int64_t *, uint64_t count` | Unsupported |
-| Map snapshot | Key array and count, then value array and count, each as for lists | Unsupported |
-| Weak class | `uint64_t` ID originally supplied to this provider | Unsupported |
+| List or set | `const T *, uint64_t count` | `T *, uint64_t capacity, uint64_t *written` |
+| Map | Separate key and value arrays, each with a count | Key buffer and capacity, value buffer and capacity, one `uint64_t *written` |
+| List of plain text records | `const struct meo_utf8_view *, uint64_t view_count` | Unsupported |
+| Embedded scalar rows | Flat scalar array and count, then `const uint64_t *lengths, uint64_t rows` | Unsupported |
+| Weak class | `uint64_t` ID originally supplied to this provider | Only as an element of an authorized ID array |
+
+The 32-position limit applies to each expanded prototype separately.
+List elements use their scalar or verified native record layout. String
+elements use `struct meo_utf8_view` with `const char *bytes` and
+`size_t length`. ID arrays use `uint64_t`. A provider list becomes a
+read-only ID array and count. Row lengths sum exactly to the flat count.
+Empty rows are valid. No descriptor can point to another descriptor.
+
+A [plain text record](syntax.md#ordered-synchronous-replies) uses a flat
+array of views in row order, then field declaration order. Count every
+view against the entry limit. Reject an incomplete final group. A null
+pointer with zero length denotes an empty string. No field can be absent.
+Charge the view array, logical Meo record storage and UTF-8 bytes to
+one budget, including any other arrays and text in the dispatch.
+This form shares 1 MiB by default. Validate all ranges and UTF-8 before
+construction. Put each zeroed record in the tracked list before the first
+field copy so the ordinary record destructor can release a partial row.
+No managed struct layout crosses the C interface.
 
 1. Validate records against the actual target headers. A complete record
-   may occupy at most 4,096 bytes. Existing member, extent, offset,
+   may occupy at most 8,192 bytes. The sum of direct input records and
+   the answer is at most 20,480 bytes. Larger data needs an explicit
+   adapter. A build-time task stack check covers the bridge estimate.
+   The provider and handler are responsible for their own call depth. Existing member, extent, offset,
    alignment and identity checks apply recursively. Pointers, bitfields,
-   unions, flexible arrays, managed fields and unverified layouts need
-   adapters. Field copies never use padding as data.
-2. For text the combined input and answer budget is 1,048,576 UTF-8
+   unions, flexible arrays, managed fields in a direct C value and
+   unverified layouts need adapters. Field copies never use padding as data.
+2. By default the combined text input and answer budget is 1,048,576 UTF-8
    bytes per callback. Preserve embedded NUL. Validate and materialize
    independent inputs before the handler. A zero-length range can use
    null. The caller owns the output buffer and a separate aligned length
@@ -646,7 +682,15 @@ generic function pointer casts are permitted.
    publish bytes and length. Capacity failure leaves both untouched.
    There is no length probe, implicit retry or truncation. Input and
    output bytes may overlap because all input reads finish first.
-3. Copy at most 1,024 elements per snapshot in supplied order. Map
+3. By default copy at most 1,024 elements per array, with a separate
+   1,048,576-byte aggregate array budget unless the dispatch includes
+   a plain text record list as described above. Optional `limits(bytes, entries)`
+   immediately after the ordered marker sets a single payload allowance
+   shared by arrays, text and staged answers per dispatch. Each argument
+   is a positive integer literal. The maxima are 16,777,216 and 65,536.
+   The separately live provider ID arrays share a call-level byte allowance
+   of the same size. Metadata, managed storage capacity and weak controls
+   use additional memory. These are payload limits, not heap quotas. Map
    counts must match. Reject duplicate map keys and set entries.
    Count and address arithmetic, alignment and null checks precede
    array reads. Native code guarantees readable, stable ranges through
@@ -666,6 +710,18 @@ generic function pointer casts are permitted.
    at the exit checkpoint. Retire the active ticket before releasing
    argument observations or forwarding a pending exception. No cleanup
    step needs another allocation.
+6. A Boolean output handler receives a fresh private collection. The
+   bridge stages all elements in order before publication. Map capacities
+   are independent. All output buffers and the written count must be
+   disjoint, correctly aligned and writable. On rejection, throw or
+   cancellation every buffer and the count retain their prior contents.
+   An ID output selects a live matching individual registration. C cannot
+   keep it beyond the provider call.
+7. For larger streams use an explicit [chunk adapter](../../tests/fixtures/reply18/provider.c).
+   Submit complete UTF-8 scalars only. The provider must handle a split
+   scalar between reads, require forward progress, stop at the first error
+   and commit its own unpublished staging only at end of input. A successful
+   individual reply cannot roll back an earlier one.
 
 The experimental iOS Simulator host uses a separate, fixed lifecycle bridge,
 not the general C callback ABI described here. It invokes `main()` during

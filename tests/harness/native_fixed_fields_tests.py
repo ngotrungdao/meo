@@ -81,6 +81,14 @@ def direct(compiler, root, sanitize):
     run(compiler, "build", "--debug", cwd=app)
     require(run(app / "build/debug" / ("direct" + compiler.suffix), cwd=app) == "42", "debug")
     print("PASS direct release/debug by-value, inout, order and unwind", flush=True)
+    named = source.replace('extern "C" struct Local', 'final int64 v_count = 1 + 2;\nextern "C" struct Local').replace("c_int[3]", "c_int[v_count]")
+    put(path, named)
+    require(run(compiler, "run", cwd=app) == "42", "named bound")
+    put(path, source.replace("Envelope v_box = Envelope", "final Envelope v_box = Envelope"))
+    for action in ("check", "build"):
+        denied = invoke(compiler, app, action)
+        require(denied.returncode and "final" in denied.stderr, denied)
+    put(path, source)
     lines = diagnostics(compiler, app, path, source)
     p = SimpleNamespace(root=root, compiler=compiler)
     def emit(program):

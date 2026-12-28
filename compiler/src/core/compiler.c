@@ -300,6 +300,7 @@ static int generate_source(void *data) {
         }
     validate_generic_struct_names();
     validate_selective_imports(units);
+    validate_module_finals();
     specialize_functions();
     validate_functions(!build.emit_only);
     /* A diagnostic request ends after semantic analysis. Only an emitting

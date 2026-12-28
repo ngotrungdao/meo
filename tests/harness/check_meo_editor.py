@@ -92,6 +92,12 @@ def main():
         if name not in syntax.get("repository", {}):
             raise RuntimeError("grammar repository is missing " + name)
 
+    reply, limits = syntax["repository"]["native-replies"]["patterns"]
+    sample = "c_reply<(copy List<uint8>), bool> limits(2048, 1025) v_cb"
+    assert re.match(reply["match"], sample)
+    assert re.search(limits["match"], sample).group(1) == "limits"
+    assert not re.search(limits["match"], "return limits(1, 2);")
+    assert not re.search(reply["match"], "int64 c_reply = 1;")
     declaration, jump = syntax["repository"]["loop-labels"]["patterns"]
     assert declaration["name"] == jump["captures"]["2"]["name"] == "entity.name.label.meo"
     assert jump["captures"]["1"]["name"] == "keyword.control.meo"

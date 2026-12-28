@@ -59,6 +59,7 @@ import std.console { print };
 extern "C" void checkpoint();
 extern "C" void verifyPause();
 
+final int64 v_twelve = 3 * 4;
 struct Pair { int64 v_x; int64 v_y; }
 enum Color : uint8 { Red = 1, Green = 2 }
 
@@ -80,9 +81,9 @@ class Counter {
 }
 
 int64 inspect(int64 v_a, int64 v_b) {
-    Pair v_pair = Pair(11, 12);
+    final Pair v_pair = Pair(11, v_twelve);
     Box v_box = Box(v_pair);
-    string v_text = "héllo🌍";
+    final string v_text = "héllo🌍";
     string v_empty = "";
     string? v_none = null;
     string? v_some = "雪";

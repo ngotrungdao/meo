@@ -2,6 +2,14 @@
 
 > **Status:** current · **Authority:** current architecture · **Owner:** compiler
 
+The [final evaluator](../../compiler/src/sema/sema_finals.c) resolves
+module values through the existing function index and caches checked
+values on invocation-owned declarations. An internal zero-argument body
+retains ordinary import, reachability and type analysis. Scalar reads can
+lower directly to literals. [Constructor analysis](../../compiler/src/sema/sema_validation.c)
+joins possible initialization states and marks permitted first writes.
+Managed values reuse the normal owner and exception paths.
+
 **Scope:** compiler structure, runtime fragments, builds, tests, and platform
 work. This guide describes where to investigate, not a guarantee of
 cross-platform support or memory safety.

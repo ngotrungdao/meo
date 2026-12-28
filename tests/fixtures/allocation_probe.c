@@ -67,6 +67,9 @@ static void *track(void *pointer, size_t size) {
         fputs("allocation probe capacity exceeded\n", stderr);
         probe_exit(96);
     }
+#ifdef MEO_PROBE_TRACK
+    MEO_PROBE_TRACK(live_count, size);
+#endif
     live[live_count] = pointer;
     live_sizes[live_count++] = size;
     live_bytes += size;
@@ -139,6 +142,9 @@ static void probe_free(void *pointer) {
                 fputs("allocation accounting underflow\n", stderr);
                 probe_exit(97);
             }
+#ifdef MEO_PROBE_UNTRACK
+            MEO_PROBE_UNTRACK(i, live_count - 1, pointer, live_sizes[i]);
+#endif
             live_bytes -= live_sizes[i];
             --live_count;
             live[i] = live[live_count];
@@ -290,6 +296,14 @@ static int fail_worker_start(void);
 #define pthread_create(a,b,fn,d) (!strcmp(#fn, "meo_io_worker") && fail_worker_start() ? \
     0x12345678 : pthread_create(a,b,fn,d))
 #endif
+#endif
+#ifdef MEO_PROBE_ALLOCATOR_ORIGIN
+/* Preserve the original allocator and synchronization. The optional
+   observer sees the caller, not the address of a temporary expression. */
+#undef malloc
+#undef calloc
+#define malloc(n) (MEO_PROBE_ALLOCATOR_ORIGIN(__func__, #n), locked_malloc(n))
+#define calloc(n, s) (MEO_PROBE_ALLOCATOR_ORIGIN(__func__, #s), locked_calloc(n, s))
 #endif
 #define main sample_main
 #include "program.c"

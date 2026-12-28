@@ -143,8 +143,15 @@ Value emit_c_lower_reply(EmitCContext *ctx, Expression *e, Function *provider) {
         Value v = emit_c_value_argument(ctx, bound[i].parameter, bound[i].input);
         inputs = emit_c_format("%s%s, ", inputs, v.code);
     }
+    const char *callback = emit_c_function_name(handler);
+    if (handler->closure_signature) {
+        const char *name = emit_c_name("meo_v_", bound[last].input->token.text);
+        callback = emit_c_format("NULL, %s, %s.target", callback, name);
+    } else if (reply->reply_inputs) {
+        callback = emit_c_format("%s, NULL, NULL", callback);
+    }
     Value result = {emit_c_format("meo_reply_invoke%s(%s%s, %s)", emit_c_reply_suffix(reply),
-                                 inputs, emit_c_function_name(handler), emit_c_function_name(provider)),
+                                 inputs, callback, emit_c_function_name(provider)),
                     provider->type};
     result = emit_c_lowering_temporary(ctx, result);
     emit_c_lowering_cleanup_to(ctx, mark);
@@ -179,11 +186,13 @@ static void emit_callback_local(EmitCContext *ctx, Statement *s) {
              "NativePtr (c_callback_int64, NativePtr, c_callback_done)");
     if (!stop || !stop->external || stop->external_result != VOID || stop->parameters->type != NATIVE_PTR)
         fail("NativeCallback requires an external stop function with signature void (NativePtr)");
-    if (!handler || handler->external || handler->generic_template || handler->closure_invoke ||
+    Function *closure = third->callable_target;
+    if (closure && !closure->closure_signature) closure = NULL;
+    if (!closure && (!handler || handler->external || handler->generic_template || handler->closure_invoke ||
         handler->owner || handler->struct_owner || handler->type != VOID ||
-        handler->parameters->type != INTEGER || handler->parameters->named_parameter)
+        handler->parameters->type != INTEGER || handler->parameters->named_parameter))
         fail("NativeCallback requires a named non-generic Meo handler with signature void (int64)");
-    emit_c_reference(ctx, handler);
+    emit_c_reference(ctx, closure ? closure : handler);
     start->external_called = stop->external_called = 1;
     emit_c_note_native(ctx, start);
     emit_c_note_native(ctx, stop);
@@ -191,7 +200,13 @@ static void emit_callback_local(EmitCContext *ctx, Statement *s) {
     const char *owner = emit_c_name("meo_owner_", s->token.text);
     fprintf(ctx->output, "    MeoOwner %s;\n    MeoNativeCallback *%s = meo_callback_new(&%s, %s, %s, %s);\n",
             owner, emit_c_name("meo_v_", s->token.text), owner, emit_c_function_name(start),
-            emit_c_function_name(stop), emit_c_function_name(handler));
+            emit_c_function_name(stop), closure ? "NULL" : emit_c_function_name(handler));
+    if (closure) {
+        const char *slot = emit_c_name("meo_v_", s->token.text);
+        const char *source = emit_c_name("meo_v_", third->token.text);
+        fprintf(ctx->output, "    if (%s->registration) { %s->invoke = %s; %s->environment = %s.target; }\n",
+                slot, slot, emit_c_function_name(closure), slot, source);
+    }
     bind_declaration(s, OBJECT, NULL);
     flow_invalidate_receiver();
     meo_context->locals->native_resource_release = stop;
@@ -494,5 +509,6 @@ void emit_c_statement_declare(EmitCContext *ctx, Statement *s) {
     }
     emit_c_lowering_cleanup_to(ctx, boundary);
     bind_token(&s->token, s->type);
+    meo_context->locals->final_site = s->final_site;
     meo_context->locals->exception_frame_storage = s->exception_frame_storage;
 }

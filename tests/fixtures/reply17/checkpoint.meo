@@ -11,6 +11,11 @@ void main() {
             yield();
         }
         yield();
+        {
+            Task<void> s_second = async { unsafe { exercise(4); } };
+            yield();
+        }
+        yield();
         if (exercise(3) == 42) { print(42); }
     }
 }

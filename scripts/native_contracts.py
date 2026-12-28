@@ -32,40 +32,97 @@ def explanation(value):
             "a specific reason is required")
 
 
+def snapshot_types(slot, text_records=()):
+    if slot.startswith("copy List<") and slot[-1:] == ">":
+        t = slot[10:-1]
+        if t.startswith("embed List<") and t.endswith(">"):
+            require(t[11:-1] in REPLY_ABI, "expected embedded scalar rows")
+            return [t[11:-1], "uint64"]
+        require(t in REPLY_ABI or t == "string" or t in text_records or (t.startswith("weak ") and IDENT.fullmatch(t[5:])) or
+                (t.startswith("struct ") and IDENT.fullmatch(t[7:])), "invalid list snapshot element")
+        return [t]
+    if slot.startswith("copy Set<") and slot[-1:] == ">":
+        items = [slot[9:-1]]
+    elif slot.startswith("copy Map<") and slot[-1:] == ">":
+        items = slot[9:-1].split(", ")
+        require(len(items) == 2, "expected map key and value")
+    else:
+        return []
+    require(all(t in REPLY_ABI for t in items) and items[0] not in ("float32", "float64"),
+            "invalid scalar snapshot key or value")
+    return items
+
+
 def ordered_reply(spec):
     """Pin the logical slots independently of the flattened C prototype."""
     fields(spec, ("lifetime", "thread", "reentrant", "stop", "cleanup", "provider",
-                  "result", "inputs", "output"), ("text", "snapshots", "handles"))
+                  "result", "inputs", "output"), ("text", "snapshots", "handles", "limits", "text_records", "borrow"))
     provider, inputs, result, out = spec["provider"], spec["inputs"], spec["result"], spec["output"]
-    require(isinstance(provider, list) and len(provider) <= 4 and
-            isinstance(inputs, list) and 1 <= len(inputs) <= 4, "reply arity is outside the approved range")
+    require(isinstance(provider, list) and len(provider) <= 30 and
+            isinstance(inputs, list) and 1 <= len(inputs) <= 30, "reply arity is outside the approved range")
     slots = [*provider, *inputs, result, out]
     require(all(isinstance(t, str) for t in slots), "expected reply slot names")
+    if "borrow bytes" in inputs:
+        require(inputs == ["borrow bytes"] and out in REPLY_ABI and
+                spec.get("borrow") == dict(access="read", unit="bytes", stable=True, retain=False,
+                                           release="after-dispatch"), "invalid borrowed byte contract")
+    else:
+        require("borrow" not in spec, "unexpected borrow contract")
     handles = [t for t in provider if t.startswith("weak ")]
-    containers = ("copy List<int64>", "copy Map<int64, int64>", "copy Set<int64>")
+    rows = spec.get("text_records", {})
+    require(isinstance(rows, dict) and (rows or "text_records" not in spec), "expected text record layouts")
+    for name, members in rows.items():
+        require(isinstance(name, str) and IDENT.fullmatch(name) and name not in REPLY_ABI and
+                name != "string" and f"copy List<{name}>" in inputs, "invalid text record name or slot")
+        require(isinstance(members, list) and members and
+                all(isinstance(f, str) and IDENT.fullmatch(f) and f.startswith("v_") and len(f) > 2
+                    for f in members) and len(set(members)) == len(members), "invalid text record fields")
+    containers = [t for t in inputs if snapshot_types(t, rows)]
+    lists = [t for t in handles if t.startswith("weak List<")]
+    for item in lists:
+        require(item[-1:] == ">" and ((item.startswith("weak List<weak ") and IDENT.fullmatch(item[15:-1])) or
+                (item.startswith("weak List<embed ") and IDENT.fullmatch(item[16:-1]))), "invalid ID list")
+    for item in containers:
+        if item.startswith("copy List<weak "):
+            name = item[15:-1]
+            require(f"weak List<weak {name}>" in lists or f"weak List<embed {name}>" in lists,
+                    "unbound weak ID list")
+    if "limits" in spec:
+        fields(spec["limits"], ("bytes", "entries"))
+        size, count = spec["limits"]["bytes"], spec["limits"]["entries"]
+        require(type(size) is int and 1 <= size <= 16777216 and
+                type(count) is int and 1 <= count <= 65536, "invalid reply copy limits")
+    else:
+        size, count = 1048576, 1024
     require(result in REPLY_ABI and all(t in REPLY_ABI or t in handles for t in provider),
             "reply provider requires scalars or weak IDs and a scalar result")
-    require(all(t in REPLY_ABI or t in handles or t in containers or t == "copy string" or
+    require(all(t in REPLY_ABI or (t in handles and t not in lists) or t in containers or t in ("copy string", "borrow bytes") or
                 t.startswith("struct ") for t in inputs), "unsupported reply input or unbound weak ID")
-    require(out in REPLY_ABI or out == "copy string" or out.startswith("struct "),
+    output_items = snapshot_types(out)
+    if output_items:
+        require("string" not in output_items and "embed " not in out, "expected a flat output collection")
+        if out.startswith("copy List<weak "):
+            require(output_items[0] in handles, "expected a matching provider ID")
+    require(output_items or out in REPLY_ABI or out == "copy string" or out.startswith("struct "),
             "unsupported reply output")
     snapshots = any(t in containers for t in inputs)
     if handles or snapshots:
-        require(out in REPLY_ABI, "snapshots and weak IDs require a scalar answer")
-    if "copy string" in slots:
-        require(spec.get("text") == dict(encoding="UTF-8", unit="bytes", limit=1048576,
+        require(output_items or out in REPLY_ABI, "snapshots and weak IDs require a scalar answer")
+    if rows or "copy string" in slots or "copy List<string>" in slots:
+        require(spec.get("text") == dict(encoding="UTF-8", unit="bytes", limit=size,
                 input="copy", output="caller-buffer", capacity="argument", retain=False,
                 release="after-dispatch"), "reply requires an explicit UTF-8 copy contract")
     else:
         require("text" not in spec, "unexpected text contract")
-    if snapshots:
-        require(spec.get("snapshots") == dict(direction="input", count="per-array", order="insertion",
-                limit=1024, duplicate="reject", ownership="copy", release="after-dispatch"),
+    if snapshots or output_items:
+        direction = ("inout" if snapshots else "output") if output_items else "input"
+        require(spec.get("snapshots") == dict(direction=direction, count="per-array", order="insertion",
+                limit=count, duplicate="reject", ownership="copy", release="after-dispatch"),
                 "reply requires an explicit bounded snapshot contract")
     else:
         require("snapshots" not in spec, "unexpected snapshot contract")
     if handles:
-        require(all(IDENT.fullmatch(t[5:]) for t in handles) and
+        require(all(t in lists or IDENT.fullmatch(t[5:]) for t in handles) and
                 spec.get("handles") == dict(owner="caller", lifetime="call", access="weak-read",
                 expired="null", unknown="stop", retain=False, forward=False),
                 "reply requires an explicit call-only weak ID contract")
@@ -377,6 +434,35 @@ def check_releases(name, entry, contracts, api):
         require(ctype.get("base") == target.get("base") and ctype.get("tag") == target.get("tag")
                 and const_pointee(ctype) == const_pointee(target),
                 f"{label}: {release} does not match the owned pointee and constness")
+
+
+def final_declarations(constants):
+    lines = []
+    for name in sorted(constants):
+        item = constants[name]
+        require(item["width"] in (8, 16, 32, 64), "unsupported constant width")
+        prefix = "int" if item["signed"] else "uint"
+        lines.append(f'public final {prefix}{item["width"]} v_{name} = {item["value"]};')
+    return "\n".join(lines) + "\n"
+
+
+def draft_decisions(report):
+    """Draft with existing review fields. Never infer a pointer or call policy."""
+    functions = {}
+    for name in sorted(selection(report)):
+        item = report["discovery"]["api"].get(name, {})
+        if (item.get("kind") != "FunctionDecl" or not item.get("prototype") or
+                item.get("variadic") or item.get("convention") != "cdecl"):
+            functions[name] = {}
+            continue
+        result = item["result"]
+        kind = "void" if not result["pointer_depth"] and result.get("base") == "void" else (
+            "value" if scalar(result) else "?")
+        functions[name] = dict(call=dict(errors="?", blocking="?", thread="?"),
+                               result=dict(kind=kind),
+                               parameters=[dict(kind="value" if scalar(t) else "?")
+                                           for t in item["parameters"]])
+    return dict(schema=1, inspection=report["inspection"], rules={}, functions=functions)
 
 
 def selection(report):

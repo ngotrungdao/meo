@@ -172,6 +172,10 @@ typedef struct {
     MeoObject header;
     MeoCallbackRegistration *registration;
     void (*handler)(int64_t);
+    /* Borrowed from an enclosing strong local, never stored on the
+       shared registration. Only the owner task may inspect this pair. */
+    void (*invoke)(MeoWeakControl *, int64_t);
+    MeoWeakControl *environment;
 } MeoNativeCallback;
 
 static int meo_callback_post_int64(void *context, int64_t value) {
@@ -181,6 +185,8 @@ static int meo_callback_post_int64(void *context, int64_t value) {
 static void meo_callback_stop(MeoNativeCallback *owner) {
     MeoCallbackRegistration *registration = owner->registration;
     owner->registration = NULL;
+    owner->invoke = NULL;
+    owner->environment = NULL;
     if (registration) meo_callback_close(registration);
 }
 
@@ -217,7 +223,8 @@ static int meo_callback_dispatch(MeoNativeCallback *owner) {
     int64_t value;
     if (message.length != sizeof(value)) abort();
     memcpy(&value, message.bytes, sizeof(value));
-    owner->handler(value);
+    if (owner->invoke) owner->invoke(owner->environment, value);
+    else owner->handler(value);
     return 1;
 }
 #endif

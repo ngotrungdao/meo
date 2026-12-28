@@ -9,6 +9,12 @@ rule precedence and the [test inventory](../../tests/test_inventory.json) for
 verification.
 The latest stabilization candidate, its exact identity and unverified
 exclusions are recorded in [stabilization verification](stabilization.md).
+See [C interop status](c-interop-status.md) for package readiness,
+remaining limits and suggested validation projects.
+
+[Final declarations](../language/syntax.md#final-values) cover module
+values, initialized locals, value parameters and instance and static
+value fields. They preserve existing native `const` contracts.
 
 Meo is an experimental language compiled to C99 by a C compiler written in C.
 The primary verified host remains Windows x64. Linux x86-64 through WSL and
@@ -67,8 +73,11 @@ The current compiler supports:
   [Immediate replies](native-review.md#choose-where-a-callback-gets-its-answer)
   support [`c_reply<Input, Output>`](../language/syntax.md#synchronous-scalar-replies) for named scalar handlers
   on the calling thread. [Ordered replies](../language/syntax.md#ordered-synchronous-replies)
-  also support up to four inputs, verified native records, explicit UTF-8
-  copies, bounded integer snapshots and call-only weak IDs. The
+  support 32 positions per expanded C prototype, verified records, explicit
+  UTF-8 copies, typed snapshots, private collection outputs, scoped captures,
+  call-only IDs, staged scalar edits, sequential scalar snapshot iteration
+  and scoped read-only byte inputs. Authors can start with
+  [`meo-bind draft`](native-review.md#from-inspection-to-a-scalar-binding). The
   [review format](native-review.md#generate-an-ordered-synchronous-reply)
   separates provider results from handler answers. Retained synchronous
   handlers, arbitrary closures and public byte events remain deferred.
@@ -139,6 +148,11 @@ The current compiler supports:
   Versions 1 and 2 retain their single-owner behavior. The separate
   [reply contract](native-review.md#generate-a-synchronous-scalar-reply)
   requires a provider that stops and cleans up before returning.
+  [Ordered replies](../language/syntax.md#ordered-synchronous-replies) include
+  typed collections, staged outputs and input lists of non-null string
+  records. Larger payloads require explicit limits. Queued handlers may borrow a
+  local closure on their owner task.
+  Direct foreign-thread invocation and blocking replies remain unsupported.
   An independent [Nuklear package](native-review.md#exercise-an-immediate-mode-package)
   demonstrates generated input and widget operations, a Meo counter
   and UTF-8 editor, and a package-owned software renderer.

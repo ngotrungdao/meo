@@ -87,6 +87,7 @@ typedef struct {
 
 IndexAccess resolve_index(Expression *e, int write);
 void validate_structs(void);
+void verify_final_fields(Binding *fields, Function *ctor);
 void infer_struct_mutation(void);
 
 #endif

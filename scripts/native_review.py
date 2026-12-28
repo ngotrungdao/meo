@@ -478,6 +478,9 @@ def main():
     cmd.add_argument("output", type=Path)
     cmd.add_argument("--prefix", required=True)
     cmd.add_argument("--slots", type=int, required=True)
+    cmd = sub.add_parser("draft", help="create incomplete decisions from a verified inspection")
+    cmd.add_argument("report", type=Path)
+    cmd.add_argument("output", type=Path)
     cmd = sub.add_parser("review", help="validate and expand explicit per-function author decisions")
     cmd.add_argument("report", type=Path)
     cmd.add_argument("output", type=Path)
@@ -498,6 +501,7 @@ def main():
             cmd.add_argument("--symbols", nargs="+", default=[],
                              help="explain each requested symbol and limit scalar candidates")
         if action == "verify-constants":
+            cmd.add_argument("--finals", type=Path, help="create public final declarations for verified integer constants")
             cmd.add_argument("--assertions", type=Path,
                              help="publish C checks to include after the reviewed header")
         if action in ("generate", "generate-package"):
@@ -535,12 +539,29 @@ def main():
     elif args.action == "inspect":
         publish(args.output, encode(review.generate(args.header, args.constants, args.public_root,
                                                     args.symbols, args.provider_version_file, args.delivery)))
+    elif args.action == "draft":
+        from native_author import replay
+        from native_contracts import draft_decisions
+        data = encode(draft_decisions(replay(review, read_document(args.report))))
+        with tempfile.TemporaryDirectory(dir=args.output.parent) as folder:
+            staged = Path(folder) / "draft.json"
+            staged.write_bytes(data)
+            os.link(staged, args.output)
     elif args.action == "review":
         result = review_document(review, read_document(args.report), read_document(args.decisions))
         publish(args.output, encode(result))
         print(encode(result["contracts"]).decode(), end="")
     elif args.action == "verify-constants":
-        checks = review.verify_constants(args.header, json.loads(args.report.read_bytes()))
+        report = read_document(args.report)
+        checks = review.verify_constants(args.header, report)
+        if args.finals:
+            from native_contracts import final_declarations
+            if args.assertions:
+                raise ValueError("choose assertions or finals")
+            with tempfile.TemporaryDirectory(dir=args.finals.parent) as folder:
+                staged = Path(folder) / "finals.meo"
+                staged.write_bytes(final_declarations(report["constants"]).encode())
+                os.link(staged, args.finals)
         if args.assertions:
             publish(args.assertions, checks)
     elif args.action == "generate-package":

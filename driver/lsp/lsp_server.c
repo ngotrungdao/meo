@@ -658,9 +658,12 @@ static int handle_hover(MeoLspServer *server, const MeoJson *id,
             meo_lsp_utf16_position(target_text, target_length, symbol->begin,
                                    &line, &character);
         char markdown[2048];
+        if (!type) type = "";
+        const char *value = !strcmp(symbol->kind, "constant") ? strstr(type, " = ") : NULL;
         int length = snprintf(markdown, sizeof(markdown),
-                              "```meo\n%s %s\n```\n\nkind: %s\n",
-                              type ? type : "", symbol->name, symbol->kind);
+                              "```meo\n%.*s %s%s\n```\n\nkind: %s\n",
+                              value ? (int)(value - type) : -1, type,
+                              symbol->name, value ? value : "", symbol->kind);
         if (length < 0) length = 0;
         size_t used = (size_t)length < sizeof(markdown) ? (size_t)length : sizeof(markdown) - 1;
         if (symbol->owner[0]) {
@@ -696,6 +699,7 @@ static int handle_hover(MeoLspServer *server, const MeoJson *id,
 
 static long long symbol_kind_number(const char *kind) {
     if (!strcmp(kind, "module_alias")) return 2;
+    if (!strcmp(kind, "constant")) return 14;
     if (!strcmp(kind, "function") || !strcmp(kind, "task") ||
         !strcmp(kind, "isolate") || !strcmp(kind, "external"))
         return 12;
