@@ -64,11 +64,49 @@ def payload(install, target):
                 yield path.relative_to(install).as_posix(), path
 
 
-def package(install, output):
+def verify_author(stream, target, expected):
+    """Check the pinned author and its executable header without launching it."""
+    prefix = stream.read(65536)
+    digest = hashlib.sha256(prefix)
+    for block in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(block)
+    if digest.hexdigest() != expected:
+        raise RuntimeError("author digest differs from the selected build")
+    if target == "windows-x64":
+        pe = int.from_bytes(prefix[60:64], "little")
+        valid = (prefix.startswith(b"MZ") and pe >= 64 and
+                 prefix[pe:pe+6] == b"PE\0\0\x64\x86" and prefix[pe+24:pe+26] == b"\x0b\x02")
+    elif target == "linux-x64":
+        valid = prefix.startswith(b"\x7fELF\x02\x01") and prefix[18:20] == b"\x3e\0" and prefix[16:18] in (b"\x02\0", b"\x03\0")
+    elif target == "macos-arm64":
+        valid = prefix.startswith(b"\xcf\xfa\xed\xfe\x0c\0\0\x01") and prefix[12:16] == b"\x02\0\0\0"
+    else:
+        valid = False
+    if not valid:
+        raise RuntimeError("author executable does not match " + target)
+    return expected
+
+
+def check_author_install(install, target, expected):
+    path = install / ("meo-bind.exe" if target == "windows-x64" else "meo-bind")
+    if path.is_symlink() or not path.is_file() or not os.access(path, os.X_OK):
+        raise RuntimeError("selected author is missing or not executable")
+    with path.open("rb") as stream:
+        verify_author(stream, target, expected)
+
+
+def package(install, output, *, author_sha256=None):
     target = host()
     windows = target == "windows-x64"
     if output.name != filename(target):
         raise RuntimeError("expected " + filename(target))
+    selected = install / ("meo-bind.exe" if windows else "meo-bind")
+    if author_sha256 is None and selected.is_file() and not selected.is_symlink():
+        author_sha256 = file_digest(selected)
+    if selected.is_symlink():
+        raise RuntimeError("unexpected author symlink")
+    if author_sha256 is not None:
+        check_author_install(install, target, author_sha256)
     verified = verify_install(install, ROOT)
     if windows:
         verify_toolchain(install)
@@ -102,12 +140,12 @@ def package(install, output):
                 header = tarfile.TarInfo("release.json")
                 header.size = len(data)
                 writer.addfile(header, io.BytesIO(data))
-        result = archive_record(staged)
+        result = archive_record(staged, author_sha256=author_sha256)
         staged.replace(output)
     print(json.dumps(result, indent=2), flush=True)
 
 
-def archive_record(path):
+def archive_record(path, *, author_sha256=None):
     target = next((k for k in HOSTS if path.name == filename(k)), None)
     if not target:
         raise RuntimeError("unknown archive version or host: " + path.name)
@@ -116,11 +154,18 @@ def archive_record(path):
     hashes, metadata, sizes = {}, {}, {}
     manifest = "stdlib/" + MANIFEST
 
+    author = "meo-bind.exe" if windows else "meo-bind"
+
     def consume(name, size, stream, link=None):
         checked_name(name)
         if name in sizes:
             raise RuntimeError("duplicate entry: " + name)
         sizes[name] = size
+        if name == author and author_sha256 is not None:
+            if link is not None:
+                raise RuntimeError("unexpected author symlink")
+            hashes[name] = verify_author(stream, target, author_sha256)
+            return
         if link is not None:
             hashes[name] = link_record(name, link)
             return
@@ -158,6 +203,8 @@ def archive_record(path):
                 if member.issym():
                     consume(member.name, 0, None, member.linkname)
                 elif member.isfile():
+                    if member.name == author and author_sha256 is not None and not member.mode & 0o111:
+                        raise RuntimeError("archived author is not executable")
                     consume(member.name, member.size, archive.extractfile(member))
                 else:
                     raise RuntimeError("unsupported archive entry: " + member.name)
@@ -176,6 +223,8 @@ def archive_record(path):
     for name, relative in NOTICES_IN_TREE.items():
         if hashes.get(name) != file_digest(ROOT / relative):
             raise RuntimeError("missing or stale notice: " + name)
+    if author_sha256 is not None and author not in hashes:
+        raise RuntimeError("selected author missing from archive")
     info = metadata[manifest]
     parts = info["components"]
     if (parts["compiler"]["path"] != binary or parts["compiler"]["sha256"] != hashes[binary]
@@ -204,5 +253,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True, help="New candidate directory")
+    parser.add_argument("--author-sha256", help="require the matching fresh author from the build step")
     args = parser.parse_args()
-    package(args.install.resolve(), args.output.resolve() / filename(host()))
+    expected = args.author_sha256
+    if expected is not None and len(expected) != 64:
+        parser.error("missing or invalid author digest")
+    package(args.install.resolve(), args.output.resolve() / filename(host()), author_sha256=expected)

@@ -1,0 +1,58 @@
+module toml;
+import std.text;
+
+public exception TomlError { string v_path; string v_reason; }
+extern "C" atomic_safe c_owned uint8 meoConfigParse(const nativebuffer v_source, int64 v_size);
+extern "C" atomic_safe void meoConfigDrop(c_inout uint8 v_state);
+extern "C" atomic_safe int64 meoConfigRead(nativeresource v_state, const nativebuffer v_path, int64 v_n, int64 v_mode, int64 v_index, nativebuffer v_data, int64 v_size);
+
+public class Document {
+    NativeResource<meoConfigDrop> _e_state;
+
+    constructor(string v_source, int64 v_limit) {
+        int64 v_n = v_source.byteLength();
+        if (v_n > v_limit || v_n > 2147483600) { throw TomlError("", "size"); }
+        NativeBuffer s_src = new NativeBuffer(v_n);
+        int64 v_written = text.encodeUtf8(v_source, s_src, 0);
+        NativeBuffer s_error = new NativeBuffer(200);
+        unsafe {
+            NativeResource s_doc = new NativeResource(meoConfigParse(s_src, v_written), meoConfigDrop);
+            if (!s_doc.isOpen()) { throw TomlError("", "allocation"); }
+            int64 v_len = meoConfigRead(s_doc, s_src, 0, 0, 0, s_error, 200);
+            if (v_len > 0) {
+                int64 v_at = meoConfigRead(s_doc, s_src, 0, 7, 0, s_error, 200);
+                int64 v_size = meoConfigRead(s_doc, s_src, 0, 8, 0, s_error, 200);
+                string v_key = text.decodeUtf8(s_src, v_at, v_size);
+                throw TomlError(v_key, text.decodeUtf8(s_error, 0, v_len));
+            }
+            this._e_state = transfer s_doc;
+        }
+    }
+
+    string _read(string v_path, int64 v_mode, int64 v_index) {
+        NativeBuffer s_path = new NativeBuffer(v_path.byteLength());
+        int64 v_n = text.encodeUtf8(v_path, s_path, 0);
+        NativeBuffer s_out = new NativeBuffer(32);
+        int64 v_len = 0;
+        unsafe {
+            v_len = meoConfigRead(this?._e_state, s_path, v_n, v_mode, v_index, s_out, 32);
+            if (v_len > 32) {
+                s_out.resize(v_len);
+                if (meoConfigRead(this?._e_state, s_path, v_n, v_mode, v_index, s_out, v_len) != v_len) {
+                    throw TomlError(v_path, "read");
+                }
+            }
+        }
+        if (v_len == -1) { throw TomlError(v_path, "missing"); }
+        if (v_len == -2) { throw TomlError(v_path, "wrong type"); }
+        if (v_len < 0) { throw TomlError(v_path, "invalid path"); }
+        return text.decodeUtf8(s_out, 0, v_len);
+    }
+
+    string kind(string v_path) { return this?._read(v_path, 1, 0) ?? ""; }
+    string stringAt(string v_path) { return this?._read(v_path, 2, 0) ?? ""; }
+    int64 integerAt(string v_path) { return (this?._read(v_path, 3, 0) ?? "").parseInt64(); }
+    bool booleanAt(string v_path) { return (this?._read(v_path, 4, 0) ?? "").parseBool(); }
+    int64 count(string v_path) { return (this?._read(v_path, 5, 0) ?? "").parseInt64(); }
+    string keyAt(string v_path, int64 v_index) { return this?._read(v_path, 6, v_index) ?? ""; }
+}

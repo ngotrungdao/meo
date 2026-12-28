@@ -1,0 +1,109 @@
+module bytes;
+import std.text;
+
+public exception ByteError { string v_operation; int64 v_offset; }
+
+void _range(int64 v_size, int64 v_at, int64 v_n) {
+    if (v_at < 0 || v_at > v_size || v_n < 0 || v_n > v_size - v_at) {
+        throw ByteError("range", v_at);
+    }
+}
+
+// Separate buffers follow the scoped borrow rules. Use move for overlap.
+public void copyRange(const NativeBuffer s_src, int64 v_from, NativeBuffer s_dst, int64 v_to, int64 v_n) {
+    _range(s_src.count(), v_from, v_n);
+    _range(s_dst.count(), v_to, v_n);
+    int64 v_i = 0;
+    while (v_i < v_n) {
+        s_dst[v_to + v_i] = s_src[v_from + v_i];
+        v_i = v_i + 1;
+    }
+}
+
+public void moveRange(NativeBuffer s_data, int64 v_from, int64 v_to, int64 v_n) {
+    _range(s_data.count(), v_from, v_n);
+    _range(s_data.count(), v_to, v_n);
+    int64 v_i = 0;
+    while (v_i < v_n) {
+        int64 v_j = v_i;
+        if (v_to > v_from) { v_j = v_n - 1 - v_i; }
+        s_data[v_to + v_j] = s_data[v_from + v_j];
+        v_i = v_i + 1;
+    }
+}
+
+public int64 compare(const NativeBuffer s_a, const NativeBuffer s_b) {
+    int64 v_i = 0;
+    while (v_i < s_a.count() && v_i < s_b.count()) {
+        if (s_a[v_i] != s_b[v_i]) { return s_a[v_i] - s_b[v_i]; }
+        v_i = v_i + 1;
+    }
+    return s_a.count() - s_b.count();
+}
+
+public class Cursor {
+    int64 _v_at;
+    final int64 _v_limit;
+
+    constructor(int64 v_limit) {
+        if (v_limit < 0) { throw ByteError("limit", v_limit); }
+        this._v_limit = v_limit;
+    }
+
+    int64 position() { return (this?._v_at ?? 0); }
+    void reset() { this?._v_at = 0; }
+
+    void reserve(const NativeBuffer s_data, int64 v_n) {
+        _range((this?._v_limit ?? 0), (this?._v_at ?? 0), v_n);
+        _range(s_data.count(), (this?._v_at ?? 0), v_n);
+    }
+
+    void advance(const NativeBuffer s_data, int64 v_n) {
+        this?.reserve(s_data, v_n);
+        this?._v_at = (this?._v_at ?? 0) + v_n;
+    }
+
+    void append(NativeBuffer s_data, string v_text) {
+        this?.reserve(s_data, v_text.byteLength());
+        int64 v_n = text.encodeUtf8(v_text, s_data, (this?._v_at ?? 0));
+        this?._v_at = (this?._v_at ?? 0) + v_n;
+    }
+
+    uint64 read(const NativeBuffer s_data, int64 v_width, bool v_little) {
+        this?.reserve(s_data, v_width);
+        if (v_width < 1 || v_width > 8) { throw ByteError("width", (this?._v_at ?? 0)); }
+        int64 v_i = 0;
+        uint64 v_value = 0;
+        while (v_i < v_width) {
+            int64 v_j = v_i;
+            if (v_little) { v_j = v_width - 1 - v_i; }
+            v_value = v_value * 256 + s_data[(this?._v_at ?? 0) + v_j].toUInt64();
+            v_i = v_i + 1;
+        }
+        this?._v_at = (this?._v_at ?? 0) + v_width;
+        return v_value;
+    }
+
+    void write(NativeBuffer s_data, uint64 v_value, int64 v_width, bool v_little) {
+        this?.reserve(s_data, v_width);
+        if (v_width < 1 || v_width > 8) { throw ByteError("width", (this?._v_at ?? 0)); }
+        uint64 v_check = v_value;
+        int64 v_i = 0;
+        while (v_i < v_width) {
+            v_check = v_check / 256;
+            v_i = v_i + 1;
+        }
+        if (v_check != 0) { throw ByteError("overflow", (this?._v_at ?? 0)); }
+        v_i = 0;
+        while (v_i < v_width) {
+            int64 v_j = v_i;
+            if (!v_little) { v_j = v_width - 1 - v_i; }
+            s_data[(this?._v_at ?? 0) + v_j] = (v_value % 256).toInt64();
+            v_value = v_value / 256;
+            v_i = v_i + 1;
+        }
+        this?._v_at = (this?._v_at ?? 0) + v_width;
+    }
+}
+
+

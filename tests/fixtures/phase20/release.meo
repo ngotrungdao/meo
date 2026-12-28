@@ -1,0 +1,44 @@
+import std.console { print };
+import std.filesystem;
+import std.paths;
+import std.hash;
+import std.json;
+import std.zip;
+import std.text;
+import std.order;
+
+exception Rejected {}
+
+string field(json.Document w_doc, string v_name) {
+    json.Node v_root = w_doc?.root() ?? json.Node(null, 0);
+    json.Node v_node = w_doc?.child(v_root, v_name) ?? v_root;
+    return w_doc?.value(v_node) ?? "";
+}
+
+void main() {
+    json.Document s_old = new json.Document(filesystem.readText("before.json", 4096), 4096, 64, 8);
+    json.Document s_new = new json.Document(filesystem.readText("after.json", 4096), 4096, 64, 8);
+    if (field(s_old, "name") != "data.bin" || field(s_new, "name") != "data.bin" ||
+        order.compareInteger(field(s_old, "version"), field(s_new, "version"), 40) >= 0) {
+        throw Rejected();
+    }
+    NativeBuffer s_payload = new NativeBuffer(4096);
+    int64 v_n = filesystem.readBytes("data.bin", s_payload);
+    hash.Sha256 s_digest = new hash.Sha256();
+    s_digest.update(s_payload, 0, v_n);
+    if (s_digest.finish() != field(s_new, "digest")) { throw Rejected(); }
+    List<zip.Entry> s_entries = new List<zip.Entry>();
+    s_entries.add(zip.Entry("empty/", 0, 0));
+    s_entries.add(zip.Entry("data.bin", 0, v_n));
+    NativeBuffer s_out = new NativeBuffer(8192);
+    int64 v_size = zip.store(s_entries, s_payload, s_out);
+    hash.Sha256 s_zip = new hash.Sha256();
+    s_zip.update(s_out, 0, v_size);
+    final string v_sha = s_zip.finish();
+    final string v_image = paths.join("images", v_sha + ".zip");
+    if (!filesystem.info(v_image).v_exists) { filesystem.publishNew(v_image, s_out, v_size); }
+    if (paths.linkCount(v_image) != 1 || hash.fileDigest(v_image, 8192) != v_sha) { throw Rejected(); }
+    if (filesystem.info("interrupt").v_exists) { throw Rejected(); }
+    filesystem.saveText("current.json", "{\"sha256\":\"" + v_sha + "\"}\n");
+    print(42);
+}

@@ -1,0 +1,172 @@
+module bindtool;
+
+import std.builder;
+import std.hash;
+import std.json;
+import std.toml;
+
+// Keep the generic JSON parser independent of the author's integer-only policy.
+void checkNumbers(json.Document w_doc, json.Node v_node) {
+    List<json.Node> s_parents = new List<json.Node>();
+    while (true) {
+        json.Kind v_kind = w_doc?.kind(v_node) ?? throw ReviewError("expired document");
+        if (v_kind == json.Kind.Number) {
+            final Wide v_checked = authorInteger(w_doc?.value(v_node) ?? throw ReviewError("expired document"));
+        }
+        json.Node? v_next = null;
+        if (v_kind == json.Kind.Array || v_kind == json.Kind.Object) {
+            v_next = w_doc?.first(v_node);
+            if (v_next != null) { s_parents.add(v_node); }
+        }
+        while (v_next == null && s_parents.count() > 0) {
+            int64 v_top = s_parents.count() - 1;
+            json.Node v_parent = s_parents[v_top];
+            v_next = w_doc?.next(v_parent, v_node);
+            if (v_next == null) {
+                s_parents.removeAt(v_top);
+                v_node = v_parent;
+            }
+        }
+        if (v_next == null) { return; }
+        v_node = v_next ?? throw ReviewError("expired document");
+    }
+}
+
+string authorJson(string v_source, bool v_pretty, int64 v_limit) {
+    json.Document s_doc = new json.Document(v_source, v_limit, v_limit, 100);
+    checkNumbers(s_doc, s_doc.root());
+    // The writer owns a buffer of exactly the supplied size. Start near
+    // the input size, retaining the original output limit on every retry.
+    int64 v_capacity = v_limit;
+    if (v_source.byteLength() < v_limit / 4 && v_limit > 1024) {
+        v_capacity = v_source.byteLength() * 3 + 256;
+    }
+    while (true) {
+        try { return s_doc.encode(v_pretty, v_capacity); }
+        catch (json.JsonError v_write) {
+            if (v_write.v_reason != "output limit" || v_capacity == v_limit) { throw v_write; }
+            if (v_capacity > v_limit / 2) { v_capacity = v_limit; }
+            else { v_capacity = v_capacity * 2; }
+        }
+    }
+    throw ReviewError("document too large");
+}
+
+void quotedPart(builder.Builder w_out, string v_value, int64 v_limit) {
+    int64 v_left = v_limit - (w_out?.byteLength() ?? throw ReviewError("expired writer"));
+    // At most six ASCII bytes per input byte, plus the two quotes.
+    if (v_value.byteLength() < v_left / 6) { v_left = v_value.byteLength() * 6 + 2; }
+    w_out?.append(json.quote(v_value, v_left));
+}
+
+struct ManifestFrame {
+    string v_path;
+    int64 v_next;
+    int64 v_count;
+    bool v_table;
+}
+
+void convertManifest(toml.Document w_doc, builder.Builder w_out, int64 v_limit) {
+    List<ManifestFrame> s_stack = new List<ManifestFrame>();
+    string v_path = "";
+    while (true) {
+        if (s_stack.count() > 100) { throw ReviewError("JSON nesting limit"); }
+        string v_kind = w_doc?.kind(v_path) ?? throw ReviewError("expired manifest");
+        if (v_kind == "string") {
+            quotedPart(w_out, w_doc?.stringAt(v_path) ?? throw ReviewError("expired manifest"), v_limit);
+        } else if (v_kind == "int64") {
+            w_out?.appendInteger(w_doc?.integerAt(v_path) ?? throw ReviewError("expired manifest"));
+        } else if (v_kind == "bool") {
+            if (w_doc?.booleanAt(v_path) == true) { w_out?.append("true"); }
+            else { w_out?.append("false"); }
+        } else {
+            bool v_table = v_kind == "table";
+            if (v_table) { w_out?.append("{"); }
+            else if (v_kind == "array") { w_out?.append("["); }
+            else { throw ReviewError("unsupported manifest value"); }
+            int64 v_size = w_doc?.count(v_path) ?? throw ReviewError("expired manifest");
+            s_stack.add(ManifestFrame(v_path, 0, v_size, v_table));
+        }
+        while (s_stack.count() > 0) {
+            int64 v_index = s_stack.count() - 1;
+            ManifestFrame v_frame = s_stack[v_index];
+            if (v_frame.v_next == v_frame.v_count) {
+                if (v_frame.v_table) { w_out?.append("}"); } else { w_out?.append("]"); }
+                s_stack.removeAt(v_index);
+            } else {
+                if (v_frame.v_next > 0) { w_out?.append(","); }
+                string v_key = v_frame.v_next.toString();
+                if (v_frame.v_table) {
+                    v_key = w_doc?.keyAt(v_frame.v_path, v_frame.v_next) ?? throw ReviewError("expired manifest");
+                    quotedPart(w_out, v_key, v_limit);
+                    w_out?.append(":");
+                }
+                v_path = v_frame.v_path + "/" + v_key.replaceAll("~", "~0").replaceAll("/", "~1");
+                v_frame.v_next = v_frame.v_next + 1;
+                s_stack[v_index] = v_frame;
+                break;
+            }
+        }
+        if (s_stack.count() == 0) { return; }
+    }
+}
+
+string manifestJson(string v_source, int64 v_limit) {
+    toml.Document s_doc = new toml.Document(v_source, 1048576);
+    builder.Builder s_out = new builder.Builder(v_limit);
+    try { convertManifest(s_doc, s_out, v_limit); }
+    catch (toml.TomlError v_error) {
+        if (v_error.v_reason == "wrong type") { throw ReviewError("unsupported manifest value"); }
+        throw v_error;
+    }
+    return authorJson(s_out.snapshot(), false, v_limit);
+}
+
+// The minimal release receipt used by the reference comparison. No output
+// escapes until the whole document has been validated and encoded.
+struct ReceiptFile { string v_name; string v_digest; }
+
+class Receipt {
+    string v_platform;
+    string v_target;
+    List<ReceiptFile> e_files;
+    List<string> e_empty;
+
+    constructor(string v_platform, string v_target) {
+        this.v_platform = v_platform;
+        this.v_target = v_target;
+        this.e_files = new List<ReceiptFile>();
+        this.e_empty = new List<string>();
+    }
+
+    string encode(bool v_pretty, int64 v_limit) {
+        builder.Builder s_out = new builder.Builder(v_limit);
+        s_out.append("{\"target\":");
+        quotedPart(s_out, this?.v_target ?? throw ReviewError("expired receipt"), v_limit);
+        s_out.append(",\"format\":\"meo-native-release-1\",\"configuration\":{\"platform\":");
+        quotedPart(s_out, this?.v_platform ?? throw ReviewError("expired receipt"), v_limit);
+        s_out.append("},\"files\":{");
+        int64 v_i = 0;
+        while (v_i < (this?.e_files?.count() ?? 0)) {
+            ReceiptFile v_file = this?.e_files?.[v_i] ?? throw ReviewError("missing file");
+            if (v_i > 0) { s_out.append(","); }
+            quotedPart(s_out, v_file.v_name, v_limit);
+            s_out.append(":");
+            quotedPart(s_out, v_file.v_digest, v_limit);
+            v_i = v_i + 1;
+        }
+        s_out.append("},\"empty\":[");
+        v_i = 0;
+        while (v_i < (this?.e_empty?.count() ?? 0)) {
+            if (v_i > 0) { s_out.append(","); }
+            quotedPart(s_out, this?.e_empty?.[v_i] ?? throw ReviewError("missing directory"), v_limit);
+            v_i = v_i + 1;
+        }
+        s_out.append("]}");
+        return authorJson(s_out.snapshot(), v_pretty, v_limit);
+    }
+
+    string digest(int64 v_limit) {
+        return hash.sha256(this?.encode(false, v_limit) ?? throw ReviewError("expired receipt"));
+    }
+}

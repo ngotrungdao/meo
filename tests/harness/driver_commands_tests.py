@@ -158,6 +158,7 @@ def main():
             "        print(`count:${v_count}`);\n"
             "        int64 v_index = 0;\n"
             "        while (v_index < v_count) {\n"
+            "            if (process.argumentCount() != v_count || process.argumentAt(v_index) != process.argumentAt(v_index)) { process.setExitCode(2); return; }\n"
             "            print(`arg:${process.argumentAt(v_index)}`);\n"
             "            v_index = v_index + 1;\n"
             "        }\n"
@@ -166,8 +167,10 @@ def main():
             "        process.setExitCode(1);\n"
             "    }\n"
             "}\n", encoding="utf-8")
-        run(["run", "--", "alpha", "", "two words", "Bình"],
-            cwd=project, expect=(7, "count:4\narg:alpha\narg:\narg:two words\narg:Bình\n", ""))
+        values = ["alpha", "", "two words", "Bình", 'a"b', "tail with space\\", "😀", "*", "?"]
+        run(["run", "--", *values], cwd=project,
+            expect=(7, f"count:{len(values)}\n" + "".join(f"arg:{v}\n" for v in values), ""))
+        run(["run"], cwd=project, expect=(7, "count:0\n", ""))
         source.write_text("module cli_app; void main() { invalid }\n", encoding="utf-8")
         status, stdout, stderr = run(["run"], cwd=project)
         if status == 0 or stdout or not stderr:

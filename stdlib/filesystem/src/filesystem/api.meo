@@ -310,3 +310,50 @@ public string readTextAsync(string v_path, int64 v_maxBytes) {
     unsafe { v_count = s_state.runAsync(meoFsWorker, s_error, -1); }
     return _response(s_state, v_size, v_count, s_error);
 }
+
+
+extern "C" atomic_safe int64 meoFsPublishNew(nativebuffer v_state, int64 v_n, const nativebuffer v_data, int64 v_size, nativebuffer v_work, int64 v_space);
+
+// One handle covers all short reads, including the final overflow probe.
+public int64 readBytes(string v_path, NativeBuffer s_data) {
+    NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
+    int64 v_n = _path(v_path, s_state);
+    int64 v_used = 0;
+    unsafe {
+        NativeResource s_file = new NativeResource(meoFsOpenText(s_state, v_n, s_data.count()), meoFsCloseText);
+        if (!s_file.isOpen()) {
+            _check(s_state, meoFsField(s_state, 2), 0);
+            throw FileError("open", 0, false, 0);
+        }
+        v_used = meoFsFill(s_file, s_state, s_data, 0, s_data.count(), s_data.count());
+        int64 v_close = s_file.close() ?? 0;
+        if (v_close < 0) { v_close = v_close + 4294967296; }
+        if (v_used < 0) { throw FileError(_operation(v_used), meoFsField(s_state, 0), v_close != 0, v_close); }
+        if (v_close != 0) { throw FileError("close", v_close, true, v_close); }
+    }
+    return v_used;
+}
+
+void _publish(string v_path, const NativeBuffer s_data, int64 v_size, bool v_replace) {
+    if (v_size < 0 || v_size > s_data.count()) { throw FileError("length", 0, false, 0); }
+    NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
+    int64 v_n = _path(v_path, s_state);
+    int64 v_space = 0;
+    unsafe { v_space = meoFsSaveSpace(s_state, v_n); }
+    _check(s_state, v_space, 9223372036854775807);
+    NativeBuffer s_work = new NativeBuffer(v_space);
+    int64 v_status = 0;
+    unsafe {
+        if (v_replace) { v_status = meoFsSaveText(s_state, v_n, s_data, v_size, s_work, v_space); }
+        else { v_status = meoFsPublishNew(s_state, v_n, s_data, v_size, s_work, v_space); }
+    }
+    _check(s_state, v_status, 0);
+}
+
+public void saveBytes(string v_path, const NativeBuffer s_data, int64 v_size) {
+    _publish(v_path, s_data, v_size, true);
+}
+
+public void publishNew(string v_path, const NativeBuffer s_data, int64 v_size) {
+    _publish(v_path, s_data, v_size, false);
+}

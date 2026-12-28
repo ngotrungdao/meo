@@ -1,0 +1,116 @@
+module bindtool;
+import std.paths;
+import std.hash;
+import std.process;
+import std.filesystem;
+import std.json;
+import std.text;
+
+void cloneProbe(string v_image,string v_check) {
+    filesystem.createDirectory(v_check);
+    List<string> s_paths = new List<string>();
+    paths.walk(v_image,s_paths,64,65534,v_documentLimit);
+    for (string v_key in s_paths) {
+        if (v_key.endsWith("/")) { filesystem.createDirectory(v_check+"/"+v_key.trimSuffix("/")); }
+        else {
+            string v_src = v_image+"/"+v_key;
+            hash.copyVerified(v_src,v_check+"/"+v_key,hash.fileDigest(v_src,v_documentLimit),v_documentLimit);
+        }
+    }
+}
+
+void appendProbe(string v_path,string v_extra) {
+    string v_original = filesystem.readText(v_path,v_documentLimit);
+    filesystem.writeText(v_path,v_original+v_extra);
+}
+
+bool probeLocation(json.Document w_rows,json.Node v_row,string v_message,string v_ext,string v_key) {
+    if (w_rows?.child(v_row,v_key+"_line") == null) { return false; }
+    int64 v_start = part(w_rows,v_row,v_key+"_line").tryParseInt64() ?? -1;
+    int64 v_last = part(w_rows,v_row,v_key+"_end").tryParseInt64() ?? v_start;
+    string v_label = "bindings."+v_ext+":";
+    int64 v_at = v_message.indexOf(v_label);
+    while (v_at >= 0) {
+        v_message = v_message.slice(v_at+v_label.codePointCount(),v_message.codePointCount());
+        int64 v_sep = v_message.indexOf(":");
+        if (v_sep < 0) { return false; }
+        if (v_sep > 0 && v_sep < 20) {
+            int64 v_line = v_message.slice(0,v_sep).tryParseInt64() ?? -1;
+            if (v_start > 0 && v_line >= v_start && v_line <= v_last) { return true; }
+        }
+        v_at = v_message.indexOf(v_label);
+    }
+    return false;
+}
+
+void probeDriver(string v_compiler,string v_cwd,List<string> w_args,json.Document w_rows) {
+    try { final string v_output = captureText(v_compiler,w_args,v_cwd,""); }
+    catch (ReviewError v_error) {
+        string v_message = v_error.v_message;
+        json.Node v_top = w_rows?.root() ?? throw v_error;
+        List<string> s_names = new List<string>();
+        keyList(w_rows,v_top,s_names);
+        for (string v_symbol in s_names) {
+            json.Node v_row = field(w_rows,v_top,v_symbol);
+            bool v_found = w_rows?.child(v_row,"event_for") != null && v_message.contains(v_symbol);
+            if (w_rows?.child(v_row,"external") != null) {
+                v_found = v_found || probeLocation(w_rows,v_row,v_message,"meo","meo") ||
+                    probeLocation(w_rows,v_row,v_message,"h","header") || probeLocation(w_rows,v_row,v_message,"c","unit") ||
+                    v_message.contains(textField(w_rows,v_row,"external")) || v_message.contains(textField(w_rows,v_row,"local"));
+                if (w_rows?.child(v_row,"exports") != null) {
+                    json.Node v_exports = field(w_rows,v_row,"exports");
+                    List<string> s_exports = new List<string>();
+                    keyList(w_rows,v_exports,s_exports);
+                    for (string v_key in s_exports) {
+                        if (v_message.contains(v_key) || v_message.contains(textField(w_rows,v_exports,v_key))) { v_found = true; }
+                    }
+                }
+            }
+            if (v_found) { v_message = v_message+"\n"+textField(w_rows,v_row,"source")+": functions."+v_symbol; }
+        }
+        throw ReviewError(v_message);
+    }
+}
+
+void probeBindings(string v_compiler,string v_image,string v_module,string v_rows,string v_project) {
+    paths.TemporaryTree s_temp = new paths.TemporaryTree(paths.parent(v_image));
+    string v_root = s_temp.v_path;
+    json.Document s_rows = new json.Document(v_rows,v_documentLimit,v_documentLimit,100);
+    List<string> s_args = new List<string>();
+    s_args.add("create"); s_args.add("cli"); s_args.add("verifybindings");
+    probeDriver(v_compiler,v_root,s_args,s_rows);
+    string v_app = v_root+"/verifybindings";
+    string v_pkg = v_root+"/check";
+    if (v_project != "") {
+        cloneProbe(v_image,v_pkg);
+        s_args.clear(); s_args.add("build"); s_args.add("--locked"); s_args.add("--offline");
+        probeDriver(v_compiler,v_pkg+"/"+v_project,s_args,s_rows);
+        v_pkg = v_pkg+"/"+v_module;
+    } else { cloneProbe(v_image+"/"+v_module,v_pkg); }
+    string v_hook = "meo_verify_"+v_module;
+    appendProbe(v_pkg+"/bindings.h","int "+v_hook+"(void);\n");
+    List<string> s_refs = new List<string>();
+    List<string> s_names = new List<string>();
+    keyList(s_rows,s_rows.root(),s_names);
+    for (string v_name in s_names) {
+        json.Node v_row = field(s_rows,s_rows.root(),v_name);
+        if (s_rows.child(v_row,"external") == null) { continue; }
+        List<string> s_external = new List<string>();
+        if (s_rows.child(v_row,"exports") != null) {
+            json.Node v_exports = field(s_rows,v_row,"exports");
+            List<string> s_keys = new List<string>();
+            keyList(s_rows,v_exports,s_keys);
+            for (string v_key in s_keys) { s_external.add(textField(s_rows,v_exports,v_key)); }
+        } else { s_external.add(textField(s_rows,v_row,"external")); }
+        for (string v_ref in s_external) {
+            s_refs.add("    __typeof__(&"+v_ref+") volatile ref"+s_refs.count().toString()+" = &"+v_ref+";");
+        }
+    }
+    appendProbe(v_pkg+"/bindings.c","\nint "+v_hook+"(void) {\n"+s_refs.join("\n")+"\n    return 1;\n}\n");
+    appendProbe(v_pkg+"/src/"+v_module+"/bindings.meo","extern \"C\" c_int "+v_hook+"();\npublic int64 verifyBindings() { unsafe { return "+v_hook+"(); } }\n");
+    appendProbe(v_app+"/meo.toml","\n[dependencies]\n"+v_module+"={path=\"../"+paths.relative(v_root,v_pkg)+"\"}\n");
+    filesystem.writeText(v_app+"/src/verifybindings/main.meo","module verifybindings;\nimport "+v_module+" as pkg;\nvoid main() { pkg.verifyBindings(); }\n");
+    s_args.clear(); s_args.add("build");
+    probeDriver(v_compiler,v_app,s_args,s_rows);
+    s_temp.clear();
+}

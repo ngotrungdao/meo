@@ -1,0 +1,345 @@
+module bindtool;
+
+import std.json;
+
+void obligation(bool v_ok,string v_reason) {
+    if (!v_ok) { throw ReviewError(v_reason); }
+}
+
+// A slot always belongs to the current decision document. Index zero is
+// the result. The source ABI nodes belong to the independently replayed report.
+void exactSlot(json.Document w_doc,json.Node v_spec,string v_keys) {
+    List<string> s_names = new List<string>();
+    keyList(w_doc,v_spec,s_names);
+    string v_allowed = " " + v_keys + " ";
+    for (string v_key in s_names) {
+        obligation(v_key != "" && !v_key.contains(" ") && v_allowed.contains(" " + v_key + " "),"unknown decision field " + v_key);
+        if (v_key != "nullable" && v_key != "capacity" && v_key != "parent") {
+            obligation(part(w_doc,v_spec,v_key) == quoted(property(w_doc,v_spec,v_key)),"expected string decision");
+        }
+    }
+    obligation(s_names.join(" ").byteLength() == v_keys.byteLength(),"missing decision field");
+}
+
+void reviewedPredicate(json.Document w_report,json.Node v_result,string v_test,bool v_transfer) {
+    List<string> s_allowed = new List<string>();
+    if (v_transfer) { s_allowed.add("always"); } else { s_allowed.add("none"); }
+    string v_base = property(w_report,v_result,"base");
+    if (part(w_report,v_result,"pointer_depth") != "0") {
+        s_allowed.add("null"); s_allowed.add("nonnull");
+    } else if (v_base == "_Bool") {
+        s_allowed.add("true"); s_allowed.add("false");
+    } else if (w_report?.child(v_result,"integer_rank") != null) {
+        s_allowed.add("zero"); s_allowed.add("nonzero");
+        if (!v_transfer && !v_base.startsWith("unsigned")) { s_allowed.add("negative"); }
+    }
+    if (s_allowed.contains(v_test)) { return; }
+    throw ReviewError("error or transfer predicate for " + property(w_report,v_result,"spelling") +
+        " must be one of " + s_allowed.join(", "));
+}
+
+bool slotConst(json.Document w_report,json.Node v_type,string v_depth) {
+    json.Node v_list = field(w_report,v_type,"qualifiers");
+    json.Node? v_next = w_report?.first(v_list);
+    while (v_next != null) {
+        json.Node v_item = v_next ?? v_list;
+        if (part(w_report,v_item,"depth") == v_depth && (" " + property(w_report,v_item,"qualifiers") + " ").contains(" const ")) { return true; }
+        v_next = w_report?.next(v_list,v_item);
+    }
+    return false;
+}
+
+int64 slotIndex(string v_text,int64 v_count) {
+    int64 v_index = v_text.tryParseInt64() ?? throw ReviewError("expected integer parameter");
+    obligation(v_index >= 0 && v_index < v_count-1,"invalid parameter index");
+    return v_index+1;
+}
+
+void parentSlot(json.Document w_doc,json.Node v_spec,List<json.Node> w_slots) {
+    int64 v_ix = slotIndex(part(w_doc,v_spec,"parent"),w_slots?.count() ?? 0);
+    json.Node v_parent = w_slots?.[v_ix] ?? throw ReviewError("missing parent");
+    obligation(property(w_doc,v_parent,"kind") == "borrow" && part(w_doc,v_parent,"nullable") == "false","parent must be a non-null borrow");
+}
+
+string bufferPromise(json.Document w_doc,json.Node v_spec,List<json.Node> w_slots,
+                     json.Document w_report,json.Node v_type,List<json.Node> w_types) {
+    string v_mode = property(w_doc,v_spec,"retention");
+    string v_storage = property(w_doc,v_spec,"storage");
+    string v_extra = "";
+    if (v_mode == "retain") { v_extra = " parent"; }
+    exactSlot(w_doc,v_spec,"kind direction nullable units capacity retention storage owner release" + v_extra);
+    string v_units = property(w_doc,v_spec,"units");
+    string v_base = property(w_report,v_type,"base");
+    string v_capacity = part(w_doc,v_spec,"capacity");
+    if (v_units == "utf8") {
+        obligation(v_base == "char" && v_capacity == "\"nul\"","utf8 requires NUL-terminated char data");
+    } else {
+        obligation(v_units == "bytes" || (v_units == "elements" && v_base != "void"),"invalid buffer units");
+        if (v_capacity.startsWith("{")) {
+            string v_key = part(w_doc,field(w_doc,v_spec,"capacity"),"parameter");
+            obligation(v_capacity == "{\"parameter\":" + v_key + "}","invalid capacity fields");
+            int64 v_ix = slotIndex(v_key,w_types?.count() ?? 0);
+            json.Node v_count = w_types?.[v_ix] ?? throw ReviewError("missing count");
+            obligation(property(w_doc,w_slots?.[v_ix] ?? v_spec,"kind") == "value" && part(w_report,v_count,"pointer_depth") == "0" &&
+                w_report?.child(v_count,"integer_rank") != null && property(w_report,v_count,"base") != "_Bool","capacity requires integer value parameter");
+        } else { obligation((v_capacity.tryParseInt64() ?? 0) > 0,"invalid capacity"); }
+    }
+    obligation(property(w_doc,v_spec,"owner") == "caller","expected caller storage");
+    if (v_mode == "retain") {
+        parentSlot(w_doc,v_spec,w_slots);
+        obligation(v_storage == "stable" && property(w_doc,v_spec,"release") == "parent-close","expected stable storage until parent-close");
+        return "Keep caller-owned storage stable until the parent closes and all native access has ended.";
+    }
+    obligation(property(w_doc,v_spec,"release") == "return" &&
+        (v_mode == "borrow" || (v_mode == "copy" && property(w_doc,v_spec,"direction") == "in")),"invalid retention");
+    if (v_storage == "temporary") {
+        obligation(v_mode == "copy" && v_units == "utf8" && slotConst(w_report,v_type,"1") && part(w_doc,v_spec,"nullable") == "false","invalid temporary");
+        return "Copy before return. Never retain or free the temporary NUL-terminated UTF-8 buffer.";
+    }
+    obligation(v_storage == "scoped","expected scoped storage");
+    return "The caller keeps the storage alive through the call. Native access ends before return.";
+}
+
+string slotPromise(json.Document w_doc,List<json.Node> w_slots,json.Document w_report,List<json.Node> w_types,int64 v_ix,string v_errors) {
+    json.Node v_spec = w_slots?.[v_ix] ?? throw ReviewError("missing decision");
+    json.Node v_type = w_types?.[v_ix] ?? throw ReviewError("missing type");
+    json.Node v_result = w_types?.[0] ?? v_type;
+    string v_kind = property(w_doc,v_spec,"kind");
+    string v_depth = part(w_report,v_type,"pointer_depth");
+    string v_base = property(w_report,v_type,"base");
+    bool v_return = v_ix == 0;
+    if (v_depth == "0" && v_kind == "constant" && !v_return) {
+        policyFields(w_doc,v_spec,"kind value","");
+        obligation(v_base == "int" && cInteger(part(w_doc,v_spec,"value")),"expected a checked C int constant");
+        return "Always supply the reviewed C int value.";
+    }
+    if (v_depth == "0" && v_kind == "tagged" && v_return) {
+        policyFields(w_doc,v_spec,"kind tag payload member equals","");
+        obligation(property(w_report,v_type,"tag").startsWith("struct ") && cInteger(part(w_doc,v_spec,"equals")) &&
+            cIdentifier(property(w_doc,v_spec,"tag")) && cIdentifier(property(w_doc,v_spec,"payload")) &&
+            cIdentifier(property(w_doc,v_spec,"member")),"invalid tagged result");
+        return "Check the discriminant before copying the active scalar union member.";
+    }
+    if (v_depth == "0" && v_kind == "record") {
+        exactSlot(w_doc,v_spec,"kind");
+        obligation(property(w_report,v_type,"tag").startsWith("struct ") && part(w_report,v_type,"qualifiers") == "[]" &&
+            part(w_report,v_type,"array_bounds") == "[]","expected an unqualified named C struct value");
+        return "Copy the complete scalar record by value. No pointer or ownership fields.";
+    }
+    if (v_depth == "0") {
+        exactSlot(w_doc,v_spec,"kind");
+        if (v_return && v_base == "void" && v_kind == "void") { return "No result."; }
+        obligation(v_base != "" && v_base != "void" && v_kind == "value","expected scalar value");
+        return "Pass by value without retaining storage.";
+    }
+    obligation(w_report?.child(v_type,"unresolved") == null && part(w_report,v_type,"array_bounds") == "[]","unresolved pointer shape");
+    string v_null = part(w_doc,v_spec,"nullable");
+    obligation(v_null == "true" || v_null == "false","expected explicit nullable");
+    obligation(!v_return || v_errors != "null" || v_null == "true","null error requires nullable result");
+    if (!v_return && v_kind == "output") {
+        exactSlot(w_doc,v_spec,"kind nullable commit");
+        string v_commit = property(w_doc,v_spec,"commit");
+        obligation(v_depth == "1" && v_base != "void" && directType(v_base) != "" && part(w_report,v_type,"qualifiers") == "[]" &&
+            v_null == "false" && property(w_report,v_result,"base") == "int" && part(w_report,v_result,"pointer_depth") == "0" &&
+            (v_commit == "zero" || v_commit == "nonzero" || v_commit == "always"),"invalid staged output");
+        return "Stage the typed scalar output. Overwrite caller storage only on the reviewed status.";
+    }
+    if (!v_return && v_kind == "omit-output") {
+        exactSlot(w_doc,v_spec,"kind nullable");
+        obligation(v_depth == "2" && v_base == "char" && v_null == "true" && slotConst(w_report,v_type,"2"),"invalid omitted output");
+        return "Pass NULL. No output address or borrowed pointer escapes.";
+    }
+    string v_release = property(w_doc,v_spec,"release");
+    if (w_report?.child(v_type,"function") != null) {
+        json.Node v_fn = field(w_report,v_type,"function");
+        json.Node v_ret = field(w_report,v_fn,"result");
+        obligation(v_kind == "callback" && !v_return && v_depth == "1" && part(w_report,v_fn,"prototype") == "true" &&
+            part(w_report,v_fn,"variadic") == "false" && property(w_report,v_fn,"convention") == "cdecl" &&
+            property(w_report,v_ret,"base") == "void" && part(w_report,v_ret,"pointer_depth") == "0","expected fixed void callback");
+        string v_thread = property(w_doc,v_spec,"thread");
+        obligation((v_thread == "foreign" || v_thread == "main" || v_thread == "owner") && property(w_doc,v_spec,"delivery") == "queued","expected queued delivery");
+        if (property(w_doc,v_spec,"lifetime") == "registered") {
+            exactSlot(w_doc,v_spec,"kind nullable lifetime delivery thread parent release");
+            parentSlot(w_doc,v_spec,w_slots);
+            obligation(v_release == "unregister-and-drain","registered callback must unregister-and-drain");
+            return "Queue copied data only. Unregister and drain in-flight callbacks before parent cleanup.";
+        }
+        exactSlot(w_doc,v_spec,"kind nullable lifetime delivery thread");
+        obligation(property(w_doc,v_spec,"lifetime") == "call","expected call lifetime");
+        return "Queue copied data only. The callback and context expire before return.";
+    }
+    bool v_out = !v_return && v_kind == "owned";
+    obligation((v_out && v_depth == "2") || (!v_out && v_depth == "1"),"unsupported pointer depth");
+    if (v_kind == "borrow" && v_return) {
+        exactSlot(w_doc,v_spec,"kind nullable owner parent expiry");
+        parentSlot(w_doc,v_spec,w_slots);
+        string v_expiry = property(w_doc,v_spec,"expiry");
+        obligation(property(w_doc,v_spec,"owner") == "parent" && (v_expiry == "next-call" || v_expiry == "parent-close"),"invalid borrow expiry");
+        return "Never free the borrowed result. Expire it at the declared boundary or earlier parent close.";
+    }
+    if ((v_kind == "borrow" || v_kind == "buffer") && !v_return) {
+        string v_dir = property(w_doc,v_spec,"direction");
+        obligation(v_dir == "in" || (!slotConst(w_report,v_type,"1") && (v_dir == "inout" || (v_kind == "buffer" && v_dir == "out"))),"invalid pointer direction");
+        if (v_kind == "buffer") { return bufferPromise(w_doc,v_spec,w_slots,w_report,v_type,w_types); }
+        exactSlot(w_doc,v_spec,"kind nullable direction owner");
+        obligation(property(w_doc,v_spec,"owner") == "caller","borrow requires caller");
+        return "Borrow the caller's handle for the call only. Do not retain or release it.";
+    }
+    if (v_kind == "release" && !v_return) {
+        exactSlot(w_doc,v_spec,"kind nullable");
+        string v_status = property(w_report,v_result,"base");
+        obligation(v_null == "false" && w_slots?.count() == 2 && part(w_report,v_result,"pointer_depth") == "0" &&
+            ((v_status == "int" && v_errors == "nonzero") || (v_status == "void" && v_errors == "none")),"release requires one handle and void or C int with nonzero error");
+        return "Consume the current generation exactly once, including on a release error.";
+    }
+    obligation(v_kind == "owned" || (v_kind == "take" && !v_return && v_null == "false"),"unsupported transfer");
+    string v_suffix = "";
+    if (v_kind == "owned" && w_doc?.child(v_spec,"parent") != null) {
+        parentSlot(w_doc,v_spec,w_slots);
+        v_suffix = " parent";
+    }
+    exactSlot(w_doc,v_spec,"kind nullable release transfer" + v_suffix);
+    obligation(identifier(v_release),"expected reviewed release");
+    string v_test = property(w_doc,v_spec,"transfer");
+    if (v_return) { obligation(v_test == "nonnull","owned result must transfer on nonnull"); }
+    else { reviewedPredicate(w_report,v_result,v_test,true); }
+    if (v_kind == "take") { return "Transfer only on the stated raw result. Otherwise the original owner must release."; }
+    obligation(!v_out || !slotConst(w_report,v_type,"1"),"const output");
+    return "Register each eligible non-null handle before error translation. Release once before any parent.";
+}
+
+string lowerReason(json.Document w_report,json.Node v_type,json.Document w_doc,json.Node v_spec,bool v_return) {
+    string v_kind = property(w_doc,v_spec,"kind");
+    string v_q = part(w_report,v_type,"qualifiers");
+    if (v_kind == "void" || v_kind == "record") { return ""; }
+    if (v_kind == "output" || v_kind == "omit-output" || v_kind == "constant" || v_kind == "tagged") { return ""; }
+    if (v_kind == "value") {
+        if (v_q != "[]") { return "unsupported scalar or qualifier"; }
+        try { final string v_supported = directType(property(w_report,v_type,"base")); }
+        catch (ReviewError v_unknown) { return "unsupported scalar or qualifier"; }
+        return "";
+    }
+    if (v_kind == "buffer") {
+        string v_mode = property(w_doc,v_spec,"storage");
+        if (v_mode == "temporary") { return ""; }
+        if (v_mode != "scoped") { return "requires stable or scoped buffer support"; }
+        if (property(w_doc,v_spec,"units") != "elements" || !part(w_doc,v_spec,"capacity").startsWith("{") ||
+            property(w_doc,v_spec,"retention") != "borrow") { return "expected a call-only scalar array and explicit element count"; }
+        string v_expected = "[]";
+        if (property(w_doc,v_spec,"direction") == "in") { v_expected = "[{\"depth\":1,\"qualifiers\":\"const\"}]"; }
+        if (v_q != v_expected || w_report?.child(v_type,"base") == null) { return "expected a call-only scalar array and explicit element count"; }
+        final string v_element = directType(property(w_report,v_type,"base"));
+        return "";
+    }
+    if (v_kind == "callback" || (v_kind == "borrow" && v_return)) { return v_kind + " requires a manual adapter"; }
+    if (v_kind == "borrow" && property(w_doc,v_spec,"direction") == "in") {
+        if (v_q != "[{\"depth\":1,\"qualifiers\":\"const\"}]") { return "read-only handle requires a const pointee"; }
+        v_q = "[]";
+    }
+    string v_tag = property(w_report,v_type,"tag");
+    if (!v_tag.startsWith("struct ") || !identifier(v_tag.trimPrefix("struct "))) { return "expected a named opaque struct handle"; }
+    if (v_q != "[]") { return "qualified handles need a manual adapter"; }
+    return "";
+}
+
+struct CheckedSlots {
+    string v_json;
+    string v_reason;
+    bool v_wrapper;
+}
+
+CheckedSlots reviewedSlots(json.Document w_report, json.Node v_api, json.Document w_doc, json.Node v_choice,
+                     json.Node v_rules, Set<string> w_used,string v_errors) {
+    List<json.Node> s_types = new List<json.Node>();
+    List<string> s_values = new List<string>();
+    List<string> s_sources = new List<string>();
+    Resolution v_result = resolveChoice(w_doc,field(w_doc,v_choice,"result"),v_rules,w_used);
+    s_types.add(field(w_report,v_api,"result"));
+    s_values.add(v_result.v_value);
+    s_sources.add(v_result.v_provenance);
+    json.Node v_params = field(w_report,v_api,"parameters");
+    json.Node v_args = field(w_doc,v_choice,"parameters");
+    obligation(w_doc?.kind(v_args) == json.Kind.Array,"expected ordered parameter decisions");
+    json.Node? v_arg = w_doc?.first(v_args);
+    json.Node? v_it = w_report?.first(v_params);
+    while (v_it != null) {
+        json.Node v_param = v_it ?? v_params;
+        json.Node v_input = v_arg ?? throw ReviewError("missing parameter decision");
+        Resolution v_slot = resolveChoice(w_doc,v_input,v_rules,w_used);
+        s_values.add(v_slot.v_value);
+        s_sources.add(v_slot.v_provenance);
+        s_types.add(v_param);
+        v_it = w_report?.next(v_params,v_param);
+        v_arg = w_doc?.next(v_args,v_input);
+    }
+    obligation(v_arg == null,"unexpected parameter decision");
+    json.Document s_doc = new json.Document("[" + s_values.join(",") + "]",v_documentLimit,v_documentLimit,100);
+    List<json.Node> s_slots = new List<json.Node>();
+    json.Node? v_node = s_doc.first(s_doc.root());
+    while (v_node != null) {
+        json.Node v_item = v_node ?? s_doc.root();
+        s_slots.add(v_item);
+        v_node = s_doc.next(s_doc.root(),v_item);
+    }
+    List<string> s_params = new List<string>();
+    string v_return = "";
+    string v_reason = "";
+    int64 v_ix = 0;
+    bool v_wrap = false;
+    while (v_ix < s_types.count()) {
+        string v_kind = property(s_doc,s_slots[v_ix],"kind");
+        if (v_kind == "output" || v_kind == "omit-output" || v_kind == "constant" || v_kind == "tagged") { v_wrap = true; }
+        string v_promise = slotPromise(s_doc,s_slots,w_report,s_types,v_ix,v_errors);
+        json.Node v_type = s_types[v_ix];
+        if (v_reason == "") { v_reason = lowerReason(w_report,v_type,s_doc,s_slots[v_ix],v_ix == 0); }
+        string v_body = "{\"decision\":" + s_values[v_ix] + s_sources[v_ix] + ",\"promise\":" + quoted(v_promise) +
+            ",\"type\":" + part(w_report,v_type,"spelling");
+        if (v_ix == 0) { v_return = v_body + "}"; }
+        else { s_params.add(v_body + ",\"name\":" + part(w_report,v_type,"name") + "}"); }
+        v_ix = v_ix + 1;
+    }
+    return CheckedSlots("\"parameters\":[" + s_params.join(",") + "],\"result\":" + v_return,v_reason,v_wrap);
+}
+
+string callThread(json.Document w_doc,json.Node v_entry) {
+    return property(w_doc,field(w_doc,field(w_doc,v_entry,"call"),"decision"),"thread");
+}
+
+void verifyRelease(json.Document w_doc,json.Node v_entry,json.Node v_slot,json.Document w_report,json.Node v_api,json.Node v_type) {
+    json.Node v_decision = field(w_doc,v_slot,"decision");
+    string v_kind = property(w_doc,v_decision,"kind");
+    if (v_kind != "owned" && v_kind != "take") { return; }
+    string v_release = property(w_doc,v_decision,"release");
+    json.Node v_root = w_doc?.root() ?? throw ReviewError("missing contracts");
+    json.Node v_drop = w_doc?.child(v_root,v_release) ?? throw ReviewError("missing reviewed release " + v_release);
+    json.Node v_args = field(w_doc,v_drop,"parameters");
+    json.Node v_arg = w_doc?.first(v_args) ?? throw ReviewError("empty release signature");
+    obligation(property(w_doc,field(w_doc,v_arg,"decision"),"kind") == "release" && w_doc?.next(v_args,v_arg) == null,"expected reviewed release");
+    string v_thread = callThread(w_doc,v_drop);
+    obligation(v_thread == "any" || v_thread == callThread(w_doc,v_entry),"incompatible thread restriction");
+    json.Node v_target = w_report?.first(field(w_report,field(w_report,v_api,v_release),"parameters")) ?? throw ReviewError("missing release parameter");
+    obligation(part(w_report,v_type,"base") == part(w_report,v_target,"base") && part(w_report,v_type,"tag") == part(w_report,v_target,"tag") &&
+        slotConst(w_report,v_type,part(w_report,v_type,"pointer_depth")) == slotConst(w_report,v_target,"1"),"mismatched release pointee");
+}
+
+void checkReleaseGraph(string v_contracts,json.Document w_report,json.Node v_api,List<string> w_names,Set<string> w_locals) {
+    json.Document s_doc = new json.Document(v_contracts,v_documentLimit,v_documentLimit,100);
+    for (string v_name in w_names) {
+        json.Node v_entry = field(s_doc,s_doc.root(),v_name);
+        if (s_doc.child(v_entry,"result") == null || s_doc.child(v_entry,"macro") != null || s_doc.child(v_entry,"variadic") != null) { continue; }
+        json.Node v_function = field(w_report,v_api,v_name);
+        if (s_doc.child(v_entry,"owner") != null) { ownerPlan(s_doc,v_entry,v_name,w_report,v_api,w_locals); }
+        verifyRelease(s_doc,v_entry,field(s_doc,v_entry,"result"),w_report,v_api,field(w_report,v_function,"result"));
+        json.Node v_types = field(w_report,v_function,"parameters");
+        json.Node v_args = field(s_doc,v_entry,"parameters");
+        json.Node? v_arg = s_doc.first(v_args);
+        json.Node? v_type = w_report?.first(v_types);
+        while (v_arg != null) {
+            json.Node v_slot = v_arg ?? v_args;
+            json.Node v_abi = v_type ?? throw ReviewError("missing ABI");
+            verifyRelease(s_doc,v_entry,v_slot,w_report,v_api,v_abi);
+            v_type = w_report?.next(v_types,v_abi);
+            v_arg = s_doc.next(v_args,v_slot);
+        }
+    }
+}

@@ -1,0 +1,84 @@
+module hash;
+import std.text;
+import std.filesystem;
+
+public exception HashError { string v_operation; }
+extern "C" atomic_safe c_owned uint8 meoDigestOpen();
+extern "C" atomic_safe void meoDigestClose(c_inout uint8 v_state);
+extern "C" atomic_safe int64 meoDigestAdd(nativeresource v_state, const nativebuffer v_data, int64 v_size, int64 v_offset, int64 v_n);
+extern "C" atomic_safe int64 meoDigestFinish(nativeresource v_state, nativebuffer v_out);
+extern "C" atomic_safe int64 meoCrc32(const nativebuffer v_data, int64 v_size, int64 v_offset, int64 v_n);
+
+public class Sha256 {
+    NativeResource<meoDigestClose> _e_state;
+
+    constructor() {
+        unsafe {
+            NativeResource s_context = new NativeResource(meoDigestOpen(), meoDigestClose);
+            if (!s_context.isOpen()) { throw HashError("provider"); }
+            this._e_state = transfer s_context;
+        }
+    }
+
+    void update(const NativeBuffer s_data, int64 v_offset, int64 v_n) {
+        unsafe {
+            if (meoDigestAdd(this?._e_state, s_data, s_data.count(), v_offset, v_n) != 0) {
+                throw HashError("update");
+            }
+        }
+    }
+
+    string finish() {
+        NativeBuffer s_out = new NativeBuffer(64);
+        unsafe {
+            if (meoDigestFinish(this?._e_state, s_out) != 0) { throw HashError("finish"); }
+        }
+        return text.decodeUtf8(s_out, 0, 64);
+    }
+}
+
+public int64 crc32(const NativeBuffer s_data, int64 v_offset, int64 v_n) {
+    int64 v_crc = 0;
+    unsafe { v_crc = meoCrc32(s_data, s_data.count(), v_offset, v_n); }
+    if (v_crc < 0) { throw HashError("range"); }
+    return v_crc;
+}
+
+public string sha256(string v_data) {
+    NativeBuffer s_data = new NativeBuffer(v_data.byteLength());
+    int64 v_n = text.encodeUtf8(v_data, s_data, 0);
+    Sha256 s_hash = new Sha256();
+    s_hash.update(s_data, 0, v_n);
+    return s_hash.finish();
+}
+
+// A single bounded snapshot is both authenticated and published. The hash
+// therefore covers exactly the bytes written even if the source changes.
+public void copyVerified(string v_source, string v_target, string v_expected, int64 v_limit) {
+    int64 v_size = filesystem.info(v_source).v_size;
+    if (v_size < 0 || v_size > v_limit) { throw HashError("limit"); }
+    NativeBuffer s_data = new NativeBuffer(v_size);
+    int64 v_n = filesystem.readBytes(v_source, s_data);
+    if (v_n != v_size) { throw HashError("truncation"); }
+    Sha256 s_hash = new Sha256();
+    s_hash.update(s_data, 0, v_n);
+    if (s_hash.finish() != v_expected) { throw HashError("digest"); }
+    filesystem.publishNew(v_target, s_data, v_n);
+}
+
+public string fileDigest(string v_path, int64 v_limit) {
+    int64 v_size = filesystem.info(v_path).v_size;
+    if (v_size < 0 || v_size > v_limit) { throw HashError("limit"); }
+    NativeBuffer s_data = new NativeBuffer(65536);
+    Sha256 s_hash = new Sha256();
+    int64 v_at = 0;
+    while (true) {
+        int64 v_n = filesystem.readAt(v_path, s_data, v_at);
+        if (v_n == 0) { break; }
+        if (v_n > v_size - v_at) { throw HashError("growth"); }
+        s_hash.update(s_data, 0, v_n);
+        v_at = v_at + v_n;
+    }
+    if (v_at != v_size) { throw HashError("truncation"); }
+    return s_hash.finish();
+}

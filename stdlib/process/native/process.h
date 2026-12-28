@@ -34,6 +34,82 @@ static WCHAR **meo_arg_arguments(DWORD *error, int *count) {
     }
     return arguments;
 }
+#ifdef MEO_WINDOWS_WMAIN
+/* Borrow only the CRT's process-lifetime vector. Publish before scheduling
+   any tasks. Never store pointers into a caller's output buffer. */
+static int meo_arg_count;
+static WCHAR **meo_arg_wide;
+static void meo_arg_start(int count, WCHAR **args) {
+    if (count < 1 || !args) return;
+    const WCHAR *p = GetCommandLineW();
+    /* The shell treats the executable separately. Leave nonstandard
+       executable quoting and adjacent quotes to the original parser. */
+    if (!p || *p <= L' ') return;
+    if (*p == L'"') {
+        ++p;
+        while (*p && *p != L'"') ++p;
+        if (!*p || (p[1] && p[1] != L' ' && p[1] != L'\t')) return;
+        ++p;
+    } else {
+        while (*p && *p != L' ' && *p != L'\t') {
+            if (*p == L'"' || *p < L' ') return;
+            ++p;
+        }
+    }
+    int quoted = 0;
+    unsigned slashes = 0;
+    for (; *p; ++p) {
+        if (*p < L' ' && *p != L'\t') return;
+        if (*p == L'\\') { ++slashes; continue; }
+        if (*p == L'"' && !(slashes & 1)) {
+            if (p[1] == L'"') {
+                /* An isolated empty argument is unambiguous. */
+                if (quoted || (p[-1] != L' ' && p[-1] != L'\t') ||
+                    (p[2] && p[2] != L' ' && p[2] != L'\t')) return;
+                ++p;
+            } else quoted = !quoted;
+        }
+        slashes = 0;
+    }
+    meo_arg_count = count - 1;
+    meo_arg_wide = args + 1;
+}
+#define MEO_PROCESS_WIDE_START meo_arg_start
+#else
+/* Standalone emitted C and embedded test hosts have no Unicode CRT handoff.
+   A Win32 command line fits in 32768 UTF-16 units including its terminator.
+   Parsing removes quotes and replaces separators with terminators. Keep the
+   immutable snapshot in zero-initialized storage, never a borrowed pointer.
+   Empty arguments still consume two input units (quotes) plus a separator. */
+static INIT_ONCE meo_arg_once = INIT_ONCE_STATIC_INIT;
+static WCHAR meo_arg_text[32768];
+static uint16_t meo_arg_offsets[16384];
+static int meo_arg_count;
+static BOOL CALLBACK meo_arg_initialize(PINIT_ONCE once, PVOID parameter, PVOID *context) {
+    (void)once; (void)context;
+    DWORD *error = (DWORD *)parameter;
+    int count = 0;
+    WCHAR **args = meo_arg_arguments(error, &count);
+    if (!args) return FALSE;
+    size_t used = 0;
+    if ((size_t)(count - 1) > sizeof(meo_arg_offsets) / sizeof(*meo_arg_offsets))
+        *error = ERROR_INVALID_DATA;
+    for (int i = 1; !*error && i < count; ++i) {
+        size_t length = (size_t)lstrlenW(args[i]) + 1;
+        if (length > sizeof(meo_arg_text) / sizeof(*meo_arg_text) - used) {
+            *error = ERROR_INVALID_DATA;
+            break;
+        }
+        meo_arg_offsets[i - 1] = (uint16_t)used;
+        memcpy(meo_arg_text + used, args[i], length * sizeof(WCHAR));
+        used += length;
+    }
+    if (LocalFree(args) && !*error) *error = meo_arg_error_code();
+    if (*error) return FALSE; /* A subsequent caller can retry. */
+    meo_arg_count = count - 1;
+    return TRUE;
+}
+#endif
 // meo:end
 #elif defined(__linux__) || (defined(__APPLE__) && defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) && !defined(MEO_IOS_APP))
 #define MEO_STD_PROCESS_POSIX 1
@@ -48,19 +124,36 @@ static char *const *meoHostArgv(void);
    zero for absence or a negative platform error. Never retain output. */
 static int64_t meoProcessArgument(int64_t index, void *output, int64_t capacity) {
 #ifdef _WIN32
-    int count = 0;
     DWORD error = 0;
-    WCHAR **args = meo_arg_arguments(&error, &count);
-    if (!args) return -(int64_t)error;
+#ifdef MEO_WINDOWS_WMAIN
+    WCHAR **owned = NULL;
+    WCHAR **values = meo_arg_wide;
+    int count = meo_arg_count;
+    if (!values) {
+        owned = meo_arg_arguments(&error, &count);
+        if (!owned) return -(int64_t)error;
+        values = owned + 1;
+        --count;
+    }
     int64_t result = 0;
-    if (index == -1) result = count - 1;
-    else if (index >= 0 && index < count - 1) {
-        result = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, args[index + 1], -1,
+    if (index == -1) result = count;
+    else if (index >= 0 && index < count) {
+        result = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, values[index], -1,
                                      output, (int)capacity, NULL, NULL);
         if (!result) error = meo_arg_error_code();
     }
-    if (LocalFree(args)) error = meo_arg_error_code();
+    if (owned && LocalFree(owned) && !error) error = meo_arg_error_code();
     return error ? -(int64_t)error : result;
+#else
+    if (!InitOnceExecuteOnce(&meo_arg_once, meo_arg_initialize, &error, NULL))
+        return -(int64_t)(error ? error : meo_arg_error_code());
+    if (index == -1) return meo_arg_count;
+    if (index < 0 || index >= meo_arg_count) return 0;
+    int result = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
+                                     meo_arg_text + meo_arg_offsets[index], -1,
+                                     output, (int)capacity, NULL, NULL);
+    return result ? result : -(int64_t)meo_arg_error_code();
+#endif
 #elif defined(MEO_STD_PROCESS_POSIX)
     int count = meoHostArgc();
     if (index == -1) return count > 0 ? count - 1 : 0;
@@ -195,6 +288,7 @@ typedef struct MeoStartupInfoEx { STARTUPINFOW startup; void *attributes; } MeoS
 typedef struct MeoChildProcess {
     struct MeoChildWatch *watches;
     MeoChildArg *launch_arguments;
+    WCHAR *launch_cwd, *launch_env;
     HANDLE process, thread, job;
     WCHAR *application, *command, *search_path, *resolved_application;
     MeoChildPipe pipes[3];
@@ -311,6 +405,7 @@ static void meo_child_release(void *object) {
     MeoChildProcess *child = (MeoChildProcess *)object;
     free(child->application); free(child->command); free(child->search_path); free(child->resolved_application);
     free(child->launch_arguments);
+    free(child->launch_cwd); free(child->launch_env);
     if (child->attributes_initialized) child->delete_attributes(child->attributes);
     free(child->attributes);
     DWORD start = GetTickCount();
@@ -457,8 +552,8 @@ static MeoProcessResult meo_child_start(MeoChildProcess *child, const MeoChildAr
     }
     /* No user code can run before the child belongs to the private job. */
     if (!CreateProcessW(child->resolved_application ? child->resolved_application : child->application,
-                        child->command, NULL, NULL, redirected, flags | CREATE_SUSPENDED,
-                        NULL, NULL, &startup.startup, &info)) {
+                        child->command, NULL, NULL, redirected, flags | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
+                        child->launch_env, child->launch_cwd, &startup.startup, &info)) {
         result.operation = "start"; result.code = meo_process_error_code(); goto done;
     }
     child->process = info.hProcess; child->thread = info.hThread;
@@ -501,6 +596,8 @@ done:
 typedef struct MeoChildProcess {
     struct MeoChildWatch *watches;
     MeoChildArg *launch_arguments;
+    char *launch_cwd;
+    char **launch_env;
     pid_t pid;
     struct MeoReapSlot *reap;
     int fds[6];
@@ -780,6 +877,7 @@ extern long syscall(long, ...);
 #include <linux/close_range.h>
 #include <paths.h>
 #else
+extern int posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *, const char *) __attribute__((weak));
 extern int posix_spawn_file_actions_addclosefrom_np(posix_spawn_file_actions_t *, int) __attribute__((weak));
 #endif
 #endif
@@ -944,6 +1042,7 @@ static pid_t meo_child_stop(pid_t pid) {
 static void meo_child_release(void *object) {
     MeoChildProcess *child = (MeoChildProcess *)object;
     free(child->launch_arguments);
+    free(child->launch_cwd); free(child->launch_env);
     free(child->arguments); free(child->argument_bytes);
     if (child->exit_fd_plus_one && close(child->exit_fd_plus_one - 1))
         meoHostReleaseError("MEO child cleanup: exit event close failed (code ", errno);
@@ -1149,6 +1248,13 @@ static MeoProcessResult meo_child_stream_start(MeoChildProcess *child, MeoChildA
     if (!error) error = posix_spawn_file_actions_addclosefrom_np(&actions, 3);
     char **environment = environ;
 #endif
+    if (child->launch_env) environment = child->launch_env;
+    if (!error && child->launch_cwd) {
+#ifndef __APPLE__
+        if (!posix_spawn_file_actions_addchdir_np) error = ENOSYS;
+#endif
+        if (!error) error = posix_spawn_file_actions_addchdir_np(&actions, child->launch_cwd);
+    }
     posix_spawnattr_t attr;
     if (!error) error = posix_spawnattr_init(&attr);
     if (!error) {
@@ -1349,11 +1455,111 @@ static int64_t meo_child_result(MeoProcessResult result) {
     return -((int64_t)(i + 1) * 4294967296LL + (uint32_t)result.code);
 }
 
+/* One process-wide registration. The OS handler touches only lock-free
+   static storage, never an owner, a callback or a managed allocation. */
+#if defined(_WIN32) || defined(MEO_CHILD_POSIX)
+static int meo_interrupt_owned;
+static int meo_interrupt_flag;
+_Static_assert(__atomic_always_lock_free(sizeof(int), 0), "interrupt requires atomic int");
+#ifdef _WIN32
+typedef struct { int reserved; } MeoSignalOwner;
+static BOOL WINAPI meo_interrupt_console(DWORD event) {
+    if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT) return FALSE;
+    __atomic_store_n(&meo_interrupt_flag, 1, __ATOMIC_RELAXED);
+    return TRUE;
+}
+#else
+typedef struct { struct sigaction previous_int, previous_term; } MeoSignalOwner;
+static void meo_interrupt_signal(int signal_number) {
+    (void)signal_number;
+    __atomic_store_n(&meo_interrupt_flag, 1, __ATOMIC_RELAXED);
+}
+#endif
+static uint8_t *meoInterruptOpen(void) {
+    MeoSignalOwner *owner = calloc(1, sizeof *owner);
+    if (!owner) return NULL;
+    if (__atomic_exchange_n(&meo_interrupt_owned, 1, __ATOMIC_ACQ_REL)) {
+        free(owner);
+        return NULL;
+    }
+    __atomic_store_n(&meo_interrupt_flag, 0, __ATOMIC_RELAXED);
+#ifdef _WIN32
+    if (SetConsoleCtrlHandler(meo_interrupt_console, TRUE)) return (uint8_t *)owner;
+#else
+    struct sigaction action = {0};
+    action.sa_handler = meo_interrupt_signal;
+    action.sa_flags = SA_RESTART;
+    sigemptyset(&action.sa_mask);
+    if (!sigaction(SIGINT, &action, &owner->previous_int)) {
+        if (!sigaction(SIGTERM, &action, &owner->previous_term)) return (uint8_t *)owner;
+        if (sigaction(SIGINT, &owner->previous_int, NULL))
+            meoHostReleaseError("MEO signal rollback failed (code ", errno);
+    }
+#endif
+    __atomic_store_n(&meo_interrupt_owned, 0, __ATOMIC_RELEASE);
+    free(owner);
+    return NULL;
+}
+static int meoInterruptClose(uint8_t *handle) {
+    MeoSignalOwner *owner = (MeoSignalOwner *)handle;
+    int code = 0;
+#ifdef _WIN32
+    if (!SetConsoleCtrlHandler(meo_interrupt_console, FALSE)) code = (int)meo_process_error_code();
+#else
+    if (sigaction(SIGTERM, &owner->previous_term, NULL)) code = errno;
+    if (sigaction(SIGINT, &owner->previous_int, NULL) && !code) code = errno;
+#endif
+    __atomic_store_n(&meo_interrupt_owned, 0, __ATOMIC_RELEASE);
+    free(owner);
+    return code;
+}
+static int64_t meoInterrupted(void) {
+    return __atomic_load_n(&meo_interrupt_owned, __ATOMIC_ACQUIRE) &&
+           __atomic_load_n(&meo_interrupt_flag, __ATOMIC_RELAXED);
+}
+
+/* A byte count includes the terminator of each NAME=value pair. Do not
+   mutate the parent environment. Skip Windows drive pseudo-variables. */
+static int64_t meoEnvironmentBlock(void *out, int64_t capacity) {
+    int64_t used = 0;
+#ifdef _WIN32
+    WCHAR *block = GetEnvironmentStringsW();
+    if (!block) return -1;
+    for (WCHAR *p = block; *p; p += wcslen(p) + 1) {
+        if (*p == L'=') continue;
+        int n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, p, -1, NULL, 0, NULL, NULL);
+        if (!n || used > INT32_MAX - n) { used = -1; break; }
+        if (used + n <= capacity && WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
+                p, -1, (char *)out + used, n, NULL, NULL) != n) { used = -1; break; }
+        used += n;
+    }
+    if (!FreeEnvironmentStringsW(block)) return -1;
+#else
+#ifdef __APPLE__
+    char **items = *_NSGetEnviron();
+#else
+    extern char **environ;
+    char **items = environ;
+#endif
+    for (; items && *items; ++items) {
+        size_t n = strlen(*items) + 1;
+        if (n > (size_t)(INT32_MAX - used)) return -1;
+        if (used + (int64_t)n <= capacity) memcpy((char *)out + used, *items, n);
+        used += (int64_t)n;
+    }
+#endif
+    return used;
+}
+#else
+static uint8_t *meoInterruptOpen(void) { return NULL; }
+static int meoInterruptClose(uint8_t *handle) { (void)handle; return 0; }
+static int64_t meoInterrupted(void) { return 0; }
+static int64_t meoEnvironmentBlock(void *out, int64_t capacity) { return -1; }
+#endif
+
 /* A synchronous caller can use the operating system wait directly. */
 static int64_t meoChildClock(void) {
-#if !defined(MEO_TASKS)
-    return -1;
-#elif defined(_WIN32)
+#if defined(_WIN32)
     return (int64_t)GetTickCount64();
 #elif defined(MEO_CHILD_POSIX)
     struct timespec now;
@@ -1479,6 +1685,54 @@ static void meoChildDrop(uint8_t *handle) {
 }
 
 #if (defined(_WIN32) || defined(MEO_CHILD_POSIX)) && !defined(MEO_NO_CHILDREN)
+/* The child owns these copies even if a later setup step unwinds. */
+static int64_t meoChildOptions(void *handle, const void *data, int64_t size, int64_t count) {
+#if defined(__ANDROID__)
+    return meo_child_result((MeoProcessResult){"unsupported", 0});
+#else
+    MeoChildProcess *child = handle;
+    const char *p = data;
+    MeoProcessResult bad = {"arguments", EINVAL};
+    if (size < 2 || size > INT32_MAX || count < -1 || count > size || child->launch_cwd)
+        return meo_child_result(bad);
+    const char *zero = memchr(p, 0, size);
+    if (!zero || zero == p) return meo_child_result(bad);
+    int64_t first = zero - p + 1, pos = first;
+    for (int64_t k = 0; k < count; ++k) {
+        const char *end = memchr(p + pos, 0, size - pos);
+        if (!end || * (p + pos) == '=' || !memchr(p + pos, '=', end - (p + pos)))
+            return meo_child_result(bad);
+        pos = end - p + 1;
+    }
+    if (pos != size) return meo_child_result(bad);
+#ifdef _WIN32
+    child->launch_cwd = calloc((size_t)first, sizeof(WCHAR));
+    if (!child->launch_cwd) meoHostAllocationFailure();
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, p, (int)first, child->launch_cwd, (int)first))
+        return meo_child_result(bad);
+    if (count >= 0) {
+        int n = (int)(size-first);
+        child->launch_env = calloc((size_t)n + 2, sizeof(WCHAR));
+        if (!child->launch_env) meoHostAllocationFailure();
+        if (n && !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, p+first, n, child->launch_env, n))
+            return meo_child_result(bad);
+    }
+#else
+    child->launch_cwd = malloc((size_t)size);
+    if (!child->launch_cwd) meoHostAllocationFailure();
+    memcpy(child->launch_cwd, p, size);
+    if (count >= 0) {
+        child->launch_env = calloc((size_t)count + 1, sizeof(char *));
+        if (!child->launch_env) meoHostAllocationFailure();
+        for (int64_t k = 0; k < count; ++k) {
+            child->launch_env[k] = child->launch_cwd + first;
+            first += strlen(child->launch_env[k]) + 1;
+        }
+    }
+#endif
+    return 0;
+#endif
+}
 static int64_t meoChildStart(void *handle, const void *data, int64_t size, int64_t count) {
     MeoChildProcess *child = handle;
     const char *bytes = data;
@@ -1532,6 +1786,7 @@ static int64_t meoChildWait(void *child, int64_t mask, int64_t timeout) {
 }
 #else
 #define MEO_CHILD_UNSUPPORTED meo_child_result((MeoProcessResult){"unsupported", 0})
+static int64_t meoChildOptions(void *p, const void *d, int64_t n, int64_t c) { return MEO_CHILD_UNSUPPORTED; }
 static int64_t meoChildStart(void *p, const void *d, int64_t n, int64_t c) { return MEO_CHILD_UNSUPPORTED; }
 static int64_t meoChildRead(void *p, int64_t s, void *d, int64_t n, int64_t o, int64_t l) { return MEO_CHILD_UNSUPPORTED; }
 static int64_t meoChildWrite(void *p, const void *d, int64_t n, int64_t o, int64_t l) { return MEO_CHILD_UNSUPPORTED; }

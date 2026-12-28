@@ -1,0 +1,402 @@
+module bindtool;
+import std.text;
+import std.json;
+
+// Private, typed provider plans. No author expression is accepted as C.
+struct CallParameter {
+    string v_name;
+    string v_type;
+    string v_role;
+}
+struct CallOperand {
+    string v_op;
+    string v_key;
+    string v_index;
+    string v_other;
+}
+struct CallStep {
+    string v_phase;
+    string v_symbol;
+    int64 v_count;
+}
+
+string callName(string v_key) {
+    string v_words = " auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while ";
+    obligation(cIdentifier(v_key) && !v_key.startsWith("__") && !v_key.startsWith("meo_arg_") &&
+        !v_words.contains(" " + v_key + " "),"invalid C call identifier");
+    return v_key;
+}
+
+string callInteger(string v_key) {
+    obligation(cInteger(v_key) && (v_key.tryParseInt64() ?? 0).toString() == v_key,"expected checked C int");
+    if (v_key == "-2147483648") { return "(-2147483647 - 1)"; }
+    return v_key;
+}
+
+string callType(string v_raw) {
+    string v_base = v_raw.trimPrefix("const ").trimSuffix(" *");
+    if (v_base.contains(" ")) {
+        int64 v_cut = v_base.indexOf(" ");
+        string v_prefix = v_base.slice(0,v_cut);
+        obligation(v_prefix == "struct" || v_prefix == "enum" || v_prefix == "unsigned" || v_prefix == "signed","unsupported C rank");
+        v_base = v_base.slice(v_cut+1,v_base.codePointCount());
+    }
+    obligation(cIdentifier(v_base),"unsupported C call type");
+    return v_raw;
+}
+
+string callSignature(string v_sig,List<string> w_types) {
+    int64 v_open = v_sig.indexOf("(");
+    obligation(v_open > 0 && v_sig.endsWith(")"),"expected fixed prototype");
+    string v_args = v_sig.slice(v_open+1,v_sig.codePointCount()-1);
+    if (v_args != "void") {
+        v_args = v_args + ", ";
+        while (v_args != "") {
+            int64 v_end = v_args.indexOf(", ");
+            string v_arg = callType(v_args.slice(0,v_end));
+            obligation(v_arg != "void","invalid void parameter");
+            w_types?.add(v_arg);
+            v_args = v_args.slice(v_end+2,v_args.codePointCount());
+        }
+    }
+    return callType(v_sig.slice(0,v_open).trim());
+}
+
+string callFunction(List<Option> w_api,string v_symbol,List<string> w_types) {
+    string v_name = callName(v_symbol);
+    for (Option v_fn in w_api) {
+        if (v_fn.v_key == v_name) { return callSignature(v_fn.v_value,w_types); }
+    }
+    throw ReviewError("missing reviewed dependency " + v_name);
+}
+
+void reviewedCalls(json.Document w_doc,json.Node v_signatures,Set<string> w_required,List<Option> w_api,List<string> w_lines) {
+    List<string> s_keys = new List<string>();
+    keyList(w_doc,v_signatures,s_keys);
+    List<string> s_checks = new List<string>();
+    for (string v_name in s_keys) {
+        if (w_required?.contains(v_name) != true) { continue; }
+        string v_sig = textField(w_doc,v_signatures,v_name);
+        List<string> s_args = new List<string>();
+        final string v_result = callSignature(v_sig,s_args);
+        w_api?.add(Option(callName(v_name),v_sig));
+        s_checks.add("_Static_assert(__builtin_types_compatible_p(__typeof__(" + v_name + "), " + v_sig + "), \"review " + v_name + "\");");
+    }
+    obligation(s_checks.count() > 0 && w_required?.count() == s_checks.count(),"missing reviewed dependencies");
+    w_lines?.add("#include <limits.h>");
+    w_lines?.add("#include <stdlib.h>");
+    w_lines?.add("#include <string.h>");
+    for (string v_check in s_checks) { w_lines?.add(v_check); }
+}
+
+CallParameter callParameter(List<CallParameter> w_params,string v_key) {
+    for (CallParameter v_p in w_params) { if (v_p.v_name == v_key) { return v_p; } }
+    throw ReviewError("missing parameter " + v_key);
+}
+
+string callReceiver(List<CallParameter> w_params) {
+    for (CallParameter v_p in w_params) { if (v_p.v_role == "receiver") { return v_p.v_name; } }
+    throw ReviewError("missing receiver");
+}
+
+void callGuard(List<string> w_checks,string v_condition,bool v_constructor) {
+    string v_fail = "abort();";
+    if (v_constructor) { v_fail = "return NULL;"; }
+    w_checks?.add("if (" + v_condition + ") " + v_fail);
+}
+
+void projectParameters(List<CallParameter> w_params,List<string> w_checks,bool v_constructor,int64 v_repeat) {
+    obligation(v_repeat >= 0 && v_repeat <= 1024,"invalid repeat bound");
+    Set<string> s_names = new Set<string>();
+    List<string> s_ptrs = new List<string>();
+    bool v_receiver = false;
+    for (CallParameter v_p in w_params) {
+        string v_key = callName(v_p.v_name);
+        string v_role = v_p.v_role;
+        string v_t = callType(v_p.v_type);
+        obligation(!s_names.contains(v_key) && v_key != "child" && v_t != "void","duplicate or reserved parameter");
+        s_names.add(v_key);
+        if (v_t.endsWith("*")) {
+            obligation(v_role == "receiver" || (v_role == "copy" && v_t == "const char *") ||
+                (!v_constructor && (v_role == "borrow" || v_role == "consume" || v_role == "provider")),"ambiguous pointer lifetime");
+            if (v_role == "receiver") {
+                obligation(!v_receiver && !v_t.startsWith("const "),"duplicate or const receiver");
+                v_receiver = true;
+            }
+            callGuard(w_checks,"!" + v_key,v_constructor);
+            for (string v_prev in s_ptrs) { callGuard(w_checks,"(const void *)" + v_key + " == (const void *)" + v_prev,v_constructor); }
+            s_ptrs.add(v_key);
+        } else { obligation(v_role == "value","expected value"); }
+    }
+}
+
+string fixedOperand(string v_expr,string v_type,List<string> w_checks) {
+    obligation(!v_type.endsWith("*"),"integer constant used as pointer");
+    string v_cast = "(" + v_type + ")(" + v_expr + ")";
+    w_checks?.add("_Static_assert((" + v_cast + " < 0) == ((" + v_expr + ") < 0) && " + v_cast + " == (" + v_expr + "), \"constant out of range\");");
+    return v_expr;
+}
+
+string projectOperand(List<Option> w_api,List<CallParameter> w_params,List<string> w_checks,CallOperand v_arg,
+                      string v_type,bool v_constructor,int64 v_repeat,bool v_nullable) {
+    string v_op = v_arg.v_op;
+    string v_key = v_arg.v_key;
+    string v_index = v_arg.v_index;
+    string v_slot = "meo_arg_" + (w_checks?.count() ?? 0).toString();
+    if (v_op == "parameter") {
+        CallParameter v_p = callParameter(w_params,v_key);
+        obligation(v_p.v_type == v_type,"parameter type mismatch");
+        return v_key;
+    }
+    if (v_op == "omit") { obligation(v_nullable && v_type.endsWith("*"),"not nullable"); return "NULL"; }
+    if (v_op == "constant") {
+        int64 v_value = v_key.tryParseInt64() ?? throw ReviewError("bad constant");
+        obligation(v_type != "float" || (v_value >= -16777216 && v_value <= 16777216),"inexact float");
+        return fixedOperand(callInteger(v_key),v_type,w_checks);
+    }
+    if (v_op == "literal") {
+        obligation(v_type == "const char *" && v_key != "","invalid fixed label");
+        int64 v_i = 0;
+        while (v_i < v_key.codePointCount()) {
+            obligation("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _.-".contains(v_key.slice(v_i,v_i+1)),"invalid label");
+            v_i = v_i+1;
+        }
+        return quoted(v_key);
+    }
+    if (v_op == "flags") {
+        string v_flags = callName(v_key);
+        if (v_index != "") { v_flags = v_flags + " | " + callName(v_index); }
+        if (v_arg.v_other != "") { v_flags = v_flags + " | " + callName(v_arg.v_other); }
+        return fixedOperand(v_flags,v_type,w_checks);
+    }
+    if (v_op == "function") {
+        List<string> s_targets = new List<string>();
+        final string v_checked = callFunction(w_api,v_key,s_targets);
+        w_checks?.add("_Static_assert(__builtin_types_compatible_p(__typeof__(&" + v_key + "), " + v_type + "), \"callback type mismatch\");");
+        return v_key;
+    }
+    if (v_op == "choose") {
+        CallParameter v_condition = callParameter(w_params,v_key);
+        obligation(v_condition.v_type == "int","expected integer condition");
+        callGuard(w_checks,v_key + " != 0 && " + v_key + " != 1",v_constructor);
+        return "(" + v_key + " ? " + fixedOperand(callName(v_index),v_type,w_checks) + " : " + fixedOperand(callName(v_arg.v_other),v_type,w_checks) + ")";
+    }
+    if (v_op == "length" || v_op == "narrow") {
+        CallParameter v_source = callParameter(w_params,v_key);
+        obligation(!v_type.endsWith("*") && v_source.v_role != "child","invalid conversion dependency");
+        if (v_op == "length") {
+            obligation(v_source.v_type == "const char *" && v_index == "bytes" && (v_arg.v_other.tryParseInt64() ?? 0) > 0,"invalid byte bound");
+            w_checks?.add("size_t " + v_slot + "_bytes = strlen(" + v_key + ");");
+            v_key = v_slot + "_bytes";
+            callGuard(w_checks,v_key + " > " + callInteger(v_arg.v_other),v_constructor);
+        } else { obligation(v_source.v_type == "int" || v_source.v_type == "int64_t","expected checked integer input"); }
+        w_checks?.add(v_type + " " + v_slot + ";");
+        callGuard(w_checks,"__builtin_add_overflow(" + v_key + ", 0, &" + v_slot + ")",v_constructor);
+        return v_slot;
+    }
+    obligation(v_op == "field" || v_op == "address" || v_op == "capacity","unsupported projection");
+    string v_field = callReceiver(w_params) + "->" + callName(v_key);
+    if (v_index != "" || v_op == "capacity") {
+        w_checks?.add("_Static_assert(!__builtin_types_compatible_p(__typeof__(" + v_field + "), __typeof__(&" + v_field + "[0])), \"expected fixed array\");");
+    }
+    if (v_op == "capacity") {
+        obligation(v_type == "int" && v_index == "","invalid capacity");
+        return fixedOperand("sizeof " + v_field,v_type,w_checks);
+    }
+    if (v_index != "") {
+        string v_extent = "(sizeof " + v_field + " / sizeof " + v_field + "[0])";
+        if (cInteger(v_index)) {
+            obligation(!v_index.startsWith("-"),"negative array index");
+            w_checks?.add("_Static_assert(" + callInteger(v_index) + " < " + v_extent + ", \"array index out of bounds\");");
+        } else if (v_index == "each") {
+            obligation(v_repeat > 0 && v_op == "address","invalid iteration");
+            w_checks?.add("_Static_assert(" + v_repeat.toString() + " <= " + v_extent + ", \"repeat out of bounds\");");
+            v_index = "meo_arg_i";
+        } else {
+            CallParameter v_sub = callParameter(w_params,v_index);
+            obligation(v_sub.v_type == "int","invalid index");
+            callGuard(w_checks,v_index + " < 0 || (size_t)" + v_index + " >= " + v_extent,v_constructor);
+        }
+        v_field = v_field + "[" + v_index + "]";
+    }
+    if (v_op == "address") { obligation(v_type.endsWith("*"),"expected pointer"); v_field = "&" + v_field; }
+    string v_actual = "__typeof__(((void)0, " + v_field.replaceAll("[meo_arg_i]","[0]") + "))";
+    string v_check = "__builtin_types_compatible_p(" + v_actual + ", " + v_type + ")";
+    if (v_type.startsWith("const ") && v_type.endsWith("*")) {
+        v_check = v_check + " || __builtin_types_compatible_p(" + v_actual + ", " + v_type.trimPrefix("const ") + ")";
+    }
+    w_checks?.add("_Static_assert(" + v_check + ", \"field type mismatch\");");
+    if (v_index == "meo_arg_i") { return v_field; }
+    v_slot = "meo_arg_" + (w_checks?.count() ?? 0).toString();
+    w_checks?.add(v_type + " " + v_slot + " = " + v_field + ";");
+    if (v_op == "field" && v_type.endsWith("*")) { callGuard(w_checks,"!" + v_slot,v_constructor); }
+    return v_slot;
+}
+
+Option projectCall(List<Option> w_api,List<CallParameter> w_params,List<string> w_checks,string v_symbol,
+                   List<CallOperand> w_args,Set<int64> w_nullable,bool v_constructor,int64 v_repeat) {
+    List<string> s_types = new List<string>();
+    string v_result = callFunction(w_api,v_symbol,s_types);
+    obligation(w_args?.count() == s_types.count(),"argument count mismatch");
+    List<string> s_values = new List<string>();
+    List<CallOperand> s_previous = new List<CallOperand>();
+    Set<string> s_pointers = new Set<string>();
+    int64 v_optional = 0;
+    for (CallOperand v_arg in w_args) {
+        int64 v_i = s_values.count();
+        string v_type = s_types[v_i];
+        bool v_null = w_nullable?.contains(v_i) == true;
+        if (v_null) { obligation(v_type.endsWith("*"),"nullable scalar"); v_optional = v_optional+1; }
+        string v_value = projectOperand(w_api,w_params,w_checks,v_arg,v_type,v_constructor,v_repeat,v_null);
+        if (v_type.endsWith("*") && v_value != "NULL") {
+            obligation(!s_pointers.contains(v_value),"overlapping pointer operands");
+            s_pointers.add(v_value);
+            if (v_arg.v_op == "field" || v_arg.v_op == "address") {
+                for (CallOperand v_old in s_previous) {
+                    obligation(v_old.v_key != v_arg.v_key || (cInteger(v_old.v_index) && cInteger(v_arg.v_index) &&
+                        v_old.v_index != v_arg.v_index),"ambiguous field alias");
+                }
+                s_previous.add(v_arg);
+            }
+        }
+        s_values.add(v_value);
+    }
+    obligation(v_optional == w_nullable?.count(),"invalid nullable slot");
+    return Option(v_result,v_symbol + "(" + s_values.join(", ") + ")");
+}
+
+void emitCall(List<Option> w_api,Set<string> w_names,List<string> w_lines,string v_local,List<CallParameter> w_params,
+              string v_result,List<string> w_checks,List<string> w_body,bool v_public) {
+    string v_name = callName(v_local);
+    for (Option v_fn in w_api) { obligation(v_name != v_fn.v_key,"provider collision"); }
+    obligation(w_names?.contains(v_name) == false,"duplicate operation");
+    List<string> s_args = new List<string>();
+    for (CallParameter v_p in w_params) { s_args.add(v_p.v_type + " " + v_p.v_name); }
+    if (s_args.count() == 0) { s_args.add("void"); }
+    string v_prefix = "static ";
+    if (v_public) { v_prefix = ""; }
+    w_names?.add(v_name);
+    w_lines?.add(v_prefix + v_result + " " + v_name + "(" + s_args.join(", ") + ") {");
+    for (string v_guard in w_checks) { w_lines?.add("    " + v_guard); }
+    for (string v_line in w_body) { w_lines?.add("    " + v_line); }
+    w_lines?.add("}");
+}
+
+void callWrapper(List<Option> w_api,Set<string> w_names,List<string> w_lines,string v_local,string v_symbol,
+                 List<CallParameter> w_params,List<CallOperand> w_args,Set<int64> w_nullable,
+                 bool v_public,string v_lifetime,int64 v_repeat,string v_result,string v_store,Option v_trace) {
+    List<string> s_checks = new List<string>();
+    List<string> s_body = new List<string>();
+    projectParameters(w_params,s_checks,false,v_repeat);
+    Option v_call = projectCall(w_api,w_params,s_checks,v_symbol,w_args,w_nullable,false,v_repeat);
+    string v_native = v_call.v_key;
+    string v_expr = v_call.v_value;
+    for (CallParameter v_p in w_params) {
+        if (v_p.v_role == "consume") {
+            int64 v_count = 0;
+            for (CallOperand v_arg in w_args) {
+                if (v_arg.v_op == "parameter" && v_arg.v_key == v_p.v_name) { v_count = v_count + 1; }
+            }
+            obligation(v_native == "void" && v_count == 1 && v_repeat == 0,"consumption needs a single void call");
+        }
+    }
+    obligation((v_native.endsWith("*") && (v_lifetime == "borrow" || v_lifetime == "parent" || v_lifetime == "owned")) ||
+        (!v_native.endsWith("*") && v_lifetime == ""),"invalid result lifetime");
+    string v_output = v_native;
+    if (v_trace.v_key != "") { s_body.add(callName(v_trace.v_key) + "(" + callName(v_trace.v_value) + ");"); }
+    if (v_repeat > 0) {
+        obligation(v_native == "void" && v_result == "","only void calls repeat");
+        s_body.add("for (int meo_arg_i = 0; meo_arg_i < " + v_repeat.toString() + "; ++meo_arg_i) " + v_expr + ";");
+    } else if (v_result == "int" && v_native != "int") {
+        obligation(v_native != "void" && !v_native.endsWith("*"),"expected integer result");
+        v_output = "int";
+        s_body.add("int meo_arg_result;");
+        s_body.add("if (__builtin_add_overflow(" + v_expr + ", 0, &meo_arg_result)) abort();");
+        s_body.add("return meo_arg_result;");
+    } else if (v_result == "store") {
+        obligation(v_native.startsWith("struct ") && !v_native.endsWith("*"),"invalid result destination");
+        v_output = "void";
+        s_body.add(callReceiver(w_params) + "->" + callName(v_store) + " = " + v_expr + ";");
+    } else {
+        obligation(v_result == "" || v_result == "int","invalid result");
+        if (v_output != "void") { v_expr = "return " + v_expr; }
+        s_body.add(v_expr + ";");
+    }
+    emitCall(w_api,w_names,w_lines,v_local,w_params,v_output,s_checks,s_body,v_public);
+}
+
+void constructCall(List<Option> w_api,Set<string> w_names,List<string> w_lines,string v_local,List<CallParameter> w_params,
+                   string v_factory,List<CallOperand> w_inputs,List<CallStep> w_steps,List<CallOperand> w_operands,
+                   string v_ownership,string v_release,string v_rollback) {
+    List<string> s_checks = new List<string>();
+    List<string> s_body = new List<string>();
+    Set<int64> s_none = new Set<int64>();
+    projectParameters(w_params,s_checks,true,0);
+    Option v_first = projectCall(w_api,w_params,s_checks,v_factory,w_inputs,s_none,true,0);
+    string v_child = v_first.v_key;
+    bool v_adopted = v_ownership == "parent";
+    obligation(v_child.endsWith(" *") && !v_child.startsWith("const ") && v_child != "void *" &&
+        (v_adopted || v_ownership == "independent") && v_adopted == (v_release == ""),"invalid child ownership");
+    if (v_adopted) {
+        bool v_found = false;
+        for (CallOperand v_in in w_inputs) {
+            if (v_in.v_op == "parameter" && v_in.v_key == callReceiver(w_params)) { v_found = true; }
+        }
+        obligation(v_found,"parent missing from factory");
+    }
+    List<CallParameter> s_all = new List<CallParameter>();
+    for (CallParameter v_p in w_params) { s_all.add(v_p); }
+    s_all.add(CallParameter("child",v_child,"child"));
+    s_body.add(v_child + " child = " + v_first.v_value + ";");
+    s_body.add("if (!child) return NULL;");
+    string v_drop = "";
+    string v_undo = "";
+    if (v_release != "") {
+        List<CallOperand> s_drop = new List<CallOperand>();
+        s_drop.add(CallOperand("parameter","child","",""));
+        Option v_free = projectCall(w_api,s_all,s_checks,v_release,s_drop,s_none,true,0);
+        obligation(v_free.v_key == "void","fallible release");
+        v_drop = v_free.v_value + ";";
+    }
+    if (v_rollback != "") {
+        List<CallOperand> s_undo = new List<CallOperand>();
+        s_undo.add(CallOperand("parameter",callReceiver(w_params),"",""));
+        s_undo.add(CallOperand("parameter","child","",""));
+        Option v_detach = projectCall(w_api,s_all,s_checks,v_rollback,s_undo,s_none,true,0);
+        obligation(v_detach.v_key == "void","fallible rollback");
+        v_undo = v_detach.v_value + ";";
+    }
+    int64 v_i = 0;
+    for (CallStep v_step in w_steps) {
+        List<CallOperand> s_inputs = new List<CallOperand>();
+        Set<string> s_keys = new Set<string>();
+        while (s_inputs.count() < v_step.v_count) {
+            CallOperand v_operand = w_operands?.[v_i] ?? throw ReviewError("missing operand");
+            if (v_operand.v_op == "parameter") { s_keys.add(v_operand.v_key); }
+            s_inputs.add(v_operand);
+            v_i = v_i+1;
+        }
+        Option v_call = projectCall(w_api,s_all,s_checks,v_step.v_symbol,s_inputs,s_none,true,0);
+        obligation(s_keys.contains("child") && (v_step.v_phase == "set" || v_step.v_phase == "adopt") &&
+            (v_call.v_key == "void" || v_call.v_key == "int"),"invalid child operation");
+        if (v_step.v_phase == "adopt") {
+            obligation(!v_adopted && s_keys.contains(callReceiver(w_params)) && v_call.v_key == "int","invalid adoption");
+        }
+        if (v_call.v_key == "void") { s_body.add(v_call.v_value + ";"); }
+        else {
+            string v_cleanup = v_drop;
+            if (v_adopted) { v_cleanup = v_undo; }
+            obligation(v_cleanup != "","missing parent rollback after adoption");
+            s_body.add("if (!" + v_call.v_value + ") {");
+            s_body.add("    " + v_cleanup);
+            s_body.add("    return NULL;");
+            s_body.add("}");
+        }
+        if (v_step.v_phase == "adopt") { v_adopted = true; }
+    }
+    obligation(w_operands?.count() == v_i && (v_adopted || v_rollback == ""),"unused operands or rollback");
+    s_body.add("return child;");
+    emitCall(w_api,w_names,w_lines,v_local,w_params,v_child,s_checks,s_body,false);
+}
+
+string renderCalls(List<string> w_lines) { return (w_lines?.join("\n") ?? "") + "\n"; }

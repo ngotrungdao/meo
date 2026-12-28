@@ -1,5 +1,5 @@
 version = 1
-stdlib_revision = 50
+stdlib_revision = 54
 defaults = "text"
 conversions = "native"
 
@@ -11,3 +11,11 @@ console = "all"
 process = "process"
 net = "all"
 text = "all"
+bytes = "all"
+builder = "all"
+order = "all"
+paths = "filesystem"
+hash = "all"
+json = "all"
+toml = "all"
+zip = "all"

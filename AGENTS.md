@@ -75,6 +75,17 @@ Meo is an experimental, statically typed systems language with these goals:
   current architecture/design documents consistent with what actually shipped;
   historical records stay historical.
 
+## Standard library changes
+
+- Edit package sources under `stdlib`. Keep the revision, manifests,
+  provider index and embedded sources consistent. Run `python scripts/embed_basic.py`
+  after source changes and `python scripts/sync_toml.py --check` for the
+  package copy of tomlc17. Update the vendor source and regenerate the
+  copy with `python scripts/sync_toml.py` when necessary.
+- Run `python tests/harness/phase20_tests.py --compiler dist/meo.exe`
+  against the installed packages. Keep parser ownership and host adapters
+  in packages and binding policy in author tools.
+
 ## Testing and verification
 
 - Test on **Windows x64 and Linux through WSL**. Run those test groups

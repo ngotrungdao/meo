@@ -1,0 +1,283 @@
+module bindtool;
+import std.builder;
+import std.json;
+import std.paths;
+import std.hash;
+import std.text;
+import std.order;
+
+string textArray(List<string> w_values) {
+    List<string> s_items = new List<string>();
+    for (string v_value in w_values) { s_items.add(quoted(v_value)); }
+    return "[" + s_items.join(",") + "]";
+}
+
+void splitRows(string v_source, List<string> w_lines) {
+    NativeBuffer s_data = new NativeBuffer(v_source.byteLength());
+    int64 v_size = text.encodeUtf8(v_source, s_data, 0);
+    int64 v_at = 0;
+    while (v_at < v_size) {
+        builder.Line v_item = builder.scanLine(s_data, v_at, v_size, true) ?? throw ReviewError("missing metadata row");
+        v_at = v_item.v_next;
+        w_lines?.add(v_item.v_text.trim());
+    }
+}
+
+void splitWords(string v_value, List<string> w_out) {
+    NativeBuffer s_data = new NativeBuffer(v_value.byteLength());
+    int64 v_n = text.encodeUtf8(v_value, s_data, 0);
+    int64 v_i = 0;
+    while (v_i < v_n) {
+        int64 v_start = v_i;
+        while (v_i < v_n && s_data[v_i] > 32) { v_i = v_i + 1; }
+        if (v_i > v_start) { w_out?.add(text.decodeUtf8(s_data, v_start, v_i - v_start)); }
+        v_i = v_i + 1;
+    }
+}
+
+string providerQuery(Toolchain w_tool, string v_path, string v_name, string v_flags, List<Option> w_readers) {
+    string v_exe = "/usr/bin/" + v_name;
+    if (w_tool?.v_os == "windows") { v_exe = paths.parent(w_tool?.v_compiler ?? "") + "/llvm/bin/llvm-objdump.exe"; }
+    string v_key = paths.name(v_exe);
+    string v_digest = quoted(hash.fileDigest(v_exe, 268435456));
+    bool v_found = false;
+    for (Option v_old in w_readers) {
+        if (v_old.v_key == v_key) {
+            if (v_old.v_value != v_digest) { throw ReviewError("metadata reader changed"); }
+            v_found = true;
+        }
+    }
+    if (!v_found) { w_readers?.add(Option(v_key, v_digest)); }
+    List<string> s_flags = new List<string>();
+    splitWords(v_flags, s_flags);
+    s_flags.add(v_path);
+    string v_body = captureText(v_exe, s_flags, w_tool?.v_root ?? "", "");
+    if (quoted(hash.fileDigest(v_exe, 268435456)) != v_digest) { throw ReviewError("metadata reader changed"); }
+    return v_body;
+}
+
+bool onlyCharacters(string v_text, string v_chars) {
+    if (v_text == "") { return false; }
+    NativeBuffer s_data = new NativeBuffer(v_text.byteLength());
+    int64 v_n = text.encodeUtf8(v_text, s_data, 0);
+    int64 v_i = 0;
+    while (v_i < v_n) {
+        if (!v_chars.containsRune(s_data[v_i])) { return false; }
+        v_i = v_i + 1;
+    }
+    return true;
+}
+
+bool systemLibrary(string v_name, string v_os) {
+    if (v_name.contains("..")) { return false; }
+    string v_word = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-";
+    if (v_os == "windows") {
+        string v_fold = v_name.toLower();
+        if (!v_fold.endsWith(".dll")) { return false; }
+        string v_base = v_fold.trimSuffix(".dll");
+        if (v_base.startsWith("api-ms-win-") || v_base.startsWith("ext-ms-win-")) {
+            return onlyCharacters(v_base.slice(11, v_base.codePointCount()), v_word);
+        }
+        return v_base == "kernel32" || v_base == "ntdll" || v_base == "msvcrt" || v_base == "ucrtbase" ||
+            v_base == "advapi32" || v_base == "user32" || v_base == "ws2_32";
+    }
+    if (v_os == "linux") {
+        if (v_name == "ld-linux-x86-64.so.2") { return true; }
+        int64 v_pos = v_name.indexOf(".so.");
+        if (v_pos < 1 || !onlyCharacters(v_name.slice(v_pos+4,v_name.codePointCount()), "0123456789")) { return false; }
+        string v_lib = v_name.slice(0,v_pos);
+        return v_lib == "libc" || v_lib == "libm" || v_lib == "libdl" || v_lib == "libpthread" || v_lib == "librt";
+    }
+    if (v_name.startsWith("/usr/lib/") && v_name.endsWith(".dylib")) {
+        return onlyCharacters(v_name.trimPrefix("/usr/lib/").trimSuffix(".dylib"), v_word + ".+");
+    }
+    return v_name.startsWith("/System/Library/Frameworks/") &&
+        onlyCharacters(v_name.trimPrefix("/System/Library/Frameworks/"), v_word + ".+/");
+}
+
+string betweenTags(string v_text, string v_first, string v_last) {
+    int64 v_at = v_text.indexOf(v_first);
+    int64 v_end = v_text.lastIndexOf(v_last);
+    if (v_at < 0 || v_end <= v_at) { throw ReviewError("invalid provider metadata"); }
+    return v_text.slice(v_at + v_first.codePointCount(), v_end);
+}
+
+void linuxMetadata(string v_base, string v_info, List<string> w_names, List<string> w_exports, List<Option> w_required) {
+    List<string> s_rows = new List<string>();
+    splitRows(v_info, s_rows);
+    int64 v_ids = 0;
+    bool v_dynamic = false;
+    for (string v_line in s_rows) {
+        if (v_line.startsWith("Type:") && v_line.trimPrefix("Type:").trim().startsWith("DYN")) { v_dynamic = true; }
+        if (v_line.contains("(SONAME)") && betweenTags(v_line,"[","]") == v_base) { v_ids = v_ids + 1; }
+        else if (v_line.contains("(SONAME)") || v_line.contains("(RPATH)") || v_line.contains("(RUNPATH)") ||
+            v_line.contains("(FILTER)") || v_line.contains("(AUXILIARY)") || v_line.contains("(AUDIT)") || v_line.contains("(DEPAUDIT)")) {
+            throw ReviewError(v_base + ": require matching SONAME without loader overrides");
+        }
+        if (v_line.contains("(NEEDED)")) { w_names?.add(betweenTags(v_line,"[","]")); }
+        if (!v_line.contains("GLOBAL")) { continue; }
+        List<string> s_parts = new List<string>();
+        splitWords(v_line, s_parts);
+        if (s_parts.count() < 8 || s_parts[4] != "GLOBAL" || s_parts[5] != "DEFAULT") { continue; }
+        string v_symbol = s_parts[7];
+        if (s_parts[6] == "UND") {
+            if (!v_symbol.contains("@GLIBC_") && !v_symbol.contains("@GCC_")) { w_required?.add(Option("", v_symbol)); }
+        } else if ((s_parts[3] == "FUNC" || s_parts[3] == "OBJECT") && onlyCharacters(s_parts[6], "0123456789")) {
+            if (v_symbol.contains("@")) { v_symbol = v_symbol.slice(0, v_symbol.indexOf("@")); }
+            w_exports?.add(v_symbol);
+        }
+    }
+    if (!v_dynamic || v_ids != 1 || !v_info.contains("Advanced Micro Devices X86-64")) {
+        throw ReviewError(v_base + ": require matching SONAME without loader overrides");
+    }
+}
+
+void windowsMetadata(string v_base, string v_info, List<string> w_names, List<string> w_exports, List<Option> w_required) {
+    List<string> s_rows = new List<string>();
+    splitRows(v_info, s_rows);
+    bool v_export = false;
+    int64 v_ids = 0;
+    string v_dll = "";
+    for (string v_line in s_rows) {
+        if (v_line.startsWith("DLL name: ")) {
+            if (v_line.trimPrefix("DLL name: ") != v_base) { throw ReviewError(v_base + ": require matching DLL export name"); }
+            v_ids = v_ids + 1;
+        } else if (v_line.startsWith("DLL Name: ")) {
+            v_dll = v_line.trimPrefix("DLL Name: ");
+            w_names?.add(v_dll);
+        } else if (v_line.startsWith("Export Table:")) { v_export = true; }
+        else if (v_line != "" && (v_export || v_dll != "")) {
+            List<string> s_columns = new List<string>();
+            splitWords(v_line, s_columns);
+            if (s_columns.count() < 2 || !onlyCharacters(s_columns[0],"0123456789")) { continue; }
+            if (!v_export) { w_required?.add(Option(v_dll, s_columns[1])); }
+            else if (s_columns.count() >= 3 && s_columns[1].startsWith("0x")) { w_exports?.add(s_columns[2]); }
+        }
+    }
+    if (v_ids != 1 || !v_info.contains("file format coff-x86-64") || !v_info.contains("\tDLL\n")) {
+        throw ReviewError(v_base + ": require matching DLL export name");
+    }
+}
+
+void appleMetadata(string v_base, string v_info, string v_undefined, List<string> w_names, List<Option> w_required) {
+    List<string> s_rows = new List<string>();
+    splitRows(v_info, s_rows);
+    string v_command = "";
+    int64 v_count = 0;
+    string v_id = "@loader_path/" + v_base;
+    for (string v_line in s_rows) {
+        if (v_line.startsWith("cmd ")) { v_command = v_line.trimPrefix("cmd "); }
+        if (!v_line.startsWith("name ") || !v_command.endsWith("_DYLIB")) { continue; }
+        string v_library = betweenTags(v_line, "name ", " (offset");
+        if (v_command == "LC_ID_DYLIB") {
+            if (v_library != v_id) { throw ReviewError(v_base + ": require arm64 dylib with identity " + v_id); }
+            v_count = v_count + 1;
+        } else if (v_command == "LC_LOAD_DYLIB" || v_command == "LC_LOAD_WEAK_DYLIB" || v_command == "LC_REEXPORT_DYLIB" ||
+            v_command == "LC_LOAD_UPWARD_DYLIB" || v_command == "LC_LAZY_LOAD_DYLIB") {
+            w_names?.add(v_library);
+        } else { throw ReviewError("unsupported loader command " + v_command); }
+    }
+    if (v_count != 1 || !v_info.toUpper().contains("ARM64") || !v_info.contains("DYLIB") || v_info.contains("LC_RPATH")) {
+        throw ReviewError(v_base + ": require arm64 dylib with identity " + v_id);
+    }
+    List<string> s_lines = new List<string>();
+    splitRows(v_undefined, s_lines);
+    for (string v_dep in w_names) {
+        if (!v_dep.startsWith("@loader_path/")) { continue; }
+        string v_leaf = paths.name(v_dep);
+        string v_origin = "(from " + v_leaf.trimSuffix(paths.extension(v_leaf)) + ")";
+        for (string v_item in s_lines) {
+            if (v_item.contains(v_origin) && v_item.contains("external ")) {
+                string v_tail = v_item.slice(v_item.indexOf("external ")+9, v_item.codePointCount());
+                if (v_tail.contains(" ")) { w_required?.add(Option(v_leaf, v_tail.slice(0, v_tail.indexOf(" ")))); }
+            }
+        }
+    }
+}
+
+string providerSet(Toolchain w_tool, List<string> w_libs, List<Option> w_readers) {
+    string v_os = w_tool?.v_os ?? throw ReviewError("expired toolchain");
+    Map<string,string> s_names = new Map<string,string>();
+    Map<string,string> s_symbols = new Map<string,string>();
+    List<Option> s_output = new List<Option>();
+    List<string> s_needed = new List<string>();
+    List<string> s_system = new List<string>();
+    List<Option> s_required = new List<Option>();
+    for (string v_file in w_libs) {
+        if (v_file.endsWith(".a")) { continue; }
+        string v_base = paths.name(v_file);
+        string v_key = paths.relative(w_tool?.v_root ?? "", v_file);
+        string v_fold = v_base.toLower();
+        if (s_names.containsKey(v_fold)) { throw ReviewError(v_key + ": conflicting provider name"); }
+        s_names.insert(v_fold, v_base);
+        List<string> s_imports = new List<string>();
+        List<string> s_runtime = new List<string>();
+        List<string> s_headers = new List<string>();
+        List<string> s_exports = new List<string>();
+        List<Option> s_bindings = new List<Option>();
+        if (v_os == "linux" && v_base.contains(".so")) {
+            string v_tail = v_base;
+            while (!v_tail.endsWith(".so") && v_tail.contains(".")) {
+                int64 v_dot = v_tail.lastIndexOf(".");
+                if (!onlyCharacters(v_tail.slice(v_dot+1, v_tail.codePointCount()), "0123456789")) { throw ReviewError(v_key + ": incompatible provider"); }
+                v_tail = v_tail.slice(0, v_dot);
+            }
+            if (!v_tail.endsWith(".so") || v_tail == ".so") { throw ReviewError(v_key + ": incompatible provider"); }
+            linuxMetadata(v_base, providerQuery(w_tool,v_file,"readelf","-h -d --dyn-syms --wide",w_readers),s_headers,s_exports,s_bindings);
+        } else if (v_os == "windows" && v_base.endsWith(".dll") && v_base != ".dll") {
+            windowsMetadata(v_base, providerQuery(w_tool,v_file,"llvm-objdump","-p",w_readers),s_headers,s_exports,s_bindings);
+        } else if (v_os == "macos" && v_base.endsWith(".dylib") && v_base != ".dylib") {
+            string v_header = providerQuery(w_tool,v_file,"otool","-hv -l",w_readers);
+            splitRows(providerQuery(w_tool,v_file,"nm","-gUj",w_readers),s_exports);
+            appleMetadata(v_base, v_header, providerQuery(w_tool,v_file,"nm","-mu",w_readers),s_headers,s_bindings);
+        } else { throw ReviewError(v_key + ": incompatible provider"); }
+        w_tool?.record(v_file);
+        if (s_exports.count() == 0) { throw ReviewError(v_base + ": no exported symbols"); }
+        for (string v_symbol in s_exports) {
+            if (v_symbol == "" || s_symbols.containsKey(v_symbol)) { throw ReviewError(v_key + ": conflicting provider for " + v_symbol); }
+            s_symbols.insert(v_symbol, v_fold);
+        }
+        for (string v_name in s_headers) {
+            if (systemLibrary(v_name, v_os)) {
+                s_runtime.add(v_name);
+                s_system.add(paths.name(v_name).toLower());
+            } else {
+                if (v_os == "macos" && !v_name.startsWith("@loader_path/")) { throw ReviewError(v_base + ": unsupported install name " + v_name); }
+                string v_dep = v_name;
+                if (v_os == "macos") { v_dep = v_name.trimPrefix("@loader_path/"); }
+                if (v_dep == "" || v_dep.containsAny("/\\:")) { throw ReviewError(v_base + ": invalid loader dependency " + v_dep); }
+                s_imports.add(v_dep);
+                s_needed.add(v_dep);
+            }
+        }
+        List<Option> s_groups = new List<Option>();
+        List<string> s_keys = new List<string>();
+        if (v_os == "linux") { s_keys.add(""); }
+        else { for (string v_link in s_imports) { if (!s_keys.contains(v_link)) { s_keys.add(v_link); } } }
+        for (string v_group in s_keys) {
+            List<string> s_entries = new List<string>();
+            for (Option v_item in s_bindings) {
+                if (v_item.v_key == v_group) { s_entries.add(v_item.v_value); s_required.add(v_item); }
+            }
+            order.sortStrings(s_entries);
+            s_groups.add(Option(v_group, textArray(s_entries)));
+        }
+        order.sortStrings(s_exports);
+        order.sortStrings(s_imports);
+        order.sortStrings(s_runtime);
+        s_output.add(Option(v_key, "{\"imports\":" + textArray(s_imports) + ",\"exports\":" + textArray(s_exports) +
+            ",\"required\":" + pairsObject(s_groups) + ",\"system\":" + textArray(s_runtime) + "}"));
+    }
+    for (string v_required in s_needed) {
+        string v_match = s_names[v_required.toLower()] ?? throw ReviewError("missing transitive provider " + v_required);
+        if (v_os != "windows" && v_match != v_required) { throw ReviewError("missing transitive provider " + v_required); }
+    }
+    for (Option v_binding in s_required) {
+        string v_provider = s_symbols[v_binding.v_value] ?? throw ReviewError("missing transitive symbol " + v_binding.v_value);
+        if (v_binding.v_key != "" && v_binding.v_key.toLower() != v_provider) { throw ReviewError("missing transitive symbol " + v_binding.v_value); }
+    }
+    for (string v_core in s_system) {
+        if (s_names.containsKey(v_core)) { throw ReviewError("shadows system provider " + v_core); }
+    }
+    return pairsObject(s_output);
+}

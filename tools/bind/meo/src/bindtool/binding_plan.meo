@@ -1,0 +1,51 @@
+module bindtool;
+import std.json;
+
+// Only called on a fully replayed contract. Keep declaration order separate
+// from the sorted names used to fingerprint the review.
+BindingImage bindingPlan(json.Document w_doc,json.Node v_top,string v_module,string v_header) {
+    json.Node v_contracts = field(w_doc,v_top,"contracts");
+    json.Node v_surface = field(w_doc,field(w_doc,v_top,"report"),"discovery");
+    json.Node v_api = field(w_doc,v_surface,"api");
+    List<string> s_symbols = new List<string>();
+    keyList(w_doc,v_contracts,s_symbols);
+    List<Option> s_plans = new List<Option>();
+    List<Option> s_records = new List<Option>();
+    List<Option> s_layouts = new List<Option>();
+    Set<string> s_known = new Set<string>();
+    List<string> s_tags = new List<string>();
+    for (string v_symbol in s_symbols) {
+        json.Node v_entry = field(w_doc,v_contracts,v_symbol);
+        json.Node v_binding = field(w_doc,v_entry,"binding");
+        if (w_doc?.child(v_binding,"external") == null) {
+            if (w_doc?.child(v_entry,"exclude") == null && w_doc?.child(v_entry,"manual") == null &&
+                w_doc?.child(v_entry,"event_for") == null && w_doc?.child(v_entry,"worker_for") == null) {
+                throw ReviewError(textField(w_doc,v_entry,"source")+": functions."+v_symbol+": "+
+                    property(w_doc,v_binding,"reason")+", explicitly exclude or use a manual adapter");
+            }
+            s_plans.add(Option(v_symbol,fragment(w_doc,v_binding)));
+            continue;
+        }
+        string v_row = "";
+        json.Node v_fn = w_doc?.child(v_api,v_symbol) ?? v_surface;
+        if (w_doc?.child(v_entry,"macro") == null) {
+            obligation(w_doc?.child(field(w_doc,v_surface,"macros"),v_symbol) == null,"macro shadows the declaration");
+        }
+        if (w_doc?.child(v_entry,"reply") != null) {
+            v_row = lowerReply(w_doc,v_api,field(w_doc,v_entry,"reply"),v_symbol,s_records,s_layouts,s_known);
+        } else if (w_doc?.child(v_entry,"worker") != null) { v_row = lowerWorker(w_doc,v_entry,v_fn,v_symbol,s_tags); }
+        else if (w_doc?.child(v_entry,"events") != null) { v_row = lowerEvent(w_doc,v_entry,v_fn,v_symbol); }
+        else if (w_doc?.child(v_entry,"byte_adapter") != null) { v_row = lowerBytes(w_doc,v_entry,v_symbol); }
+        else { v_row = loweredFunction(w_doc,v_api,v_fn,v_entry,v_symbol,s_tags,s_records); }
+        if (w_doc?.child(v_entry,"owner") != null) {
+            v_row = extendedObject(v_row,"\"owner_code\":"+lowerOwner(w_doc,v_contracts,field(w_doc,v_entry,"owner")));
+        }
+        s_plans.add(Option(v_symbol,v_row));
+    }
+    List<Option> s_defs = new List<Option>();
+    for (Option v_record in s_records) { s_defs.add(Option(v_record.v_key,quoted(v_record.v_value))); }
+    string v_data = "{\"contracts\":"+fragment(w_doc,v_contracts)+",\"planned\":"+pairsObject(s_plans)+
+        ",\"tags\":"+lineArray(s_tags)+",\"records\":"+pairsObject(s_defs)+",\"layouts\":"+pairsObject(s_layouts)+"}";
+    json.Document s_plan = new json.Document(v_data,v_documentLimit,v_documentLimit,100);
+    return renderBindings(v_module,v_header,s_plan,s_plan.root());
+}

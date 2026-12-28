@@ -1,0 +1,37 @@
+import std.paths;
+import std.console { print };
+import std.filesystem;
+
+exception BadTree {}
+
+void checkName(string v_old, string v_new) {
+    if (paths.equivalentName(v_old, v_new)) { throw paths.PathError(v_new, "collision", 0); }
+}
+
+void main() {
+    List<string> s_items = new List<string>();
+    if (filesystem.info("next").v_exists) {
+        try { paths.walk("restricted", s_items, 2, 8, 512); throw BadTree(); }
+        catch (paths.PathError v_denied) {
+            if (v_denied.v_path != "restricted" || v_denied.v_reason != "query" ||
+                v_denied.v_code == 0 || s_items.count() != 0) { throw BadTree(); }
+        }
+        try { paths.walk("tree", s_items, 2, 8, 512); throw BadTree(); }
+        catch (paths.PathError v_fault) {
+            if (v_fault.v_path != "tree/item" || v_fault.v_reason != "changed" ||
+                s_items.count() != 0) { throw BadTree(); }
+        }
+    }
+    paths.walk("tree", s_items, 2, 8, 512);
+    if (s_items.join("") != "item") { throw BadTree(); }
+    try { checkName(s_items[0], "ITEM"); throw BadTree(); }
+    catch (paths.PathError v_collision) {
+        if (v_collision.v_path != "ITEM" || v_collision.v_reason != "collision") { throw BadTree(); }
+    }
+    try { paths.walk("absent", s_items, 2, 8, 512); throw BadTree(); }
+    catch (paths.PathError v_missing) {
+        if (v_missing.v_path != "absent" || v_missing.v_code == 0) { throw BadTree(); }
+    }
+    if (s_items.count() != 1) { throw BadTree(); }
+    print(42);
+}

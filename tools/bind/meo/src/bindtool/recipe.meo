@@ -1,0 +1,118 @@
+module bindtool;
+
+import std.json;
+import std.text;
+
+string recipeValue(json.Document w_doc,json.Node v_node) {
+    if (fragment(w_doc,v_node) == "null") { return ""; }
+    return w_doc?.value(v_node) ?? throw ReviewError("missing recipe value");
+}
+
+string recipeAt(json.Document w_doc,json.Node v_list,int64 v_i) {
+    return recipeValue(w_doc,policyItem(w_doc,v_list,v_i));
+}
+
+void recipeParams(json.Document w_doc,json.Node v_rows,List<CallParameter> w_params) {
+    List<json.Node> s_rows = new List<json.Node>();
+    itemsOf(w_doc,v_rows,s_rows);
+    for (json.Node v_row in s_rows) {
+        json.Node v_args = field(w_doc,v_row,"tuple");
+        w_params?.add(CallParameter(recipeAt(w_doc,v_args,0),recipeAt(w_doc,v_args,1),recipeAt(w_doc,v_args,2)));
+    }
+}
+
+int64 recipeOperands(json.Document w_doc,json.Node v_rows,List<CallOperand> w_operands) {
+    List<json.Node> s_rows = new List<json.Node>();
+    itemsOf(w_doc,v_rows,s_rows);
+    for (json.Node v_row in s_rows) {
+        if (w_doc?.kind(v_row) == json.Kind.Object) {
+            List<json.Node> s_parts = new List<json.Node>();
+            itemsOf(w_doc,field(w_doc,v_row,"tuple"),s_parts);
+            obligation(s_parts.count() > 0 && s_parts.count() <= 4,"invalid pinned projection");
+            List<string> s_values = new List<string>();
+            for (json.Node v_item in s_parts) { s_values.add(recipeValue(w_doc,v_item)); }
+            while (s_values.count() < 4) { s_values.add(""); }
+            w_operands?.add(CallOperand(s_values[0],s_values[1],s_values[2],s_values[3]));
+        } else if (w_doc?.kind(v_row) == json.Kind.Number) {
+            w_operands?.add(CallOperand("constant",fragment(w_doc,v_row),"",""));
+        } else { w_operands?.add(CallOperand("parameter",recipeValue(w_doc,v_row),"","")); }
+    }
+    return s_rows.count();
+}
+
+void recipeWrapper(json.Document w_doc,json.Node v_step,List<Option> w_api,Set<string> w_names,List<string> w_lines,List<string> w_declarations) {
+    List<CallParameter> s_params = new List<CallParameter>();
+    recipeParams(w_doc,policyItem(w_doc,v_step,3),s_params);
+    List<CallOperand> s_args = new List<CallOperand>();
+    final int64 v_count = recipeOperands(w_doc,policyItem(w_doc,v_step,4),s_args);
+    bool v_public = fragment(w_doc,policyItem(w_doc,v_step,5)) == "true";
+    json.Node v_return = policyItem(w_doc,v_step,6);
+    string v_kind = "";
+    string v_store = "";
+    if (w_doc?.kind(v_return) == json.Kind.Object) {
+        json.Node v_tuple = field(w_doc,v_return,"tuple");
+        v_kind = recipeAt(w_doc,v_tuple,0);
+        v_store = recipeAt(w_doc,v_tuple,1);
+    } else { v_kind = recipeValue(w_doc,v_return); }
+    List<json.Node> s_optional = new List<json.Node>();
+    itemsOf(w_doc,field(w_doc,policyItem(w_doc,v_step,7),"tuple"),s_optional);
+    Set<int64> s_nullable = new Set<int64>();
+    for (json.Node v_slot in s_optional) { s_nullable.add(fragment(w_doc,v_slot).parseInt64()); }
+    Option v_trace = Option("","");
+    json.Node v_hook = policyItem(w_doc,v_step,8);
+    if (w_doc?.kind(v_hook) == json.Kind.Object) {
+        json.Node v_call = field(w_doc,v_hook,"tuple");
+        v_trace = Option(recipeAt(w_doc,v_call,0),recipeAt(w_doc,v_call,1));
+    }
+    int64 v_before = w_lines?.count() ?? 0;
+    int64 v_repeat = fragment(w_doc,policyItem(w_doc,v_step,9)).tryParseInt64() ?? 0;
+    callWrapper(w_api,w_names,w_lines,recipeAt(w_doc,v_step,1),recipeAt(w_doc,v_step,2),s_params,s_args,s_nullable,
+        v_public,recipeAt(w_doc,v_step,10),v_repeat,v_kind,v_store,v_trace);
+    if (v_public) {
+        string v_line = w_lines?.[v_before] ?? throw ReviewError("missing public signature");
+        w_declarations?.add(v_line.trimSuffix(" {")+";");
+    }
+}
+
+void recipeConstructor(json.Document w_doc,json.Node v_step,List<Option> w_api,Set<string> w_names,List<string> w_lines) {
+    List<CallParameter> s_params = new List<CallParameter>();
+    recipeParams(w_doc,policyItem(w_doc,v_step,2),s_params);
+    json.Node v_factory = field(w_doc,policyItem(w_doc,v_step,3),"tuple");
+    List<CallOperand> s_inputs = new List<CallOperand>();
+    final int64 v_count = recipeOperands(w_doc,policyItem(w_doc,v_factory,1),s_inputs);
+    List<CallStep> s_steps = new List<CallStep>();
+    List<CallOperand> s_args = new List<CallOperand>();
+    List<json.Node> s_rows = new List<json.Node>();
+    itemsOf(w_doc,policyItem(w_doc,v_step,4),s_rows);
+    for (json.Node v_row in s_rows) {
+        json.Node v_op = field(w_doc,v_row,"tuple");
+        int64 v_n = recipeOperands(w_doc,policyItem(w_doc,v_op,2),s_args);
+        s_steps.add(CallStep(recipeAt(w_doc,v_op,0),recipeAt(w_doc,v_op,1),v_n));
+    }
+    constructCall(w_api,w_names,w_lines,recipeAt(w_doc,v_step,1),s_params,recipeAt(w_doc,v_factory,0),s_inputs,
+        s_steps,s_args,recipeAt(w_doc,v_step,5),recipeAt(w_doc,v_step,6),recipeAt(w_doc,v_step,7));
+}
+
+Option recipeOperations(json.Document w_doc,json.Node v_recipe) {
+    json.Node v_plan = field(w_doc,v_recipe,"plan");
+    json.Node v_signatures = field(w_doc,v_plan,"signatures");
+    List<Option> s_api = new List<Option>();
+    List<string> s_lines = new List<string>();
+    List<string> s_keys = new List<string>();
+    List<string> s_declarations = new List<string>();
+    appendLines(w_doc,v_recipe,"declarations",s_declarations);
+    Set<string> s_names = new Set<string>();
+    Set<string> s_required = new Set<string>();
+    keyList(w_doc,v_signatures,s_keys);
+    for (string v_name in s_keys) { s_required.add(v_name); }
+    reviewedCalls(w_doc,v_signatures,s_required,s_api,s_lines);
+    List<json.Node> s_steps = new List<json.Node>();
+    itemsOf(w_doc,field(w_doc,v_plan,"steps"),s_steps);
+    for (json.Node v_step in s_steps) {
+        string v_kind = recipeAt(w_doc,v_step,0);
+        if (v_kind == "wrapper") { recipeWrapper(w_doc,v_step,s_api,s_names,s_lines,s_declarations); }
+        else if (v_kind == "construct") { recipeConstructor(w_doc,v_step,s_api,s_names,s_lines); }
+        else { throw ReviewError("invalid pinned recipe step"); }
+    }
+    return Option(s_declarations.join("\n")+"\n",renderCalls(s_lines));
+}

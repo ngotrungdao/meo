@@ -1,0 +1,91 @@
+module bindtool;
+import std.json;
+
+void bytePlan(json.Document w_doc,json.Node v_options,json.Document w_report,json.Node v_api,string v_slots,string v_errors) {
+    policyFields(w_doc,v_options,"alignment","");
+    string v_align = part(w_doc,v_options,"alignment");
+    obligation(v_align == "1" || v_align == "2" || v_align == "4" || v_align == "8" || v_align == "16","unsupported byte alignment");
+    json.Document s_doc = new json.Document("{" + v_slots + "}",v_documentLimit,v_documentLimit,100);
+    List<json.Node> s_args = new List<json.Node>();
+    itemsOf(s_doc,field(s_doc,s_doc.root(),"parameters"),s_args);
+    json.Node v_types = field(w_report,v_api,"parameters");
+    obligation(s_args.count() >= 5 && v_errors == "nonzero","expected byte transform with zero-success output count");
+    int64 v_i = 0;
+    for (json.Node v_arg in s_args) {
+        json.Node v_spec = field(s_doc,v_arg,"decision");
+        json.Node v_type = policyItem(w_report,v_types,v_i);
+        string v_kind = property(s_doc,v_spec,"kind");
+        string v_base = property(w_report,v_type,"base");
+        if (v_i == 0 || v_i == 2) {
+            string v_dir = "out";
+            string v_q = "[]";
+            if (v_i == 0) { v_dir = "in"; v_q = "[{\"depth\":1,\"qualifiers\":\"const\"}]"; }
+            obligation(v_kind == "buffer" && property(s_doc,v_spec,"direction") == v_dir && part(s_doc,v_spec,"nullable") == "false" &&
+                property(s_doc,v_spec,"storage") == "scoped" && property(s_doc,v_spec,"retention") == "borrow" &&
+                property(s_doc,v_spec,"units") == "bytes" && part(s_doc,v_spec,"capacity") == "{\"parameter\":" + (v_i + 1).toString() + "}" &&
+                v_base == "unsigned char" && part(w_report,v_type,"qualifiers") == v_q,"expected scoped const input and writable output bytes with separate counts");
+        } else {
+            obligation(v_base == "int","expected C int counts and scalar arguments");
+            obligation((v_i == 4 && v_kind == "output" && property(s_doc,v_spec,"commit") == "zero") ||
+                (v_i != 4 && v_kind == "value"),"expected byte transform with zero-success output count");
+        }
+        v_i = v_i + 1;
+    }
+}
+
+void ownerPlan(json.Document w_doc,json.Node v_entry,string v_name,json.Document w_report,json.Node v_api,Set<string> w_locals) {
+    json.Node v_owner = field(w_doc,v_entry,"owner");
+    policyFields(w_doc,v_owner,"class fields","");
+    string v_class = property(w_doc,v_owner,"class");
+    obligation(identifier(v_class) && w_locals?.contains(v_class) == false,"invalid or duplicate owner name");
+    w_locals?.add(v_class);
+    List<json.Node> s_fields = new List<json.Node>();
+    itemsOf(w_doc,field(w_doc,v_owner,"fields"),s_fields);
+    obligation(s_fields.count() > 0,"empty owner");
+    List<Option> s_tags = new List<Option>();
+    json.Node v_root = w_doc?.root() ?? throw ReviewError("missing contracts");
+    for (json.Node v_item in s_fields) {
+        policyFields(w_doc,v_item,"name factory","parent");
+        string v_member = property(w_doc,v_item,"name");
+        string v_factory = property(w_doc,v_item,"factory");
+        obligation(identifier(v_member) && v_member.startsWith("e_") && v_member != "e_" && identifier(v_factory) &&
+            (s_tags.count() > 0 || v_name == v_factory),"invalid owner field or root");
+        json.Node v_row = field(w_doc,v_root,v_factory);
+        json.Node v_fn = field(w_report,v_api,v_factory);
+        obligation(property(w_doc,field(w_doc,v_row,"binding"),"local") != "" &&
+            property(w_doc,field(w_doc,field(w_doc,v_row,"call"),"decision"),"errors") == "nonzero" &&
+            property(w_report,field(w_report,v_fn,"result"),"base") == "int","expected C int status");
+        string v_parent = property(w_doc,v_item,"parent");
+        string v_target = "";
+        for (Option v_old in s_tags) {
+            obligation(v_old.v_key != v_member,"duplicate owner field");
+            if (v_old.v_key == v_parent) { v_target = v_old.v_value; }
+        }
+        bool v_link = false;
+        bool v_required = false;
+        string v_tag = "";
+        int64 v_i = 0;
+        List<json.Node> s_args = new List<json.Node>();
+        itemsOf(w_doc,field(w_doc,v_row,"parameters"),s_args);
+        for (json.Node v_arg in s_args) {
+            json.Node v_spec = field(w_doc,v_arg,"decision");
+            json.Node v_type = policyItem(w_report,field(w_report,v_fn,"parameters"),v_i);
+            string v_kind = property(w_doc,v_spec,"kind");
+            if (v_kind == "owned") {
+                string v_transfer = property(w_doc,v_spec,"transfer");
+                obligation(v_tag == "" && (v_transfer == "zero" || v_transfer == "always"),"invalid factory output");
+                v_tag = property(w_report,v_type,"tag");
+                v_required = w_doc?.child(v_spec,"parent") != null;
+                json.Node v_release = field(w_doc,v_root,property(w_doc,v_spec,"release"));
+                obligation(property(w_doc,field(w_doc,v_release,"binding"),"local") != "" &&
+                    property(w_doc,field(w_doc,field(w_doc,v_release,"result"),"decision"),"kind") == "void","expected void release");
+            } else if (v_kind == "borrow") {
+                obligation(!v_link && v_target != "" && property(w_report,v_type,"tag") == v_target,"expected a matching earlier parent");
+                v_link = true;
+            } else { obligation(v_kind == "value" && property(w_report,v_type,"base") == "int","unsupported factory argument"); }
+            v_i = v_i + 1;
+        }
+        obligation(v_tag != "" && v_link == v_required && v_link == (w_doc?.child(v_item,"parent") != null),"invalid parent dependency");
+        s_tags.add(Option(v_member,v_tag));
+    }
+}

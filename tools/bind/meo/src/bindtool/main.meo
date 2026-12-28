@@ -1,0 +1,245 @@
+module bindtool;
+
+import std.console;
+import std.bytes;
+import std.json;
+import std.hash;
+import std.toml;
+import std.builder;
+import std.filesystem;
+import std.native;
+import std.order;
+import std.paths;
+import std.process;
+import std.text;
+
+exception ReviewError { string v_message; }
+
+struct Option {
+    string v_key;
+    string v_value;
+}
+
+class Command {
+    string v_action;
+    string v_compiler;
+    List<string> e_args;
+    List<Option> e_options;
+
+    constructor() {
+        this.e_args = new List<string>();
+        this.e_options = new List<Option>();
+    }
+
+    string? get(string v_key) {
+        int64 v_i = this?.e_options?.count() ?? 0;
+        while (v_i > 0) {
+            v_i = v_i - 1;
+            Option v_pair = this?.e_options?.[v_i] ?? throw ReviewError("missing option");
+            if (v_pair.v_key == v_key) { return v_pair.v_value; }
+        }
+        return null;
+    }
+}
+
+string helpText() {
+    return "meo-bind [--compiler FILE] [--root DIR] COMMAND arguments\n" +
+        "draft REPORT NEW_DECISIONS\nsample database|canvas|widgets INPUT NEW_WORKSPACE\n" +
+        "inspect HEADER OUT [--symbols NAME ...] [--constants NAME ...] [--public-root DIR]\n" +
+        "                   [--provider-version-file FILE] [--delivery FILE]\n" +
+        "verify-constants HEADER REPORT [--assertions FILE | --finals FILE]\n" +
+        "review REPORT OUT --decisions FILE\nreview-diff BEFORE AFTER\n" +
+        "generate|generate-package HEADER OUT --review FILE\n" +
+        "generate-support OUT --prefix NAME --slots N\npin|verify|build PROJECT PIN\n" +
+        "stage PROJECT PIN DIR [--ship FILE]\nverify-release DIR --digest SHA256\n";
+}
+
+int64 arity(string v_action) {
+    if (v_action == "sample" || v_action == "stage") { return 3; }
+    if (v_action == "generate-support" || v_action == "verify-release") { return 1; }
+    if (v_action == "draft" || v_action == "inspect" || v_action == "verify-constants" ||
+        v_action == "review" || v_action == "review-diff" || v_action == "generate" ||
+        v_action == "generate-package" || v_action == "pin" || v_action == "build" ||
+        v_action == "verify") { return 2; }
+    throw ReviewError("expected an author command, see meo-bind --help");
+}
+
+bool allowed(string v_action, string v_key) {
+    if (v_key == "compiler" || v_key == "root") { return true; }
+    if (v_action == "inspect") {
+        return v_key == "constants" || v_key == "symbols" || v_key == "public-root" ||
+            v_key == "provider-version-file" || v_key == "delivery";
+    }
+    if (v_action == "verify-constants") { return v_key == "finals" || v_key == "assertions"; }
+    if (v_action == "generate-support") { return v_key == "prefix" || v_key == "slots"; }
+    if (v_action == "generate" || v_action == "generate-package") { return v_key == "review"; }
+    return (v_action == "review" && v_key == "decisions") ||
+        (v_action == "stage" && v_key == "ship") || (v_action == "verify-release" && v_key == "digest");
+}
+
+bool parse(Command w_cmd) {
+    int64 v_count = process.argumentCount();
+    int64 v_i = 0;
+    bool v_seen = false;
+    List<string> s_keys = new List<string>();
+    while (v_i < v_count) {
+        string v_arg = process.argumentAt(v_i) ?? "";
+        v_i = v_i + 1;
+        if (v_arg == "--help" || v_arg == "-h") { console.writeExact(helpText()); return false; }
+        if (!v_arg.startsWith("--")) {
+            if (!v_seen) { w_cmd?.v_action = v_arg; v_seen = true; }
+            else { w_cmd?.e_args?.add(v_arg); }
+        } else {
+            string v_key = v_arg.trimPrefix("--");
+            s_keys.add(v_key);
+            if (v_i == v_count || (process.argumentAt(v_i) ?? "").startsWith("--")) {
+                throw ReviewError("missing argument for --" + v_key);
+            }
+            while (v_i < v_count) {
+                string v_value = process.argumentAt(v_i) ?? "";
+                if (v_value.startsWith("--")) { break; }
+                w_cmd?.e_options?.add(Option(v_key, v_value));
+                v_i = v_i + 1;
+                if (v_key != "symbols" && v_key != "constants") { break; }
+            }
+        }
+    }
+    string v_action = w_cmd?.v_action ?? "";
+    int64 v_expected = arity(v_action);
+    order.sortStrings(s_keys);
+    for (string v_given in s_keys) {
+        if (!allowed(v_action, v_given)) { throw ReviewError("unexpected option --" + v_given); }
+    }
+    if (w_cmd?.e_args?.count() != v_expected) { throw ReviewError("wrong argument count for " + v_action); }
+    if (v_action == "verify-constants" && w_cmd?.get("assertions") != null &&
+        w_cmd?.get("finals") != null) { throw ReviewError("choose assertions or finals"); }
+    return true;
+}
+
+string compilerPath(Command w_cmd, string v_self) {
+    return w_cmd?.get("compiler") ?? paths.join(paths.parent(v_self), "meo" + paths.extension(v_self));
+}
+
+bool identifier(string v_name) {
+    int64 v_size = v_name.byteLength();
+    if (v_size == 0) { return false; }
+    NativeBuffer s_bytes = new NativeBuffer(v_size);
+    int64 v_end = text.encodeUtf8(v_name, s_bytes, 0);
+    int64 v_i = 0;
+    while (v_i < v_end) {
+        int64 v_c = s_bytes[v_i];
+        if (!((v_c >= 65 && v_c <= 90) || (v_c >= 97 && v_c <= 122) ||
+              (v_i > 0 && (v_c == 95 || (v_c >= 48 && v_c <= 57))))) { return false; }
+        v_i = v_i + 1;
+    }
+    return true;
+}
+
+// Validate the existing ancestor before creating any missing child.
+void prepareParent(string v_root, string v_dir) {
+    List<string> s_missing = new List<string>();
+    string v_cursor = v_dir;
+    while (!filesystem.info(v_cursor).v_exists) {
+        string v_name = paths.name(v_cursor);
+        string v_next = paths.parent(v_cursor);
+        if (v_next == v_cursor || v_name == "." || v_name == ".." || v_name == "") {
+            throw ReviewError("expected a new or generated package-local support header");
+        }
+        s_missing.add(v_name);
+        v_cursor = v_next;
+        if (v_cursor == "") { v_cursor = "."; }
+    }
+    final string v_relative = paths.relative(v_root, v_cursor);
+    int64 v_i = s_missing.count();
+    while (v_i > 0) {
+        v_i = v_i - 1;
+        v_cursor = paths.join(v_cursor, s_missing[v_i]);
+        filesystem.createDirectory(v_cursor);
+    }
+}
+
+void support(Command w_cmd, string v_root) {
+    string v_prefix = w_cmd?.get("prefix") ?? throw ReviewError("missing field prefix");
+    string v_number = w_cmd?.get("slots") ?? throw ReviewError("missing field slots");
+    if (v_number == "") { throw ReviewError("missing number"); }
+    Wide v_exact = authorInteger(v_number);
+    if (!identifier(v_prefix)) { throw ReviewError("expected an identifier prefix"); }
+    int64 v_slots = v_exact.v_a;
+    if (v_exact != Wide(v_slots,0,0,0) || v_slots < 1 || v_slots > 65536) { throw ReviewError("expected 1 through 65536 registry slots"); }
+    string v_file = w_cmd?.e_args?.[0] ?? "";
+    string v_error = "expected a new or generated package-local support header";
+    if (paths.extension(paths.executable()) == ".exe") { v_file = v_file.replaceAll("\\", "/"); }
+    if (paths.name(v_file).containsRune(58)) { throw ReviewError(v_error); }
+    if (paths.extension(v_file) != ".h") { throw ReviewError(v_error); }
+    string v_parent = paths.parent(v_file);
+    if (v_parent == "") { v_parent = "."; }
+    try {
+        prepareParent(v_root, v_parent);
+        int64 v_links = 0;
+        try { v_links = paths.linkCount(v_file); }
+        catch (paths.PathError v_stat) {
+            // ENOENT and ERROR_FILE_NOT_FOUND. The parent already exists.
+            if (v_stat.v_code != 2) { throw ReviewError(v_error); }
+        }
+        if (v_links != 0) {
+            if (!filesystem.readText(v_file).startsWith("/* Generated Meo resource support. */\n")) {
+                throw ReviewError(v_error);
+            }
+        }
+    } catch (paths.PathError v_path) { throw ReviewError(v_error); }
+    catch (filesystem.FileError v_read) { throw ReviewError(v_error); }
+    string v_header = supportTemplate().replaceAll("SLOT_COUNT", v_slots.toString()).replaceAll("ns_", "meo_" + v_prefix + "_");
+    process.checkpoint();
+    filesystem.saveText(v_file, v_header);
+}
+
+void runCommand() {
+    process.InterruptScope s_interrupts = new process.InterruptScope();
+    process.checkpoint();
+    Command s_cmd = new Command();
+    if (!parse(s_cmd)) { return; }
+    final string v_self = paths.executable();
+    s_cmd.v_compiler = compilerPath(s_cmd, v_self);
+    string v_root = s_cmd.get("root") ?? paths.workingDirectory();
+    if (s_cmd.v_action == "sample") { sampleCommand(s_cmd); return; }
+    if (s_cmd.v_action == "verify-release") { releaseCommand(s_cmd,v_root); return; }
+    if (s_cmd.v_action == "generate-support") { support(s_cmd, v_root); return; }
+    if (s_cmd.v_action == "review-diff") {
+        reviewDiff(s_cmd.e_args?.[0] ?? "", s_cmd.e_args?.[1] ?? "");
+        return;
+    }
+    if (s_cmd.v_action == "generate-package" || s_cmd.v_action == "generate" || s_cmd.v_action == "draft" || s_cmd.v_action == "review") {
+        authorCommand(s_cmd, v_root);
+        return;
+    }
+    if (s_cmd.v_action == "inspect") { inspectCommand(s_cmd, v_root); return; }
+    if (s_cmd.v_action == "verify-constants") { verifyConstants(s_cmd, v_root); return; }
+    if (s_cmd.v_action == "pin" || s_cmd.v_action == "verify" || s_cmd.v_action == "build" || s_cmd.v_action == "stage") {
+        projectCommand(s_cmd, v_root);
+        return;
+    }
+    throw ReviewError("unported command " + s_cmd.v_action);
+}
+
+void fail(string v_reason) {
+    console.writeError("native review: " + v_reason + "\n");
+    process.setExitCode(1);
+}
+
+void main() {
+    try { runCommand(); }
+    catch (toml.TomlError v_toml) { fail(v_toml.v_path + ": " + v_toml.v_reason); }
+    catch (bytes.ByteError v_bytes) { fail(v_bytes.v_operation); }
+    catch (hash.HashError v_hash) { fail(v_hash.v_operation); }
+    catch (json.JsonError v_json) {
+        string v_reason = v_json.v_reason;
+        if (v_reason == "duplicate key") { v_reason = "duplicate field"; }
+        fail("invalid JSON at byte " + v_json.v_offset.toString() + ": " + v_reason);
+    }
+    catch (builder.TextLimit v_limit) { fail("output limit"); }
+    catch (ReviewError v_failure) { fail(v_failure.v_message); }
+    catch (filesystem.FileError v_file) { fail(v_file.v_operation); }
+    catch (paths.PathError v_path) { fail(v_path.v_path + " " + v_path.v_reason); }
+    catch (process.ProcessError v_child) { fail(v_child.v_operation); }
+    catch (OutOfMemoryException v_memory) { fail("allocation failed"); }
+}

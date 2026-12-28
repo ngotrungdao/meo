@@ -10,6 +10,12 @@ and [native ownership rules](../language/syntax.md#native-resource-ownership) st
 
 ## Installed C author workflow
 
+New builds use the Meo implementation. Existing review IDs include the
+author executable digest. After changing executables, inspect again,
+compare the report and explicitly review any updated decisions. Keep a
+copy of the prior installation to reproduce older approvals. See
+[installation](installation.md) and [verification](verification.md#meo-author-verification).
+
 The standalone `meo-bind` program uses the compiler beside it and the
 current working directory by default. `--compiler <meo>` and `--root <dir>`
 override those locations. Header, version, project and shipment names

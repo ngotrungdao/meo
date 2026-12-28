@@ -91,23 +91,27 @@ put `meo-bind` beside `meo`. Check it with `meo-bind --help`. Leave the
 matching compiler, standard library and LLVM installation together.
 Consumer projects do not run this tool.
 
-To build it from this checkout, run the [author build](../../scripts/build_bind.py)
-after the compiler build. Use the full development toolchain with C++17
-headers and libraries. The trimmed Windows release sysroot omits C++
-headers. On Windows pass the Clang executable in the original MSYS2
-MinGW64 prefix. On POSIX substitute the installation you just built.
+Build the author after installing the matching compiler, standard library
+and bundled Clang. The [builder](../../scripts/build_bind.py) runs a
+locked offline build of the [Meo project](../../tools/bind/meo/README.md)
+in a fresh directory. It checks the staged executable before replacing
+the output on the same volume. No C++ compiler is required for this path.
 
 ```text
-python -B scripts/build_bind.py --clang C:/msys64/mingw64/bin/clang.exe --output dist/meo-bind.exe
-python3 -B scripts/build_bind.py --clang /usr/bin/clang --output <install>/meo-bind
+python -B scripts/build_bind.py --output dist/meo-bind.exe
+python3 -B scripts/build_bind.py --output <install>/meo-bind
 ```
 
-The repository build needs Python, the rule and template sources, the
-sample recipes and the pinned Phase 15 descriptions. It does not download
-vendor source. Keep the output next to its matching compiler before
-packaging. The Linux x64 author binary uses the host C++ runtime and
-OpenSSL 3 libcrypto. The macOS build uses Apple Clang, libc++ and
-CommonCrypto. Windows links the C++ runtime statically and uses BCrypt.
+Use `--compiler` to select a driver outside the destination. At runtime put
+the tool beside its driver or pass the driver explicitly. Python is needed
+to run the checkout script. The installed executable runs independently.
+
+Keep the previous installation, its fingerprint and its reviews together.
+Switch the whole installation back to use old approvals. For a historical
+comparison only, pass `--clang` and a separate `--output` to reproduce the
+C++ reference. The legacy `--development` and `--sanitize` switches also
+select that reference. The Meo sanitizer procedure is in the
+[verification guide](verification.md#meo-author-verification).
 
 ## Build from a checkout
 

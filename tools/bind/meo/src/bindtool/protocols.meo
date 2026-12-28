@@ -1,0 +1,285 @@
+module bindtool;
+import std.json;
+
+bool fixedPrototype(json.Document w_doc,json.Node v_fn) {
+    return part(w_doc,v_fn,"prototype") == "true" && part(w_doc,v_fn,"variadic") != "true" &&
+        property(w_doc,v_fn,"convention") == "cdecl" && w_doc?.child(v_fn,"attributes") == null &&
+        w_doc?.child(v_fn,"parameter_attributes") == null;
+}
+
+bool plainType(json.Document w_doc,json.Node v_type,string v_base,int64 v_depth) {
+    return property(w_doc,v_type,"base") == v_base && part(w_doc,v_type,"pointer_depth") == v_depth.toString() &&
+        part(w_doc,v_type,"qualifiers") == "[]" && part(w_doc,v_type,"array_bounds") == "[]" &&
+        w_doc?.child(v_type,"unresolved") == null;
+}
+
+string recordPointer(json.Document w_doc,json.Node v_type,bool v_readonly) {
+    string v_tag = property(w_doc,v_type,"tag");
+    string v_q = "[]";
+    if (v_readonly) { v_q = "[{\"depth\":1,\"qualifiers\":\"const\"}]"; }
+    obligation(v_tag.startsWith("struct ") && cIdentifier(v_tag.trimPrefix("struct ")) &&
+        part(w_doc,v_type,"pointer_depth") == "1" && part(w_doc,v_type,"array_bounds") == "[]" &&
+        part(w_doc,v_type,"qualifiers") == v_q,"expected a named struct pointer with matching constness");
+    return v_tag;
+}
+
+int64 positiveSetting(json.Document w_doc,json.Node v_row,string v_key,int64 v_limit) {
+    string v_error = "expected a positive bounded " + v_key;
+    if (v_key == "bytes" || v_key == "entries") { v_error = "invalid reply copy limits"; }
+    int64 v_n = part(w_doc,v_row,v_key).tryParseInt64() ?? throw ReviewError(v_error);
+    obligation(v_n > 0 && v_n <= v_limit,v_error);
+    return v_n;
+}
+
+string textField(json.Document w_doc,json.Node v_row,string v_key) {
+    json.Node v_node = field(w_doc,v_row,v_key);
+    obligation(w_doc?.kind(v_node) == json.Kind.Text,"expected text " + v_key);
+    return w_doc?.value(v_node) ?? throw ReviewError("expired text");
+}
+
+void reserveExport(Set<string> w_locals,Set<string> w_externals,string v_name,string v_native) {
+    obligation(identifier(v_name) && w_locals?.contains(v_name) == false && w_externals?.contains(v_native) == false,"duplicate or invalid binding name");
+    w_locals?.add(v_name);
+    w_externals?.add(v_native);
+}
+
+void workerPlan(json.Document w_doc,json.Node v_spec,json.Node v_functions,string v_symbol,
+                json.Document w_report,json.Node v_api,List<Option> w_exports) {
+    policyFields(w_doc,v_spec,"submit step cancel drain retire limit alignment steps workers final_access","");
+    obligation(property(w_doc,v_spec,"final_access") == "drain-return","drain must guarantee final access on return");
+    final int64 v_limit = positiveSetting(w_doc,v_spec,"limit",2147483647);
+    final int64 v_steps = positiveSetting(w_doc,v_spec,"steps",2147483647);
+    int64 v_align = positiveSetting(w_doc,v_spec,"alignment",2147483647);
+    while (v_align > 1) { obligation(v_align%2 == 0,"alignment must be a power of two"); v_align = v_align/2; }
+    List<Option> s_roles = new List<Option>();
+    s_roles.add(Option("reserve","uint64_t,int64_t,uint8_t **"));
+    s_roles.add(Option("submit","int,uint64_t,int64_t,int"));
+    s_roles.add(Option("step","int,uint64_t,uint64_t *,int64_t *"));
+    s_roles.add(Option("cancel","void,uint64_t"));
+    s_roles.add(Option("drain","void,uint64_t"));
+    s_roles.add(Option("retire","void,uint64_t"));
+    Set<string> s_seen = new Set<string>();
+    string v_owner = "";
+    for (Option v_role in s_roles) {
+        string v_name = v_symbol;
+        if (v_role.v_key != "reserve") {
+            v_name = textField(w_doc,v_spec,v_role.v_key);
+            obligation(part(w_doc,field(w_doc,v_functions,v_name),"worker_for") == quoted(v_symbol),"missing worker_for decision");
+        }
+        obligation(cIdentifier(v_name) && !s_seen.contains(v_name),"expected six distinct provider hooks");
+        s_seen.add(v_name);
+        json.Node v_fn = field(w_report,v_api,v_name);
+        List<json.Node> s_params = new List<json.Node>();
+        itemsOf(w_report,field(w_report,v_fn,"parameters"),s_params);
+        obligation(fixedPrototype(w_report,v_fn) && s_params.count() > 0,"expected fixed worker prototype");
+        string v_current = recordPointer(w_report,s_params[0],true);
+        if (v_owner == "") { v_owner = v_current; }
+        List<string> s_types = new List<string>();
+        s_types.add(property(w_report,field(w_report,v_fn,"result"),"spelling"));
+        int64 v_i = 1;
+        while (v_i < s_params.count()) {
+            s_types.add(property(w_report,s_params[v_i],"spelling"));
+            v_i = v_i+1;
+        }
+        obligation(v_current == v_owner && s_types.join(",") == v_role.v_value,v_role.v_key + " has the wrong handle or signature");
+    }
+    json.Node v_workers = field(w_doc,v_spec,"workers");
+    List<string> s_keys = new List<string>();
+    keyList(w_doc,v_workers,s_keys);
+    obligation(s_keys.count() >= 1 && s_keys.count() <= 4,"expected named private workers");
+    for (string v_worker in s_keys) {
+        string v_mode = textField(w_doc,v_workers,v_worker);
+        obligation(v_mode == "in" || v_mode == "out" || v_mode == "inout" || v_mode == "native","unknown worker direction");
+        w_exports?.add(Option(v_worker,"meo_worker_"+v_worker));
+    }
+}
+
+json.Node eventCallback(json.Document w_report,json.Node v_type,int64 v_count) {
+    json.Node v_fn = field(w_report,v_type,"function");
+    json.Node v_params = field(w_report,v_fn,"parameters");
+    List<json.Node> s_params = new List<json.Node>();
+    itemsOf(w_report,v_params,s_params);
+    obligation(part(w_report,v_type,"pointer_depth") == "1" && part(w_report,v_type,"qualifiers") == "[]" &&
+        part(w_report,v_type,"array_bounds") == "[]" && fixedPrototype(w_report,v_fn) &&
+        plainType(w_report,field(w_report,v_fn,"result"),"void",0) && s_params.count() == v_count &&
+        plainType(w_report,s_params[0],"void",1),"expected a fixed void callback with native context first");
+    return v_params;
+}
+
+json.Node eventMember(json.Document w_report,json.Node v_row,string v_name,Set<string> w_seen) {
+    obligation(cIdentifier(v_name) && w_seen?.contains(v_name) == false,"expected distinct event fields");
+    w_seen?.add(v_name);
+    json.Node v_field = measuredMember(w_report,v_row,v_name);
+    obligation(w_report?.child(v_field,"width_bits") == null,"bitfield event member");
+    return field(w_report,v_field,"type");
+}
+
+int64 eventLayout(string v_symbol,json.Document w_doc,json.Node v_spec,List<json.Node> w_keys,
+                  json.Document w_report,json.Node v_event) {
+    int64 v_version = 1;
+    if (w_doc?.child(v_spec,"version") != null) { v_version = positiveSetting(w_doc,v_spec,"version",3); }
+    int64 v_count = 1;
+    if (v_version == 3) {
+        v_count = positiveSetting(w_doc,v_spec,"registrations",1024);
+        obligation(v_count >= 2,"expected multiple registrations");
+    } else { obligation(w_doc?.child(v_spec,"registrations") == null,"registrations require event version 3"); }
+    int64 v_capacity = positiveSetting(w_doc,v_spec,"capacity",1024);
+    bool v_merge = part(w_doc,v_spec,"coalesce") != "\"none\"";
+    obligation(property(w_doc,v_spec,"overflow") == "reject-new","expected reject-new overflow");
+    if (v_version == 1) {
+        obligation(!v_merge && v_capacity == 4 && w_doc?.child(v_spec,"byte_budget") == null,"expected four FIFO slots");
+    }
+    List<json.Node> s_fields = new List<json.Node>();
+    for (json.Node v_key in w_keys) {
+        obligation(w_doc?.kind(v_key) == json.Kind.Text,"invalid object identity");
+        s_fields.add(v_key);
+    }
+    int64 v_identity = s_fields.count();
+    itemsOf(w_doc,field(w_doc,v_spec,"fields"),s_fields);
+    obligation(v_identity >= 2 && s_fields.count() > v_identity && (v_version == 1 || s_fields.count() <= 32),"invalid event field count");
+    Set<string> s_seen = new Set<string>();
+    Set<string> s_payload = new Set<string>();
+    int64 v_i = 0;
+    int64 v_bytes = 0;
+    for (json.Node v_item in s_fields) {
+        v_i = v_i+1;
+        if (w_doc?.kind(v_item) == json.Kind.Text) {
+            string v_field = w_doc?.value(v_item) ?? "";
+            obligation(plainType(w_report,eventMember(w_report,v_event,v_field,s_seen),"int",0),"expected plain C int field");
+            if (v_i > v_identity) { s_payload.add(v_field); }
+        } else {
+            obligation(v_version >= 2,"typed fields require version 2");
+            string v_kind = textField(w_doc,v_item,"type");
+            json.Node v_type = eventMember(w_report,v_event,textField(w_doc,v_item,"name"),s_seen);
+            if (v_kind == "utf8" || v_kind == "bytes") {
+                policyFields(w_doc,v_item,"name type length max_bytes","");
+                v_bytes = positiveSetting(w_doc,v_item,"max_bytes",4096);
+                string v_base = "unsigned char";
+                if (v_kind == "utf8") { v_base = "char"; }
+                obligation(v_i == s_fields.count() && property(w_report,v_type,"base") == v_base &&
+                    part(w_report,v_type,"pointer_depth") == "1" && part(w_report,v_type,"array_bounds") == "[]" &&
+                    w_report?.child(v_type,"unresolved") == null &&
+                    part(w_report,v_type,"qualifiers") == "[{\"depth\":1,\"qualifiers\":\"const\"}]","expected final counted payload");
+                obligation(plainType(w_report,eventMember(w_report,v_event,textField(w_doc,v_item,"length"),s_seen),"int",0),"expected distinct length");
+            } else {
+                policyFields(w_doc,v_item,"name type","");
+                obligation((v_kind == "int" || v_kind == "unsigned int" || v_kind == "short" || v_kind == "unsigned short" ||
+                    v_kind == "signed char" || v_kind == "unsigned char" || v_kind == "_Bool" || v_kind == "long long") &&
+                    plainType(w_report,v_type,v_kind,0),"unsupported scalar layout");
+            }
+        }
+    }
+    if (v_version == 1) { return 0; }
+    int64 v_snapshot = 8*(v_i+(v_bytes+7)/8);
+    int64 v_slot = 16+v_snapshot;
+    if (v_merge) {
+        json.Node v_rule = field(w_doc,v_spec,"coalesce");
+        policyFields(w_doc,v_rule,"field equals replaceable","");
+        obligation(part(w_doc,v_rule,"replaceable") == "true" && s_payload.contains(textField(w_doc,v_rule,"field")) &&
+            cInteger(part(w_doc,v_rule,"equals")),"invalid coalescing decision");
+        v_slot = v_slot+v_snapshot;
+    }
+    int64 v_charge = 80+v_snapshot+v_slot*v_capacity;
+    if (v_version == 3) { v_charge = v_count*(40+v_charge); }
+    int64 v_budget = positiveSetting(w_doc,v_spec,"byte_budget",1048576);
+    if (v_charge > v_budget) {
+        string v_channelKind = "channel";
+        if (v_version == 3) { v_channelKind = "registry"; }
+        throw ReviewError("functions."+v_symbol+".events: event "+v_channelKind+" requires "+v_charge.toString()+
+            " bytes, exceeds byte_budget "+v_budget.toString());
+    }
+    return v_bytes;
+}
+
+void eventPlan(json.Document w_doc,json.Node v_spec,json.Node v_functions,string v_symbol,
+               json.Document w_report,json.Node v_api,List<Option> w_exports,Set<string> w_locals) {
+    policyFields(w_doc,v_spec,"name handler stop validate identity fields thread posts delivery capacity coalesce overflow failure release",
+        "version byte_budget registrations");
+    string v_name = textField(w_doc,v_spec,"name");
+    obligation(identifier(v_name) && identifier(textField(w_doc,v_spec,"handler")),"invalid event or handler name");
+    obligation(property(w_doc,v_spec,"thread") == "main" && property(w_doc,v_spec,"posts") == "any","expected entry-thread dispatch with posts from any thread");
+    obligation(property(w_doc,v_spec,"delivery") == "queued","expected queued notifications");
+    obligation(property(w_doc,v_spec,"failure") == "null-quiescent","expected quiescent failure");
+    obligation(property(w_doc,v_spec,"release") == "stop-then-ack","expected stop-then-ack release");
+    string v_stop = textField(w_doc,v_spec,"stop");
+    string v_check = textField(w_doc,v_spec,"validate");
+    obligation(v_stop != v_check && v_symbol != v_stop && v_symbol != v_check,"duplicate event hooks");
+    List<string> s_hooks = new List<string>();
+    s_hooks.add(v_symbol); s_hooks.add(v_stop); s_hooks.add(v_check);
+    for (string v_hook in s_hooks) {
+        obligation(cIdentifier(v_hook) && fixedPrototype(w_report,field(w_report,v_api,v_hook)),"expected ordinary fixed prototype");
+        if (v_hook != v_symbol) {
+            obligation(part(w_doc,field(w_doc,v_functions,v_hook),"event_for") == quoted(v_symbol),"missing event_for");
+        }
+    }
+    json.Node v_start = field(w_report,v_api,v_symbol);
+    string v_handle = recordPointer(w_report,field(w_report,v_start,"result"),false);
+    List<json.Node> s_args = new List<json.Node>();
+    itemsOf(w_report,field(w_report,v_start,"parameters"),s_args);
+    obligation(s_args.count() == 2 && plainType(w_report,s_args[1],"void",1),"expected callback and native context");
+    string v_event = recordPointer(w_report,policyItem(w_report,eventCallback(w_report,s_args[0],2),1),true);
+    json.Node v_drop = field(w_report,v_api,v_stop);
+    s_args.clear();
+    itemsOf(w_report,field(w_report,v_drop,"parameters"),s_args);
+    obligation(plainType(w_report,field(w_report,v_drop,"result"),"void",0) && s_args.count() == 3 &&
+        recordPointer(w_report,s_args[0],false) == v_handle && plainType(w_report,s_args[2],"void",1),"invalid event stop");
+    final json.Node v_done = eventCallback(w_report,s_args[1],1);
+    List<json.Node> s_keys = new List<json.Node>();
+    itemsOf(w_doc,field(w_doc,v_spec,"identity"),s_keys);
+    obligation(s_keys.count() >= 2,"expected object identity including generation and at least one payload field");
+    json.Node v_validate = field(w_report,v_api,v_check);
+    s_args.clear();
+    itemsOf(w_report,field(w_report,v_validate,"parameters"),s_args);
+    obligation(plainType(w_report,field(w_report,v_validate,"result"),"int",0) && s_args.count() == 1+s_keys.count() &&
+        recordPointer(w_report,s_args[0],false) == v_handle,"expected validation of subscription and identity");
+    int64 v_i = 1;
+    while (v_i < s_args.count()) {
+        obligation(plainType(w_report,s_args[v_i],"int",0),"invalid identity argument");
+        v_i = v_i+1;
+    }
+    int64 v_bytes = eventLayout(v_symbol,w_doc,v_spec,s_keys,w_report,field(w_report,v_api,v_event));
+    List<string> s_suffixes = new List<string>();
+    s_suffixes.add("Start"); s_suffixes.add("Stop"); s_suffixes.add("Pending"); s_suffixes.add("Overflow");
+    s_suffixes.add("Take"); s_suffixes.add("Cancel"); s_suffixes.add("Finish");
+    if (part(w_doc,v_spec,"version") == "3") { s_suffixes.add("Claim"); }
+    if (v_bytes > 0) { s_suffixes.add("Byte"); }
+    obligation(w_locals?.contains(v_name+"Dispatch") == false,"duplicate event name");
+    w_locals?.add(v_name+"Dispatch");
+    for (string v_suffix in s_suffixes) {
+        w_exports?.add(Option(v_name+v_suffix,"meo_events_"+v_symbol+"_"+v_suffix.toLower()));
+    }
+}
+
+string protocolPreview(json.Document w_doc,json.Node v_functions,json.Node v_choice,string v_name,string v_key,
+                       json.Document w_report,json.Node v_api,string v_source,Set<string> w_locals,Set<string> w_externals) {
+    policyFields(w_doc,v_choice,v_key,"");
+    json.Node v_spec = field(w_doc,v_choice,v_key);
+    json.Node v_fn = field(w_report,v_api,v_name);
+    string v_entry = "{\"source\":"+quoted(v_source)+",\"signature\":"+part(w_report,v_fn,"spelling")+","+
+        quoted(v_key)+":"+fragment(w_doc,v_spec)+",\"binding\":{\"outcome\":\"generated adapter\",";
+    if (v_key == "worker_for" || v_key == "event_for") {
+        string v_target = textField(w_doc,v_choice,v_key);
+        json.Node v_owner = field(w_doc,v_functions,v_target);
+        bool v_event = v_key == "event_for";
+        string v_profile = "worker";
+        List<string> s_roles = new List<string>();
+        if (v_event) { v_profile = "events"; s_roles.add("stop"); s_roles.add("validate"); }
+        else { s_roles.add("submit"); s_roles.add("step"); s_roles.add("cancel"); s_roles.add("drain"); s_roles.add("retire"); }
+        obligation(w_doc?.child(v_owner,v_profile) != null,"invalid " + v_key + " decision");
+        json.Node v_settings = field(w_doc,v_owner,v_profile);
+        bool v_found = false;
+        for (string v_role in s_roles) { if (property(w_doc,v_settings,v_role) == v_name) { v_found = true; } }
+        obligation(v_found,"invalid " + v_key + " decision");
+        return v_entry + quoted(v_key) + ":" + quoted(v_target) + "}}";
+    }
+    List<Option> s_exports = new List<Option>();
+    if (v_key == "events") { eventPlan(w_doc,v_spec,v_functions,v_name,w_report,v_api,s_exports,w_locals); }
+    else { workerPlan(w_doc,v_spec,v_functions,v_name,w_report,v_api,s_exports); }
+    List<Option> s_json = new List<Option>();
+    for (Option v_export in s_exports) {
+        reserveExport(w_locals,w_externals,v_export.v_key,v_export.v_value);
+        s_json.add(Option(v_export.v_key,quoted(v_export.v_value)));
+    }
+    return v_entry + "\"local\":" + quoted(s_exports[0].v_key) + ",\"external\":" + quoted(s_exports[0].v_value) +
+        ",\"exports\":" + pairsObject(s_json) + "}}";
+}

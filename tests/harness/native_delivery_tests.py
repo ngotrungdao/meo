@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -22,8 +23,16 @@ def run(*args, cwd, error=None, env=None):
         args = (author, *args[3:])
         env = dict(os.environ if env is None else env, MEO_BIND_REPORT="1")
     p = subprocess.run(args, cwd=cwd, timeout=120, text=True, capture_output=True, env=env)
-    if native and "meo-bind: live tables=0 children=0 directories=0" not in p.stderr:
-        raise RuntimeError(("missing cleanup evidence", args, p.returncode, p.stderr[-500:]))
+    if native:
+        if os.environ.get("MEO_TEST_LEDGER") == "probe":
+            evidence = re.search(r"(?m)^peak [1-9]\d* final 0\nallocation attempts [1-9]\d*\n\Z", p.stderr)
+        else:
+            evidence = "meo-bind: live tables=0 children=0 directories=0" in p.stderr
+        if not evidence:
+            raise RuntimeError(("missing cleanup evidence", args, p.returncode, p.stderr[-500:]))
+        marker = os.environ.get("MEO_TEST_SELECTION")
+        if marker:
+            Path(marker).write_text(author, encoding="utf8")
     if (error is None and p.returncode) or (error is not None and
             (not p.returncode or error not in p.stderr)):
         raise RuntimeError((args, error, p.returncode, p.stdout[-300:], p.stderr[-1000:]))

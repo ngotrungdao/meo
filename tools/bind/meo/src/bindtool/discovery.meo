@@ -1,0 +1,485 @@
+module bindtool;
+
+import std.json;
+import std.text;
+import std.process;
+import std.hash;
+import std.filesystem;
+import std.paths;
+import std.order;
+
+string quoted(string v_text) { return json.quote(v_text, v_text.byteLength() * 6 + 2); }
+
+string identified(string v_body, string v_key) {
+    string v_data = authorJson(v_body, false, v_documentLimit);
+    return v_data.slice(0, v_data.codePointCount() - 1) + "," + quoted(v_key) + ":" + quoted(hash.sha256(v_data)) + "}";
+}
+
+string directType(string v_type) {
+    if (v_type == "int8_t" || v_type == "int16_t" || v_type == "int32_t" || v_type == "int64_t" || v_type == "uint8_t" || v_type == "uint16_t" || v_type == "uint32_t" || v_type == "uint64_t") { return v_type.trimSuffix("_t"); }
+    if (v_type == "void") { return "void"; }
+    if (v_type == "_Bool") { return "bool"; }
+    if (v_type == "float") { return "float32"; }
+    if (v_type == "double") { return "float64"; }
+    if (v_type == "size_t" || v_type == "ptrdiff_t" || v_type == "intptr_t" || v_type == "uintptr_t" || v_type == "intmax_t" || v_type == "uintmax_t" || v_type == "char" || v_type == "signed char" || v_type == "unsigned char" ||
+        v_type == "short" || v_type == "unsigned short" || v_type == "int" || v_type == "unsigned int" ||
+        v_type == "long" || v_type == "unsigned long" || v_type == "long long" || v_type == "unsigned long long") {
+        return "c_" + v_type.replaceAll(" ", "_");
+    }
+    throw ReviewError("unsupported direct C type: " + v_type);
+}
+
+// Clang omits repeated filenames. Its AST document is already limited to
+// 100 levels. Visit positions in document order, skipping includedFrom
+// inside a position because that names the includer, not the active file.
+string clangSourceFile(string v_path) {
+    if (v_path.startsWith("<") && v_path.endsWith(">")) { return "<frontend>"; }
+    return paths.canonical(v_path);
+}
+
+string expandedFile(json.Document w_ast,json.Node v_node,string v_current) {
+    if (w_ast?.kind(v_node) == json.Kind.Object) {
+        if (w_ast?.child(v_node,"offset") != null && w_ast?.child(v_node,"col") != null) {
+            if (w_ast?.child(v_node,"file") != null) { return clangSourceFile(textField(w_ast,v_node,"file")); }
+            return v_current;
+        }
+    } else if (w_ast?.kind(v_node) != json.Kind.Array) { return v_current; }
+    json.Node? v_it = w_ast?.first(v_node);
+    string v_file = v_current;
+    while (v_it != null) {
+        json.Node v_child = v_it ?? v_node;
+        v_file = expandedFile(w_ast,v_child,v_file);
+        v_it = w_ast?.next(v_node,v_child);
+    }
+    return v_file;
+}
+
+struct SourcePoint {
+    string v_json;
+    string v_where;
+}
+
+void indexLines(string v_file, List<int64> w_lines) {
+    string v_raw = filesystem.readText(v_file, v_documentLimit);
+    NativeBuffer s_bytes = new NativeBuffer(v_raw.byteLength());
+    final int64 v_size = text.encodeUtf8(v_raw, s_bytes, 0);
+    w_lines?.clear();
+    w_lines?.add(0);
+    int64 v_i = 0;
+    while (v_i < v_size) {
+        if (s_bytes[v_i] == 10) { w_lines?.add(v_i + 1); }
+        v_i = v_i + 1;
+    }
+    w_lines?.add(v_size + 1);
+}
+
+SourcePoint sourcePoint(json.Document w_ast, json.Node v_position, string v_file, List<int64> w_lines, bool v_end) {
+    json.Node v_point = w_ast?.child(v_position,"expansionLoc") ?? v_position;
+    int64 v_offset = property(w_ast, v_point, "offset").tryParseInt64() ?? throw ReviewError("missing source offset");
+    if (v_end) { v_offset = v_offset + (property(w_ast, v_point, "tokLen").tryParseInt64() ?? throw ReviewError("missing token length")); }
+    int64 v_line = (w_lines?.count() ?? throw ReviewError("missing source lines")) - 1;
+    if (v_offset < 0 || v_offset >= (w_lines?.[v_line] ?? throw ReviewError("invalid source line"))) { throw ReviewError("invalid source offset"); }
+    int64 v_low = 0;
+    while (v_low + 1 < v_line) {
+        int64 v_mid = (v_low + v_line) / 2;
+        if ((w_lines?.[v_mid] ?? throw ReviewError("invalid source line")) <= v_offset) { v_low = v_mid; } else { v_line = v_mid; }
+    }
+    int64 v_start = (w_lines?.[v_low] ?? throw ReviewError("invalid source line"));
+    string v_column = (v_offset - v_start + 1).toString();
+    return SourcePoint("{\"file\":" + quoted(v_file) + ",\"offset\":" + v_offset.toString() +
+        ",\"line\":" + v_line.toString() + ",\"column\":" + v_column + "}", v_file + ":" + v_line.toString() + ":" + v_column);
+}
+
+string sourceSite(json.Document w_ast, json.Node v_decl, string v_file, List<int64> w_lines, string v_path) {
+    json.Node v_range = field(w_ast, v_decl, "range");
+    List<string> s_names = new List<string>();
+    s_names.add("name"); s_names.add("begin"); s_names.add("end");
+    List<string> s_spelling = new List<string>();
+    for (string v_key in s_names) {
+        json.Node v_pos = field(w_ast,v_decl,"loc");
+        if (v_key != "name") { v_pos = field(w_ast,v_range,v_key); }
+        json.Node? v_spell = w_ast?.child(v_pos,"spellingLoc");
+        if (v_spell != null) {
+            s_spelling.add(quoted(v_key)+":"+sourcePoint(w_ast,v_spell ?? v_pos,v_file,w_lines,v_key=="end").v_json);
+        }
+    }
+    string v_extra = "";
+    if (s_spelling.count() > 0) { v_extra = ",\"spelling\":{"+s_spelling.join(",")+"}"; }
+    List<json.Node> s_comments = new List<json.Node>();
+    clangChildren(w_ast,v_decl,"FullComment",s_comments);
+    if (s_comments.count() > 0) {
+        json.Node v_span = field(w_ast,s_comments[s_comments.count()-1],"range");
+        json.Node v_end = field(w_ast,v_span,"end");
+        int64 v_first = property(w_ast,field(w_ast,v_span,"begin"),"offset").tryParseInt64() ?? throw ReviewError("invalid comment offset");
+        int64 v_stop = (property(w_ast,v_end,"offset").tryParseInt64() ?? throw ReviewError("invalid comment end")) +
+            (property(w_ast,v_end,"tokLen").tryParseInt64() ?? 0);
+        if (v_first < 0 || v_stop < v_first || v_stop > v_documentLimit) { throw ReviewError("invalid comment bounds"); }
+        int64 v_size = v_stop - v_first;
+        NativeBuffer s_comment = new NativeBuffer(v_size);
+        if (v_size > 0 && filesystem.readAt(v_path,s_comment,v_first) != v_size) { throw ReviewError("truncated comment"); }
+        v_extra = v_extra + ",\"documentation\":" + quoted(text.decodeUtf8(s_comment,0,v_size));
+    }
+    return "{\"begin\":" + sourcePoint(w_ast, field(w_ast, v_range, "begin"), v_file, w_lines, false).v_json +
+        ",\"end\":" + sourcePoint(w_ast, field(w_ast, v_range, "end"), v_file, w_lines, true).v_json +
+        ",\"location\":" + sourcePoint(w_ast, field(w_ast, v_decl, "loc"), v_file, w_lines, false).v_json + v_extra + "}";
+}
+
+struct DirectFunction {
+    string v_name;
+    string v_api;
+    string v_location;
+    string v_declaration;
+    string v_reason;
+    string v_classification;
+}
+
+DirectFunction measuredFunction(json.Document w_ast, json.Node v_node, string v_file, List<int64> w_lines, string v_data,Map<string,string> w_facts,DeclarationGroup v_group) {
+    string v_name = property(w_ast,v_node,"name");
+    SourcePoint v_at = v_group.v_origin;
+    if (v_group.v_unavailable) {
+        string v_absent = "{\"kind\":\"FunctionDecl\",\"classification\":\"review\",\"sites\":[" + v_group.v_sites +
+            "],\"spelling\":" + quoted(typeSpelling(w_ast,v_node)) + v_group.v_attributes + ",\"reason\":\"unavailable on this target\"}";
+        return DirectFunction(v_name,v_absent,v_at.v_json,"","unavailable on this target","review");
+    }
+    json.Document s_tree = new json.Document(v_data,v_documentLimit,v_documentLimit,100);
+    json.Node v_fn = field(s_tree,s_tree.root(),"function");
+    json.Node v_result = field(s_tree,v_fn,"result");
+    string v_signature = typeSpelling(w_ast,v_node);
+    string v_reason = "";
+    string v_extra = "";
+    if (part(s_tree,v_fn,"variadic") == "true") { v_reason = "variadic calls require a fixed-arity adapter"; }
+    if (v_group.v_wrap) {
+        v_extra = ",\"requires_wrapper\":true";
+        if (v_reason == "") { v_reason = "inline, static or defined function requires an adapter"; }
+    }
+    if (v_reason == "" && part(s_tree,v_fn,"prototype") != "true") { v_reason = "missing C prototype"; }
+    if (v_reason == "" && property(s_tree,v_fn,"convention") != "cdecl") {
+        v_reason = "unsupported calling convention " + property(s_tree,v_fn,"convention");
+    }
+    if (v_reason == "") { v_reason = v_group.v_restriction; }
+    if (v_reason == "") { v_reason = typeReason(s_tree,v_result,"result"); }
+    json.Node v_parameters = field(s_tree,v_fn,"parameters");
+    bool v_badScalar = false;
+    json.Node? v_slot = s_tree.first(v_parameters);
+    List<string> s_parameters = new List<string>();
+    List<string> s_args = new List<string>();
+    List<string> s_native = new List<string>();
+    json.Node? v_inner = w_ast?.child(v_node,"inner");
+    if (v_inner != null) {
+        json.Node v_items = v_inner ?? v_node;
+        json.Node? v_it = w_ast?.first(v_items);
+        while (v_it != null) {
+            json.Node v_child = v_it ?? v_node;
+            string v_tag = property(w_ast,v_child,"kind");
+            if (v_tag == "CompoundStmt") {
+                v_extra = ",\"requires_wrapper\":true";
+                if (part(s_tree,v_fn,"variadic") != "true") { v_reason = "inline, static or defined function requires an adapter"; }
+            } else if (v_tag == "ParmVarDecl") {
+                json.Node v_param = v_slot ?? throw ReviewError("inconsistent target parameter count");
+                string v_abi = typeSpelling(w_ast,v_child);
+                string v_more = "\"abi_spelling\":" + quoted(v_abi) + ",\"name\":" + part(w_ast,v_child,"name") +
+                    ",\"site\":" + sourceSite(w_ast,v_child,v_file,w_lines,v_group.v_chosen.v_path);
+                s_parameters.add(extendedObject(enumTypeFact(fragment(s_tree,v_param),w_facts),v_more));
+                if (v_reason == "") { v_reason = typeReason(s_tree,v_param,"parameter " + s_parameters.count().toString()); }
+                s_native.add(v_abi);
+                if (v_reason == "") {
+                    try { s_args.add(directType(v_abi) + " v_arg" + s_args.count().toString()); }
+                    catch (ReviewError v_unknown) { v_badScalar = true; }
+                }
+                v_slot = s_tree.next(v_parameters,v_param);
+            } else if (v_tag != "FullComment" && !v_tag.endsWith("Attr")) { throw ReviewError(v_at.v_where + ": unreviewed declaration attributes"); }
+            v_it = w_ast?.next(v_items,v_child);
+        }
+    }
+    if (v_slot != null) { throw ReviewError("inconsistent target parameter count"); }
+    if (v_badScalar && v_reason == "") { v_reason = "unsupported scalar spelling or ABI: " + v_signature; }
+    if (!identifier(v_name)) { v_reason = "unsupported external identifier"; }
+    string v_decl = "";
+    string v_classification = "review";
+    if (v_reason == "") {
+        if (s_native.count() == 0) { s_native.add("void"); }
+        string v_c = property(s_tree,v_result,"spelling");
+        if (v_signature != v_c + " (" + s_native.join(", ") + ")") { throw ReviewError("inconsistent target prototype"); }
+        try {
+            v_decl = "// " + v_at.v_where + "\nextern \"C\" " + directType(v_c) + " " + v_name + "(" + s_args.join(", ") + ");";
+            v_classification = "scalar-candidate";
+        } catch (ReviewError v_unknownType) { v_reason = "unsupported scalar spelling or ABI: " + v_signature; }
+    }
+    if (v_reason != "") { v_extra = v_extra + ",\"reason\":" + quoted(v_reason); }
+    string v_api = "{\"kind\":\"FunctionDecl\",\"classification\":" + quoted(v_classification) +
+        ",\"prototype\":" + part(s_tree,v_fn,"prototype") + ",\"convention\":" + part(s_tree,v_fn,"convention") +
+        ",\"variadic\":" + part(s_tree,v_fn,"variadic") + ",\"spelling\":" + quoted(v_signature) +
+        ",\"result\":" + enumTypeFact(fragment(s_tree,v_result),w_facts) + ",\"parameters\":[" + s_parameters.join(",") +
+        "],\"sites\":[" + v_group.v_sites + "]" + v_group.v_attributes + v_extra + "}";
+    return DirectFunction(v_name,v_api,v_at.v_json,v_decl,v_reason,v_classification);
+}
+
+string providerInfo(string v_root, string v_dir, string v_version) {
+    string v_path = inRoot(v_root, v_root, v_version);
+    if (!belowRoot(v_dir, v_path) || v_version.startsWith("/") || v_version.contains(":")) {
+        throw ReviewError("expected a package-local provider version file");
+    }
+    string v_raw = filesystem.readText(v_path, 512);
+    string v_label = v_raw.trim();
+    bool v_ok = v_label != "" && v_label.byteLength() <= 128;
+    NativeBuffer s_bytes = new NativeBuffer(512);
+    int64 v_size = text.encodeUtf8(v_label, s_bytes, 0);
+    int64 v_i = 0;
+    while (v_i < v_size) {
+        int64 v_c = s_bytes[v_i];
+        if (!((v_c >= 65 && v_c <= 90) || (v_c >= 97 && v_c <= 122) ||
+            (v_c >= 48 && v_c <= 57) || (v_i > 0 && "._+/-".containsRune(v_c)))) { v_ok = false; }
+        v_i = v_i + 1;
+    }
+    string v_lower = v_label.toLower();
+    if (!v_ok || v_lower == "unknown" || v_lower == "latest" || v_lower == "todo") {
+        throw ReviewError("expected one explicit provider version");
+    }
+    return "{\"path\":" + quoted(paths.relative(v_root, v_path)) + ",\"version\":" + quoted(v_label) +
+        ",\"sha256\":" + quoted(hash.sha256(v_raw)) + "}";
+}
+
+string inspectHeader(string v_root, string v_compiler, string v_entry, string? v_version, List<string> w_symbols, List<string> w_constants, List<string> w_roots, string? v_delivery) {
+    Toolchain s_tool = new Toolchain(v_root, v_compiler);
+    string v_path = inRoot(s_tool.v_root, s_tool.v_root, v_entry);
+    string v_file = paths.relative(s_tool.v_root, v_path);
+    string v_dir = headerFolder(s_tool.v_root, v_path);
+    if (!v_file.endsWith(".h") || v_file.contains("\n") || v_file.contains("\r")) { throw ReviewError("expected a header"); }
+    List<string> s_flags = new List<string>();
+    headerOptions(s_tool, v_dir, s_flags);
+    List<string> s_includes = new List<string>();
+    List<string> s_defines = new List<string>();
+    for (string v_flag in s_flags) {
+        if (v_flag.startsWith("-D")) { s_defines.add(quoted(v_flag.trimPrefix("-D"))); }
+        else if (v_flag != "-I") { s_includes.add(quoted(paths.relative(s_tool.v_root, v_flag))); }
+    }
+    List<string> s_roots = new List<string>();
+    List<string> s_encoded = new List<string>();
+    for (string v_rootArg in w_roots) {
+        string v_pub = inRoot(s_tool.v_root, s_tool.v_root, v_rootArg);
+        if (v_rootArg.startsWith("/") || v_rootArg.contains(":") || !belowRoot(v_dir, v_pub) ||
+            filesystem.info(v_pub).v_kind != filesystem.PathKind.Directory || s_roots.contains(v_pub)) {
+            throw ReviewError("public root must be a unique package directory");
+        }
+        s_roots.add(v_pub);
+        s_encoded.add(quoted(paths.relative(s_tool.v_root, v_pub)));
+    }
+    int64 v_skip = s_tool.e_inputs?.count() ?? 0;
+    scanIncludes(s_tool, v_dir, v_path, s_flags, null, true);
+    List<Option> s_files = new List<Option>();
+    List<string> s_visible = new List<string>();
+    for (Option v_input in s_tool.e_inputs) {
+        if (v_skip > 0) { v_skip = v_skip - 1; continue; }
+        string v_access = "private";
+        if (v_input.v_key.startsWith("@install/") || v_input.v_key.startsWith("/")) { v_access = "system"; }
+        else {
+            string v_full = paths.canonical(s_tool.v_root + "/" + v_input.v_key);
+            if (v_full == v_path) { v_access = "public"; }
+            for (string v_search in s_roots) {
+                if (belowRoot(v_search, v_full)) { v_access = "public"; }
+            }
+            if (v_access == "public") { s_visible.add(v_full); }
+        }
+        s_files.add(Option(v_input.v_key, quoted(v_access)));
+    }
+    Map<string,string> s_hidden = new Map<string,string>();
+    Set<string> s_requested = new Set<string>();
+    for (string v_request in w_symbols) {
+        string v_baseName = v_request;
+        if (v_request.startsWith("struct ")) { v_baseName = v_request.trimPrefix("struct "); }
+        else if (v_request.startsWith("enum ")) { v_baseName = v_request.trimPrefix("enum "); }
+        else if (v_request.startsWith("union ")) { v_baseName = v_request.trimPrefix("union "); }
+        if (v_baseName == "" || (!identifier(v_baseName) && !(v_baseName.startsWith("_") && identifier("x"+v_baseName))) || s_requested.contains(v_request)) {
+            throw ReviewError("expected distinct C symbol names");
+        }
+        s_requested.add(v_request);
+    }
+    List<Option> s_macros = new List<Option>();
+    List<Option> s_values = new List<Option>();
+    List<string> s_macroNotes = new List<string>();
+    List<string> s_skipped = new List<string>();
+    if (w_symbols?.count() != 0 || w_constants?.count() != 0 || s_files.count() > 1 || filesystem.readText(v_path, v_documentLimit).contains("#")) {
+        measuredMacros(s_tool, v_path, s_flags, w_constants, s_visible, s_macros, s_values, s_macroNotes, s_requested, s_hidden, s_files);
+    }
+    List<string> s_flagsAst = new List<string>();
+    s_flagsAst.add("-std=c99"); s_flagsAst.add("-x"); s_flagsAst.add("c");
+    for (string v_arg in s_flags) { s_flagsAst.add(v_arg); }
+    s_flagsAst.add("-include"); s_flagsAst.add(v_path);
+    s_flagsAst.add("-Werror=unknown-attributes"); s_flagsAst.add("-Werror=ignored-attributes");
+    List<string> s_base = new List<string>();
+    for (string v_switch in s_flagsAst) { s_base.add(v_switch); }
+    s_flagsAst.add("-fsyntax-only"); s_flagsAst.add("-fparse-all-comments"); s_flagsAst.add("-Xclang"); s_flagsAst.add("-ast-dump=json"); s_flagsAst.add("-");
+    json.Document s_ast = new json.Document(cTool(s_tool.v_compiler, s_tool.v_root, s_flagsAst, ""), v_outputLimit, v_outputLimit, 100);
+    json.Node v_nodes = field(s_ast, s_ast.root(), "inner");
+    json.Node? v_cursor = s_ast.first(v_nodes);
+    List<Option> s_probes = new List<Option>();
+    Map<string,string> s_facts = new Map<string,string>();
+    Map<string,string> s_aliases = new Map<string,string>();
+    Map<string,string> s_layouts = new Map<string,string>();
+    aliasTags(s_ast,v_nodes,s_aliases);
+    List<DeclarationSite> s_sites = new List<DeclarationSite>();
+    List<string> s_keys = new List<string>();
+    Map<string,int64> s_latest = new Map<string,int64>();
+    bool v_records = false;
+    List<int64> s_input = new List<int64>();
+    string v_cached = "";
+    string v_probeFile = "";
+    while (v_cursor != null) {
+        json.Node v_inputNode = v_cursor ?? v_nodes;
+        if (part(s_ast,v_inputNode,"isImplicit") != "true") {
+            json.Node v_point = field(s_ast,v_inputNode,"loc");
+            if (s_ast.child(v_point,"file") != null) { v_probeFile = clangSourceFile(property(s_ast,v_point,"file")); }
+            if (s_visible.contains(v_probeFile)) {
+                if (v_cached != v_probeFile) { indexLines(v_probeFile,s_input); v_cached = v_probeFile; }
+                string v_rel = paths.relative(s_tool.v_root,v_probeFile);
+                SourcePoint v_at = sourcePoint(s_ast,v_point,v_rel,s_input,false);
+                string v_key = declarationKey(s_ast,v_inputNode,v_at.v_where);
+                int64 v_previous = s_latest[v_key] ?? -1;
+                if (v_previous < 0) { s_keys.add(v_key); } else { s_latest.remove(v_key); }
+                s_latest.insert(v_key,s_sites.count());
+                s_sites.add(DeclarationSite(v_inputNode,v_probeFile,v_at,sourceSite(s_ast,v_inputNode,v_rel,s_input,v_probeFile),v_previous));
+            } else {
+                string v_private = property(s_ast,v_inputNode,"name");
+                if (s_requested.contains(v_private) && !s_hidden.containsKey(v_private)) {
+                    s_hidden.insert(v_private,dependencyLabel(s_tool.v_root,v_probeFile,s_files,false));
+                }
+            }
+        }
+        v_probeFile = expandedFile(s_ast,v_inputNode,v_probeFile);
+        v_cursor = s_ast.next(v_nodes,v_inputNode);
+    }
+    List<DeclarationGroup> s_groups = new List<DeclarationGroup>();
+    for (string v_label in s_keys) {
+        DeclarationGroup v_row = groupSites(s_ast,s_sites,s_latest[v_label] ?? throw ReviewError("missing site"));
+        s_groups.add(v_row);
+        json.Node v_probeNode = v_row.v_chosen.v_node;
+        string v_kind = property(s_ast,v_probeNode,"kind");
+        if (v_kind == "FunctionDecl" && !v_row.v_unavailable) {
+            if (!identifier("x" + v_label)) { throw ReviewError("unsupported external identifier"); }
+            s_probes.add(Option(v_label,"__typeof__(" + v_label + ")"));
+        } else if (v_kind == "RecordDecl" || v_kind == "EnumDecl") {
+            if (v_kind == "RecordDecl") { v_records = true; }
+            recordProbes(s_ast,v_probeNode,cTag(s_ast,v_probeNode,s_aliases),s_probes);
+        }
+    }
+    if (v_records) { recordLayouts(s_tool,s_base,s_layouts); }
+    probeTypes(s_tool,s_base,s_probes,s_facts);
+    List<Option> s_api = new List<Option>();
+    List<Option> s_decls = new List<Option>();
+    List<Option> s_requests = new List<Option>();
+    Set<string> s_known = new Set<string>();
+    for (DeclarationGroup v_group in s_groups) {
+            json.Node v_node = v_group.v_chosen.v_node;
+            string v_currentFile = v_group.v_chosen.v_path;
+            if (v_cached != v_currentFile) { indexLines(v_currentFile,s_input); v_cached = v_currentFile; }
+            string v_nodeKind = property(s_ast,v_node,"kind");
+            DirectFunction v_fn;
+            if (v_nodeKind == "FunctionDecl") {
+                v_fn = measuredFunction(s_ast, v_node, paths.relative(s_tool.v_root, v_currentFile), s_input,
+                    s_facts[property(s_ast,v_node,"name")] ?? "",s_facts,v_group);
+            } else {
+                v_fn = declarationMetadata(s_ast,v_node,paths.relative(s_tool.v_root,v_currentFile),s_input,s_aliases,s_facts,s_layouts,s_api,v_group);
+            }
+            string v_name = v_fn.v_name;
+            for (Option v_macro in s_macros) {
+                if (v_macro.v_key == v_name) { throw ReviewError("macro shadows the declaration"); }
+            }
+            if (s_known.contains(v_name)) { throw ReviewError("repeated C declaration: " + v_name); }
+            s_known.add(v_name);
+            s_api.add(Option(v_name, v_fn.v_api));
+            string v_details = "";
+            if (v_fn.v_reason != "") {
+                v_details = ",\"reason\":" + quoted(v_fn.v_reason);
+            }
+            if (v_fn.v_classification != "scalar-candidate") {
+                string v_reasonText = v_fn.v_reason;
+                if (v_reasonText == "") { v_reasonText = "type metadata only"; }
+                SourcePoint v_origin = v_group.v_origin;
+                s_skipped.add(quoted(v_origin.v_where + " " + v_nodeKind + " " + v_name + ": " + v_reasonText));
+            }
+            if (w_symbols?.count() == 0 || w_symbols?.contains(v_name) == true) {
+                if (v_fn.v_declaration != "") { s_decls.add(Option(v_name, quoted(v_fn.v_declaration))); }
+                if (w_symbols?.count() != 0) {
+                    s_requests.add(Option(v_name, "{\"classification\":" + quoted(v_fn.v_classification) + ",\"location\":" + v_fn.v_location + v_details + "}"));
+                }
+            }
+    }
+    for (string v_note in s_macroNotes) { s_skipped.add(v_note); }
+    List<Option> s_outcomes = new List<Option>();
+    for (Option v_item in s_macros) { s_outcomes.add(v_item); }
+    int64 v_enums = 0;
+    int64 v_expected = 0;
+    for (Option v_value in s_values) {
+        if (v_value.v_value.contains("\"kind\":\"enumerator\"")) { v_expected = v_expected + 1; }
+    }
+    int64 v_ix = 0;
+    while (v_ix < s_api.count()) {
+        Option v_entryItem = s_api[v_ix];
+        if (v_entryItem.v_value.startsWith("{\"kind\":\"EnumConstantDecl\",")) {
+            for (Option v_fact in s_values) {
+                if (v_fact.v_key == v_entryItem.v_key && v_fact.v_value.contains("\"kind\":\"enumerator\"")) {
+                    v_entryItem = Option(v_fact.v_key, v_entryItem.v_value.replaceAll("\"classification\":\"enumerator\"",
+                        "\"classification\":\"constant\",\"measurement\":" + v_fact.v_value));
+                    s_api[v_ix] = v_entryItem;
+                    v_enums = v_enums + 1;
+                }
+            }
+            s_outcomes.add(v_entryItem);
+        }
+        v_ix = v_ix + 1;
+    }
+    if (v_enums != v_expected) { throw ReviewError("constant outside public headers"); }
+    for (string v_symbol in w_symbols) {
+        if (s_known.contains(v_symbol)) { continue; }
+        string v_outcome = "";
+        for (Option v_match in s_outcomes) {
+            if (v_match.v_key != v_symbol) { continue; }
+            json.Document s_detail = new json.Document(v_match.v_value,v_documentLimit,v_documentLimit,100);
+            json.Node v_rootItem = s_detail.root();
+            v_outcome = "{\"classification\":" + part(s_detail,v_rootItem,"classification") + ",\"location\":" + part(s_detail,v_rootItem,"location");
+            if (s_detail.child(v_rootItem,"reason") != null) { v_outcome = v_outcome + ",\"reason\":" + part(s_detail,v_rootItem,"reason"); }
+            v_outcome = v_outcome + "}";
+        }
+        if (v_outcome == "") {
+            string v_why = s_hidden[v_symbol] ?? missingSymbol(s_tool.v_root,v_symbol,s_visible,s_macros);
+            v_outcome = "{\"classification\":\"excluded\",\"reason\":" + quoted(v_why) + "}";
+        }
+        s_requests.add(Option(v_symbol,v_outcome));
+    }
+    if (s_requests.count() != w_symbols?.count()) { throw ReviewError("duplicate requested symbol"); }
+    scanIncludes(s_tool, v_dir, v_path, s_flags, null, true);
+    string v_more = "";
+    if (v_version != null) {
+        string v_provider = providerInfo(s_tool.v_root, v_dir, v_version ?? "");
+        if (v_delivery == null) { providerUnits(s_tool, v_dir, s_flags); }
+        v_more = ",\"provider\":" + v_provider + ",\"tools\":{\"compiler\":" + quoted(hash.fileDigest(s_tool.v_compiler, v_documentLimit)) +
+            ",\"clang\":" + quoted(s_tool.v_version) + ",\"meo-bind\":" + quoted(hash.fileDigest(paths.executable(), v_documentLimit)) + "}";
+    }
+    if (v_delivery != null) {
+        if (v_version == null) { throw ReviewError("--delivery requires --provider-version-file"); }
+        v_more = v_more + ",\"delivery\":" + shipment(s_tool, v_delivery ?? "", v_dir, v_version ?? "");
+    }
+    if (s_values.count() != 0) {
+        v_more = v_more + ",\"constant_header\":" + quoted(v_entry) + ",\"constants\":" + pairsObject(s_values);
+    }
+    string v_body = "{\"discovery\":{\"entry\":" + quoted(v_file) + ",\"standard\":\"c99\",\"public_roots\":[" + s_encoded.join(",") +
+        "],\"include_dirs\":[" + s_includes.join(",") + "],\"defines\":[" + s_defines.join(",") + "],\"dependencies\":" +
+        pairsObject(s_files) + ",\"api\":" + pairsObject(s_api) + ",\"requested\":" + pairsObject(s_requests) +
+        ",\"macros\":" + pairsObject(s_macros) + "},\"inputs\":" + pairsObject(s_tool.e_inputs) + ",\"target\":" + quoted(s_tool.v_target) +
+        ",\"clang\":" + s_tool.v_clang + ",\"declarations\":" + pairsObject(s_decls) + ",\"unsupported\":[" + s_skipped.join(",") + "]" + v_more + "}";
+    if (v_version != null) { return identified(v_body, "inspection"); }
+    return v_body;
+}
+
+void inspectCommand(Command w_cmd, string v_root) {
+    List<string> s_names = new List<string>();
+    List<string> s_constantNames = new List<string>();
+    List<string> s_roots = new List<string>();
+    for (Option v_opt in w_cmd?.e_options) {
+        if (v_opt.v_key == "symbols") { s_names.add(v_opt.v_value); }
+        if (v_opt.v_key == "constants") { s_constantNames.add(v_opt.v_value); }
+        if (v_opt.v_key == "public-root") { s_roots.add(v_opt.v_value); }
+    }
+    string v_data = inspectHeader(v_root, w_cmd?.v_compiler ?? "", w_cmd?.e_args?.[0] ?? "", w_cmd?.get("provider-version-file"), s_names, s_constantNames, s_roots, w_cmd?.get("delivery"));
+    putText(w_cmd?.e_args?.[1] ?? "", authorJson(v_data, true, v_documentLimit), false);
+}

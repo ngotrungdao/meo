@@ -805,6 +805,16 @@ void emit_program(MeoSourceBuild *build) {
                   "#else\nint main(void) {\n#endif\n", destination);
         fputs("    return meo_task_schedule(meo_main_body);\n}\n", destination);
     }
+    /* Preserve main as the debugger-visible entry and scheduler wrapper.
+       Only the Windows executable driver selects the Unicode CRT startup. */
+    fputs("#if defined(_WIN32) && defined(MEO_WINDOWS_WMAIN) && !defined(MEO_LIBRARY_RUNTIME)\n"
+          "/* Preserve literal '*' and '?' instead of expanding filenames in MinGW startup. */\n"
+          "int _dowildcard = 0;\n"
+          "int wmain(int argc, wchar_t **argv) {\n"
+          "#ifdef MEO_PROCESS_WIDE_START\n"
+          "    MEO_PROCESS_WIDE_START(argc, argv);\n"
+          "#endif\n"
+          "    return main();\n}\n#endif\n", destination);
     emit_ios_application_callbacks(ctx->output);
     emit_c_library_exports(ctx->output, library_header);
     if (isolates)

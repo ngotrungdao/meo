@@ -1,0 +1,89 @@
+module bindtool;
+import std.json;
+
+string emitAccessors(json.Document w_doc,json.Node v_api,json.Node v_fn,json.Node v_entry,List<string> w_unit) {
+    List<string> s_more = new List<string>();
+    List<string> s_headers = new List<string>();
+    List<json.Node> s_specs = new List<json.Node>();
+    itemsOf(w_doc,field(w_doc,v_entry,"accessors"),s_specs);
+    for (json.Node v_spec in s_specs) {
+        string v_name = textField(w_doc,v_spec,"name");
+        bool v_get = textField(w_doc,v_spec,"mode") == "get";
+        int64 v_index = part(w_doc,v_spec,"parameter").parseInt64();
+        string v_root = textField(w_doc,policyItem(w_doc,field(w_doc,v_fn,"parameters"),v_index),"tag");
+        List<string> s_checks = new List<string>();
+        List<string> s_guards = new List<string>();
+        s_guards.add("!p");
+        if (v_get) { s_guards.add("!out"); }
+        string v_expr = "(*p)";
+        string v_tag = v_root;
+        string v_params = v_root+" *p";
+        string v_args = "c_inout "+recordName(v_root)+" v_owner";
+        string v_c = "int";
+        string v_m = "c_int";
+        List<string> s_path = new List<string>();
+        appendLines(w_doc,v_spec,"path",s_path);
+        for (string v_field in s_path) {
+            json.Node v_rec = field(w_doc,v_api,v_tag);
+            json.Node v_layout = field(w_doc,v_rec,"layout");
+            s_checks.add("sizeof("+v_tag+") * __CHAR_BIT__ == "+part(w_doc,v_layout,"size_bits"));
+            s_checks.add("_Alignof("+v_tag+") * __CHAR_BIT__ == "+part(w_doc,v_layout,"alignment_bits"));
+            json.Node v_item = measuredMember(w_doc,v_rec,v_field);
+            v_expr = v_expr+"."+v_field;
+            if (w_doc?.child(v_item,"width_bits") != null) {
+                v_c = "unsigned int";
+                v_m = "c_unsigned_int";
+                s_checks.add("sizeof(unsigned int) * __CHAR_BIT__ == 32");
+                int64 v_width = part(w_doc,v_item,"width_bits").parseInt64();
+                if (!v_get && v_width < 32) {
+                    int64 v_limit = 1;
+                    while (v_width > 0) { v_limit = v_limit*2; v_width = v_width-1; }
+                    s_guards.add("value > "+(v_limit-1).toString()+"u");
+                }
+                break;
+            }
+            s_checks.add("__builtin_offsetof("+v_tag+", "+v_field+") * __CHAR_BIT__ == "+part(w_doc,v_item,"offset_bits"));
+            json.Node v_type = field(w_doc,v_item,"type");
+            if (part(w_doc,v_type,"array_bounds") != "[]") {
+                string v_count = singleBound(w_doc,v_type,"invalid fixed field").toString();
+                s_checks.add("sizeof("+v_expr+") / sizeof("+v_expr+"[0]) == "+v_count);
+                s_guards.add("index >= "+v_count);
+                v_expr = v_expr+"[index]";
+                v_params = v_params+", size_t index";
+                v_args = v_args+", c_size_t v_index";
+            }
+            if (property(w_doc,v_type,"base") == "int") {
+                s_checks.add("__builtin_types_compatible_p(__typeof__(&"+v_expr+"), int *)");
+                break;
+            }
+            v_tag = textField(w_doc,v_type,"tag");
+            if (v_tag.startsWith("union ")) {
+                string v_key = textField(w_doc,v_spec,"tag");
+                json.Node v_disc = measuredMember(w_doc,v_rec,v_key);
+                s_checks.add("__builtin_offsetof("+v_root+", "+v_key+") * __CHAR_BIT__ == "+part(w_doc,v_disc,"offset_bits"));
+                s_checks.add("__builtin_types_compatible_p(__typeof__(&p->"+v_key+"), int *)");
+                s_guards.add("p->"+v_key+" != ("+part(w_doc,v_spec,"equals")+")");
+            }
+        }
+        string v_write = v_expr+" = value;";
+        if (v_get) {
+            v_params = v_params+", "+v_c+" *out";
+            v_args = v_args+", c_inout "+v_m+" v_value";
+            v_write = "*out = "+v_expr+";";
+        } else {
+            v_params = v_params+", "+v_c+" value";
+            v_args = v_args+", "+v_m+" v_value";
+        }
+        string v_external = "meo_field_"+v_name;
+        string v_proto = "int "+v_external+"("+v_params+")";
+        s_headers.add(v_proto+";");
+        s_more.add("extern \"C\" c_int "+v_name+"("+v_args+") as "+quoted(v_external)+";");
+        w_unit?.add(v_proto+" {");
+        for (string v_check in s_checks) { w_unit?.add("    _Static_assert("+v_check+", \""+v_name+" ABI changed\");"); }
+        w_unit?.add("    if ("+s_guards.join(" || ")+") return 0;");
+        w_unit?.add("    "+v_write);
+        w_unit?.add("    return 1;");
+        w_unit?.add("}");
+    }
+    return ",\"additional\":"+lineArray(s_more)+",\"headers\":"+lineArray(s_headers)+",\"exports\":"+part(w_doc,field(w_doc,v_entry,"binding"),"exports");
+}

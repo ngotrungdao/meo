@@ -1,0 +1,80 @@
+import std.console { print };
+import std.json;
+import std.toml;
+
+exception Failed {}
+
+void reject(string v_source, int64 v_depth) {
+    try {
+        json.Document s_bad = new json.Document(v_source, 100, 8, v_depth);
+        throw Failed();
+    } catch (json.JsonError v_fault) {}
+}
+
+void main() {
+    json.Document s_doc = new json.Document("{\"z\":[42,null],\"a\":\"\\ud83d\\ude00\",\"n\":18446744073709551616}", 256, 16, 8);
+    json.Node v_root = s_doc.root();
+    json.Node v_array = s_doc.child(v_root, "z") ?? v_root;
+    if (s_doc.value(s_doc.at(v_array, 0) ?? v_root) != "42" ||
+        s_doc.kind(s_doc.at(v_array, 1) ?? v_root) != json.Kind.Null ||
+        s_doc.child(v_root, "absent") != null) { throw Failed(); }
+    if (s_doc.encode(false, 256) != "{\"a\":\"\\ud83d\\ude00\",\"n\":18446744073709551616,\"z\":[42,null]}") { throw Failed(); }
+    try { s_doc.encode(true, 4); throw Failed(); } catch (json.JsonError v_small) {}
+    json.Node v_first = s_doc.first(v_root) ?? v_root;
+    json.Node v_second = s_doc.next(v_root, v_first) ?? v_root;
+    json.Node v_last = s_doc.next(v_root, v_second) ?? v_root;
+    if (s_doc.key(v_first) != "z" || s_doc.key(v_second) != "a" || s_doc.key(v_last) != "n" ||
+        s_doc.next(v_root, v_last) != null || s_doc.encodeNode(v_first, false, 9) != "[42,null]" ||
+        json.quote("a\n", 5) != "\"a\\n\"") { throw Failed(); }
+    try { s_doc.next(v_root, s_doc.first(v_first) ?? v_root); throw Failed(); }
+    catch (json.JsonError v_parent) {}
+    try { json.quote("a\n", 4); throw Failed(); } catch (json.JsonError v_short) {}
+    json.Node v_other;
+    {
+        json.Document s_other = new json.Document("true", 4, 1, 0);
+        v_other = s_other.root();
+        try { s_doc.value(v_other); throw Failed(); } catch (json.JsonError v_foreign) {}
+    }
+    try { s_doc.kind(v_other); throw Failed(); } catch (json.JsonError v_stale) {}
+    reject("[1,]", 2);
+    reject("[[]]", 0);
+    reject("{\"a\":1,\"\\u0061\":2}", 3);
+    reject("\"\\ud800\"", 2);
+    reject("01", 0);
+    reject("1e+", 0);
+    toml.Document s_t = new toml.Document("[app]\n\"a.b\"=[true,false]\nname=\"portable\"\nn=42", 256);
+    if (s_t.count("/app") != 3 || s_t.integerAt("/app/n") != 42 ||
+        !s_t.booleanAt("/app/a.b/0") || s_t.stringAt("/app/name") != "portable") { throw Failed(); }
+    try { s_t.integerAt("/app/name"); throw Failed(); } catch (toml.TomlError v_wrong) {}
+    try { s_t.kind("/absent"); throw Failed(); } catch (toml.TomlError v_absent) {}
+    try {
+        toml.Document s_bad = new toml.Document("x = 1\nx = 2", 64);
+        throw Failed();
+    } catch (toml.TomlError v_dup) {
+        if (v_dup.v_reason == "allocation" || v_dup.v_reason.contains("out of memory")) { throw v_dup; }
+        if (v_dup.v_path != "x" || !v_dup.v_reason.contains("line 2")) { throw Failed(); }
+    }
+    try {
+        toml.Document s_dotted = new toml.Document("a.\"b.c\"=1\na.\"b.c\"={inner=2}\ninvalid", 128);
+        throw Failed();
+    } catch (toml.TomlError v_dup2) {
+        if (v_dup2.v_reason == "allocation" || v_dup2.v_reason.contains("out of memory")) { throw v_dup2; }
+        if (v_dup2.v_path != "a.\"b.c\"" || !v_dup2.v_reason.contains("line 2") ||
+            v_dup2.v_reason.contains("inner")) { throw Failed(); }
+    }
+    try {
+        toml.Document s_inline = new toml.Document("a={x=1,x=2}", 128);
+        throw Failed();
+    } catch (toml.TomlError v_inner) {
+        if (v_inner.v_reason == "allocation" || v_inner.v_reason.contains("out of memory")) { throw v_inner; }
+        if (v_inner.v_path != "x" || !v_inner.v_reason.contains("line 1")) { throw Failed(); }
+    }
+    try {
+        toml.Document s_table = new toml.Document("[foo]\n[foo]", 128);
+        throw Failed();
+    } catch (toml.TomlError v_table) {
+        if (v_table.v_reason == "allocation" || v_table.v_reason.contains("out of memory")) { throw v_table; }
+        if (v_table.v_path != "foo" || !v_table.v_reason.contains("line 2")) { throw Failed(); }
+    }
+    print(42);
+}

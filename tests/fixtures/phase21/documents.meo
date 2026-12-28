@@ -1,0 +1,144 @@
+// Linked to the actual bindtool modules by the project harness.
+exception Failed {}
+
+string referenceDigest() {
+    Receipt s_report = new Receipt("windows-x86_64", "x86_64-w64-windows-gnu");
+    s_report.e_files?.add(ReceiptFile("answer.meo", "8ad2117bc6963c51f4ee64af8ab7aa02c11798e26db930196ce8c2403f6fdc9f"));
+    return s_report.digest(512);
+}
+
+void numbers() {
+    Wide v_one = authorInteger("1");
+    Wide v_zero = authorInteger("0");
+    Wide v_sign = shiftWide(v_one, 63);
+    Wide v_min = authorInteger("-9223372036854775808");
+    Wide v_unsigned = authorInteger("18446744073709551615");
+    if (addWide(v_min, v_sign) != v_zero || wideText(v_unsigned) != "18446744073709551615" ||
+        subtractWide(shiftWide(v_one, 64), v_one) != v_unsigned ||
+        andWide(v_min, v_unsigned) != v_sign ||
+        wideText(multiplyWide(v_min, v_sign)) != "-85070591730234615865843651857942052864") { throw Failed(); }
+    if (measuredInteger(0, 0, 0, 32768, true) != v_min ||
+        measuredInteger(65535, 65535, 65535, 65535, false) != v_unsigned ||
+        assertionBits(authorInteger("-1")) != "18446744073709551615" ||
+        !lessWide(v_min, v_unsigned) || powerOfTwo(authorInteger("2"), 63) != v_sign) { throw Failed(); }
+    try { measuredInteger(-1,0,0,0,false); throw Failed(); } catch (ReviewError v_fragment) {}
+    try { powerOfTwo(v_one, 3); throw Failed(); } catch (ReviewError v_power) {}
+    Wide v_low = shiftWide(v_min, 64);
+    Wide v_high = addWide(multiplyWide(subtractWide(v_sign, v_one), shiftWide(v_one, 64)), v_unsigned);
+    if (wideText(v_high) != "170141183460469231731687303715884105727" ||
+        wideText(v_low) != "-170141183460469231731687303715884105728" ||
+        authorIndex(authorInteger("-2147483648")) != -2147483648) { throw Failed(); }
+    try { addWide(v_high, v_one); throw Failed(); } catch (ReviewError v_a) {}
+    try { subtractWide(v_low, v_one); throw Failed(); } catch (ReviewError v_b) {}
+    try { shiftWide(v_one, -1); throw Failed(); } catch (ReviewError v_c) {}
+    try { shiftWide(v_one, 65); throw Failed(); } catch (ReviewError v_d) {}
+    try { multiplyWide(v_low, authorInteger("-1")); throw Failed(); } catch (ReviewError v_e) {}
+    try { authorIndex(v_sign); throw Failed(); } catch (ReviewError v_f) {}
+}
+
+void traverse(bool v_scan) {
+    string v_data = "[" + "1,".repeat(1023) + "1]";
+    json.Document s_array = new json.Document(v_data, 4096, 1025, 1);
+    json.Node v_root = s_array.root();
+    int64 v_count = 0;
+    json.Node? v_next = s_array.first(v_root);
+    while (v_next != null) {
+        json.Node v_item = v_next ?? throw Failed();
+        if (s_array.value(v_item) != "1") { throw Failed(); }
+        v_count = v_count + 1;
+        if (v_scan) { v_next = s_array.next(v_root, v_item); }
+        else { v_next = s_array.at(v_root, v_count); }
+    }
+    if (v_count != 1024) { throw Failed(); }
+    console.writeExact(v_count.toString());
+}
+
+void validateDocuments() {
+    numbers();
+    string v_max = "[".repeat(100) + "0" + "]".repeat(100);
+    if (authorJson(v_max, false, 256) != v_max) { throw Failed(); }
+    try { authorJson("[" + v_max + "]", false, 256); throw Failed(); }
+    catch (json.JsonError v_depth) { if (v_depth.v_offset != 101) { throw Failed(); } }
+    try { authorJson("{\"a\":1,\"\\u0061\":2}", false, 64); throw Failed(); }
+    catch (json.JsonError v_dup) { if (v_dup.v_offset != 7) { throw Failed(); } }
+    try { authorJson("1e2", false, 64); throw Failed(); } catch (ReviewError v_number) {}
+    try { manifestJson("a = 1.25", 64); throw Failed(); } catch (ReviewError v_float) {}
+    try { manifestJson("a = 2000-01-01", 64); throw Failed(); } catch (ReviewError v_day) {}
+    try { manifestJson("a=1\na=2", 64); throw Failed(); }
+    catch (toml.TomlError v_duplicate) {
+        if (v_duplicate.v_path != "a" || !v_duplicate.v_reason.contains("line 2")) { throw Failed(); }
+    }
+    try { authorJson(filesystem.readText("invalid.json", 64), false, 64); throw Failed(); }
+    catch (filesystem.FileError v_encoding) { if (v_encoding.v_operation != "encoding") { throw Failed(); } }
+    json.Document s_host = new json.Document("{\"new\":[0,1],\"other\":null}", 64, 8, 3);
+    json.Node v_root = s_host.root();
+    json.Node v_first = s_host.first(v_root) ?? throw Failed();
+    json.Node v_last = s_host.next(v_root, v_first) ?? throw Failed();
+    if (s_host.key(v_first) != "new" || s_host.key(v_last) != "other" ||
+        s_host.kind(v_last) != json.Kind.Null || s_host.child(v_root, "missing") != null) { throw Failed(); }
+    json.Node v_stale;
+    {
+        json.Document s_other = new json.Document("[1]", 4, 2, 1);
+        v_stale = s_other.root();
+        try { s_host.encodeNode(v_stale, false, 32); throw Failed(); } catch (json.JsonError v_foreign) {}
+    }
+    try { s_host.first(v_stale); throw Failed(); } catch (json.JsonError v_expired) {}
+    Receipt s_r = new Receipt("test", "é😀");
+    s_r.e_files?.add(ReceiptFile("z", "a\n\t"));
+    s_r.e_files?.add(ReceiptFile("a", "\"\\"));
+    s_r.e_empty?.add("dir");
+    string v_pretty = s_r.encode(true, 512);
+    try { s_r.encode(true, v_pretty.byteLength() - 1); throw Failed(); } catch (json.JsonError v_small) {}
+    s_r.e_files?.add(ReceiptFile("z", "duplicate"));
+    try { s_r.digest(512); throw Failed(); } catch (json.JsonError v_bad) {}
+    console.writeExact(referenceDigest() + "\n" + manifestJson("[app]\n\"x~/y\"=[true,-2,\"é\"]", 256) + "\n" + v_pretty);
+}
+
+int64 rootCount(string v_bytes) {
+    NativeBuffer s_data = new NativeBuffer(v_bytes.byteLength());
+    int64 v_end = text.encodeUtf8(v_bytes, s_data, 0);
+    int64 v_index = 0;
+    int64 v_total = 0;
+    while (true) {
+        v_index = clangSpace(s_data, v_index, v_end);
+        if (v_index == v_end) { break; }
+        int64 v_next = clangRootEnd(s_data, v_index, v_end);
+        json.Document s_checked = new json.Document(text.decodeUtf8(s_data, v_index, v_next - v_index), 256, 64, 10);
+        v_index = v_next;
+        v_total = v_total + 1;
+    }
+    return v_total;
+}
+
+void main() {
+    ArchiveState s_budget = new ArchiveState();
+    s_budget.account("one",v_documentLimit-1,8);
+    s_budget.account("one",v_documentLimit-1,72);
+    s_budget.account("two",1,0);
+    try { s_budget.account("three",1,0); throw Failed(); } catch (ReviewError v_limitArchive) {}
+    try { s_budget.account("one",8,72); throw Failed(); } catch (ReviewError v_changeArchive) {}
+    try { s_budget.account("one",v_documentLimit-1,0); throw Failed(); } catch (ReviewError v_repeatArchive) {}
+    if (portableName("Straße/À") != portableName("STRASSE/À") ||
+        portableName("각") != portableName("각") ||
+        portableName("ạ́") != portableName("ạ́")) { throw Failed(); }
+    try { portableName("a/COM2.txt"); throw Failed(); } catch (ReviewError v_device) {}
+    try { portableName("a/../b"); throw Failed(); } catch (ReviewError v_parent) {}
+    json.Document s_samples = new json.Document(sampleRecipes(), 131072, 20000, 64);
+    if (property(s_samples, field(s_samples, s_samples.root(), "database"), "version") != "3.55.0") { throw Failed(); }
+    if (rootCount(" {\"x\":\"}\\\"{\"}\n{\"y\":[{}]}{} ") != 3) { throw Failed(); }
+    try { rootCount("{} {"); throw Failed(); } catch (ReviewError v_cut) {}
+    try { rootCount("{} hello"); throw Failed(); } catch (ReviewError v_suffix) {}
+    try { rootCount("{\"x\":}"); throw Failed(); } catch (json.JsonError v_invalid) {}
+    try { authorJson("{}{}", false, 32); throw Failed(); } catch (json.JsonError v_extra) {}
+    string v_mode = process.argumentAt(0) ?? "";
+    if (v_mode == "cursor" || v_mode == "index") { traverse(v_mode == "cursor"); return; }
+    if (v_mode == "pretty" || v_mode == "identity") {
+        console.writeExact(authorJson(filesystem.readText("report.json", 1048576), v_mode == "pretty", 1048576));
+        return;
+    }
+    if (v_mode == "check") { validateDocuments(); return; }
+    Command s_cmd = new Command();
+    if (!parse(s_cmd)) { return; }
+    console.writeExact(compilerPath(s_cmd, paths.executable()) + "\n");
+    for (Option v_option in s_cmd.e_options) { console.writeExact(v_option.v_key + "=" + v_option.v_value + "\n"); }
+}

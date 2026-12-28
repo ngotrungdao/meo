@@ -1,0 +1,1289 @@
+{
+  "aliases": {
+    "THIN_MAGIC": "_input_THIN",
+    "event_adapter": "events_adapter",
+    "worker_adapter": "workers_adapter"
+  },
+  "constants": [
+    "IDENT",
+    "INTEGERS",
+    "KEYWORDS",
+    "PREFIX",
+    "REPLY_ABI",
+    "ROLES",
+    "SCALAR",
+    "SCALARS",
+    "TYPE"
+  ],
+  "functions": {
+    "author.changes": {
+      "body": "fce9d0387b7a394a5a795b2180f2998f0c37ccec5a2453b7c778fd35dd657c30",
+      "implementation": "changes.changes",
+      "line": 55,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "any",
+        "dict",
+        "set",
+        "sorted"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_changes"
+    },
+    "bindings.exact_reply_slot": {
+      "body": "594e60892d43572423553f2a76955b6a56df8521b896a776f3362d83326563b8",
+      "implementation": "replies.exactReplySlot",
+      "line": 150,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "dict"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_exact_reply_slot"
+    },
+    "bindings.integer": {
+      "body": "acc56c0b153942290506601af6849cbeb8a6bee9c5114265a3a78211678e9cdc",
+      "implementation": "calls.callInteger",
+      "line": 19,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "str"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_integer"
+    },
+    "bindings.lower": {
+      "body": "a829c5df1fc18d2325cf9a80b6aa379f2d1374819f5d47aab70f282784697569",
+      "implementation": "review.reviewedDirect",
+      "line": 232,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "dict",
+        "enumerate",
+        "set",
+        "sorted",
+        "zip"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_lower"
+    },
+    "bindings.lower_type": {
+      "body": "27bc3e55fc55b89c3a92e9e07e94d151b610ce4ecf715a21de2fbf83ab66efcc",
+      "implementation": "contracts.lowerReason",
+      "line": 31,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "dict"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_lower_type"
+    },
+    "bindings.member": {
+      "body": "a2c744f16096eedb6b5154bd58d1d3faf956f29105a2691891de16d038a157e7",
+      "implementation": "record_policy.measuredMember",
+      "line": 81,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "len"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_member"
+    },
+    "bindings.ordered_binding": {
+      "body": "6a28f57726a2f6d965d4216c6e32b07e47669d9708b3f2e8170a719972c2c5ee",
+      "implementation": "replies.replyAbi",
+      "line": 157,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "dict",
+        "enumerate",
+        "len",
+        "zip"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_ordered_binding"
+    },
+    "bindings.ordered_slot": {
+      "body": "83c02b5ad800bfe6bbd0dff64e0d7bba1c7805254be579ab6de5df2f982a926a",
+      "implementation": "replies.orderedSlot",
+      "line": 116,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_ordered_slot"
+    },
+    "bindings.plan": {
+      "body": "3a73feddd2a8daccc7350de680c2dc8d8619f9aa3c454479299a58ad4ccad9ce",
+      "implementation": "review.expandDirect",
+      "line": 325,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "any",
+        "dict",
+        "len",
+        "set",
+        "str"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_plan"
+    },
+    "bindings.pointee": {
+      "body": "b7e85c6d1f17906bb1e9c0beb5efec0a4f60e66129042f6ba271c5eeb209d3a7",
+      "implementation": "contracts.lowerReason",
+      "line": 23,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_pointee"
+    },
+    "bindings.preview": {
+      "body": "942c71c05bf8524fbf6081c31f9d77748aa2b1393e31b401d478a0d3edb0fb6d",
+      "implementation": "review.reviewedDirect",
+      "line": 392,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_preview"
+    },
+    "bindings.record_checks": {
+      "body": "e6cc2994a8c9456e913c19f1017d369e6a99ec391952e454bb23fa2e75857aa9",
+      "implementation": "record_policy.layoutRow",
+      "line": 87,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_record_checks"
+    },
+    "bindings.render": {
+      "body": "e183c60f526df437a69ced9a9c5a29c01ee89ce976de45f7ceb0f94054443d2c",
+      "implementation": "render.renderBindings",
+      "line": 399,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "any",
+        "dict",
+        "len",
+        "sorted"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_render"
+    },
+    "bindings.reply_binding": {
+      "body": "bc2ae02d194d23d350b680cf9dfbea5b52daaee432221b1cdadcc6ef5b516cfc",
+      "implementation": "replies.replyPreview",
+      "line": 203,
+      "nested": [
+        "exact"
+      ],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "dict",
+        "len",
+        "zip"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_reply_binding"
+    },
+    "bindings.reviewed_calls": {
+      "body": "945558900f1bb19c46ef25bf067c04595c74b807f0551662912864663b5142ed",
+      "implementation": "calls.reviewedCalls",
+      "line": 11,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "set",
+        "sorted"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_reviewed_calls"
+    },
+    "bindings.tagged_result": {
+      "body": "a94de926c0de9fb84adada3e333753e2b70b503b0b3a009a61e12b0f41f0a3f0",
+      "implementation": "record_policy.taggedResult",
+      "line": 101,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_tagged_result"
+    },
+    "calls.CallPlan.__init__": {
+      "body": "bb6cf085eec45c896a0f0dc209915331ada23f5ed5526bedfbeb2509981944bb",
+      "implementation": "calls.reviewedCalls",
+      "line": 43,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "set",
+        "sorted"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_CallPlan"
+    },
+    "calls.CallPlan.construct": {
+      "body": "fe86061cb569698fcaa4a10ec022465854d6c346b1b0935a0368b505fad69a84",
+      "implementation": "calls.constructCall",
+      "line": 102,
+      "nested": [
+        "cleanup"
+      ],
+      "patterns": [],
+      "primitives": [
+        "all"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_construct"
+    },
+    "calls.CallPlan.emit": {
+      "body": "158f87cad2270cc269060d0d95fa78400f8665206b70557f756ee5f3503da014",
+      "implementation": "calls.emitCall",
+      "line": 55,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_emit"
+    },
+    "calls.CallPlan.function": {
+      "body": "c22f6c3acb086b7f0760e7b34a72911f249ae0d2dd3f53a39aad9b9c2d65308d",
+      "implementation": "calls.callFunction",
+      "line": 51,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_function"
+    },
+    "calls.CallPlan.render": {
+      "body": "519502c6722c20a44e0a85f6d0455b2c1f459b0d190218e3e12617859847e8dd",
+      "implementation": "calls.renderCalls",
+      "line": 146,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_render_calls"
+    },
+    "calls.CallPlan.wrapper": {
+      "body": "94491456601272cb57f4cb9ae34bf91fa10892a4fa4bc82cfe462e83e247970f",
+      "implementation": "calls.callWrapper",
+      "line": 64,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "len"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_wrapper"
+    },
+    "calls.Projection.__init__": {
+      "body": "defbf9138098952fcaf588a9ce8215b951933c9e4aaf311ce82d2213be28c008",
+      "implementation": "calls.projectParameters",
+      "line": 153,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "type"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_Projection"
+    },
+    "calls.Projection.call": {
+      "body": "cd42399dcef4b21ade55ad0793a4f4d76abe3b89bcfc189f8dd64571e6bc2ea1",
+      "implementation": "calls.projectCall",
+      "line": 187,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "enumerate",
+        "len",
+        "type",
+        "zip"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_call"
+    },
+    "calls.Projection.fixed": {
+      "body": "cc015daaf53d4db806444e1b5454e1e3afd3acbf40abd7b3cd98a10c3d5251be",
+      "implementation": "calls.fixedOperand",
+      "line": 209,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_fixed"
+    },
+    "calls.Projection.guard": {
+      "body": "6704b849dff33bf82fb1b85347df390bb3fe69c59f6de7e04aab5346324636d0",
+      "implementation": "calls.callGuard",
+      "line": 176,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_guard"
+    },
+    "calls.Projection.operand": {
+      "body": "c9f63c20212c2f631362045bbe97e62a3f821d1a8e6398c775803ae3dd0f6689",
+      "implementation": "calls.projectOperand",
+      "line": 215,
+      "nested": [],
+      "patterns": [
+        "re.fullmatch"
+      ],
+      "primitives": [
+        "abs",
+        "len",
+        "type"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_operand"
+    },
+    "calls.Projection.parameter": {
+      "body": "5d0f8859f5611829cd4998cdfb13762a24f5aa387dd9d0095699f51f79ddf777",
+      "implementation": "calls.callParameter",
+      "line": 183,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_parameter"
+    },
+    "calls.Projection.receiver": {
+      "body": "8d748cae88003de63d6dbe93c3588ef402c4e1a55a015c9aad9a4bf985fa0049",
+      "implementation": "calls.callReceiver",
+      "line": 179,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_receiver"
+    },
+    "calls.constant": {
+      "body": "c1f50d5a7eea4613d717be8ac017da9f520f0a1c66d4e8982cc4cc37e58b26d0",
+      "implementation": "calls.callInteger",
+      "line": 35,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "str",
+        "type"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_constant"
+    },
+    "calls.name": {
+      "body": "4b5bb68d9a8c0bf8ba123c8328906f1141f9699a37fb8ddea84a71e2e640d60c",
+      "implementation": "calls.callName",
+      "line": 18,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_name"
+    },
+    "calls.signature": {
+      "body": "a14019b5d6c4c79de4f4970a40cb8a98082748f23368d3128fed875f2aa4fbfa",
+      "implementation": "calls.callSignature",
+      "line": 24,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_call_signature"
+    },
+    "contracts.c_int": {
+      "body": "badd6dc2792728d3a470959e26bcbc6004656c57d7276da49e994ec79c794d0f",
+      "implementation": "record_policy.cInteger",
+      "line": 150,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "type"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_c_int"
+    },
+    "contracts.check_call": {
+      "body": "86903301604813feccca5e3b83db50ba31a250e1d7d60ddc523a0c5beec6150e",
+      "implementation": "review.reviewedDirect",
+      "line": 154,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "len",
+        "set"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_check_call"
+    },
+    "contracts.check_releases": {
+      "body": "3096a2c28abc48943161d064c5612f679eaed8eeae84c9e3ea6c1860662b2a82",
+      "implementation": "contracts.verifyRelease",
+      "line": 417,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "enumerate",
+        "len",
+        "zip"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_check_releases"
+    },
+    "contracts.choice": {
+      "body": "479ea6ec305b140ed58f941e8ba59b1a5486c3e691c21dee9eabafa22383920f",
+      "implementation": "contracts.reviewedPredicate",
+      "line": 25,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_choice"
+    },
+    "contracts.const_pointee": {
+      "body": "b7e698f7e3daba3d0901d0abcd841dac8652537ad05ee3ee756b5287c4833e87",
+      "implementation": "contracts.slotConst",
+      "line": 213,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "any"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_const_pointee"
+    },
+    "contracts.draft_decisions": {
+      "body": "be6092cc741056ec75a24f8591244d70a6adf382f7eac6fb21b26898fb5b8c51",
+      "implementation": "review.draftChoices",
+      "line": 449,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "dict",
+        "sorted"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_draft_decisions"
+    },
+    "contracts.expand": {
+      "body": "8f9af6772c629a92b7bec473cd0e42f298856cd174ebc0384a72970878b49a57",
+      "implementation": "review.expandDirect",
+      "line": 490,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "dict",
+        "set",
+        "sorted",
+        "type"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_expand"
+    },
+    "contracts.explanation": {
+      "body": "b48e468df8d86a14f9ce630a1e2d1f1645558456ecaf0ece63cfe737772a7607",
+      "implementation": "review.resolveChoice",
+      "line": 29,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_explanation"
+    },
+    "contracts.fields": {
+      "body": "9cd83a9307d168110dcc38997dc8064915fab01b5c4c1ac8faaed41467f1f8b6",
+      "implementation": "contracts.exactSlot",
+      "line": 17,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "set",
+        "sorted"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_fields"
+    },
+    "contracts.final_declarations": {
+      "body": "9ca6f9318553350471b9afd3ab9288452902b3e7c3b3fd8a234f11bc517412eb",
+      "implementation": "constants.finalDeclaration",
+      "line": 439,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "sorted"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_final_declarations"
+    },
+    "contracts.fixed_variadic": {
+      "body": "ae19bd9dc0f4675d4d841d04c4a1a69a72d3cebeccc64c823dc4553ff7bbd08e",
+      "implementation": "profiles.fixedProfile",
+      "line": 338,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "dict",
+        "len"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_fixed_variadic"
+    },
+    "contracts.macro_prototype": {
+      "body": "717da0b9eca01ecaed8fdff44c5e661a8a81bc8621410001bb37f78dd9e7be49",
+      "implementation": "profiles.fixedProfile",
+      "line": 472,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "dict",
+        "len"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_macro_prototype"
+    },
+    "contracts.ordered_reply": {
+      "body": "51a0906eac0ee6b9eee4efd568ebb946c1a909a831f1cf1cb8d8ef383dea6936",
+      "implementation": "replies.orderedReply",
+      "line": 56,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "any",
+        "dict",
+        "len",
+        "set",
+        "type"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_ordered_reply"
+    },
+    "contracts.parent_index": {
+      "body": "d2fa027bf1d622f16724d58c009152fdd29d5c2e8954b4643f66dc93a9fb822a",
+      "implementation": "contracts.parentSlot",
+      "line": 168,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "len",
+        "type"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_parent_index"
+    },
+    "contracts.predicate": {
+      "body": "96b564f34b605a238d8726a7dbd1f3efd7148b97c322c0999b3d6a5d364900d2",
+      "implementation": "contracts.reviewedPredicate",
+      "line": 137,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_predicate"
+    },
+    "contracts.require": {
+      "body": "64501835d64915debe0c2e3b87a4a8a7548abfc16f73d01adbeaf712482bba93",
+      "implementation": "contracts.obligation",
+      "line": 12,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_require"
+    },
+    "contracts.resolve": {
+      "body": "2f11ce2c547c714a19bad19bf4fca449ae8d397369ef6fd7bee2635fc82d1d50",
+      "implementation": "review.resolveChoice",
+      "line": 317,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "dict",
+        "sorted"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_resolve"
+    },
+    "contracts.reviewed_function": {
+      "body": "3247d0b5f083714bce52ff28aa2e556e6b79cc29fbe6f6a6f61802395fdfd9c2",
+      "implementation": "review.reviewedDirect",
+      "line": 358,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "any",
+        "bool",
+        "dict",
+        "enumerate",
+        "len",
+        "zip"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_reviewed_function"
+    },
+    "contracts.scalar": {
+      "body": "213ad78fe9c315642482054905afd61976918e98956ba1730c02f294ab7ceed1",
+      "implementation": "review.draftSlot",
+      "line": 133,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_scalar"
+    },
+    "contracts.selection": {
+      "body": "6e8740bceb3bd65f432115b38c298ce1d1f5cc074a985330891912902b2b3702",
+      "implementation": "review.selectedNames",
+      "line": 468,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "set"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_selection"
+    },
+    "contracts.slot": {
+      "body": "e4d8a5894d50178e410bc26260529890948d7423eebf16a70cd8d8edef79606b",
+      "implementation": "contracts.slotPromise",
+      "line": 218,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "any",
+        "type"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_slot"
+    },
+    "contracts.snapshot_types": {
+      "body": "a2d112a7db8083dd202bbaa0cd713461a29d749f1e95c7e8fb19d3a511c3c6c6",
+      "implementation": "replies.snapshotTypes",
+      "line": 35,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "len"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_snapshot_types"
+    },
+    "contracts.validate_buffer": {
+      "body": "fd4cea02673f7aa9f2445099ce588a6a423c783e40829b0fe855e001b272137e",
+      "implementation": "contracts.bufferPromise",
+      "line": 175,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "len",
+        "type"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_validate_buffer"
+    },
+    "discovery.Sources.__init__": {
+      "body": "15d5a7b516df920f51c947d2dd55f580c03ee8803d617cb7fe7120c0fdb985a3",
+      "implementation": "discovery.inspectHeader",
+      "line": 16,
+      "nested": [],
+      "patterns": [
+        "re.finditer"
+      ],
+      "primitives": [
+        "any"
+      ],
+      "regression": "phase21_commands",
+      "target": "locations"
+    },
+    "discovery.Sources.expand": {
+      "body": "0c239383d1a4e0f64e924ac43ada513b6bf5e94cb510c27a4bf6ca0ed01df302",
+      "implementation": "discovery.expandedFile",
+      "line": 36,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_expand_locations"
+    },
+    "discovery.Sources.key": {
+      "body": "f805bce6596cb0206690ff32e464333f9365291c396390c7c0f0d3ffa2985fae",
+      "implementation": "discovery.inspectHeader",
+      "line": 30,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "identify"
+    },
+    "discovery.Sources.macros": {
+      "body": "9fe6531fc9be14ba161ece8d9235cf2dbe40d799d279422ab9e7f8ce0eb5102c",
+      "implementation": "macros.measuredMacros",
+      "line": 81,
+      "nested": [],
+      "patterns": [
+        "re.match"
+      ],
+      "primitives": [
+        "dict",
+        "int",
+        "len"
+      ],
+      "regression": "phase21_commands",
+      "target": "macros"
+    },
+    "discovery.Sources.missing": {
+      "body": "1a6684abd5b15b5940e9032a33d1078c547435293a9cbad29e5c18024445b989",
+      "implementation": "missing.missingSymbol",
+      "line": 117,
+      "nested": [],
+      "patterns": [
+        "re.fullmatch",
+        "re.match"
+      ],
+      "primitives": [
+        "enumerate",
+        "set"
+      ],
+      "regression": "phase21_commands",
+      "target": "missing"
+    },
+    "discovery.Sources.origin": {
+      "body": "5e7969eddb279e44e0f7918aded8fcb85422468d51779fc610b1df9f7adb18ab",
+      "implementation": "discovery.sourcePoint",
+      "line": 59,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_origin"
+    },
+    "discovery.Sources.point": {
+      "body": "7943dfbdb3f632f4c7d094a90a1cec6a67744936baa955baa3f5cc1f70856b39",
+      "implementation": "discovery.sourcePoint",
+      "line": 49,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "dict"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_point"
+    },
+    "discovery.Sources.site": {
+      "body": "0e1d51f1f664ed841eb6406aaee090a1831460bb320620553a3c4ff3b1710559",
+      "implementation": "discovery.sourceSite",
+      "line": 63,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "dict"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_site"
+    },
+    "discovery.attributes": {
+      "body": "0968f5ac0386d0a9f881fa625a6148dc0a050357a07115d798db8c254fbf6176",
+      "implementation": "sites.collectAttrs",
+      "line": 148,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_attributes"
+    },
+    "discovery.collect": {
+      "body": "6385fef449568bd49c9d0bfac67e92d089e188206e140fa85a3b8b20def6eb64",
+      "implementation": "discovery.inspectHeader",
+      "line": 179,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_collect"
+    },
+    "discovery.discover": {
+      "body": "da5b8b262c5138622db17d2c98cc829e7304c2f2796f6f20c8fb4de5bf5cea7a",
+      "implementation": "discovery.inspectHeader",
+      "line": 209,
+      "nested": [
+        "anonymous"
+      ],
+      "patterns": [
+        "re.fullmatch"
+      ],
+      "primitives": [
+        "any",
+        "dict",
+        "enumerate",
+        "int",
+        "len",
+        "list",
+        "next",
+        "set",
+        "sorted",
+        "zip"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_discover"
+    },
+    "discovery.enum_members": {
+      "body": "86d97522ea19d63e33614b7f5decb835d3350f8e6a856a05bb6030098ac0c667",
+      "implementation": "records.enumMetadata",
+      "line": 196,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "dict",
+        "int"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_enum_members"
+    },
+    "discovery.restriction": {
+      "body": "28c8de902f4da0b43dd42129f9508c99b91d49eeb50f88b1f2ab8b48d3a9e5d5",
+      "implementation": "discovery.measuredFunction",
+      "line": 152,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "enumerate"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_restriction"
+    },
+    "discovery.where": {
+      "body": "eb99cea761a1a2d2b2fb13849ef0506e1c5cfb3e13e2204ffea79efb1f331723",
+      "implementation": "discovery.sourcePoint",
+      "line": 10,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_where"
+    },
+    "events.adapter": {
+      "body": "af7f5d1405b19a30f9fa914d6e4d500447395d43b805b0f463c88cd32628b770",
+      "implementation": "protocols.eventPlan",
+      "line": 246,
+      "nested": [],
+      "patterns": [
+        "re.sub"
+      ],
+      "primitives": [
+        "dict",
+        "len",
+        "range",
+        "str"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_events_adapter"
+    },
+    "events.callback": {
+      "body": "9ef71130761ce0e1e2553f670cc99ffcc375dd83c267de8e9bbee9558dca1618",
+      "implementation": "protocols.eventCallback",
+      "line": 20,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "len"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_callback"
+    },
+    "events.fragments": {
+      "body": "1049ab9be6114ea9aa01cbc062e36bf99d286b19c2265fd1df8c73837d4db4f2",
+      "implementation": "template.eventFragment",
+      "line": 168,
+      "nested": [],
+      "patterns": [
+        "re.split"
+      ],
+      "primitives": [
+        "dict",
+        "zip"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_fragments"
+    },
+    "events.layout": {
+      "body": "50280479859d2a567e2b237f4f8c49cfd2e409dd6f3a03ada1ba82501f3b04b4",
+      "implementation": "protocols.eventLayout",
+      "line": 44,
+      "nested": [
+        "member"
+      ],
+      "patterns": [],
+      "primitives": [
+        "dict",
+        "enumerate",
+        "len",
+        "set",
+        "type"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_layout"
+    },
+    "events.plain": {
+      "body": "6292ca4ce333f93647a98e8a39c55b1dae960fffe4d952382ffb0a5d5596933a",
+      "implementation": "protocols.plainType",
+      "line": 10,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_plain"
+    },
+    "events.prototype": {
+      "body": "c275e0a60b2b36c0ff6b645f1a83d333ede496ccef08083029e9c073e9293621",
+      "implementation": "protocols.fixedPrototype",
+      "line": 15,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_prototype"
+    },
+    "events.queue_template": {
+      "body": "9a9f48f4a901786a29fa7a262e11194c5870c651da808f54460e51eafad88ff8",
+      "implementation": "queue.queueTemplate",
+      "line": 175,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "enumerate",
+        "len",
+        "str"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_queue_template"
+    },
+    "events.record_pointer": {
+      "body": "a92954df32f61df5fb0c4c74c9b027869e184bf3b8f59b7b13c34d041daadf84",
+      "implementation": "protocols.recordPointer",
+      "line": 29,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "dict"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_record_pointer"
+    },
+    "events.review": {
+      "body": "98b0822c364aac81ad21e89c12dbbfb8e65d4390dc7443a7ecb92ca76c8726c0",
+      "implementation": "protocols.eventPlan",
+      "line": 130,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "len",
+        "set"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_review"
+    },
+    "records.add_accessors": {
+      "body": "cc6f6fdbdd6d51da1af353022894a84d71aeaff42ecfc05f62f464daf398149b",
+      "implementation": "record_policy.planAccessors",
+      "line": 108,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "len",
+        "type"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_add_accessors"
+    },
+    "records.checked_path": {
+      "body": "e581d5c30a88077eaa392c04550e3f9e91c8dba8d79872dfc6acfb77f990387b",
+      "implementation": "record_policy.checkedPath",
+      "line": 51,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "enumerate",
+        "len",
+        "next",
+        "type"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_checked_path"
+    },
+    "records.declare": {
+      "body": "13428f359d761862c2b33e1c04b405c2b1e8961362479cb504b170bf53d0eb9a",
+      "implementation": "record_policy.declareRecord",
+      "line": 21,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "len",
+        "type"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_declare"
+    },
+    "records.record": {
+      "body": "74a543dd924cdf7960e8cd0937a67e1afb7414e0f415f52d5cf87454a1fce358",
+      "implementation": "record_policy.measuredRecord",
+      "line": 6,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "len"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_record"
+    },
+    "records.record_name": {
+      "body": "74f8cbc4c2b757584759b4039f2f1efb13d9ad6cb8355e85011ffcce39b5c49a",
+      "implementation": "record_policy.recordName",
+      "line": 17,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_record_name"
+    },
+    "resources.byte_adapter": {
+      "body": "92ca6eb3e6c1e2f094f62b01a40059416f6c46357796bfb30912850a0748e056",
+      "implementation": "resources.bytePlan",
+      "line": 74,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "dict",
+        "enumerate",
+        "len",
+        "range",
+        "type"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_byte_adapter"
+    },
+    "resources.identifier": {
+      "body": "40b27a5cc9add318d6b75c0b056c9edf0fbf5634e389653afe587c0f5974b0af",
+      "implementation": "main.identifier",
+      "line": 8,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_rules",
+      "target": "r_identifier"
+    },
+    "resources.owner_class": {
+      "body": "ce84353c49223b8b21fc83abcc1c0f36946f955362173f974c5e3c8ab5064b66",
+      "implementation": "resources.ownerPlan",
+      "line": 12,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "bool",
+        "enumerate",
+        "len",
+        "reversed",
+        "zip"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_owner_class"
+    },
+    "resources.support_header": {
+      "body": "be9550d2cc99fbf31074bf9061d4d73e4dff9e5d3e28df3f5aaf1edca098d677",
+      "implementation": "main.support",
+      "line": 152,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "str",
+        "type"
+      ],
+      "regression": "phase21_candidate",
+      "target": "r_support_header"
+    },
+    "review.signature": {
+      "body": "ab5c1d72f3f3d091421b77618d58744fd68bc23ae49b536eb134a956c23c8b41",
+      "implementation": "discovery.measuredFunction",
+      "line": 50,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "enumerate"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_signature"
+    },
+    "types.alias_tags": {
+      "body": "6c9a785ab7e0bbcab1878008bde743d1f35368b3eaaa85cae7f0e637d22e033f",
+      "implementation": "records.aliasTags",
+      "line": 96,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_alias_tags"
+    },
+    "types.children": {
+      "body": "2e63dd3364dfb563869ce78a3c41c607742fa1c960faca3168ffa40d1c6e8e3e",
+      "implementation": "types.clangChildren",
+      "line": 23,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_children"
+    },
+    "types.describe": {
+      "body": "0f8ecdfb0907819b1e5421be36bd9033544186d877003d970d960738985683d0",
+      "implementation": "types.clangType",
+      "line": 31,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "dict",
+        "len"
+      ],
+      "regression": "phase21_commands",
+      "target": "r_describe"
+    },
+    "types.layouts": {
+      "body": "8e6133a8537d58a73a2781ee5ab97be25f1e3adf5b5e0b366c5b8290d1c02c45",
+      "implementation": "records.recordLayouts",
+      "line": 78,
+      "nested": [],
+      "patterns": [
+        "re.findall",
+        "re.search"
+      ],
+      "primitives": [
+        "dict",
+        "int"
+      ],
+      "regression": "phase21_commands",
+      "target": "layouts"
+    },
+    "types.probe_types": {
+      "body": "d900933416e621964ffe743e5a5a49b82b0c515a1b047775bfb49c130e444565",
+      "implementation": "types.probeTypes",
+      "line": 112,
+      "nested": [
+        "add"
+      ],
+      "patterns": [
+        "re.compile",
+        "re.compile('\\\\s*').match",
+        "re.compile('\\\\s*').match(data, pos).end"
+      ],
+      "primitives": [
+        "enumerate",
+        "len",
+        "set",
+        "sorted",
+        "str"
+      ],
+      "regression": "phase21_commands",
+      "target": "types"
+    },
+    "types.type_nodes": {
+      "body": "c524d9a082206852dad2c88a978acba08763e0d74f6bb088356920a4091d1457",
+      "implementation": "types.clangChildren",
+      "line": 27,
+      "nested": [],
+      "patterns": [],
+      "primitives": [],
+      "regression": "phase21_commands",
+      "target": "r_type_nodes"
+    },
+    "workers.adapter": {
+      "body": "d9b55621b2d571c686f114cb29d69d48f9ee47dbd1623b3a527d75d57c4cae92",
+      "implementation": "protocols.workerPlan",
+      "line": 13,
+      "nested": [],
+      "patterns": [],
+      "primitives": [
+        "all",
+        "dict",
+        "int",
+        "iter",
+        "len",
+        "next",
+        "set",
+        "sorted",
+        "str",
+        "type"
+      ],
+      "regression": "phase21_rules",
+      "target": "r_workers_adapter"
+    }
+  },
+  "host": {
+    "Sources": "locations",
+    "bisect_right": "bisect_right",
+    "key": "identify",
+    "layouts": "layouts",
+    "macros": "macros",
+    "missing": "missing",
+    "probe_types": "types"
+  },
+  "primitives": [
+    "type",
+    "list",
+    "set",
+    "dict",
+    "str",
+    "int",
+    "len",
+    "range",
+    "any",
+    "all",
+    "next",
+    "iter",
+    "bool",
+    "enumerate",
+    "zip",
+    "reversed",
+    "sorted",
+    "abs"
+  ],
+  "special": {
+    "author": [
+      "changes"
+    ],
+    "review": [
+      "signature"
+    ],
+    "types": [
+      "layouts",
+      "probe_types"
+    ]
+  },
+  "unmapped": []
+}

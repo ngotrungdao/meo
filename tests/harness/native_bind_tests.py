@@ -23,6 +23,18 @@ SAMPLES = {"canvas": "phase15.1/inputs/nuklear.h", "database": "sqlite-amalgamat
            "widgets": "phase15.1/upstream/lvgl.tar.gz"}
 
 
+def installed(binary, env, cwd, *args, error=None, **extra):
+    # The production Meo executable has no C++ table instrumentation.
+    # Its matching instrumented control runs separately in main().
+    p = subprocess.run([binary,*args],cwd=cwd,env=dict(env,**extra),
+                       capture_output=True,text=True,timeout=420)
+    require(p.returncode == int(error is not None) and (not error or error in p.stderr),
+            (args,p.returncode,p.stderr[-500:]))
+    require(not list(cwd.rglob(".stage-*")) and "resource release failed" not in p.stderr,
+            (args,p.stderr[-500:]))
+    return p.stdout.strip()
+
+
 def execute(binary, env, cwd, *args, error=None, **extra):
     p = subprocess.run([binary, *args], cwd=cwd, env=dict(env, MEO_BIND_REPORT="1", **extra),
                        capture_output=True, text=True, timeout=420)
@@ -60,7 +72,7 @@ def decision_fields(value):
     return 1
 
 
-def control(compiler, binary, env, work):
+def control(compiler, binary, env, work, executor=execute, project_run=run):
     p = Project(compiler, work, "meter", "meter.h", "meter.c",
                 "module meter;\npublic int64 verify() { unsafe { return answer(); } }\n")
     put(p.pkg / "VERSION", "1\n")
@@ -68,7 +80,7 @@ def control(compiler, binary, env, work):
     put(p.pkg / "meter.c", '#include "meter.h"\nint answer(void) { return BIAS; }\n')
 
     def author(*args, **kw):
-        return execute(binary, env, work, *args, **kw)
+        return executor(binary, env, work, *args, **kw)
 
     author("inspect", p.entry, p.report, "--provider-version-file", "meter/VERSION",
            "--constants", "BIAS", "--symbols", "answer")
@@ -86,7 +98,7 @@ def control(compiler, binary, env, work):
     author("draft", p.report, p.author, error="new output")
     draft = json.loads(p.author.read_bytes())
     require(draft == draft_decisions(report), draft)
-    author("review", p.report, p.approved, "--decisions", p.author, error="meo-bind")
+    author("review", p.report, p.approved, "--decisions", p.author, error="error or transfer predicate")
     require(not p.approved.exists(), "draft published")
     draft["functions"]["answer"]["call"] = functions["answer"]["call"]
     require(draft == choices, draft)
@@ -118,25 +130,25 @@ def control(compiler, binary, env, work):
     directory = p.out / json.loads((p.out / "current.json").read_bytes())["image"]
     shutil.copytree(directory / "meter", work / "client/meter")
     client = work / "client"
-    run(compiler, "create", "cli", "reader", cwd=client, env=env)
+    project_run(compiler, "create", "cli", "reader", cwd=client, env=env)
     app = client / "reader"
     manifest = app / "meo.toml"
     put(manifest, manifest.read_text() + '\n[dependencies]\nmeter={path="../meter"}\n')
     put(app / "src/reader/main.meo", 'module reader;\nimport meter as pkg;\n'
         'import std.console { print };\nvoid main() { print(pkg.verify()); }\n')
-    run(compiler, "update", cwd=app, env=env)
+    project_run(compiler, "update", cwd=app, env=env)
     for action in ("pin", "verify", "build", "stage"):
         author("--root", client, action, "reader", "pin.json", *(["staged"] if action == "stage" else []))
-    require(run(compiler, "run", cwd=app, env=env) == "42", "real consumer")
+    require(project_run(compiler, "run", cwd=app, env=env) == "42", "real consumer")
     stage = work / "staged"
     pointer = json.loads((stage / "current.json").read_bytes())
-    require(run(stage / pointer["image"] / pointer["program"], cwd=stage, env=env) == "42", "staged consumer")
+    require(project_run(stage / pointer["image"] / pointer["program"], cwd=stage, env=env) == "42", "staged consumer")
     put(client / "meter/meter.c", "#error changed\n")
     author("--root", client, "verify", "reader", "pin.json", error="meter.c")
     print("PASS installed author commands, review invalidation, interruption and staged consumer", flush=True)
 
 
-def sample(compiler, binary, env, work, inputs, name, baseline):
+def sample(compiler, binary, env, work, inputs, name, baseline, *, queue_probe=None):
     work.mkdir()
     source = work / "source"
     start = time.monotonic()
@@ -196,7 +208,9 @@ def sample(compiler, binary, env, work, inputs, name, baseline):
         queue = Project(compiler, work / "queue", name, "tree.h", "provider.c", api + (HERE / "burst.meo").read_text())
         for filename in ("tree.h", "tree.a", "meo.toml", "VERSION"):
             shutil.copyfile(p.pkg / filename, queue.pkg / filename)
-        with patch.dict(os.environ, dict(env, MEO_TEST_AUTHOR=str(binary)), clear=True):
+        queue_env = dict(env, MEO_TEST_AUTHOR=str(queue_probe or binary),
+                         MEO_TEST_LEDGER="probe" if queue_probe else "reference")
+        with patch.dict(os.environ, queue_env, clear=True):
             metrics["queue"] = queued_consumer(compiler, queue, choices["functions"],
                                               baseline["hosts"][host][name]["rgb_sha256"])
     print("PASS", name, metrics, flush=True)
@@ -209,6 +223,7 @@ def main():
     parser.add_argument("--inputs", required=True, type=Path)
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--sample", choices=["all", "control", *SAMPLES], default="all")
+    parser.add_argument("--reference", action="store_true", help="test an installed C++ reference")
     parser.add_argument("--reuse-install", action="store_true")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
@@ -221,11 +236,28 @@ def main():
         binary = compiler.with_name("meo-bind" + compiler.suffix)
         env = isolated(work)
         data = dict(author_bytes=binary.stat().st_size)
+        probe = None
+        if not args.reference:
+            from native_bind_matrix import tracked_author
+            probe = tracked_author(compiler,work,validate=False)
+            def tracked(exe,environment,cwd,*args,error=None,**extra):
+                import re
+                result = subprocess.run([exe,"--compiler",compiler,*args],cwd=cwd,env=dict(environment,**extra),
+                                        capture_output=True,text=True,timeout=420)
+                require(re.search(r"peak \d+ final 0\nallocation attempts \d+\n\Z", result.stderr),
+                        (args,result.stderr[-500:]))
+                require(result.returncode == int(error is not None) and (not error or error in result.stderr),
+                        (args,result.returncode,result.stderr[-500:]))
+                require(not list(cwd.rglob(".stage-*")),args)
+                return result.stdout.strip()
+            control(compiler,probe,env,work/"tracked-control",executor=tracked)
         if args.sample in ("control", "all"):
-            control(compiler, binary, env, work / "command")
+            control(compiler, binary, env, work / "command",executor=execute if args.reference else installed)
         for name in SAMPLES:
             if args.sample in (name, "all"):
-                data[name] = sample(compiler, binary, env, work / name, args.inputs.resolve(), name, args.baseline)
+                with patch.object(sys.modules[__name__],"execute",execute if args.reference else installed):
+                    data[name] = sample(compiler,binary,env,work/name,args.inputs.resolve(),name,args.baseline,
+                                        queue_probe=probe)
     require(not work.exists(), "test workspace leaked")
     if args.report:
         put(args.report, json.dumps(data, indent=2, sort_keys=True) + "\n")

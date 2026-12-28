@@ -1,0 +1,101 @@
+module bindtool;
+
+import std.json;
+import std.order;
+
+// Node handles stay inside inspectHeader and belong to its Clang document.
+// Keep first appearance order even when the complete definition comes later.
+struct DeclarationSite {
+    json.Node v_node;
+    string v_path;
+    SourcePoint v_at;
+    string v_site;
+    int64 v_previous;
+}
+
+struct DeclarationGroup {
+    DeclarationSite v_chosen;
+    SourcePoint v_origin;
+    string v_sites;
+    string v_attributes;
+    string v_restriction;
+    bool v_wrap;
+    bool v_unavailable;
+}
+
+void collectAttrs(json.Document w_doc,json.Node v_node,List<string> w_names) {
+    json.Node? v_inner = w_doc?.child(v_node,"inner");
+    if (v_inner == null) { return; }
+    json.Node v_list = v_inner ?? v_node;
+    json.Node? v_cursor = w_doc?.first(v_list);
+    while (v_cursor != null) {
+        json.Node v_child = v_cursor ?? v_list;
+        string v_kind = property(w_doc,v_child,"kind");
+        if (v_kind.endsWith("Attr")) { w_names?.add(v_kind); }
+        v_cursor = w_doc?.next(v_list,v_child);
+    }
+}
+
+string fieldAttrs(json.Document w_doc,json.Node v_field) {
+    List<string> s_attrs = new List<string>();
+    collectAttrs(w_doc,v_field,s_attrs);
+    if (s_attrs.count() == 0) { return ""; }
+    order.sortStrings(s_attrs);
+    return ",\"attributes\":" + textArray(s_attrs);
+}
+
+string declarationKey(json.Document w_doc,json.Node v_node,string v_where) {
+    string v_name = property(w_doc,v_node,"name");
+    if (v_name == "") { v_name = v_where; }
+    string v_tag = property(w_doc,v_node,"tagUsed");
+    if (property(w_doc,v_node,"kind") == "EnumDecl") { v_tag = "enum"; }
+    if (v_tag == "") { return v_name; }
+    return v_tag + " " + v_name;
+}
+
+DeclarationGroup groupSites(json.Document w_doc,List<DeclarationSite> w_all,int64 v_latest) {
+    List<DeclarationSite> s_reverse = new List<DeclarationSite>();
+    int64 v_ix = v_latest;
+    while (v_ix >= 0) {
+        DeclarationSite v_link = w_all?.[v_ix] ?? throw ReviewError("missing declaration");
+        s_reverse.add(v_link);
+        v_ix = v_link.v_previous;
+    }
+    DeclarationSite v_choice = s_reverse[0];
+    v_ix = s_reverse.count();
+    SourcePoint v_first = s_reverse[v_ix-1].v_at;
+    List<string> s_sites = new List<string>();
+    Set<string> s_attrs = new Set<string>();
+    Set<string> s_paramAttrs = new Set<string>();
+    bool v_wrap = false;
+    string v_reason = "";
+    while (v_ix > 0) {
+        v_ix = v_ix-1;
+        DeclarationSite v_site = s_reverse[v_ix];
+        s_sites.add(v_site.v_site);
+        json.Node v_node = v_site.v_node;
+        string v_kind = property(w_doc,v_node,"kind");
+        if (part(w_doc,v_node,"completeDefinition") == "true" ||
+            (v_kind == "EnumDecl" && w_doc?.child(v_node,"inner") != null)) { v_choice = v_site; }
+        List<string> s_restrictions = new List<string>();
+        collectAttrs(w_doc,v_node,s_restrictions);
+        for (string v_attr in s_restrictions) { s_attrs.add(v_attr); }
+        if (v_kind == "FunctionDecl") {
+            List<json.Node> s_params = new List<json.Node>();
+            clangChildren(w_doc,v_node,"ParmVarDecl",s_params);
+            for (json.Node v_arg in s_params) {
+                List<string> s_parameter = new List<string>();
+                collectAttrs(w_doc,v_arg,s_parameter);
+                for (string v_item in s_parameter) { s_paramAttrs.add(v_item); s_restrictions.add(v_item); }
+            }
+            List<json.Node> s_body = new List<json.Node>();
+            clangChildren(w_doc,v_node,"CompoundStmt",s_body);
+            if (s_body.count() != 0 || part(w_doc,v_node,"inline") == "true" || property(w_doc,v_node,"storageClass") == "static") { v_wrap = true; }
+            if (v_reason == "" && s_restrictions.count() > 0) { v_reason = "unreviewed declaration attributes: " + s_restrictions.join(", "); }
+        }
+    }
+    string v_more = "";
+    if (s_attrs.count() > 0) { v_more = ",\"attributes\":" + sortedNames(s_attrs); }
+    if (s_paramAttrs.count() > 0) { v_more = v_more + ",\"parameter_attributes\":" + sortedNames(s_paramAttrs); }
+    return DeclarationGroup(v_choice,v_first,s_sites.join(","),v_more,v_reason,v_wrap,s_attrs.contains("UnavailableAttr"));
+}

@@ -85,6 +85,14 @@ Meo checks `v_code.tryToUInt32() ?? throw ProcessError("exitCode", 0)`
 before calling the setter. Failure preserves the last valid status. A
 finally block can still replace it. The package decodes arguments into owned strings.
 The runtime captures POSIX startup inputs and hands back the final status.
+On Windows the executable driver uses `wmain` with wildcard expansion
+disabled. The argument adapter borrows the read-only CRT vector before
+the scheduler starts. It converts each requested argument independently.
+For ambiguous quoting and unusual executable prefixes it invokes
+`CommandLineToArgvW` on demand and releases the result after each read.
+Standalone emitted C compiled without the driver's wide entry point keeps
+the original shell snapshot. These are host details and do not change
+the caller's ownership of returned strings.
 Revision 14 removes the private signature table and special call lowering.
 The package translates child errors in Meo. See the
 [handoff contract](../records/audits/console-process-audit.md#section-7-process-startup).

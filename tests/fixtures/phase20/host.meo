@@ -1,0 +1,65 @@
+import std.console { print };
+import std.filesystem;
+import std.paths;
+import std.process;
+import std.text;
+
+exception Failed {}
+
+void main() {
+    final string v_home = paths.workingDirectory();
+    string v_stage = "";
+    try {
+        paths.TemporaryDirectory s_temp = new paths.TemporaryDirectory(v_home);
+        v_stage = s_temp.v_path;
+        if (!filesystem.info(v_stage).v_exists) { return; }
+        throw Failed();
+    } catch (Failed v_expected) {}
+    if (filesystem.info(v_stage).v_exists) { throw Failed(); }
+    if (paths.executable() == "" || paths.name("a/b.c") != "b.c" ||
+        paths.extension(".x") != "" || paths.parent("C:/x") != "C:/" ||
+        paths.parent("//host/share") != "//host/share" ||
+        paths.relative(".", "src") != "src" || !paths.equivalentName("Straße", "STRASSE")) { throw Failed(); }
+    string v_file = paths.join("src", paths.randomName());
+    if (paths.name(v_file).byteLength() != 32) { throw Failed(); }
+    try { paths.join(".", "../x"); throw Failed(); } catch (paths.PathError v_escape) {}
+    try { paths.relative("src", "."); throw Failed(); } catch (paths.PathError v_outside) {}
+    List<string> s_tree = new List<string>();
+    paths.walk("src", s_tree, 3, 16, 1024);
+    if (s_tree.join(",") != "probe/,probe/main.meo") { throw Failed(); }
+    try { paths.walk("src", s_tree, 0, 16, 1024); throw Failed(); } catch (paths.PathError v_depth) {}
+    if (s_tree.count() != 2) { throw Failed(); }
+    final string v_tool = filesystem.readText("tool.path");
+    NativeBuffer s_in = new NativeBuffer(3);
+    s_in[0] = 255;
+    s_in[1] = 0;
+    s_in[2] = 10;
+    NativeBuffer s_out = new NativeBuffer(3);
+    NativeBuffer s_err = new NativeBuffer(2);
+    List<string> s_args = new List<string>();
+    s_args.add("two words");
+    s_args.add("");
+    s_args.add("quoted\"é");
+    List<string> s_env = new List<string>();
+    s_env.add("MEO_PRIVATE=child");
+    process.Capture v_capture = process.capture(v_tool, s_args, paths.canonical("src"), s_env, s_in, s_out, s_err, 5000);
+    if (v_capture.v_status != 7 || v_capture.v_stdoutBytes != 3 || v_capture.v_stderrBytes != 2 ||
+        s_out[0] != 255 || s_out[1] != 0 || s_out[2] != 10 || text.decodeUtf8(s_err, 0, 2) != "ok") { throw Failed(); }
+    s_args.clear();
+    s_args.add("overflow");
+    NativeBuffer s_no = new NativeBuffer(0);
+    try { process.capture(v_tool, s_args, ".", null, s_no, s_out, s_err, 5000); throw Failed(); }
+    catch (process.ProcessError v_over) { if (v_over.v_operation != "outLimit") { throw Failed(); } }
+    s_args.clear();
+    s_args.add("error");
+    try { process.capture(v_tool, s_args, ".", null, s_no, s_out, s_err, 5000); throw Failed(); }
+    catch (process.ProcessError v_err) { if (v_err.v_operation != "errLimit") { throw Failed(); } }
+    s_args.clear();
+    try { process.capture(v_tool + ".missing", s_args, ".", null, s_no, s_out, s_err, 5000); throw Failed(); }
+    catch (process.ProcessError v_missing) { if (v_missing.v_operation != "start") { throw Failed(); } }
+    s_args.add("wait");
+    try { process.capture(v_tool, s_args, ".", null, s_no, s_out, s_err, 900); throw Failed(); }
+    catch (process.ProcessError v_timeout) { if (v_timeout.v_operation != "timeout") { throw Failed(); } }
+    if (!filesystem.info("started").v_exists || paths.workingDirectory() != v_home) { throw Failed(); }
+    print(42);
+}

@@ -6,6 +6,28 @@
 
 **Status — complete.**
 
+## Meo author verification
+
+Use separate binaries and preserve both fingerprints. The
+[comparison guide](../../tools/bind/meo/README.md) lists the required
+reference inputs. Run the following against a private installation.
+Use the platform executable suffix on Windows.
+
+```text
+python -B tests/harness/native_bind_tests.py --compiler <install>/meo --inputs dist
+python -B tests/harness/native_bind_matrix.py --compiler <install>/meo --inputs dist --output <scratch>/matrix
+python -B tests/harness/phase21_scratch.py --compiler <install>/meo --probe <scratch>/matrix/tracked_release --inputs dist
+python -B tests/harness/phase21_distribution.py --compiler <install>/meo --reference <previous>/meo-bind --inputs dist
+```
+
+The matrix builds a separate allocation-tracked executable. Pass
+`--reference <previous>/meo-bind` for the corresponding C++ matrix.
+On Linux and macOS run `tests/harness/phase21_rules.py` with `--compiler`,
+`--reference`, `--candidate` and `--sanitize`. macOS does not run LeakSanitizer.
+The distribution rehearsal uses private copies. It verifies the author
+pin, runs the extracted commands and restores use of the original reviews,
+project pin and consumer with their original compiler and author.
+
 ## Published test inventory
 
 `tests/test_inventory.json` is the machine-readable inventory of the main

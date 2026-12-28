@@ -1,0 +1,90 @@
+module bindtool;
+
+import std.builder;
+import std.text;
+import std.paths;
+import std.filesystem;
+import std.json;
+
+string dependencyLabel(string v_root,string v_file,List<Option> w_files,bool v_macro) {
+    for (Option v_path in w_files) {
+        if (v_path.v_key.startsWith("@install/") || v_path.v_key.startsWith("/")) { continue; }
+        if (paths.canonical(v_root + "/" + v_path.v_key) == v_file) {
+            if (v_macro) { return "private macro in " + v_path.v_key; }
+            return "private dependency " + v_path.v_key;
+        }
+    }
+    if (v_macro) { return "predefined or command-line macro"; }
+    return "non-public dependency " + v_file;
+}
+
+bool wordChar(string v_char) {
+    return "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_".contains(v_char);
+}
+
+bool directive(string v_line,List<string> w_stack) {
+    string v_raw = v_line.trim();
+    if (!v_raw.startsWith("#") || v_line.byteLength() >= 2048) { return false; }
+    string v_key = v_raw.trimPrefix("#").trim();
+    int64 v_at = 0;
+    while (v_at < v_key.codePointCount() && wordChar(v_key.slice(v_at,v_at+1))) { v_at = v_at+1; }
+    string v_name = v_key.slice(0,v_at);
+    int64 v_size = w_stack?.count() ?? 0;
+    if (v_size > 0 && v_name == "endif") { w_stack?.removeAt(v_size-1); }
+    else if (v_size > 0 && (v_name == "elif" || v_name == "else")) {
+        string v_previous = w_stack?.[v_size-1] ?? throw ReviewError("missing conditional");
+        w_stack?.removeAt(v_size-1);
+        w_stack?.add(v_previous + " / " + v_raw);
+    } else if (v_name == "if" || v_name == "ifdef" || v_name == "ifndef" || v_name == "else" || v_name == "elif" || v_name == "endif") {
+        w_stack?.add("#" + v_key);
+    } else { return false; }
+    return true;
+}
+
+string missingSymbol(string v_root,string v_name,List<string> w_headers,List<Option> w_macros) {
+    List<string> s_reasons = new List<string>();
+    int64 v_total = 0;
+    for (string v_file in w_headers) {
+        string v_key = paths.relative(v_root,v_file);
+        string v_input = filesystem.readText(v_file,v_documentLimit);
+        if (!v_input.contains(v_name)) { continue; }
+        NativeBuffer s_text = new NativeBuffer(v_input.byteLength());
+        int64 v_end = text.encodeUtf8(v_input,s_text,0);
+        List<string> s_stack = new List<string>();
+        int64 v_at = 0;
+        int64 v_line = 0;
+        while (v_at < v_end) {
+            builder.Line v_row = builder.scanLine(s_text,v_at,v_end,true) ?? throw ReviewError("invalid header line");
+            v_at = v_row.v_next;
+            v_line = v_line+1;
+            string v_text = v_row.v_text;
+            if (directive(v_text,s_stack)) { continue; }
+            int64 v_index = v_text.indexOf(v_name);
+            if (v_index < 0 || (v_index > 0 && wordChar(v_text.slice(v_index-1,v_index)))) { continue; }
+            int64 v_after = v_index + v_name.codePointCount();
+            if (v_after < v_text.codePointCount() && wordChar(v_text.slice(v_after,v_after+1))) { continue; }
+            string v_reason = v_key + ":" + v_line.toString() + ": no active top-level declaration";
+            if (s_stack.count() > 0) {
+                v_reason = v_reason + " under " + s_stack.join(" / ");
+                if (s_stack[0].startsWith("#ifndef ")) {
+                    string v_guard = s_stack[0].trimPrefix("#ifndef ").trim();
+                    for (Option v_macro in w_macros) {
+                        if (v_macro.v_key != v_guard) { continue; }
+                        json.Document s_item = new json.Document(v_macro.v_value,v_documentLimit,v_documentLimit,100);
+                        json.Node v_loc = field(s_item,s_item.root(),"location");
+                        string v_other = property(s_item,v_loc,"file");
+                        if (v_other != v_key) {
+                            v_reason = v_reason + ", guard " + v_guard + " defined at " + v_other + ":" +
+                                property(s_item,v_loc,"line") + ":" + property(s_item,v_loc,"column");
+                        }
+                    }
+                }
+            }
+            v_total = v_total + v_reason.byteLength() + 2;
+            if (v_total > v_documentLimit) { throw ReviewError("diagnostic limit"); }
+            s_reasons.add(v_reason);
+        }
+    }
+    if (s_reasons.count() == 0) { return "no matching declaration or active macro in the configured public include tree"; }
+    return s_reasons.join("; ");
+}

@@ -539,10 +539,27 @@ context compiler/src/types/sema_types.c nested_list_child->nested_lists
 context compiler/src/types/sema_types.c struct_for_type->structs
 
 # Package imports
+import stdlib/builder/src/builder/api.meo std.text
+import stdlib/bytes/src/bytes/api.meo std.text
 import stdlib/console/src/console/api.meo std.native
 import stdlib/console/src/console/api.meo std.text
 import stdlib/filesystem/src/filesystem/api.meo std.native
 import stdlib/filesystem/src/filesystem/api.meo std.text
+import stdlib/hash/src/hash/api.meo std.filesystem
+import stdlib/hash/src/hash/api.meo std.text
+import stdlib/json/src/json/api.meo std.order
+import stdlib/json/src/json/api.meo std.text
+import stdlib/order/src/order/api.meo std.native
+import stdlib/paths/src/paths/api.meo std.filesystem
+import stdlib/paths/src/paths/api.meo std.order
+import stdlib/paths/src/paths/api.meo std.text
+import stdlib/toml/src/toml/api.meo std.text
+import stdlib/zip/src/zip/api.meo std.bytes
+import stdlib/zip/src/zip/api.meo std.hash
+native stdlib/hash/meo.toml 0 native/hash.h
+native stdlib/paths/meo.toml 0 native/meo_paths.h
+native stdlib/toml/meo.toml 0 native/parser.h
+native stdlib/toml/meo.toml 1 native/toml.h
 import stdlib/process/src/process/api.meo std.native
 import stdlib/process/src/process/api.meo std.text
 import stdlib/text/src/text/api.meo std.native

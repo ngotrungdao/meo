@@ -103,6 +103,10 @@ public void write(string v_text) {
     _send(v_text, 0, "write");
 }
 
+public void writeExact(string v_text) {
+    _send(v_text, 2, "writeExact");
+}
+
 public void writeError(string v_text) {
     _send(v_text, 1, "writeError");
 }

@@ -1,0 +1,160 @@
+module bindtool;
+import std.console;
+import std.bytes;
+import std.json;
+import std.paths;
+import std.filesystem;
+import std.text;
+import std.hash;
+import std.process;
+
+void sampleRun(string v_exe,string v_cwd,List<string> w_args) {
+    NativeBuffer s_empty = new NativeBuffer(0);
+    NativeBuffer s_out = new NativeBuffer(1048576);
+    NativeBuffer s_err = new NativeBuffer(1048576);
+    process.Capture v_done = runHost(v_exe,w_args,v_cwd,s_empty,s_out,s_err,9223372036854775807,true);
+    if (v_done.v_status != 0) { throw ReviewError(v_exe+": "+text.decodeUtf8(s_err,0,v_done.v_stderrBytes)); }
+}
+
+void unpackSqlite(string v_file,string v_pkg) {
+    int64 v_n = filesystem.info(v_file).v_size;
+    obligation(v_n > 0 && v_n <= v_documentLimit,"invalid amalgamation size");
+    NativeBuffer s_zip = new NativeBuffer(v_n);
+    obligation(filesystem.readBytes(v_file,s_zip) == v_n,"truncated amalgamation");
+    int64 v_i = 0;
+    int64 v_count = 0;
+    while (v_i <= v_n-30 && indexNumber(s_zip,v_i,v_n,4,true) == 67324752) {
+        int64 v_len = indexNumber(s_zip,v_i+26,v_n,2,true);
+        int64 v_end = v_i+30+v_len+indexNumber(s_zip,v_i+28,v_n,2,true)+indexNumber(s_zip,v_i+18,v_n,4,true);
+        obligation(v_end <= v_n && indexNumber(s_zip,v_i+6,v_n,2,true) == 0,"unsupported amalgamation ZIP");
+        string v_member = text.decodeUtf8(s_zip,v_i+30,v_len);
+        if (v_member == "sqlite-amalgamation-3550000/sqlite3.c" || v_member == "sqlite-amalgamation-3550000/sqlite3.h") {
+            int64 v_size = indexNumber(s_zip,v_i+22,v_n,4,true);
+            obligation(v_size <= v_documentLimit,"amalgamation exceeds size limit");
+            NativeBuffer s_input = new NativeBuffer(v_end-v_i);
+            bytes.copyRange(s_zip,v_i,s_input,0,v_end-v_i);
+            NativeBuffer s_out = new NativeBuffer(v_size+1);
+            NativeBuffer s_err = new NativeBuffer(4096);
+            List<string> s_args = new List<string>();
+            s_args.add("-dc");
+            process.Capture v_done = runHost("/usr/bin/gzip",s_args,v_pkg,s_input,s_out,s_err,9223372036854775807,true);
+            obligation(v_done.v_status == 0 && v_done.v_stdoutBytes == v_size,"amalgamation member size changed");
+            filesystem.publishNew(v_pkg+"/"+paths.name(v_member),s_out,v_size);
+            v_count = v_count+1;
+        }
+        v_i = v_end;
+    }
+    obligation(v_count == 2,"missing amalgamation sources");
+}
+
+string sampleTar(string v_os) {
+    if (v_os == "windows") { return paths.canonical("C:/Windows/System32/tar.exe"); }
+    return "/usr/bin/tar";
+}
+
+string sampleSymbols(json.Document w_doc,json.Node v_choices,List<string> w_symbols,string v_skip) {
+    List<string> s_link = new List<string>();
+    for (string v_symbol in w_symbols) {
+        if (v_symbol != v_skip && w_doc?.child(field(w_doc,v_choices,v_symbol),"call") != null) { s_link.add(quoted(v_symbol)); }
+    }
+    return "linked_symbols=["+s_link.join(", ")+"]\n";
+}
+
+void databaseSample(Toolchain w_tool,string v_pkg,string v_input) {
+    string v_os = w_tool?.v_os ?? throw ReviewError("expired sample tool");
+    List<string> s_args = new List<string>();
+    if (v_os == "linux") { unpackSqlite(v_input,v_pkg); }
+    else {
+        s_args.add("-xf"); s_args.add(v_input); s_args.add("--strip-components"); s_args.add("1");
+        s_args.add("sqlite-amalgamation-3550000/sqlite3.c"); s_args.add("sqlite-amalgamation-3550000/sqlite3.h");
+        sampleRun(sampleTar(v_os),v_pkg,s_args);
+    }
+    if (v_os != "windows") {
+        s_args.clear(); s_args.add("-std=c99"); s_args.add("-c"); s_args.add("sqlite3.c"); s_args.add("-o"); s_args.add("provider.o");
+        final string v_log = cTool(w_tool?.v_compiler ?? "",v_pkg,s_args,"");
+        s_args.clear(); s_args.add("rcs"); s_args.add("provider.a"); s_args.add("provider.o");
+        sampleRun("/usr/bin/ar",v_pkg,s_args);
+        filesystem.removeFile(v_pkg+"/provider.o");
+    }
+}
+
+string sampleWorkspace(paths.Workspace w_work,string v_temp,string v_driver,string v_name,string v_input,json.Document w_doc,json.Node v_recipe) {
+    string v_root = w_work?.v_path ?? throw ReviewError("expired sample workspace");
+    Toolchain s_tool = new Toolchain(v_root,v_driver);
+    Map<string,int64> s_dirs = new Map<string,int64>();
+    json.Node v_files = field(w_doc,v_recipe,"files");
+    json.Node v_choices = field(w_doc,v_recipe,"functions");
+    List<string> s_names = new List<string>();
+    keyList(w_doc,v_choices,s_names);
+    string v_dir = v_name+"/";
+    stageText(w_work,s_dirs,v_dir+"src/"+v_dir+"api.meo",textField(w_doc,v_files,"api.meo"));
+    stageText(w_work,s_dirs,v_dir+"VERSION",textField(w_doc,v_recipe,"version")+"\n");
+    string v_manifest = "[package]\nname="+quoted(v_name)+"\nkind=\"library\"\n[native]\nsource=\"bindings.h\"\nheaders=[\"bindings.h\"]\nunits=[\"bindings.c\"";
+    string v_header = "";
+    string v_pkg = v_temp+"/provider";
+    filesystem.createDirectory(v_pkg);
+    if (v_name == "database") {
+        v_header = "sqlite3.h";
+        databaseSample(s_tool,v_pkg,v_input);
+        if (s_tool.v_os == "windows") { v_manifest = v_manifest+",\"sqlite3.c\"]\n"; }
+        else { v_manifest = v_manifest+"]\nlibraries=[\"provider.a\"]\n"+sampleSymbols(w_doc,v_choices,s_names,"sqlite3_prepare_v2"); }
+    } else if (v_name == "canvas") {
+        v_header = "panel.h";
+        hash.copyVerified(v_input,v_pkg+"/nuklear.h",textField(w_doc,v_recipe,"sha256"),v_documentLimit);
+        stageText(w_work,s_dirs,v_dir+"provider.c",textField(w_doc,v_files,"provider.c"));
+        stageText(w_work,s_dirs,v_dir+"render.h",textField(w_doc,v_files,"render.h"));
+        Option v_ops = recipeOperations(w_doc,v_recipe);
+        stageText(w_work,s_dirs,v_dir+"panel.h",v_ops.v_key);
+        stageText(w_work,s_dirs,v_dir+"operations.h",v_ops.v_value);
+        v_manifest = v_manifest+",\"provider.c\"]\ndefines={"+textField(w_doc,v_recipe,"defines")+"}\n";
+    } else {
+        v_header = "tree.h";
+        widgetSample(s_tool,w_doc,v_recipe,v_temp,v_pkg,v_input);
+        v_manifest = v_manifest+"]\nlibraries=[\"tree.a\"]\n"+sampleSymbols(w_doc,v_choices,s_names,"");
+    }
+    List<string> s_files = new List<string>();
+    paths.walk(v_pkg,s_files,1,16,4096);
+    List<ImageFile> s_originals = new List<ImageFile>();
+    for (string v_file in s_files) {
+        string v_src = checkedFile(v_pkg,v_file);
+        stageSource(w_work,s_dirs,v_src,v_dir+v_file,hash.fileDigest(v_src,v_documentLimit),s_originals);
+    }
+    stageText(w_work,s_dirs,v_dir+"meo.toml",v_manifest);
+    List<string> s_none = new List<string>();
+    string v_entry = v_dir+v_header;
+    string v_data = inspectHeader(v_root,v_driver,v_entry,v_dir+"VERSION",s_names,s_none,s_none,null);
+    json.Document s_report = new json.Document(v_data,v_documentLimit,v_documentLimit,100);
+    stageText(w_work,s_dirs,"inspect.json",authorJson(v_data,true,v_documentLimit));
+    string v_decisions = "{\"schema\":1,\"inspection\":"+part(s_report,s_report.root(),"inspection")+
+        ",\"rules\":{},\"functions\":"+fragment(w_doc,v_choices)+"}";
+    stageText(w_work,s_dirs,"decisions.json",authorJson(v_decisions,true,v_documentLimit));
+    return v_entry;
+}
+
+void sampleCommand(Command w_cmd) {
+    string v_name = w_cmd?.e_args?.[0] ?? "";
+    string v_source = paths.canonical(w_cmd?.e_args?.[1] ?? "");
+    string v_target = w_cmd?.e_args?.[2] ?? "";
+    if (paths.extension(paths.executable()) == ".exe") { v_target = v_target.replaceAll("\\","/"); }
+    obligation(!filesystem.info(v_target).v_exists,"expected a new sample workspace");
+    string v_parent = paths.parent(v_target);
+    if (v_parent == "") { v_parent = "."; }
+    string v_dest = paths.name(v_target);
+    final string v_checked = portableName(v_dest);
+    json.Document s_recipes = new json.Document(sampleRecipes(),v_documentLimit,v_documentLimit,100);
+    json.Node v_recipe = field(s_recipes,s_recipes.root(),v_name);
+    obligation(hash.fileDigest(v_source,134217728) == textField(s_recipes,v_recipe,"sha256"),"expected the pinned "+v_name+" input");
+    if (!filesystem.info(v_parent).v_exists) { prepareParent(paths.workingDirectory(),v_parent); }
+    paths.Workspace s_work = new paths.Workspace(v_parent);
+    paths.TemporaryTree s_temp = new paths.TemporaryTree(v_parent);
+    string v_root = s_temp.v_path;
+    string v_entry = "";
+    string v_input = v_root+"/input";
+    hash.copyVerified(v_source,v_input,textField(s_recipes,v_recipe,"sha256"),134217728);
+    v_entry = sampleWorkspace(s_work,v_root,w_cmd?.v_compiler ?? "",v_name,v_input,s_recipes,v_recipe);
+    s_temp.clear();
+    process.checkpoint();
+    s_work.moveToSibling(v_dest);
+    s_work.keepMoved();
+    console.writeExact(v_entry+"\n");
+}

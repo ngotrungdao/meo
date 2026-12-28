@@ -1,0 +1,226 @@
+module paths;
+import std.text;
+import std.filesystem;
+import std.order;
+
+public exception PathError { string v_path; string v_reason; int64 v_code; }
+
+extern "C" atomic_safe int64 meoPathQuery(int64 v_mode, const nativebuffer v_input, int64 v_n, nativebuffer v_output, int64 v_cap);
+
+string _query(string v_path, int64 v_mode) {
+    int64 v_n = v_path.byteLength();
+    if (v_n > 131070 || v_path.containsRune(0)) { throw PathError(v_path, "path", 0); }
+    NativeBuffer s_in = new NativeBuffer(v_n + 1);
+    int64 v_size = text.encodeUtf8(v_path, s_in, 0);
+    s_in[v_size] = 0;
+    NativeBuffer s_out = new NativeBuffer(131072);
+    int64 v_len = 0;
+    unsafe { v_len = meoPathQuery(v_mode, s_in, v_n, s_out, s_out.count()); }
+    if (v_len < 0) { throw PathError(v_path, "query", 0 - v_len); }
+    return text.decodeUtf8(s_out, 0, v_len);
+}
+
+public string workingDirectory() { return _query("", 0); }
+public string executable() { return _query("", 1); }
+public string canonical(string v_path) { return _query(v_path, 2); }
+public string identity(string v_path) { return _query(v_path, 3); }
+public int64 linkCount(string v_path) { return _query(v_path, 4).parseInt64(); }
+public string randomName() { return _query("", 5); }
+
+// Portable lexical operations use forward slashes. Canonical host results
+// already have that spelling. Identity and actual file accesses never fold.
+public string join(string v_base, string v_child) {
+    if (v_child == "" || v_child == "." || v_child == ".." ||
+        v_child.containsAny("/\\:") || v_child.containsRune(0)) {
+        throw PathError(v_child, "component", 0);
+    }
+    if (v_base == "" || v_base.endsWith("/")) { return v_base + v_child; }
+    return v_base + "/" + v_child;
+}
+
+public string name(string v_path) {
+    return v_path.slice(v_path.lastIndexOf("/") + 1, v_path.codePointCount());
+}
+
+public string parent(string v_path) {
+    int64 v_at = v_path.lastIndexOf("/");
+    if (v_at < 0) { return ""; }
+    if (v_at == 0 || (v_at == 2 && v_path.slice(1, 2) == ":")) { v_at = v_at + 1; }
+    if (v_path.startsWith("//") && v_path.count("/") <= 3) { return v_path; }
+    return v_path.slice(0, v_at);
+}
+
+public string extension(string v_path) {
+    string v_name = name(v_path);
+    int64 v_at = v_name.lastIndexOf(".");
+    if (v_at <= 0 || v_name == "..") { return ""; }
+    return v_name.slice(v_at, v_name.codePointCount());
+}
+
+public string relative(string v_root, string v_path) {
+    string v_dir = canonical(v_root);
+    string v_full = canonical(v_path);
+    if (v_dir == v_full) { return ""; }
+    if (!v_dir.endsWith("/")) { v_dir = v_dir + "/"; }
+    if (!v_full.startsWith(v_dir)) { throw PathError(v_path, "outside root", 0); }
+    return v_full.trimPrefix(v_dir);
+}
+
+public bool equivalentName(string v_a, string v_b) {
+    return v_a.normalizeNFD().equalFold(v_b.normalizeNFD());
+}
+
+int64 _walk(string v_root, string v_prefix, List<string> w_out, int64 v_depth, int64 v_entries, int64 v_bytes) {
+    if (v_depth < 0) { throw PathError(v_root, "depth", 0); }
+    List<string> s_names = new List<string>();
+    string v_dir = v_root;
+    if (v_prefix != "") { v_dir = v_root + "/" + v_prefix; }
+    string v_id = identity(v_dir);
+    filesystem.listDirectory(v_dir, s_names, v_entries, v_bytes);
+    order.sortStrings(s_names);
+    for (string v_name in s_names) {
+        string v_part = join(v_prefix, v_name);
+        string v_file = v_root + "/" + v_part;
+        if ((w_out?.count() ?? v_entries) >= v_entries || v_part.byteLength() > v_bytes) {
+            throw PathError(v_file, "limit", 0);
+        }
+        string v_before = identity(v_file);
+        filesystem.FileInfo v_info = filesystem.info(v_file);
+        if (v_info.v_kind == filesystem.PathKind.Directory) {
+            w_out?.add(v_part + "/");
+            if (v_part.byteLength() >= v_bytes) { throw PathError(v_file, "bytes", 0); }
+            v_bytes = _walk(v_root, v_part, w_out, v_depth - 1, v_entries, v_bytes - v_part.byteLength() - 1);
+        } else if (v_info.v_kind == filesystem.PathKind.File && linkCount(v_file) == 1) {
+            w_out?.add(v_part);
+            v_bytes = v_bytes - v_part.byteLength();
+        } else { throw PathError(v_file, "type or link", 0); }
+        if (identity(v_file) != v_before) { throw PathError(v_file, "changed", 0); }
+    }
+    if (identity(v_dir) != v_id) { throw PathError(v_dir, "changed", 0); }
+    return v_bytes;
+}
+
+public void walk(string v_root, List<string> w_out, int64 v_depth, int64 v_entries, int64 v_bytes) {
+    if (v_depth < 0 || v_depth > 64 || v_entries < 1 || v_bytes < 1 || w_out == null) {
+        throw PathError(v_root, "limit", 0);
+    }
+    List<string> s_pending = new List<string>();
+    int64 v_left = _walk(v_root, "", s_pending, v_depth, v_entries, v_bytes);
+    for (string v_ready in s_pending) { w_out?.add(v_ready); }
+}
+
+
+extern "C" atomic_safe c_owned uint8 meoScratchCreate(const nativebuffer v_name, int64 v_n);
+extern "C" atomic_safe c_int meoScratchClose(c_release_if_nonzero c_inout uint8 v_dir);
+
+// All descendants belong to this owner. Use only for trusted tools in an
+// exclusive directory. Links and special files cause a cleanup error.
+extern "C" atomic_safe c_owned uint8 meoScratchTreeCreate(const nativebuffer v_name, int64 v_n);
+extern "C" atomic_safe int64 meoScratchClear(nativeresource v_root);
+
+public class TemporaryTree {
+    final string v_path;
+    NativeResource<meoScratchClose> _e_dir;
+
+    constructor(string v_parent) {
+        final string v_dir = join(canonical(v_parent), ".stage-" + randomName());
+        this.v_path = v_dir;
+        NativeBuffer s_name = new NativeBuffer(v_dir.byteLength() + 1);
+        int64 v_n = text.encodeUtf8(v_dir, s_name, 0);
+        s_name[v_n] = 0;
+        unsafe {
+            NativeResource s_dir = new NativeResource(meoScratchTreeCreate(s_name, v_n), meoScratchClose);
+            if (!s_dir.isOpen()) { throw PathError(v_dir, "create scratch", 0); }
+            this._e_dir = transfer s_dir;
+        }
+    }
+
+    void clear() {
+        int64 v_code = 0;
+        unsafe { v_code = meoScratchClear(this?._e_dir); }
+        if (v_code != 0) { throw PathError(this?.v_path ?? "", "clear temporary tree", v_code); }
+    }
+}
+
+public class TemporaryDirectory {
+    final string v_path;
+    NativeResource<meoScratchClose> _e_dir;
+
+    constructor(string v_parent) {
+        final string v_dir = join(canonical(v_parent), ".stage-" + randomName());
+        this.v_path = v_dir;
+        NativeBuffer s_name = new NativeBuffer(v_dir.byteLength() + 1);
+        int64 v_n = text.encodeUtf8(v_dir, s_name, 0);
+        s_name[v_n] = 0;
+        unsafe {
+            NativeResource s_dir = new NativeResource(meoScratchCreate(s_name, v_n), meoScratchClose);
+            if (!s_dir.isOpen()) { throw PathError(v_dir, "create scratch", 0); }
+            this._e_dir = transfer s_dir;
+        }
+    }
+}
+
+
+
+extern "C" atomic_safe int64 meoScratchAdd(nativeresource v_root, int64 v_parent, const nativebuffer v_name, int64 v_n, int64 v_directory);
+
+// Zero denotes the root. IDs are local to this workspace. Entries must be
+// modified in place. Replacing one transfers no ownership to this scope.
+extern "C" atomic_safe int64 meoScratchExecutable(nativeresource v_root, int64 v_id);
+extern "C" atomic_safe int64 meoScratchMove(nativeresource v_root, const nativebuffer v_name, int64 v_n);
+extern "C" atomic_safe int64 meoScratchKeep(nativeresource v_root);
+
+public class Workspace {
+    final string v_path;
+    NativeResource<meoScratchClose> _e_root;
+
+    constructor(string v_parent) {
+        final string v_dir = join(canonical(v_parent), ".stage-" + randomName());
+        this.v_path = v_dir;
+        NativeBuffer s_name = new NativeBuffer(v_dir.byteLength() + 1);
+        int64 v_n = text.encodeUtf8(v_dir, s_name, 0);
+        s_name[v_n] = 0;
+        unsafe {
+            NativeResource s_root = new NativeResource(meoScratchCreate(s_name, v_n), meoScratchClose);
+            if (!s_root.isOpen()) { throw PathError(v_dir, "create scratch", 0); }
+            this._e_root = transfer s_root;
+        }
+    }
+
+    int64 create(int64 v_parent, string v_name, bool v_directory) {
+        final string v_checked = join("", v_name);
+        NativeBuffer s_name = new NativeBuffer(v_checked.byteLength() + 1);
+        int64 v_n = text.encodeUtf8(v_checked, s_name, 0);
+        s_name[v_n] = 0;
+        int64 v_kind = 0;
+        if (v_directory) { v_kind = 1; }
+        int64 v_id = 0;
+        unsafe { v_id = meoScratchAdd(this?._e_root, v_parent, s_name, v_n, v_kind); }
+        if (v_id <= 0) { throw PathError(v_name, "create entry", 0 - v_id); }
+        return v_id;
+    }
+
+    void makeExecutable(int64 v_id) {
+        int64 v_error = 0;
+        unsafe { v_error = meoScratchExecutable(this?._e_root, v_id); }
+        if (v_error != 0) { throw PathError("", "execute permission", v_error); }
+    }
+
+    // v_path remains the original scratch name. No further creation is
+    // permitted once the directory has moved. Failure keeps cleanup armed.
+    void moveToSibling(string v_name) {
+        final string v_checked = join("", v_name);
+        NativeBuffer s_name = new NativeBuffer(v_checked.byteLength() + 1);
+        int64 v_n = text.encodeUtf8(v_checked, s_name, 0);
+        s_name[v_n] = 0;
+        int64 v_error = 0;
+        unsafe { v_error = meoScratchMove(this?._e_root, s_name, v_n); }
+        if (v_error != 0) { throw PathError(v_name, "move workspace", v_error); }
+    }
+
+    void keepMoved() {
+        int64 v_error = 0;
+        unsafe { v_error = meoScratchKeep(this?._e_root); }
+        if (v_error != 0) { throw PathError("", "keep workspace", v_error); }
+    }
+}

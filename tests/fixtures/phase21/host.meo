@@ -1,0 +1,116 @@
+exception HostFailure {}
+
+void ownFiles() {
+    paths.Workspace s_work = new paths.Workspace(".");
+    int64 v_dir = s_work.create(0, "folder", true);
+    int64 v_file = s_work.create(v_dir, "sample.bin", false);
+    string v_path = s_work.v_path + "/folder/sample.bin";
+    filesystem.writeText(v_path, "owned");
+    if (filesystem.readText(v_path) != "owned") { throw HostFailure(); }
+    try { s_work.create(v_dir, "sample.bin", false); throw HostFailure(); }
+    catch (paths.PathError v_collision) {}
+    try { s_work.create(v_file, "bad", false); throw HostFailure(); }
+    catch (paths.PathError v_parent) {}
+    try { s_work.create(0, "../outside", true); throw HostFailure(); }
+    catch (paths.PathError v_escape) {}
+    s_work.makeExecutable(v_file);
+    try { s_work.keepMoved(); throw HostFailure(); }
+    catch (paths.PathError v_before) {}
+    s_work.moveToSibling("pending-image");
+    if (filesystem.readText("pending-image/folder/sample.bin") != "owned") { throw HostFailure(); }
+    try { s_work.create(0, "unexpected", false); throw HostFailure(); }
+    catch (paths.PathError v_sealed) {}
+    // Deliberately leave the move uncommitted so every denial rolls back.
+
+}
+
+void publishFiles() {
+    VerifiedFile s_source = new VerifiedFile(".", "source", hash.sha256("original"), 8);
+    s_source.publish("output", false);
+    try { s_source.publish("output", false); throw HostFailure(); }
+    catch (filesystem.FileError v_existing) {}
+    filesystem.writeText("output", "prior");
+    try { s_source.publish("../outside", true); throw HostFailure(); }
+    catch (paths.PathError v_parent) {}
+    try { s_source.publish("linked", true); throw HostFailure(); }
+    catch (ReviewError v_link) {}
+    filesystem.writeText("source", "modified");
+    try { s_source.publish("output", true); throw HostFailure(); }
+    catch (ReviewError v_drift) {}
+    if (filesystem.readText("output") != "prior") { throw HostFailure(); }
+    filesystem.writeText("source", "original");
+    s_source.publish("output", true);
+}
+
+void childCase(string v_case) {
+    List<string> s_args = new List<string>();
+    s_args.add("helper.py");
+    s_args.add(v_case);
+    s_args.add("");
+    s_args.add("two words");
+    s_args.add("quoted\"é\\");
+    NativeBuffer s_in = new NativeBuffer(3);
+    s_in[0] = 255;
+    s_in[1] = 0;
+    s_in[2] = 10;
+    NativeBuffer s_out = new NativeBuffer(131072);
+    NativeBuffer s_err = new NativeBuffer(131072);
+    int64 v_timeout = 15000;
+    if (v_case == "timeout") { v_timeout = 500; }
+    try {
+        process.Capture v_cap = runHost(filesystem.readText("python.path"), s_args, paths.canonical("child"),
+                                        s_in, s_out, s_err, v_timeout, true);
+        if (v_case != "ok" || v_cap.v_status != 7 || v_cap.v_stdoutBytes != 131072 ||
+            v_cap.v_stderrBytes != 131072 || s_out[0] != 255 || s_out[1] != 0 || s_out[2] != 10 ||
+            s_out[131071] != 90 || s_err[131071] != 128) { throw HostFailure(); }
+    } catch (process.ProcessError v_err) {
+        if (v_case != v_err.v_operation) { throw v_err; }
+    }
+}
+
+void main() {
+    string v_mode = process.argumentAt(0) ?? "project";
+    if (v_mode == "replace") {
+        VerifiedFile s_old = new VerifiedFile(".", "source", hash.sha256("original"), 8);
+        try { s_old.publish("output", true); throw HostFailure(); }
+        catch (ReviewError v_change) {
+            if (v_change.v_message != "source changed") { throw v_change; }
+        }
+        if (filesystem.readText("output") != "prior") { throw HostFailure(); }
+        VerifiedFile s_new = new VerifiedFile(".", "source", hash.sha256("original"), 8);
+        s_new.publish("output",true);
+        return;
+    }
+    if (v_mode == "work") { ownFiles(); return; }
+    {
+        process.InterruptScope s_signals = new process.InterruptScope();
+        if (v_mode == "project") {
+            try { process.InterruptScope s_busy = new process.InterruptScope(); throw HostFailure(); }
+            catch (process.ProcessError v_busy) {}
+            ownFiles();
+            publishFiles();
+            if (installedClang(filesystem.readText("compiler.path")) != paths.canonical(filesystem.readText("clang.path"))) {
+                throw HostFailure();
+            }
+            childCase("ok");
+            childCase("outLimit");
+            childCase("errLimit");
+            childCase("timeout");
+            childCase("ok");
+        } else if (v_mode == "publish") {
+            VerifiedFile s_item = new VerifiedFile(".", "source", hash.sha256("original"), 8);
+            try { s_item.publish("output", true); throw HostFailure(); }
+            catch (process.ProcessError v_abort) {
+                if (v_abort.v_operation != "interrupted") { throw v_abort; }
+            }
+        } else if (v_mode == "override") {
+            try { childCase("ok"); throw HostFailure(); }
+            catch (ReviewError v_override) {
+                if (!v_override.v_message.contains("MEO_CLANG")) { throw v_override; }
+            }
+        } else { childCase("interrupted"); }
+    }
+    process.InterruptScope s_again = new process.InterruptScope();
+    process.checkpoint();
+    console.writeExact("ok");
+}

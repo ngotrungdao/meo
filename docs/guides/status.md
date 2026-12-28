@@ -2,6 +2,11 @@
 
 > **Status:** current · **Authority:** current implementation status · **Owner:** language implementation
 
+See [standard library foundations](standard-foundations.md) for the revision
+54 package APIs, host dependencies and limits. New installations build
+`meo-bind` from [Meo sources](../../tools/bind/meo/README.md). The historical
+C++ tool remains available for comparison and rollback.
+
 **Current entry point for implementation status.** The design documents
 describe intended rules and limits; the compiler and tests establish current
 behavior. See the [V1 specification guide](../language/specification.md) for

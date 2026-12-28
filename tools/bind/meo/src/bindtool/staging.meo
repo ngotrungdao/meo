@@ -1,0 +1,117 @@
+module bindtool;
+
+import std.paths;
+import std.bytes;
+import std.filesystem;
+import std.process;
+import std.json;
+import std.text;
+import std.hash;
+
+int64 stageDirectory(paths.Workspace w_work,Map<string,int64> w_dirs,string v_relative) {
+    int64 v_parent = 0;
+    string v_dir = "";
+    string v_left = v_relative;
+    while (v_left != "") {
+        int64 v_at = v_left.indexOf("/");
+        string v_part = v_left;
+        if (v_at >= 0) { v_part = v_left.slice(0,v_at); }
+        v_dir = paths.join(v_dir,v_part);
+        if (w_dirs?.containsKey(v_dir) == true) {
+            v_parent = w_dirs?.[v_dir] ?? throw ReviewError("missing staged directory");
+        } else {
+            v_parent = w_work?.create(v_parent,v_part,true) ?? throw ReviewError("expired staging area");
+            w_dirs?.insert(v_dir,v_parent);
+        }
+        if (v_at < 0) { break; }
+        v_left = v_left.slice(v_at+1,v_left.codePointCount());
+    }
+    return v_parent;
+}
+
+void stageBytes(paths.Workspace w_work,Map<string,int64> w_dirs,string v_name,NativeBuffer s_data) {
+    process.checkpoint();
+    final string v_check = portableName(v_name);
+    int64 v_at = v_name.lastIndexOf("/");
+    int64 v_parent = 0;
+    if (v_at > 0) { v_parent = stageDirectory(w_work,w_dirs,v_name.slice(0,v_at)); }
+    string v_path = (w_work?.v_path ?? throw ReviewError("expired staging area"))+"/"+v_name;
+    obligation(!filesystem.info(v_path).v_exists,v_name+": colliding release file");
+    final int64 v_id = w_work?.create(v_parent,paths.name(v_path),false) ?? throw ReviewError("expired staging area");
+    obligation(filesystem.writeAt(v_path,s_data,s_data.count(),0) == s_data.count(),"short staged write");
+}
+
+void stageText(paths.Workspace w_work,Map<string,int64> w_dirs,string v_name,string v_text) {
+    NativeBuffer s_data = new NativeBuffer(v_text.byteLength());
+    final int64 v_size = text.encodeUtf8(v_text,s_data,0);
+    stageBytes(w_work,w_dirs,v_name,s_data);
+}
+
+void stageSource(paths.Workspace w_work,Map<string,int64> w_dirs,string v_src,string v_relative,string v_expected,
+                 List<ImageFile> w_originals) {
+    string v_id = paths.identity(v_src);
+    int64 v_size = filesystem.info(v_src).v_size;
+    obligation(v_size >= 0 && v_size <= v_documentLimit,"file exceeds limit");
+    NativeBuffer s_data = new NativeBuffer(v_size);
+    obligation(filesystem.readBytes(v_src,s_data) == v_size && paths.identity(v_src) == v_id,"source changed");
+    hash.Sha256 s_hash = new hash.Sha256();
+    s_hash.update(s_data,0,v_size);
+    obligation(s_hash.finish() == v_expected,v_src+": changed while staging");
+    stageBytes(w_work,w_dirs,v_relative,s_data);
+    string v_path = (w_work?.v_path ?? throw ReviewError("expired workspace"))+"/"+v_relative;
+    obligation(hash.fileDigest(v_path,v_size) == v_expected,v_src+": changed while staging");
+    w_originals?.add(ImageFile(v_src,v_id,v_expected));
+}
+
+void copyPackageInputs(paths.Workspace w_work,Map<string,int64> w_dirs,json.Document w_doc,json.Node v_report,
+                       string v_root,string v_dir,string v_module,List<ImageFile> w_originals) {
+    json.Node v_inputs = field(w_doc,v_report,"inputs");
+    bool v_delivery = w_doc?.child(v_report,"delivery") != null;
+    List<string> s_keys = new List<string>();
+    if (v_delivery) {
+        json.Node v_plan = field(w_doc,v_report,"delivery");
+        appendLines(w_doc,v_plan,"files",s_keys);
+        string v_config = deliveryLocal(v_root,textField(w_doc,v_plan,"config"),false);
+        w_originals?.add(ImageFile(v_config,paths.identity(v_config),textField(w_doc,v_plan,"configuration")));
+    } else { keyList(w_doc,v_inputs,s_keys); }
+    for (string v_key in s_keys) {
+        if (v_key.startsWith("@install/") || v_key.startsWith("/") || v_key.contains(":")) { continue; }
+        string v_source = deliveryLocal(v_root,v_key,false);
+        string v_name = "workspace/"+v_key;
+        if (!v_delivery) {
+            obligation(belowRoot(v_dir,v_source),"outside package: "+v_key);
+            v_name = v_module+"/"+paths.relative(v_dir,v_source);
+        }
+        stageSource(w_work,w_dirs,v_source,v_name,textField(w_doc,v_inputs,v_key),w_originals);
+    }
+    if (v_delivery) {
+        json.Node v_deliveryPlan = field(w_doc,v_report,"delivery");
+        json.Node v_packages = field(w_doc,v_deliveryPlan,"packages");
+        List<string> s_packages = new List<string>();
+        keyList(w_doc,v_packages,s_packages);
+        for (string v_pkg in s_packages) {
+            List<string> s_includes = new List<string>();
+            appendLines(w_doc,field(w_doc,field(w_doc,v_packages,v_pkg),"native"),"include_dirs",s_includes);
+            for (string v_include in s_includes) {
+                final int64 v_added = stageDirectory(w_work,w_dirs,"workspace/"+v_pkg+"/"+v_include);
+            }
+        }
+        List<string> s_providers = new List<string>();
+        keyList(w_doc,field(w_doc,v_deliveryPlan,"providers"),s_providers);
+        for (string v_provider in s_providers) {
+            string v_file = deliveryLocal(v_root,v_provider,false);
+            string v_dest = "workspace/"+textField(w_doc,v_deliveryPlan,"project")+"/build/";
+            string v_digest = textField(w_doc,v_inputs,v_provider);
+            stageSource(w_work,w_dirs,v_file,v_dest+paths.name(v_file),v_digest,w_originals);
+            stageSource(w_work,w_dirs,v_file,v_dest+"debug/"+paths.name(v_file),v_digest,w_originals);
+        }
+    } else {
+        List<string> s_src = new List<string>();
+        paths.walk(v_dir+"/src",s_src,64,65534,v_documentLimit);
+        for (string v_meo in s_src) {
+            if (!v_meo.endsWith(".meo")) { continue; }
+            string v_original = deliveryLocal(v_dir,"src/"+v_meo,false);
+            stageSource(w_work,w_dirs,v_original,v_module+"/src/"+v_meo,hash.fileDigest(v_original,v_documentLimit),w_originals);
+        }
+    }
+}

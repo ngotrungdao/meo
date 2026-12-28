@@ -1,0 +1,68 @@
+import std.console { print };
+import std.filesystem;
+import std.builder;
+import std.json;
+import std.order;
+
+exception ProfileError {}
+
+void main() {
+    string v_mode = filesystem.readText("mode", 32);
+    if (v_mode == "inventory") {
+        NativeBuffer s_names = new NativeBuffer(65536);
+        int64 v_end = filesystem.readBytes("names", s_names);
+        List<string> s_keys = new List<string>();
+        int64 v_at = 0;
+        while (v_at < v_end) {
+            builder.Line v_entry = builder.scanLine(s_names, v_at, v_end, true) ?? builder.Line("", 0);
+            if (v_entry.v_next <= v_at) { throw ProfileError(); }
+            s_keys.add(v_entry.v_text);
+            v_at = v_entry.v_next;
+        }
+        order.sortStrings(s_keys);
+        int64 v_pos = 0;
+        for (string v_key in s_keys) {
+            if (order.lowerBound(s_keys, v_key) != v_pos) { throw ProfileError(); }
+            v_pos = v_pos + 1;
+        }
+        print(s_keys.join("|"));
+        return;
+    }
+    if (v_mode == "whole" || v_mode == "filter") {
+        string v_data = filesystem.readText(v_mode, 65536);
+        json.Document s_doc = new json.Document(v_data, 65536, 4096, 32);
+        if (s_doc.kind(s_doc.root()) != json.Kind.Object) { throw ProfileError(); }
+        print(42);
+        return;
+    }
+    if (v_mode == "read" || v_mode == "offset") {
+        int64 v_n = 0;
+        if (v_mode == "read") {
+            NativeBuffer s_full = new NativeBuffer(5530);
+            v_n = filesystem.readBytes("probe.h", s_full);
+        } else {
+            NativeBuffer s_part = new NativeBuffer(512);
+            while (v_n < 5530) {
+                int64 v_got = filesystem.readAt("probe.h", s_part, v_n);
+                if (v_got < 1) { throw ProfileError(); }
+                v_n = v_n + v_got;
+            }
+        }
+        print(v_n);
+        return;
+    }
+    builder.Builder s_lines = new builder.Builder(4096);
+    List<string> s_parts = new List<string>();
+    string v_result = "";
+    int64 v_i = 0;
+    while (v_i < 32) {
+        string v_line = `public final int32 v_FLAG${v_i} = ${v_i};`;
+        if (v_mode == "append") { s_lines.append(v_line); }
+        else if (v_mode == "join") { s_parts.add(v_line); }
+        else { v_result = v_result + v_line; }
+        v_i = v_i + 1;
+    }
+    if (v_mode == "append") { v_result = s_lines.snapshot(); }
+    if (v_mode == "join") { v_result = s_parts.join(""); }
+    print(v_result);
+}

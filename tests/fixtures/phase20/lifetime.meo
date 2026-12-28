@@ -1,0 +1,18 @@
+import std.console { print };
+import std.filesystem;
+import std.paths;
+
+exception Failed {}
+
+void main() {
+    final string v_home = paths.workingDirectory();
+    string v_stage = "";
+    try {
+        paths.TemporaryDirectory s_temp = new paths.TemporaryDirectory(v_home);
+        v_stage = s_temp.v_path;
+        if (!filesystem.info(v_stage).v_exists) { return; }
+        throw Failed();
+    } catch (Failed v_expected) {}
+    if (filesystem.info(v_stage).v_exists) { throw Failed(); }
+    print(42);
+}

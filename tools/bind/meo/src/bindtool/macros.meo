@@ -1,0 +1,140 @@
+module bindtool;
+
+import std.builder;
+import std.json;
+import std.text;
+import std.paths;
+import std.filesystem;
+
+struct MacroSite {
+    string v_name;
+    string v_definition;
+    string v_location;
+    string v_origin;
+    bool v_function;
+}
+
+void measuredMacros(Toolchain w_tool, string v_entry, List<string> w_flags, List<string> w_constants,
+                    List<string> w_public, List<Option> w_macros, List<Option> w_values, List<string> w_skipped,
+                    Set<string> w_requested, Map<string,string> w_hidden, List<Option> w_files) {
+    string v_root = w_tool?.v_root ?? throw ReviewError("expired toolchain");
+    List<Constant> s_constants = new List<Constant>();
+    if (w_constants?.count() != 0) {
+        measureConstants(w_tool, v_entry, w_flags, w_constants, s_constants);
+    }
+    List<string> s_args = new List<string>();
+    s_args.add("-std=c99"); s_args.add("-x"); s_args.add("c");
+    for (string v_option in w_flags) { s_args.add(v_option); }
+    s_args.add("-include"); s_args.add(v_entry); s_args.add("-E"); s_args.add("-dD"); s_args.add("-");
+    string v_text = cTool(w_tool?.v_compiler ?? "", v_root, s_args, "");
+    NativeBuffer s_output = new NativeBuffer(v_text.byteLength());
+    int64 v_end = text.encodeUtf8(v_text, s_output, 0);
+    int64 v_at = 0;
+    int64 v_line = 0;
+    string v_file = "";
+    List<string> s_lines = new List<string>();
+    List<int64> s_offsets = new List<int64>();
+    string v_cachedFile = "";
+    Map<string,MacroSite> s_active = new Map<string,MacroSite>();
+    List<string> s_names = new List<string>();
+    string v_private = "";
+    while (v_at < v_end) {
+        builder.Line v_row = builder.scanLine(s_output, v_at, v_end, true) ?? throw ReviewError("invalid preprocessor stream");
+        v_at = v_row.v_next;
+        string v_content = v_row.v_text;
+        v_line = v_line + 1;
+        if (v_content.startsWith("# ")) {
+            int64 v_first = v_content.indexOf("\"");
+            int64 v_last = v_content.lastIndexOf("\"");
+            if (v_first < 3 || v_last <= v_first) { throw ReviewError("invalid preprocessor line marker"); }
+            v_line = (v_content.slice(2, v_first).trim().tryParseInt64() ?? throw ReviewError("invalid preprocessor line number")) - 1;
+            json.Document s_marker = new json.Document(v_content.slice(v_first, v_last + 1), 1048576, 2, 2);
+            string v_marker = s_marker.value(s_marker.root());
+            v_file = "";
+            v_private = "";
+            if (!v_marker.startsWith("<")) {
+                string v_full = paths.canonical(v_marker);
+                v_private = v_full;
+                if (w_public?.contains(v_full) == true) {
+                    v_file = paths.relative(v_root, v_full);
+                    if (v_cachedFile != v_full) {
+                        string v_source = filesystem.readText(v_full, v_documentLimit);
+                        NativeBuffer s_data = new NativeBuffer(v_source.byteLength());
+                        int64 v_size = text.encodeUtf8(v_source,s_data,0);
+                        s_lines.clear();
+                        s_offsets.clear();
+                        int64 v_pos = 0;
+                        while (v_pos < v_size) {
+                            builder.Line v_src = builder.scanLine(s_data,v_pos,v_size,true) ?? throw ReviewError("invalid macro source location");
+                            s_offsets.add(v_pos);
+                            s_lines.add(v_src.v_text);
+                            v_pos = v_src.v_next;
+                        }
+                        v_cachedFile = v_full;
+                    }
+                }
+            }
+            continue;
+        }
+        bool v_define = v_content.startsWith("#define ");
+        if (!v_define && !v_content.startsWith("#undef ")) { continue; }
+        if (v_file == "" && s_names.count() == 0 && w_requested?.count() == 0) { continue; }
+        string v_rest = v_content.trimPrefix("#define ").trimPrefix("#undef ");
+        int64 v_length = v_rest.codePointCount();
+        int64 v_space = v_rest.indexOf(" ");
+        int64 v_paren = v_rest.indexOf("(");
+        if (v_space >= 0 && v_space < v_length) { v_length = v_space; }
+        if (v_paren >= 0 && v_paren < v_length) { v_length = v_paren; }
+        string v_name = v_rest.slice(0, v_length);
+        if (s_active.containsKey(v_name)) {
+            s_active.remove(v_name);
+            s_names.remove(v_name);
+        }
+        if (w_hidden?.containsKey(v_name) == true) { w_hidden?.remove(v_name); }
+        if (!v_define) { continue; }
+        if (v_file == "") {
+            if (w_requested?.contains(v_name) == true) {
+                string v_reasonText = dependencyLabel(v_root,v_private,w_files,true);
+                if (v_reasonText.startsWith("private macro")) { v_reasonText = v_reasonText + ":" + v_line.toString(); }
+                w_hidden?.insert(v_name,v_reasonText);
+            }
+            continue;
+        }
+        if (v_line < 1 || v_line > s_lines.count()) { throw ReviewError("invalid macro source location"); }
+        string v_local = s_lines[v_line - 1];
+        int64 v_col = v_local.indexOf(v_name);
+        if (v_col < 0 || v_col > v_content.byteLength()+64) { v_col = 0; }
+        int64 v_prefix = v_local.slice(0,v_col).byteLength();
+        int64 v_offset = s_offsets[v_line - 1] + v_prefix;
+        string v_column = (v_prefix + 1).toString();
+        string v_location = "{\"file\":" + quoted(v_file) + ",\"line\":" + v_line.toString() + ",\"column\":" +
+            v_column + ",\"offset\":" + v_offset.toString() + "}";
+        string v_tail = v_rest.slice(v_length, v_rest.codePointCount());
+        s_active.insert(v_name, MacroSite(v_name, v_tail.trim(), v_location, v_file + ":" + v_line.toString() + ":" + v_column, v_tail.startsWith("(")));
+        s_names.add(v_name);
+    }
+    for (string v_key in s_names) {
+        MacroSite v_site = s_active[v_key] ?? throw ReviewError("missing active macro");
+        string v_fact = "";
+        for (Constant v_value in s_constants) {
+            if (v_value.v_name == v_key && v_value.v_kind == "macro") {
+                v_fact = constantJson(v_value);
+                w_values?.add(Option(v_key, v_fact));
+            }
+        }
+        string v_details = "";
+        if (v_fact == "") {
+            string v_class = "macro";
+            string v_reason = "request --constants for an integer measurement";
+            if (v_site.v_function) { v_class = "adapter"; v_reason = "function-like macro requires an adapter"; }
+            v_details = "\"classification\":" + quoted(v_class) + ",\"reason\":" + quoted(v_reason);
+            w_skipped?.add(quoted(v_site.v_origin + " macro " + v_key + ": " + v_reason));
+        } else { v_details = "\"classification\":\"constant\",\"measurement\":" + v_fact; }
+        w_macros?.add(Option(v_key, "{" + v_details + ",\"definition\":" + quoted(v_site.v_definition) +
+            ",\"location\":" + v_site.v_location + "}"));
+    }
+    for (Constant v_enum in s_constants) {
+        if (v_enum.v_kind == "enumerator") { w_values?.add(Option(v_enum.v_name,constantJson(v_enum))); }
+    }
+    if (w_values?.count() != s_constants.count()) { throw ReviewError("constant outside public headers"); }
+}

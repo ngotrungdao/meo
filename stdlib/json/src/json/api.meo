@@ -1,0 +1,447 @@
+module json;
+import std.text;
+import std.order;
+
+public exception JsonError { string v_reason; int64 v_offset; }
+public enum Kind { Null, Boolean, Number, Text, Array, Object }
+
+// Preorder layout. The exclusive end skips a whole subtree in one step.
+struct Entry {
+    Kind v_kind;
+    string v_key;
+    string v_text;
+    int64 v_at;
+    int64 v_end;
+    int64 v_parent;
+}
+
+struct Parsed { string v_text; int64 v_next; }
+
+int64 _peek(const NativeBuffer s_b, int64 v_i) {
+    if (v_i >= s_b.count()) { return -1; }
+    return s_b[v_i];
+}
+
+int64 _space(const NativeBuffer s_b, int64 v_i) {
+    while (v_i < s_b.count()) {
+        int64 v_c = s_b[v_i];
+        if (v_c != 32 && v_c != 10 && v_c != 13 && v_c != 9) { break; }
+        v_i = v_i + 1;
+    }
+    return v_i;
+}
+
+int64 _hex(const NativeBuffer s_b, int64 v_at) {
+    int64 v_n = 0;
+    int64 v_i = v_at;
+    while (v_i < v_at + 4) {
+        int64 v_c = _peek(s_b, v_i);
+        if (v_c >= 48 && v_c <= 57) { v_c = v_c - 48; }
+        else if (v_c >= 65 && v_c <= 70) { v_c = v_c - 55; }
+        else if (v_c >= 97 && v_c <= 102) { v_c = v_c - 87; }
+        else { throw JsonError("hex digit", v_i); }
+        v_n = v_n * 16 + v_c;
+        v_i = v_i + 1;
+    }
+    return v_n;
+}
+
+int64 _scalar(NativeBuffer s_out, int64 v_n, int64 v_c) {
+    if (v_c < 128) { s_out[v_n] = v_c; return v_n + 1; }
+    if (v_c < 2048) { s_out[v_n] = 192 + v_c / 64; }
+    else {
+        if (v_c < 65536) { s_out[v_n] = 224 + v_c / 4096; }
+        else {
+            s_out[v_n] = 240 + v_c / 262144;
+            v_n = v_n + 1;
+            s_out[v_n] = 128 + v_c / 4096 % 64;
+        }
+        v_n = v_n + 1;
+        s_out[v_n] = 128 + v_c / 64 % 64;
+    }
+    s_out[v_n + 1] = 128 + v_c % 64;
+    return v_n + 2;
+}
+
+Parsed _quoted(const NativeBuffer s_b, NativeBuffer s_out, int64 v_i) {
+    if (_peek(s_b, v_i) != 34) { throw JsonError("expected string", v_i); }
+    v_i = v_i + 1;
+    int64 v_n = 0;
+    while (v_i < s_b.count()) {
+        int64 v_c = s_b[v_i];
+        v_i = v_i + 1;
+        if (v_c == 34) { return Parsed(text.decodeUtf8(s_out, 0, v_n), v_i); }
+        if (v_c < 32) { throw JsonError("control byte", v_i - 1); }
+        if (v_c == 92) {
+            v_c = _peek(s_b, v_i);
+            v_i = v_i + 1;
+            if (v_c == 117) {
+                v_c = _hex(s_b, v_i);
+                v_i = v_i + 4;
+                if (v_c >= 55296 && v_c < 56320) {
+                    if (_peek(s_b, v_i) != 92 || _peek(s_b, v_i + 1) != 117) {
+                        throw JsonError("missing low surrogate", v_i);
+                    }
+                    int64 v_low = _hex(s_b, v_i + 2);
+                    if (v_low < 56320 || v_low > 57343) { throw JsonError("low surrogate", v_i); }
+                    v_i = v_i + 6;
+                    v_c = 65536 + (v_c - 55296) * 1024 + v_low - 56320;
+                } else if (v_c >= 56320 && v_c <= 57343) { throw JsonError("high surrogate", v_i - 4); }
+                v_n = _scalar(s_out, v_n, v_c);
+                continue;
+            }
+            if (v_c == 98) { v_c = 8; }
+            else if (v_c == 102) { v_c = 12; }
+            else if (v_c == 110) { v_c = 10; }
+            else if (v_c == 114) { v_c = 13; }
+            else if (v_c == 116) { v_c = 9; }
+            else if (v_c != 34 && v_c != 92 && v_c != 47) { throw JsonError("escape", v_i - 1); }
+        }
+        s_out[v_n] = v_c;
+        v_n = v_n + 1;
+    }
+    throw JsonError("unterminated string", v_i);
+}
+
+int64 _digits(const NativeBuffer s_b, int64 v_at) {
+    int64 v_i = v_at;
+    while (v_i < s_b.count() && s_b[v_i] >= 48 && s_b[v_i] <= 57) { v_i = v_i + 1; }
+    if (v_i == v_at) { throw JsonError("digit", v_at); }
+    return v_i;
+}
+
+int64 _number(const NativeBuffer s_b, int64 v_i) {
+    if (_peek(s_b, v_i) == 45) { v_i = v_i + 1; }
+    if (_peek(s_b, v_i) == 48) { v_i = v_i + 1; }
+    else { v_i = _digits(s_b, v_i); }
+    if (_peek(s_b, v_i) == 46) { v_i = _digits(s_b, v_i + 1); }
+    int64 v_e = _peek(s_b, v_i);
+    if (v_e == 69 || v_e == 101) {
+        v_i = v_i + 1;
+        int64 v_sign = _peek(s_b, v_i);
+        if (v_sign == 43 || v_sign == 45) { v_i = v_i + 1; }
+        v_i = _digits(s_b, v_i);
+    }
+    return v_i;
+}
+
+struct Member { int64 v_parent; string v_key; }
+
+int64 _leaf(const NativeBuffer s_b, NativeBuffer s_tmp, List<Entry> w_nodes,
+            int64 v_at, string v_key, int64 v_index, int64 v_parentIndex) {
+    int64 v_c = _peek(s_b, v_at);
+    int64 v_i = v_at;
+    string v_value = "";
+    Kind v_kind = Kind.Null;
+    if (v_c == 34) {
+        Parsed v_q = _quoted(s_b, s_tmp, v_i);
+        v_value = v_q.v_text;
+        v_i = v_q.v_next;
+        v_kind = Kind.Text;
+    } else if (v_c == 110 || v_c == 116 || v_c == 102) {
+        v_value = "null";
+        if (v_c == 116) { v_value = "true"; v_kind = Kind.Boolean; }
+        if (v_c == 102) { v_value = "false"; v_kind = Kind.Boolean; }
+        v_i = v_i + v_value.byteLength();
+        if (v_i > s_b.count() || text.decodeUtf8(s_b, v_at, v_i - v_at) != v_value) {
+            throw JsonError("literal", v_at);
+        }
+    } else {
+        v_i = _number(s_b, v_at);
+        v_value = text.decodeUtf8(s_b, v_at, v_i - v_at);
+        v_kind = Kind.Number;
+    }
+    w_nodes?.add(Entry(v_kind, v_key, v_value, v_at, v_index + 1, v_parentIndex));
+    return v_i;
+}
+
+// The parent chain is also the parser stack. Close each container once,
+// recording the exclusive subtree end before resuming its parent.
+int64 _parse(const NativeBuffer s_b, NativeBuffer s_tmp, List<Entry> w_nodes,
+             int64 v_at, int64 v_depth, int64 v_limit) {
+    Set<Member> s_seen = new Set<Member>();
+    int64 v_parent = -1;
+    int64 v_level = 0;
+    string v_key = "";
+    while (true) {
+        int64 v_index = w_nodes?.count() ?? -1;
+        if (v_level > v_depth || v_index < 0 || v_index >= v_limit) { throw JsonError("limit", v_at); }
+        int64 v_c = _peek(s_b, v_at);
+        bool v_first = v_c == 123 || v_c == 91;
+        if (v_first) {
+            Kind v_kind = Kind.Array;
+            if (v_c == 123) { v_kind = Kind.Object; }
+            w_nodes?.add(Entry(v_kind, v_key, "", v_at, 0, v_parent));
+            v_parent = v_index;
+            v_level = v_level + 1;
+            v_at = v_at + 1;
+        } else {
+            v_at = _leaf(s_b, s_tmp, w_nodes, v_at, v_key, v_index, v_parent);
+        }
+        while (v_parent >= 0) {
+            Entry v_open = w_nodes?.[v_parent] ?? throw JsonError("missing parent", v_at);
+            int64 v_close = 93;
+            if (v_open.v_kind == Kind.Object) { v_close = 125; }
+            v_at = _space(s_b, v_at);
+            if (_peek(s_b, v_at) == v_close) {
+                v_open.v_end = w_nodes?.count() ?? 0;
+                w_nodes?.[v_parent] = v_open;
+                v_parent = v_open.v_parent;
+                v_level = v_level - 1;
+                v_first = false;
+                v_at = v_at + 1;
+            } else {
+                if (!v_first) {
+                    if (_peek(s_b, v_at) != 44) { throw JsonError("comma", v_at); }
+                    v_at = _space(s_b, v_at + 1);
+                }
+                v_key = "";
+                if (v_open.v_kind == Kind.Object) {
+                    Parsed v_item = _quoted(s_b, s_tmp, v_at);
+                    v_key = v_item.v_text;
+                    Member v_member = Member(v_parent, v_key);
+                    if (s_seen.contains(v_member)) { throw JsonError("duplicate key", v_at); }
+                    s_seen.add(v_member);
+                    v_at = _space(s_b, v_item.v_next);
+                    if (_peek(s_b, v_at) != 58) { throw JsonError("colon", v_at); }
+                    v_at = _space(s_b, v_at + 1);
+                }
+                break;
+            }
+        }
+        if (v_parent < 0) { return v_at; }
+    }
+    return v_at;
+}
+
+public class Identity {}
+public struct Node { Identity w_document; int64 v_index; }
+
+public class Document {
+    List<Entry> _e_nodes;
+    List<embed Identity> _e_identity;
+
+    constructor(string v_source, int64 v_bytes, int64 v_nodes, int64 v_depth) {
+        int64 v_n = v_source.byteLength();
+        if (v_n > v_bytes || v_depth < 0 || v_depth > 100) { throw JsonError("limit", 0); }
+        NativeBuffer s_data = new NativeBuffer(v_n);
+        NativeBuffer s_tmp = new NativeBuffer(v_n);
+        int64 v_written = text.encodeUtf8(v_source, s_data, 0);
+        this._e_nodes = new List<Entry>();
+        this._e_identity = new List<embed Identity>();
+        this._e_identity?.add(new Identity());
+        int64 v_at = _parse(s_data, s_tmp, this._e_nodes, _space(s_data, 0), v_depth, v_nodes);
+        if (_space(s_data, v_at) != v_n) { throw JsonError("trailing data", v_at); }
+    }
+
+    Node root() { return Node(this?._e_identity?.[0], 0); }
+
+    Entry _get(Node v_node) {
+        if (v_node.w_document == null || !(this?._e_identity?.contains(v_node.w_document) ?? false) ||
+            v_node.v_index < 0 || v_node.v_index >= (this?._e_nodes?.count() ?? 0)) {
+            throw JsonError("invalid node", -1);
+        }
+        return this?._e_nodes?.[v_node.v_index] ?? Entry(Kind.Null, "", "", 0, 0, -1);
+    }
+
+    Kind kind(Node v_node) { return (this?._get(v_node) ?? Entry(Kind.Null, "", "", 0, 0, -1)).v_kind; }
+    string value(Node v_node) { return (this?._get(v_node) ?? Entry(Kind.Null, "", "", 0, 0, -1)).v_text; }
+
+    string key(Node v_node) {
+        return (this?._get(v_node) ?? throw JsonError("invalid node", -1)).v_key;
+    }
+
+    // The cursor is itself a checked document handle. Each step skips one
+    // subtree. Only the document owns storage, even if iteration ends early.
+    Node? first(Node v_parent) {
+        Entry v_entry = this?._get(v_parent) ?? throw JsonError("invalid node", -1);
+        if (v_entry.v_kind != Kind.Array && v_entry.v_kind != Kind.Object) {
+            throw JsonError("expected container", v_entry.v_at);
+        }
+        if (v_parent.v_index + 1 >= v_entry.v_end) { return null; }
+        return Node(v_parent.w_document, v_parent.v_index + 1);
+    }
+
+    Node? next(Node v_parent, Node v_child) {
+        Entry v_entry = this?._get(v_parent) ?? throw JsonError("invalid node", -1);
+        Entry v_item = this?._get(v_child) ?? throw JsonError("invalid node", -1);
+        if (v_child.v_index <= v_parent.v_index || v_item.v_end > v_entry.v_end ||
+            v_item.v_parent != v_parent.v_index) { throw JsonError("wrong parent", v_item.v_at); }
+        if (v_item.v_end == v_entry.v_end) { return null; }
+        return Node(v_parent.w_document, v_item.v_end);
+    }
+
+    Node? child(Node v_node, string v_key) {
+        Entry v_parent = this?._get(v_node) ?? Entry(Kind.Null, "", "", 0, 0, -1);
+        if (v_parent.v_kind != Kind.Object) { throw JsonError("expected object", v_parent.v_at); }
+        int64 v_i = v_node.v_index + 1;
+        while (v_i < v_parent.v_end) {
+            Entry v_e = this?._e_nodes?.[v_i] ?? Entry(Kind.Null, "", "", 0, 0, -1);
+            if (v_e.v_key == v_key) { return Node(this?._e_identity?.[0], v_i); }
+            v_i = v_e.v_end;
+        }
+        return null;
+    }
+
+    Node? at(Node v_node, int64 v_index) {
+        Entry v_parent = this?._get(v_node) ?? Entry(Kind.Null, "", "", 0, 0, -1);
+        if (v_parent.v_kind != Kind.Array || v_index < 0) { throw JsonError("array index", v_parent.v_at); }
+        int64 v_i = v_node.v_index + 1;
+        while (v_i < v_parent.v_end) {
+            if (v_index == 0) { return Node(this?._e_identity?.[0], v_i); }
+            Entry v_e = this?._e_nodes?.[v_i] ?? Entry(Kind.Null, "", "", 0, 0, -1);
+            v_i = v_e.v_end;
+            v_index = v_index - 1;
+        }
+        return null;
+    }
+
+    string encode(bool v_pretty, int64 v_limit) {
+        return this?.encodeNode(Node(this?._e_identity?.[0], 0), v_pretty, v_limit) ?? throw JsonError("invalid node", -1);
+    }
+
+    string encodeNode(Node v_node, bool v_pretty, int64 v_limit) {
+        final Entry v_checked = this?._get(v_node) ?? throw JsonError("invalid node", -1);
+        if (v_limit < 0) { throw JsonError("output limit", 0); }
+        NativeBuffer s_out = new NativeBuffer(v_limit);
+        int64 v_size = _write(this?._e_nodes, v_node.v_index, s_out, 0, v_pretty, 0);
+        if (v_pretty) { v_size = _emit(s_out, v_size, "\n"); }
+        return text.decodeUtf8(s_out, 0, v_size);
+    }
+}
+
+int64 _emit(NativeBuffer s_out, int64 v_at, string v_text) {
+    if (v_text.byteLength() > s_out.count() - v_at) { throw JsonError("output limit", v_at); }
+    return v_at + text.encodeUtf8(v_text, s_out, v_at);
+}
+
+int64 _utf16(NativeBuffer s_out, int64 v_at, int64 v_code) {
+    v_at = _emit(s_out, v_at, "\\u");
+    if (s_out.count() - v_at < 4) { throw JsonError("output limit", v_at); }
+    int64 v_i = 4;
+    while (v_i > 0) {
+        v_i = v_i - 1;
+        int64 v_digit = v_code % 16;
+        if (v_digit < 10) { s_out[v_at + v_i] = 48 + v_digit; }
+        else { s_out[v_at + v_i] = 87 + v_digit; }
+        v_code = v_code / 16;
+    }
+    return v_at + 4;
+}
+
+public string quote(string v_text, int64 v_limit) {
+    if (v_limit < 2 || v_text.byteLength() > v_limit - 2) { throw JsonError("output limit", 0); }
+    int64 v_size = v_limit;
+    if (v_text.byteLength() <= (v_limit - 2) / 6) { v_size = 2 + 6 * v_text.byteLength(); }
+    NativeBuffer s_buffer = new NativeBuffer(v_size);
+    int64 v_end = _quote(s_buffer, 0, v_text);
+    return text.decodeUtf8(s_buffer, 0, v_end);
+}
+
+int64 _quote(NativeBuffer s_out, int64 v_at, string v_string) {
+    v_at = _emit(s_out, v_at, "\"");
+    NativeBuffer s_b = new NativeBuffer(v_string.byteLength());
+    int64 v_n = text.encodeUtf8(v_string, s_b, 0);
+    int64 v_i = 0;
+    while (v_i < v_n) {
+        int64 v_c = s_b[v_i];
+        v_i = v_i + 1;
+        if (v_c == 10) { v_at = _emit(s_out, v_at, "\\n"); }
+        else if (v_c == 13) { v_at = _emit(s_out, v_at, "\\r"); }
+        else if (v_c == 9) { v_at = _emit(s_out, v_at, "\\t"); }
+        else if (v_c == 8) { v_at = _emit(s_out, v_at, "\\b"); }
+        else if (v_c == 12) { v_at = _emit(s_out, v_at, "\\f"); }
+        else if (v_c >= 32 && v_c < 127) {
+            if (v_c == 34 || v_c == 92) { v_at = _emit(s_out, v_at, "\\"); }
+            if (v_at == s_out.count()) { throw JsonError("output limit", v_at); }
+            s_out[v_at] = v_c;
+            v_at = v_at + 1;
+        } else {
+            // String storage is already validated UTF-8.
+            int64 v_left = 0;
+            if (v_c >= 240) { v_left = 3; v_c = v_c % 8; }
+            else if (v_c >= 224) { v_left = 2; v_c = v_c % 16; }
+            else if (v_c >= 192) { v_left = 1; v_c = v_c % 32; }
+            while (v_left > 0) {
+                v_c = v_c * 64 + s_b[v_i] % 64;
+                v_i = v_i + 1;
+                v_left = v_left - 1;
+            }
+            if (v_c > 65535) {
+                v_c = v_c - 65536;
+                v_at = _utf16(s_out, v_at, 55296 + v_c / 1024);
+                v_c = 56320 + v_c % 1024;
+            }
+            v_at = _utf16(s_out, v_at, v_c);
+        }
+    }
+    return _emit(s_out, v_at, "\"");
+}
+
+struct WriteStep {
+    int64 v_index;
+    int64 v_depth;
+    bool v_close;
+    bool v_comma;
+    bool v_named;
+}
+
+// Queue children in reverse output order. Sorting scratch is local to one
+// object and does not accumulate across nested values.
+void _children(List<Entry> w_nodes, List<WriteStep> w_work, int64 v_index,
+               int64 v_end, int64 v_depth, bool v_object) {
+    List<int64> s_indices = new List<int64>();
+    List<string> s_keys = new List<string>();
+    Map<string, int64> s_ids = new Map<string, int64>();
+    int64 v_i = v_index + 1;
+    while (v_i < v_end) {
+        Entry v_child = w_nodes?.[v_i] ?? throw JsonError("missing child", -1);
+        if (v_object) {
+            s_keys.add(v_child.v_key);
+            s_ids.insert(v_child.v_key, v_i);
+        } else { s_indices.add(v_i); }
+        v_i = v_child.v_end;
+    }
+    int64 v_j = s_indices.count();
+    if (v_object) { order.sortStrings(s_keys); v_j = s_keys.count(); }
+    while (v_j > 0) {
+        v_j = v_j - 1;
+        if (v_object) { v_i = s_ids[s_keys[v_j]] ?? throw JsonError("missing key", -1); }
+        else { v_i = s_indices[v_j]; }
+        w_work?.add(WriteStep(v_i, v_depth + 1, false, v_j > 0, v_object));
+    }
+}
+
+int64 _write(List<Entry> w_nodes, int64 v_index, NativeBuffer s_out, int64 v_at, bool v_pretty, int64 v_depth) {
+    List<WriteStep> s_work = new List<WriteStep>();
+    s_work.add(WriteStep(v_index, v_depth, false, false, false));
+    while (s_work.count() > 0) {
+        int64 v_last = s_work.count() - 1;
+        WriteStep v_step = s_work[v_last];
+        s_work.removeAt(v_last);
+        Entry v_node = w_nodes?.[v_step.v_index] ?? throw JsonError("missing node", -1);
+        bool v_object = v_node.v_kind == Kind.Object;
+        bool v_children = v_node.v_end > v_step.v_index + 1;
+        if (v_step.v_close) {
+            if (v_pretty && v_children) { v_at = _emit(s_out, v_at, "\n" + "  ".repeat(v_step.v_depth)); }
+            if (v_object) { v_at = _emit(s_out, v_at, "}"); }
+            else { v_at = _emit(s_out, v_at, "]"); }
+        } else {
+            if (v_step.v_comma) { v_at = _emit(s_out, v_at, ","); }
+            if (v_pretty && v_step.v_depth > 0) { v_at = _emit(s_out, v_at, "\n" + "  ".repeat(v_step.v_depth)); }
+            if (v_step.v_named) {
+                v_at = _quote(s_out, v_at, v_node.v_key);
+                v_at = _emit(s_out, v_at, ":");
+                if (v_pretty) { v_at = _emit(s_out, v_at, " "); }
+            }
+            if (v_object || v_node.v_kind == Kind.Array) {
+                if (v_object) { v_at = _emit(s_out, v_at, "{"); }
+                else { v_at = _emit(s_out, v_at, "["); }
+                s_work.add(WriteStep(v_step.v_index, v_step.v_depth, true, false, false));
+                if (v_children) { _children(w_nodes, s_work, v_step.v_index, v_node.v_end, v_step.v_depth, v_object); }
+            } else if (v_node.v_kind == Kind.Text) { v_at = _quote(s_out, v_at, v_node.v_text); }
+            else { v_at = _emit(s_out, v_at, v_node.v_text); }
+        }
+    }
+    return v_at;
+}

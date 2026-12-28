@@ -1,0 +1,50 @@
+import std.console { print };
+import std.native;
+import std.filesystem;
+import std.toml;
+import std.builder;
+import std.bytes;
+import std.order;
+import std.zip;
+import std.hash;
+
+exception Failed {}
+
+void main() {
+    NativeBuffer s_data = new NativeBuffer(3);
+    s_data[0] = 0;
+    s_data[1] = 195;
+    s_data[2] = 255;
+    filesystem.saveBytes("raw", s_data, 3);
+    NativeBuffer s_back = new NativeBuffer(3);
+    if (filesystem.readBytes("raw", s_back) != 3 || bytes.compare(s_back, s_data) != 0) { throw Failed(); }
+    NativeBuffer s_short = new NativeBuffer(2);
+    try { filesystem.readBytes("raw", s_short); throw Failed(); } catch (filesystem.FileError v_long) {}
+    if (builder.scanLine(s_back, 1, 2, false) != null) { throw Failed(); }
+    try { builder.scanLine(s_back, 1, 3, true); throw Failed(); }
+    catch (native.NativeStringError v_utf) { if (v_utf.v_reason != "utf8") { throw Failed(); } }
+    s_back[2] = 169;
+    builder.Line v_ok = builder.scanLine(s_back, 1, 3, true) ?? builder.Line("", 0);
+    if (v_ok.v_text != "é") { throw Failed(); }
+    bytes.Cursor s_cursor = new bytes.Cursor(3);
+    try { s_cursor.append(s_back, "abcd"); throw Failed(); } catch (bytes.ByteError v_full) {}
+    if (s_cursor.position() != 0 || s_back[2] != 169) { throw Failed(); }
+    bytes.moveRange(s_back, 3, 3, 0);
+    try { order.compareInteger("-0", "1", 4); throw Failed(); } catch (order.OrderError v_zero) {}
+    try { order.compareInteger("12a", "1", 4); throw Failed(); } catch (order.OrderError v_bad) {}
+    try { hash.fileDigest("raw", 2); throw Failed(); } catch (hash.HashError v_limit) {}
+    string v_copy = "";
+    {
+        toml.Document s_config = new toml.Document("group.\"a/b\" = \"example\"", 128);
+        v_copy = s_config.stringAt("/group/a~1b");
+    }
+    if (v_copy != "example") { throw Failed(); }
+    try {
+        toml.Document s_conflict = new toml.Document("x=1\n[x]\ny=1", 128);
+        throw Failed();
+    } catch (toml.TomlError v_conflict) {}
+    List<zip.Entry> s_entries = new List<zip.Entry>();
+    s_entries.add(zip.Entry("../x", 0, 3));
+    try { zip.store(s_entries, s_data, s_back); throw Failed(); } catch (zip.ZipError v_escape) {}
+    print(42);
+}

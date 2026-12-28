@@ -196,3 +196,170 @@ public class ChildProcess {
         unsafe { return StreamReady.fromInt64(_result(meoChildWait(this?._e_child, v_interests.toInt64(), v_timeout))); }
     }
 }
+
+
+extern "C" atomic_safe int64 meoChildOptions(nativeresource v_child, const nativebuffer v_data, int64 v_size, int64 v_count);
+
+public struct Capture {
+    int64 v_status;
+    int64 v_stdoutBytes;
+    int64 v_stderrBytes;
+}
+
+int64 _packedSize(string v_first, List<string> w_items) {
+    int64 v_size = v_first.byteLength() + 1;
+    int64 v_i = 0;
+    while (v_i < (w_items?.count() ?? 0)) {
+        v_size = v_size + (w_items?.[v_i] ?? "").byteLength() + 1;
+        v_i = v_i + 1;
+    }
+    return v_size;
+}
+
+void _pack(NativeBuffer s_bytes, string v_first, List<string> w_items) {
+    int64 v_at = text.encodeUtf8(v_first, s_bytes, 0);
+    s_bytes[v_at] = 0;
+    int64 v_i = 0;
+    while (v_i < (w_items?.count() ?? 0)) {
+        v_at = v_at + 1;
+        v_at = v_at + text.encodeUtf8(w_items?.[v_i] ?? "", s_bytes, v_at);
+        s_bytes[v_at] = 0;
+        v_i = v_i + 1;
+    }
+}
+
+extern "C" atomic_safe c_owned uint8 meoInterruptOpen();
+extern "C" atomic_safe c_int meoInterruptClose(c_release_if_nonzero c_inout uint8 v_scope);
+extern "C" atomic_safe int64 meoInterrupted();
+extern "C" atomic_safe int64 meoEnvironmentBlock(nativebuffer v_out, int64 v_capacity);
+
+public class InterruptScope {
+    NativeResource<meoInterruptClose> _e_owner;
+
+    constructor() {
+        unsafe {
+            NativeResource s_owner = new NativeResource(meoInterruptOpen(), meoInterruptClose);
+            if (!s_owner.isOpen()) { throw ProcessError("interrupt registration", 0); }
+            this._e_owner = transfer s_owner;
+        }
+    }
+}
+
+public void checkpoint() {
+    unsafe {
+        if (meoInterrupted() != 0) { throw ProcessError("interrupted", 0); }
+    }
+}
+
+public void environment(List<string> w_items, int64 v_limit) {
+    if (w_items == null || v_limit < 0) { throw ProcessError("arguments", 0); }
+    NativeBuffer s_data = new NativeBuffer(0);
+    int64 v_size = 0;
+    unsafe {
+        v_size = meoEnvironmentBlock(s_data, 0);
+        if (v_size < 0 || v_size > v_limit) { throw ProcessError("environment", 0); }
+        s_data.resize(v_size);
+        if (meoEnvironmentBlock(s_data, v_size) != v_size) { throw ProcessError("environment", 0); }
+    }
+    int64 v_start = 0;
+    int64 v_i = 0;
+    while (v_i < v_size) {
+        if (s_data[v_i] == 0) {
+            try { w_items?.add(text.decodeUtf8(s_data, v_start, v_i - v_start)); }
+            catch (native.NativeStringError v_bad) { throw ProcessError("encoding", 0); }
+            v_start = v_i + 1;
+        }
+        v_i = v_i + 1;
+    }
+}
+
+int64 _remaining(int64 v_start, int64 v_timeout) {
+    checkpoint();
+    int64 v_now = 0;
+    unsafe { v_now = meoChildClock(); }
+    if (v_now < v_start) { throw ProcessError("clock", 0); }
+    int64 v_elapsed = v_now - v_start;
+    if (v_elapsed >= v_timeout) { throw ProcessError("timeout", 0); }
+    return v_timeout - v_elapsed;
+}
+
+// A null environment inherits. An empty list requests an empty environment.
+// Capacities are separate hard bounds. Only a successful result reports valid lengths.
+public Capture capture(string v_executable, List<string> w_args, string v_cwd,
+                       List<string> w_environment, const NativeBuffer s_input,
+                       NativeBuffer s_out, NativeBuffer s_err, int64 v_timeout) {
+    if (v_timeout <= 0 || v_executable == "" || v_cwd == "") { throw ProcessError("arguments", 0); }
+    int64 v_start = 0;
+    unsafe { v_start = meoChildClock(); }
+    if (v_start < 0) { throw ProcessError("clock", 0); }
+    NativeBuffer s_cmd = new NativeBuffer(_packedSize(v_executable, w_args));
+    NativeBuffer s_opts = new NativeBuffer(_packedSize(v_cwd, w_environment));
+    NativeBuffer s_extra = new NativeBuffer(1);
+    _pack(s_cmd, v_executable, w_args);
+    _pack(s_opts, v_cwd, w_environment);
+    unsafe {
+        NativeResource s_child = new NativeResource(meoChildCreate(), meoChildDrop);
+        int64 v_ok = _result(meoChildOptions(s_child, s_opts, s_opts.count(), w_environment?.count() ?? -1));
+        if (v_ok != 0) { throw ProcessError("options", 0); }
+        // The OS launch itself is synchronous. Never start after expiry.
+        _remaining(v_start, v_timeout);
+        v_ok = _result(meoChildStart(s_child, s_cmd, s_cmd.count(), (w_args?.count() ?? 0) + 1));
+        if (v_ok != 0) { throw ProcessError("start", 0); }
+        _remaining(v_start, v_timeout);
+        int64 v_in = 0;
+        int64 v_out = 0;
+        int64 v_err = 0;
+        int64 v_status = -1;
+        bool v_closed = false;
+        bool v_doneOut = false;
+        bool v_doneErr = false;
+        while (!v_doneOut || !v_doneErr || v_status < 0 || !v_closed) {
+            _remaining(v_start, v_timeout);
+            int64 v_mask = 0;
+            if (!v_closed) {
+                if (v_in < s_input.count()) {
+                    v_in = v_in + _result(meoChildWrite(s_child, s_input, s_input.count(), v_in, s_input.count() - v_in));
+                }
+                if (v_in == s_input.count()) { v_closed = _result(meoChildCloseInput(s_child)) != 0; }
+                if (!v_closed) { v_mask = v_mask + 4; }
+            }
+            if (!v_doneOut) {
+                int64 v_OutRead = 0;
+                if (v_out == s_out.count()) {
+                    v_OutRead = _result(meoChildRead(s_child, 1, s_extra, 1, 0, 1));
+                    if (v_OutRead > 0) { throw ProcessError("outLimit", 0); }
+                } else {
+                    v_OutRead = _result(meoChildRead(s_child, 1, s_out, s_out.count(), v_out, s_out.count() - v_out));
+                }
+                if (v_OutRead == -1) { v_doneOut = true; }
+                else {
+                    v_out = v_out + v_OutRead;
+                    v_mask = v_mask + 1;
+                }
+            }
+            if (!v_doneErr) {
+                int64 v_ErrRead = 0;
+                if (v_err == s_err.count()) {
+                    v_ErrRead = _result(meoChildRead(s_child, 2, s_extra, 1, 0, 1));
+                    if (v_ErrRead > 0) { throw ProcessError("errLimit", 0); }
+                } else {
+                    v_ErrRead = _result(meoChildRead(s_child, 2, s_err, s_err.count(), v_err, s_err.count() - v_err));
+                }
+                if (v_ErrRead == -1) { v_doneErr = true; }
+                else {
+                    v_err = v_err + v_ErrRead;
+                    v_mask = v_mask + 2;
+                }
+            }
+            if (v_status < 0) { v_status = _result(meoChildExit(s_child)); }
+            if (v_status < 0) { v_mask = v_mask + 8; }
+            if (v_mask > 0) {
+                int64 v_left = _remaining(v_start, v_timeout);
+                if (v_left > 100) { v_left = 100; }
+                v_ok = _result(meoChildWait(s_child, v_mask, v_left));
+            }
+        }
+        _remaining(v_start, v_timeout);
+        return Capture(v_status, v_out, v_err);
+    }
+}

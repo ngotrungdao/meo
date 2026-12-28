@@ -83,7 +83,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "
-               L"--sysroot=\"C:\\tool chain\\mingw\" -g -O0 -std=c99 -DMEO_LIBRARY_RUNTIME "
+               L"--sysroot=\"C:\\tool chain\\mingw\" -g -O0 -DMEO_RUNTIME_VALIDATE -std=c99 -DMEO_LIBRARY_RUNTIME "
                L"-c -x c \"input.c\" -o \"output.o\"";
     length = wcslen(expected);
     if (!meo_windows_clang_generated_command_profile(&clang, command, length + 1, L"input.c",
@@ -98,7 +98,7 @@ int main(int argc, char **argv) {
     }
     expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "
                L"--sysroot=\"C:\\tool chain\\mingw\" --ld-path=\"C:\\tool chain\\ld.lld.exe\" "
-               L"-rtlib=libgcc -static -std=c99 -Wl,--dynamicbase -o \"out.exe\" -x c \"in.c\"";
+               L"-rtlib=libgcc -static -municode -UUNICODE -DMEO_WINDOWS_WMAIN -std=c99 -Wl,--dynamicbase -o \"out.exe\" -x c \"in.c\"";
     length = wcslen(expected);
     if (!meo_windows_clang_executable_command(&clang, command, length + 1, L"in.c", L"out.exe") ||
         wcscmp(command, expected) ||
@@ -109,7 +109,7 @@ int main(int argc, char **argv) {
     }
     expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "
                L"--sysroot=\"C:\\tool chain\\mingw\" --ld-path=\"C:\\tool chain\\ld.lld.exe\" "
-               L"-rtlib=libgcc -static -g -O0 -std=c99 -Wl,--dynamicbase "
+               L"-rtlib=libgcc -static -municode -UUNICODE -DMEO_WINDOWS_WMAIN -g -O0 -DMEO_RUNTIME_VALIDATE -std=c99 -Wl,--dynamicbase "
                L"-o \"out.exe\" -x c \"in.c\"";
     length = wcslen(expected);
     if (!meo_windows_clang_executable_command_profile(&clang, command, length + 1, L"in.c",
@@ -122,7 +122,7 @@ int main(int argc, char **argv) {
     }
     expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "
                L"--sysroot=\"C:\\tool chain\\mingw\" --ld-path=\"C:\\tool chain\\ld.lld.exe\" "
-               L"-rtlib=libgcc -static -Wl,--dynamicbase -Wl,--icf=none -Wl,--no-gc-sections "
+               L"-rtlib=libgcc -static -Wl,--dynamicbase -Wl,--icf=none -Wl,--no-gc-sections -municode "
                L"-o \"out.exe\" -x none \"input.o\" -x assembler \"witness.s\" -x none "
                L"\"a lib.a\" \"b.a\" -lws2_32";
     length = wcslen(expected);
@@ -140,7 +140,8 @@ int main(int argc, char **argv) {
         for (int sockets = 0; sockets <= 1; ++sockets) {
             if (!meo_windows_clang_native_command(&clang, command, 512, L"input.o", NULL,
                                                   NULL, 0, L"out", dll, sockets) ||
-                !!wcsstr(command, L"-lws2_32") != sockets || !!wcsstr(command, L"-shared") != dll)
+                !!wcsstr(command, L"-lws2_32") != sockets || !!wcsstr(command, L"-shared") != dll ||
+                !!wcsstr(command, L"-municode") == dll)
                 return 1;
         }
     }

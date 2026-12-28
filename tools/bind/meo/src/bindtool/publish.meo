@@ -1,0 +1,128 @@
+module bindtool;
+import std.json;
+import std.text;
+import std.hash;
+import std.paths;
+import std.process;
+import std.filesystem;
+
+void packagePointer(string v_dest,string v_module) {
+    string v_pointer = v_dest+"/current.json";
+    if (!filesystem.info(v_pointer).v_exists) { return; }
+    final string v_path = checkedFile(v_dest,"current.json");
+    json.Document s_old = new json.Document(filesystem.readText(v_path,v_documentLimit),v_documentLimit,v_documentLimit,100);
+    obligation(property(s_old,s_old.root(),"format") == "meo-c-bindings-1" && property(s_old,s_old.root(),"module") == v_module,"unrelated publication pointer");
+}
+
+void validatePackage(json.Document w_config,json.Node v_native,json.Document w_doc,json.Node v_top,string v_header,bool v_delivery) {
+    string v_extra = "defines include_dirs libraries linked_symbols";
+    if (v_delivery) { v_extra = v_extra+" platform"; }
+    policyFields(w_config,v_native,"source headers units",v_extra);
+    json.Node v_cfg = w_config?.root() ?? throw ReviewError("missing manifest");
+    List<string> s_units = new List<string>();
+    appendLines(w_config,v_native,"units",s_units);
+    string v_headers = part(w_config,v_native,"headers");
+    bool v_both = v_headers == "["+quoted(v_header)+",\"bindings.h\"]";
+    obligation((v_delivery || w_config?.child(v_cfg,"dependencies") == null || part(w_config,v_cfg,"dependencies") == "{}") &&
+        textField(w_config,v_native,"source") == "bindings.h" && (v_both || v_headers == "[\"bindings.h\"]") &&
+        s_units.contains("bindings.c"),"expected a self-contained library with source bindings.h and units including bindings.c");
+    if (!v_both) {
+        json.Node v_contracts = field(w_doc,v_top,"contracts");
+        List<string> s_names = new List<string>();
+        keyList(w_doc,v_contracts,s_names);
+        for (string v_name in s_names) {
+            json.Node v_row = field(w_doc,v_contracts,v_name);
+            if (w_doc?.child(v_row,"result") == null) { continue; }
+            List<json.Node> s_slots = new List<json.Node>();
+            s_slots.add(field(w_doc,v_row,"result"));
+            itemsOf(w_doc,field(w_doc,v_row,"parameters"),s_slots);
+            for (json.Node v_slot in s_slots) {
+                obligation(property(w_doc,field(w_doc,v_slot,"decision"),"kind") != "record",
+                    "include the reviewed record definitions with headers=["+quoted(v_header)+", \"bindings.h\"]");
+            }
+        }
+    }
+}
+
+void generatePackage(Command w_cmd,string v_root,string v_header,string v_folder,json.Document w_doc,json.Node v_top) {
+    Toolchain s_tool = new Toolchain(v_root,w_cmd?.v_compiler ?? "");
+    string v_entry = inRoot(s_tool.v_root,s_tool.v_root,v_header);
+    string v_dir = headerFolder(s_tool.v_root,v_entry);
+    string v_relative = paths.relative(v_dir,v_entry);
+    int64 v_i = 0;
+    while (v_i < v_relative.codePointCount()) {
+        obligation("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./ -".contains(v_relative.slice(v_i,v_i+1)),"unsupported entry header path");
+        v_i = v_i+1;
+    }
+    json.Node v_report = field(w_doc,v_top,"report");
+    bool v_delivery = w_doc?.child(v_report,"delivery") != null;
+    string v_manifest = filesystem.readText(v_dir+"/meo.toml",1048576);
+    json.Document s_cfg = new json.Document(manifestJson(v_manifest,v_documentLimit),v_documentLimit,v_documentLimit,100);
+    json.Node v_package = field(s_cfg,s_cfg.root(),"package");
+    string v_module = textField(s_cfg,v_package,"name");
+    obligation(identifier(v_module) && textField(s_cfg,v_package,"kind") == "library","expected a named library package");
+    json.Node v_native = field(s_cfg,s_cfg.root(),"native");
+    validatePackage(s_cfg,v_native,w_doc,v_top,v_relative,v_delivery);
+    string v_src = "src/"+v_module+"/bindings.meo";
+    List<string> s_outputs = new List<string>();
+    s_outputs.add(v_src); s_outputs.add("bindings.h"); s_outputs.add("bindings.c");
+    for (string v_output in s_outputs) {
+        obligation(!filesystem.info(v_dir+"/"+v_output).v_exists,v_output+": would shadow an author file");
+    }
+    BindingImage v_files = bindingPlan(w_doc,v_top,v_module,v_relative);
+    string v_dest = v_folder;
+    bool v_new = !filesystem.info(v_folder).v_exists;
+    if (v_new) {
+        string v_absolute = v_folder.replaceAll("\\","/");
+        if (!v_absolute.contains("/")) { v_absolute = paths.join(paths.workingDirectory(),v_absolute); }
+        v_dest = paths.join(paths.canonical(paths.parent(v_absolute)),paths.name(v_absolute));
+    } else { v_dest = paths.canonical(v_folder); }
+    obligation(!belowRoot(v_dir,v_dest),"publish outside the author package");
+    string v_project = "";
+    if (v_delivery) {
+        json.Node v_plan = field(w_doc,v_report,"delivery");
+        v_project = textField(w_doc,v_plan,"project");
+        List<string> s_packages = new List<string>();
+        keyList(w_doc,field(w_doc,v_plan,"packages"),s_packages);
+        for (string v_dep in s_packages) { obligation(!belowRoot(s_tool.v_root+"/"+v_dep,v_dest),"publish outside the delivered packages"); }
+    }
+    if (v_new) { filesystem.createDirectory(v_dest); }
+    packagePointer(v_dest,v_module);
+    paths.Workspace s_work = new paths.Workspace(v_dest);
+    Map<string,int64> s_dirs = new Map<string,int64>();
+    List<ImageFile> s_originals = new List<ImageFile>();
+    string v_base = "";
+    if (v_delivery) { v_base = "workspace/"; }
+    string v_target = v_base+v_module+"/";
+    copyPackageInputs(s_work,s_dirs,w_doc,v_report,s_tool.v_root,v_dir,v_module,s_originals);
+    if (!v_delivery) {
+        List<string> s_includes = new List<string>();
+        appendLines(s_cfg,v_native,"include_dirs",s_includes);
+        for (string v_include in s_includes) {
+            final int64 v_inc = stageDirectory(s_work,s_dirs,v_target+paths.relative(v_dir,inRoot(v_dir,v_dir,v_include)));
+        }
+    }
+    obligation(s_dirs.containsKey(v_target+"src/"+v_module),"missing author module");
+    stageText(s_work,s_dirs,v_target+v_src,v_files.v_meo);
+    stageText(s_work,s_dirs,v_target+"bindings.h",v_files.v_header);
+    stageText(s_work,s_dirs,v_target+"bindings.c",v_files.v_unit);
+    obligation(!publicationHook("MEO_BIND_FAIL_ALLOCATION"),"allocation failed");
+    stageText(s_work,s_dirs,v_base+"bindings.json",authorJson(v_files.v_rows,true,v_documentLimit));
+    string v_release = "release-"+paths.name(s_work.v_path).trimPrefix(".stage-");
+    string v_image = v_release;
+    string v_extra = "";
+    if (v_delivery) {
+        probeBindings(s_tool.v_compiler,s_work.v_path+"/workspace",v_module,v_files.v_rows,v_project);
+        v_extra = ","+sealDelivery(s_work,s_dirs["workspace"] ?? throw ReviewError("missing workspace"),s_tool,w_doc,v_top)+
+            ",\"archive\":"+quoted(v_release+"/bundle.zip");
+        v_image = v_release+"/workspace";
+    } else { probeBindings(s_tool.v_compiler,s_work.v_path,v_module,v_files.v_rows,""); }
+    for (ImageFile v_item in s_originals) {
+        obligation(paths.identity(v_item.v_source) == v_item.v_identity && hash.fileDigest(v_item.v_source,v_documentLimit) == v_item.v_digest &&
+            paths.identity(v_item.v_source) == v_item.v_identity,v_item.v_source+": changed during validation");
+    }
+    string v_next = authorJson("{\"format\":\"meo-c-bindings-1\",\"module\":"+quoted(v_module)+",\"image\":"+quoted(v_image)+
+        ",\"review\":"+part(w_doc,v_top,"review_id")+v_extra+"}",true,v_documentLimit);
+    packagePointer(v_dest,v_module);
+    publishImage(s_work,v_dest,v_release,v_next);
+}

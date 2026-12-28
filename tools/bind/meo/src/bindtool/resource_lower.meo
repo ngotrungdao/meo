@@ -1,0 +1,134 @@
+module bindtool;
+import std.json;
+
+string lowerBytes(json.Document w_doc,json.Node v_entry,string v_symbol) {
+    string v_name = textField(w_doc,field(w_doc,v_entry,"binding"),"local");
+    string v_alignment = part(w_doc,field(w_doc,v_entry,"byte_adapter"),"alignment");
+    string v_raw = "raw_"+v_name;
+    string v_external = "meo_wrap_"+v_symbol;
+    string v_result = "Result_"+v_name;
+    string v_cparams = "";
+    string v_mparams = "";
+    string v_params = "";
+    string v_cargs = "";
+    string v_args = "";
+    List<json.Node> s_slots = new List<json.Node>();
+    itemsOf(w_doc,field(w_doc,v_entry,"parameters"),s_slots);
+    int64 v_i = 5;
+    while (v_i < s_slots.count()) {
+        string v_ix = v_i.toString();
+        v_cparams = v_cparams+", int a"+v_ix;
+        v_mparams = v_mparams+", c_int v_a"+v_ix;
+        v_params = v_params+", int64 v_a"+v_ix;
+        v_cargs = v_cargs+", a"+v_ix;
+        v_args = v_args+", v_a"+v_ix;
+        v_i = v_i+1;
+    }
+    string v_prototype = "int64_t "+
+        v_external+
+        "(const void *src, int64_t size, int64_t off, int64_t n, void *dst, int64_t space, int64_t at, int64_t cap, int *count"+
+        v_cparams+
+        ")";
+    string v_declaration = "extern \"C\" int64 "+
+        v_raw+
+        "(const nativebuffer v_src, int64 v_size, int64 v_off, int64 v_n, nativebuffer v_dst, int64 v_space, int64 v_at, int64 v_cap, c_inout c_int v_count"+
+        v_mparams+
+        ") as \""+
+        v_external+
+        "\";";
+    string v_helper = "struct "+
+        v_result+
+        " { int64 v_status; int64 v_written; }\n"+
+        v_result+
+        " "+
+        v_name+
+        "(const NativeBuffer s_src, int64 v_off, int64 v_n,\n        NativeBuffer s_dst, int64 v_at, int64 v_cap"+
+        v_params+
+        ") {\n    int64 v_count = 0;\n    unsafe {\n        int64 v_rc = "+
+        v_raw+
+        "(s_src, s_src.count(), v_off, v_n,\n            s_dst, s_dst.count(), v_at, v_cap, v_count"+
+        v_args+
+        ");\n        return "+
+        v_result+
+        "(v_rc, v_count);\n    }\n}";
+    string v_unit = v_prototype+
+        " {\n    if (!src || !dst || !count || src == dst ||\n        off < 0 || off > size || n < 0 || n > INT_MAX || n > size - off ||\n        at < 0 || at > space || cap < 0 || cap > INT_MAX || cap > space - at ||\n        (uint64_t)size > SIZE_MAX || (uint64_t)space > SIZE_MAX) return -2147483649LL;\n    const unsigned char *input = (const unsigned char *)src + off;\n    unsigned char *output = (unsigned char *)dst + at;\n    uintptr_t a = (uintptr_t)input, b = (uintptr_t)output;\n    if (n && cap && (a <= b ? b - a < (uint64_t)n : a - b < (uint64_t)cap)) return -2147483649LL;\n    if ((uintptr_t)input % "+
+        v_alignment+
+        " || (uintptr_t)output % "+
+        v_alignment+
+        ") return -2147483649LL;\n    unsigned char *stage = calloc(cap ? (size_t)cap : 1, 1);\n    if (!stage) return -2147483650LL;\n    int64_t status = -2147483649LL;\n    if ((uintptr_t)stage % "+
+        v_alignment+
+        " == 0) {\n        int written = -1;\n        status = "+
+        v_symbol+
+        "(input, (int)n, stage, (int)cap, &written"+
+        v_cargs+
+        ");\n        if (!status) {\n            if (written < 0 || written > cap) status = -2147483651LL;\n            else {\n                if (written) memcpy(output, stage, (size_t)written);\n                *count = written;\n            }\n        }\n    }\n    free(stage);\n    return status;\n}";
+    return "{\"declaration\":"+quoted(v_declaration)+",\"prototype\":"+quoted(v_prototype+";")+
+        ",\"helper\":"+splitSource(v_helper)+",\"unit\":"+splitSource(v_unit)+"}";
+}
+
+string factoryName(json.Document w_doc,json.Node v_contracts,string v_key) {
+    return textField(w_doc,field(w_doc,field(w_doc,v_contracts,v_key),"binding"),"local");
+}
+
+string lowerOwner(json.Document w_doc,json.Node v_contracts,json.Node v_owner) {
+    List<json.Node> s_fields = new List<json.Node>();
+    itemsOf(w_doc,field(w_doc,v_owner,"fields"),s_fields);
+    List<string> s_lines = new List<string>();
+    List<string> s_close = new List<string>();
+    List<string> s_active = new List<string>();
+    List<string> s_calls = new List<string>();
+    List<string> s_params = new List<string>();
+    s_lines.add("class "+textField(w_doc,v_owner,"class")+" {");
+    for (json.Node v_field in s_fields) {
+        string v_name = textField(w_doc,v_field,"name");
+        string v_factory = textField(w_doc,v_field,"factory");
+        string v_parent = property(w_doc,v_field,"parent");
+        string v_dep = "";
+        if (v_parent != "") { v_dep = " dependsOn "+v_parent; }
+        List<json.Node> s_slots = new List<json.Node>();
+        itemsOf(w_doc,field(w_doc,field(w_doc,v_contracts,v_factory),"parameters"),s_slots);
+        List<string> s_args = new List<string>();
+        for (json.Node v_slot in s_slots) {
+            json.Node v_spec = field(w_doc,v_slot,"decision");
+            string v_kind = textField(w_doc,v_spec,"kind");
+            if (v_kind == "owned") {
+                string v_release = factoryName(w_doc,v_contracts,textField(w_doc,v_spec,"release"));
+                s_lines.add("    NativeResource<"+v_release+"> "+v_name+v_dep+";");
+                s_args.add("this?."+v_name);
+            } else if (v_kind == "borrow") { s_args.add("this?."+v_parent); }
+            else {
+                string v_arg = "v_"+s_active.count().toString()+"_"+s_args.count().toString();
+                s_params.add("int64 "+v_arg);
+                s_args.add(v_arg);
+            }
+        }
+        s_active.add("this?."+v_name+".isOpen()");
+        s_close.add("        this?."+v_name+".close();");
+        s_calls.add("                v_rc = "+factoryName(w_doc,v_contracts,v_factory)+"("+s_args.join(", ")+");");
+        s_calls.add("                if (v_rc != 0 || !this?."+v_name+".isOpen()) {");
+        s_calls.add("                    if (v_rc != 0) { return v_rc; }");
+        s_calls.add("                    return -2147483649;");
+        s_calls.add("                }");
+    }
+    s_lines.add("    void close() {");
+    int64 v_i = s_close.count();
+    while (v_i > 0) { v_i = v_i-1; s_lines.add(s_close[v_i]); }
+    s_lines.add("    }");
+    s_lines.add("    int64 acquire("+s_params.join(", ")+") {");
+    s_lines.add("        if ("+s_active.join(" || ")+") { return -2147483650; }");
+    s_lines.add("        int64 v_rc = 0;");
+    s_lines.add("        bool v_ready = false;");
+    s_lines.add("        try {");
+    s_lines.add("            unsafe {");
+    for (string v_line in s_calls) { s_lines.add(v_line); }
+    s_lines.add("            }");
+    s_lines.add("            v_ready = true;");
+    s_lines.add("            return 0;");
+    s_lines.add("        } finally {");
+    s_lines.add("            if (!v_ready) { this?.close(); }");
+    s_lines.add("        }");
+    s_lines.add("    }");
+    s_lines.add("}");
+    return lineArray(s_lines);
+}

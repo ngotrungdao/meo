@@ -84,13 +84,14 @@ static int64_t meo_console_write(const void *data, int64_t count, int64_t to_err
     *progress = 0;
     if (count < 0 || (uint64_t)count > SIZE_MAX || (!data && count)) return EINVAL;
     const char *bytes = data;
-    FILE *stream = to_error ? stderr : stdout;
+    /* Mode 2 preserves LF on redirected stdout. */
+    FILE *stream = to_error == 1 ? stderr : stdout;
 #ifdef _WIN32
     errno = 0;
     if (fflush(stream)) return errno ? errno : EIO;
     /* A write-only CRT handle to CONOUT$ cannot answer GetConsoleMode.
        Use the console handle for Unicode and the CRT descriptor for files. */
-    HANDLE handle = GetStdHandle(to_error ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
+    HANDLE handle = GetStdHandle(to_error == 1 ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
     DWORD mode;
     int terminal = handle && handle != INVALID_HANDLE_VALUE && GetConsoleMode(handle, &mode);
     if (!terminal) {
@@ -114,7 +115,7 @@ static int64_t meo_console_write(const void *data, int64_t count, int64_t to_err
                 if (width == 4) boundary[units++] = UINT16_MAX;
                 end += width;
             } else {
-                if (ch == '\n') {
+                if (to_error != 2 && ch == '\n') {
                     out.raw[units] = '\r';
                     boundary[units++] = UINT16_MAX;
                 }

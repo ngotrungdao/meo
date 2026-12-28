@@ -30,14 +30,14 @@ def check(root: Path) -> None:
     root = root.resolve(strict=True)
     index_path = root / "default-bindings.toml"
     header = read_section(index_path, "")
-    assert header == {"version": 1, "stdlib_revision": 50}
+    assert header == {"version": 1, "stdlib_revision": 54}
     catalog = root / "providers.toml"
     metadata = read_section(catalog, "")
     assert metadata == {**header, "defaults": "text", "conversions": "native"}
     providers = read_section(catalog, "providers")
     assert "textcase" not in providers
-    for name in ("filesystem", "native", "console", "process", "net", "text"):
-        assert providers[name] == (name if name in ("filesystem", "process") else "all")
+    for name in ("filesystem", "native", "console", "process", "net", "text", "bytes", "builder", "order", "paths", "hash", "json", "toml", "zip"):
+        assert providers[name] == {"filesystem": "filesystem", "process": "process", "paths": "filesystem"}.get(name, "all")
     sections = [line.strip()[1:-1] for line in index_path.read_text(encoding="utf-8").splitlines()
                 if line.strip().startswith("[") and line.strip().endswith("]")]
     assert sections == ["default.string", "source.string", "append", "template", "string_list"]

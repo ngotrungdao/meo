@@ -1081,7 +1081,7 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
                 path.write_bytes(original)
             staged_main, staged_asm, staged_exe = root / "staged-main.c", root / "staged.s", root / "staged.exe"
             staged_object = root / "staged-object.tmp"
-            staged_main.write_text("extern int foo(void); int main(void) { return foo() != 99; }",
+            staged_main.write_text("extern int foo(void); int wmain(int argc, unsigned short **argv) { return foo() != 99; }",
                                    encoding="utf-8")
             status, text = run_command([probe, obj, "foo", "write-assembly", staged_asm], root)
             if status:

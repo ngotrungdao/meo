@@ -8,6 +8,13 @@ platform evidence is preserved under
 [`records/platform/`](../records/platform) and is not current setup
 instruction.
 
+The [Meo C author tool](../guides/native-review.md) builds through the same
+locked driver on Windows x64, Linux x64 and experimental macOS arm64.
+The host support and debugger requirements below still apply. The Windows
+database and widgets samples currently use C:/Windows/System32/tar.exe.
+Linux samples use /usr/bin/tar and /usr/bin/gzip. Scripted rendering tests
+do not establish interactive window support.
+
 ## Current platform matrix
 
 | Target | Current status | Limits |

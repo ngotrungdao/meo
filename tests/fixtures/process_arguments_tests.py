@@ -17,10 +17,28 @@ FIXTURES = Path(__file__).resolve().parent
 ROOT = FIXTURES.parents[1]
 
 
+def shell_arguments(command):
+    """Use the pre-wmain Windows parser as an independent compatibility oracle."""
+    import ctypes
+    count = ctypes.c_int()
+    parse = ctypes.windll.shell32.CommandLineToArgvW
+    parse.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int)]
+    parse.restype = ctypes.POINTER(ctypes.c_wchar_p)
+    values = parse(command, ctypes.byref(count))
+    if not values:
+        raise ctypes.WinError()
+    try:
+        return values[1:count.value]
+    finally:
+        if ctypes.windll.kernel32.LocalFree(ctypes.cast(values, ctypes.c_void_p)):
+            raise ctypes.WinError()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True)
+    parser.add_argument("--arguments-only", action="store_true")
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     ar = find_archiver(cc) if os.name != "nt" else None
@@ -33,6 +51,11 @@ def main():
         source, generated = app / "main.meo", root / "program.c"
 
         def require(command, message):
+            if command[0] == cc and os.name == "nt" and (compiler.parent / "mingw").is_dir():
+                command = [cc, "--target=x86_64-w64-windows-gnu",
+                           f"--sysroot={compiler.parent / 'mingw'}",
+                           f"--ld-path={cc.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+                           "--unwindlib=libgcc", "-static", *command[1:]]
             status, text = run_command(command, root)
             if status:
                 raise RuntimeError(f"{message} ({status}): {text}")
@@ -97,6 +120,8 @@ def main():
                 "Scheduled process test build failed")
         check(scheduled, ["two words", "café😀"], "café😀\ntwo words\n", status=2)
         check(scheduled, [], "absent\nmissing\n")
+        require([compiler, source], "Scheduled wmain build failed")
+        check(app / "main.exe", ["two words", "café😀"], "café😀\ntwo words\n", status=2)
         print("PASS scheduled process arguments and exit status", flush=True)
 
         build_source(data["programs"]["arguments"])
@@ -109,12 +134,31 @@ def main():
               output=f'count:5\ntrue\ntrue\ntrue\narg:alpha\narg:\narg:two words\narg:{unicode}\narg:tail\\"quote\n')
         check(program, raw='"first" "\ud800"',
               output="count:2\ntrue\ntrue\ntrue\narg:first\nerror:encoding:1113\n")
+        require([compiler, source], "Unicode entry build failed")
+        wide = app / "main.exe"
+        for raw in ['""', 'a\tb  "a b"', '"a""b" tail', 'a"""b "c"', '"""""',
+                    'a"b c"d', '"unclosed', '"Bình 😀" * ? ""', 'a\rb',
+                    *['"prefix' + '\\' * n + '"suffix" x' for n in range(6)]]:
+            values = shell_arguments(subprocess.list2cmdline([str(wide)]) + " " + raw)
+            check(wide, raw=raw, output=f"count:{len(values)}\ntrue\ntrue\ntrue\n" +
+                  "".join(f"arg:{value}\n" for value in values))
+        check(wide, raw='"first" "\ud800"',
+              output="count:2\ntrue\ntrue\ntrue\narg:first\nerror:encoding:1113\n")
+        print("PASS Windows wmain comparisons against CommandLineToArgvW", flush=True)
+        no_shell = build_probe("wide-no-shell", "process_error_probe.c",
+                               ["-DPROCESS_FAILURE=1", "-DMEO_WINDOWS_WMAIN", "-municode", "-UUNICODE"])
+        check(no_shell, ["", "two words", "*", "😀"],
+              output="count:4\ntrue\ntrue\ntrue\narg:\narg:two words\narg:*\narg:😀\n")
+        check(no_shell, raw='"a""b"', output="error:arguments:5\n")
         error_probe = build_probe("error-probe", "allocation_probe.c")
         check(error_probe, raw='0 "first" "\ud800"',
               output="count:3\ntrue\ntrue\ntrue\narg:0\narg:first\nerror:encoding:1113\n")
         for mode in (1, 2):
             probe = build_probe(f"system-error-{mode}", "process_error_probe.c", [f"-DPROCESS_FAILURE={mode}"])
             check(probe, output="error:arguments:5\n")
+        retry = build_probe("argument-retry", "process_error_probe.c", ["-DPROCESS_FAILURE=3"])
+        check(retry, ["alpha", ""])
+        print("PASS argument snapshot, immediate release and initialization retry", flush=True)
 
         source.write_text(data["programs"]["bad_type"], encoding="utf-8")
         status, output, error = run(compiler, ["--emit-c", source, generated])
@@ -146,6 +190,8 @@ def main():
         probe = build_probe("allocation", "allocation_probe.c",
                             ["-DMEO_COUNT_ATTEMPTS", "-DPROCESS_ARGUMENT_PROBE"])
         sweep_io_allocations(probe, b"", b"true\r\n", "Process argument copy and print")
+        if args.arguments_only:
+            return
         # Exercise the package adapter directly as well as through its Meo owner.
         build_source(data["programs"]["import"])
         command = build_probe("command-line-probe", "process_commandline_probe.c")

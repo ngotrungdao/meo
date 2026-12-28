@@ -1,0 +1,4 @@
+[package]
+name = "zip"
+kind = "library"
+stdlib_revision = 54

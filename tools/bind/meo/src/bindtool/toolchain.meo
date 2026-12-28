@@ -1,0 +1,198 @@
+module bindtool;
+
+import std.builder;
+import std.filesystem;
+import std.hash;
+import std.json;
+import std.paths;
+import std.process;
+import std.text;
+
+string captureText(string v_tool, List<string> w_args, string v_root, string v_stdin) {
+    NativeBuffer s_input = new NativeBuffer(v_stdin.byteLength());
+    final int64 v_written = text.encodeUtf8(v_stdin, s_input, 0);
+    NativeBuffer s_stdout = new NativeBuffer(v_outputLimit);
+    NativeBuffer s_stderr = new NativeBuffer(v_outputLimit);
+    process.Capture v_done = runHost(v_tool, w_args, v_root, s_input, s_stdout, s_stderr, 9223372036854775807, false);
+    if (v_done.v_status != 0 && v_done.v_stderrBytes != 0) {
+        throw ReviewError(text.decodeUtf8(s_stderr, 0, v_done.v_stderrBytes));
+    }
+    string v_result = text.decodeUtf8(s_stdout, 0, v_done.v_stdoutBytes);
+    if (v_done.v_status != 0) { throw ReviewError(v_tool + " failed: " + v_result); }
+    return v_result.replaceAll("\r\n", "\n");
+}
+
+void putText(string v_path, string v_value, bool v_exclusive) {
+    NativeBuffer s_bytes = new NativeBuffer(v_value.byteLength());
+    int64 v_size = text.encodeUtf8(v_value, s_bytes, 0);
+    process.checkpoint();
+    if (v_exclusive) { filesystem.publishNew(v_path, s_bytes, v_size); }
+    else { filesystem.saveBytes(v_path, s_bytes, v_size); }
+}
+
+string pairsObject(List<Option> w_pairs) {
+    builder.Builder s_result = new builder.Builder(v_documentLimit);
+    s_result.append("{");
+    for (Option v_entry in w_pairs) {
+        if (s_result.byteLength() > 1) { s_result.append(","); }
+        quotedPart(s_result, v_entry.v_key, v_documentLimit);
+        s_result.append(":");
+        s_result.append(v_entry.v_value);
+    }
+    s_result.append("}");
+    return s_result.snapshot();
+}
+
+bool belowRoot(string v_dir, string v_file) {
+    if (v_dir == v_file) { return true; }
+    if (!v_dir.endsWith("/")) { v_dir = v_dir + "/"; }
+    return v_file.startsWith(v_dir);
+}
+
+string inRoot(string v_root, string v_dir, string v_path) {
+    string v_file = v_path;
+    if (!v_path.startsWith("/") && !v_path.contains(":") && !v_path.startsWith("\\")) {
+        v_file = v_dir + "/" + v_path;
+    }
+    string v_real = paths.canonical(v_file);
+    if (!belowRoot(v_root, v_real)) { throw ReviewError(v_path + ": outside " + v_root); }
+    return v_real;
+}
+
+string cTool(string v_compiler, string v_root, List<string> w_options, string v_source) {
+    List<string> s_flags = new List<string>();
+    if (paths.extension(v_compiler) == ".exe") {
+        s_flags.add("--no-default-config");
+        s_flags.add("--target=x86_64-w64-windows-gnu");
+        s_flags.add("--sysroot=" + paths.parent(v_compiler) + "/mingw");
+    }
+    for (string v_arg in w_options) { s_flags.add(v_arg); }
+    return captureText(installedClang(v_compiler), s_flags, v_root, v_source);
+}
+
+string clangIdentity(string v_compiler) {
+    List<string> s_names = new List<string>();
+    s_names.add("clang" + paths.extension(v_compiler));
+    s_names.add("clang.real");
+    s_names.add("ld.lld");
+    s_names.add("ld.lld.exe");
+    List<Option> s_files = new List<Option>();
+    for (string v_name in s_names) {
+        string v_file = paths.parent(v_compiler) + "/llvm/bin/" + v_name;
+        if (filesystem.info(v_file).v_kind == filesystem.PathKind.File) {
+            s_files.add(Option(v_name, json.quote(hash.fileDigest(v_file, 805306368), 66)));
+        }
+    }
+    return pairsObject(s_files);
+}
+
+class Toolchain {
+    final string v_root;
+    final string v_compiler;
+    final string v_target;
+    final string v_version;
+    final string v_clang;
+    final string v_platform;
+    final string v_os;
+    List<Option> e_inputs;
+    List<Option> e_thin;
+    List<Option> e_packages;
+    string v_package;
+
+    constructor(string v_root, string v_driver) {
+        this.e_inputs = new List<Option>();
+        this.e_thin = new List<Option>();
+        this.e_packages = new List<Option>();
+        this.v_package = "";
+        this.v_root = paths.canonical(v_root);
+        string v_binary = paths.canonical(v_driver);
+        this.v_compiler = v_binary;
+        this.v_clang = clangIdentity(v_binary);
+        List<string> s_query = new List<string>();
+        s_query.add("-dumpmachine");
+        string v_machine = cTool(v_binary, v_root, s_query, "").trim();
+        this.v_target = v_machine;
+        string v_arch = v_machine.slice(0, v_machine.indexOf("-"));
+        if (v_arch == "aarch64") { v_arch = "arm64"; }
+        string v_system = "linux";
+        if (paths.extension(v_binary) == ".exe") { v_system = "windows"; }
+        else if (v_machine.contains("darwin")) { v_system = "macos"; }
+        this.v_os = v_system;
+        this.v_platform = v_system + "-" + v_arch;
+        s_query.clear();
+        s_query.add("--version");
+        string v_text = cTool(v_binary, v_root, s_query, "");
+        this.v_version = v_text.slice(0, v_text.indexOf("\n"));
+    }
+
+    void record(string v_path) {
+        string v_real = paths.canonical(v_path);
+        string v_home = paths.parent(this?.v_compiler ?? "");
+        string v_dir = this?.v_root ?? "";
+        string v_key = "";
+        if (belowRoot(v_home + "/llvm", v_real) || belowRoot(v_home + "/mingw", v_real)) {
+            v_key = "@install/" + paths.relative(v_home, v_real);
+        } else if (belowRoot(v_dir, v_real)) { v_key = paths.relative(v_dir, v_real); }
+        else if (belowRoot(v_home, v_real)) { v_key = "@install/" + paths.relative(v_home, v_real); }
+        else if (this?.v_os != "windows" && belowRoot("/usr", v_real)) { v_key = v_real; }
+        else { throw ReviewError("uncontained include " + v_real); }
+        string v_before = paths.identity(v_real);
+        string v_digest = json.quote(hash.fileDigest(v_real, v_documentLimit), 66);
+        if (paths.identity(v_real) != v_before || paths.canonical(v_path) != v_real) {
+            throw ReviewError(v_key + ": changed during validation");
+        }
+        for (Option v_prior in this?.e_inputs) {
+            if (v_prior.v_key == v_key) {
+                if (v_prior.v_value != v_digest) { throw ReviewError(v_key + ": changed during validation"); }
+                return;
+            }
+        }
+        this?.e_inputs?.add(Option(v_key, v_digest));
+    }
+}
+
+// Parse only the dependency syntax emitted by the selected Clang -M.
+void scanIncludes(Toolchain w_tool, string v_folder, string v_file, List<string> w_flags,
+                  List<string> w_headers, bool v_header) {
+    List<string> s_args = new List<string>();
+    s_args.add("-std=c99"); s_args.add("-x"); s_args.add("c"); s_args.add("-M"); s_args.add("-MT"); s_args.add("review");
+    for (string v_flag in w_flags) { s_args.add(v_flag); }
+    for (string v_include in w_headers) { s_args.add("-include"); s_args.add(v_include); }
+    if (v_header) { s_args.add("-include"); }
+    // Preserve the driver's native source path in Clang diagnostics.
+    if (w_tool?.v_os == "windows" && !v_header) { s_args.add(v_file.replaceAll("/","\\")); }
+    else { s_args.add(v_file); }
+    if (v_header) { s_args.add("-"); }
+    string v_driver = w_tool?.v_compiler ?? throw ReviewError("expired toolchain");
+    string v_root = w_tool?.v_root ?? "";
+    string v_deps = cTool(v_driver, v_root, s_args, "").replaceAll("\\\n", " ").replaceAll("$$", "$");
+    if (!v_deps.startsWith("review:")) { throw ReviewError("missing Clang dependency list"); }
+    NativeBuffer s_data = new NativeBuffer(v_deps.byteLength());
+    int64 v_end = text.encodeUtf8(v_deps, s_data, 0);
+    int64 v_i = 7;
+    while (v_i < v_end) {
+        if (s_data[v_i] <= 32) { v_i = v_i + 1; }
+        else {
+            int64 v_start = v_i;
+            int64 v_size = 0;
+            while (v_i < v_end && s_data[v_i] > 32) {
+                if (s_data[v_i] == 92 && v_i + 1 < v_end &&
+                    (s_data[v_i + 1] == 32 || s_data[v_i + 1] == 9 || s_data[v_i + 1] == 35)) {
+                    v_i = v_i + 1;
+                }
+                s_data[v_start + v_size] = s_data[v_i];
+                v_size = v_size + 1;
+                v_i = v_i + 1;
+            }
+            string v_dep = text.decodeUtf8(s_data, v_start, v_size);
+            if (!v_dep.startsWith("/") && !v_dep.contains(":")) { v_dep = v_root + "/" + v_dep; }
+            v_dep = paths.canonical(v_dep);
+            string v_home = paths.parent(v_driver);
+            if (belowRoot(v_root, v_dep) && !belowRoot(v_folder, v_dep) &&
+                !belowRoot(v_home + "/llvm", v_dep) && !belowRoot(v_home + "/mingw", v_dep)) {
+                throw ReviewError("include outside package: " + v_dep);
+            }
+            w_tool?.record(v_dep);
+        }
+    }
+}

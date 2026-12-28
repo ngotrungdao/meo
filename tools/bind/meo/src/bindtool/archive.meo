@@ -1,0 +1,297 @@
+module bindtool;
+import std.text;
+import std.hash;
+import std.paths;
+import std.filesystem;
+import std.process;
+import std.order;
+
+struct ArClaim {
+    int64 v_offset;
+    string v_symbol;
+}
+
+int64 archiveDecimal(string v_text) {
+    int64 v_result = v_text.tryParseInt64() ?? throw ReviewError("invalid archive number");
+    if (v_result < 0 || v_text.containsAny("+- \r\n\t_")) { throw ReviewError("invalid archive number"); }
+    return v_result;
+}
+
+int64 indexNumber(const NativeBuffer s_bytes, int64 v_offset, int64 v_end, int64 v_width, bool v_little) {
+    if (v_offset < 0 || v_offset > v_end - v_width) { throw ReviewError("truncated archive index"); }
+    int64 v_number = 0;
+    int64 v_i = 0;
+    while (v_i < v_width) {
+        int64 v_index = v_offset + v_i;
+        if (v_little) { v_index = v_offset + v_width - v_i - 1; }
+        if (v_number > v_documentLimit) { throw ReviewError("invalid archive index size"); }
+        v_number = v_number * 256 + s_bytes[v_index];
+        v_i = v_i + 1;
+    }
+    return v_number;
+}
+
+void archiveIndex(const NativeBuffer s_bytes, int64 v_start, int64 v_end, string v_kind, List<ArClaim> w_claims) {
+    bool v_bsd = v_kind.startsWith("__.SYMDEF");
+    if (!v_bsd && v_kind != "/" && v_kind != "/SYM64/") { throw ReviewError("missing or unsupported archive index"); }
+    int64 v_width = 4;
+    if (v_kind.contains("64")) { v_width = 8; }
+    int64 v_stride = v_width;
+    int64 v_count = indexNumber(s_bytes, v_start, v_end, v_width, v_bsd);
+    if (v_bsd) {
+        v_stride = 2 * v_width;
+        if (v_count % v_stride != 0) { throw ReviewError("invalid archive index count"); }
+        v_count = v_count / v_stride;
+    }
+    if (v_count < 1 || v_count > 8192) { throw ReviewError("invalid archive index count"); }
+    int64 v_strings = v_start + v_width + v_stride * v_count;
+    if (v_bsd) {
+        int64 v_len = indexNumber(s_bytes, v_strings, v_end, v_width, true);
+        v_strings = v_strings + v_width;
+        if (v_len > v_end - v_strings) { throw ReviewError("invalid archive index size"); }
+        v_end = v_strings + v_len;
+    }
+    if (v_strings > v_end) { throw ReviewError("invalid archive index size"); }
+    Map<int64,string> s_offsets = new Map<int64,string>();
+    List<string> s_ordered = new List<string>();
+    Set<string> s_seen = new Set<string>();
+    int64 v_cursor = v_strings;
+    while (s_ordered.count() < v_count) {
+        int64 v_begin = v_cursor;
+        while (v_cursor < v_end && v_cursor - v_begin <= 4096 && s_bytes[v_cursor] != 0) { v_cursor = v_cursor + 1; }
+        if (v_cursor == v_end || v_cursor == v_begin || v_cursor - v_begin > 4096) { throw ReviewError("invalid archive index symbol"); }
+        string v_symbol = text.decodeUtf8(s_bytes, v_begin, v_cursor - v_begin);
+        if (s_seen.contains(v_symbol)) { throw ReviewError("duplicate archive index definition"); }
+        s_seen.add(v_symbol);
+        s_offsets.insert(v_begin - v_strings, v_symbol);
+        s_ordered.add(v_symbol);
+        v_cursor = v_cursor + 1;
+    }
+    Set<int64> s_used = new Set<int64>();
+    string v_previous = "";
+    int64 v_i = 0;
+    while (v_i < v_count) {
+        int64 v_at = v_start + v_width + v_i * v_stride;
+        string v_label = s_ordered[v_i];
+        if (v_bsd) {
+            int64 v_key = indexNumber(s_bytes, v_at, v_end, v_width, true);
+            if (s_used.contains(v_key)) { throw ReviewError("duplicate archive symbol reference"); }
+            s_used.add(v_key);
+            v_label = s_offsets[v_key] ?? throw ReviewError("invalid BSD archive index symbol reference or order");
+            if (v_kind.contains(" SORTED") && v_previous.compare(v_label) >= 0) {
+                throw ReviewError("invalid BSD archive index symbol reference or order");
+            }
+            v_previous = v_label;
+            v_at = v_at + v_width;
+        }
+        w_claims?.add(ArClaim(indexNumber(s_bytes, v_at, v_end, v_width, v_bsd), v_label));
+        v_i = v_i + 1;
+    }
+}
+
+class ArchiveState {
+    int64 v_remaining;
+    int64 v_members;
+    int64 v_claims;
+    List<string> e_paths;
+    Map<string,int64> e_loaded;
+    constructor() {
+        this.v_remaining = v_documentLimit;
+        this.v_members = 0;
+        this.v_claims = 0;
+        this.e_paths = new List<string>();
+        this.e_loaded = new Map<string,int64>();
+    }
+    // Only a regular archive selected at a distinct member offset may
+    // repeat. Charge its size once. Its prior local buffer has expired.
+    // A fresh read must still pass the original digest and size checks.
+    void account(string v_path,int64 v_n,int64 v_offset) {
+        int64? v_previous = this?.e_loaded?.[v_path];
+        if (v_previous != null) {
+            if (v_offset == 0 || v_previous != v_n) { throw ReviewError("duplicate or changed thin member"); }
+            return;
+        }
+        int64 v_size = this?.v_remaining ?? throw ReviewError("expired archive");
+        if (v_n < 0 || v_n > v_size) { throw ReviewError("archive traversal budget exceeded"); }
+        this?.e_loaded?.insert(v_path,v_n);
+        this?.v_remaining = v_size - v_n;
+    }
+    void visit(int64 v_count) {
+        int64 v_total = (this?.v_claims ?? 0) + v_count;
+        int64 v_nodes = (this?.v_members ?? 0) + 1;
+        if (v_nodes > 4096 || v_total > 8192) { throw ReviewError("archive traversal budget exceeded"); }
+        this?.v_claims = v_total;
+        this?.v_members = v_nodes;
+    }
+}
+
+int64 archiveKind(const NativeBuffer s_data, int64 v_first, int64 v_end) {
+    if (v_end - v_first < 8 || s_data[v_first] != 33 || s_data[v_first+1] != 60) { return 0; }
+    string v_magic = text.decodeUtf8(s_data, v_first, 8);
+    if (v_magic == "!<arch>\n") { return 1; }
+    if (v_magic == "!<thin>\n") { return 2; }
+    return 0;
+}
+
+void archiveNames(const NativeBuffer s_data, int64 v_first, int64 v_end, Map<int64,string> w_names) {
+    int64 v_i = v_first;
+    while (v_i + 1 < v_end) {
+        int64 v_start = v_i;
+        while (v_i + 1 < v_end && !(s_data[v_i] == 47 && s_data[v_i + 1] == 10)) { v_i = v_i + 1; }
+        if (v_i + 1 >= v_end || v_i == v_start || v_i - v_start >= 4096 || w_names?.count() == 4096) {
+            throw ReviewError("invalid thin archive name table");
+        }
+        string v_name = text.decodeUtf8(s_data, v_start, v_i - v_start);
+        final string v_key = portableName(v_name);
+        w_names?.insert(v_start - v_first, v_name);
+        v_i = v_i + 2;
+    }
+}
+
+string archiveMemberPath(string v_dir, string v_label) {
+    string v_folder = v_dir;
+    string v_rest = v_label;
+    while (v_rest.contains("/")) {
+        int64 v_at = v_rest.indexOf("/");
+        v_folder = paths.join(v_folder, v_rest.slice(0, v_at));
+        if (paths.identity(v_folder) != paths.identity(paths.canonical(v_folder))) { throw ReviewError("linked thin input"); }
+        v_rest = v_rest.slice(v_at+1, v_rest.codePointCount());
+    }
+    return checkedFile(v_folder, v_rest);
+}
+
+void archiveWalk(Toolchain w_tool, ArchiveState w_state, string v_path, const NativeBuffer s_data, int64 v_first,
+                 int64 v_end, int64 v_depth, int64 v_selected, int64 v_expected, List<string> w_result) {
+    if (v_depth > 16) { throw ReviewError("archive nesting limit"); }
+    int64 v_kind = archiveKind(s_data, v_first, v_end);
+    if (v_kind == 0) { throw ReviewError("expected indexed native archive, no bitcode or LTO"); }
+    bool v_thin = v_kind == 2;
+    Map<int64,string> s_names = new Map<int64,string>();
+    Set<string> s_used = new Set<string>();
+    List<ArClaim> s_index = new List<ArClaim>();
+    int64 v_claimed = 0;
+    bool v_found = false;
+    int64 v_pos = v_first + 8;
+    while (v_pos < v_end) {
+        process.checkpoint();
+        int64 v_at = v_pos - v_first;
+        if (v_pos > v_end - 60 || s_data[v_pos+58] != 96 || s_data[v_pos+59] != 10) { throw ReviewError("invalid archive member header"); }
+        string v_label = text.decodeUtf8(s_data, v_pos, 16).trim();
+        int64 v_size = archiveDecimal(text.decodeUtf8(s_data, v_pos + 48, 10).trim());
+        if (v_size == 0) { throw ReviewError("invalid archive member size"); }
+        v_pos = v_pos + 60;
+        int64 v_start = v_pos;
+        int64 v_stop = v_pos;
+        if (!v_thin || v_at == 8 || v_label == "//") {
+            if (v_size > v_end - v_pos) { throw ReviewError("truncated archive member"); }
+            v_stop = v_pos + v_size;
+            v_pos = v_stop;
+            if ((v_pos - v_first) % 2 == 1) {
+                if (v_pos == v_end || (s_data[v_pos] != 10 && s_data[v_pos] != 0)) { throw ReviewError("invalid archive padding"); }
+                v_pos = v_pos + 1;
+            }
+            if (v_label.startsWith("#1/")) {
+                int64 v_len = archiveDecimal(v_label.trimPrefix("#1/"));
+                if (v_len <= 0 || v_len >= v_size) { throw ReviewError("invalid BSD archive member"); }
+                int64 v_trim = v_len;
+                while (v_trim > 0 && s_data[v_start+v_trim-1] == 0) { v_trim = v_trim - 1; }
+                v_label = text.decodeUtf8(s_data, v_start, v_trim);
+                v_start = v_start + v_len;
+            }
+        }
+        if (v_at == 8) { archiveIndex(s_data, v_start, v_stop, v_label, s_index); continue; }
+        if (v_label == "//") { archiveNames(s_data, v_start, v_stop, s_names); continue; }
+        int64 v_offset = 0;
+        if (v_label.startsWith("/")) {
+            string v_ref = v_label.trimPrefix("/");
+            if (v_ref.contains(":")) {
+                int64 v_sep = v_ref.indexOf(":");
+                v_offset = archiveDecimal(v_ref.slice(v_sep+1, v_ref.codePointCount()));
+                if (!v_thin || v_offset < 8) { throw ReviewError("invalid nested archive offset"); }
+                v_ref = v_ref.slice(0, v_sep);
+            }
+            v_label = s_names[archiveDecimal(v_ref)] ?? throw ReviewError("invalid thin member reference or size");
+        } else {
+            if (v_thin) { throw ReviewError("invalid thin member reference or size"); }
+            v_label = v_label.trimSuffix("/");
+        }
+        string v_key = v_offset.toString() + ":" + v_label;
+        if (v_label == "" || s_used.contains(v_key)) { throw ReviewError("duplicate archive member"); }
+        s_used.add(v_key);
+        List<string> s_symbols = new List<string>();
+        for (ArClaim v_claim in s_index) {
+            if (v_claim.v_offset == v_at) { s_symbols.add(v_claim.v_symbol); }
+        }
+        w_state?.visit(s_symbols.count());
+        v_claimed = v_claimed + s_symbols.count();
+        if (v_selected != 0 && v_selected != v_at) { continue; }
+        if (v_selected != 0 && v_stop - v_start != v_expected) { throw ReviewError("nested archive offset or size mismatch"); }
+        v_found = true;
+        for (string v_symbol in s_symbols) { w_result?.add(v_symbol); }
+        if (v_thin) {
+            string v_external = archiveMemberPath(paths.parent(v_path), v_label);
+            string v_rel = paths.relative(w_tool?.v_root ?? "", v_external);
+            if (w_state?.e_loaded?.containsKey(v_external) != true) {
+                for (Option v_input in w_tool?.e_inputs) {
+                    if (v_input.v_key == v_rel) { throw ReviewError("duplicate thin member " + v_label); }
+                }
+            } else if (v_offset == 0) { throw ReviewError("duplicate thin member"); }
+            w_state?.e_paths?.add(quoted(v_rel));
+            readArchive(w_tool, w_state, v_external, v_depth + 1, v_offset, v_size, s_symbols);
+        } else if (archiveKind(s_data, v_start, v_stop) != 0) {
+            if (archiveKind(s_data, v_start, v_stop) == 2) { throw ReviewError("embedded thin archive lacks a directory"); }
+            List<string> s_actual = new List<string>();
+            archiveWalk(w_tool, w_state, v_path, s_data, v_start, v_stop, v_depth+1, 0, 0, s_actual);
+            matchClaims(s_symbols, s_actual);
+        } else if (w_tool?.v_package != "") { rejectBitcode(s_data, v_start, v_stop); }
+    }
+    if (!v_found || v_claimed != s_index.count()) { throw ReviewError("invalid archive index offset or unused thin member path"); }
+}
+
+void rejectBitcode(const NativeBuffer s_data, int64 v_at, int64 v_end) {
+    if (v_end - v_at >= 4 && ((s_data[v_at] == 66 && s_data[v_at+1] == 67 && s_data[v_at+2] == 192 && s_data[v_at+3] == 222) ||
+        (s_data[v_at] == 222 && s_data[v_at+1] == 192 && s_data[v_at+2] == 23 && s_data[v_at+3] == 11))) {
+        throw ReviewError("prepare bitcode offline, direct LTO is unsupported");
+    }
+}
+
+void matchClaims(List<string> w_expected, List<string> w_actual) {
+    order.sortStrings(w_expected);
+    order.sortStrings(w_actual);
+    if (w_expected?.count() != w_actual?.count()) { throw ReviewError("nested archive index mismatch"); }
+    int64 v_index = 0;
+    for (string v_symbol in w_expected) {
+        if (w_actual?.[v_index] != v_symbol) { throw ReviewError("nested archive index mismatch"); }
+        v_index = v_index + 1;
+    }
+}
+
+void readArchive(Toolchain w_tool, ArchiveState w_state, string v_path, int64 v_depth, int64 v_offset, int64 v_expected, List<string> w_symbols) {
+    string v_id = paths.identity(v_path);
+    int64 v_n = filesystem.info(v_path).v_size;
+    w_state?.account(v_path,v_n,v_offset);
+    NativeBuffer s_data = new NativeBuffer(v_n);
+    if (filesystem.readBytes(v_path, s_data) != v_n) { throw ReviewError("archive changed during capture"); }
+    hash.Sha256 s_hash = new hash.Sha256();
+    s_hash.update(s_data, 0, v_n);
+    w_tool?.record(v_path);
+    if (paths.identity(v_path) != v_id || hash.fileDigest(v_path, v_n) != s_hash.finish()) { throw ReviewError("archive changed during capture"); }
+    int64 v_kind = archiveKind(s_data, 0, v_n);
+    if (v_depth > 0 && ((v_offset == 0 && v_n != v_expected) || (v_offset != 0 && v_kind != 1))) {
+        throw ReviewError("thin member size changed");
+    }
+    // Only thin archives introduce extra pin inputs. For ordinary
+    // archives the driver owns link validation. Delivery inspects both.
+    if (v_depth == 0 && v_kind != 2 && w_tool?.v_package == "") { return; }
+    if (v_depth > 0 && v_kind == 0) {
+        if (w_tool?.v_package != "") { rejectBitcode(s_data, 0, v_n); }
+        return;
+    }
+    List<string> s_actual = new List<string>();
+    archiveWalk(w_tool, w_state, v_path, s_data, 0, v_n, v_depth, v_offset, v_expected, s_actual);
+    if (v_depth > 0) { matchClaims(w_symbols, s_actual); }
+    if (v_depth == 0 && v_kind == 2) {
+        string v_key = paths.relative(w_tool?.v_root ?? "", v_path);
+        w_tool?.e_thin?.add(Option(v_key, "[" + (w_state?.e_paths?.join(",") ?? "") + "]"));
+    }
+}

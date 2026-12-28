@@ -1,0 +1,85 @@
+module zip;
+import std.bytes;
+import std.hash;
+
+public exception ZipError { string v_name; string v_reason; }
+
+// Each entry is a checked slice of the caller's source buffer.
+// Directories have a trailing slash and an empty slice.
+public struct Entry {
+    string v_name;
+    int64 v_offset;
+    int64 v_length;
+}
+
+void _header(bytes.Cursor w_c, NativeBuffer s_out, Entry v_item, int64 v_crc) {
+    w_c?.write(s_out, 20, 2, true);
+    w_c?.write(s_out, 2048, 2, true);
+    w_c?.write(s_out, 0, 2, true);
+    w_c?.write(s_out, 2162688, 4, true);
+    w_c?.write(s_out, v_crc.toUInt64(), 4, true);
+    w_c?.write(s_out, v_item.v_length.toUInt64(), 4, true);
+    w_c?.write(s_out, v_item.v_length.toUInt64(), 4, true);
+    w_c?.write(s_out, v_item.v_name.byteLength().toUInt64(), 2, true);
+    w_c?.write(s_out, 0, 2, true);
+}
+
+public int64 store(List<Entry> w_items, const NativeBuffer s_data, NativeBuffer s_out) {
+    int64 v_count = w_items?.count() ?? -1;
+    if (v_count < 0 || v_count >= 65535) { throw ZipError("", "entry count"); }
+    int64 v_total = 22;
+    List<int64> s_offsets = new List<int64>();
+    List<int64> s_crc = new List<int64>();
+    Set<string> s_seen = new Set<string>();
+    int64 v_i = 0;
+    while (v_i < v_count) {
+        Entry v_e = w_items?.[v_i] ?? Entry("", 0, 0);
+        string v_name = v_e.v_name;
+        if (v_name == "" || v_name.byteLength() >= 65535 || v_name.startsWith("/") ||
+            v_name.containsAny("\\:") || v_name.containsRune(0) || v_name.contains("//") ||
+            ("/" + v_name + "/").contains("/../") || ("/" + v_name + "/").contains("/./") ||
+            s_seen.contains(v_name.trimSuffix("/"))) { throw ZipError(v_name, "name"); }
+        s_seen.add(v_name.trimSuffix("/"));
+        if (v_e.v_length < 0 || v_e.v_length > 4294967295 ||
+            (v_name.endsWith("/") && v_e.v_length > 0)) { throw ZipError(v_name, "length"); }
+        v_total = v_total + 76 + 2 * v_name.byteLength() + v_e.v_length;
+        if (v_total > 4294967295 || v_total > s_out.count()) { throw ZipError(v_name, "capacity"); }
+        s_crc.add(hash.crc32(s_data, v_e.v_offset, v_e.v_length));
+        v_i = v_i + 1;
+    }
+    bytes.Cursor s_c = new bytes.Cursor(v_total);
+    v_i = 0;
+    while (v_i < v_count) {
+        Entry v_local = w_items?.[v_i] ?? Entry("", 0, 0);
+        s_offsets.add(s_c.position());
+        s_c.write(s_out, 67324752, 4, true);
+        _header(s_c, s_out, v_local, s_crc[v_i]);
+        s_c.append(s_out, v_local.v_name);
+        bytes.copyRange(s_data, v_local.v_offset, s_out, s_c.position(), v_local.v_length);
+        s_c.advance(s_out, v_local.v_length);
+        v_i = v_i + 1;
+    }
+    int64 v_start = s_c.position();
+    v_i = 0;
+    while (v_i < v_count) {
+        Entry v_central = w_items?.[v_i] ?? Entry("", 0, 0);
+        s_c.write(s_out, 33639248, 4, true);
+        s_c.write(s_out, 788, 2, true);
+        _header(s_c, s_out, v_central, s_crc[v_i]);
+        s_c.write(s_out, 0, 6, true);
+        if (v_central.v_name.endsWith("/")) { s_c.write(s_out, 1106051088, 4, true); }
+        else { s_c.write(s_out, 2175008768, 4, true); }
+        s_c.write(s_out, s_offsets[v_i].toUInt64(), 4, true);
+        s_c.append(s_out, v_central.v_name);
+        v_i = v_i + 1;
+    }
+    int64 v_size = s_c.position() - v_start;
+    s_c.write(s_out, 101010256, 4, true);
+    s_c.write(s_out, 0, 4, true);
+    s_c.write(s_out, v_count.toUInt64(), 2, true);
+    s_c.write(s_out, v_count.toUInt64(), 2, true);
+    s_c.write(s_out, v_size.toUInt64(), 4, true);
+    s_c.write(s_out, v_start.toUInt64(), 4, true);
+    s_c.write(s_out, 0, 2, true);
+    return s_c.position();
+}

@@ -19,14 +19,38 @@
 #define probe_exit _exit
 #endif
 
-#ifdef COMPILER_PROBE
-/* A source-only project may load all six embedded providers together. */
+#if defined(MEO_AUTHOR_MATRIX)
+/* A full author replay can hold the submitted review and fresh AST together. */
+static void *live[1048576];
+#elif defined(COMPILER_PROBE) || defined(MEO_AST_PROFILE)
+/* Compiler packages and whole Clang ASTs can retain many small strings. */
 static void *live[32768];
 #else
 static void *live[2048];
 #endif
 static size_t live_sizes[sizeof(live) / sizeof(live[0])];
 static size_t live_count;
+#ifdef MEO_AUTHOR_MATRIX
+/* Bucket links use slot + 1 so zero is always the end of the chain.
+   The dense ledger remains authoritative for counts, sizes and cleanup. */
+static unsigned buckets[65536], links[sizeof(live) / sizeof(live[0])];
+static unsigned *ledger_slot(void *ptr) {
+    unsigned *slot = &buckets[((uintptr_t)ptr >> 4) % 65536];
+    while (*slot && live[*slot - 1] != ptr) slot = &links[*slot - 1];
+    return slot;
+}
+static void ledger_add(size_t i) {
+    unsigned *slot = ledger_slot(live[i]);
+    if (*slot) abort();
+    *slot = (unsigned)i + 1;
+    links[i] = 0;
+}
+static void ledger_remove(size_t i) {
+    unsigned *slot = ledger_slot(live[i]);
+    if (*slot != i + 1) abort();
+    *slot = links[i];
+}
+#endif
 static size_t live_bytes;
 static size_t peak_live_bytes;
 static size_t total_allocations;
@@ -71,6 +95,9 @@ static void *track(void *pointer, size_t size) {
     MEO_PROBE_TRACK(live_count, size);
 #endif
     live[live_count] = pointer;
+#ifdef MEO_AUTHOR_MATRIX
+    ledger_add(live_count);
+#endif
     live_sizes[live_count++] = size;
     live_bytes += size;
     ++total_allocations;
@@ -136,7 +163,13 @@ static void probe_free(void *pointer) {
         return;
     /* Arena cleanup usually frees in reverse order. Keep a dense
        prefix so arbitrary release order still detects double frees. */
+#ifdef MEO_AUTHOR_MATRIX
+    size_t slot = *ledger_slot(pointer);
+    if (slot) {
+        size_t i = slot - 1;
+#else
     for (size_t i = live_count; i-- > 0;) {
+#endif
         if (live[i] == pointer) {
             if (live_bytes < live_sizes[i]) {
                 fputs("allocation accounting underflow\n", stderr);
@@ -147,7 +180,14 @@ static void probe_free(void *pointer) {
 #endif
             live_bytes -= live_sizes[i];
             --live_count;
+#ifdef MEO_AUTHOR_MATRIX
+            ledger_remove(i);
+            if (i != live_count) ledger_remove(live_count);
+#endif
             live[i] = live[live_count];
+#ifdef MEO_AUTHOR_MATRIX
+            if (i != live_count) ledger_add(i);
+#endif
             live_sizes[i] = live_sizes[live_count];
             live[live_count] = NULL;
             live_sizes[live_count] = 0;
@@ -237,6 +277,38 @@ static void *locked_realloc(void *ptr, size_t size) {
 #define calloc locked_calloc
 #define free locked_free
 #else
+#ifdef MEO_TRACK_REALLOC
+static void *probe_realloc(void *ptr, size_t size) {
+    if (!ptr) return probe_malloc(size);
+    if (!size) { probe_free(ptr); return NULL; }
+#ifdef MEO_AUTHOR_MATRIX
+    size_t i = *ledger_slot(ptr);
+    if (!i) abort();
+    --i;
+#else
+    size_t i = 0;
+    while (i < live_count && live[i] != ptr) ++i;
+    if (i == live_count) abort();
+#endif
+    if (fail_allocation()) return NULL;
+#ifdef MEO_AUTHOR_MATRIX
+    ledger_remove(i);
+#endif
+    void *next = realloc(ptr, size);
+#ifdef MEO_AUTHOR_MATRIX
+    if (next) live[i] = next;
+    ledger_add(i);
+#endif
+    if (next) {
+        live_bytes = live_bytes - live_sizes[i] + size;
+        live_sizes[i] = size;
+        live[i] = next;
+        if (peak_live_bytes < live_bytes) peak_live_bytes = live_bytes;
+    }
+    return next;
+}
+#define realloc probe_realloc
+#endif
 #define malloc probe_malloc
 #define calloc probe_calloc
 #define free probe_free
@@ -304,6 +376,12 @@ static int fail_worker_start(void);
 #undef calloc
 #define malloc(n) (MEO_PROBE_ALLOCATOR_ORIGIN(__func__, #n), locked_malloc(n))
 #define calloc(n, s) (MEO_PROBE_ALLOCATOR_ORIGIN(__func__, #s), locked_calloc(n, s))
+#endif
+#ifdef MEO_TEST_INTERRUPT
+#include "phase21/hooks.h"
+#endif
+#ifdef MEO_TEST_CHECKPOINTS
+#include "phase20/checkpoints.h"
 #endif
 #define main sample_main
 #include "program.c"
@@ -592,7 +670,13 @@ int MEO_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
     if (setvbuf(stdout, NULL, _IONBF, 0))
         return 101;
 #endif
+#ifdef MEO_AUTHOR_PROBE
+    char *settings[] = {argv[0], getenv("MEO_DENY"), getenv("MEO_REPEAT")};
+    if (!settings[1]) settings[1] = "count";
+    configure_allocation_probe(settings[2] ? 3 : 2, settings);
+#else
     configure_allocation_probe(argc, argv);
+#endif
     if (atexit(check_cleanup))
         return 99;
 #ifdef EMBEDDED_PROBE

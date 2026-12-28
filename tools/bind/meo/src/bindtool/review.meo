@@ -1,0 +1,426 @@
+module bindtool;
+
+import std.json;
+import std.hash;
+import std.console;
+import std.filesystem;
+import std.order;
+import std.process;
+import std.text;
+
+string compactObject(string v_data) {
+    return authorJson(v_data, false, v_data.byteLength() * 6 + 16);
+}
+
+void keyList(json.Document w_doc, json.Node v_parent, List<string> w_keys) {
+    if (w_doc?.kind(v_parent) != json.Kind.Object) { throw ReviewError("expected object"); }
+    json.Node? v_it = w_doc?.first(v_parent);
+    while (v_it != null) {
+        json.Node v_row = v_it ?? v_parent;
+        w_keys?.add(w_doc?.key(v_row) ?? throw ReviewError("expired document"));
+        v_it = w_doc?.next(v_parent, v_row);
+    }
+    order.sortStrings(w_keys);
+}
+
+// The fresh serialization gives an exact upper bound for a matching report.
+// A larger submitted document is a mismatch and still receives a full diff.
+bool matchesReport(json.Document w_doc,json.Node v_report,string v_fresh) {
+    try { return w_doc?.encodeNode(v_report,false,v_fresh.byteLength()) == v_fresh; }
+    catch (json.JsonError v_error) {
+        if (v_error.v_reason != "output limit") { throw v_error; }
+        return false;
+    }
+}
+
+string replayReport(Command w_cmd, string v_root, json.Document w_doc, json.Node v_report, string? v_header) {
+    if (w_doc?.child(v_report, "inspection") == null || w_doc?.child(v_report, "provider") == null) {
+        throw ReviewError("inspect with --provider-version-file before author review");
+    }
+    json.Node v_surface = field(w_doc, v_report, "discovery");
+    List<string> s_symbols = new List<string>();
+    keyList(w_doc, field(w_doc, v_surface, "requested"), s_symbols);
+    string v_version = property(w_doc, field(w_doc, v_report, "provider"), "path");
+    List<string> s_constants = new List<string>();
+    if (w_doc?.child(v_report, "constants") != null) { keyList(w_doc, field(w_doc, v_report, "constants"), s_constants); }
+    List<string> s_roots = new List<string>();
+    json.Node v_dirs = field(w_doc, v_surface, "public_roots");
+    json.Node? v_it = w_doc?.first(v_dirs);
+    while (v_it != null) {
+        json.Node v_dir = v_it ?? v_dirs;
+        s_roots.add(w_doc?.value(v_dir) ?? throw ReviewError("invalid public root"));
+        v_it = w_doc?.next(v_dirs, v_dir);
+    }
+    string? v_delivery = null;
+    if (w_doc?.child(v_report, "delivery") != null) { v_delivery = property(w_doc,field(w_doc,v_report,"delivery"),"config"); }
+    string v_text = inspectHeader(v_root, w_cmd?.v_compiler ?? "", v_header ?? property(w_doc, v_surface, "entry"), v_version, s_symbols, s_constants, s_roots, v_delivery);
+    string v_fresh = authorJson(v_text, false, v_documentLimit);
+    if (!matchesReport(w_doc,v_report,v_fresh)) {
+        json.Document s_after = new json.Document(v_fresh, v_documentLimit, v_documentLimit, 100);
+        throw ReviewError("inspection changed, review affected contracts again: " + changes(w_doc, s_after));
+    }
+    return v_fresh;
+}
+
+string valueSlot(string v_type, string? v_param, bool v_draft) {
+    string v_kind = "value";
+    string v_promise = "Pass by value without retaining storage.";
+    if (v_type == "void") { v_kind = "void"; v_promise = "No result."; }
+    string v_decision = "{\"kind\":" + quoted(v_kind) + "}";
+    if (v_draft) { return v_decision; }
+    string v_extra = "";
+    if (v_param != null) { v_extra = ",\"name\":" + (v_param ?? "null"); }
+    return "{\"decision\":" + v_decision + ",\"promise\":" + quoted(v_promise) + ",\"type\":" + quoted(v_type) + v_extra + "}";
+}
+
+void selectedNames(json.Document w_doc,json.Node v_report,List<string> w_names) {
+    json.Node v_scope = field(w_doc,v_report,"discovery");
+    json.Node v_requested = field(w_doc,v_scope,"requested");
+    if (w_doc?.first(v_requested) != null) { keyList(w_doc,v_requested,w_names); }
+    else { keyList(w_doc,field(w_doc,v_report,"declarations"),w_names); }
+}
+
+string draftSlot(json.Document w_doc, json.Node v_node, bool v_result) {
+    if (part(w_doc,v_node,"pointer_depth") == "0" && w_doc?.child(v_node,"base") != null) {
+        string v_type = property(w_doc,v_node,"base");
+        if (v_type != "void" || v_result) { return valueSlot(v_type,null,true); }
+    }
+    return "{\"kind\":\"?\"}";
+}
+
+string draftChoices(json.Document w_doc, json.Node v_report) {
+    List<string> s_names = new List<string>();
+    selectedNames(w_doc,v_report,s_names);
+    json.Node v_api = field(w_doc, field(w_doc, v_report, "discovery"), "api");
+    List<Option> s_rows = new List<Option>();
+    for (string v_name in s_names) {
+        if (w_doc?.child(v_api,v_name) == null) { s_rows.add(Option(v_name,"{}")); continue; }
+        json.Node v_function = field(w_doc,v_api,v_name);
+        if (property(w_doc,v_function,"kind") != "FunctionDecl" || part(w_doc,v_function,"prototype") != "true" ||
+            part(w_doc,v_function,"variadic") == "true" || property(w_doc,v_function,"convention") != "cdecl") {
+            s_rows.add(Option(v_name,"{}"));
+            continue;
+        }
+        json.Node v_args = field(w_doc,v_function,"parameters");
+        json.Node? v_next = w_doc?.first(v_args);
+        List<string> s_slots = new List<string>();
+        while (v_next != null) {
+            json.Node v_arg = v_next ?? v_args;
+            s_slots.add(draftSlot(w_doc,v_arg,false));
+            v_next = w_doc?.next(v_args,v_arg);
+        }
+        s_rows.add(Option(v_name, "{\"call\":{\"blocking\":\"?\",\"errors\":\"?\",\"thread\":\"?\"},\"result\":" +
+            draftSlot(w_doc,field(w_doc,v_function,"result"),true) + ",\"parameters\":[" + s_slots.join(",") + "]}"));
+    }
+    return "{\"schema\":1,\"inspection\":" + part(w_doc, v_report, "inspection") + ",\"rules\":{},\"functions\":" + pairsObject(s_rows) + "}";
+}
+
+struct Resolution {
+    string v_value;
+    string v_provenance;
+}
+
+Resolution resolveChoice(json.Document w_doc, json.Node v_spec, json.Node v_rules, Set<string> w_used) {
+    if (w_doc?.kind(v_spec) != json.Kind.Object) { throw ReviewError("expected an explicit decision"); }
+    if (w_doc?.child(v_spec, "use") == null) { return Resolution(fragment(w_doc, v_spec), ""); }
+    string v_name = property(w_doc, v_spec, "use");
+    if (part(w_doc, v_spec, "use") != quoted(v_name)) { throw ReviewError("expected rule name"); }
+    json.Node v_rule = w_doc?.child(v_rules, v_name) ?? throw ReviewError("unknown rule '" + v_name + "'");
+    if (!cIdentifier(v_name) || w_doc?.kind(v_rule) != json.Kind.Object || w_doc?.first(v_rule) == null ||
+        w_doc?.child(v_rule,"use") != null || w_doc?.child(v_rule,"override") != null || w_doc?.child(v_rule,"reason") != null) {
+        throw ReviewError(v_name + ": expected a named, non-recursive decision rule");
+    }
+    w_used?.add(v_name);
+    string v_prefix = ",\"rule\":" + quoted(v_name);
+    string v_base = "{\"use\":" + quoted(v_name);
+    if (w_doc?.child(v_spec, "override") == null) {
+        if (fragment(w_doc, v_spec) != compactObject(v_base + "}")) { throw ReviewError("reason without override"); }
+        return Resolution(fragment(w_doc, v_rule), v_prefix);
+    }
+    string v_reason = property(w_doc, v_spec, "reason");
+    string v_token = v_reason.trim().toLower();
+    if (v_token == "" || v_token == "unknown" || v_token == "?" || v_token == "todo" || v_token == "unspecified") {
+        throw ReviewError("a specific reason is required");
+    }
+    json.Node v_patch = field(w_doc, v_spec, "override");
+    List<string> s_keys = new List<string>();
+    keyList(w_doc, v_patch, s_keys);
+    if (s_keys.count() == 0) { throw ReviewError("empty rule override"); }
+    if (fragment(w_doc, v_spec) != compactObject(v_base + ",\"override\":" + fragment(w_doc,v_patch) +
+        ",\"reason\":" + quoted(v_reason) + "}")) { throw ReviewError("unknown or conflicting review fields"); }
+    List<Option> s_pairs = new List<Option>();
+    List<string> s_fields = new List<string>();
+    keyList(w_doc, v_rule, s_fields);
+    for (string v_field in s_fields) {
+        if (!s_keys.contains(v_field)) { s_pairs.add(Option(v_field,part(w_doc,v_rule,v_field))); }
+    }
+    for (string v_key in s_keys) { s_pairs.add(Option(v_key,part(w_doc,v_patch,v_key))); }
+    return Resolution(compactObject(pairsObject(s_pairs)), v_prefix + ",\"overridden\":" + textArray(s_keys) + ",\"reason\":" + quoted(v_reason));
+}
+
+string decisionOrigin(json.Document w_doc,json.Node v_surface,json.Node v_api,string v_name) {
+    json.Node v_requests = field(w_doc,v_surface,"requested");
+    json.Node? v_request = w_doc?.child(v_requests,v_name);
+    json.Node? v_where = null;
+    if (v_request != null) { v_where = w_doc?.child(v_request ?? v_requests,"location"); }
+    if (v_where == null && w_doc?.child(v_api,"sites") != null) {
+        json.Node v_site = w_doc?.first(field(w_doc,v_api,"sites")) ?? throw ReviewError("missing declaration site");
+        v_where = field(w_doc,v_site,"location");
+    }
+    if (v_where == null) { return property(w_doc,v_surface,"entry"); }
+    json.Node v_loc = v_where ?? v_surface;
+    return property(w_doc,v_loc,"file") + ":" + property(w_doc,v_loc,"line") + ":" + property(w_doc,v_loc,"column");
+}
+
+string reviewedDirect(json.Document w_report, json.Node v_api, string v_name, json.Document w_doc, json.Node v_choice,
+                      List<string> w_selected, json.Node v_rules, Set<string> w_used,string v_origin,
+                      Set<string> w_locals, Set<string> w_externals,json.Node v_surfaceApi) {
+    string v_source = "{\"source\":" + quoted(v_origin);
+    string v_skip = "exclude";
+    string v_outcome = "rejection";
+    if (w_doc?.child(v_choice, "manual") != null) { v_skip = "manual"; v_outcome = "manual adapter"; }
+    if (w_doc?.child(v_choice, v_skip) != null) {
+        string v_reason = property(w_doc, v_choice, v_skip);
+        string v_test = v_reason.trim().toLower();
+        if (v_test == "" || v_test == "?" || v_test == "unknown" || v_test == "todo" || v_test == "unspecified" ||
+            fragment(w_doc, v_choice) != compactObject("{" + quoted(v_skip) + ":" + quoted(v_reason) + "}")) {
+            throw ReviewError("a specific reason is required");
+        }
+        return v_source + "," + quoted(v_skip) + ":" + quoted(v_reason) + ",\"binding\":{\"reason\":" + quoted(v_reason) +
+            ",\"outcome\":" + quoted(v_outcome) + "}}";
+    }
+    if (w_doc?.child(v_choice,"accessors") != null) {
+        obligation(w_doc?.child(v_choice,"owner") == null && w_doc?.child(v_choice,"byte_adapter") == null,"conflicting adapter settings");
+    }
+    Resolution v_resolved = resolveChoice(w_doc,field(w_doc,v_choice,"call"),v_rules,w_used);
+    json.Document s_call = new json.Document(v_resolved.v_value, v_documentLimit, v_documentLimit, 100);
+    obligation(part(w_report,v_api,"prototype") == "true" && part(w_report,v_api,"variadic") != "true" &&
+        property(w_report,v_api,"convention") == "cdecl","expected a fixed C prototype");
+    json.Node v_call = s_call.root();
+    string v_block = property(s_call, v_call, "blocking");
+    string v_thread = property(s_call, v_call, "thread");
+    string v_errors = "";
+    string v_errorJson = part(s_call,v_call,"errors");
+    json.Node v_status = field(w_report,v_api,"result");
+    if (v_errorJson.startsWith("{")) {
+        json.Node v_errorNode = field(s_call,v_call,"errors");
+        json.Node v_list = field(s_call,v_errorNode,"success");
+        obligation(property(w_report,v_status,"base") == "int" && part(w_report,v_status,"pointer_depth") == "0" &&
+            s_call.kind(v_list) == json.Kind.Array && v_errorJson == "{\"success\":" + fragment(s_call,v_list) + "}","expected C int result codes");
+        Set<int64> s_codes = new Set<int64>();
+        json.Node? v_nextCode = s_call.first(v_list);
+        while (v_nextCode != null) {
+            json.Node v_node = v_nextCode ?? v_list;
+            int64 v_code = fragment(s_call,v_node).tryParseInt64() ?? throw ReviewError("expected C int");
+            obligation(v_code >= -2147483648 && v_code <= 2147483647 && !s_codes.contains(v_code),"invalid or duplicate C int");
+            s_codes.add(v_code);
+            v_nextCode = s_call.next(v_list,v_node);
+        }
+        obligation(s_codes.count() != 0,"missing success codes");
+    } else {
+        v_errors = property(s_call,v_call,"errors");
+        obligation(v_errorJson == quoted(v_errors),"expected error policy");
+        reviewedPredicate(w_report,v_status,v_errors,false);
+    }
+    string v_local = v_name;
+    string v_alias = "";
+    if (w_doc?.child(v_choice,"name") != null) {
+        v_local = property(w_doc,v_choice,"name");
+        obligation(identifier(v_local),"expected a Meo binding name");
+        v_alias = ",\"name\":" + quoted(v_local);
+    }
+    if (w_doc?.child(v_choice,"accessors") != null) { v_alias = v_alias + ",\"accessors\":" + part(w_doc,v_choice,"accessors"); }
+    if (w_doc?.child(v_choice,"macro") != null) { v_alias = v_alias + ",\"macro\":" + part(w_doc,v_choice,"macro"); }
+    if (w_doc?.child(v_choice,"variadic") != null) { v_alias = v_alias + ",\"variadic\":" + part(w_doc,v_choice,"variadic"); }
+    if (w_doc?.child(v_choice,"owner") != null) { v_alias = v_alias + ",\"owner\":" + part(w_doc,v_choice,"owner"); }
+    if (w_doc?.child(v_choice,"byte_adapter") != null) { v_alias = v_alias + ",\"byte_adapter\":" + part(w_doc,v_choice,"byte_adapter"); }
+    if (v_block != "never" && v_block != "may-block") { throw ReviewError("invalid blocking"); }
+    if (v_thread != "owner" && v_thread != "any" && v_thread != "main") { throw ReviewError("invalid thread"); }
+    string v_policy = "{\"errors\":" + v_errorJson + ",\"thread\":" + quoted(v_thread) + ",\"blocking\":" + quoted(v_block) + "}";
+    if (v_resolved.v_value != compactObject(v_policy) ||
+        fragment(w_doc,v_choice) != compactObject("{\"call\":" + part(w_doc,v_choice,"call") +
+        ",\"parameters\":" + part(w_doc,v_choice,"parameters") + ",\"result\":" + part(w_doc,v_choice,"result") + v_alias + "}")) {
+        throw ReviewError("expected explicit value decisions");
+    }
+    CheckedSlots v_slots = reviewedSlots(w_report,v_api,w_doc,v_choice,v_rules,w_used,v_errors);
+    string v_scalar = "false";
+    if (property(w_report,v_api,"classification") == "scalar-candidate") { v_scalar = "true"; }
+    string v_out = "direct binding";
+    if (part(w_report,v_api,"requires_wrapper") == "true") { v_out = "generated adapter"; }
+    if (v_slots.v_wrapper) { v_out = "generated adapter"; }
+    if (w_doc?.child(v_choice,"byte_adapter") != null) {
+        v_out = "generated adapter";
+        try { bytePlan(w_doc,field(w_doc,v_choice,"byte_adapter"),w_report,v_api,v_slots.v_json,v_errors); v_slots.v_reason = ""; }
+        catch (ReviewError v_byte) { v_slots.v_reason = v_byte.v_message; }
+    }
+    string v_external = v_name;
+    if (v_out == "generated adapter") { v_external = "meo_wrap_" + v_name; }
+    string v_binding = "{\"outcome\":" + quoted(v_out) + ",\"local\":" + quoted(v_local) + ",\"external\":" + quoted(v_external) + "}";
+    if (!identifier(v_local)) {
+        v_binding = "{\"outcome\":\"rejection\",\"reason\":\"supply a valid local name\"}";
+    } else if (w_report?.child(v_api,"attributes") != null || w_report?.child(v_api,"parameter_attributes") != null) {
+        v_binding = "{\"outcome\":\"rejection\",\"reason\":\"unreviewed ABI attributes\"}";
+    } else if (v_slots.v_reason != "") { v_binding = "{\"outcome\":\"rejection\",\"reason\":" + quoted(v_slots.v_reason) + "}"; }
+    else {
+        List<Option> s_exports = new List<Option>();
+        s_exports.add(Option(v_local,v_external));
+        string v_extra = "";
+        string v_failed = "";
+        try { v_extra = recordPreview(w_report,v_surfaceApi,v_api,w_doc,v_choice,v_slots.v_json,s_exports); }
+        catch (ReviewError v_layout) { v_failed = v_layout.v_message; }
+        if (v_failed != "") { v_binding = "{\"outcome\":\"rejection\",\"reason\":" + quoted(v_failed) + "}"; }
+        else {
+            if (v_extra != "") { v_binding = v_binding.slice(0,v_binding.lastIndexOf("}")) + v_extra + "}"; }
+            for (Option v_export in s_exports) {
+                obligation(w_locals?.contains(v_export.v_key) == false && w_externals?.contains(v_export.v_value) == false,"duplicate binding name");
+                w_locals?.add(v_export.v_key);
+                w_externals?.add(v_export.v_value);
+            }
+        }
+    }
+    w_selected?.add(v_name);
+    return v_source + v_alias + ",\"signature\":" + part(w_report, v_api, "spelling") + ",\"scalar_candidate\":" + v_scalar + ",\"call\":{\"decision\":" +
+        v_policy + v_resolved.v_provenance + "}," + v_slots.v_json + ",\"binding\":" + v_binding + "}";
+}
+
+string expandDirect(json.Document w_report, json.Node v_report, json.Document w_doc, json.Node v_choices, List<string> w_selected) {
+    string v_id = part(w_report, v_report, "inspection");
+    if (part(w_doc,v_choices,"schema") != "1") { throw ReviewError("expected review schema 1"); }
+    if (part(w_doc, v_choices, "inspection") != v_id) { throw ReviewError("decisions refer to a different inspection, review changes before updating"); }
+    json.Node v_functions = field(w_doc, v_choices, "functions");
+    json.Node v_rules = field(w_doc,v_choices,"rules");
+    List<string> s_keys = new List<string>();
+    keyList(w_doc,v_rules,s_keys);
+    Set<string> s_used = new Set<string>();
+    if (fragment(w_doc, v_choices) != compactObject("{\"schema\":1,\"inspection\":" + v_id + ",\"rules\":" + fragment(w_doc,v_rules) + ",\"functions\":" +
+        fragment(w_doc, v_functions) + "}")) { throw ReviewError("unknown or conflicting review fields"); }
+    List<string> s_names = new List<string>();
+    List<string> s_choices = new List<string>();
+    selectedNames(w_report,v_report,s_names);
+    keyList(w_doc, v_functions, s_choices);
+    if (s_names.count() == 0) { throw ReviewError("no selected functions, inspect with --symbols"); }
+    Set<string> s_selectedNames = new Set<string>();
+    for (string v_selected in s_names) { s_selectedNames.add(v_selected); }
+    for (string v_supplied in s_choices) {
+        if (!s_selectedNames.contains(v_supplied)) { throw ReviewError("unrequested decision " + v_supplied); }
+    }
+    json.Node v_api = field(w_report, field(w_report, v_report, "discovery"), "api");
+    List<Option> s_entries = new List<Option>();
+    Set<string> s_locals = new Set<string>();
+    Map<string,string> s_textLayouts = new Map<string,string>();
+    Set<string> s_externals = new Set<string>();
+    json.Node v_surface = field(w_report,v_report,"discovery");
+    for (string v_name in s_names) {
+        json.Node v_item = w_report?.child(v_api,v_name) ?? v_surface;
+        string v_origin = decisionOrigin(w_report,v_surface,v_item,v_name);
+        try {
+            json.Node v_choice = w_doc?.child(v_functions,v_name) ?? throw ReviewError("missing explicit function decision or exclusion");
+            if (w_doc?.child(v_choice,"macro") != null || w_doc?.child(v_choice,"variadic") != null) {
+                obligation(w_doc?.child(v_choice,"accessors") == null && w_doc?.child(v_choice,"owner") == null &&
+                    w_doc?.child(v_choice,"byte_adapter") == null && (w_doc?.child(v_choice,"macro") == null || w_doc?.child(v_choice,"variadic") == null),"conflicting adapter settings");
+                json.Document s_fixed = new json.Document(fixedProfile(w_report,v_surface,v_item,v_name,w_doc,v_choice),v_documentLimit,v_documentLimit,100);
+                s_entries.add(Option(v_name,reviewedDirect(s_fixed,s_fixed.root(),v_name,w_doc,v_choice,w_selected,v_rules,s_used,v_origin,s_locals,s_externals,s_fixed.root())));
+                continue;
+            }
+            if (w_doc?.child(v_choice,"reply") != null) {
+                string v_reply = replyPreview(w_doc,v_choice,v_name,w_report,v_api,v_origin,s_textLayouts);
+                reserveExport(s_locals,s_externals,v_name,v_name);
+                s_entries.add(Option(v_name,v_reply));
+                w_selected?.add(v_name);
+                continue;
+            }
+            string v_protocol = "";
+            if (w_doc?.child(v_choice,"events") != null) { v_protocol = "events"; }
+            if (w_doc?.child(v_choice,"worker") != null) { v_protocol = "worker"; }
+            if (w_doc?.child(v_choice,"event_for") != null) { v_protocol = "event_for"; }
+            if (w_doc?.child(v_choice,"worker_for") != null) { v_protocol = "worker_for"; }
+            if (v_protocol != "") {
+                s_entries.add(Option(v_name,protocolPreview(w_doc,v_functions,v_choice,v_name,v_protocol,
+                    w_report,v_api,v_origin,s_locals,s_externals)));
+                w_selected?.add(v_name);
+                continue;
+            }
+            s_entries.add(Option(v_name, reviewedDirect(w_report,v_item,v_name,w_doc,field(w_doc,v_functions,v_name),
+                w_selected,v_rules,s_used,v_origin,s_locals,s_externals,v_api)));
+        } catch (ReviewError v_error) {
+            throw ReviewError(v_origin + ": " + v_name + ": " + v_error.v_message);
+        }
+    }
+    if (s_used.count() != s_keys.count()) { throw ReviewError("unused decision rules"); }
+    string v_contracts = pairsObject(s_entries);
+    checkReleaseGraph(v_contracts,w_report,v_api,s_names,s_locals);
+    return v_contracts;
+}
+
+void authorCommand(Command w_cmd, string v_root) {
+    string v_action = w_cmd?.v_action ?? "";
+    string v_input = w_cmd?.e_args?.[0] ?? "";
+    string v_output = w_cmd?.e_args?.[1] ?? "";
+    string? v_header = null;
+    if (v_action == "generate" || v_action == "generate-package") {
+        v_header = v_input;
+        v_input = w_cmd?.get("review") ?? throw ReviewError("missing field review");
+    }
+    json.Document s_doc = new json.Document(filesystem.readText(v_input, v_documentLimit), v_documentLimit, v_documentLimit, 100);
+    json.Node v_top = s_doc.root();
+    checkNumbers(s_doc, v_top);
+    json.Node v_report = v_top;
+    if (v_header != null) {
+        if (s_doc.child(v_top, "review_id") == null) { throw ReviewError("run review first, the old header-wide answers are insufficient"); }
+        List<string> s_fields = new List<string>();
+        keyList(s_doc,v_top,s_fields);
+        obligation(s_fields.join(" ") == "contracts decisions report review_id schema","unknown or conflicting review fields");
+        obligation(part(s_doc,v_top,"schema") == "1","expected review schema 1");
+        v_report = field(s_doc, v_top, "report");
+    }
+    string v_fresh = replayReport(w_cmd, v_root, s_doc, v_report, v_header);
+    if (v_action == "draft") {
+        string v_draft = authorJson(draftChoices(s_doc, v_report), true, v_documentLimit);
+        obligation(!publicationHook("MEO_BIND_FAIL_ALLOCATION"),"allocation failed");
+        obligation(!publicationHook("MEO_BIND_INTERRUPT_PUBLICATION"),"interrupted before draft publication");
+        try { putText(v_output, v_draft, true); }
+        catch (filesystem.FileError v_write) { throw ReviewError("cannot create draft, choose a new output path"); }
+        return;
+    }
+    string v_data = "";
+    if (v_header == null) { v_data = filesystem.readText(w_cmd?.get("decisions") ?? throw ReviewError("missing field decisions"), v_documentLimit); }
+    else { v_data = part(s_doc, v_top, "decisions"); }
+    json.Document s_choices = new json.Document(v_data, v_documentLimit, v_documentLimit, 100);
+    checkNumbers(s_choices, s_choices.root());
+    List<string> s_symbols = new List<string>();
+    string v_contracts = expandDirect(s_doc, v_report, s_choices, s_choices.root(), s_symbols);
+    // Each component is already canonical. Preserve sorted top-level keys
+    // without parsing and encoding the entire Clang report a second time.
+    string v_checkedContracts = authorJson(v_contracts,false,v_documentLimit);
+    string v_body = "{\"contracts\":"+v_checkedContracts+",\"decisions\":"+fragment(s_choices,s_choices.root())+
+        ",\"report\":"+v_fresh+",\"schema\":1}";
+    obligation(v_body.byteLength() <= v_documentLimit,"document too large");
+    string v_reviewId = quoted(hash.sha256(v_body));
+    if (v_header == null) {
+        string v_approved = v_body.slice(0,v_body.codePointCount()-1)+",\"review_id\":"+v_reviewId+"}";
+        string v_stdout = authorJson(v_contracts, true, v_documentLimit);
+        putText(v_output, authorJson(v_approved, true, v_documentLimit), false);
+        console.writeExact(v_stdout);
+        return;
+    }
+    // The closed envelope and schema were checked before replay. The report
+    // matched fresh discovery and the submitted decisions drove expansion.
+    if (part(s_doc,v_top,"contracts") != v_checkedContracts) { throw ReviewError("expanded contracts changed"); }
+    if (part(s_doc,v_top,"review_id") != v_reviewId) { throw ReviewError("approved review changed"); }
+    if (v_action == "generate-package") {
+        generatePackage(w_cmd,v_root,v_header ?? throw ReviewError("missing header"),v_output,s_doc,v_top);
+        return;
+    }
+    if (s_symbols.count() == 0) { throw ReviewError("no reviewed scalar declarations"); }
+    json.Node v_decls = field(s_doc, v_report, "declarations");
+    List<string> s_lines = new List<string>();
+    for (string v_name in s_symbols) {
+        json.Node v_entry = field(s_doc,field(s_doc,v_top,"contracts"),v_name);
+        if (part(s_doc,v_entry,"scalar_candidate") != "true" || s_doc.child(v_entry,"name") != null ||
+            property(s_doc,field(s_doc,v_entry,"binding"),"outcome") != "direct binding" || s_doc.child(v_decls,v_name) == null) {
+            throw ReviewError(property(s_doc,v_entry,"source") + ": " + v_name + ": reviewed contract requires an adapter, cannot emit scalar binding");
+        }
+        s_lines.add(property(s_doc, v_decls, v_name));
+    }
+    putText(v_output, s_lines.join("\n") + "\n", false);
+}

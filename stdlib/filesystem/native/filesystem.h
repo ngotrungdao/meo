@@ -848,8 +848,8 @@ static int64_t meoFsSaveSpace(void *scratch, int64_t n) {
     return fs_finish(scratch, result);
 }
 
-static int64_t meoFsSaveText(void *scratch, int64_t n, const void *bytes, int64_t size,
-                             void *work, int64_t space) {
+static int64_t fs_publish(void *scratch, int64_t n, const void *bytes, int64_t size,
+                             void *work, int64_t space, int replace) {
     FsResult result = {0};
 #ifdef _WIN32
     FsPath path = {scratch, n};
@@ -871,7 +871,7 @@ static int64_t meoFsSaveText(void *scratch, int64_t n, const void *bytes, int64_
         return fs_finish(scratch, result);
     }
     memset(record, 0, header);
-    record->replace = 1;
+    record->replace = replace;
     record->name_bytes = length * sizeof(wchar_t);
     size_t rename_size = header + record->name_bytes + sizeof(wchar_t);
     size_t directory = (size_t)(part - record->name);
@@ -936,15 +936,25 @@ static int64_t meoFsSaveText(void *scratch, int64_t n, const void *bytes, int64_
         result.operation = FS_ERR_TYPE; result.code = EINVAL;
     }
     fs_write_all(file, bytes, size, &result);
-    if (!result.operation && rename(temporary, target)) {
+    if (!result.operation && (replace ? rename(temporary, target) : link(temporary, target))) {
         result.operation = FS_ERR_RENAME; result.code = errno;
     }
-    if (result.operation && unlink(temporary)) {
+    if ((result.operation || !replace) && unlink(temporary)) {
         fs_save_failure(errno, temporary, (FsPath){0});
     }
     fs_posix_file_close(file, &result);
 #endif
     return fs_finish(scratch, result);
+}
+
+static int64_t meoFsSaveText(void *scratch, int64_t n, const void *bytes, int64_t size,
+                             void *work, int64_t space) {
+    return fs_publish(scratch, n, bytes, size, work, space, 1);
+}
+
+static int64_t meoFsPublishNew(void *scratch, int64_t n, const void *bytes, int64_t size,
+                             void *work, int64_t space) {
+    return fs_publish(scratch, n, bytes, size, work, space, 0);
 }
 
 // meo:end

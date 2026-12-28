@@ -204,7 +204,7 @@ int meo_windows_clang_generated_command_profile(const MeoWindowsClang *toolchain
         L"%ls-std=c99 %ls-c -x c \"%ls\" -o \"%ls\"",
         toolchain->executable, toolchain->sysroot,
         profile == MEO_BUILD_PROFILE_DEBUG ? L"-g -O0 -DMEO_RUNTIME_VALIDATE " : L"",
-        library ? L"-DMEO_LIBRARY_RUNTIME " : L"",
+        library ? L"-DMEO_LIBRARY_RUNTIME " : L"-DMEO_WINDOWS_WMAIN ",
         source, object) >= 0;
 }
 
@@ -225,7 +225,7 @@ int meo_windows_clang_executable_command_profile(const MeoWindowsClang *toolchai
         return 0;
     return meo_wide_format(command, capacity,
         L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
-        L"--ld-path=\"%ls\" -rtlib=libgcc -static %ls-std=c99 -Wl,--dynamicbase "
+        L"--ld-path=\"%ls\" -rtlib=libgcc -static -municode -UUNICODE -DMEO_WINDOWS_WMAIN %ls-std=c99 -Wl,--dynamicbase "
         L"-o \"%ls\" -x c \"%ls\"",
         toolchain->executable, toolchain->sysroot, toolchain->linker,
         profile == MEO_BUILD_PROFILE_DEBUG ? L"-g -O0 -DMEO_RUNTIME_VALIDATE " : L"",
@@ -250,7 +250,7 @@ int meo_windows_clang_native_command(const MeoWindowsClang *toolchain, wchar_t *
         L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
         L"--ld-path=\"%ls\" -rtlib=libgcc -static -Wl,--dynamicbase -Wl,--icf=none "
         L"-Wl,--no-gc-sections %ls-o \"%ls\" -x none \"%ls\"",
-        toolchain->executable, toolchain->sysroot, toolchain->linker, library ? L"-shared " : L"", output, object);
+        toolchain->executable, toolchain->sysroot, toolchain->linker, library ? L"-shared " : L"-municode ", output, object);
     if (written < 0)
         return 0;
     size_t used = (size_t)written;

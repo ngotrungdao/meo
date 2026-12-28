@@ -12,6 +12,7 @@
 · [Phase 19 — Practical C interoperability](#phase-19--practical-c-interoperability)
 · [Phase 19A — Final declarations and single assignment](#phase-19a--final-declarations-and-single-assignment)
 · [Phase 20 — Standard library foundations for meo-bind](#phase-20--standard-library-foundations-for-meo-bind)
+· [Phase 21 — Rewrite meo-bind in Meo](#phase-21--rewrite-meo-bind-in-meo)
 
 ## 11.1 — Pin the baseline
 
@@ -5470,14 +5471,24 @@ cleanup, compatibility and three-host verification requirements.
 
 ## Phase 20 — Standard library foundations for meo-bind
 
-**Planned. Start with 20.1.** Phase 20 delivers reusable libraries and
+**Complete. All 82 steps verified for revision 51.** See the
+[package guide](guides/standard-foundations.md) and the [measurements and
+14-command migration table](records/phase-20/foundations.md). Thirteen installed
+projects passed on Windows x64, WSL Linux x64 and experimental macOS arm64.
+Five focused probes finished with zero tracked bytes after allocation denial.
+The native failure controls include a secondary close failure, provider
+failure, nonempty directory and child-tree timeout. The
+[final gate verification](records/phase-20/foundations.md#final-gate-verification)
+records the approved synchronous launch limit and package-only TOML diagnostics.
+
+Phase 20 delivers reusable libraries and
 small Meo projects that prove they can do the work of the current author
 tool. Phase 21 replaces the tool after command parity. Keep the installed
 C++ executable as the reference until that comparison passes.
 
 ### What the current tool needs
 
-| Source | Available today | Gap to prove |
+| Source | Before revision 51 | Capability under test |
 | --- | --- | --- |
 | [Command dispatch](../tools/bind/main.cpp) and [host](../tools/bind/host.cpp) | [Process](../stdlib/process/src/process/api.meo) exposes arguments, exit status and child pipes. Console supports separate errors. | Executable discovery, child working directory, controlled environment, bounded capture, interruption and descendant cleanup. |
 | [Inventory](../tools/bind/inventory.cpp), [paths](../tools/bind/paths.cpp) and [publication](../tools/bind/publish.cpp) | [Filesystem](../stdlib/filesystem/src/filesystem/api.meo) has offset reads and writes, metadata, directory listing, rename and text saves. | Stable path identities, link policy, bounded tree traversal, exclusive staging and recoverable publication. |
@@ -5516,124 +5527,124 @@ C++ executable as the reference until that comparison passes.
 
 ### 20.1 — Freeze requirements and establish the baseline
 
-- [ ] 20.1.1 Trace all 14 commands from dispatch through inputs, outputs, subprocesses and cleanup. Include repeated options, help, invalid combinations and `verify-constants --finals`.
-- [ ] 20.1.2 Map each operation to an existing API, missing reusable capability, package-local adapter or tool-specific code. Record the owning source file and test.
-- [ ] 20.1.3 Capture small valid and failing fixtures from the [installed workflow](../tests/harness/native_bind_tests.py) and [native matrix](../tests/harness/native_bind_matrix.py). Retain the pinned canvas, SQLite and LVGL inputs.
-- [ ] 20.1.4 Record exact output bytes, diagnostics, status, file lists, hashes, tool versions and unchanged prior artifacts. Identify host-variable fields explicitly.
-- [ ] 20.1.5 Measure clean build, execution, peak memory, allocation count, installed bytes, open handles and temporary disk use per host. Agree on regression review criteria.
-- [ ] 20.1.6 Prove the harness detects altered bytes, lost diagnostics, a leaked native handle and a damaged prior publication before using it for acceptance.
+- [x] 20.1.1 Trace all 14 commands from dispatch through inputs, outputs, subprocesses and cleanup. Include repeated options, help, invalid combinations and `verify-constants --finals`.
+- [x] 20.1.2 Map each operation to an existing API, missing reusable capability, package-local adapter or tool-specific code. Record the owning source file and test.
+- [x] 20.1.3 Capture small valid and failing fixtures from the [installed workflow](../tests/harness/native_bind_tests.py) and [native matrix](../tests/harness/native_bind_matrix.py). Retain the pinned canvas, SQLite and LVGL inputs.
+- [x] 20.1.4 Record exact output bytes, diagnostics, status, file lists, hashes, tool versions and unchanged prior artifacts. Identify host-variable fields explicitly.
+- [x] 20.1.5 Measure clean build, execution, peak memory, allocation count, installed bytes, open handles and temporary disk use per host. Agree on regression review criteria.
+- [x] 20.1.6 Prove the harness detects altered bytes, lost diagnostics, a leaked native handle and a damaged prior publication before using it for acceptance.
 
 ### 20.2 — Byte buffers and bounded binary I/O
 
-- [ ] 20.2.1 Audit NativeBuffer, existing UTF-8 conversion and filesystem offset operations. List copying, bounds checks and ownership at each boundary.
-- [ ] 20.2.2 Provide checked append, reserve, reset, range copy and comparison. Define overlapping copies, empty ranges and capacity overflow.
-- [ ] 20.2.3 Add bounded cursors for little-endian and big-endian unsigned fields. Preserve the cursor on failure. Use approved adapters where Meo lacks operators.
-- [ ] 20.2.4 Provide chunked reads and complete writes with explicit limits. Distinguish EOF, short progress, truncation, growth and close failure.
-- [ ] 20.2.5 Compare persistent file handles with repeated offset calls for identity and performance. Require deterministic close on every exit if handles are introduced.
-- [ ] 20.2.6 Round-trip binary fixtures containing NUL, invalid UTF-8 and unaligned fields. Deny growth and verify the original buffer remains usable.
+- [x] 20.2.1 Audit NativeBuffer, existing UTF-8 conversion and filesystem offset operations. List copying, bounds checks and ownership at each boundary.
+- [x] 20.2.2 Provide checked append, reserve, reset, range copy and comparison. Define overlapping copies, empty ranges and capacity overflow.
+- [x] 20.2.3 Add bounded cursors for little-endian and big-endian unsigned fields. Preserve the cursor on failure. Use approved adapters where Meo lacks operators.
+- [x] 20.2.4 Provide chunked reads and complete writes with explicit limits. Distinguish EOF, short progress, truncation, growth and close failure.
+- [x] 20.2.5 Compare persistent file handles with repeated offset calls for identity and performance. Require deterministic close on every exit if handles are introduced.
+- [x] 20.2.6 Round-trip binary fixtures containing NUL, invalid UTF-8 and unaligned fields. Deny growth and verify the original buffer remains usable.
 
 ### 20.3 — Text generation and scanning
 
-- [ ] 20.3.1 Profile existing join, formatting and interpolation on representative generated headers and Meo modules. Identify repeated copying.
-- [ ] 20.3.2 Add bounded incremental text output with append, numeric formatting, reset and explicit snapshot semantics. Verify earlier snapshots survive reuse.
-- [ ] 20.3.3 Provide line and token scanning with byte offsets, checked UTF-8 boundaries, CRLF handling and diagnostics for malformed sequences crossing chunks.
-- [ ] 20.3.4 Separate ASCII identifier and decimal scanning from Unicode text operations. Preserve exact spelling and locale-independent generation.
-- [ ] 20.3.5 Replay directive lines, anonymous declaration locations, device names and provider output. Implement format-specific parsers in fixtures. Require evidence before adding a general regex dependency.
-- [ ] 20.3.6 Compare generated bytes, peak memory and allocation counts against the baseline. Check failures during append, formatting and final conversion.
+- [x] 20.3.1 Profile existing join, formatting and interpolation on representative generated headers and Meo modules. Identify repeated copying.
+- [x] 20.3.2 Add bounded incremental text output with append, numeric formatting, reset and explicit snapshot semantics. Verify earlier snapshots survive reuse.
+- [x] 20.3.3 Provide line and token scanning with byte offsets, checked UTF-8 boundaries, CRLF handling and diagnostics for malformed sequences crossing chunks.
+- [x] 20.3.4 Separate ASCII identifier and decimal scanning from Unicode text operations. Preserve exact spelling and locale-independent generation.
+- [x] 20.3.5 Replay directive lines, anonymous declaration locations, device names and provider output. Implement format-specific parsers in fixtures. Require evidence before adding a general regex dependency.
+- [x] 20.3.6 Compare generated bytes, peak memory and allocation counts against the baseline. Check failures during append, formatting and final conversion.
 
 ### 20.4 — Deterministic collections and exact numbers
 
-- [ ] 20.4.1 Inventory ordered tables, sets, duplicate counts, stable sorts and lower-bound searches in the reference tool. Document which order affects output.
-- [ ] 20.4.2 Exercise typed lists and maps with strings, records and nested data. Add only missing reusable ordering, search and key-enumeration operations.
-- [ ] 20.4.3 Specify bytewise ordering, equal-key stability, comparator failure and mutation during traversal. Test repeated runs with shuffled insertion order.
-- [ ] 20.4.4 Trace the C++ `__int128` intermediates and numeric strings through rule evaluation. Separate lossless spelling, signed arithmetic and unsigned C ranges.
-- [ ] 20.4.5 Test signed minima, unsigned maxima, values beyond 64 bits and invalid conversions. Use checked representations or a reviewed adapter. Never route integer tokens through floating point.
-- [ ] 20.4.6 Measure sorting and lookup on actual inventories. Verify cleanup on comparator failure, reallocation, replacement and partial collection construction.
+- [x] 20.4.1 Inventory ordered tables, sets, duplicate counts, stable sorts and lower-bound searches in the reference tool. Document which order affects output.
+- [x] 20.4.2 Exercise typed lists and maps with strings, records and nested data. Add only missing reusable ordering, search and key-enumeration operations.
+- [x] 20.4.3 Specify bytewise ordering, equal-key stability, comparator failure and mutation during traversal. Test repeated runs with shuffled insertion order.
+- [x] 20.4.4 Trace the C++ `__int128` intermediates and numeric strings through rule evaluation. Separate lossless spelling, signed arithmetic and unsigned C ranges.
+- [x] 20.4.5 Test signed minima, unsigned maxima, values beyond 64 bits and invalid conversions. Use checked representations or a reviewed adapter. Never route integer tokens through floating point.
+- [x] 20.4.6 Measure sorting and lookup on actual inventories. Verify cleanup on comparator failure, reallocation, replacement and partial collection construction.
 
 ### 20.5 — Paths, Unicode and directory inventories
 
-- [ ] 20.5.1 Define lexical join, parent, name, extension, absolute and relative operations. Cover POSIX roots, Windows drives, UNC, separators and dot components.
-- [ ] 20.5.2 Distinguish existing canonical paths from missing output leaves. Compare components for containment and reject ambiguous roots and traversal.
-- [ ] 20.5.3 Expose link-aware metadata and file identity where supported. Test symbolic links, junctions, hard links, loops and changed entries between inspection and use.
-- [ ] 20.5.4 Compare existing normalization and casing against [generated path keys](../tools/bind/path_keys.py). Pin Unicode data and check combining order, Hangul and multi-character folds.
-- [ ] 20.5.5 Preserve the original path bytes for output. Keep portable-name restrictions and collision decisions in the tool. Leave language identifier equality unchanged.
-- [ ] 20.5.6 Implement deterministic traversal with entry, depth and byte limits. Include empty directories and close enumeration resources on early exit.
-- [ ] 20.5.7 Compare two independently enumerated fixture trees and reject collisions or inaccessible entries with the original path and operation.
+- [x] 20.5.1 Define lexical join, parent, name, extension, absolute and relative operations. Cover POSIX roots, Windows drives, UNC, separators and dot components.
+- [x] 20.5.2 Distinguish existing canonical paths from missing output leaves. Compare components for containment and reject ambiguous roots and traversal.
+- [x] 20.5.3 Expose link-aware metadata and file identity where supported. Test symbolic links, junctions, hard links, loops and changed entries between inspection and use.
+- [x] 20.5.4 Compare existing normalization and casing against [generated path keys](../tools/bind/path_keys.py). Pin Unicode data and check combining order, Hangul and multi-character folds.
+- [x] 20.5.5 Preserve the original path bytes for output. Keep portable-name restrictions and collision decisions in the tool. Leave language identifier equality unchanged.
+- [x] 20.5.6 Implement deterministic traversal with entry, depth and byte limits. Include empty directories and close enumeration resources on early exit.
+- [x] 20.5.7 Compare two independently enumerated fixture trees and reject collisions or inaccessible entries with the original path and operation.
 
 ### 20.6 — Temporary workspaces and publication
 
-- [ ] 20.6.1 Separate exclusive creation, replacement and no-clobber publication. Compare current save and rename contracts across hosts.
-- [ ] 20.6.2 Create private sibling workspaces using OS randomness and exclusive creation. Exercise collisions and inaccessible parents. Track exactly which paths the operation owns.
-- [ ] 20.6.3 Provide checked file copies and explicit file finalization. Verify length and digest before committing. Handle cross-device failures without exposing partial results.
-- [ ] 20.6.4 Demonstrate immutable image staging followed by a single current-pointer update. Keep receipt layout and release naming in the fixture.
-- [ ] 20.6.5 Interrupt before and after each commit point. Preserve the previous usable image or the complete new image. Never delete unrelated or linked targets.
-- [ ] 20.6.6 Verify cleanup and restart after failed close, rename, hard-link creation or directory removal. Distinguish atomic visibility from crash durability.
+- [x] 20.6.1 Separate exclusive creation, replacement and no-clobber publication. Compare current save and rename contracts across hosts.
+- [x] 20.6.2 Create private sibling workspaces using OS randomness and exclusive creation. Exercise collisions and inaccessible parents. Track exactly which paths the operation owns.
+- [x] 20.6.3 Provide checked file copies and explicit file finalization. Verify length and digest before committing. Handle cross-device failures without exposing partial results.
+- [x] 20.6.4 Demonstrate immutable image staging followed by a single current-pointer update. Keep receipt layout and release naming in the fixture.
+- [x] 20.6.5 Interrupt before and after each commit point. Preserve the previous usable image or the complete new image. Never delete unrelated or linked targets.
+- [x] 20.6.6 Verify cleanup and restart after failed close, rename, hard-link creation or directory removal. Distinguish atomic visibility from crash durability.
 
 ### 20.7 — Process execution and cancellation
 
-- [ ] 20.7.1 Reuse ChildProcess, argument access, exit codes and stream readiness. Document missing executable location, working-directory and environment operations.
-- [ ] 20.7.2 Launch a specified executable with exact arguments, child-only working directory and explicit environment policy. Avoid shell parsing and global process mutation.
-- [ ] 20.7.3 Support bounded binary stdin, stdout and stderr. Drain both output streams while writing input or use owned temporary files. Preserve raw bytes until a caller requests text conversion.
-- [ ] 20.7.4 Exercise the current 96 MiB per-output policy with scaled fixtures around a configurable test boundary. Keep tool policy out of general process defaults.
-- [ ] 20.7.5 Define interruption checkpoints, monotonic deadlines and child-tree cleanup. Verify Windows job and POSIX process-group behavior, including spawn and cancellation races.
-- [ ] 20.7.6 Reap every child and close pipes, handles and temporary files on exit, timeout, output overflow, exception and cancellation. Distinguish launch failure from child failure.
-- [ ] 20.7.7 Probe the installed Clang with Unicode paths, whitespace, quotes, empty arguments and diagnostics on both streams. Verify the parent environment and working directory remain unchanged.
+- [x] 20.7.1 Reuse ChildProcess, argument access, exit codes and stream readiness. Document missing executable location, working-directory and environment operations.
+- [x] 20.7.2 Launch a specified executable with exact arguments, child-only working directory and explicit environment policy. Avoid shell parsing and global process mutation.
+- [x] 20.7.3 Support bounded binary stdin, stdout and stderr. Drain both output streams while writing input or use owned temporary files. Preserve raw bytes until a caller requests text conversion.
+- [x] 20.7.4 Exercise the current 96 MiB per-output policy with scaled fixtures around a configurable test boundary. Keep tool policy out of general process defaults.
+- [x] 20.7.5 Define interruption checkpoints, monotonic deadlines and child-tree cleanup. Verify Windows job and POSIX process-group behavior, including spawn and cancellation races.
+- [x] 20.7.6 Reap every child and close pipes, handles and temporary files on exit, timeout, output overflow, exception and cancellation. Distinguish launch failure from child failure.
+- [x] 20.7.7 Probe the installed Clang with Unicode paths, whitespace, quotes, empty arguments and diagnostics on both streams. Verify the parent environment and working directory remain unchanged.
 
 ### 20.8 — Streaming digests and checksums
 
-- [ ] 20.8.1 Trace file, provider, tool, review, receipt and release hashing. Pin byte inputs and output spelling using the reference fixtures.
-- [ ] 20.8.2 Wrap established host SHA-256 implementations behind an incremental package API. Audit provider availability, deployment dependencies and native cleanup.
-- [ ] 20.8.3 Support file and buffer updates, checked finalization and explicit reuse rules. Test empty input, chunk splits, repeated finalization and provider failure.
-- [ ] 20.8.4 Add CRC-32 for ZIP compatibility with independent known vectors. Keep integrity digests and archive checksums distinct.
-- [ ] 20.8.5 Compare output with the installed tool and demonstrate bounded working memory for file hashing. Verify failed reads cannot publish a partial digest.
+- [x] 20.8.1 Trace file, provider, tool, review, receipt and release hashing. Pin byte inputs and output spelling using the reference fixtures.
+- [x] 20.8.2 Wrap established host SHA-256 implementations behind an incremental package API. Audit provider availability, deployment dependencies and native cleanup.
+- [x] 20.8.3 Support file and buffer updates, checked finalization and explicit reuse rules. Test empty input, chunk splits, repeated finalization and provider failure.
+- [x] 20.8.4 Add CRC-32 for ZIP compatibility with independent known vectors. Keep integrity digests and archive checksums distinct.
+- [x] 20.8.5 Compare output with the installed tool and demonstrate bounded working memory for file hashing. Verify failed reads cannot publish a partial digest.
 
 ### 20.9 — Structured document ownership and JSON
 
-- [ ] 20.9.1 Inventory the JSON consumed by Clang inspection, decisions, reviews, receipts and releases. Pin the current [driver parser](../driver/common/json.c) behavior separately from tool restrictions.
-- [ ] 20.9.2 Prototype an owning document with checked node identifiers or typed records. Compare with streaming traversal. Reject stale or foreign identifiers and avoid strong parent cycles.
-- [ ] 20.9.3 Specify null versus missing, duplicate keys, object order, escaped Unicode, exact numeric tokens and source offsets. Test malformed and truncated inputs.
-- [ ] 20.9.4 Bound input bytes, nesting, node count and output size. Preserve the current writer's depth checks in the reference fixture. Test partial-tree disposal and failed insertion.
-- [ ] 20.9.5 Provide deterministic compact and pretty emission. Compare escaping, key order, whitespace, trailing newline and digest byte-for-byte with the reference.
-- [ ] 20.9.6 Stream or selectively read large Clang output. Measure memory against whole-document parsing and verify early termination releases every owner.
-- [ ] 20.9.7 Decide whether to extract an independent parser or implement a package reader. Prohibit a standard-library dependency on driver internals. Test an unrelated configuration reader.
+- [x] 20.9.1 Inventory the JSON consumed by Clang inspection, decisions, reviews, receipts and releases. Pin the current [driver parser](../driver/common/json.c) behavior separately from tool restrictions.
+- [x] 20.9.2 Prototype an owning document with checked node identifiers or typed records. Compare with streaming traversal. Reject stale or foreign identifiers and avoid strong parent cycles.
+- [x] 20.9.3 Specify null versus missing, duplicate keys, object order, escaped Unicode, exact numeric tokens and source offsets. Test malformed and truncated inputs.
+- [x] 20.9.4 Bound input bytes, nesting, node count and output size. Preserve the current writer's depth checks in the reference fixture. Test partial-tree disposal and failed insertion.
+- [x] 20.9.5 Provide deterministic compact and pretty emission. Compare escaping, key order, whitespace, trailing newline and digest byte-for-byte with the reference.
+- [x] 20.9.6 Stream or selectively read large Clang output. Measure memory against whole-document parsing and verify early termination releases every owner.
+- [x] 20.9.7 Decide whether to extract an independent parser or implement a package reader. Prohibit a standard-library dependency on driver internals. Test an unrelated configuration reader.
 
 ### 20.10 — TOML and typed configuration
 
-- [ ] 20.10.1 Inventory actual manifests and the conversion rules in [data.cpp](../tools/bind/data.cpp). Record supported types, rejected values, nesting and size limits.
-- [ ] 20.10.2 Compare a package-local [tomlc17](../third_party/tomlc17/tomlc17.c) adapter with a Meo implementation. Review licensing, allocator accounting, source lifetime and diagnostic locations.
-- [ ] 20.10.3 Provide typed access to tables, arrays and scalar values with explicit missing-key and wrong-type behavior. Preserve integer precision and source spelling where required.
-- [ ] 20.10.4 Validate quoted keys, dotted paths, duplicate definitions, conflicting tables and malformed UTF-8. Report the first path and position with the offending key.
-- [ ] 20.10.5 Exercise repeated parse, failure, disposal and reuse. Prove copied values outlive the document and borrowed native data cannot escape.
-- [ ] 20.10.6 Compare fixture results with the installed author tool. Keep manifest interpretation, platform selection and package locking in the existing pipeline.
+- [x] 20.10.1 Inventory actual manifests and the conversion rules in [data.cpp](../tools/bind/data.cpp). Record supported types, rejected values, nesting and size limits.
+- [x] 20.10.2 Compare a package-local [tomlc17](../third_party/tomlc17/tomlc17.c) adapter with a Meo implementation. Review licensing, allocator accounting, source lifetime and diagnostic locations.
+- [x] 20.10.3 Provide typed access to tables, arrays and scalar values with explicit missing-key and wrong-type behavior. Preserve integer precision and source spelling where required.
+- [x] 20.10.4 Validate quoted keys, dotted paths, duplicate definitions, conflicting tables and malformed UTF-8. Report the first path and position with the offending key.
+- [x] 20.10.5 Exercise repeated parse, failure, disposal and reuse. Prove copied values outlive the document and borrowed native data cannot escape.
+- [x] 20.10.6 Compare fixture results with the installed author tool. Keep manifest interpretation, platform selection and package locking in the existing pipeline.
 
 ### 20.11 — Binary formats and reproducible releases
 
-- [ ] 20.11.1 Separate generic binary readers and ZIP writing from C archive policy. Document the exact formats consumed by inspection, samples and distribution.
-- [ ] 20.11.2 Build a Meo fixture using checked cursors to read supported archive headers, indexes and names. Verify widths, alignment, offsets, member counts and total byte budgets.
-- [ ] 20.11.3 Replay malformed and missing-member cases from the existing archive tests. Keep target, linker and thin-member eligibility decisions in their current owners.
-- [ ] 20.11.4 Match the existing ZIP subset with explicit ordering, empty directories, names, timestamps, permissions, CRC and size limits. Reject unsupported sizes before publication.
-- [ ] 20.11.5 Reproduce a release fixture twice in different roots. Compare ZIP bytes, receipt contents and digest. Check author paths do not leak into shipped files.
-- [ ] 20.11.6 Inventory external sample extraction tools and their dependencies. Keep reviewed host tools where sufficient. Defer general compression and extraction until justified by a consumer.
-- [ ] 20.11.7 Inject truncated input, failed final write, close failure and interrupted staging. Require cleanup, prior release preservation and successful retry.
+- [x] 20.11.1 Separate generic binary readers and ZIP writing from C archive policy. Document the exact formats consumed by inspection, samples and distribution.
+- [x] 20.11.2 Build a Meo fixture using checked cursors to read supported archive headers, indexes and names. Verify widths, alignment, offsets, member counts and total byte budgets.
+- [x] 20.11.3 Replay malformed and missing-member cases from the existing archive tests. Keep target, linker and thin-member eligibility decisions in their current owners.
+- [x] 20.11.4 Match the existing ZIP subset with explicit ordering, empty directories, names, timestamps, permissions, CRC and size limits. Reject unsupported sizes before publication.
+- [x] 20.11.5 Reproduce a release fixture twice in different roots. Compare ZIP bytes, receipt contents and digest. Check author paths do not leak into shipped files.
+- [x] 20.11.6 Inventory external sample extraction tools and their dependencies. Keep reviewed host tools where sufficient. Defer general compression and extraction until justified by a consumer.
+- [x] 20.11.7 Inject truncated input, failed final write, close failure and interrupted staging. Require cleanup, prior release preservation and successful retry.
 
 ### 20.12 — Prepare the rule and data migration
 
-- [ ] 20.12.1 Inventory the rule sources, skipped functions, host calls and supported operations in [compile_rules.py](../tools/bind/compile_rules.py). Map each to typed Meo code, library calls or explicit Phase 21 work.
-- [ ] 20.12.2 Compare direct Meo implementations with generation of typed Meo sources. Prototype one deterministic rule with nested collections, wide numbers and rejection diagnostics.
-- [ ] 20.12.3 Reproduce a Unicode table slice and a [sample-data](../tools/bind/sample_data.py) fixture without C++ includes. Check version pinning, licensing and deterministic regeneration.
-- [ ] 20.12.4 Audit dynamic value sharing, mutation, sorting, substitutions and exception paths. Use typed records and explicit document owners rather than introducing a language-wide dynamic value type.
-- [ ] 20.12.5 Track development-time Python generation separately from installed runtime requirements. List every remaining C++, Python and native dependency with its removal or retention decision.
-- [ ] 20.12.6 Confirm the prototype cannot run arbitrary author scripts and needs no interpreter in consumer builds. Keep generated outputs reproducible from reviewed sources.
+- [x] 20.12.1 Inventory the rule sources, skipped functions, host calls and supported operations in [compile_rules.py](../tools/bind/compile_rules.py). Map each to typed Meo code, library calls or explicit Phase 21 work.
+- [x] 20.12.2 Compare direct Meo implementations with generation of typed Meo sources. Prototype one deterministic rule with nested collections, wide numbers and rejection diagnostics.
+- [x] 20.12.3 Reproduce a Unicode table slice and a [sample-data](../tools/bind/sample_data.py) fixture without C++ includes. Check version pinning, licensing and deterministic regeneration.
+- [x] 20.12.4 Audit dynamic value sharing, mutation, sorting, substitutions and exception paths. Use typed records and explicit document owners rather than introducing a language-wide dynamic value type.
+- [x] 20.12.5 Track development-time Python generation separately from installed runtime requirements. List every remaining C++, Python and native dependency with its removal or retention decision.
+- [x] 20.12.6 Confirm the prototype cannot run arbitrary author scripts and needs no interpreter in consumer builds. Keep generated outputs reproducible from reviewed sources.
 
 ### 20.13 — Prove the workflow in Meo and hand off to Phase 21
 
-- [ ] 20.13.1 Build an installed CLI fixture that finds sibling tools, reads a manifest, walks a header tree and writes a deterministic digest inventory.
-- [ ] 20.13.2 Run Clang on a pinned header, read its JSON, select a declaration and emit a reviewed constant or wrapper. Compile and run a separate consumer using the existing package pipeline.
-- [ ] 20.13.3 Build a second fixture that compares reviews, stages an image and verifies receipt and ZIP bytes. Inject malformed input, interrupted tools and failed publication.
-- [ ] 20.13.4 Compare each slice against the C++ reference on all three hosts. Record command coverage, expected differences, peak bytes, timing, toolchain size and cleanup ledgers.
-- [ ] 20.13.5 Verify offline installed use without a source checkout or Python on the consumer path. Confirm unrelated programs do not link unused parsers, hash providers or archive helpers.
-- [ ] 20.13.6 Update package documentation, examples, provider indexes, generated snapshots, standard-library revision and distribution checks as applicable. Run the quick tier, architecture and documentation checks and the [Phase 19 suites](records/phase-19/practical-interop.md#reproduction).
-- [ ] 20.13.7 Publish a per-command readiness table covering all 14 commands. Link each remaining gap to an owner, failing fixture and Phase 21 migration step. Block the handoff on missing library functionality or unbalanced cleanup.
+- [x] 20.13.1 Build an installed CLI fixture that finds sibling tools, reads a manifest, walks a header tree and writes a deterministic digest inventory.
+- [x] 20.13.2 Run Clang on a pinned header, read its JSON, select a declaration and emit a reviewed constant or wrapper. Compile and run a separate consumer using the existing package pipeline.
+- [x] 20.13.3 Build a second fixture that compares reviews, stages an image and verifies receipt and ZIP bytes. Inject malformed input, interrupted tools and failed publication.
+- [x] 20.13.4 Compare each slice against the C++ reference on all three hosts. Record command coverage, expected differences, peak bytes, timing, toolchain size and cleanup ledgers.
+- [x] 20.13.5 Verify offline installed use without a source checkout or Python on the consumer path. Confirm unrelated programs do not link unused parsers, hash providers or archive helpers.
+- [x] 20.13.6 Update package documentation, examples, provider indexes, generated snapshots, standard-library revision and distribution checks as applicable. Run the quick tier, architecture and documentation checks and the [Phase 19 suites](records/phase-19/practical-interop.md#reproduction).
+- [x] 20.13.7 Publish a per-command readiness table covering all 14 commands. Link each remaining gap to an owner, failing fixture and Phase 21 migration step. Block the handoff on missing library functionality or unbalanced cleanup.
 
 **Exit.** Installed Meo projects independently demonstrate inspection,
 generation, consumer builds and release verification with the measured
@@ -5642,7 +5653,667 @@ each supported target or an explicit unresolved blocker. The reference
 tool remains available for Phase 21 comparison. Replacing it requires
 full command parity, a verified build path and a rollback plan.
 
-**Proposed follow-on work.** Phase 21 ports `meo-bind` to Meo and verifies
-parity before switching the distribution. Phase 22 covers
-application libraries, Phase 23 numerical computing and AI, and Phase 24
-evaluates broader self-hosting. These are planning directions only.
+## Phase 21 — Rewrite meo-bind in Meo
+
+**Complete.** The installed `meo-bind` is written in Meo. All 14 commands
+use the same offline author workflow. The C++ reference is available for
+explicit comparison and rollback only. Normal execution never falls back
+to another executable or a script interpreter.
+
+### Architecture and dependencies
+
+Build one ordinary Meo CLI under `tools/bind/meo/` with modules for command
+dispatch, inputs, inspection, rules, emission, inventory and publication.
+Keep application policy here. Use [revision 54 packages](guides/standard-foundations.md)
+for reusable operations. Keep Clang/LLD and the existing driver responsible
+for target measurement and project compilation. The driver must build the
+author tool without needing an existing author tool.
+
+Follow the [V1 hierarchy](language/specification.md#which-rule-governs),
+[ownership rules](language/ownership.md) and [working guide](../AGENTS.md).
+Obtain a separate decision before changing syntax, ABI, ownership, concurrency,
+manifest keys, public commands, package APIs or compatibility limits. When a
+library gap blocks a command, capture a minimal failing project and fix the
+reusable capability in its package. Keep any approved host adapter narrow.
+No binding-specific compiler intrinsics or new general dynamic value type.
+
+### Acceptance at every milestone
+
+- Extend the [test inventory](../tests/test_inventory.json). Start with the
+  [quick tier](guides/verification.md). Create real projects with
+  `meo create cli`, build and exercise installed commands and consumers.
+  Run guarded Windows x64, WSL Linux x64 and experimental macOS arm64
+  sequentially. Stop on alarms. Stress, live TCP and 10.10 require separate approval.
+- Keep command state per invocation. Document every acquisition, last use,
+  transfer and release. Keep weak views within owner lifetime, make snapshots
+  explicit and unwind partial work on rejection, exception or interruption.
+  Deny each observed allocation once and persistently in focused probes.
+  Require zero live tracked bytes, balanced native resources, reaped children,
+  no abandoned scratch and a successful retry. Confirm deliberate leaks and
+  skipped releases fail the harness. Run available sanitizers and record skips.
+- Preserve the first diagnostic and report secondary cleanup errors. Compare
+  the previous output after every failure. A close error after commit can
+  leave a complete new file visible. Reconcile its digest before retrying.
+  Never delete an unrelated target or claim power-loss durability.
+- Record evidence per host and update the roadmap. Check architecture on
+  boundary changes, distribution verification on packaging changes and
+  documentation links before closing a milestone.
+
+### Migration evidence
+
+The [development CLI](../tools/bind/meo/README.md) has a separate build
+and no runtime fallback. See the [command coverage](#215-through-2110-migration-status) before testing the candidate.
+The approved comparison policy checks
+the actual executable digest and recomputes the inspection and review IDs
+before substituting a comparison identity. Shipped approvals remain bound
+to the original binary. Review repeated median increases over 10% on the
+same machine. Any mismatched bytes, cleanup imbalance or rollback failure
+blocks promotion.
+
+The [comparison runner](../tests/harness/phase21_tests.py) exercises two
+explicit binaries in turn at the same path. Full mode compares the C++
+reference with the Meo installation. The [candidate runner](../tests/harness/phase21_candidate.py)
+uses that comparison for help, arity errors and support generation. It
+also runs the [command harness](../tests/harness/phase21_commands.py)
+with allocation tracking, builds a C consumer and checks rejected
+replacements and allocation denial. Run the command harness separately
+against the regular binaries for every decision mutation and staged
+library launch.
+The [allocation baseline](../tests/harness/phase21_reference.py) counts C++
+tables separately from Meo allocation attempts.
+
+Document migration keeps the flat owner. Each JSON entry records its parent
+and subtree end so a checked sibling step skips descendants. A missing
+member is a nullable node, distinct from a present JSON null. Replace
+shared mutable C++ tables with a single owning command or document and
+short-lived weak parameters. Represent fixed tuples with named fields,
+ordered options with lists, and uniqueness with sets plus explicit sorting
+at serialization. Keep numeric source tokens intact until checked conversion.
+See the subsequent conversion and report comparisons below.
+
+### Three-host baseline
+
+Each command has a wrong-arity rejection and a cleanup assertion per call.
+Positive cases cover the meter project from inspection through stage,
+the canvas sample, generated headers and a release with a trusted receipt.
+Each C++ build passed 47 calls per host. Five deliberate comparison failures
+were detected. The Meo subset passed 20 comparisons per host. This includes
+help and rejection cases for commands whose success paths required C++ at baseline.
+
+| Host | Reference bytes | Support median ms | Peak child bytes | Peak retained tree bytes | Meo attempts success / rejection | Meo peak tracked bytes success / rejection |
+|---|---:|---:|---:|---:|---:|---:|
+| Windows x64 | 6353408 | 19.788 | 16752640 | 1475876 | 314 / 220 | 199047 / 197832 |
+| WSL Linux x64 | 5324008 | 3.629 | 104484864 | 1409565 | 303 / 216 | 133113 / 132270 |
+| Experimental macOS arm64 | 3566280 | 2.629 | 136691712 | 1475318 | 303 / 216 | 133937 / 132470 |
+
+The first four metrics refer to C++. POSIX child peaks are cumulative
+high-water marks. The reference constructed 12 dynamic tables per support
+case, all released. Meo counts cover all tracked allocation attempts.
+Single and persistent denial at every observed position finished with zero
+live bytes and successful retries. Linux and macOS ran ASan and UBSan.
+LeakSanitizer was enabled on Linux only. Windows measured 156 harness handles
+after warmup and after each full run. All hosts passed the quick tier,
+installed document project, locked CLI build and C header consumer.
+No release-speed claim follows from instrumented Meo runs.
+
+The comparison checks raw staged bytes against the built executable before
+comparing across builds. Only the paired PE timestamps, Linux ELF temporary
+C source symbol and GNU build ID get special treatment in consumer images.
+Per-host fingerprints and transcripts are local under `dist/phase21` and
+are regenerated by the runners above. Preserve the matching binary for
+existing approvals. Rebuilding from source can change its identity.
+
+The development tool now resolves sibling and explicit compiler paths.
+The current inspection and review coverage is recorded below. The
+installed C++ tool stays in place through the release and rollback gates.
+
+### 21.1 — Freeze the reference and build the comparison harness
+
+- [x] 21.1.1 Trace [dispatch](../tools/bind/main.cpp) and the [Phase 20 command table](records/phase-20/foundations.md#command-migration). Assign a positive, rejection and cleanup case to every command.
+- [x] 21.1.2 Build and fingerprint the C++ reference, its generated includes, target tools, standard packages and pinned SQLite, Nuklear and LVGL inputs. Preserve a reproducible rollback build.
+- [x] 21.1.3 Extend the [baseline](../tests/harness/phase20_baseline.py) to run explicitly selected binaries in equivalent isolated roots. Capture arguments, environment, working directory, status, both streams and file trees.
+- [x] 21.1.4 Compare exact bytes and hashes. Identify volatile paths and release names by field, verify their relationships and compare all other fields unchanged. Reject blanket normalization.
+- [x] 21.1.5 Demonstrate detection of an altered declaration, missing diagnostic, stale receipt, extra file and unbalanced cleanup. Record timing, allocation, disk and executable baselines and agree on regression thresholds.
+
+### 21.2 — Bootstrap the Meo command and prove a complete first port
+
+- [x] 21.2.1 Create the CLI project and lock its dependencies. Build using the existing package plan and stage the candidate separately from the installed reference.
+- [x] 21.2.2 Implement one typed option parser. Match help, aliases, arities, global options, repeated lists, last-value options, missing arguments and incompatible combinations.
+- [x] 21.2.3 Resolve the sibling compiler and explicit overrides. Test relocation, Unicode, spaces, exit codes and separate diagnostic streams.
+- [x] 21.2.4 Port **generate-support** end to end. Check prefix and slot rules, package containment, generated-header recognition, symlinks and atomic replacement.
+- [x] 21.2.5 Compare the pinned 5,530-byte header and compile a consuming project. Reject unported commands explicitly in the development binary.
+
+### 21.3 — Replace the dynamic value and document layer
+
+- [x] 21.3.1 Audit [value.hpp](../tools/bind/value.hpp), [value.cpp](../tools/bind/value.cpp) and [data.cpp](../tools/bind/data.cpp). Map shared tables, absence, null, tuples, sets, mutation and ordering to typed records and explicit owners.
+- [x] 21.3.2 Prove enumeration of unknown JSON object keys and linear traversal of large arrays. Use the [checked JSON cursor](../stdlib/json/src/json/api.meo) alongside named and positional lookup. Benchmark repeated indexing against a checked single-pass cursor.
+- [x] 21.3.3 Prove bounded serialization of newly constructed reports. Compare compact identity bytes, pretty files, escaping, trailing newline and key order with the reference. Keep the flat parser unless measurements justify a change.
+- [x] 21.3.4 Match TOML conversion and JSON rejection rules independently. Test unsupported scalars, duplicates, depth, invalid UTF-8, source positions and expired or foreign handles.
+- [x] 21.3.5 Inventory all signed 128-bit intermediates and conversions. Implement only required exact operations and range checks. Cover signed minima, unsigned maxima, invalid shifts and overflow without floating-point conversion.
+- [x] 21.3.6 Reproduce an existing report digest from typed Meo data. Reject partial construction and verify cleanup at each insertion and encoding failure.
+
+#### 21.2 and 21.3 verification
+
+The [candidate tests](../tests/harness/phase21_candidate.py) now compare 41
+invocations per host, including empty argument lists, ordered option errors,
+prefix grammar and the decimal prefix boundary. The real project tests
+exercise paths with spaces and Unicode, ordered lists, compiler overrides,
+incompatible options, linked outputs, root escape rejection and the C consumer.
+Dangling symlink creation was tested on POSIX. Generated hard links are
+replaced atomically while their other names keep the previous bytes.
+
+The [document project](../tests/harness/phase21_documents.py) compares a
+fresh C++ inspection with Meo output byte for byte, including the pretty
+file's final newline. Removing the inspection field and hashing the compact
+bytes reproduces the original ID. The [typed receipt](../tools/bind/meo/src/bindtool/documents.meo)
+reproduces the Windows 21.1 SHA-256
+`42be7ef1a9fe36199dea984525804423ee83050a30114f2af35f03fb0485dd82`.
+See the [value mapping and numeric audit](../tools/bind/meo/README.md)
+and [checked arithmetic](../tools/bind/meo/src/bindtool/integer.meo).
+
+Depth 100 exposed a Windows crash during recursive JSON processing.
+The parser now follows parent indices. The writer and author traversals
+use explicit work lists. All hosts accepted depth 100 and rejected depth
+101 at the expected offset. Tests cover duplicate keys, invalid UTF-8,
+expired and foreign nodes, unsupported TOML scalars and output bounds.
+
+| Host | Index scan ms | Cursor scan ms | Header allocations success / rejection | Receipt allocations | Document allocations |
+|---|---:|---:|---:|---:|---:|
+| Windows x64 | 339.570 | 27.048 | 325 / 231 | 660 | 823 |
+| WSL Linux x64 | 243.490 | 7.506 | 314 / 227 | 660 | 823 |
+| Experimental macOS arm64 | 140.354 | 8.237 | 314 / 227 | 660 | 823 |
+
+Times are medians of three launches including startup and parsing 1,024
+entries. Each sibling step reads the stored subtree end. Repeated indexing
+rescans prior children. Quick checks passed on all three hosts. Single
+and persistent allocation denial at every observed position and successful
+retries ended with zero tracked live bytes. The receipt peaked at 6,553
+tracked bytes on every host. Linux and macOS ran ASan and UBSan probes,
+with LeakSanitizer on Linux only. No language, ownership or ABI change.
+
+### 21.4 — Host services, deadlines and temporary resources
+
+- [x] 21.4.1 Map [host.cpp](../tools/bind/host.cpp) to process, filesystem, paths and hash packages. Inventory environment reads, signal handling, child jobs, tool discovery and native dependencies.
+- [x] 21.4.2 Preserve exact argument vectors, child-only environment and directory, binary streams and the 96 MiB per-output policy. Test scaled boundaries and simultaneous output.
+- [x] 21.4.3 Distinguish user interruption from timeout. Prove SIGINT, SIGTERM and Windows console handling with safe checkpoints and no allocation in signal handlers. Resolve missing host support before relying on cancellation.
+- [x] 21.4.4 Respect synchronous launch limits. Exercise interruption before spawn, after launch, during pipe drain and before publication. Terminate the owned group or job and reap it exactly once.
+- [x] 21.4.5 Implement private workspace cleanup in reverse ownership order, including nonempty trees. Check collisions, replaced entries, denied access and cleanup after allocation failure.
+- [x] 21.4.6 Prove replacement, exclusive publication and file verification using the same bytes. Reject traversal, links, cross-volume failure and source drift. Recheck before commit.
+
+#### 21.4 verification
+
+The [host inventory](../tools/bind/meo/README.md#host-services) maps the
+reference services to [Meo policy](../tools/bind/meo/src/bindtool/host.meo)
+and [revision 53 packages](guides/standard-foundations.md#files-processes-and-releases).
+The CLI owns an interrupt scope. Child launches use the existing synchronous
+process pipeline. The 96 MiB limit applies separately to stdout and stderr.
+The [project harness](../tests/harness/phase21_host.py) checks both streams
+at 128 KiB and one byte over, exact empty and quoted Unicode arguments,
+binary input, filtered child environment, working directory and retry.
+
+All hosts passed the quick tier, host, lifetime, deadline and tree
+regressions, four interruption points and 41 candidate comparisons.
+Windows used Ctrl+Break targeted at the test group. Linux and macOS used
+SIGINT and SIGTERM. The launch boundary cannot cancel a synchronous OS
+call in progress. The tests counted one drop per acquired child owner and
+checked that a descendant released its file lock after interrupted draining.
+Timeout and interruption have separate diagnostics.
+
+| Host | Workspace allocation positions | Lifetime positions | Header success / rejection positions |
+|---|---:|---:|---:|
+| Windows x64 | 108 | 76 | 329 / 235 |
+| WSL Linux x64 | 108 | 75 | 318 / 231 |
+| Experimental macOS arm64 | 108 | 75 | 318 / 231 |
+
+Single and persistent denial, cleanup and retry passed with zero tracked
+bytes remaining. Linux and macOS ran ASan and UBSan probes. LeakSanitizer
+ran on Linux only. The [OS fixture](../tests/fixtures/phase21/workspace.c)
+injects access denial and cross-volume refusal. Real replacement and
+collision cases preserve unowned names. Workspace cleanup uses retained
+identities in reverse order and requires a trusted parent. Verified
+publication rechecks the source and uses the authenticated buffer for
+replacement or exclusive creation. The final checkpoint precedes the
+synchronous filesystem call. No change to the language or ownership ABI.
+
+#### 21.5 through 21.10 migration status
+
+This range is **complete through the review and planning stage**. The installed author tool remains the C++
+reference. The development executable reports unported commands explicitly.
+It never delegates a policy decision to the reference.
+
+- The [inventory](../tools/bind/meo/rules.json) tracks 95 reference entries.
+  Run `python -B tools/bind/meo/rules.py --check` to detect drift. Reference
+  coverage maps exercised implementations and their test harnesses.
+  A missing implementation, test file or mapping fails the audit. The
+  inventory also records skipped functions, host mappings, primitives
+  and pattern operations. It checks coverage independently of behavior.
+- [Pinned inputs](../tools/bind/meo/data.py) reproduce the three sample
+  recipes and derive the fold table from licensed Unicode 17 data.
+  [Portable names](../tools/bind/meo/src/bindtool/portable.meo) use std.text
+  NFD after folding. Comparison covers expansions, combining marks, Hangul
+  and reserved filenames.
+- [Inspection](../tools/bind/meo/src/bindtool/discovery.meo) uses target
+  Clang ASTs, dependency capture, preprocessor output and
+  [constant measurements](../tools/bind/meo/src/bindtool/constants.meo).
+  [Review](../tools/bind/meo/src/bindtool/review.meo) replays the report,
+  requires explicit decisions and recomputes contracts before generation.
+  [Contract checks](../tools/bind/meo/src/bindtool/contracts.meo) validate
+  parent slots, caller storage, nullability, release signatures and thread
+  restrictions, transfer predicates and queued callback cleanup. A decision
+  may still need an adapter. Scalar emission refuses the entire selection
+  if even one active binding needs an adapter or a renamed declaration.
+  [Review comparison](../tools/bind/meo/src/bindtool/changes.meo) grants no
+  approval. [Target probes](../tools/bind/meo/src/bindtool/records.meo)
+  cover anonymous typedefs, fixed fields, bitfields and enum representation.
+  [Declaration grouping](../tools/bind/meo/src/bindtool/sites.meo) preserves
+  ordered sites, parameter and field attributes, and incomplete declarations.
+  Unreviewed ABI attributes still prevent automatic binding.
+- [Inventory](../tools/bind/meo/src/bindtool/inventory.meo) captures native
+  dependencies and [archive members](../tools/bind/meo/src/bindtool/archive.meo).
+  [Provider inspection](../tools/bind/meo/src/bindtool/providers.meo) uses
+  target metadata readers and records their hashes without loading providers.
+  [Staging](../tools/bind/meo/src/bindtool/stage.meo) verifies again after a
+  locked build and transfers ownership of the image only after replacing
+  the pointer. The [workspace contract](guides/standard-foundations.md#files-processes-and-releases)
+  requires a trusted parent without competing writers.
+- [Command regressions](../tests/harness/phase21_commands.py) compare
+  artifacts and errors, exchange pins in both directions, check a changed
+  transitive header and retain the previous executable on failure. A locked
+  offline consumer compiles generated declarations for signed minimum, unsigned
+  maximum and an enum. The [candidate suite](../tests/harness/phase21_candidate.py)
+  repeats the command cases with allocation tracking, including reallocations.
+
+The [author lifetime fixture](../tests/harness/native_author_tests.py)
+compares a positive review, then mutates 33 decisions individually. The
+command harness also rejects duplicate aliases and repeated success codes.
+The harness verifies each digest before comparing identities. Foreign
+approvals remain invalid. Only a test copy of a verified inspection is
+rebound to the receiving executable, rehashed and replayed.
+
+All 95 inventory entries have named Meo paths and regression harnesses.
+The special cases are [type probes](../tools/bind/meo/src/bindtool/types.meo),
+[layouts](../tools/bind/meo/src/bindtool/records.meo),
+[changes](../tools/bind/meo/src/bindtool/changes.meo) and
+[signature checks](../tools/bind/meo/src/bindtool/discovery.meo).
+[Record paths](../tools/bind/meo/src/bindtool/record_policy.meo) check
+layout before field access. [Resource checks](../tools/bind/meo/src/bindtool/resources.meo)
+require earlier parents and reviewed releases. [Call plans](../tools/bind/meo/src/bindtool/calls.meo)
+check arguments before acquisition and switch cleanup from direct release
+to parent rollback only after successful adoption. [Protocol checks](../tools/bind/meo/src/bindtool/protocols.meo)
+and [reply checks](../tools/bind/meo/src/bindtool/replies.meo) verify the
+provider ABI, callback thread, expiry, failure and cleanup decisions.
+
+The [Meo plan](../tools/bind/meo/src/bindtool/binding_plan.meo)
+now lowers reviewed declarations for both the isolated comparison and
+`generate-package`. The comparison uses independently rendered reference
+files as expected output. It no longer supplies precomputed rows to the
+Meo renderer. The [development build](../tools/bind/meo/README.md) is
+separate from the installed author tool.
+
+Archive handling follows the reference split. Ordinary pins hash a
+self-contained archive. Thin pins also walk external members. Delivery
+checks the indexes and nested member bounds and rejects direct bitcode.
+Target and linker checks remain with the existing compiler driver.
+Repeated references to a regular archive at distinct offsets charge
+its size once. Meo rereads the archive and validates size and digest on
+each use. No native buffer escapes the invocation or enters a collection.
+
+**Verification on Windows x64, WSL Linux x64 and experimental macOS arm64**
+passed sequentially. All three passed quick checks, the Phase 20 package
+suite, document and final-value checks, static and shared launches, command
+comparisons and 138 workspace allocation denials with retry. Tracked
+ownership and discovery cases finished with zero live bytes. Linux used
+ASan, UBSan and LeakSanitizer. macOS used ASan and UBSan. Windows used
+allocation tracking without sanitizers. Focused checks followed the
+archive budget change. The new archive cases ran as regular projects.
+No claim of exhaustive allocation coverage applies to these commands.
+
+The expanded command matrix exercises a locked consumer, the reference
+and candidate review commands on the same 33 mutations, foreign approval
+rejection, hidden and inactive symbols, named rules, success codes and
+checked aliases. Both tools reject the mutations during review before
+publishing. The comparison checks failure stage and retained bytes.
+Diagnostic wording can still differ. The static and shared images run
+outside their source tree. Two interruption points, missing and duplicate
+shipments and a failed build preserve the previous publication.
+
+The [host regression](../tests/harness/phase21_host.py) swaps the input
+with a new file containing the same bytes before the read returns. The
+old identity fails, the previous output survives and a fresh capture
+succeeds. The allocation sweep covers the workspace, including rollback
+after moving a nested directory. It does not sweep every allocation of
+every command.
+
+The [rule suite](../tests/harness/phase21_rules.py) creates a real CLI
+project, verifies each tool identity and receipt, then compares discovery
+and review results. Rejected edits must preserve the previous approval.
+It also checks generated constructor rollback, event queue fragments for
+versions 1–3, and assembled Meo, header, C and source line mappings.
+The allocation probe replays decisions directly, separating the decision
+engine from Clang subprocesses. It checks one-time and persistent denial
+at a selected allocation and a subsequent successful retry.
+
+Windows x64, Linux x64 through WSL and experimental macOS arm64 passed
+the quick tier, the rule suite and the command suite, including all 33
+lifetime rejections. Tracked rule probes ended at zero live bytes. Linux
+and macOS passed ASan and UBSan, with LeakSanitizer enabled on Linux.
+The allocation denial sample is not an exhaustive sweep. These tests
+cover the development candidate and do not qualify a production cutover.
+
+The initial subset on Windows x64, Linux x64 through WSL and experimental macOS arm64 passed
+the quick tier, command comparisons, document and final-value suites.
+Tracked successful and rejected command cases ended at zero live bytes.
+Linux and macOS used ASan and UBSan, with LeakSanitizer on Linux only.
+Allocation denial covered support, receipt and final-value paths. Exhaustive
+denial at every allocation in the new commands remains open.
+
+The instrumented support generation medians in milliseconds were 15.0
+reference versus 51.0 candidate on Windows, 3.5 versus 32.0 on Linux and
+6.6 versus 11.8 on macOS. These include instrumentation overhead. Review
+with matched release builds before applying the 10% threshold. These are
+not measurements of inspection or approval.
+
+### 21.5 — Port the closed rule set and generated data
+
+- [x] 21.5.1 Inventory every rule in [compile_rules.py](../tools/bind/compile_rules.py), including skipped functions, host mappings, primitives and pattern operations. Require a named Meo implementation and test for each reachable rule.
+- [x] 21.5.2 Port types, discovery and records first. Replace positional lookups, substitutions and pattern matching with bounded typed functions or reviewed package operations.
+- [x] 21.5.3 Port contracts, resources, events, workers and calls. Check mutation order, duplicate decisions, ownership, release, failure and callback constraints against reference fixtures.
+- [x] 21.5.4 Port bindings, author and review rules. Trace the special handling of probe_types, layouts, changes and signature. Verify no rule silently disappears.
+- [x] 21.5.5 Replace [path key](../tools/bind/path_keys.py) and [sample](../tools/bind/sample_data.py) includes with pinned reproducible data or typed Meo. Check Unicode versions, licensing and regeneration from clean inputs.
+- [x] 21.5.6 Separate development generators from installed dependencies. Reject arbitrary author scripts. Run rule comparisons without Python or C++ on the execution path.
+
+### 21.6 — Inspect headers and reproduce Clang reports
+
+- [x] 21.6.1 Port **inspect** from [inspect.cpp](../tools/bind/inspect.cpp) and [project.cpp](../tools/bind/project.cpp). Reconstruct target, configuration, flags, selected roots, delivery and provider version inputs.
+- [x] 21.6.2 Reproduce header provenance, transitive hashes, source offsets, anonymous declarations, macro filtering and missing-symbol diagnostics.
+- [x] 21.6.3 Handle multiple consecutive Clang JSON roots as in `next_node`. Check quoted braces, escapes, truncated objects, extra output and bounded memory. Do not relax ordinary JSON parsing.
+- [x] 21.6.4 Reproduce type probes, layouts, enum and function discovery. Reject inconsistent target measurements and changed inputs between probes.
+- [x] 21.6.5 Compare complete reports and identifiers on each host. Replay a reference report through Meo and the reverse before accepting inspection parity.
+
+### 21.7 — Verify constants and emit scalar declarations
+
+- [x] 21.7.1 Port **verify-constants**. Recompute target, header, input hashes, macro versus enum origin, width, signedness and exact value.
+- [x] 21.7.2 Match assertion-header replacement and exclusive `--finals` creation. Reject both options together, stale reports and existing unrelated files.
+- [x] 21.7.3 Compile generated assertions with target Clang. Build and run a locked offline Meo consumer for public final constants and run the final-value regression suite.
+- [x] 21.7.4 Port **generate** using validated reviews from reference fixtures. Preserve declaration order, manual and excluded entries, and rejection of adapters or empty scalar output.
+- [x] 21.7.5 Test changed headers and failed writes with prior outputs intact. Repeat using Meo-produced reviews after 21.8.
+
+### 21.8 — Draft, review and compare decisions
+
+- [x] 21.8.1 Port **draft** after replaying the report against current inputs. Preserve incomplete choices for author review and create the destination exclusively.
+- [x] 21.8.2 Port **review**. Validate decision schema, target, symbols, names, exclusions, ownership, cleanup, callback lifetime, thread and failure rules. Never infer consent from a candidate declaration.
+- [x] 21.8.3 Reproduce the review ID, approved file and contracts-only standard output. Test altered reports, changed transitive headers and stale decisions before emission.
+- [x] 21.8.4 Port **review-diff**. Compare additions, removals and changed obligations in reference order, including nested contracts and unchanged inputs.
+- [x] 21.8.5 Run [author rejection cases](../tests/harness/native_author_tests.py) and cross-feed approvals between implementations. Require identical rejection points and unchanged prior publications.
+
+### 21.9 — Inventory projects and verify native providers
+
+- [x] 21.9.1 Port **pin** from [inventory.cpp](../tools/bind/inventory.cpp). Walk dependencies, manifests, locks, platform selection, headers, sources and libraries using existing project semantics. Reject cycles and unsupported configurations.
+- [x] 21.9.2 Reproduce portable names, normalized collision keys, file identities, path containment and link policy. Exercise case folds, combining marks, Hangul, junctions and mid-read replacement.
+- [x] 21.9.3 Port [provider metadata](../tools/bind/providers.cpp). Pin reader binaries and compare platform-specific target, dependency and loader information without loading inspected code.
+- [x] 21.9.4 Port [archive checks](../tools/bind/archive.cpp) beyond the one-symbol fixture. Validate supported index widths, member bounds, thin references, nested offsets and budgets. Preserve target restrictions and bitcode rejection.
+- [x] 21.9.5 Port **verify** by recomputing the inventory. Compare both directions and report the first drift. Exercise missing, extra, changed and relocated inputs.
+- [x] 21.9.6 Exchange pins across tools for the same installation. Identify legitimate tool-identity changes explicitly. Never weaken an existing digest check to obtain parity.
+
+### 21.10 — Build and stage application images
+
+- [x] 21.10.1 Port **build**. Verify the pin before invoking the selected compiler's existing `build --locked` path in the project directory. Preserve diagnostics and the previous executable on failure.
+- [x] 21.10.2 Port **stage**. Verify again after building. Resolve the executable and each repeated `--ship` entry. Reject undeclared, missing or colliding shipments and preserve static-library rules.
+- [x] 21.10.3 Copy and verify each file into an exclusive sibling workspace. Recheck source identities and digests before publishing.
+- [x] 21.10.4 Share [image publication](../tools/bind/publish.cpp) with 21.11. Rename a complete image first and replace `current.json` last. Distinguish a failed commit from a reported close failure after commit.
+- [x] 21.10.5 Interrupt around both commit points. Verify the previous pointer or a complete new image, clean only owned unpublished files and retry. Launch the staged application outside the author tree.
+
+### 21.11 — Generate complete binding packages
+
+The [candidate publisher](../tools/bind/meo/src/bindtool/publish.meo) uses
+the [Meo binding plan](../tools/bind/meo/src/bindtool/binding_plan.meo)
+and [driver probes](../tools/bind/meo/src/bindtool/probe.meo).
+The [project regression](../tests/harness/phase21_package.py) compares
+generated sources and mappings, runs an independent reader and checks
+controlled publication failures. The [rule tests](../tests/harness/phase21_rules.py)
+compare lowering and tracked cleanup separately. The native matrix covers generated adapters and runtime rejection paths.
+
+- [x] 21.11.1 Port **generate-package** preflight. Validate the approved review again, library name, native settings, entry header, destinations, existing pointer and collisions before writing.
+- [x] 21.11.2 Generate Meo modules and package-local C adapters for supported aliases, records, fixed fields, constants, strings, buffers, resources and errors. Preserve manual and excluded decisions.
+- [x] 21.11.3 Port synchronous replies, copied and borrowed data, weak IDs, delivery queues, worker lifetimes, unregister and final acknowledgement. Prove cleanup across partial initialization and callback rejection.
+- [x] 21.11.4 Reproduce source inventories, transitive inputs, generated files and `bindings.json`. Check independent consumers for conflicting headers and package-local configuration.
+- [x] 21.11.5 Run the reference validation probes through the normal driver before publication. Rehash every original input afterwards. Publish the simple package form through 21.10.
+- [x] 21.11.6 Stage the delivery-plan form privately until 21.12 verifies its receipt and archive. Reject an interrupted or incomplete delivery without changing the pointer.
+
+### 21.12 — Seal deliveries and verify releases
+
+[Sealing](../tools/bind/meo/src/bindtool/seal.meo) and
+[verification](../tools/bind/meo/src/bindtool/release.meo) are available
+in the development tool. Windows x64, Linux x64 (WSL) and experimental
+macOS arm64 passed the project regression and [receipt tests](../tests/harness/phase21_release.py).
+The project test independently encodes the complete expected ZIP, checks
+both hashes, extracts and verifies the workspace and runs its locked offline
+consumer. Receipt tests compare the two tools on a relocated tree and
+check rejection of links without requiring identical link diagnostics.
+
+- [x] 21.12.1 Reproduce [release.cpp](../tools/bind/release.cpp) file lists, empty directories, receipt format, review identity, tool hashes, provider and target configuration.
+- [x] 21.12.2 Reject leaked author paths in native, portable and UTF-16 forms. Check portable collisions, unexpected links and changed files in a relocated workspace.
+- [x] 21.12.3 Port **verify-release**. Check the trusted receipt digest before trusting its contents. Validate target and platform, then compare files and empty directories in both directions.
+- [x] 21.12.4 Reproduce stored ZIP bytes, ordering, timestamps, modes, UTF-8 names and CRCs. Verify the written archive digest separately from the receipt digest.
+- [x] 21.12.5 Complete delivery-plan publication with workspace and archive paths and both hashes. Inject receipt, archive and pointer failures. Verify previous releases and retry from another root.
+
+### 21.13 — Reproduce all sample workflows and run differential acceptance
+
+The [sample regression](../tests/harness/phase21_samples.py) exercised the
+development executable on Windows x64, Linux x64 through WSL and experimental
+macOS arm64. Each host passed all three pinned inputs, independent discovery
+and generated-source comparisons, relocation, stale review rejection,
+read-only analysis, offline release, run, debug, test and rollback.
+The LVGL queue uses the same Meo sources with allocation instrumentation.
+Eight events arrived and the ninth was rejected with zero live entries.
+Nuklear and LVGL RGB hashes matched across hosts. No interactive window
+was tested. SQLite returned 42 and reported zero live SQLite bytes on exit.
+
+| Host | SQLite preparation | Relocated review + generation | Clean consumer build | SQLite peak bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Windows | 37.451 s | 221.775 s | 3.362 s | 62,128 |
+| Linux | 9.607 s | 25.858 s | 0.767 s | 62,104 |
+| macOS | 9.373 s | 39.791 s | 0.345 s | 65,408 |
+
+These are individual runs. They cannot establish the 21.1 median performance
+gate. The initial Windows SQLite preparation exceeded 420 seconds. Reusing
+a byte-offset line index and scanning macro lines once removed repeated
+whole-header scans. Comment text is preserved using Clang byte spans.
+The Windows sample currently expects the system tar in C:/Windows/System32.
+On Linux the extractor explicitly selects /usr/bin/gzip with an isolated PATH.
+
+
+The [command comparison](../tests/harness/phase21_tests.py) passed 68 calls
+per binary and five negative controls on each host. It checks exact diagnostics,
+output trees and stream bytes with verified executable-specific identities.
+Only validated, existing release directory names are mapped by publication
+order. The reference uses two decimal components and the candidate uses
+the private workspace's 32 hexadecimal digits. The Windows parent measured
+156 handles in the first run and 158 in the final run. Each count stayed
+constant after warming both binaries and after each comparison. Runs
+warming only the reference had inconsistent parent counts and were rejected.
+The candidate's allocation probe reported zero final bytes on each call.
+This is finite coverage, not exhaustive allocation-failure evidence.
+
+[Paired timing](../tests/harness/phase21_metrics.py) used a warmup then
+three alternating uninstrumented runs with matching output. Each timing
+shows reference / Meo milliseconds. The comparison of positive commands
+uses a single small header and a generated support file.
+
+| Host | Help | Support | Inspection | Reference / Meo bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Windows | 9.852 / 25.570 | 13.503 / 48.896 | 423.698 / 460.342 | 6,353,408 / 4,149,248 |
+| Linux | 3.027 / 1.272 | 3.248 / 1.925 | 161.519 / 168.957 | 5,324,008 / 3,836,264 |
+| macOS | 2.463 / 2.243 | 2.599 / 2.333 | 140.654 / 170.924 | 3,566,280 / 3,196,008 |
+
+Windows support (+262%) and macOS inspection (+21.5%) reproduced above
+the 10% threshold in two batches. Windows startup alone accounts for
+part of the difference. Compiler output capture reserves two 96 MiB
+buffers even when a command writes a small response. Tracked bytes include
+that capacity. These measurements predate the final build. Startup and capture costs
+remain profiling targets. See 21.14 for final distribution measurements.
+
+- [x] 21.13.1 Port **sample** from [samples.cpp](../tools/bind/samples.cpp). Verify pinned inputs, reviewed extraction tools, workspace exclusivity, path limits and cleanup. Never execute an input recipe as code.
+- [x] 21.13.2 Recreate database, canvas and widgets workspaces with the Meo candidate. Compare generated source, decision counts and remaining author work. Preserve SQLite cleanup, RGB hashes, event delivery and rejection behavior.
+- [x] 21.13.3 Run the [native matrix](../tests/harness/native_bind_matrix.py), [installed workflows](../tests/harness/native_bind_tests.py) and [Phase 19 suites](records/phase-19/practical-interop.md#reproduction) against both binaries. Verify each harness actually selected the intended binary.
+- [x] 21.13.4 Replay all 14 commands with legacy files and candidate files. Check help, negative cases, first diagnostics, exit codes, standard streams, generated bytes and prior artifacts. Require explicit review of every difference.
+- [x] 21.13.5 Exercise read-only, relocated and offline consumers with Python, development sources and the reference absent. Verify run, debug, test, invalidation and rollback. Keep interactive GUI evidence separate.
+- [x] 21.13.6 Compare peak tracked bytes, allocations, handle counts, temporary disk, build and execution times, executable and distribution sizes per host. Investigate regressions against 21.1. Publish a pass, fail or unsupported result per case.
+
+### 21.14 — Replace the installed author tool and prove rollback
+
+The [development builder](../scripts/build_bind.py) accepts
+`--candidate-compiler` with a separate output. It copies only Meo sources,
+manifest and lock into a fresh project. The [bootstrap test](../tests/harness/phase21_bootstrap.py)
+passed on all three hosts, including failed compilation, invalid help,
+replacement denial, a successful replacement and a separate CLI consumer.
+Release checks reject a missing or stale author when an expected digest
+is supplied and check the target executable header. The ordinary optional
+author path cannot independently establish freshness without a trusted pin.
+The default builder and release workflows now build the locked Meo
+project offline and pin the staged author's SHA-256 for packaging.
+[Reference builds](../scripts/build_bind_reference.py) retain the legacy
+development and sanitizer options. The Windows executable measured
+4,169,728 bytes. Dependency checks found only Windows system and C runtime
+imports, Linux libc, libm and loader, and macOS libSystem respectively.
+No author executable or C++ frontend is needed to bootstrap the Meo tool.
+
+The [distribution rehearsal](../tests/harness/phase21_distribution.py)
+passed on all three hosts. Sizes are bytes and times are milliseconds.
+Windows used the pinned release toolchain in a private staging directory.
+These are individual runs, separate from the paired timing medians above.
+
+| Host | Installed | Compressed | SQLite preparation | Relocated review and generation | Consumer build | SQLite peak / final bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Windows x64 | 545137186 | 118882178 | 28910 | 92678 | 5824 | 62128 / 0 |
+| Linux x64 (WSL) | 329738474 | 95865205 | 9633 | 18839 | 786 | 62104 / 0 |
+| macOS arm64 (experimental) | 1142957742 | 209366668 | 9417 | 24429 | 348 | 65408 / 0 |
+
+On each host the native matrix passed 19 groups for each implementation
+across the initial runs and focused reruns. The optional prebuilt LVGL
+archive was skipped. Fresh packages exercised eight deliveries and a
+rejected ninth with zero live allocations. Extracted tools produced SQLite
+42 and matching headless Nuklear and LVGL images. No interactive window
+claim follows. The Phase 19 regressions included 33 rejected contracts
+and 77 injected runtime failures. Linux ran ASan, UBSan and LeakSanitizer,
+macOS ran ASan and UBSan, and Windows used allocation tracking.
+
+Persistent allocation denial exposed abandoned staging even when tracked
+bytes returned to zero. The [scratch regression](../tests/harness/phase21_scratch.py)
+now verifies cleanup and retry. Private temporary trees release descendants
+without allocating Meo values. Large samples use selected failure points.
+Full allocation sweeps are confined to focused probes.
+
+Final tracked support probes used two slots for success and zero for
+rejection. Each finished with zero live bytes. The final 68-call comparison
+measured child peak memory separately from tracked allocations.
+
+| Host | Attempts success / rejection | Tracked peak bytes success / rejection | Child peak bytes reference / instrumented Meo |
+| --- | ---: | ---: | ---: |
+| Windows | 393 / 276 | 198643 / 197843 | 16723968 / 19951616 |
+| Linux | 361 / 274 | 133254 / 132597 | 256782336 / 256782336 |
+| macOS | 361 / 274 | 132982 / 132325 | 136577024 / 219512832 |
+
+The Windows and macOS child peaks exceed the 10% review threshold.
+The instrumented executable includes an allocation ledger and the peak
+includes child processes. These measurements cannot isolate release
+memory overhead. Keep uninstrumented profiling as a follow-up.
+
+For rollback restore the previous compiler, standard packages, toolchain
+and author together, verify the distribution fingerprint, then use the
+matching reviews and release pins. The rehearsal rejected a stale review
+without changing the published tree, restored the old installation and
+verified its review, pin, release and independent consumer. Never reuse an
+approval with a different author digest.
+
+- [x] 21.14.1 Update [build_bind.py](../scripts/build_bind.py) and installation scripts to build the locked Meo project with the freshly built driver. Preserve supported development, sanitizer and output options or obtain a separate compatibility decision.
+- [x] 21.14.2 Prove a clean bootstrap without the old binary, generated C++ includes, C++ frontend or C++ runtime dependency for the author tool. Audit the new executable's host dependencies and licenses. Verify an ordinary consumer build never invokes it.
+- [x] 21.14.3 Stage and smoke-test the candidate beside the selected compiler. Replace the installed binary atomically only after successful checks. Simulate failed build, validation and replacement with the prior binary intact.
+- [x] 21.14.4 Check [release packaging](../scripts/release_archive.py) explicitly. Author-enabled distributions must fail verification if the binary is missing, stale or wrong for the target. Extract and rerun all installed workflows from a clean directory.
+- [x] 21.14.5 Rehearse rollback to the fingerprinted previous distribution. Verify old reviews, pins, releases and independent consumers remain usable under their matching tools. Keep rollback explicit and outside normal execution.
+- [x] 21.14.6 Update installation, authoring, verification, status, platform and architecture documents. Retire superseded C++ sources and generators from the active build only after recording reproducible reference evidence and rollback instructions.
+
+**Exit.** All 14 commands run from the installed Meo implementation.
+Each supported host has command-level parity, cleanup and distribution
+evidence, with experimental macOS results reported separately. No unresolved
+ownership, output compatibility, bootstrap or rollback failure can be waived
+by passing sample builds. The C++ reference remains recoverable from the
+recorded revision.
+
+### Phase 21 follow-up — Windows command-line performance
+
+The first [Windows process adapter](../stdlib/process/native/process.h) optimization used
+thread-safe, retryable initialization. Each successful initialization calls
+`CommandLineToArgvW` once, copies the user arguments and immediately releases
+the DLL and Windows allocation. The immutable UTF-16 snapshot and offsets
+reserve 96 KiB of zero-initialized process storage when argument access is
+linked. UTF-8 conversion still happens per read, so an invalid argument
+does not invalidate other entries. No caller buffer is retained.
+
+The [project test](../tests/harness/driver_commands_tests.py) checks repeated
+reads, empty strings, quoting and Unicode. The [native tests](../tests/fixtures/process_arguments_tests.py)
+with `--arguments-only` cover initialization retry, immediate release,
+invalid UTF-16 and 21 single plus 21 persistent allocation failures.
+
+[Paired Windows measurements](../tests/harness/phase21_metrics.py) used
+three measured runs after warmup. Times are median milliseconds. Each
+pair ran separately with the same compiler and verified outputs.
+
+| Operation | Previous Meo | Updated Meo | C++ reference | Updated Meo in C++ comparison |
+| --- | ---: | ---: | ---: | ---: |
+| Help with compiler path | 25.477 | 12.702 | 9.807 | 12.182 |
+| Support generation | 46.215 | 14.533 | 14.451 | 14.183 |
+| Inspection | 436.696 | 434.631 | 415.847 | 408.575 |
+
+Help and support generation improved by 50% and 69%. Help still took
+2.4 ms longer than C++ in its paired run. Inspection varied enough that
+these results do not establish an improvement. The Windows executable
+grew by 1,024 bytes. Existing approvals remain tied to the author digest.
+
+### Phase 21 follow-up — Unicode Windows executable entry
+
+The [Windows driver](../driver/toolchain/clang_windows.c) selects the
+Unicode CRT for executable links. The [generated entry](../compiler/src/codegen/c/emit_c.c)
+disables MinGW wildcard expansion and passes the borrowed UTF-16 vector
+to the argument adapter before entering the original main or scheduler.
+The adapter copies each requested string to caller-owned storage. Ordinary
+driver-built programs avoid both the DLL load and the 96 KiB snapshot.
+DLLs, POSIX startup and the public process API retain their previous contracts.
+
+Ambiguous quotes and unusual command lines still use the shell parser
+per read. Each call releases its temporary storage immediately. Standalone
+emitted C without the Windows driver flags uses the earlier snapshot.
+The [Windows tests](../tests/fixtures/process_arguments_tests.py) compare
+raw lines with the shell parser, including literal wildcards, and check
+ordinary reads with DLL loading denied. They also cover invalid UTF-16,
+scheduled execution, retry and 42 injected allocation failures. The
+[project regression](../tests/harness/driver_commands_tests.py) exercises
+literal wildcards, Unicode, quotes, trailing backslashes and empty values.
+
+Paired release medians in milliseconds used three measured runs after
+warmup with output checks. Each cell gives the comparison executable
+followed by the new Meo executable.
+
+| Host and comparison | Help with compiler path | Support generation | Inspection |
+| --- | ---: | ---: | ---: |
+| Windows x64, C++ first batch | 10.805 / 7.946 | 14.929 / 10.204 | 420.749 / 425.221 |
+| Windows x64, previous Meo | 12.910 / 7.817 | 14.284 / 10.018 | 421.622 / 400.025 |
+| Windows x64, C++ second batch | 10.044 / 8.113 | 14.028 / 9.735 | 434.254 / 427.548 |
+| Linux x64 (WSL), C++ | 2.813 / 1.222 | 2.944 / 1.558 | 162.359 / 173.590 |
+| macOS arm64 (experimental), C++ | 2.327 / 2.461 | 2.352 / 2.541 | 139.520 / 170.505 |
+
+Windows help took 19–26% less time than C++ and support generation took
+31–32% less. Inspection varied by about 1.5% in either direction. The
+Windows Meo executable remained 4,170,752 bytes. Reviews must match the
+rebuilt tool's digest.
+
+All three hosts passed distribution verification, the quick tier, the
+[Phase 20 package suite](../tests/harness/phase20_tests.py) and the
+[paired comparison](../tests/harness/phase21_metrics.py). The Windows
+toolchain probe also checked executable and DLL flags. POSIX timings
+are controls. macOS inspection remained 22.2% slower than C++, above
+the review threshold. This Windows change does not address that cost.
+
+**Proposed follow-on work.** Phase 22 covers application libraries, Phase 23
+numerical computing and AI, and Phase 24 evaluates broader self-hosting.
+These are planning directions only.

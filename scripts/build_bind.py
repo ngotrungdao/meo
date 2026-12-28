@@ -1,10 +1,10 @@
-"""Build the optional standalone C author executable with Clang."""
+"""Build the locked Meo author with its matching compiler."""
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,64 +13,55 @@ WIN = os.name == "nt"
 EXE = ".exe" if WIN else ""
 
 
-def build(output, clang, work, incremental=False, sanitize=False):
-    def run(*args):
-        subprocess.run(args, cwd=ROOT, check=True)
-
-    work.mkdir(parents=True, exist_ok=True)
-    for script, name in [("compile_rules", "rules"), ("path_keys", "paths"), ("sample_data", "samples")]:
-        temp = work / (name + ".tmp")
-        include = work / (name + ".inc")
-        run(sys.executable, "-B", SRC / (script + ".py"), temp)
-        if not include.exists() or temp.read_bytes() != include.read_bytes():
-            temp.replace(include)
-        else:
-            temp.unlink()
-    flags = [clang]
-    link = []
-    if WIN:
-        sysroot = clang.parents[2] / "mingw" if clang.parents[1].name == "llvm" else clang.parents[1]
-        flags.extend(["--no-default-config", "--target=x86_64-w64-windows-gnu",
-                      "--sysroot=" + str(sysroot)])
-        link.extend(["--ld-path=" + str(clang.with_name("ld.lld.exe")), "-rtlib=libgcc",
-                     "-stdlib=libstdc++", "-static", "-municode", "-lwinpthread", "-lbcrypt"])
-    elif sys.platform.startswith("linux"):
-        link.extend(["-l:libcrypto.so.3", "-fuse-ld=lld"])
-    if sanitize:
-        flags.extend(["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"])
-    includes = ["-I" + str(p) for p in (work, ROOT / "driver/common", ROOT / "third_party/tomlc17")]
-    objects = []
-    for src in [ROOT / "driver/common/json.c", ROOT / "third_party/tomlc17/tomlc17.c",
-                *sorted(SRC.glob("*.cpp"))]:
-        obj = work / (src.stem + ".o")
-        objects.append(obj)
-        cxx = src.suffix == ".cpp"
-        deps = [src, *(SRC.glob("*.hpp") if cxx else src.parent.glob("*.h"))]
-        if src.stem in ("rules", "samples", "paths"):
-            deps.append(work / (src.stem + ".inc"))
-        if incremental and obj.exists() and all(p.stat().st_mtime < obj.stat().st_mtime for p in deps):
-            continue
-        run(*flags, *includes, "-std=c++17" if cxx else "-std=gnu99",
-            "-O0" if incremental else "-O1", "-c", src, "-o", obj)
+def build_candidate(output, compiler, *, source=SRC / "meo"):
+    """Build from locked Meo sources only, staging on the destination volume."""
+    compiler = compiler.resolve(strict=True)
+    output = output.absolute()
+    if output.is_symlink() or output.resolve() == compiler:
+        raise ValueError("invalid candidate destination")
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
-        temp = Path(folder) / output.name
-        run(*flags, "--driver-mode=g++", *objects, *link, "-o", temp)
-        run(temp, "--help")
-        temp.replace(output)
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix=".bind-build-") as temp:
+        root = Path(temp)
+        project = root / "bindtool"
+        project.mkdir()
+        for name in ("meo.toml", "meo.lock"):
+            shutil.copyfile(source / name, project / name)
+        shutil.copytree(source / "src", project / "src")
+        subprocess.run([compiler, "build", "--locked", "--offline"], cwd=project, check=True)
+        staged = root / ("meo-bind" + EXE)
+        (project / "build" / ("bindtool" + EXE)).replace(staged)
+        help_text = subprocess.check_output([staged, "--help"], cwd=root)
+        if not all(word in help_text for word in (b"generate-package", b"verify-release", b"sample")):
+            raise ValueError("unexpected candidate help")
+        digest = hashlib.sha256(staged.read_bytes()).hexdigest()
+        staged.replace(output)
+        return digest
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / ("meo-bind" + EXE))
-    parser.add_argument("--clang", type=Path, default=ROOT / "dist/llvm/bin/clang.exe" if WIN else
-                        shutil.which("clang") or "/usr/bin/clang")
-    parser.add_argument("--development", type=Path, help="reuse unoptimized objects in a private build directory")
-    parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--compiler", "--candidate-compiler", type=Path,
+                        help="select the Meo driver (defaults to meo beside the output)")
+    # Preserve explicit legacy invocations for reference reproductions.
+    parser.add_argument("--clang", type=Path, help="build the historical C++ reference with this Clang")
+    parser.add_argument("--development", type=Path, help="reuse the reference build objects")
+    parser.add_argument("--sanitize", action="store_true", help="instrument the historical C++ reference")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory() as folder:
-        build(args.output.resolve(), args.clang.resolve(), (args.development or Path(folder)).resolve(),
-              bool(args.development), args.sanitize)
+    if args.clang or args.development or args.sanitize:
+        if args.compiler:
+            parser.error("reference build options cannot be combined with --compiler")
+        from build_bind_reference import build
+        clang = args.clang or (ROOT/"dist/llvm/bin/clang.exe" if WIN else Path(shutil.which("clang") or "/usr/bin/clang"))
+        with tempfile.TemporaryDirectory() as folder:
+            build(args.output.resolve(), clang.resolve(), (args.development or Path(folder)).resolve(),
+                  bool(args.development), args.sanitize)
+        return
+    compiler = args.compiler or args.output.with_name("meo" + EXE)
+    digest = build_candidate(args.output, compiler)
+    if "GITHUB_OUTPUT" in os.environ and os.environ.get("GITHUB_ACTIONS") == "true":
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            output.write("author_sha256=" + digest + "\n")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,21 @@
+import std.console { print };
+import std.process;
+import std.filesystem;
+
+exception BadDeadline {}
+
+void main() {
+    string v_tool = filesystem.readText("tool.path");
+    List<string> s_args = new List<string>();
+    NativeBuffer s_in = new NativeBuffer(0);
+    NativeBuffer s_out = new NativeBuffer(8);
+    NativeBuffer s_err = new NativeBuffer(8);
+    bool v_expire = filesystem.info("expire").v_exists;
+    try {
+        process.Capture v_done = process.capture(v_tool, s_args, ".", null, s_in, s_out, s_err, 5000);
+        if (v_expire || v_done.v_status != 10) { throw BadDeadline(); }
+    } catch (process.ProcessError v_error) {
+        if (!v_expire || v_error.v_operation != "timeout") { throw BadDeadline(); }
+    }
+    print(42);
+}

@@ -1,0 +1,6 @@
+format = 1
+
+[[packages]]
+id = 0
+name = "bindtool"
+kind = "application"

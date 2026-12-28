@@ -1,0 +1,278 @@
+module bindtool;
+import std.json;
+
+void policyFields(json.Document w_doc,json.Node v_row,string v_required,string v_optional) {
+    List<string> s_keys = new List<string>();
+    keyList(w_doc,v_row,s_keys);
+    string v_requiredKeys = " " + v_required + " ";
+    string v_optionalKeys = " " + v_optional + " ";
+    int64 v_remaining = v_required.byteLength()+1;
+    for (string v_key in s_keys) {
+        string v_token = " " + v_key + " ";
+        obligation(v_key != "" && !v_key.contains(" "),"invalid field");
+        if (v_requiredKeys.contains(v_token)) { v_remaining = v_remaining-v_key.byteLength()-1; }
+        else { obligation(v_optionalKeys.contains(v_token),"unknown field " + v_key); }
+    }
+    obligation(v_remaining == 0,"missing fields from required set " + v_required);
+}
+
+void itemsOf(json.Document w_doc,json.Node v_list,List<json.Node> w_items) {
+    obligation(w_doc?.kind(v_list) == json.Kind.Array,"expected array");
+    json.Node? v_cursor = w_doc?.first(v_list);
+    while (v_cursor != null) {
+        json.Node v_item = v_cursor ?? v_list;
+        w_items?.add(v_item);
+        v_cursor = w_doc?.next(v_list,v_item);
+    }
+}
+
+json.Node policyItem(json.Document w_doc,json.Node v_list,int64 v_index) {
+    obligation(v_index >= 0 && w_doc?.kind(v_list) == json.Kind.Array,"bad parameter index");
+    json.Node? v_cursor = w_doc?.first(v_list);
+    while (v_index > 0 && v_cursor != null) {
+        v_cursor = w_doc?.next(v_list,v_cursor ?? v_list);
+        v_index = v_index-1;
+    }
+    return v_cursor ?? throw ReviewError("bad handle parameter");
+}
+
+bool cIdentifier(string v_key) { return v_key != "" && identifier("x"+v_key) && !"0123456789".contains(v_key.slice(0,1)); }
+
+bool cInteger(string v_value) {
+    int64? v_number = v_value.tryParseInt64();
+    return v_number != null && (v_number ?? 0) >= -2147483648 && (v_number ?? 0) <= 2147483647;
+}
+
+json.Node measuredRecord(json.Document w_report,json.Node v_api,string v_tag,bool v_union) {
+    string v_prefix = "struct ";
+    if (v_union) { v_prefix = "union "; }
+    string v_failure = "expected a named, unpacked " + v_prefix.trim() + " with verified layout: " + v_tag;
+    json.Node v_row = w_report?.child(v_api,v_tag) ?? throw ReviewError(v_failure);
+    obligation(v_tag.startsWith(v_prefix) && cIdentifier(v_tag.trimPrefix(v_prefix)) &&
+        w_report?.child(v_row,"layout") != null && w_report?.child(v_row,"attributes") == null,v_failure);
+    List<json.Node> s_fields = new List<json.Node>();
+    itemsOf(w_report,field(w_report,v_row,"fields"),s_fields);
+    obligation(s_fields.count() > 0,v_failure);
+    for (json.Node v_field in s_fields) {
+        obligation(cIdentifier(property(w_report,v_field,"name")) && w_report?.child(v_field,"attributes") == null,
+            "anonymous or attributed field in " + v_tag);
+    }
+    return v_row;
+}
+
+json.Node measuredMember(json.Document w_doc,json.Node v_row,string v_name) {
+    json.Node v_fields = field(w_doc,v_row,"fields");
+    json.Node? v_cursor = w_doc?.first(v_fields);
+    while (v_cursor != null) {
+        json.Node v_member = v_cursor ?? v_fields;
+        if (property(w_doc,v_member,"name") == v_name) { return v_member; }
+        v_cursor = w_doc?.next(v_fields,v_member);
+    }
+    throw ReviewError("missing typed member " + v_name);
+}
+
+string recordName(string v_tag) {
+    obligation(v_tag.startsWith("struct ") && cIdentifier(v_tag.trimPrefix("struct ")),"invalid record name");
+    return "Bound_" + v_tag.trimPrefix("struct ");
+}
+
+int64 singleBound(json.Document w_doc,json.Node v_type,string v_reason) {
+    json.Node v_list = field(w_doc,v_type,"array_bounds");
+    json.Node v_bound = w_doc?.first(v_list) ?? throw ReviewError(v_reason);
+    int64 v_n = fragment(w_doc,v_bound).tryParseInt64() ?? throw ReviewError(v_reason);
+    obligation(v_n > 0 && w_doc?.next(v_list,v_bound) == null,v_reason);
+    return v_n;
+}
+
+struct RecordVisit { string v_name; bool v_done; }
+
+// Walk dependencies explicitly. No recursive Meo call or native pointer is
+// needed to plan a by-value record. Only completed declarations are reusable.
+void declareRecord(json.Document w_doc,json.Node v_api,string v_tag,List<Option> w_output) {
+    List<RecordVisit> s_stack = new List<RecordVisit>();
+    Set<string> s_seen = new Set<string>();
+    Set<string> s_active = new Set<string>();
+    for (Option v_prior in w_output) { s_seen.add(v_prior.v_key); }
+    s_stack.add(RecordVisit(v_tag,false));
+    while (s_stack.count() != 0) {
+        int64 v_last = s_stack.count()-1;
+        RecordVisit v_step = s_stack[v_last];
+        s_stack.removeAt(v_last);
+        string v_current = v_step.v_name;
+        if (s_seen.contains(v_current)) { continue; }
+        json.Node v_row = measuredRecord(w_doc,v_api,v_current,false);
+        List<json.Node> s_fields = new List<json.Node>();
+        itemsOf(w_doc,field(w_doc,v_row,"fields"),s_fields);
+        if (!v_step.v_done) {
+            obligation(!s_active.contains(v_current),"recursive record layout");
+            s_active.add(v_current);
+            s_stack.add(RecordVisit(v_current,true));
+            int64 v_i = s_fields.count();
+            while (v_i > 0) {
+                v_i = v_i-1;
+                json.Node? v_info = w_doc?.child(s_fields[v_i],"type");
+                if (v_info == null) { continue; }
+                json.Node v_inner = v_info ?? v_row;
+                if (part(w_doc,v_inner,"pointer_depth") == "0" && part(w_doc,v_inner,"array_bounds") == "[]" &&
+                    w_doc?.child(v_inner,"tag") != null) { s_stack.add(RecordVisit(property(w_doc,v_inner,"tag"),false)); }
+            }
+            continue;
+        }
+        List<string> s_lines = new List<string>();
+        s_lines.add("extern \"C\" struct " + recordName(v_current) + " as " + quoted(v_current) + " {");
+        for (json.Node v_field in s_fields) {
+            string v_name = property(w_doc,v_field,"name");
+            string v_key = v_current + "." + v_name;
+            string v_reason = v_key + " needs an adapter for its storage or qualification";
+            json.Node v_type = w_doc?.child(v_field,"type") ?? throw ReviewError(v_reason);
+            obligation(part(w_doc,v_type,"pointer_depth") == "0" && part(w_doc,v_type,"qualifiers") == "[]" &&
+                w_doc?.child(v_type,"unresolved") == null,v_reason);
+            string v_base = property(w_doc,v_type,"base");
+            string v_spelling = "";
+            if (part(w_doc,v_type,"array_bounds") != "[]") {
+                string v_boundError = v_key + " needs a checked adapter for this array shape";
+                int64 v_n = singleBound(w_doc,v_type,v_boundError);
+                if (v_base == "unsigned char" && part(w_doc,v_type,"typedefs").contains("\"uint8_t\"")) { v_spelling = "uint8"; }
+                else { obligation(v_base == "int",v_boundError); v_spelling = "c_int"; }
+                v_spelling = v_spelling + "[" + v_n.toString() + "]";
+            } else if (w_doc?.child(v_type,"tag") != null) { v_spelling = recordName(property(w_doc,v_type,"tag")); }
+            else {
+                try { v_spelling = directType(v_base); }
+                catch (ReviewError v_invalid) { throw ReviewError("unsupported scalar " + v_key); }
+                try { v_spelling = directType(textField(w_doc,v_type,"spelling")); }
+                catch (ReviewError v_alias) { v_spelling = directType(v_base); }
+            }
+            s_lines.add("    " + v_spelling + " v_" + v_name + " as " + quoted(v_name) + ";");
+        }
+        s_lines.add("}");
+        w_output?.add(Option(v_current,s_lines.join("\n")));
+        s_active.remove(v_current);
+        s_seen.add(v_current);
+    }
+}
+
+bool intLeaf(json.Document w_doc,json.Node v_type) {
+    return property(w_doc,v_type,"base") == "int" && part(w_doc,v_type,"pointer_depth") == "0" &&
+           part(w_doc,v_type,"array_bounds") == "[]" && part(w_doc,v_type,"qualifiers") == "[]";
+}
+
+void checkedPath(json.Document w_doc,json.Node v_api,string v_root,json.Document w_config,json.Node v_spec) {
+    List<json.Node> s_path = new List<json.Node>();
+    itemsOf(w_config,field(w_config,v_spec,"path"),s_path);
+    obligation(s_path.count() >= 1 && s_path.count() <= 16,"expected named field path");
+    string v_tag = v_root;
+    bool v_union = false;
+    int64 v_i = 0;
+    for (json.Node v_key in s_path) {
+        string v_name = w_config?.value(v_key) ?? "";
+        obligation(cIdentifier(v_name) && w_config?.kind(v_key) == json.Kind.Text,"expected named field path");
+        json.Node v_row = measuredRecord(w_doc,v_api,v_tag,v_union);
+        json.Node v_item = v_row;
+        try { v_item = measuredMember(w_doc,v_row,v_name); }
+        catch (ReviewError v_missing) { throw ReviewError("missing field " + v_tag + "." + v_name); }
+        v_i = v_i+1;
+        bool v_last = v_i == s_path.count();
+        if (w_doc?.child(v_item,"width_bits") != null) {
+            int64 v_width = part(w_doc,v_item,"width_bits").parseInt64();
+            obligation(v_last && v_width > 0 && v_width <= 32 && part(w_doc,v_item,"storage_bits") == "32" &&
+                property(w_doc,v_item,"representation") == "unsigned int","expected a named unsigned int bitfield");
+            break;
+        }
+        string v_reason = "unexpected pointer or qualifier in " + v_tag + "." + v_name;
+        json.Node v_type = w_doc?.child(v_item,"type") ?? throw ReviewError(v_reason);
+        obligation(part(w_doc,v_type,"pointer_depth") == "0" && part(w_doc,v_type,"qualifiers") == "[]" &&
+            w_doc?.child(v_type,"unresolved") == null,v_reason);
+        if (part(w_doc,v_type,"array_bounds") != "[]") {
+            final int64 v_n = singleBound(w_doc,v_type,"expected one fixed scalar array bound");
+            obligation(v_last,"expected one fixed scalar array bound");
+        }
+        if (v_last) { obligation(property(w_doc,v_type,"base") == "int","expected C int leaf"); break; }
+        v_tag = property(w_doc,v_type,"tag");
+        if (v_tag.startsWith("union ")) {
+            obligation(!v_union && v_i == 1 && s_path.count() == 2 && cInteger(part(w_config,v_spec,"equals")) &&
+                w_config?.child(v_spec,"tag") != null,"union access requires a reviewed tag and value");
+            json.Node v_disc = measuredMember(w_doc,v_row,property(w_config,v_spec,"tag"));
+            obligation(intLeaf(w_doc,field(w_doc,v_disc,"type")),"expected an integer discriminator");
+            v_union = true;
+        }
+    }
+    obligation(v_union || (w_config?.child(v_spec,"tag") == null && w_config?.child(v_spec,"equals") == null),"unexpected union decision");
+}
+
+void planAccessors(json.Document w_report,json.Node v_api,json.Node v_fn,json.Document w_doc,json.Node v_specs,
+                   string v_slots,List<Option> w_exports) {
+    json.Document s_decisions = new json.Document("{"+v_slots+"}",v_documentLimit,v_documentLimit,100);
+    json.Node v_params = field(s_decisions,s_decisions.root(),"parameters");
+    List<json.Node> s_specs = new List<json.Node>();
+    itemsOf(w_doc,v_specs,s_specs);
+    obligation(s_specs.count() != 0,"expected field accessor decisions");
+    Set<string> s_names = new Set<string>();
+    for (Option v_export in w_exports) { s_names.add(v_export.v_key); }
+    for (json.Node v_spec in s_specs) {
+        policyFields(w_doc,v_spec,"parameter name path mode","tag equals");
+        string v_name = property(w_doc,v_spec,"name");
+        obligation(identifier(v_name) && !s_names.contains(v_name),"invalid or duplicate accessor name");
+        s_names.add(v_name);
+        int64 v_index = part(w_doc,v_spec,"parameter").tryParseInt64() ?? throw ReviewError("bad handle parameter");
+        json.Node v_choice = field(s_decisions,policyItem(s_decisions,v_params,v_index),"decision");
+        obligation(property(s_decisions,v_choice,"kind") == "borrow" && part(s_decisions,v_choice,"nullable") == "false" &&
+            property(s_decisions,v_choice,"direction") == "inout","expected an exclusive non-null mutable borrow");
+        string v_mode = property(w_doc,v_spec,"mode");
+        obligation(v_mode == "get" || v_mode == "set","expected get or set");
+        json.Node v_type = policyItem(w_report,field(w_report,v_fn,"parameters"),v_index);
+        checkedPath(w_report,v_api,property(w_report,v_type,"tag"),w_doc,v_spec);
+        w_exports?.add(Option(v_name,"meo_field_"+v_name));
+    }
+}
+
+json.Node layoutRow(json.Document w_doc,json.Node v_api,string v_tag,bool v_union) {
+    json.Node v_row = measuredRecord(w_doc,v_api,v_tag,v_union);
+    List<json.Node> s_fields = new List<json.Node>();
+    itemsOf(w_doc,field(w_doc,v_row,"fields"),s_fields);
+    for (json.Node v_field in s_fields) {
+        obligation(w_doc?.child(v_field,"width_bits") == null && w_doc?.child(v_field,"offset_bits") != null,
+            "unnamed fields and bitfields unsupported in " + v_tag);
+    }
+    return v_row;
+}
+
+void taggedResult(json.Document w_doc,json.Node v_api,string v_tag,json.Document w_spec,json.Node v_result) {
+    json.Node v_row = layoutRow(w_doc,v_api,v_tag,false);
+    json.Node v_disc = field(w_doc,measuredMember(w_doc,v_row,property(w_spec,v_result,"tag")),"type");
+    json.Node v_payload = field(w_doc,measuredMember(w_doc,v_row,property(w_spec,v_result,"payload")),"type");
+    obligation(part(w_doc,v_payload,"pointer_depth") == "0" && part(w_doc,v_payload,"array_bounds") == "[]" &&
+        property(w_doc,v_payload,"tag").startsWith("union "),"expected a named union field");
+    json.Node v_union = layoutRow(w_doc,v_api,property(w_doc,v_payload,"tag"),true);
+    json.Node v_member = field(w_doc,measuredMember(w_doc,v_union,property(w_spec,v_result,"member")),"type");
+    obligation(intLeaf(w_doc,v_disc) && intLeaf(w_doc,v_member),"tag and member must be C int");
+}
+
+string recordPreview(json.Document w_report,json.Node v_api,json.Node v_fn,json.Document w_decisions,json.Node v_choice,
+                    string v_slots,List<Option> w_exports) {
+    List<json.Node> s_types = new List<json.Node>();
+    s_types.add(field(w_report,v_fn,"result"));
+    itemsOf(w_report,field(w_report,v_fn,"parameters"),s_types);
+    List<Option> s_decls = new List<Option>();
+    json.Document s_checks = new json.Document("{" + v_slots + "}",v_documentLimit,v_documentLimit,100);
+    json.Node v_result = field(s_checks,field(s_checks,s_checks.root(),"result"),"decision");
+    bool v_first = true;
+    for (json.Node v_type in s_types) {
+        if (v_first && property(s_checks,v_result,"kind") == "tagged") {
+            taggedResult(w_report,v_api,property(w_report,v_type,"tag"),s_checks,v_result);
+            v_first = false;
+            continue;
+        }
+        v_first = false;
+        if (part(w_report,v_type,"pointer_depth") == "0" && w_report?.child(v_type,"tag") != null) {
+            declareRecord(w_report,v_api,property(w_report,v_type,"tag"),s_decls);
+        }
+    }
+    json.Node? v_specs = w_decisions?.child(v_choice,"accessors");
+    if (v_specs != null) {
+        planAccessors(w_report,v_api,v_fn,w_decisions,v_specs ?? v_choice,v_slots,w_exports);
+        List<Option> s_data = new List<Option>();
+        for (Option v_export in w_exports) { s_data.add(Option(v_export.v_key,quoted(v_export.v_value))); }
+        return ",\"exports\":" + pairsObject(s_data);
+    }
+    return "";
+}

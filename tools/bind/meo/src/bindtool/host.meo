@@ -1,0 +1,110 @@
+module bindtool;
+
+import std.filesystem;
+import std.hash;
+import std.paths;
+import std.process;
+import std.text;
+
+final int64 v_outputLimit = 100663296;
+
+string installedClang(string v_compiler) {
+    string v_driver = paths.canonical(v_compiler);
+    return paths.canonical(paths.parent(v_driver) + "/llvm/bin/clang" + paths.extension(v_driver));
+}
+
+void childEnvironment(List<string> w_result, bool v_archive) {
+    List<string> s_parent = new List<string>();
+    process.environment(s_parent, 2147483647);
+    bool v_windows = paths.extension(paths.executable()) == ".exe";
+    for (string v_pair in s_parent) {
+        int64 v_equal = v_pair.indexOf("=");
+        if (v_equal < 1) { throw ReviewError("invalid environment entry"); }
+        string v_key = v_pair.slice(0, v_equal);
+        if (v_windows) { v_key = v_key.toUpper(); }
+        if (v_key == "MEO_CLANG") { throw ReviewError("unset MEO_CLANG for installed toolchain review"); }
+        if (v_key != "CPATH" && v_key != "C_INCLUDE_PATH" && v_key != "CPLUS_INCLUDE_PATH" &&
+            v_key != "LIBRARY_PATH" && (v_windows || v_key != "LC_ALL") &&
+            (!v_archive || v_key != "ZERO_AR_DATE")) {
+            w_result?.add(v_pair);
+        }
+    }
+    if (!v_windows) { w_result?.add("LC_ALL=C"); }
+    if (v_archive) { w_result?.add("ZERO_AR_DATE=1"); }
+}
+
+// Caller owns all three buffers. Capacities may be smaller for a known
+// response. Keep the byte counts separate until a command requests text.
+process.Capture runHost(string v_tool, List<string> w_args, string v_cwd,
+                        const NativeBuffer s_input, NativeBuffer s_out, NativeBuffer s_err,
+                        int64 v_timeout, bool v_archive) {
+    process.checkpoint();
+    if (s_out.count() > v_outputLimit || s_err.count() > v_outputLimit) {
+        throw ReviewError("child output limit exceeded");
+    }
+    List<string> s_env = new List<string>();
+    childEnvironment(s_env, v_archive);
+    return process.capture(v_tool, w_args, v_cwd, s_env, s_input, s_out, s_err, v_timeout);
+}
+
+string checkedFile(string v_root, string v_name) {
+    string v_file = paths.join(v_root, v_name);
+    if (paths.linkCount(v_file) != 1 || filesystem.info(v_file).v_kind != filesystem.PathKind.File ||
+        paths.relative(v_root, v_file) != v_name) { throw ReviewError("expected a package-local regular file"); }
+    return v_file;
+}
+
+// Retain metadata only. Keep the authenticated bytes local to publication.
+// Publication accepts only a leaf beneath the same canonical directory.
+class VerifiedFile {
+    final string v_root;
+    final string v_directoryId;
+    final string v_source;
+    final string v_id;
+    final string v_digest;
+    final int64 v_size;
+
+    constructor(string v_parent, string v_name, string v_expected, int64 v_limit) {
+        string v_dir = paths.canonical(v_parent);
+        if (paths.identity(v_parent) != paths.identity(v_dir)) { throw ReviewError("changed directory"); }
+        this.v_root = v_dir;
+        this.v_directoryId = paths.identity(v_dir);
+        string v_file = checkedFile(v_dir, v_name);
+        this.v_source = v_name;
+        this.v_id = paths.identity(v_file);
+        int64 v_n = filesystem.info(v_file).v_size;
+        if (v_n < 0 || v_n > v_limit) { throw ReviewError("input exceeds size limit"); }
+        this.v_size = v_n;
+        if (hash.fileDigest(v_file, v_n) != v_expected) { throw ReviewError("digest mismatch"); }
+        this.v_digest = v_expected;
+    }
+
+    void publish(string v_name, bool v_replace) {
+        string v_dir = this?.v_root ?? throw ReviewError("expired snapshot");
+        string v_sourceName = this?.v_source ?? throw ReviewError("expired snapshot");
+        string v_file = checkedFile(v_dir, v_sourceName);
+        string v_target = paths.join(v_dir, v_name);
+        int64 v_n = this?.v_size ?? throw ReviewError("expired snapshot");
+        process.checkpoint();
+        NativeBuffer s_data = new NativeBuffer(v_n);
+        if (filesystem.readBytes(v_file, s_data) != v_n) { throw ReviewError("source changed"); }
+        hash.Sha256 s_hash = new hash.Sha256();
+        s_hash.update(s_data, 0, v_n);
+        if (s_hash.finish() != this?.v_digest) { throw ReviewError("source changed"); }
+        if (paths.identity(v_dir) != this?.v_directoryId || paths.identity(v_file) != this?.v_id ||
+            hash.fileDigest(v_file, v_n) != this?.v_digest || paths.identity(v_file) != this?.v_id) {
+            throw ReviewError("source changed");
+        }
+        try {
+            if (paths.linkCount(v_target) != 1 || paths.identity(v_target) == this?.v_id ||
+                filesystem.info(v_target).v_kind != filesystem.PathKind.File) {
+                throw ReviewError("invalid output");
+            }
+        } catch (paths.PathError v_error) {
+            if (v_error.v_code != 2) { throw v_error; }
+        }
+        process.checkpoint();
+        if (v_replace) { filesystem.saveBytes(v_target, s_data, v_n); }
+        else { filesystem.publishNew(v_target, s_data, v_n); }
+    }
+}

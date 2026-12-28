@@ -84,7 +84,7 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def reject_cases(report, valid):
+def reject_cases(report, valid, check_cli=None):
     cases = [
         ("schema", True, "schema 1"),
         ("inspection", "old", "different inspection"),
@@ -127,6 +127,8 @@ def reject_cases(report, valid):
         for step in steps:
             target = target[int(step) if step.isdigit() else step]
         target[last] = value
+        if check_cli is not None:
+            check_cli(path, changed)
         try:
             expand(report, changed)
         except ValueError as error:
@@ -158,7 +160,8 @@ def check(compiler, work):
     require(draft == draft_decisions(data), "non-deterministic draft")
     tool("draft", report, choices)
     require(json.loads(choices.read_bytes()) == draft, "reference draft")
-    tool("draft", report, choices, error="exists")
+    tool("draft", report, choices, error="cannot create draft, choose a new output path"
+         if os.environ.get("MEO_TEST_AUTHOR") else "exists")
     proposals = draft["functions"]
     require(proposals["simple_add"]["parameters"] == [VALUE, VALUE] and
             proposals["open_label"]["result"] == {"kind": "?"} and

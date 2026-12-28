@@ -266,7 +266,9 @@ def main():
                 clang_dir = root / "clang \u5934"
                 clang_dir.mkdir()
                 clang_source = clang_dir / "input.c"
-                clang_source.write_text("#include <stdint.h>\nint main(void) { return 0; }\n", encoding="utf-8")
+                clang_source.write_text("#include <stdint.h>\nint main(void) { return 0; }\n"
+                                        "int wmain(int argc, unsigned short **argv) { return main(); }\n",
+                                        encoding="utf-8")
                 clang_env.update(MEO_TEST_CLANG=str(clang), MEO_TEST_LINKER=str(clang.parent / "ld.lld.exe"),
                                  MEO_TEST_SYSROOT=str(args.sysroot.resolve()), MEO_TEST_SOURCE=str(clang_source),
                                  MEO_TEST_OBJECT=str(clang_dir / "output.o"),
