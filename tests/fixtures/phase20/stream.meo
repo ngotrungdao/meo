@@ -1,0 +1,40 @@
+import std.console { print };
+import std.filesystem;
+import std.process;
+import std.hash;
+
+exception Failed {}
+
+void main() {
+    filesystem.saveText("sample", "abcde");
+    NativeBuffer s_out = new NativeBuffer(3);
+    NativeBuffer s_err = new NativeBuffer(0);
+    NativeBuffer s_in = new NativeBuffer(0);
+    filesystem.FileReader s_file = new filesystem.FileReader("sample");
+    try { s_file.read(s_err); throw Failed(); }
+    catch (filesystem.FileError v_empty) { if (v_empty.v_operation != "length") { throw Failed(); } }
+    if (s_file.read(s_out) != 3 || s_out[0] != 97 || s_file.read(s_out) != 2 ||
+        s_out[0] != 100 || s_file.read(s_out) != 0) { throw Failed(); }
+    s_file.close();
+    try { s_file.read(s_out); throw Failed(); }
+    catch (filesystem.FileError v_closed) { if (v_closed.v_operation != "closed") { throw Failed(); } }
+    filesystem.saveText("empty", "");
+    if (hash.fileDigest("empty", 0) != hash.sha256("")) { throw Failed(); }
+
+    string v_tool = filesystem.readText("tool.path");
+    List<string> s_args = new List<string>();
+    s_args.add("plain");
+    process.TextCapture v_ok = process.captureText(v_tool, s_args, ".", null, s_in, s_out, s_err, 5000, 9, 7);
+    if (v_ok.v_counts.v_status != 0 || v_ok.v_counts.v_stdoutBytes != 9 ||
+        v_ok.v_counts.v_stderrBytes != 7 || v_ok.v_text != "abé12345") { throw Failed(); }
+    s_args.clear();
+    s_args.add("diagnostic");
+    process.TextCapture v_bad = process.captureText(v_tool, s_args, ".", null, s_in, s_out, s_err, 5000, 9, 7);
+    if (v_bad.v_counts.v_status != 9 || v_bad.v_text != "1234567" ||
+        s_out.count() != 3 || s_err.count() != 0) { throw Failed(); }
+    try { process.captureText(v_tool, s_args, ".", null, s_in, s_out, s_err, 5000, 8, 7); throw Failed(); }
+    catch (process.ProcessError v_out) { if (v_out.v_operation != "outLimit") { throw Failed(); } }
+    try { process.captureText(v_tool, s_args, ".", null, s_in, s_out, s_err, 5000, 9, 6); throw Failed(); }
+    catch (process.ProcessError v_err) { if (v_err.v_operation != "errLimit") { throw Failed(); } }
+    print(42);
+}

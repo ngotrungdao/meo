@@ -66,6 +66,16 @@ int64 _scalar(NativeBuffer s_out, int64 v_n, int64 v_c) {
 Parsed _quoted(const NativeBuffer s_b, NativeBuffer s_out, int64 v_i) {
     if (_peek(s_b, v_i) != 34) { throw JsonError("expected string", v_i); }
     v_i = v_i + 1;
+    // Plain keys and strings already form one contiguous UTF-8 slice.
+    int64 v_start = v_i;
+    while (v_i < s_b.count()) {
+        int64 v_byte = s_b[v_i];
+        if (v_byte == 34) { return Parsed(text.decodeUtf8(s_b, v_start, v_i - v_start), v_i + 1); }
+        if (v_byte < 32) { throw JsonError("control byte", v_i); }
+        if (v_byte == 92) { break; }
+        v_i = v_i + 1;
+    }
+    v_i = v_start;
     int64 v_n = 0;
     while (v_i < s_b.count()) {
         int64 v_c = s_b[v_i];
@@ -269,6 +279,23 @@ public class Document {
             v_item.v_parent != v_parent.v_index) { throw JsonError("wrong parent", v_item.v_at); }
         if (v_item.v_end == v_entry.v_end) { return null; }
         return Node(v_parent.w_document, v_item.v_end);
+    }
+
+    // Entries for a subtree are contiguous. Validate the root once and
+    // avoid creating a weak Node for every primitive in a negative search.
+    bool hasMemberBelow(Node v_node, string v_key) {
+        Entry v_root = this?._get(v_node) ?? throw JsonError("invalid node", -1);
+        int64 v_i = v_node.v_index + 1;
+        while (v_i < v_root.v_end) {
+            Entry v_item = this?._e_nodes?.[v_i] ?? throw JsonError("invalid node", -1);
+            if (v_item.v_key == v_key) {
+                if (v_key != "") { return true; }
+                Entry v_parent = this?._e_nodes?.[v_item.v_parent] ?? throw JsonError("invalid node", -1);
+                if (v_parent.v_kind == Kind.Object) { return true; }
+            }
+            v_i = v_i + 1;
+        }
+        return false;
     }
 
     Node? child(Node v_node, string v_key) {

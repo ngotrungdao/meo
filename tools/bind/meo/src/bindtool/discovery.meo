@@ -240,6 +240,10 @@ string providerInfo(string v_root, string v_dir, string v_version) {
 }
 
 string inspectHeader(string v_root, string v_compiler, string v_entry, string? v_version, List<string> w_symbols, List<string> w_constants, List<string> w_roots, string? v_delivery) {
+    return inspectUsing(v_root, v_compiler, v_entry, v_version, w_symbols, w_constants, w_roots, v_delivery, "");
+}
+
+string inspectUsing(string v_root, string v_compiler, string v_entry, string? v_version, List<string> w_symbols, List<string> w_constants, List<string> w_roots, string? v_delivery, string v_work) {
     Toolchain s_tool = new Toolchain(v_root, v_compiler);
     string v_path = inRoot(s_tool.v_root, s_tool.v_root, v_entry);
     string v_file = paths.relative(s_tool.v_root, v_path);
@@ -265,7 +269,21 @@ string inspectHeader(string v_root, string v_compiler, string v_entry, string? v
         s_encoded.add(quoted(paths.relative(s_tool.v_root, v_pub)));
     }
     int64 v_skip = s_tool.e_inputs?.count() ?? 0;
-    scanIncludes(s_tool, v_dir, v_path, s_flags, null, true);
+    NativeBuffer s_stdout = new NativeBuffer(16384);
+    NativeBuffer s_stderr = new NativeBuffer(4096);
+    // Clang's preprocessing and AST actions are exclusive. Collect the
+    // dependency sidecar with preprocessing when macros are already needed.
+    string v_stream = "";
+    string v_before = "";
+    bool v_combined = v_work != "" && (w_symbols?.count() != 0 || w_constants?.count() != 0);
+    if (v_combined) {
+        v_stream = macroStream(s_stdout, s_stderr, s_tool, v_path, s_flags, v_work + "/before.d");
+        v_before = filesystem.readText(v_work + "/before.d", v_outputLimit).replaceAll("\r\n", "\n");
+    } else {
+        v_before = dependencyList(s_stdout, s_stderr, s_tool, v_path, s_flags, null, true);
+    }
+    checkDependencies(s_tool, v_dir, v_before);
+    int64 v_inputCount = s_tool.e_inputs?.count() ?? 0;
     List<Option> s_files = new List<Option>();
     List<string> s_visible = new List<string>();
     for (Option v_input in s_tool.e_inputs) {
@@ -299,7 +317,9 @@ string inspectHeader(string v_root, string v_compiler, string v_entry, string? v
     List<string> s_macroNotes = new List<string>();
     List<string> s_skipped = new List<string>();
     if (w_symbols?.count() != 0 || w_constants?.count() != 0 || s_files.count() > 1 || filesystem.readText(v_path, v_documentLimit).contains("#")) {
-        measuredMacros(s_tool, v_path, s_flags, w_constants, s_visible, s_macros, s_values, s_macroNotes, s_requested, s_hidden, s_files);
+        if (!v_combined) { v_stream = macroStream(s_stdout, s_stderr, s_tool, v_path, s_flags, ""); }
+        measuredMacros(v_stream, s_tool, v_path, s_flags, w_constants, s_visible, s_macros, s_values, s_macroNotes, s_requested, s_hidden, s_files);
+        v_stream = "";
     }
     List<string> s_flagsAst = new List<string>();
     s_flagsAst.add("-std=c99"); s_flagsAst.add("-x"); s_flagsAst.add("c");
@@ -309,7 +329,7 @@ string inspectHeader(string v_root, string v_compiler, string v_entry, string? v
     List<string> s_base = new List<string>();
     for (string v_switch in s_flagsAst) { s_base.add(v_switch); }
     s_flagsAst.add("-fsyntax-only"); s_flagsAst.add("-fparse-all-comments"); s_flagsAst.add("-Xclang"); s_flagsAst.add("-ast-dump=json"); s_flagsAst.add("-");
-    json.Document s_ast = new json.Document(cTool(s_tool.v_compiler, s_tool.v_root, s_flagsAst, ""), v_outputLimit, v_outputLimit, 100);
+    json.Document s_ast = new json.Document(cToolUsing(s_stdout, s_stderr, s_tool.v_compiler, s_tool.v_root, s_flagsAst, ""), v_outputLimit, v_outputLimit, 100);
     json.Node v_nodes = field(s_ast, s_ast.root(), "inner");
     json.Node? v_cursor = s_ast.first(v_nodes);
     List<Option> s_probes = new List<Option>();
@@ -345,7 +365,9 @@ string inspectHeader(string v_root, string v_compiler, string v_entry, string? v
                 }
             }
         }
-        v_probeFile = expandedFile(s_ast,v_inputNode,v_probeFile);
+        if (s_ast.hasMemberBelow(v_inputNode, "file")) {
+            v_probeFile = expandedFile(s_ast,v_inputNode,v_probeFile);
+        }
         v_cursor = s_ast.next(v_nodes,v_inputNode);
     }
     List<DeclarationGroup> s_groups = new List<DeclarationGroup>();
@@ -362,8 +384,10 @@ string inspectHeader(string v_root, string v_compiler, string v_entry, string? v
             recordProbes(s_ast,v_probeNode,cTag(s_ast,v_probeNode,s_aliases),s_probes);
         }
     }
-    if (v_records) { recordLayouts(s_tool,s_base,s_layouts); }
-    probeTypes(s_tool,s_base,s_probes,s_facts);
+    if (v_records) { recordLayouts(s_stdout, s_stderr, s_tool,s_base,s_layouts); }
+    string v_afterFile = "";
+    if (v_work != "" && s_probes.count() > 0) { v_afterFile = v_work + "/after.d"; }
+    probeTypes(s_stdout, s_stderr, s_tool, s_base, s_probes, s_facts, v_afterFile);
     List<Option> s_api = new List<Option>();
     List<Option> s_decls = new List<Option>();
     List<Option> s_requests = new List<Option>();
@@ -447,7 +471,17 @@ string inspectHeader(string v_root, string v_compiler, string v_entry, string? v
         s_requests.add(Option(v_symbol,v_outcome));
     }
     if (s_requests.count() != w_symbols?.count()) { throw ReviewError("duplicate requested symbol"); }
-    scanIncludes(s_tool, v_dir, v_path, s_flags, null, true);
+    string v_after = "";
+    if (v_afterFile == "") {
+        v_after = dependencyList(s_stdout, s_stderr, s_tool, v_path, s_flags, null, true);
+    } else {
+        v_after = filesystem.readText(v_afterFile, v_outputLimit).replaceAll("\r\n", "\n");
+    }
+    if (v_before != v_after) { throw ReviewError(v_entry + ": dependencies changed during validation"); }
+    checkDependencies(s_tool, v_dir, v_after);
+    // A spelling can remain unchanged while a link starts resolving to
+    // another file. Revalidation must never extend the reviewed input set.
+    if (s_tool.e_inputs?.count() != v_inputCount) { throw ReviewError(v_entry + ": resolved inputs changed during validation"); }
     string v_more = "";
     if (v_version != null) {
         string v_provider = providerInfo(s_tool.v_root, v_dir, v_version ?? "");
@@ -480,6 +514,10 @@ void inspectCommand(Command w_cmd, string v_root) {
         if (v_opt.v_key == "constants") { s_constantNames.add(v_opt.v_value); }
         if (v_opt.v_key == "public-root") { s_roots.add(v_opt.v_value); }
     }
-    string v_data = inspectHeader(v_root, w_cmd?.v_compiler ?? "", w_cmd?.e_args?.[0] ?? "", w_cmd?.get("provider-version-file"), s_names, s_constantNames, s_roots, w_cmd?.get("delivery"));
+    string v_parent = paths.parent((w_cmd?.e_args?.[1] ?? "").replaceAll("\\", "/"));
+    if (v_parent == "") { v_parent = v_root; }
+    paths.TemporaryTree s_temp = new paths.TemporaryTree(v_parent);
+    string v_data = inspectUsing(v_root, w_cmd?.v_compiler ?? "", w_cmd?.e_args?.[0] ?? "", w_cmd?.get("provider-version-file"), s_names, s_constantNames, s_roots, w_cmd?.get("delivery"), s_temp.v_path);
+    s_temp.clear();
     putText(w_cmd?.e_args?.[1] ?? "", authorJson(v_data, true, v_documentLimit), false);
 }

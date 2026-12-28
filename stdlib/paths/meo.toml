@@ -1,7 +1,7 @@
 [package]
 name = "paths"
 kind = "library"
-stdlib_revision = 54
+stdlib_revision = 55
 
 [native]
 source = "native/meo_paths.h"

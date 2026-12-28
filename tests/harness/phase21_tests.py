@@ -369,6 +369,8 @@ def main():
         parser.add_argument("--"+name, required=True, type=Path)
     parser.add_argument("--support-only", action="store_true")
     parser.add_argument("--instrumented", action="store_true")
+    parser.add_argument("--observe-warmup", action="store_true",
+                        help="sample idle Windows parent handles for 90 seconds before the measured comparison")
     args = parser.parse_args()
     compiler = args.compiler.resolve(strict=True)
     reference = args.reference.resolve(strict=True)
@@ -399,6 +401,13 @@ def main():
                 with tempfile.TemporaryDirectory(dir=root) as scratch:
                     exercise(binary, compiler, Path(scratch), args.inputs.resolve(), env, False, instrumented)
                 gc.collect()
+            if args.observe_warmup:
+                # Observe the harness with no child running. Leave the exact
+                # equality checks for both measured runs unchanged.
+                for second in range(0, 91, 5):
+                    if second:
+                        time.sleep(5)
+                    print("idle after warmup", second, handles(), flush=True)
         print("begin measured comparison", flush=True)
         gc.collect()
         before = handles()

@@ -6,6 +6,20 @@ import std.order;
 
 exception ProfileError {}
 
+int64 fileKeys(json.Document w_doc, json.Node v_node) {
+    json.Kind v_kind = w_doc?.kind(v_node) ?? throw ProfileError();
+    if (v_kind != json.Kind.Object && v_kind != json.Kind.Array) { return 0; }
+    int64 v_count = 0;
+    if (v_kind == json.Kind.Object && w_doc?.child(v_node, "file") != null) { v_count = 1; }
+    json.Node? v_it = w_doc?.first(v_node);
+    while (v_it != null) {
+        json.Node v_child = v_it ?? v_node;
+        v_count = v_count + fileKeys(w_doc, v_child);
+        v_it = w_doc?.next(v_node, v_child);
+    }
+    return v_count;
+}
+
 void main() {
     string v_mode = filesystem.readText("mode", 32);
     if (v_mode == "inventory") {
@@ -26,6 +40,21 @@ void main() {
             v_pos = v_pos + 1;
         }
         print(s_keys.join("|"));
+        return;
+    }
+    if (v_mode == "walk" || v_mode == "prune") {
+        json.Document s_ast = new json.Document(filesystem.readText("whole", 65536), 65536, 4096, 32);
+        json.Node v_nodes = s_ast.child(s_ast.root(), "inner") ?? throw ProfileError();
+        int64 v_total = 0;
+        json.Node? v_it = s_ast.first(v_nodes);
+        while (v_it != null) {
+            json.Node v_decl = v_it ?? v_nodes;
+            if (v_mode == "walk" || s_ast.hasMemberBelow(v_decl, "file")) {
+                v_total = v_total + fileKeys(s_ast, v_decl);
+            }
+            v_it = s_ast.next(v_nodes, v_decl);
+        }
+        print(v_total);
         return;
     }
     if (v_mode == "whole" || v_mode == "filter") {

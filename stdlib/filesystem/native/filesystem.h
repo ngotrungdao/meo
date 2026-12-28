@@ -664,11 +664,11 @@ static void *fs_open_text(void *scratch, int64_t n, int64_t limit, FsReader *rea
     return NULL;
 }
 
-static void *meoFsOpenText(void *scratch, int64_t n, int64_t limit) {
+static uint8_t *meoFsOpenText(void *scratch, int64_t n, int64_t limit) {
     return fs_open_text(scratch, n, limit, NULL);
 }
 
-static int meoFsCloseText(void *file) {
+static int meoFsCloseText(uint8_t *file) {
 #ifdef _WIN32
     return CloseHandle(file) ? 0 : (int)GetLastError();
 #elif defined(__linux__) || defined(__APPLE__)
@@ -718,6 +718,16 @@ static int64_t meoFsFill(void *file, void *scratch, void *out, int64_t used, int
     return fs_fill(NULL, file, scratch, out, used, end, limit);
 }
 
+// meo:end
+// meo:auto
+/* Return one sequential read. Short reads are data, only zero means EOF.
+   A synchronous call borrows both the file and the output storage. */
+static int64_t meoFsReadChunk(void *file, void *out, int64_t capacity) {
+    unsigned long error = 0;
+    size_t request = capacity > 1048576 ? 1048576 : (size_t)capacity;
+    int got = fs_read_some(NULL, file, out, request, &error);
+    return got < 0 ? -(int64_t)(error ? error : EIO) : got;
+}
 // meo:end
 // meo:auto
 #ifdef _WIN32

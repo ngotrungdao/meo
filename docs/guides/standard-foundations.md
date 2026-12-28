@@ -13,6 +13,8 @@ null at the end. A child must belong to that document and be a direct
 child of the supplied parent. Read object names with `key(child)`.
 Use `encodeNode(node, pretty, limit)` for a subtree and `json.quote(text, limit)`
 for a string literal. Both limits include the encoded punctuation.
+Revision 55 adds `hasMemberBelow(node, key)` to check for an object member
+anywhere inside a validated subtree. Array elements have no member names.
 
 ## Building and reading data
 
@@ -106,6 +108,11 @@ stays with the driver.
   children before moving and checks saved identities during rollback.
 - [std.filesystem](../../stdlib/filesystem/src/filesystem/api.meo) readBytes
   fills a caller buffer from one open file and checks for excess input.
+  For sequential reads use `new filesystem.FileReader(path)`. Each
+  `read(buffer)` borrows nonempty storage and returns at most 1 MiB.
+  Consume the returned prefix, including short reads, until zero signals
+  EOF. Call `close()` to check close errors. A failed read also closes the
+  handle. The owner releases any remaining handle on scope exit.
   saveBytes replaces a file. publishNew refuses replacement. Keep staging
   on the destination volume. Atomic visibility gives no power-loss guarantee.
   A close failure can occur after the complete new file becomes visible.
@@ -117,6 +124,13 @@ stays with the driver.
   An explicit list supplies name=value entries. Output lengths delimit raw
   bytes. Check child status before interpreting them. Keep the buffers
   distinct. Timeout and overflow terminate the owned job or process group.
+  For text commands use `captureText` with the same arguments followed by
+  separate stdout and stderr byte limits. Each limit must cover the
+  corresponding scratch buffer. Private storage grows only for excess
+  bytes within the limit. Reuse the caller's buffers after return. Read
+  `v_counts` for status and lengths and `v_text` for UTF-8 stdout or,
+  on nonzero exit with stderr, the diagnostic stream. Use fixed binary
+  capture when both streams are needed.
   The positive timeout in milliseconds includes argument preparation.
   Capture checks a monotonic deadline before launch, after successful
   launch, during pipe processing, before waits and before returning.
@@ -134,7 +148,9 @@ stays with the driver.
   Cleanup can extend elapsed time beyond the deadline.
 - [std.hash](../../stdlib/hash/src/hash/api.meo) uses Windows BCrypt, Linux
   libcrypto.so.3 or macOS CommonCrypto. Finish each SHA-256 owner once,
-  then discard it. fileDigest reopens chunks and assumes a stable source.
+  then discard it. `fileDigest` reads one open handle in chunks of at most
+  1 MiB and checks for length changes. Concurrent edits of equal length
+  still require a stable source or an independent snapshot.
   For publication use copyVerified to hash and publish the same bounded
   snapshot. CRC-32 checks ZIP data and provides no authenticity.
 - [std.zip](../../stdlib/zip/src/zip/api.meo) writes stored UTF-8 entries in

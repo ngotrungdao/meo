@@ -15,6 +15,10 @@ int wmain(int argc, wchar_t **argv) {
 #define EQ(a,b) !strcmp(a,b)
 int main(int argc, char **argv) {
 #endif
+    if (argc == 2 && (EQ(argv[1],"plain") || EQ(argv[1],"diagnostic"))) {
+        if (fputs("ab\xc3\xa9" "12345", stdout) < 0 || fputs("1234567", stderr) < 0) return 11;
+        return EQ(argv[1],"plain") ? 0 : 9;
+    }
     if (argc == 2 && EQ(argv[1],"overflow")) return puts("too much") < 0;
     if (argc == 2 && EQ(argv[1],"error")) return fputs("abc", stderr) < 0;
     if (argc == 2 && EQ(argv[1],"wait")) {

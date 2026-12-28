@@ -15,6 +15,13 @@ void main() {
     json.Document s_doc = new json.Document("{\"z\":[42,null],\"a\":\"\\ud83d\\ude00\",\"n\":18446744073709551616}", 256, 16, 8);
     json.Node v_root = s_doc.root();
     json.Node v_array = s_doc.child(v_root, "z") ?? v_root;
+    if (!s_doc.hasMemberBelow(v_root,"a") || s_doc.hasMemberBelow(v_array,"a") ||
+        s_doc.hasMemberBelow(v_array,"")) { throw Failed(); }
+    json.Document s_nested = new json.Document("[{\"\":\"é\",\"fi\\u006ce\":1}]", 128, 10, 8);
+    if (!s_nested.hasMemberBelow(s_nested.root(),"file") ||
+        !s_nested.hasMemberBelow(s_nested.root(),"")) { throw Failed(); }
+    try { s_doc.hasMemberBelow(s_nested.root(),"file"); throw Failed(); }
+    catch (json.JsonError v_memberForeign) {}
     if (s_doc.value(s_doc.at(v_array, 0) ?? v_root) != "42" ||
         s_doc.kind(s_doc.at(v_array, 1) ?? v_root) != json.Kind.Null ||
         s_doc.child(v_root, "absent") != null) { throw Failed(); }

@@ -3,10 +3,12 @@ import std.filesystem;
 import std.paths;
 import std.process;
 import std.text;
+import std.hash;
 
 exception Failed {}
 
 void main() {
+    if (hash.fileDigest("large.bin", 1048580) != filesystem.readText("large.sha")) { throw Failed(); }
     final string v_home = paths.workingDirectory();
     string v_stage = "";
     try {

@@ -78,14 +78,15 @@ void recordProbes(json.Document w_doc, json.Node v_node, string v_tag, List<Opti
     }
 }
 
-void recordLayouts(Toolchain w_tool, List<string> w_base, Map<string,string> w_layouts) {
+void recordLayouts(NativeBuffer s_stdout, NativeBuffer s_stderr,
+    Toolchain w_tool, List<string> w_base, Map<string,string> w_layouts) {
     List<string> s_flags = new List<string>();
     for (string v_option in w_base) { s_flags.add(v_option); }
     s_flags.add("-fsyntax-only"); s_flags.add("-Xclang"); s_flags.add("-fdump-record-layouts-complete");
     s_flags.add("-Xclang"); s_flags.add("-fdump-record-layouts-simple"); s_flags.add("-");
     string v_root = w_tool?.v_root ?? throw ReviewError("expired toolchain");
     List<string> s_rows = new List<string>();
-    splitRows(cTool(w_tool?.v_compiler ?? "",v_root,s_flags,""),s_rows);
+    splitRows(cToolUsing(s_stdout, s_stderr, w_tool?.v_compiler ?? "",v_root,s_flags,""),s_rows);
     string v_name = "";
     string v_size = "";
     string v_align = "";

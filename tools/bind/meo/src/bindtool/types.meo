@@ -86,10 +86,12 @@ string clangType(json.Document w_doc, json.Node v_node, int64 v_depth) {
         ",\"qualifiers\":[" + s_qualifiers.join(",") + "],\"array_bounds\":[" + s_bounds.join(",") + "]" + v_extra + "}";
 }
 
-void probeTypes(Toolchain w_tool, List<string> w_args, List<Option> w_probes, Map<string,string> w_facts) {
+void probeTypes(NativeBuffer s_stdout, NativeBuffer s_stderr,
+    Toolchain w_tool, List<string> w_args, List<Option> w_probes, Map<string,string> w_facts, string v_depFile) {
     if (w_probes?.count() == 0) { return; }
     List<string> s_flags = new List<string>();
     for (string v_flag in w_args) { s_flags.add(v_flag); }
+    dependencyOutput(s_flags, v_depFile);
     s_flags.add("-Wno-deprecated-declarations"); s_flags.add("-fsyntax-only");
     s_flags.add("-Xclang"); s_flags.add("-ast-dump=json"); s_flags.add("-Xclang"); s_flags.add("-ast-dump-filter");
     s_flags.add("-Xclang"); s_flags.add("__meo_discover_"); s_flags.add("-");
@@ -101,7 +103,7 @@ void probeTypes(Toolchain w_tool, List<string> w_args, List<Option> w_probes, Ma
         else { s_source.append("typedef " + v_probe.v_value + " " + v_id + ";\n"); }
         v_number = v_number + 1;
     }
-    string v_data = cTool(w_tool?.v_compiler ?? "",w_tool?.v_root ?? "",s_flags,s_source.snapshot());
+    string v_data = cToolUsing(s_stdout, s_stderr, w_tool?.v_compiler ?? "",w_tool?.v_root ?? "",s_flags,s_source.snapshot());
     NativeBuffer s_bytes = new NativeBuffer(v_data.byteLength());
     int64 v_end = text.encodeUtf8(v_data,s_bytes,0);
     int64 v_at = 0;

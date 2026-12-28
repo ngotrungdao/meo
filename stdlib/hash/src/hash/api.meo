@@ -69,16 +69,20 @@ public void copyVerified(string v_source, string v_target, string v_expected, in
 public string fileDigest(string v_path, int64 v_limit) {
     int64 v_size = filesystem.info(v_path).v_size;
     if (v_size < 0 || v_size > v_limit) { throw HashError("limit"); }
-    NativeBuffer s_data = new NativeBuffer(65536);
+    int64 v_chunk = 1048576;
+    if (v_size < v_chunk) { v_chunk = v_size + 1; }
+    NativeBuffer s_data = new NativeBuffer(v_chunk);
     Sha256 s_hash = new Sha256();
+    filesystem.FileReader s_file = new filesystem.FileReader(v_path);
     int64 v_at = 0;
     while (true) {
-        int64 v_n = filesystem.readAt(v_path, s_data, v_at);
+        int64 v_n = s_file.read(s_data);
         if (v_n == 0) { break; }
         if (v_n > v_size - v_at) { throw HashError("growth"); }
         s_hash.update(s_data, 0, v_n);
         v_at = v_at + v_n;
     }
+    s_file.close();
     if (v_at != v_size) { throw HashError("truncation"); }
     return s_hash.finish();
 }

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -43,10 +44,12 @@ def allocations(compiler, root, name, sanitize):
     probe, env = compile_probe(SimpleNamespace(compiler=compiler, root=root), "allocation-check",
         HERE.parent / "allocation_probe.c", compiler.parent / "stdlib", sanitize,
         "-DMEO_RUNTIME_VALIDATE", "-DMEO_REPORT_LIVE_BYTES", "-DMEO_COUNT_ATTEMPTS",
-        "-DMEO_TRACK_REALLOC")
+        "-DMEO_TRACK_REALLOC", "-DPROCESS_ARGUMENT_PROBE")
 
     def invoke(*params):
         with tempfile.TemporaryDirectory(dir=root) as work:
+            if name == "stream":
+                shutil.copyfile(root / "probe/tool.path", Path(work) / "tool.path")
             p = subprocess.run([probe, *params], cwd=work, env=env, text=True, capture_output=True, timeout=20)
             require(re.search(r"peak \d+ final 0\s*$", p.stderr, re.M) and
                     "Sanitizer" not in p.stderr and "runtime error:" not in p.stderr, p)
@@ -87,12 +90,22 @@ def profile(compiler, root, app, sanitize):
     names = sorted(f.relative_to(library).as_posix() for f in library.rglob("*") if f.is_file())
     require(len(names) > 20, names)
     put(app / "names", "\n".join(reversed(names)))
-    for mode in ("append", "join", "concat", "read", "offset", "whole", "filter", "inventory"):
+    def file_keys(value):
+        if isinstance(value, list):
+            return sum(map(file_keys, value))
+        if isinstance(value, dict):
+            return int("file" in value) + sum(map(file_keys, value.values()))
+        return 0
+    expected_files = file_keys(json.loads((app / "whole").read_bytes())["inner"])
+    require(expected_files > 0, "missing AST file locations")
+    for mode in ("append", "join", "concat", "read", "offset", "whole", "walk", "prune", "filter", "inventory"):
         put(app / "mode", mode)
         start = time.monotonic_ns()
         p = subprocess.run([exe, "count"], cwd=app, capture_output=True, env=env, timeout=30)
         elapsed = (time.monotonic_ns() - start) / 1e6
         expected = "42" if mode in ("whole", "filter") else "5530" if mode in ("read", "offset") else lines()
+        if mode in ("walk", "prune"):
+            expected = str(expected_files)
         if mode == "inventory":
             expected = "|".join(names)
             print("installed provider files", len(names))
@@ -341,7 +354,11 @@ def project(compiler, root, name):
         release(app)
     if name == "index":
         archives(app)
-    if name in ("host", "deadline"):
+    if name == "host":
+        payload = bytes(range(256)) * 4096 + b"tail"
+        (app / "large.bin").write_bytes(payload)
+        put(app / "large.sha", hashlib.sha256(payload).hexdigest())
+    if name in ("host", "deadline", "stream"):
         child, _ = compile_probe(SimpleNamespace(compiler=compiler, root=root), "child tool",
                                  HERE / "child.c", root, False, *(["-municode"] if os.name == "nt" else []))
         put(app / "tool.path", str(child))
@@ -386,7 +403,7 @@ def main():
     p.add_argument("--compiler", type=Path, required=True)
     p.add_argument("--sanitize", action="store_true")
     p.add_argument("--projects-only", action="store_true")
-    p.add_argument("names", nargs="*", default=["values", "documents", "archive", "lifetime", "host", "inspect", "index", "release", "recipes", "profile", "boundaries", "tree", "deadline"])
+    p.add_argument("names", nargs="*", default=["values", "documents", "archive", "lifetime", "host", "inspect", "index", "release", "recipes", "profile", "boundaries", "tree", "deadline", "stream"])
     args = p.parse_args()
     compiler = args.compiler.resolve(strict=True)
     for name in args.names:

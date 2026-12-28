@@ -5664,7 +5664,7 @@ to another executable or a script interpreter.
 
 Build one ordinary Meo CLI under `tools/bind/meo/` with modules for command
 dispatch, inputs, inspection, rules, emission, inventory and publication.
-Keep application policy here. Use [revision 54 packages](guides/standard-foundations.md)
+Keep application policy here. Use [revision 55 packages](guides/standard-foundations.md)
 for reusable operations. Keep Clang/LLD and the existing driver responsible
 for target measurement and project compilation. The driver must build the
 author tool without needing an existing author tool.
@@ -6148,7 +6148,7 @@ uses a single small header and a generated support file.
 
 Windows support (+262%) and macOS inspection (+21.5%) reproduced above
 the 10% threshold in two batches. Windows startup alone accounts for
-part of the difference. Compiler output capture reserves two 96 MiB
+part of the difference. At this baseline compiler output capture reserved two 96 MiB
 buffers even when a command writes a small response. Tracked bytes include
 that capacity. These measurements predate the final build. Startup and capture costs
 remain profiling targets. See 21.14 for final distribution measurements.
@@ -6313,6 +6313,143 @@ All three hosts passed distribution verification, the quick tier, the
 toolchain probe also checked executable and DLL flags. POSIX timings
 are controls. macOS inspection remained 22.2% slower than C++, above
 the review threshold. This Windows change does not address that cost.
+
+### Phase 21 follow-up — Inspection performance and streaming
+
+[Standard library revision 55](guides/standard-foundations.md) keeps the
+public compiler ABI, language ownership rules and existing binary capture
+contract. The initial macOS profile measured 170.3 ms for Meo versus
+140.4 ms for C++. Larger reads and full-capacity buffer reuse together
+reduced the experimental build to 145.0 ms. The shipped implementation
+also changes file lifetime, capture growth and JSON traversal.
+
+- [x] Increase [file hashing](../stdlib/hash/src/hash/api.meo) to at most
+  1 MiB per read. Size small buffers to the file, retain the caller's limit
+  and reject growth or truncation.
+- [x] Add [FileReader](../stdlib/filesystem/src/filesystem/api.meo) for
+  sequential reads from one owned handle. Short reads continue. Explicit
+  close reports errors and unwinding drops any remaining resource.
+- [x] Reuse [Clang scratch buffers](../tools/bind/meo/src/bindtool/toolchain.meo)
+  within the toolchain queries and inspection passes. Each scope owns
+  16 KiB for stdout and 4 KiB for stderr. No shared mutable cache.
+- [x] Add [bounded text capture](../stdlib/process/src/process/api.meo).
+  Keep the separate 96 MiB limits. Probe a full buffer before growing
+  private storage, preserve partial UTF-8 sequences and decode only the
+  selected stream. Never repeat a command to obtain more output.
+- [x] Profile [JSON parsing](../stdlib/json/src/json/api.meo) and
+  [Clang location traversal](../tools/bind/meo/src/bindtool/discovery.meo).
+  Decode plain strings directly from their input span. Skip the recursive
+  source-location walk when a validated subtree has no file member.
+  Keep the ordered walk for spelling, expansion and inclusion locations.
+
+The [installed tests](../tests/harness/phase20_tests.py) compare a
+multi-chunk digest with Python, check exact limits and overflow on both
+streams, and inject allocation failures in the [stream project](../tests/fixtures/phase20/stream.meo).
+The [AST profile](../tests/fixtures/phase20/profile.meo) checks both
+traversals against an independent count of file keys. Timings for the
+profile include startup and allocation tracking.
+
+Revision 55 passed the quick tier, distribution verification and all 14
+installed Phase 20 projects on Windows x64, Linux x64 through WSL and
+experimental macOS arm64. On each host, the stream probe reported zero
+live bytes, passed single and persistent failure at all 243 observed
+allocation points and succeeded on retry. The Linux and macOS stream
+probes also passed ASan and UBSan, with LeakSanitizer enabled on Linux.
+The POSIX probe forwards argc and argv for the process provider.
+
+The [Windows differential run](../tests/harness/phase21_tests.py) with
+`--instrumented --observe-warmup` matched all 68 calls per binary and
+caught all five negative controls. Two earlier runs rejected a parent
+handle count change from 158 to 156. The optional 90-second observation
+showed that same drop 60 seconds into an idle interval after warmup,
+without a child running. The settled count remained exactly 156 through
+both measured runs. The cause of the delayed release is undetermined.
+
+The [paired benchmark](../tests/harness/phase21_metrics.py) measured two
+release batches per host. Each cell shows C++ / Meo median milliseconds
+after warmup, with three samples per executable per batch, alternating
+order and checking output bytes. Inspection used a single declaration.
+
+| Host and batch | Help with compiler path | Support generation | Inspection |
+| --- | ---: | ---: | ---: |
+| Windows 1 | 11.770 / 9.911 | 16.436 / 12.245 | 490.865 / 484.833 |
+| Windows 2 | 12.685 / 9.575 | 16.731 / 11.440 | 479.413 / 472.250 |
+| Linux 1 | 3.029 / 1.294 | 3.351 / 1.700 | 164.242 / 181.304 |
+| Linux 2 | 2.911 / 1.377 | 3.252 / 1.687 | 163.488 / 175.285 |
+| macOS 1 | 2.364 / 2.298 | 2.505 / 2.523 | 139.789 / 126.329 |
+| macOS 2 | 2.209 / 2.369 | 2.501 / 2.456 | 140.176 / 125.853 |
+
+macOS inspection took 9.6–10.2% less time than C++. Windows was within
+1.5%. Linux remained 7.2–10.4% slower than C++. In separate Windows
+comparisons against the previous Meo executable, inspection took 5.8–7.9%
+less time. A 12.5% increase in support generation fell to 3% on repeat.
+These are small workloads, and differences of a few percent can be noise.
+
+| Host | AST parse ms | Full walk ms / attempts | Pruned walk ms / attempts |
+| --- | ---: | ---: | ---: |
+| Windows | 28.83 | 31.62 / 7,162 | 34.91 / 5,170 |
+| Linux | 19.76 | 23.81 / 7,387 | 21.24 / 5,281 |
+| macOS | 80.28 | 97.21 / 71,755 | 78.77 / 36,523 |
+
+These single instrumented runs include parsing in both walks. All three
+hosts used fewer allocations. The Windows traversal took longer in this
+sample. Keep large-header performance and Linux inspection under review.
+
+### Phase 21 follow-up — Fewer Clang launches during inspection
+
+For the small `inspect meter.h report.json --symbols answer` case the Meo
+author now needs four Clang launches instead of seven. The historical C++
+reference uses six. The optimization belongs to the author tool and changes
+no language rule, compiler ABI or review format.
+
+- [x] Collect the second dependency list during the final type probe using
+  [Clang dependency output](../tools/bind/meo/src/bindtool/types.meo).
+  Compare both lists and recheck containment, identities and digests before
+  publication. Reject additions to the resolved input set. Keep a separate
+  scan when there is no probe.
+- [x] Read the bundled target from [Clang's version banner](../tools/bind/meo/src/bindtool/toolchain.meo)
+  and retain the machine query for unrecognized output.
+- [x] Investigate combining preprocessing with AST extraction. Clang's
+  preprocessing and AST actions produce different outputs. Keep both and
+  obtain the initial dependency list with the [macro pass](../tools/bind/meo/src/bindtool/macros.meo)
+  for explicit symbol or constant requests. Mixing dependency text and JSON
+  on stdout split a JSON token in a larger probe. Use separate files in a
+  scoped temporary tree beside the report and clear it before publication.
+  Internal review and sample callers keep independent scans.
+- [x] Reuse the resolved include path within one validation and compute
+  invariant tool directories outside loops. Preserve the post-hash path
+  and identity checks. Never cache digests between invocations.
+- [x] Keep [tracked stage timings](../tests/harness/phase21_inspection.py)
+  separate from [paired release timings](../tests/harness/phase21_metrics.py).
+  Create, build and run a CLI project. Change a transitive header and add
+  a dependency during inspection, require rejection with the previous report
+  intact, check temporary cleanup and retry. Cover a header without probes.
+
+Each cell below gives the C++ and Meo release medians in milliseconds for
+the same inputs. Each run alternated order, discarded one warm-up pair and
+measured three pairs. Output and report fingerprints matched.
+
+| Host and run | Help | Generate support | Inspect |
+| --- | ---: | ---: | ---: |
+| Windows x64 1 | 10.039 / 8.309 | 14.700 / 10.814 | 475.251 / 305.203 |
+| Windows x64 2 | 10.800 / 8.843 | 14.988 / 10.298 | 434.017 / 289.827 |
+| Linux x64 WSL 1 | 3.027 / 1.331 | 2.865 / 1.773 | 163.432 / 93.082 |
+| Linux x64 WSL 2 | 2.814 / 1.444 | 3.015 / 1.962 | 162.247 / 90.353 |
+| macOS arm64 1 | 2.480 / 2.375 | 2.319 / 2.420 | 140.037 / 101.729 |
+| macOS arm64 2 | 2.422 / 2.397 | 2.509 / 2.539 | 140.418 / 101.786 |
+
+Inspection took 33–36% less time on Windows, 43–44% less on Linux and
+27–28% less on experimental macOS. Mac support generation took 1–4%
+longer. These figures cover one small header. Larger SDKs, layout probes,
+constant measurement and internal review can require additional passes.
+
+All three quick tiers and tracked inspection checks passed with zero live
+tracked allocations on success and rejection. Linux and macOS also passed
+ASan and UBSan with leak detection enabled on Linux. Use the AST-sized
+allocation table for Apple Clang. The Windows 68-command replay passed
+five negative controls and exact handle checks after observing the idle
+warm-up period. An earlier run saw two parent handles close during the
+C++ reference measurement. The handle equality requirement stayed in place.
 
 **Proposed follow-on work.** Phase 22 covers application libraries, Phase 23
 numerical computing and AI, and Phase 24 evaluates broader self-hosting.

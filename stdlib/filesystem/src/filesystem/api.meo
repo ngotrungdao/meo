@@ -127,8 +127,8 @@ public FileInfo info(string v_path) {
     throw FileError("metadata", 0, false, 0);
 }
 
-extern "C" atomic_safe NativePtr meoFsOpenText(nativebuffer v_state, int64 v_n, int64 v_limit);
-extern "C" atomic_safe c_int meoFsCloseText(c_release_if_nonzero NativePtr v_file);
+extern "C" atomic_safe c_owned uint8 meoFsOpenText(nativebuffer v_state, int64 v_n, int64 v_limit);
+extern "C" atomic_safe c_int meoFsCloseText(c_release_if_nonzero c_inout uint8 v_file);
 extern "C" atomic_safe int64 meoFsFill(nativeresource v_file, nativebuffer v_state, nativebuffer v_out, int64 v_start, int64 v_end, int64 v_limit);
 extern "C" atomic_safe int64 meoFsEncodingCode();
 extern "C" atomic_safe int64 meoFsWriteText(nativebuffer v_state, int64 v_n, const nativebuffer v_data, int64 v_size);
@@ -313,6 +313,49 @@ public string readTextAsync(string v_path, int64 v_maxBytes) {
 
 
 extern "C" atomic_safe int64 meoFsPublishNew(nativebuffer v_state, int64 v_n, const nativebuffer v_data, int64 v_size, nativebuffer v_work, int64 v_space);
+
+extern "C" atomic_safe int64 meoFsReadChunk(nativeresource v_file, nativebuffer v_data, int64 v_capacity);
+
+// A single open file owns the cursor. Never retain a caller's byte buffer.
+public class FileReader {
+    NativeResource<meoFsCloseText> _e_file;
+
+    constructor(string v_path) {
+        NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
+        int64 v_n = _path(v_path, s_state);
+        unsafe {
+            NativeResource s_file = new NativeResource(meoFsOpenText(s_state, v_n, 0), meoFsCloseText);
+            if (!s_file.isOpen()) {
+                _check(s_state, meoFsField(s_state, 2), 0);
+                throw FileError("open", 0, false, 0);
+            }
+            this._e_file = transfer s_file;
+        }
+    }
+
+    int64 _finish() {
+        int64 v_code = this?._e_file.close() ?? 0;
+        if (v_code < 0) { v_code = v_code + 4294967296; }
+        return v_code;
+    }
+
+    int64 read(NativeBuffer s_data) {
+        if (!this?._e_file.isOpen()) { throw FileError("closed", 0, false, 0); }
+        if (s_data.count() == 0) { throw FileError("length", 0, false, 0); }
+        int64 v_n = 0;
+        unsafe { v_n = meoFsReadChunk(this?._e_file, s_data, s_data.count()); }
+        if (v_n < 0) {
+            int64 v_close = this?._finish() ?? 0;
+            throw FileError("read", 0 - v_n, v_close != 0, v_close);
+        }
+        return v_n;
+    }
+
+    void close() {
+        int64 v_code = this?._finish() ?? 0;
+        if (v_code != 0) { throw FileError("close", v_code, true, v_code); }
+    }
+}
 
 // One handle covers all short reads, including the final overflow probe.
 public int64 readBytes(string v_path, NativeBuffer s_data) {

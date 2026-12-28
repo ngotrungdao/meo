@@ -14,7 +14,18 @@ struct MacroSite {
     bool v_function;
 }
 
-void measuredMacros(Toolchain w_tool, string v_entry, List<string> w_flags, List<string> w_constants,
+string macroStream(NativeBuffer s_stdout, NativeBuffer s_stderr, Toolchain w_tool,
+                   string v_entry, List<string> w_flags, string v_file) {
+    List<string> s_args = new List<string>();
+    s_args.add("-std=c99"); s_args.add("-x"); s_args.add("c");
+    for (string v_option in w_flags) { s_args.add(v_option); }
+    dependencyOutput(s_args, v_file);
+    s_args.add("-include"); s_args.add(v_entry); s_args.add("-E"); s_args.add("-dD"); s_args.add("-");
+    return cToolUsing(s_stdout, s_stderr, w_tool?.v_compiler ?? "", w_tool?.v_root ?? "", s_args, "");
+}
+
+void measuredMacros(string v_text,
+    Toolchain w_tool, string v_entry, List<string> w_flags, List<string> w_constants,
                     List<string> w_public, List<Option> w_macros, List<Option> w_values, List<string> w_skipped,
                     Set<string> w_requested, Map<string,string> w_hidden, List<Option> w_files) {
     string v_root = w_tool?.v_root ?? throw ReviewError("expired toolchain");
@@ -22,11 +33,6 @@ void measuredMacros(Toolchain w_tool, string v_entry, List<string> w_flags, List
     if (w_constants?.count() != 0) {
         measureConstants(w_tool, v_entry, w_flags, w_constants, s_constants);
     }
-    List<string> s_args = new List<string>();
-    s_args.add("-std=c99"); s_args.add("-x"); s_args.add("c");
-    for (string v_option in w_flags) { s_args.add(v_option); }
-    s_args.add("-include"); s_args.add(v_entry); s_args.add("-E"); s_args.add("-dD"); s_args.add("-");
-    string v_text = cTool(w_tool?.v_compiler ?? "", v_root, s_args, "");
     NativeBuffer s_output = new NativeBuffer(v_text.byteLength());
     int64 v_end = text.encodeUtf8(v_text, s_output, 0);
     int64 v_at = 0;

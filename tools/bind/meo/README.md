@@ -1,6 +1,6 @@
 # Building and verifying meo-bind
 
-Build from this directory with the revision 54 standard packages.
+Build from this directory with the revision 55 standard packages.
 
 ```text
 meo build --locked --offline
