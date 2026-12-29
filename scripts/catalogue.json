@@ -1,0 +1,25 @@
+{
+  "repository": "https://github.com/ngotrungdao/vo4.git",
+  "maintainer": "Meo project",
+  "version": "70aa6935b73a35ff60d3eb0a51a48661416a7631",
+  "stdlib": 64,
+  "native": [],
+  "packages": {
+    "mathlib": {
+      "path": "examples/53_local_packages/mathlib",
+      "tree": "aa9af5cd3bca268630d052b84728fe6eb7ec13ca",
+      "files": {
+        "meo.toml": "65c669f439f74158ffb04c555e219aea38ca6a4f9dca5c9a2ed84050394444ef",
+        "src/mathlib/main.meo": "824121924488bd3a01299d3e6d14ff7b4c9955c0eec0c9f3dc20ca2aca433811"
+      }
+    },
+    "catalog": {
+      "path": "examples/97_generic_catalog/catalog",
+      "tree": "f948c0dddd07643ec52e7f84e6d7a0f08d9b2940",
+      "files": {
+        "meo.toml": "c1fa05b39bd0395ae0d191476a2b2b7daef5f7b7e3448c4adb882aabd8c17b49",
+        "src/catalog/main.meo": "5ce3b2f6f086c614d2d38f3e4619e9ee1baa23ae6cbe7d63deea832768e07b27"
+      }
+    }
+  }
+}

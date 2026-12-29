@@ -1,0 +1,88 @@
+module tls;
+import std.io;
+
+public exception TransportError { string v_stage; int64 v_code; }
+
+extern "C" c_owned uint8 meoTlsCreate(cstring v_host, int64 v_port, bool v_secure, cstring v_ca);
+extern "C" void meoTlsFree(c_inout uint8 v_owner);
+extern "C" int64 meoTlsWork(c_inout uint8 v_bytes, int64 v_n, c_in uint8 v_owner, NativePtr v_cancel);
+extern "C" int64 meoTlsPrepare(nativeresource v_owner, int64 v_action, int64 v_count);
+
+// During a wait the local owns the handle. Cancellation unwinds that owner.
+// The worker's runtime lease keeps the channel alive through acknowledgement.
+public class Session {
+    NativeResource<meoTlsFree> _e_owner;
+    bool _v_busy;
+    bool _v_open;
+    bool _v_aborted;
+    constructor() {}
+    NativeResource<meoTlsFree> _take() { return transfer this?._e_owner; }
+
+    int64 _perform(io.Buffer w_buf, int64 v_action, int64 v_n, int64 v_timeout) {
+        if (v_timeout <= 0 || v_n < 1 || v_n > 16384) { throw TransportError("range", -6); }
+        if (this?._v_busy != false || this?._v_open != true) { throw TransportError("closed", -6); }
+        NativeBuffer s_stage = new NativeBuffer(v_n);
+
+        if (v_action == 1 && (w_buf?.space() ?? 0) < v_n) { throw TransportError("capacity", -6); }
+        if (v_action == 2) {
+            if ((w_buf?.count() ?? 0) < v_n) { throw TransportError("range", -6); }
+            w_buf?.readExact(s_stage, 0, v_n);
+        }
+        this?._v_aborted = false;
+        this?._v_busy = true;
+        this?._v_open = false;
+        try {
+            unsafe {
+                if (meoTlsPrepare(this?._e_owner, v_action, v_n) != 0) { throw TransportError("prepare", -6); }
+                NativeResource s_job = new NativeResource(transfer this?._take());
+                int64 v_result = s_stage.runAsync(meoTlsWork, s_job, v_timeout);
+                if (this?._v_aborted != false) { throw TransportError("cancelled", -3); }
+                if (v_result < 0) { throw TransportError("transport", v_result); }
+                if (v_action == 1) {
+                    if (w_buf == null) { throw TransportError("expired", -6); }
+                    w_buf?.writeAll(s_stage, 0, v_result);
+                }
+                if (v_action != 3 && (v_action != 1 || v_result > 0)) {
+                    this?._e_owner = transfer s_job;
+                    this?._v_open = true;
+                }
+                return v_result;
+            }
+        } finally { this?._v_busy = false; }
+    }
+
+    void connectAsync(string v_host, int64 v_port, bool v_secure, string v_ca, int64 v_ms) {
+        if (this?._v_busy != false || this?._v_open != false || v_port < 1 || v_port > 65535 ||
+            v_host == "" || v_host.byteLength() > 253 || v_ca.byteLength() > 4095 ||
+            (!v_secure && v_ca != "") || v_ms <= 0) { throw TransportError("connect", -6); }
+        unsafe {
+            NativeResource s_new = new NativeResource(meoTlsCreate(v_host, v_port, v_secure, v_ca), meoTlsFree);
+            if (!s_new.isOpen()) { throw TransportError("provider", -6); }
+            this?._e_owner = transfer s_new;
+        }
+        bool v_connected = false;
+        try {
+            this?._v_open = true;
+            this?._perform(null, 0, 1, v_ms);
+            v_connected = true;
+        } finally {
+            // Staging or transfer can fail before the worker takes its lease.
+            if (!v_connected) { this?.close(); }
+        }
+    }
+
+    int64 readAsync(io.Buffer w_dest, int64 v_n, int64 v_ms) {
+        return this?._perform(w_dest, 1, v_n, v_ms) ?? throw TransportError("expired", -6);
+    }
+    int64 writeAsync(io.Buffer w_src, int64 v_n, int64 v_ms) {
+        return this?._perform(w_src, 2, v_n, v_ms) ?? throw TransportError("expired", -6);
+    }
+    void shutdownAsync(int64 v_ms) {
+        this?._perform(null, 3, 1, v_ms);
+    }
+    void close() {
+        this?._v_aborted = true;
+        if (this?._v_busy == false) { this?._e_owner.close(); }
+        this?._v_open = false;
+    }
+}

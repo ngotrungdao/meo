@@ -1,5 +1,5 @@
 version = 1
-stdlib_revision = 59
+stdlib_revision = 65
 defaults = "text"
 conversions = "native"
 
@@ -28,3 +28,7 @@ cli = "all"
 log = "all"
 io = "all"
 testing = "all"
+address = "all"
+http = "all"
+tls = "all"
+regex = "all"

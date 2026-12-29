@@ -1,0 +1,30 @@
+import std.http;
+import std.process;
+import std.console { print };
+extern "C" void phase24Arm(int64 v_site);
+exception Failed {}
+
+void main() {
+    NativeBuffer s_payload = new NativeBuffer(2);
+    NativeBuffer s_wire = new NativeBuffer(8);
+    http.Client s_client = new http.Client();
+    string v_url = process.argumentAt(0) ?? throw Failed();
+    unsafe { phase24Arm(1); }
+    if (http.websocketAccept("dGhlIHNhbXBsZSBub25jZQ==") != "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") { throw Failed(); }
+    unsafe { phase24Arm(2); }
+    if (http.frame(2, true, true, s_payload, 2, s_wire) != 8) { throw Failed(); }
+    unsafe { phase24Arm(3); }
+    s_client.start("GET", v_url, "", 0, 2, 3000, 0);
+    if (s_client.nextAsync() != http.Progress.Download) { throw Failed(); }
+    unsafe { phase24Arm(4); }
+    NativeBuffer s_piece = new NativeBuffer(2);
+    int64 v_total = 0;
+    while (true) {
+        v_total = v_total + s_client.download(s_piece);
+        if (s_client.nextAsync() == http.Progress.Done) { break; }
+    }
+    if (v_total != 2 || s_client.status() != 200) { throw Failed(); }
+    s_client.stop();
+    s_client.stop();
+    print("retry-ok");
+}

@@ -2,6 +2,39 @@
   "schema": 1,
   "entries": [
     {
+      "id": "phase25a",
+      "subsystem": "std.regex",
+      "rules": ["25A.1-25A.10", "Unicode spans and ordered Thompson matching"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "installed Meo revision 65"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS source boundary, debug and release differential cases, search and rollback",
+      "command": ["{python}", "-B", "tests/harness/phase25a_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "phase25a-memory",
+      "subsystem": "std.regex",
+      "rules": ["25A.2.5", "25A.9", "allocation failure and retry"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "installed Meo revision 65", "Clang"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS regex allocation faults, zero live allocations, clean retry and baseline comparison",
+      "command": ["{python}", "-B", "tests/harness/phase25a_memory.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "phase25",
+      "subsystem": "developer experience and offline packages",
+      "rules": ["25.1-25.7", "25.9"],
+      "targets": ["host"],
+      "prerequisites": ["Python", "installed Meo", "lldb-dap", "seeded dist/phase25-cache"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS Phase 25 ms and six startup/build measurements",
+      "command": ["{python}", "-B", "tests/harness/phase25_tests.py", "--compiler", "{compiler}", "--cache", "{dist}/phase25-cache"]
+    },
+    {
       "id": "architecture",
       "subsystem": "compiler boundaries",
       "rules": ["11.3.5", "dependency ownership"],
@@ -979,6 +1012,28 @@
       "tier": "manual",
       "expected": "Installed debug and release projects, decimal vectors, documents, CLI, assertions and logs, allocation denial and zero live allocations",
       "command": ["{python}", "-B", "tests/harness/phase22b_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "phase24b-offline",
+      "subsystem": "standard packages",
+      "rules": ["24B.1", "24B.2", "24B.3", "24B.4", "24B.5"],
+      "targets": ["Linux", "macOS"],
+      "prerequisites": ["Python", "installed compiler and Clang"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "WebSocket byte oracle, debug/release parity, legacy digest failures and zero live tracked bytes",
+      "command": ["{python}", "-B", "tests/harness/phase24_tests.py", "--compiler", "{compiler}", "--offline", "--sanitize"]
+    },
+    {
+      "id": "phase24-services",
+      "subsystem": "standard packages",
+      "rules": ["24.1", "24.2", "24.3", "24.4", "24.5", "24.6", "24.7", "24.8", "24.9", "24.10", "24A.1", "24A.2", "24A.3", "24A.4", "24A.5", "24A.6", "24A.7", "24B.5", "24B.6"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["explicit bounded loopback approval", "Python", "installed compiler and Clang", "Windows pwsh", "POSIX openssl", "Linux libssl.so.3", "macOS Network and Security frameworks"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "Bounded networking, TLS rejection, failure injection, runtime loading and balanced transport resources",
+      "command": ["{python}", "-B", "tests/harness/phase24_tests.py", "--compiler", "{compiler}", "--loopback"]
     },
     {
       "id": "phase23-usability",

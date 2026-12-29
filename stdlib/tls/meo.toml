@@ -1,0 +1,11 @@
+[package]
+name = "tls"
+kind = "library"
+stdlib_revision = 65
+
+[native]
+sources = ["native/common.h", "native/{os}/provider.h", "native/channel.h"]
+select = {}
+
+[native.platform.macos]
+frameworks = ["Network", "Security", "CoreFoundation"]

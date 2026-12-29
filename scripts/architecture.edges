@@ -558,6 +558,12 @@ import stdlib/paths/src/paths/api.meo std.filesystem
 import stdlib/paths/src/paths/api.meo std.order
 import stdlib/paths/src/paths/api.meo std.text
 import stdlib/random/src/random/api.meo std.bytes
+import stdlib/regex/src/regex/api.meo std.text
+import stdlib/regex/src/regex/classes.meo std.order
+import stdlib/regex/src/regex/classes.meo std.text
+import stdlib/regex/src/regex/replace.meo std.bytes
+import stdlib/regex/src/regex/replace.meo std.text
+import stdlib/regex/src/regex/scalars.meo std.text
 import stdlib/time/src/time/api.meo std.text
 import stdlib/toml/src/toml/api.meo std.text
 import stdlib/zip/src/zip/api.meo std.bytes
@@ -566,6 +572,27 @@ import stdlib/cli/src/cli/api.meo std.process
 import stdlib/cli/src/cli/api.meo std.text
 import stdlib/format/src/format/api.meo std.text
 import stdlib/json/src/json/writer.meo std.text
+import stdlib/address/src/address/api.meo std.text
+import stdlib/http/src/http/api.meo std.encoding
+import stdlib/http/src/http/api.meo std.text
+import stdlib/http/src/http/api.meo std.time
+import stdlib/http/src/http/exchange.meo std.io
+import stdlib/http/src/http/exchange.meo std.text
+import stdlib/http/src/http/exchange.meo std.time
+import stdlib/http/src/http/exchange.meo std.tls
+import stdlib/http/src/http/response.meo std.text
+import stdlib/http/src/http/server.meo std.io
+import stdlib/http/src/http/server.meo std.text
+import stdlib/http/src/http/websocket.meo std.io
+import stdlib/http/src/http/websocket.meo std.time
+import stdlib/http/src/http/websocket.meo std.tls
+import stdlib/http/src/http/url.meo std.address
+import stdlib/http/src/http/url.meo std.text
+import stdlib/tls/src/tls/api.meo std.io
+import stdlib/http/src/http/websocket.meo std.encoding
+import stdlib/http/src/http/websocket.meo std.hash
+import stdlib/http/src/http/websocket.meo std.random
+import stdlib/http/src/http/websocket.meo std.text
 import stdlib/io/src/io/api.meo std.filesystem
 import stdlib/io/src/io/api.meo std.process
 import stdlib/io/src/io/api.meo std.text
@@ -579,7 +606,11 @@ import stdlib/testing/src/testing/api.meo std.paths
 import stdlib/toml/src/toml/writer.meo std.math
 import stdlib/toml/src/toml/writer.meo std.text
 native stdlib/format/meo.toml 0 native/meo_format.h
+native stdlib/address/meo.toml 0 native/address.h
 native stdlib/hash/meo.toml 0 native/hash.h
+native stdlib/tls/meo.toml 0 native/common.h
+native stdlib/tls/meo.toml 1 native/{os}/provider.h
+native stdlib/tls/meo.toml 2 native/channel.h
 native stdlib/math/meo.toml 0 native/meo_math.h
 native stdlib/random/meo.toml 0 native/meo_random.h
 native stdlib/time/meo.toml 0 native/meo_time.h
@@ -596,15 +627,16 @@ native stdlib/filesystem/meo.toml 0 native/filesystem.h
 native stdlib/native/meo.toml 0 native/stream.h
 native stdlib/net/meo.toml 0 native/common.h
 native stdlib/net/meo.toml 1 native/{os}/socket.h
-native stdlib/net/meo.toml 10 native/provider.h
+native stdlib/net/meo.toml 10 native/reactor.h
+native stdlib/net/meo.toml 11 native/provider.h
 native stdlib/net/meo.toml 2 native/lifetime.h
 native stdlib/net/meo.toml 3 native/address.h
 native stdlib/net/meo.toml 4 native/listener.h
 native stdlib/net/meo.toml 5 native/connect.h
 native stdlib/net/meo.toml 6 native/accept.h
 native stdlib/net/meo.toml 7 native/transfer.h
-native stdlib/net/meo.toml 8 native/{os}/reactor.h
-native stdlib/net/meo.toml 9 native/reactor.h
+native stdlib/net/meo.toml 8 native/datagram.h
+native stdlib/net/meo.toml 9 native/{os}/reactor.h
 native stdlib/process/meo.toml 0 native/process.h
 native stdlib/text/meo.toml 0 native/shared.h
 native stdlib/text/meo.toml 1 native/operations.h
@@ -748,6 +780,7 @@ include compiler/src/codegen/c/emit_c_library.c driver/common/source_build.h
 include compiler/src/core/analysis.c driver/common/source_build.h
 include compiler/src/core/compiler.c driver/common/source_build.h
 include compiler/src/core/compiler_modules.c driver/common/source_build.h
+include driver/common/cli_commands.c compiler/src/standard_packages.h
 include driver/common/package_build_internal.h compiler/src/standard_packages.h
 include runtime/memory/string_sink_runtime.h compiler/include/meo_string_sink.h
 state driver/cli/main_macos.c build_executable->meo_link_units

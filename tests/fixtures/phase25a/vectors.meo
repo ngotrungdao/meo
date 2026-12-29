@@ -1,0 +1,275 @@
+module vectors;
+import std.console { print };
+import std.filesystem;
+import std.regex;
+import std.testing;
+import std.text;
+
+void span(regex.Span? v_value, int64 v_start, int64 v_end) {
+    regex.Span v_range = v_value ?? throw testing.AssertionError("missing span");
+    testing.equal(v_start, v_range.v_start);
+    testing.equal(v_end, v_range.v_end);
+}
+
+void invalid(string v_source, string v_reason, int64 v_at) {
+    try {
+        regex.Pattern s_invalid = new regex.Pattern(v_source);
+        throw testing.AssertionError("accepted " + v_source);
+    } catch (regex.PatternError v_error) {
+        testing.equalText(v_reason, v_error.v_reason);
+        testing.equal(v_at, v_error.v_offset);
+    }
+}
+
+void over(string v_source, string v_reason, int64 v_at) {
+    try {
+        regex.Pattern s_invalid = new regex.Pattern(v_source);
+        throw testing.AssertionError("missing limit");
+    } catch (regex.LimitError v_error) {
+        testing.equalText(v_reason, v_error.v_reason);
+        testing.equal(v_at, v_error.v_offset);
+    }
+}
+
+void rejected() {
+    invalid("🙂(", "unclosed group", 1);
+    invalid("a{3,2}", "reversed repeat", 4);
+    invalid("a**", "multiple quantifiers", 2);
+    invalid("(?<x>a)(?<x>b)", "duplicate group name", 10);
+    invalid("(?<=a)b", "unsupported group", 0);
+    invalid("a(?!b)", "unsupported group", 1);
+    invalid("(?R)", "unsupported group", 0);
+    invalid("(a)\\1", "unsupported backreference", 3);
+    invalid("[z-a]", "reversed range", 3);
+    invalid("[abc", "unclosed class", 0);
+    invalid("ab\\", "trailing backslash", 2);
+    invalid("\\p{Bogus}", "unknown property", 3);
+    invalid("\\u{110000}", "invalid scalar", 0);
+    invalid("\\uD800", "invalid scalar", 0);
+    invalid("\\x4", "expected hex digit", 3);
+    invalid("^+", "repeated assertion", 1);
+    invalid("*a", "missing repeat operand", 0);
+    over("a{1001}", "repeat count", 5);
+    over("a{99999999999999999999}", "repeat count", 5);
+    over("(?:a{1000}){5}", "instructions", 11);
+    over("(?:".repeat(65), "nesting", 192);
+    over("()".repeat(33), "captures", 64);
+    // 4095 literals plus accept, exactly 16384 UTF-8 bytes.
+    string v_exact = "(?:" + "🙂".repeat(4095) + ")";
+    regex.Pattern s_exact = new regex.Pattern(v_exact);
+    over(v_exact + "a", "pattern bytes", 0);
+    over("a".repeat(4096), "instructions", 4095);
+    regex.Pattern s_depth = new regex.Pattern("(?:".repeat(64) + "x" + ")".repeat(64));
+    testing.check(s_depth.matches("x"), "nesting boundary");
+    regex.Pattern s_groups = new regex.Pattern("()".repeat(32));
+    testing.check(s_groups.matches(""), "capture boundary");
+    regex.Pattern s_repeat = new regex.Pattern("a{1000}");
+    // 32 groups * 3 instructions, 3999 literals and the accept instruction.
+    regex.Pattern s_max = new regex.Pattern("()".repeat(32) + "a{1000}".repeat(3) + "a{999}");
+    regex.Results s_miss = new regex.Results(s_max, "", 0);
+    testing.equal(0, s_miss.count());
+}
+
+void unicodeCases() {
+    regex.Pattern s_letters = new regex.Pattern("\\p{L}+");
+    testing.check(s_letters.matches("ViệtNamÉΩ界"), "letters");
+    testing.check(!s_letters.matches("é"), "no normalization");
+    span(s_letters.find("🙂 Việt12"), 2, 6);
+    testing.check(regex.matches("٣३", "\\p{Nd}+"), "decimal digits");
+    testing.check(!regex.matches("٣", "\\d"), "ASCII digit");
+    testing.check(regex.matches("🙂", "\\P{L}"), "inverse property");
+    testing.check(regex.matches("a32_", "\\w+"), "word");
+    testing.check(regex.matches("\r\n\t ", "\\s+"), "space");
+    testing.check(regex.matches("b🙂", "[a-ce-gb-d][^a-z]"), "ranges");
+    testing.check(regex.matches("🙂", "[😀-🙏]"), "supplementary range");
+    testing.check(regex.matches("🙂a", "\\u{1F642}\\x61"), "scalar escapes");
+    testing.check(regex.matches("\n\t", "\\n\\t"), "control");
+    testing.check(regex.matches("[x].", "\\[x\\]\\."), "escaped literals");
+    string v_nul = (0).toChar4().toString();
+    testing.check(regex.matches("a" + v_nul + "b", "a.b"), "embedded NUL");
+    regex.Pattern s_end = new regex.Pattern("a$");
+    testing.check(s_end.find("a\n") == null, "strict end");
+    testing.check(!regex.matches("\r\n", ".."), "dot excludes line feed");
+    regex.Pattern s_mark = new regex.Pattern("́");
+    span(s_mark.find("🙂é"), 2, 3);
+}
+
+// The constructor's pattern and input die while the saved result remains accessible.
+class Saved {
+    regex.Results e_result;
+    regex.Pattern w_pattern;
+    constructor() {
+        string v_input = "🙂é xé";
+        regex.Pattern s_pattern = new regex.Pattern("(?<opt>x)?(é)");
+        this.w_pattern = s_pattern;
+        this.e_result = new regex.Results(s_pattern, v_input, 2);
+        testing.check(!s_pattern.matches(""), "reuse after scan");
+    }
+}
+
+void captures() {
+    Saved s_owner = new Saved();
+    testing.check(s_owner.w_pattern == null, "result retained pattern");
+    testing.check(s_owner.e_result?.named(0, "opt") == null, "missing name");
+    span(s_owner.e_result?.named(1, "opt"), 3, 4);
+    span(s_owner.e_result?.group(0, 2), 1, 2);
+    testing.equalText("xé", s_owner.e_result?.text(1, 0) ?? "");
+    testing.check(s_owner.e_result?.text(0, 1) == null, "unmatched capture");
+    try {
+        regex.Results s_bad = new regex.Results(s_owner.w_pattern, "", 1);
+        throw testing.AssertionError("expired pattern");
+    } catch (regex.PatternError v_expired) {}
+    regex.Pattern s_empty = new regex.Pattern("(a*)b");
+    regex.Results s_result = new regex.Results(s_empty, "b", 1);
+    span(s_result.group(0, 1), 0, 0);
+    testing.equalText("", s_result.text(0, 1) ?? "missing");
+    try { s_result.group(0, 2); throw testing.AssertionError("bad group"); }
+    catch (regex.PatternError v_bad) {}
+    try { s_result.named(0, "missing"); throw testing.AssertionError("bad name"); }
+    catch (regex.PatternError v_missing) {}
+    regex.Pattern s_repeat = new regex.Pattern("(?<n>[0-9]){2}");
+    regex.Results s_pair = new regex.Results(s_repeat, "42", 1);
+    span(s_pair.named(0, "n"), 1, 2);
+}
+
+void outputs() {
+    regex.Pattern s_zero = new regex.Pattern("");
+    testing.equalText("-🙂-a-", s_zero.replaceAll("🙂a", "-", 8));
+    testing.equalText("-", s_zero.replaceAll("", "-", 1));
+    regex.Pattern s_comma = new regex.Pattern("(,)");
+    regex.Parts s_parts = new regex.Parts(s_comma, ",a,,", 4);
+    testing.equal(4, s_parts.count());
+    testing.equalText("", s_parts.at(0) + s_parts.at(2) + s_parts.at(3));
+    testing.equalText("a", s_parts.at(1));
+    regex.Parts s_boundaries = new regex.Parts(s_zero, "🙂a", 4);
+    testing.equal(4, s_boundaries.count());
+    testing.equalText("🙂", s_boundaries.at(1));
+    testing.equalText("a", s_boundaries.at(2));
+    try {
+        regex.Parts s_short = new regex.Parts(s_comma, ",a,,", 3);
+        throw testing.AssertionError("short split");
+    } catch (regex.LimitError v_short) {}
+    regex.Results s_none = new regex.Results(s_comma, "a", 0);
+    testing.equal(0, s_none.count());
+    try {
+        regex.Results s_shortResults = new regex.Results(s_comma, ",,", 1);
+        throw testing.AssertionError("short results");
+    } catch (regex.LimitError v_hits) {}
+    testing.equalText("$1,", s_comma.replaceFirst(",,", "$1", 3));
+    regex.Pattern s_words = new regex.Pattern("(?<letter>a)(b)?");
+    testing.equalText("ab-a-b-$ a-a--$", s_words.expandAll("ab a", "$0-${letter}-$2-$$", 64));
+    string v_previous = "prior";
+    try {
+        v_previous = s_words.expandAll("none", "$9", 64);
+        throw testing.AssertionError("unvalidated template");
+    } catch (regex.PatternError v_template) {}
+    try {
+        v_previous = s_words.replaceAll("aa", "🙂", 7);
+        throw testing.AssertionError("short output");
+    } catch (regex.LimitError v_bytes) {}
+    testing.equalText("prior", v_previous);
+    testing.equalText("🙂🙂", s_words.replaceAll("aa", "🙂", 8));
+}
+
+void priority() {
+    regex.Pattern s_first = new regex.Pattern("(|a)*");
+    span(s_first.find("a"), 0, 0);
+    regex.Results s_hits = new regex.Results(s_first, "a", 2);
+    span(s_hits.group(0, 1), 0, 0);
+    span(s_hits.group(1, 1), 1, 1);
+    testing.check(s_first.matches("a"), "full match must still accept a");
+    regex.Pattern s_lazy = new regex.Pattern("()*?");
+    regex.Results s_skip = new regex.Results(s_lazy, "", 1);
+    testing.check(s_skip.group(0, 1) == null, "lazy empty body was entered");
+    regex.Pattern s_greedy = new regex.Pattern("()*");
+    regex.Results s_enter = new regex.Results(s_greedy, "", 1);
+    span(s_enter.group(0, 1), 0, 0);
+}
+
+void destinations() {
+    regex.Pattern s_sep = new regex.Pattern("(,)");
+    List<regex.Span?> s_spans = new List<regex.Span?>();
+    s_spans.add(regex.Span(8, 9));
+    try {
+        s_sep.appendSpans(",,", s_spans, 1);
+        throw testing.AssertionError("spans overflow");
+    } catch (regex.LimitError v_hits) {}
+    testing.equal(1, s_spans.count());
+    span(s_spans[0], 8, 9);
+    s_sep.appendSpans(",,", s_spans, 2);
+    testing.equal(5, s_spans.count());
+    span(s_spans[4], 1, 2);
+    List<string> s_fields = new List<string>();
+    s_fields.add("sentinel");
+    try {
+        s_sep.appendParts("a,b,c", s_fields, 2);
+        throw testing.AssertionError("fields overflow");
+    } catch (regex.LimitError v_fields) {}
+    testing.equal(1, s_fields.count());
+    testing.equalText("sentinel", s_fields[0]);
+    s_sep.appendParts("a,b,c", s_fields, 3);
+    testing.equalText("sentinel|a|b|c", s_fields.join("|"));
+}
+
+void growth() {
+    regex.Pattern s_pattern = new regex.Pattern("(?:[a-b]|aa)*z");
+    string v_short = "a".repeat(64);
+    regex.Stats v_a = s_pattern.measure(v_short);
+    regex.Stats v_b = s_pattern.measure(v_short + v_short);
+    testing.check(v_a.v_visits > 0 && v_a.v_classes > 0, "empty counters");
+    testing.check(v_b.v_visits <= 2 * v_a.v_visits + 16 &&
+                  v_b.v_classes <= 2 * v_a.v_classes + 16 &&
+                  v_b.v_work <= 2 * v_a.v_work + 32, "superlinear");
+    testing.check(s_pattern.find(v_short) == null, "long failing prefix");
+    testing.check(regex.matches("aaa", "(?:a?)*"), "nullable repetition");
+    testing.check(regex.matches("", "(?:(?:a*)*)*"), "nested empty repetitions");
+}
+
+string bounds(regex.Span? v_value) {
+    if (v_value == null) { return "-"; }
+    regex.Span v_hit = v_value ?? throw testing.AssertionError("missing result");
+    return v_hit.v_start.toString() + "," + v_hit.v_end.toString();
+}
+
+// One application run covers all inputs. The expected values stay outside the program.
+void differential() {
+    text.Tokens s_rows = new text.Tokens(filesystem.readText("rows.txt", 65536),
+        text.SplitMode.Delimiter, "\n", 1000, 65536);
+    int64 v_i = 0;
+    while (v_i < s_rows.count()) {
+        text.Tokens s_row = new text.Tokens(s_rows.at(v_i), text.SplitMode.Delimiter, "\t", 3, 1024);
+        regex.Pattern s_pattern = new regex.Pattern(s_row.at(0));
+        int64 v_groups = s_row.at(1).parseInt64();
+        string v_input = s_row.at(2);
+        string v_got = s_pattern.matches(v_input).toString() + " " + bounds(s_pattern.find(v_input));
+        regex.Results s_hits = new regex.Results(s_pattern, v_input, 16);
+        int64 v_match = 0;
+        while (v_match < s_hits.count()) {
+            v_got = v_got + " |" + bounds(s_hits.at(v_match));
+            int64 v_k = 1;
+            while (v_k <= v_groups) {
+                v_got = v_got + " " + bounds(s_hits.group(v_match, v_k));
+                v_k = v_k + 1;
+            }
+            v_match = v_match + 1;
+        }
+        print(v_got);
+        v_i = v_i + 1;
+    }
+}
+
+void main() {
+    regex.Pattern s_word = new regex.Pattern("é🙂");
+    span(s_word.find("🙂é🙂"), 1, 3);
+    if (s_word.find("🙂") != null || !s_word.matches("é🙂") || s_word.matches("É🙂")) {
+        throw testing.AssertionError("literal path");
+    }
+    rejected();
+    unicodeCases();
+    captures();
+    outputs();
+    growth();
+    destinations();
+    priority();
+    differential();
+}

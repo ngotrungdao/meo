@@ -30,17 +30,13 @@ static int build_package_for_debug(void) {
                                    MEO_BUILD_PROFILE_DEBUG, NULL);
 }
 
-static int command_help(void) {
-    meo_cli_print_help();
-    return 0;
-}
 
 int main(int argc, char **argv) {
     int emit_only = 0, count = 0, status = 1;
     unsigned disabled = 0;
     MeoCliCommand command = argc > 1 ? meo_cli_command_utf8(argv[1]) : MEO_CLI_COMMAND_COMPILE;
-    if (argc > 1 && !strcmp(argv[1], "help"))
-        return command_help();
+    int info = meo_cli_info(argc, argc > 1 ? argv[1] : "", argc > 2 ? argv[2] : "", meo_posix_probe);
+    if (info >= 0) return info;
     if (command == MEO_CLI_COMMAND_CREATE)
         return meo_posix_create_command(argc, argv);
     if (command == MEO_CLI_COMMAND_RUN)

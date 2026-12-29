@@ -11,6 +11,8 @@ public class Buffer {
     final int64 _v_capacity;
     int64 _v_head;
     int64 _v_scan;
+    string _v_delimiter;
+    int64 _v_prefix;
 
     constructor(int64 v_capacity) {
         if (v_capacity <= 0) { throw StreamError("invalid capacity"); }
@@ -18,6 +20,7 @@ public class Buffer {
         this._e_data = new List<uint8>();
         this._v_head = 0;
         this._v_scan = 0;
+        this._v_delimiter = "";
     }
 
     int64 count() {
@@ -92,6 +95,7 @@ public class Buffer {
         if (v_n < 0 || v_n > (this?.count() ?? 0)) { throw StreamError("consume range"); }
         this?._v_head = (this?._v_head ?? 0) + v_n;
         this?._v_scan = 0;
+        this?._v_prefix = 0;
         if (this?.count() == 0) { w_data?.clear(); this?._v_head = 0; }
     }
 
@@ -108,6 +112,35 @@ public class Buffer {
         this?.peek(s_tmp, 0, v_n);
         w_out?.writeAll(s_tmp, 0, v_n);
         this?.consume(v_n);
+    }
+
+    // Leave the entire prefix queued on incomplete input or decode failure.
+    string? readUntil(string v_delimiter, bool v_eof) {
+        int64 v_len = v_delimiter.byteLength();
+        if (v_len < 1 || v_len > 64) { throw StreamError("delimiter"); }
+        NativeBuffer s_sep = new NativeBuffer(v_len);
+        text.encodeUtf8(v_delimiter, s_sep, 0);
+        List<uint8> w_data = this?._e_data;
+        int64 v_head = this?._v_head ?? 0;
+        int64 v_n = this?.count() ?? 0;
+        int64 v_i = 0;
+        if (this?._v_delimiter == v_delimiter) { v_i = this?._v_prefix ?? 0; }
+        while (v_i <= v_n - v_len) {
+            int64 v_j = 0;
+            while (v_j < v_len && (w_data?.[v_head + v_i + v_j] ?? throw StreamError("expired")).toInt64() == s_sep[v_j]) { v_j = v_j + 1; }
+            if (v_j == v_len) {
+                NativeBuffer s_prefix = new NativeBuffer(v_i);
+                this?.peek(s_prefix, 0, v_i);
+                string v_result = text.decodeUtf8(s_prefix, 0, v_i);
+                this?.consume(v_i + v_len);
+                return v_result;
+            }
+            v_i = v_i + 1;
+        }
+        this?._v_delimiter = v_delimiter;
+        this?._v_prefix = v_i;
+        if (v_eof || this?.space() == 0) { throw StreamError("missing delimiter"); }
+        return null;
     }
 
     string? readLine(bool v_eof) {

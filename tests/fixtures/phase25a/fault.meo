@@ -1,0 +1,46 @@
+import std.console { print };
+import std.regex;
+
+exception Failed {}
+
+void main() {
+    try {
+        regex.Pattern s_bad = new regex.Pattern("(a");
+        throw Failed();
+    } catch (regex.PatternError v_error) {
+        if (v_error.v_reason != "unclosed group" || v_error.v_offset != 0) { throw Failed(); }
+    }
+    regex.Pattern s_pattern = new regex.Pattern("(a)");
+    regex.Results s_hits = new regex.Results(s_pattern, "a", 1);
+    if (s_hits.count() != 1 || s_hits.text(0, 1) != "a") { throw Failed(); }
+
+    // The first replacement fits. Reject the second without publishing a prefix.
+    string v_output = "prior";
+    try {
+        v_output = s_pattern.replaceAll("aa", "bb", 3);
+        throw Failed();
+    } catch (regex.LimitError v_limit) {
+        if (v_output != "prior") { throw Failed(); }
+    }
+    v_output = s_pattern.replaceAll("aa", "bb", 4);
+    if (v_output != "bbbb" || s_hits.text(0, 1) != "a") { throw Failed(); }
+    List<string> s_fields = new List<string>();
+    s_fields.add("prior");
+    try {
+        s_pattern.appendParts("aab", s_fields, 2);
+        throw Failed();
+    } catch (regex.LimitError v_cap) {
+        if (s_fields.count() != 1 || s_fields[0] != "prior") { throw Failed(); }
+    }
+    s_pattern.appendParts("aab", s_fields, 3);
+    if (s_fields.count() != 4 || s_fields[3] != "b") { throw Failed(); }
+    if (!s_pattern.matches("a")) { throw Failed(); }
+    regex.Pattern s_sep = new regex.Pattern(",");
+    try {
+        s_sep.appendParts("é,🙂,", s_fields, 2);
+        throw Failed();
+    } catch (regex.LimitError v_items) {
+        if (s_fields.count() != 4 || v_items.v_offset != 3) { throw Failed(); }
+    }
+    print(v_output);
+}

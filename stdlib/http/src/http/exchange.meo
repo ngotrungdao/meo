@@ -1,0 +1,240 @@
+module http;
+import std.io;
+import std.tls;
+import std.text;
+import std.time;
+
+// One idle connection. Only a fully consumed, self-delimited response
+// publishes an idle key. Abandonment and failed transfers always discard it.
+class Exchange {
+    tls.Session _e_link;
+    io.Buffer _e_wire;
+    io.Buffer _e_out;
+    string _v_idle;
+    string _v_trust;
+    time.Instant _v_last;
+    string _v_method;
+    string _v_url;
+    string _v_ca;
+    string _v_fields;
+    string _v_head;
+    int64 _v_left;
+    int64 _v_limit;
+    int64 _v_redirects;
+    int64 _v_state;
+    int64 _v_status;
+    int64 _v_available;
+    int64 _v_remaining;
+    int64 _v_ms;
+    bool _v_chunk;
+    bool _v_close;
+    time.Instant _v_start;
+
+    constructor() {
+        this._e_link = new tls.Session();
+        this._e_wire = new io.Buffer(49152);
+        this._e_out = new io.Buffer(32768);
+        this._v_idle = "";
+        this._v_head = "";
+    }
+
+    void abortRequest() {
+        this?._v_idle = "";
+        this?._v_state = 0;
+        this?._v_available = 0;
+        this?._e_link?.close();
+    }
+
+    void begin(string v_method, string v_url, string v_ca, int64 v_bytes, int64 v_limit, int64 v_ms, int64 v_redirects) {
+        bool v_get = v_method == "GET";
+        bool v_head = v_method == "HEAD";
+        if (this?._v_state != 0 || v_bytes < 0 || v_limit < 0 || v_ms < 1 || v_ms > 2147483647 ||
+            v_redirects < 0 || v_redirects > 16 || (!v_get && v_redirects > 0) ||
+            ((v_get || v_head) && v_bytes > 0) || (!v_get && !v_head && v_method != "POST" &&
+            v_method != "PUT" && v_method != "DELETE" && v_method != "PATCH")) { throw HttpError("start", -1); }
+        this?._e_wire?.consume(this?._e_wire?.count() ?? 0);
+        this?._e_out?.consume(this?._e_out?.count() ?? 0);
+        this?._v_url = v_url;
+        this?._v_ca = v_ca;
+        this?._v_method = v_method;
+        this?._v_left = v_bytes;
+        this?._v_limit = v_limit;
+        this?._v_redirects = v_redirects;
+        this?._v_ms = v_ms;
+        this?._v_start = time.monotonic();
+        this?._v_head = "";
+        this?._v_fields = "";
+        this?._v_state = 1;
+    }
+    int64 _budget() {
+        int64 v_left = (this?._v_ms ?? 0) - time.elapsed(this?._v_start ?? throw HttpError("expired", -1)).v_millis;
+        if (v_left <= 0 || this?._v_state == 0) { throw HttpError("timeout", -128); }
+        return v_left;
+    }
+    void field(string v_line) {
+        if (this?._v_state != 1 || v_line.byteLength() > 4096 || v_line.containsAny("\r\n")) { throw HttpError("header", -1); }
+        _asciiHead(v_line);
+        _fieldName(v_line);
+        string v_new = (this?._v_fields ?? "") + v_line + "\r\n";
+        if (v_new.byteLength() > 16384) { throw HttpError("header", -1); }
+        this?._v_fields = v_new;
+    }
+    void push(const NativeBuffer s_data, int64 v_size) {
+        if (this?._v_state != 2 || this?._e_out?.count() != 0 || v_size > 16384 ||
+            v_size > (this?._v_left ?? 0)) { throw HttpError("upload", -1); }
+        this?._e_out?.writeAll(s_data, 0, v_size);
+    }
+    int64 take(NativeBuffer s_data) {
+        int64 v_n = this?._v_available ?? 0;
+        if (v_n > s_data.count()) { v_n = s_data.count(); }
+        if (v_n < 1) { throw HttpError("download", -1); }
+        this?._e_wire?.readExact(s_data, 0, v_n);
+        this?._v_available = (this?._v_available ?? 0) - v_n;
+        return v_n;
+    }
+    string headers() { return this?._v_head ?? ""; }
+    int64 _read() {
+        return this?._e_link?.readAsync(this?._e_wire, 16384, this?._budget() ?? 0) ?? throw HttpError("read", -1);
+    }
+    string _until(string v_sep, int64 v_max) {
+        while (true) {
+            string? v_line = this?._e_wire?.readUntil(v_sep, false);
+            if (v_line != null) {
+                string v_result = v_line ?? "";
+                if (v_result.byteLength() > v_max) { throw HttpError("limit", -2); }
+                return v_result;
+            }
+            if ((this?._e_wire?.count() ?? 0) >= v_max + v_sep.byteLength() ||
+                this?._read() == 0) { throw HttpError("incomplete", -1); }
+        }
+        throw HttpError("read", -1);
+    }
+    void _send() {
+        while ((this?._e_out?.count() ?? 0) > 0) {
+            int64 v_n = this?._e_out?.count() ?? 0;
+            if (v_n > 16384) { v_n = 16384; }
+            if (this?._e_link?.writeAsync(this?._e_out, v_n, this?._budget() ?? 0) != v_n) {
+                throw HttpError("write", -1);
+            }
+        }
+    }
+    void _open() {
+        Url v_u = parseUrl(this?._v_url ?? "");
+        string v_origin = v_u.v_scheme + "://" + v_u.v_authority;
+        string v_ca = this?._v_ca ?? "";
+        if (this?._v_idle != v_origin || this?._v_trust != v_ca || v_ca != "" ||
+            time.elapsed(this?._v_last ?? throw HttpError("expired", -1)).v_millis >= 15000) {
+            this?._e_link?.close();
+            this?._e_link?.connectAsync(v_u.v_hostname, v_u.v_port, v_u.v_scheme == "https", v_ca, this?._budget() ?? 0);
+        }
+        this?._v_idle = "";
+        string v_method = this?._v_method ?? "";
+        string v_head = v_method + " " + v_u.v_target + " HTTP/1.1\r\nHost: " + v_u.v_authority + "\r\n";
+        if (v_method != "GET" && v_method != "HEAD") {
+            v_head = v_head + "Content-Length: " + (this?._v_left ?? 0).toString() + "\r\n";
+        }
+        v_head = v_head + (this?._v_fields ?? "") + "\r\n";
+        NativeBuffer s_head = new NativeBuffer(v_head.byteLength());
+        text.encodeUtf8(v_head, s_head, 0);
+        this?._e_out?.writeAll(s_head, 0, s_head.count());
+        this?._send();
+        this?._v_state = 2;
+    }
+    void _response() {
+        int64 v_space = 32768 - (this?._v_head ?? "").byteLength() - 4;
+        string v_head = this?._until("\r\n\r\n", v_space) ?? throw HttpError("head", -1);
+        Response v_r = parseResponse(v_head, this?._v_method == "HEAD");
+        this?._v_head = (this?._v_head ?? "") + v_head + "\r\n\r\n";
+        int64 v_code = v_r.v_status;
+        if (v_code == 101) { throw HttpError("upgrade", -1); }
+        if (v_code < 200) { return; }
+        if ((this?._v_redirects ?? 0) != 0 && v_r.v_location != "" &&
+            (v_code == 301 || v_code == 302 || v_code == 303 || v_code == 307 || v_code == 308)) {
+            if (this?._v_redirects == -1) { throw HttpError("transfer", -147); }
+            string v_next = resolveUrl(this?._v_url ?? "", v_r.v_location);
+            if ((this?._v_url ?? "").startsWith("https://") && !v_next.startsWith("https://")) {
+                throw HttpError("redirect", -1);
+            }
+            this?._v_redirects = (this?._v_redirects ?? 0) - 1;
+            if (this?._v_redirects == 0) { this?._v_redirects = -1; }
+            this?._e_link?.close();
+            this?._e_wire?.consume(this?._e_wire?.count() ?? 0);
+            this?._v_url = v_next;
+            this?._v_state = 1;
+            return;
+        }
+        if (v_r.v_length > (this?._v_limit ?? 0)) { throw HttpError("transfer", -2); }
+        this?._v_status = v_code;
+        this?._v_close = v_r.v_close;
+        this?._v_chunk = v_r.v_length == -1;
+        this?._v_remaining = v_r.v_length;
+        this?._v_state = 4;
+    }
+    void _nextChunk() {
+        if (this?._v_remaining == 0 && this?._until("\r\n", 0) != "") { throw HttpError("chunk", -1); }
+        int64 v_size = chunkSize(this?._until("\r\n", 16) ?? "", this?._v_limit ?? 0);
+        this?._v_remaining = v_size;
+        if (v_size == 0) {
+            int64 v_max = 8192;
+            while (true) {
+                string v_line = this?._until("\r\n", v_max - 2) ?? throw HttpError("trailer", -1);
+                if (v_line == "") { break; }
+                _asciiHead(v_line);
+                string v_name = _fieldName(v_line);
+                if (v_name == "transfer-encoding" || v_name == "content-length" || v_name == "connection") {
+                    throw HttpError("trailer", -1);
+                }
+                v_max = v_max - v_line.byteLength() - 2;
+            }
+        }
+    }
+    int64 _done() {
+        if (this?._v_close == true || this?._e_wire?.count() != 0 || this?._v_ca != "") {
+            this?._e_link?.close();
+        } else {
+            Url v_u = parseUrl(this?._v_url ?? "");
+            this?._v_last = time.monotonic();
+            this?._v_idle = v_u.v_scheme + "://" + v_u.v_authority;
+            this?._v_trust = this?._v_ca ?? "";
+        }
+        this?._v_state = 0;
+        return this?._v_status ?? -1;
+    }
+    int64 advance() {
+        try {
+            while (true) {
+                this?._budget();
+                if (this?._v_state == 1) { this?._open(); }
+                if (this?._v_state == 2) {
+                    int64 v_sent = this?._e_out?.count() ?? 0;
+                    if (v_sent > 0) {
+                        this?._send();
+                        this?._v_left = (this?._v_left ?? 0) - v_sent;
+                    }
+                    if ((this?._v_left ?? 0) > 0) { return 1; }
+                    this?._v_state = 3;
+                }
+                if (this?._v_state == 3) { this?._response(); continue; }
+                if ((this?._v_available ?? 0) > 0) { return 2; }
+                if (this?._v_chunk == true && (this?._v_remaining ?? 0) <= 0) { this?._nextChunk(); }
+                int64 v_left = this?._v_remaining ?? 0;
+                if (v_left == 0) { return this?._done() ?? -1; }
+                if (this?._e_wire?.count() == 0 && this?._read() == 0) {
+                    if (v_left != -2) { throw HttpError("incomplete", -1); }
+                    return this?._done() ?? -1;
+                }
+                int64 v_n = this?._e_wire?.count() ?? 0;
+                if (v_left > 0 && v_n > v_left) { v_n = v_left; }
+                if (v_n <= 0 || v_n > (this?._v_limit ?? 0)) { throw HttpError("transfer", -2); }
+                this?._v_limit = (this?._v_limit ?? 0) - v_n;
+                if (v_left > 0) { this?._v_remaining = v_left - v_n; }
+                this?._v_available = v_n;
+                return 2;
+            }
+        } catch (tls.TransportError v_error) {
+            if (v_error.v_code == -2) { throw HttpError("timeout", -128); }
+            throw HttpError("transfer", v_error.v_code);
+        }
+        throw HttpError("expired", -1);
+    }
+}

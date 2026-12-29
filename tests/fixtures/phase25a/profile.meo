@@ -1,0 +1,19 @@
+import std.console { print };
+import std.regex;
+
+void main() {
+    regex.Pattern s_search = new regex.Pattern("green");
+    regex.Pattern s_sep = new regex.Pattern(",");
+    regex.Pattern s_id = new regex.Pattern("[a-z]+[0-9]+");
+    string v_input = "red,green,blue";
+    int64 v_total = 0;
+    int64 v_i = 0;
+    while (v_i < 32) {
+        regex.Span v_hit = s_search.find(v_input) ?? throw regex.PatternError("missing", 0);
+        regex.Parts s_parts = new regex.Parts(s_sep, v_input, 3);
+        v_total = v_total + v_hit.v_start + s_parts.count() + s_parts.at(1).byteLength();
+        if (s_id.matches("alpha42") && !s_id.matches("a42x")) { v_total = v_total + 1; }
+        v_i = v_i + 1;
+    }
+    print(v_total);
+}

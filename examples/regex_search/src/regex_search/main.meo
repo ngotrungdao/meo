@@ -1,0 +1,65 @@
+module regex_search;
+import std.console;
+import std.filesystem;
+import std.process;
+import std.regex;
+import std.text;
+
+void report(int64 v_start, int64 v_end) {
+    console.write(v_start.toString() + " " + v_end.toString() + "\n");
+}
+
+void literalSearch(string v_query, string v_input) {
+    // A successful split into N fields locates exactly N - 1 non-overlapping literals.
+    text.Tokens s_fields = new text.Tokens(v_input, text.SplitMode.Delimiter, v_query, 65, 65536);
+    int64 v_at = 0;
+    int64 v_width = v_query.codePointCount();
+    int64 v_i = 0;
+    while (v_i + 1 < s_fields.count()) {
+        int64 v_start = v_at + s_fields.at(v_i).codePointCount();
+        v_at = v_start + v_width;
+        report(v_start, v_at);
+        v_i = v_i + 1;
+    }
+}
+
+void patternSearch(string v_query, string v_input) {
+    regex.Pattern s_pattern = new regex.Pattern(v_query);
+    regex.Results s_matches = new regex.Results(s_pattern, v_input, 64);
+    int64 v_i = 0;
+    while (v_i < s_matches.count()) {
+        regex.Span v_span = s_matches.at(v_i);
+        report(v_span.v_start, v_span.v_end);
+        v_i = v_i + 1;
+    }
+}
+
+void fail(string v_message) {
+    process.setExitCode(2);
+    console.writeError(v_message + "\n");
+}
+
+void main() {
+    try {
+        string v_mode = process.argumentAt(0) ?? "";
+        string v_query = process.argumentAt(1) ?? "";
+        if (process.argumentCount() != 3 || (v_mode != "regex" && v_mode != "literal") ||
+            (v_mode == "literal" && v_query == "")) {
+            fail("usage regex_search literal|regex PATTERN FILE");
+            return;
+        }
+        string v_input = filesystem.readText(process.argumentAt(2) ?? "", 65536);
+        if (v_mode == "literal") { literalSearch(v_query, v_input); }
+        else { patternSearch(v_query, v_input); }
+    } catch (regex.PatternError v_pattern) {
+        fail("pattern error at scalar " + v_pattern.v_offset.toString() + " " + v_pattern.v_reason);
+    } catch (regex.LimitError v_limit) {
+        fail("search limit exceeded");
+    } catch (text.TextError v_textLimit) {
+        fail("search limit exceeded");
+    } catch (filesystem.FileError v_file) {
+        fail("file error " + v_file.v_operation);
+    } catch (process.ProcessError v_args) {
+        fail("argument error " + v_args.v_operation);
+    }
+}

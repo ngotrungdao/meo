@@ -1,0 +1,23 @@
+void digest() {
+    NativeBuffer s_in = new NativeBuffer(5);
+    NativeBuffer s_out = new NativeBuffer(21);
+    text.encodeUtf8("xabcy", s_in, 0);
+    s_out[20] = 99;
+    hash.sha1Legacy(s_in, 1, 3, s_out);
+    check(encoding.hex(s_out, 20, 40) == "A9993E364706816ABA3E25717850C26C9CD0D89D", 220);
+    hash.sha1Legacy(s_in, 5, 0, s_out);
+    check(encoding.hex(s_out, 20, 40) == "DA39A3EE5E6B4B0D3255BFEF95601890AFD80709", 221);
+    string v_before = encoding.hex(s_out, 21, 42);
+    try { hash.sha1Legacy(s_in, 1, 9223372036854775807, s_out); throw Failed(222); }
+    catch (hash.HashError v_error11) { check(v_error11.v_operation == "range", 223); }
+    try { hash.sha1Legacy(s_in, -1, 2, s_out); throw Failed(224); }
+    catch (hash.HashError v_error13) { check(v_error13.v_operation == "range", 225); }
+    check(s_out[20] == 99 && encoding.hex(s_out, 21, 42) == v_before, 226);
+    NativeBuffer s_small = new NativeBuffer(19);
+    s_small[0] = 123;
+    try { hash.sha1Legacy(s_in, 0, 0, s_small); throw Failed(227); }
+    catch (hash.HashError v_error18) { check(v_error18.v_operation == "capacity" && s_small[0] == 123, 228); }
+    check(hash.sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", 229);
+    try { http.websocketAccept("abc"); throw Failed(230); }
+    catch (http.HttpError v_error21) { check(v_error21.v_stage == "nonce", 231); }
+}

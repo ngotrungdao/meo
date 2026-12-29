@@ -1,0 +1,297 @@
+module regex;
+
+// A delayed branch (nonnegative pc) or a capture undo record (negative pc).
+struct Pending { int64 v_pc; int64 v_slot; int64 v_old; }
+
+void _fill(List<int64> w_cells, int64 v_n) {
+    w_cells?.reserve(v_n);
+    int64 v_i = 0;
+    while (v_i < v_n) {
+        w_cells?.add(0);
+        v_i = v_i + 1;
+    }
+}
+
+class Machine {
+    List<int64> e_data;
+    List<int64> e_bytes;
+    List<int64> e_seeds;
+    List<int64> e_seen;
+    List<int64> e_current;
+    List<int64> e_best;
+    List<Pending> e_stack;
+    int64 v_width;
+    int64 v_resume;
+    int64 v_epoch;
+    int64 v_visits;
+    int64 v_classes;
+    int64 v_work;
+
+    constructor(Program w_program, bool v_captures) {
+        int64 v_n = w_program?.e_code?.count() ?? throw PatternError("expired", -1);
+        int64 v_groups = w_program?.e_names?.count() ?? 1;
+        if (!v_captures) { v_groups = 1; }
+        if (v_groups < 1 || v_groups > 33 || v_n < 1 || v_n > 4096) {
+            throw LimitError("scratch", -1);
+        }
+        this.v_width = 2 * v_groups;
+        this.e_data = new List<int64>();
+        this.e_bytes = new List<int64>();
+        this.e_seeds = new List<int64>();
+        this.e_seen = new List<int64>();
+        this.e_current = new List<int64>();
+        this.e_best = new List<int64>();
+        this.e_stack = new List<Pending>();
+        // Each consuming instruction contributes at most one seed per step.
+        _fill(this.e_seeds, 2 * v_n * (2 * v_groups + 1));
+        _fill(this.e_seen, v_n);
+        _fill(this.e_current, 2 * v_groups);
+        _fill(this.e_best, 2 * v_groups);
+        this.e_stack?.reserve(v_n);
+        int64 v_i = 0;
+        while (v_i < v_n) {
+            this.e_stack?.add(Pending(0, 0, 0));
+            v_i = v_i + 1;
+        }
+    }
+
+    Span? group(int64 v_g) {
+        int64 v_from = this?.e_best?.[2 * v_g] ?? -1;
+        if (v_from < 0) { return null; }
+        return Span(v_from, this?.e_best?.[2 * v_g + 1] ?? -1);
+    }
+}
+
+void _copySlots(List<int64> w_dest, int64 v_to, List<int64> w_src, int64 v_from, int64 v_len) {
+    int64 v_j = 0;
+    while (v_j < v_len) {
+        w_dest?.[v_to + v_j] = w_src?.[v_from + v_j] ?? -1;
+        v_j = v_j + 1;
+    }
+}
+
+// Ordered epsilon closure. Earlier starts outrank later starts. On acceptance
+// retain already queued higher-priority successors, discard the rest and stop
+// introducing new starts.
+bool _search(Machine w_m, Program w_p, int64 v_from) {
+    List<int64> w_data = w_m?.e_data;
+    List<int64> w_seen = w_m?.e_seen;
+    List<int64> w_seeds = w_m?.e_seeds;
+    List<int64> w_cur = w_m?.e_current;
+    List<int64> w_best = w_m?.e_best;
+    List<Pending> w_stack = w_m?.e_stack;
+    List<Inst> w_code = w_p?.e_code;
+    List<CharSet> w_sets = w_p?.e_sets;
+    List<Interval> w_ranges = w_p?.e_ranges;
+    int64 v_width = w_m?.v_width ?? 2;
+    int64 v_size = w_data?.count() ?? 0;
+    int64 v_half = (w_code?.count() ?? 0) * (v_width + 1);
+    int64 v_base = 0;
+    int64 v_count = 0;
+    int64 v_pos = v_from;
+    int64 v_epoch = w_m?.v_epoch ?? 0;
+    int64 v_visits = w_m?.v_visits ?? 0;
+    int64 v_classes = w_m?.v_classes ?? 0;
+    int64 v_work = w_m?.v_work ?? 0;
+    bool v_found = false;
+    while (v_pos <= v_size) {
+        // The operation budget bounds the number of epochs well below int64.
+        v_epoch = v_epoch + 1;
+        int64 v_next = v_half - v_base;
+        int64 v_write = v_next;
+        int64 v_c = -1;
+        if (v_pos < v_size) { v_c = w_data?.[v_pos] ?? -1; }
+        int64 v_index = 0;
+        bool v_cut = false;
+        while (v_index <= v_count && !v_cut) {
+            int64 v_pc = -1;
+            if (v_index < v_count) {
+                int64 v_seed = v_base + v_index * (v_width + 1);
+                v_pc = w_seeds?.[v_seed] ?? -1;
+                _copySlots(w_cur, 0, w_seeds, v_seed + 1, v_width);
+            } else {
+                if (v_found) { break; }
+                v_pc = w_p?.v_start ?? -1;
+                w_cur?.[0] = v_pos;
+                int64 v_j = 1;
+                while (v_j < v_width) {
+                    w_cur?.[v_j] = -1;
+                    v_j = v_j + 1;
+                }
+            }
+            v_work = v_work + v_width;
+            if (v_work > 64000000) { throw LimitError("work", v_pos); }
+            v_index = v_index + 1;
+            int64 v_depth = 0;
+            while (v_pc >= 0 || v_depth > 0) {
+                if (v_pc < 0) {
+                    v_depth = v_depth - 1;
+                    Pending v_back = w_stack?.[v_depth] ?? throw PatternError("stack", v_pos);
+                    if (v_back.v_pc < 0) {
+                        w_cur?.[v_back.v_slot] = v_back.v_old;
+                    }
+                    v_pc = v_back.v_pc;
+                    continue;
+                }
+                if (w_seen?.[v_pc] == v_epoch) { v_pc = -1; continue; }
+                w_seen?.[v_pc] = v_epoch;
+                v_visits = v_visits + 1;
+                v_work = v_work + 1;
+                Inst v_inst = w_code?.[v_pc] ?? throw PatternError("instruction", v_pos);
+                int64 v_op = v_inst.v_op;
+                v_pc = v_inst.v_x;
+                if (v_op == 0) {
+                    _copySlots(w_best, 0, w_cur, 0, v_width);
+                    w_best?.[1] = v_pos;
+                    v_work = v_work + v_width;
+                    v_found = true;
+                    v_cut = true;
+                } else if (v_op == 5) {
+                    w_stack?.[v_depth] = Pending(v_inst.v_y, 0, 0);
+                    v_depth = v_depth + 1;
+                } else if (v_op == 6) {
+                    if (v_pos != 0) { v_pc = -1; }
+                } else if (v_op == 7) {
+                    if (v_pos != v_size) { v_pc = -1; }
+                } else if (v_op == 8) {
+                    int64 v_slot = v_inst.v_arg;
+                    if (v_slot < v_width) {
+                        w_stack?.[v_depth] = Pending(-1, v_slot, w_cur?.[v_slot] ?? -1);
+                        v_depth = v_depth + 1;
+                        w_cur?.[v_slot] = v_pos;
+                    }
+                } else if (v_op != 4) {
+                    bool v_take = false;
+                    if (v_c >= 0) {
+                        if (v_op == 1) { v_take = v_c == v_inst.v_arg; }
+                        else if (v_op == 2) { v_take = v_c != 10; }
+                        else {
+                            CharSet v_set = w_sets?.[v_inst.v_arg] ?? throw PatternError("class", v_pos);
+                            Membership v_check = _inSet(w_ranges, v_set, v_c);
+                            v_take = v_check.v_match;
+                            v_classes = v_classes + v_check.v_probes;
+                            v_work = v_work + v_check.v_probes;
+                        }
+                    }
+                    if (v_take) {
+                        w_seeds?.[v_write] = v_pc;
+                        _copySlots(w_seeds, v_write + 1, w_cur, 0, v_width);
+                        v_write = v_write + v_width + 1;
+                        v_work = v_work + v_width;
+                    }
+                    v_pc = -1;
+                }
+                if (v_work > 64000000) { throw LimitError("work", v_pos); }
+                if (v_cut) { break; }
+            }
+        }
+        v_count = (v_write - v_next) / (v_width + 1);
+        if (v_count == 0 && v_found) { break; }
+        v_base = v_next;
+        v_pos = v_pos + 1;
+    }
+    w_m?.v_epoch = v_epoch;
+    w_m?.v_work = v_work;
+    w_m?.v_classes = v_classes;
+    w_m?.v_visits = v_visits;
+    return v_found;
+}
+
+// A zero-width hit consumes no output. Only the next search position moves.
+bool _advance(Machine w_m, Program w_p) {
+    int64 v_resume = w_m?.v_resume ?? 0;
+    if (v_resume > (w_m?.e_data?.count() ?? 0) || !_search(w_m, w_p, v_resume)) {
+        return false;
+    }
+    Span v_hit = w_m?.group(0) ?? throw PatternError("missing match", v_resume);
+    int64 v_next = v_hit.v_end;
+    if (v_next == v_hit.v_start) { v_next = v_next + 1; }
+    w_m?.v_resume = v_next;
+    return true;
+}
+
+// Anchored Boolean execution needs no capture history or random input access.
+// One epoch per scalar admits each pc once, bounding both queues and the
+// delayed split stack by program length. Charge the original two-slot work.
+bool _full(Program w_p, const NativeBuffer s_input) {
+    List<Inst> w_code = w_p?.e_code;
+    List<CharSet> w_sets = w_p?.e_sets;
+    List<Interval> w_ranges = w_p?.e_ranges;
+    int64 v_n = w_code?.count() ?? throw PatternError("expired", -1);
+    List<int64> s_cells = new List<int64>();
+    _fill(s_cells, 4 * v_n);
+    int64 v_base = v_n;
+    s_cells[v_base] = w_p?.v_start ?? -1;
+    int64 v_count = 1;
+    int64 v_pos = 0;
+    int64 v_byte = 0;
+    int64 v_work = 0;
+    while (v_count > 0) {
+        bool v_end = v_byte == s_input.count();
+        int64 v_c = -1;
+        if (!v_end) {
+            Decoded v_unit = _readScalar(s_input, v_byte);
+            v_c = v_unit.v_scalar;
+            v_byte = v_unit.v_after;
+        }
+        int64 v_next = 3 * v_n - v_base;
+        int64 v_write = v_next;
+        int64 v_index = 0;
+        while (v_index < v_count) {
+            int64 v_pc = s_cells[v_base + v_index];
+            v_work = v_work + 2;
+            if (v_work > 64000000) { throw LimitError("work", v_pos); }
+            v_index = v_index + 1;
+            int64 v_depth = 0;
+            while (v_pc >= 0 || v_depth > 0) {
+                if (v_pc < 0) {
+                    v_depth = v_depth - 1;
+                    v_pc = s_cells[3 * v_n + v_depth];
+                }
+                if (s_cells[v_pc] == v_pos + 1) { v_pc = -1; continue; }
+                s_cells[v_pc] = v_pos + 1;
+                v_work = v_work + 1;
+                Inst v_inst = w_code?.[v_pc] ?? throw PatternError("instruction", v_pos);
+                int64 v_op = v_inst.v_op;
+                v_pc = v_inst.v_x;
+                if (v_op == 0) {
+                    if (v_end) {
+                        if (v_work + 2 > 64000000) { throw LimitError("work", v_pos); }
+                        return true;
+                    }
+                    v_pc = -1;
+                } else if (v_op == 5) {
+                    s_cells[3 * v_n + v_depth] = v_inst.v_y;
+                    v_depth = v_depth + 1;
+                } else if (v_op == 6) {
+                    if (v_pos != 0) { v_pc = -1; }
+                } else if (v_op == 7) {
+                    if (!v_end) { v_pc = -1; }
+                } else if (v_op != 8 && v_op != 4) {
+                    bool v_take = false;
+                    if (v_c >= 0) {
+                        if (v_op == 1) { v_take = v_c == v_inst.v_arg; }
+                        else if (v_op == 2) { v_take = v_c != 10; }
+                        else {
+                            CharSet v_set = w_sets?.[v_inst.v_arg] ?? throw PatternError("class", v_pos);
+                            Membership v_check = _inSet(w_ranges, v_set, v_c);
+                            v_take = v_check.v_match;
+                            v_work = v_work + v_check.v_probes;
+                        }
+                    }
+                    if (v_take) {
+                        s_cells[v_write] = v_pc;
+                        v_write = v_write + 1;
+                        v_work = v_work + 2;
+                    }
+                    v_pc = -1;
+                }
+                if (v_work > 64000000) { throw LimitError("work", v_pos); }
+            }
+        }
+        v_count = v_write - v_next;
+        v_base = v_next;
+        v_pos = v_pos + 1;
+    }
+    return false;
+}

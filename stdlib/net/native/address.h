@@ -13,7 +13,7 @@ static MeoTcpResult meo_tcp_setup(MeoTcpFd *tcp) {
 #endif
     return (MeoTcpResult){0};
 }
-static MeoTcpResult meo_tcp_open(MeoTcpFd *tcp, MeoTcpAddress address, int64_t port,
+static MeoTcpResult meo_tcp_address(MeoTcpAddress address, int64_t port,
                                struct sockaddr_storage *storage, MeoTcpSize *size) {
     if (port < 0 || port > 65535) return meo_tcp_error("port", MEO_TCP_ARGUMENT);
     char text[INET6_ADDRSTRLEN];
@@ -32,6 +32,12 @@ static MeoTcpResult meo_tcp_open(MeoTcpFd *tcp, MeoTcpAddress address, int64_t p
         ipv6->sin6_port = htons((uint16_t)port);
         *size = sizeof(*ipv6);
     } else return meo_tcp_error("address", MEO_TCP_ARGUMENT);
+    return (MeoTcpResult){0};
+}
+static MeoTcpResult meo_tcp_open(MeoTcpFd *tcp, MeoTcpAddress address, int64_t port,
+                               struct sockaddr_storage *storage, MeoTcpSize *size) {
+    MeoTcpResult result = meo_tcp_address(address, port, storage, size);
+    if (result.operation) return result;
     if (*tcp != MEO_TCP_INVALID) return (MeoTcpResult){0};
     *tcp = MEO_TCP_SOCKET(storage->ss_family);
     if ((*tcp) == MEO_TCP_INVALID) return meo_tcp_error("socket", MEO_TCP_ERROR());

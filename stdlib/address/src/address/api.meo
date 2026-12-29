@@ -1,0 +1,43 @@
+module address;
+import std.text;
+
+public struct Ip { string v_text; int64 v_family; }
+public struct Endpoint { Ip v_ip; int64 v_port; }
+public exception AddressError { int64 v_code; }
+extern "C" int64 meoAddress(c_inout uint8 v_bytes, int64 v_size);
+extern "C" atomic_safe int64 meoNumericAddress(nativebuffer v_bytes);
+
+void _host(string v_name, NativeBuffer s_data) {
+    int64 v_n = v_name.byteLength();
+    if (v_n < 1 || v_n > 253) { throw AddressError(-6); }
+    text.encodeUtf8(v_name, s_data, 1);
+    int64 v_i = 1;
+    while (v_i <= v_n) {
+        if (s_data[v_i] <= 32 || s_data[v_i] >= 127) { throw AddressError(-6); }
+        v_i = v_i + 1;
+    }
+}
+Ip _result(const NativeBuffer s_data, int64 v_n) {
+    if (v_n <= 1) { throw AddressError(v_n); }
+    return Ip(text.decodeUtf8(s_data, 1, v_n - 1), s_data[0]);
+}
+public Ip parse(string v_name) {
+    NativeBuffer s_data = new NativeBuffer(256);
+    _host(v_name, s_data);
+    int64 v_n = 0;
+    unsafe { v_n = meoNumericAddress(s_data); }
+    return _result(s_data, v_n);
+}
+public Endpoint endpoint(string v_name, int64 v_port) {
+    if (v_port < 0 || v_port > 65535) { throw AddressError(-6); }
+    return Endpoint(parse(v_name), v_port);
+}
+public Ip resolveAsync(string v_name, int64 v_family, int64 v_ms) {
+    if ((v_family != 4 && v_family != 6) || v_ms <= 0) { throw AddressError(-6); }
+    NativeBuffer s_data = new NativeBuffer(256);
+    _host(v_name, s_data);
+    s_data[0] = v_family;
+    int64 v_n = 0;
+    unsafe { v_n = s_data.runAsync(meoAddress, v_ms); }
+    return _result(s_data, v_n);
+}

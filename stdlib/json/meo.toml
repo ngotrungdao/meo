@@ -1,4 +1,4 @@
 [package]
 name = "json"
 kind = "library"
-stdlib_revision = 59
+stdlib_revision = 65

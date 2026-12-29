@@ -383,6 +383,15 @@ static int fail_worker_start(void);
 #ifdef MEO_TEST_CHECKPOINTS
 #include "phase20/checkpoints.h"
 #endif
+#ifdef MEO_HTTP_FAULT_TEST
+void phase24Arm(int64_t site) {
+    const char *selected = getenv("MEO_HTTP_FAULT");
+    if (selected && strtol(selected, NULL, 10) == site) {
+        fprintf(stderr, "deny at site %d\n", (int)site);
+        fail_at = attempts + 1;
+    }
+}
+#endif
 #define main sample_main
 #include "program.c"
 #undef main
@@ -653,6 +662,16 @@ static void check_collection_cleanup_checkpoint(size_t count, size_t size) {
 #include "collection_replacement_probe.h"
 #endif
 
+#ifdef MEO_TLS_AUDIT
+static void check_tls_cleanup(void) {
+    fprintf(stderr, "TLS owners %u peak %u released %u active %u\n", tlsAcquired, tlsPeak, tlsReleased, tlsActive);
+    fprintf(stderr, "TLS connections %u/%u operations %u/%u borrowed bytes %llu/%llu\n",
+            tlsOpened, tlsClosed, tlsStarted, tlsFinished, tlsBorrowed, tlsReturned);
+    if (tlsActive || tlsAcquired != tlsReleased || tlsOpened != tlsClosed ||
+        tlsStarted != tlsFinished || tlsBorrowed != tlsReturned) abort();
+}
+#endif
+
 static void configure_allocation_probe(int argc, char **argv) {
     if (argc > 1)
         fail_at = (unsigned)strtoul(argv[1], NULL, 10);
@@ -676,6 +695,9 @@ int MEO_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
     configure_allocation_probe(settings[2] ? 3 : 2, settings);
 #else
     configure_allocation_probe(argc, argv);
+#endif
+#ifdef MEO_TLS_AUDIT
+    if (atexit(check_tls_cleanup)) return 99;
 #endif
     if (atexit(check_cleanup))
         return 99;

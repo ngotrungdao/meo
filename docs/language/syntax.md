@@ -1673,10 +1673,12 @@ void main() {
 ```
 
 Use numeric IPv4 or IPv6 addresses, such as `"127.0.0.1"` or `"::1"`.
-No hostname lookup, zone IDs, TLS or protocol framing is provided.
+Zone IDs are unsupported. See the
+[network package guide](../guides/phase-24.md) for hostname lookup,
+UDP, TCP options and half-close, HTTPS and WebSocket framing.
 `listen(address, port)` binds synchronously to the specified interface;
 `"0.0.0.0"` and `"::"` bind all interfaces of their respective family.
-IPv6 listeners are IPv6-only. Ports are `int64` from 1 to 65535; only
+IPv6 listeners are IPv6-only. Ports are `int64` from 1 to 65535; among TCP operations only
 `listen` accepts 0 to request an OS-assigned port. `localPort()` on the
 listener returns the bound port.
 

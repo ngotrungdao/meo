@@ -1,0 +1,20 @@
+import std.hash;
+import std.http;
+import std.console { print };
+exception Failed {}
+void main() {
+    NativeBuffer s_input = new NativeBuffer(1);
+    NativeBuffer s_output = new NativeBuffer(20);
+    int64 v_i = 0;
+    while (v_i < 20) { s_output[v_i] = 97; v_i = v_i + 1; }
+    try { hash.sha1Legacy(s_input, 0, 1, s_output); throw Failed(); }
+    catch (hash.HashError v_error10) { if (v_error10.v_operation != "provider") { throw Failed(); } }
+    v_i = 0;
+    while (v_i < 20) {
+        if (s_output[v_i] != 97) { throw Failed(); }
+        v_i = v_i + 1;
+    }
+    try { http.websocketAccept("dGhlIHNhbXBsZSBub25jZQ=="); throw Failed(); }
+    catch (http.HttpError v_error17) { if (v_error17.v_stage != "handshake") { throw Failed(); } }
+    print("unavailable");
+}

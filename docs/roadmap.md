@@ -13,6 +13,7 @@
 · [Phase 19A — Final declarations and single assignment](#phase-19a--final-declarations-and-single-assignment)
 · [Phase 20 — Standard library foundations for meo-bind](#phase-20--standard-library-foundations-for-meo-bind)
 · [Phase 21 — Rewrite meo-bind in Meo](#phase-21--rewrite-meo-bind-in-meo)
+· [Phase 25A — Regular expressions in Meo](#phase-25a--regular-expressions-in-meo)
 
 ## 11.1 — Pin the baseline
 
@@ -6750,37 +6751,876 @@ Extend [the TCP contract](language/syntax.md#built-in-tcp) through packages.
 Keep deadlines and cancellation meaningful through resolution, connection,
 streaming and shutdown.
 
-- [ ] **24.1 Addressing and DNS.** Add IP and socket address values, hostname resolution and cancellable lookup without blocking scheduler workers.
-- [ ] **24.2 TCP streams.** Integrate bounded buffering, delimiter reads, exact transfers, socket options and graceful half-close with existing ownership rules.
-- [ ] **24.3 URLs.** Parse, construct and resolve URLs. Test IPv6 hosts, relative paths, query parameters and invalid encodings.
-- [ ] **24.4 TLS.** Select a maintained provider, review packaging and trust-store requirements, and test certificate and hostname verification failures.
-- [ ] **24.5 HTTP client.** Implement common methods, headers, bodies, redirects, connection reuse, deadlines and explicit response limits.
-- [ ] **24.6 Streaming HTTP.** Support incremental uploads and downloads, bounded buffering, cancellation, partial transfers and backpressure.
-- [ ] **24.7 HTTP server.** Exercise concurrent requests, routing, parsing limits, response writing and graceful shutdown.
-- [ ] **24.8 WebSocket.** Verify handshake, framing, fragmentation, message limits, control frames and closure.
-- [ ] **24.9 UDP.** Add datagram endpoints with explicit truncation, timeout and cancellation behavior.
-- [ ] **24.10 Runtime audit.** Measure worker capacity, outstanding operations and retained buffers. Diagnose stalled providers and verify late acknowledgements without premature release.
+- [x] **24.1 Addressing and DNS.** Add IP and socket address values, hostname resolution and cancellable lookup without blocking scheduler workers.
+- [x] **24.2 TCP streams.** Integrate bounded buffering, delimiter reads, exact transfers, socket options and graceful half-close with existing ownership rules.
+- [x] **24.3 URLs.** Parse, construct and resolve URLs. Test IPv6 hosts, relative paths, query parameters and invalid encodings.
+- [x] **24.4 TLS.** Select a maintained provider, review packaging and trust-store requirements, and test certificate and hostname verification failures.
+- [x] **24.5 HTTP client.** Implement common methods, headers, bodies, redirects, connection reuse, deadlines and explicit response limits.
+- [x] **24.6 Streaming HTTP.** Support incremental uploads and downloads, bounded buffering, cancellation, partial transfers and backpressure.
+- [x] **24.7 HTTP server.** Exercise concurrent requests, routing, parsing limits, response writing and graceful shutdown.
+- [x] **24.8 WebSocket.** Verify handshake, framing, fragmentation, message limits, control frames and closure.
+- [x] **24.9 UDP.** Add datagram endpoints with explicit truncation, timeout and cancellation behavior.
+- [x] **24.10 Runtime audit.** Measure worker capacity, outstanding operations and retained buffers. Diagnose stalled providers and verify late acknowledgements without premature release.
+
+### Phase 24 verification and limits
+
+Revision 60 adds [address and HTTP packages](guides/phase-24.md), extends
+`std.net` and adds delimiter reads to `std.io`. Language syntax, ownership,
+compiler ABI and scheduler policy are unchanged. The [project suite](../tests/harness/phase24_tests.py)
+creates, builds and runs a CLI against ephemeral loopback services. It
+requires explicit loopback authorization. The Windows run used an explicitly
+selected trusted libcurl DLL. No machine-specific provider path ships.
+
+| Host | Network peak tracked bytes | Protocol peak | Capacity peak | Backend peak | Final tracked bytes per probe |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Windows x64 | 100,214 | 1,964 | 5,152 | 4,392 | 0 |
+| WSL Linux x64 | 100,046 | 1,964 | 7,200 | 6,408 | 0 |
+| Experimental macOS arm64 | 99,901 | 1,964 | 5,504 | 4,712 | 0 |
+
+All three passed the quick tier, architecture, distribution verification,
+package loading and rollback. Loopback checks covered localhost resolution,
+two outstanding TCP requests drained after listener close, UDP timeout,
+truncation and task cancellation, WebSocket upgrade and control exchange,
+a trusted temporary certificate, rejected untrusted and wrong-host
+certificates, HTTP reuse, redirects, a 20,000-byte streamed echo, response
+overflow, cancellation and timeout. Offline checks covered split input,
+fragment assembly, control interleaving, oversize rejection, close and
+six targeted allocation denials followed by a clean retry.
+
+The admission fixture held four requests and eight bytes across isolates.
+The stalled backend used one worker, one running request and one queued
+request. A third was rejected. Expiring the queued request reduced two
+charged bytes to one. The running request retained its charge until worker
+acknowledgement. The backend recorded one late acknowledgement and drained
+all three providers. A stalled OS lookup can still delay shutdown.
+
+Linux and macOS ran ASan and UBSan, with LeakSanitizer on Linux. The ledger
+covers tracked application and adapter allocations. External providers and
+OS caches have independent accounting. Provider code can remain mapped
+for resolver safety. The tests used bounded loopback traffic only. No stress
+suite or 10.10 rerun. These results cover the documented HTTP/1.1 subset,
+client HTTPS and application-managed WebSocket framing. They do not establish
+production server throughput, public internet compatibility or exhaustive
+native failure coverage.
+
+## Phase 24A — Reusable TLS and HTTP in Meo
+
+**Linux and experimental macOS verified for the bounded suite. Windows and release verification remain open.**
+The revision 61 candidate uses the [package TLS session](../stdlib/tls/src/tls/api.meo)
+and [Meo HTTP exchange](../stdlib/http/src/http/exchange.meo) for an empty
+provider string. That revision retained explicit Windows DLL selection until 24B.4.
+The [networking guide](guides/phase-24.md) describes the candidate.
+
+Keep the [revision 60 API](guides/phase-24.md)
+working during migration. Aim for the same HTTPS client code on all three
+hosts, without a user-supplied libcurl path or a separate installation.
+Implement protocol logic in Meo with bounded incremental parsers and no
+regex dependency. Keep TLS negotiation, certificate validation and
+cryptography in maintained providers behind package-local adapters.
+The package APIs, platform adapters, single-owner reuse and explicit
+legacy selection were approved. Checkmarks below record completed design
+and implementation work. Final release and retirement require separate
+verification.
+
+### 24A.1 Baseline and ownership feasibility
+
+- [x] **24A.1.1** Inventory the [client](../stdlib/http/src/http/api.meo), former native adapter, [server](../stdlib/http/src/http/server.meo) and [WebSocket codec](../stdlib/http/src/http/websocket.meo). Identify the behavior to preserve and reuse the existing Meo codecs.
+- [ ] **24A.1.2** Capture revision 60 results for URLs, headers, redirects, uploads, downloads, reuse, exceptions and cancellation. Record executable size, latency, peak bytes, allocations and native handles per host.
+- [x] **24A.1.3** Prototype one connection from open through shutdown under the [strong-local socket rules](language/syntax.md#built-in-tcp). Prove reuse in an owning task or scoped session before designing a pool. Never store an escaping socket borrow in a client field.
+- [x] **24A.1.4** Review public APIs, errors, trust configuration and compatibility with existing provider-path callers. Seek an explicit decision if a language, runtime, ABI or ownership change proves necessary.
+
+### 24A.2 Shared TLS contract
+
+- [x] **24A.2.1** Specify client connect, handshake, partial reads, writes, authenticated close and abort. Separate the original server identity from the resolved address. Require chain and hostname verification before application data.
+- [x] **24A.2.2** Map every socket, provider context, certificate, callback, queued operation and buffer to one owner and one final release point. Bound pending operations and bytes before admission.
+- [x] **24A.2.3** Carry one monotonic deadline through resolution, connect, handshake, transfer and shutdown. Follow [cancellation and shutdown](language/async-runtime.md#cancellation-and-shutdown-785). Withdraw delivery immediately and retain provider-visible storage until final acknowledgement.
+- [x] **24A.2.4** Build a deterministic fake provider. Test partial progress, cancellation at each transition, late completion, repeated close, allocation denial and shutdown during handshake. Require zero outstanding charges after drain.
+
+### 24A.3 Provider prototypes and packaging
+
+- [x] **24A.3.1** Windows x64 — prototype Schannel. Check fragmented handshake input, extra bytes, trust failures and cleanup of credentials, contexts and provider buffers.
+- [x] **24A.3.2** Linux x64 — prototype OpenSSL with nonblocking retries. Verify trust roots, supported library versions, missing-provider diagnostics and cleanup. Compare host loading with redistribution for clean-machine installs.
+- [x] **24A.3.3** Experimental macOS arm64 — prototype Network.framework with a provider-owned connection. Prove cancellation, queue drainage and callback lifetime without assuming it wraps an existing Meo TCP socket.
+- [ ] **24A.3.4** Compare the same temporary CA, trusted peer, wrong name, untrusted issuer, expired certificate, truncated stream and stalled handshake on each host. Keep system trust stores unchanged. Record provider versions, dependencies, update policy and redistribution decisions.
+
+### 24A.4 URL and HTTP/1.1 codecs
+
+- [x] **24A.4.1** Replace libcurl URL operations with Meo scanning and serialization. Cover IPv6 authorities, ports, path resolution, query encoding, fragments, malformed escapes and userinfo rejection.
+- [x] **24A.4.2** Implement resumable request and response parsing with bounded line, field, head and body sizes. Advance a scan cursor across reads. Test every split point and preserve bytes for the next message.
+- [x] **24A.4.3** Support fixed-length, chunked, bodyless and close-delimited responses. Bound trailers and reject ambiguous lengths, conflicting framing, arithmetic overflow and premature EOF.
+- [x] **24A.4.4** Test serialization and parsing against independent wire fixtures. Reject header injection and malformed messages before dispatch or connection reuse.
+
+### 24A.5 Client, streaming and connection reuse
+
+- [x] **24A.5.1** Drive the same HTTP state machine over plain TCP and verified TLS. Preserve common methods, caller-owned buffers, response limits, status and headers.
+- [x] **24A.5.2** Exercise short reads and writes, slow consumers, cancellation between chunks and partial upload failures. Bound staging memory independently of body size. Never replay an uncertain write automatically.
+- [x] **24A.5.3** Enforce redirect limits, prevent HTTPS downgrade and prevent credential forwarding across origins. Include redirects in the original deadline.
+- [x] **24A.5.4** Bound idle time and connection count. Partition reuse by origin and trust configuration. Evict cancelled, stale, partially consumed and ambiguously framed streams. Verify cleanup when the client exits.
+
+### 24A.6 Server and WebSocket integration
+
+- [x] **24A.6.1** Extend the existing server utilities with incremental body reads, bounded routing and response streaming. Exercise overlapping requests, slow peers and admission limits.
+- [x] **24A.6.2** Stop accepting before draining active requests. Bound shutdown, cancel remaining work and verify listener, task and stream release.
+- [x] **24A.6.3** Integrate the existing WebSocket codec with plain and TLS client streams. Verify upgrade responses, preserve buffered frame bytes and test fragmentation, masking, ping, pong, message limits and close deadlines.
+- [x] **24A.6.4** Document the supported subset. Defer server-side TLS credentials, HTTP/2, HTTP/3 and WebSocket compression to separate reviews.
+
+### 24A.7 Verification and migration
+
+- [ ] **24A.7.1** Extend the [real CLI suite](../tests/harness/phase24_tests.py) with the candidate and compare against the baseline. Run Windows, WSL Linux and experimental macOS sequentially. Obtain explicit approval for live loopback or stress workloads.
+- [ ] **24A.7.2** Block migration on any leaked allocation, socket, native context, task, operation or retained buffer. Inject allocation failures, retry cleanly and check success, rejection, timeout, cancellation and delayed acknowledgement. Report sanitizer coverage and external accounting gaps separately.
+- [ ] **24A.7.3** Repeat size, throughput, latency and peak-memory measurements. Build and run from clean installations without libcurl. Check native dependencies of both networking and unrelated applications.
+- [ ] **24A.7.4** Review parity and migration guidance before switching defaults. Adapter retirement moved to 24B.4 by explicit decision. Keep the Windows release gate open. Keep independent C interop fixtures. Verify package revision, rollback, architecture, quick tier, distribution and documentation.
+- [x] **24A.7.5** Carry the results into the Phase 26 REST client and service exercises and Phase 27 redistribution, clean-machine and resource audits.
+
+### 24A verification checkpoint
+
+Revision 60 and the first revision 61 candidate ran the same bounded
+[loopback workflow](../tests/harness/phase24_tests.py) on each host.
+These are single observations, including fixture delays, not throughput
+benchmarks. The later expanded suite has more work and is excluded here.
+
+| Host | Executable bytes 60 → 61 | Replay ms 60 → 61 | Allocation attempts 60 → 61 | Peak tracked bytes 60 → 61 |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 538624 → 742912 | 697.9 → 4288.9 | 1335 → 4968 | 100214 → 157888 |
+| WSL Linux x64 | 471096 → 656712 | 367.1 → 294.4 | 1332 → 4957 | 100046 → 42823 |
+| Experimental macOS arm64 | 422968 → 567400 | 161.3 → 97.1 | 1340 → 4927 | 99901 → 42703 |
+
+The expanded candidate passed trusted, expired, wrong-host and untrusted
+certificate checks, stalled handshake cancellation, chunked and truncated
+responses, split request heads and plain and TLS WebSocket upgrades on all
+three hosts. Each network audit acquired and released 14 session owners,
+peaked at two and ended with zero active owners and zero tracked bytes.
+Linux and macOS used ASan and UBSan, with leak detection on Linux.
+These counts exclude provider-private allocations. Windows staggered dialing
+reduced an intermediate expanded replay from 6354.7 to 902.1 ms. Repeat
+the matched measurements before drawing performance conclusions.
+
+**Stop condition.** After the Windows TLS buffer allocation change and
+additional admission-denial fixture, the CLI run completed. Microsoft
+Defender blocked direct replay of the generated temporary services.exe
+with WinError 225 and quarantined it as Behavior:Win32/DefenseEvasion.A!ml.
+Cause unresolved. No protection settings changed. The final source has
+not passed three-host verification. Treat the local development distribution
+as unverified. Keep the release gate closed pending security review.
+
+### 24A Linux and macOS follow-up
+
+The revision 61 [suite](../tests/harness/phase24_tests.py) ran sequentially
+on fresh installations. The scripted provider forced four late completions
+during connect, read, write and shutdown. All six owners drained. Failed
+connect now closes even on pre-worker staging errors. The server rejects
+duplicate Connection fields. Independent wire checks cover conflicting
+framing, split responses, interrupted uploads without replay, stale reuse,
+slow reads and cancellation between chunks. Two admitted streams exercise
+listener-first shutdown, streamed output and a stalled peer deadline.
+Both WebSocket peers observed masked close replies within bounded tests.
+
+| Host and provider | CLI bytes | Replay ms | Attempts | Peak tracked bytes | Server read KiB/s (CLI / replay / audit) |
+| --- | ---: | ---: | ---: | ---: | --- |
+| WSL x64 OpenSSL 3.5.5 | 771616 | 552.1 | 20201 | 49248 | 412.2 / 450.6 / 40.3 |
+| Experimental macOS 27.2.1 arm64 Network.framework | 669608 | 307.9 | 20175 | 49024 | 2897.9 / 2791.2 / 95.4 |
+
+These single 20 kB reads include scheduling and instrumentation effects.
+The workload differs from revision 60. Each network audit released 19 of
+19 owners, peak two, zero active and zero final tracked bytes. Fifteen
+targeted denial points cover admission, scripted transport and protocol
+handling. ASan and UBSan passed on both hosts, with leak detection on
+Linux only. ASan has limited support for context switching. Tests exclude
+provider-private allocations and do not exhaust all failure points.
+
+Both passed Phase 20, quick, architecture, distribution and rollback.
+Neither installation bundled a libcurl runtime. The Mac SDK includes
+curl headers and linker stubs. The service, scripted test and
+unrelated CLI had no direct libcurl link. System libraries remained in place.
+Keep 24A.1.2, 24A.3.4 and 24A.7.1–4 open for missing historical handle
+counts, final Windows verification, comparable repeated measurements,
+clean machines and migration review. The later 24B.4 decision supersedes waiting for Windows to remove the adapter.
+
+## Phase 24B — Make std.http entirely Meo
+
+**24B.1–5 complete on Linux and experimental macOS.** 24B.6 measurements and migration checks are recorded below. The Windows functional retry passed with release review still open. The Apple framework loads system libcurl. All HTTP and WebSocket source in `stdlib/http` must be Meo.
+The package must ship without native sources, native manifest settings,
+C declarations or library loading. Lower-level packages may still use
+platform services. Keep TCP, TLS, hashing and randomness behind their
+existing package boundaries. No new compiler hooks, syntax, runtime
+primitives or ownership exceptions. Keep the [24A verification checkpoint](#24a-verification-checkpoint)
+open until its outstanding evidence is reviewed.
+
+### 24B.1 Establish compatibility and ownership requirements
+
+- [x] **24B.1.1** Trace the nine legacy calls in [Client](../stdlib/http/src/http/api.meo) and the digest and two masking sites in [WebSocket](../stdlib/http/src/http/websocket.meo). Record callers, error stages and cleanup paths.
+- [x] **24B.1.2** Inventory examples, tests and packages using an explicit DLL path. Separate the HTTP compatibility tests from independent libcurl interop fixtures.
+- [x] **24B.1.3** Record revision 61 reference results for identical offline vectors and approved loopback workloads. Capture output, sizes, timings, allocations, peak bytes and owner counts by host.
+- [x] **24B.1.4** Review the migration contract. The original proposal to preserve `Client("")` was superseded in 24B.4 by explicit approval for `Client()` only. Never silently ignore a requested provider.
+
+### 24B.2 Implement WebSocket masking in Meo
+
+- [x] **24B.2.1** Verify integer operator support against V1 and compiler tests. Use a private byte helper with existing checked operations. Integer XOR is unavailable. Use V1 checked conversions and XOR on an eight-bit flags type.
+- [x] **24B.2.2** Replace both send and receive calls to `meoWsXor`. Preserve mask offsets, frame boundaries, fresh random client masks and direction checks. Remove the declaration and C helper.
+- [x] **24B.2.3** Compare all 65,536 byte pairs with an independent oracle. Test known wire bytes, four mask positions, empty frames, fragmentation, control frames, maximum payloads and short destinations.
+- [x] **24B.2.4** Compare debug and release output and masking throughput. Require no per-byte heap allocation and no partially published message on rejection.
+
+### 24B.3 Separate the WebSocket handshake digest
+
+- [x] **24B.3.1** Review a bounded raw SHA-1 digest operation in [std.hash](../stdlib/hash/src/hash/api.meo). Approve its signature, caller-owned 20-byte destination, error contract and legacy protocol scope before publishing it. Preserve SHA-256 behavior.
+- [x] **24B.3.2** Move only generic digest work into the hash package. Reuse maintained platform providers. Release handles and scratch storage on every exit, including unavailable providers and allocation failure. Publish the digest only on success.
+- [x] **24B.3.3** Keep key validation, GUID concatenation, Base64 and accept comparison in Meo. Replace `meoWsDigest` and remove its native implementation. Preserve the HTTP error stage on provider failure.
+- [x] **24B.3.4** Test digest vectors, short buffers, failure without destination changes, known upgrade pairs, malformed responses and buffered first frames. Check that ordinary hash users acquire no HTTP dependency.
+
+### 24B.1–3 verification
+
+Revision 62 moves WebSocket masking into a shared Meo payload loop.
+[Flags](language/syntax.md#flags) support checked XOR over all eight
+declared bits. The [hash API](guides/phase-24.md#legacy-protocol-digest)
+stages 20 bytes and releases the provider before publishing. HTTP retains
+all WebSocket protocol logic. The only new package edge is HTTP to hash.
+The [caller inventory](guides/phase-24.md#phase-24b-compatibility-inventory)
+now describes the final 24B.4 migration. Revision 62 retained the nine legacy calls.
+
+The same [offline and loopback projects](../tests/harness/phase24_tests.py)
+ran sequentially on revision 61 and 62. Decode times are medians of three
+release runs, each decoding 16 masked 65,535-byte frames. Loopback times
+are single observations including deliberate delays.
+
+| Host | Offline CLI bytes | Decode ms | Offline attempts / peak bytes | Service bytes | Replay ms | Service attempts / peak bytes |
+| --- | ---: | ---: | --- | ---: | ---: | --- |
+| WSL Linux x64 | 360312 → 367120 | 71 → 86 | 10345 / 263496 → 10349 / 263496 | 771856 → 779928 | 553.7 → 550.2 | 20201 / 49248 → 20217 / 49248 |
+| Experimental macOS arm64 | 327128 → 327976 | 30 → 30 | 10345 / 263496 → 10349 / 263496 | 669608 → 670488 | 312.9 → 300.7 | 20176 / 49024 → 20192 / 49024 |
+
+The Linux decode median rose 21% while the Mac median stayed flat.
+Keep the Linux cost visible for 24B.6.3. The measured loop excludes the
+oracle. The sanitizer suite checks one maximum-size decode instead of the
+16 timing repetitions after the repeated instrumented version exceeded
+its 25-second limit. Both revisions used the same final harness.
+
+Both debug and release returned `vectors-ok`. The independent oracle covered
+65,536 byte pairs, all four mask positions and maximum payloads. Equal-sized
+buffers carried 16 and 2,048 byte payloads with 21 allocation attempts each.
+Digest vectors, failed publication, invalid accept responses, pipelined
+frame bytes, SHA-256 and targeted allocation denials passed. Service runs
+returned `services-ok` and released 19/19 owners per audit, peak two.
+The separate invalid-accept audits released both owners on each host.
+All tracked audits ended at zero. ASan and UBSan ran on both hosts with
+leak detection on Linux only. Provider-private memory remains outside
+the counters. Quick, Phase 20, architecture, distribution and rollback
+passed. Windows was deferred and release remains blocked.
+
+### 24B.4 Retire the legacy HTTP client
+
+- [x] **24B.4.1** Complete 24B.2 and 24B.3 independently of Windows. Retire the adapter on the development branch under the updated migration decision. Defer Windows verification and keep 24A.7.4 and Windows security review as release gates.
+- [x] **24B.4.2** Route URL handling, request setup, headers, uploads, downloads, progress and cancellation through the existing Meo codecs and [Exchange](../stdlib/http/src/http/exchange.meo). Preserve public limits, deadlines and diagnostics.
+- [x] **24B.4.3** Remove the legacy session owner, provider switch and nine extern declarations. Audit `nextAsync` and `stop` so completion preserves only a reusable connection and all exceptional exits clear the busy state and abort pending work.
+- [x] **24B.4.4** Apply the approved constructor migration, update examples and test both the supported path and legacy caller diagnostic. Delete `stdlib/http/native/http.h` and the HTTP manifest's native section. Keep independent C interop coverage.
+
+#### Revision 63 verification
+
+The approved [migration](guides/phase-24.md#phase-24b-compatibility-inventory)
+uses `new http.Client()` only. Both empty and nonempty provider arguments
+now fail at compile time. The [CLI regression](../tests/harness/phase24_tests.py)
+checked the source location, preserved executable and successful retry.
+The installed package on each host contained six Meo sources and the manifest.
+The client embeds one Exchange. Its finally block clears busy and stops
+failed requests. Exchange decides whether a completed response permits reuse.
+The independent native curl fixture remains outside the HTTP package.
+
+| Host | Service executable bytes | Allocation attempts | Peak tracked bytes | Final tracked bytes |
+| --- | ---: | ---: | ---: | ---: |
+| WSL Linux x64 | 753272 | 20150 | 49232 | 0 |
+| Experimental macOS arm64 | 653032 | 20125 | 63611 first run, 49008 repeat | 0 |
+
+Sequential quick, offline debug and release, bounded loopback, Phase 20,
+architecture, distribution and rollback tests passed. Each service audit
+released 19 of 19 session owners and each rejected upgrade audit released
+both owners. ASan and UBSan passed with leak detection on Linux only.
+Provider-private allocations are outside the counters. No direct libcurl
+link was found. Clean-machine verification remains in 24B.6. Windows was
+deferred by request. This change does not clear the Windows release hold.
+
+### 24B.5 Enforce package separation and memory safety
+
+- [x] **24B.5.1** Add a regression that rejects native files, native manifest entries, C declarations and legacy helper references in source and installed HTTP packages. Check for HTTP-specific work moved into the compiler or runtime.
+- [x] **24B.5.2** Update the standard library revision, manifests and provider index together. Regenerate embedded sources with `scripts/embed_basic.py`, verify TOML synchronization and inspect the installed package contents.
+- [x] **24B.5.3** Extend the [CLI suite](../tests/harness/phase24_tests.py) with real `meo create cli`, build and run cases. Cover offline codecs, provider rejection, redirects, truncated bodies, interrupted uploads, stale reuse and both WebSocket directions.
+- [x] **24B.5.4** Inject failures at digest, frame, request and transfer boundaries. Exercise cancellation, late acknowledgement, repeated close and successful retry. Require zero live tracked allocations and balanced session, socket, operation and buffer counts after drain. Block release on any leak.
+- [x] **24B.5.5** Run available sanitizers and native resource checks. Record provider-private accounting gaps and untested failure points separately. Verify failed builds preserve prior output and the first diagnostic.
+
+### 24B.6 Verify and publish the migration
+
+- [x] **24B.6.1** Run WSL Linux x64 and experimental macOS arm64 sequentially. Use only explicitly approved bounded loopback tests. Stop on alarms. Keep stress tests separate.
+  - [ ] **24B.6.1 Windows** Complete Windows release review. The authorized [Windows functional retry](#windows-revision-64-retry) passed.
+- [x] **24B.6.2** Build fresh HTTP, HTTPS, WebSocket and unrelated CLI projects. Check direct links and runtime loading separately. Run all four without libcurl in an isolated Linux filesystem.
+  - [ ] **24B.6.2 macOS limitation** The framework control also loads system libcurl. A process without that image has not been demonstrated. Review the platform backend before making that stronger claim.
+- [x] **24B.6.3** Repeat the matched 24B.1.3 measurements. Investigate regressions in latency, throughput, executable size, allocations or peak memory before sign-off.
+- [x] **24B.6.4** Pass quick, Phase 20, architecture, distribution, rollback and documentation checks. Update the [networking guide](guides/phase-24.md), support matrix and roadmap with per-host evidence, migration instructions and remaining lower-level native dependencies.
+
+### 24B.5 and 24B.6 verification
+
+Revision 64 keeps [std.http](../stdlib/http/meo.toml) source-only.
+The [offline check](../tests/harness/phase24_tests.py) compares the installed
+package with the repository, rejects four deliberately invalid packages,
+and scans compiler and runtime sources for HTTP-specific helpers. The
+[networking guide](guides/phase-24.md#verification) covers opt-in commands,
+deployment dependencies and the migration to `new http.Client()`.
+The independent libcurl C interop fixture is outside this package.
+
+| Host | Offline bytes | Decode ms | Attempts / peak bytes | Service bytes | Replay ms | Attempts / peak bytes | Server read KiB/s |
+| --- | ---: | ---: | --- | ---: | ---: | --- | ---: |
+| WSL Linux x64 | 366688 | 75 | 10349 / 263496 | 752696 | 546.0 | 20150 / 49232 | 451.7 |
+| Experimental macOS arm64 | 327976 | 24 | 10349 / 263496 | 653032 | 305.0 | 20124 / 49008 | 2574.2 |
+
+Compare the revision 61 and 62 rows above. Decode is the median of three
+16-frame runs. Service replay and 20 kB server reads are single observations
+with scheduling and fixture delays. The extra loader run and failure cases
+are separate. The migration removes a placeholder provider argument.
+Linux generated C showed repeated branches and task checks during mask
+selection. One checked flags expression and a switch reduced the local
+median from 82 to 75 ms, versus 71 ms on revision 61. macOS improved from 30 to 24 ms. The offline binary
+grew by under 2% since revision 61. Timings are host observations.
+
+| Main audit | Owners released | Transport handles released | Worker calls returned | Borrowed bytes returned | Final tracked bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| WSL Linux x64 | 19/19 | 19/19 | 98/98 | 545680/545680 | 0 |
+| Experimental macOS arm64 | 19/19 | 19/19 | 95/95 | 496528/496528 | 0 |
+
+The separate invalid-upgrade and retry audits released two owners and one
+owner respectively on each host. Targeted allocation denials cover handshake,
+frame, request and active download. The staged digest failure preserves
+output. The scripted provider covers delayed acknowledgement. Failed builds
+reported the old constructor on its source line and preserved the previous
+binary. ASan and UBSan passed on both hosts. Linux also used leak detection.
+ASan has limited context-switch support. Counters cover adapter-owned sockets
+or Network.framework objects and worker-visible bytes. They exclude internal
+provider caches and OS-managed resources. Failure injection is selective.
+
+Fresh HTTP, HTTPS, WebSocket and unrelated CLI projects had no direct libcurl link. All four ran on Linux in a minimal
+filesystem without libcurl. The host OpenSSL build also needs zlib and
+zstd. The unrelated Mac CLI loaded no curl image. All three Mac networking projects loaded `/usr/lib/libcurl.4.dylib` indirectly. A standalone C control linked only to Network.framework and libSystem loaded the same image UUID. No separate application curl installation is required. The stronger Mac process-level absence criterion remains open. See the [platform matrix](architecture/platform-support.md#http-package-availability). Quick, Phase 20, architecture,
+distribution, rollback and documentation passed. Windows and its release
+security review remain deferred. No stress tests or 10.10 rerun.
+
+#### Windows revision 64 retry
+
+A separate fresh Windows x64 build passed distribution verification, quick,
+offline debug and release, constructor rollback and bounded loopback tests.
+The first listener refusal check timed out at one second. Matching the
+existing five-second TCP refusal deadline allowed Windows to return the
+connection error. A timeout still fails the regression. No production
+deadline changed. The CLI and direct replay passed with Defender real-time
+protection and behavior monitoring active. No new detection appeared.
+The earlier quarantined executable remained untouched and its classification
+is unresolved. Keep release review open.
+
+Service replay took 3390.5 ms including the refusal check. The tracked audit
+peaked at 246620 bytes and ended at zero, releasing 19/19 owners, returning
+99/99 worker calls and 578403/578403 borrowed bytes. The Windows path has
+no independent native socket counter. POSIX-only probes, sanitizers and
+loader traces were outside this retry.
 
 ## Phase 25 — Developer experience and packages
 
-- [ ] **25.1 CLI consistency.** Make `meo --help`, `meo --version` and command help discoverable. Test exit codes and report compiler and standard library versions.
-- [ ] **25.2 Installation diagnostics.** Design `meo doctor` to check the compiler, packages, toolchain, debugger, binding tool and optional prerequisites.
-- [ ] **25.3 Project creation.** Add a library template with a public API, test module and consuming application. Specify safe build cleanup.
-- [ ] **25.4 Dependency commands.** Design add, remove and tree views over existing path and Git dependencies. Preserve pins and explain conflicts.
-- [ ] **25.5 Offline distribution.** Support vendoring, integrity checks, portable cache management and reproducible locked builds in a clean environment.
-- [ ] **25.6 API documentation.** Reuse compiler analysis for signatures, constraints, ownership, exceptions, examples and cross-references.
-- [ ] **25.7 Build performance.** Baseline clean, unchanged and edited builds, generic workloads, debug startup and LSP latency. Validate cache invalidation before adopting incremental builds.
-- [ ] **25.8 VS Code onboarding.** Verify installation, compiler discovery, diagnostics, completion, tests and debugging from a clean editor profile.
-- [ ] **25.9 Official catalogue.** Start with reviewed Git packages. Document maintainers, versions, native dependencies, compatibility and update policy.
-- [ ] **25.10 Learning materials.** Publish a first-hour tutorial, ownership recipes, package authoring guide, troubleshooting and runnable examples.
+- [x] **25.1 CLI consistency.** Make `meo --help`, `meo --version` and command help discoverable. Test exit codes and report compiler and standard library versions.
+- [x] **25.2 Installation diagnostics.** Design `meo doctor` to check the compiler, packages, toolchain, debugger, binding tool and optional prerequisites.
+- [x] **25.3 Project creation.** Add a library template with a public API, test module and consuming application. Specify safe build cleanup.
+- [x] **25.4 Dependency commands.** Design add, remove and tree views over existing path and Git dependencies. Preserve pins and explain conflicts.
+- [x] **25.5 Offline distribution.** Support vendoring, integrity checks, portable cache management and reproducible locked builds in a clean environment.
+- [x] **25.6 API documentation.** Reuse compiler analysis for signatures, constraints, ownership, exceptions, examples and cross-references.
+- [x] **25.7 Build performance.** Baseline clean, unchanged and edited builds, generic workloads, debug startup and LSP latency. Validate cache invalidation before adopting incremental builds.
+- [x] **25.8 VS Code onboarding.** Verify installation, compiler discovery, diagnostics, completion, tests and debugging from a clean editor profile.
+- [x] **25.9 Official catalogue.** Start with reviewed Git packages. Document maintainers, versions, native dependencies, compatibility and update policy.
+- [x] **25.10 Learning materials.** Publish a first-hour tutorial, ownership recipes, package authoring guide, troubleshooting and runnable examples.
+
+### Phase 25 verification
+
+See the [first-hour and package author guide](guides/developer-workflow.md)
+for the commands, cleanup procedure, dependency design and catalogue policy.
+The driver reports its development series and stdlib revision, probes
+installation components and creates a library with tests in a consuming
+application. No syntax, ownership, runtime ABI or compiler API changed.
+
+- **25.4 is a design milestone.** Direct Git resolution and add/remove/tree
+  commands remain future work. [Snapshot tooling](../scripts/package_snapshot.py)
+  stages two [reviewed Git packages](../scripts/catalogue.json) for the
+  existing path resolver. Verify bytes separately from the graph lock.
+  Tests relocate the application without build output or cache, detect extra
+  and modified files, rebuild after dependency edits, and reject stale locks.
+- [API documentation](../scripts/package_api.py) uses LSP diagnostics,
+  symbols and hover. It preserves simple uninstantiated generic headers from
+  source. Authors supply examples, exception notes and local references.
+- [Project checks](../tests/harness/phase25_tests.py) and the quick suite
+  ran on Windows x64, Linux x64 under WSL and experimental macOS arm64.
+  [Template fault injection](../tests/fixtures/phase25_allocations.c)
+  covers eleven allocation failures and checks zero live template allocations.
+  This is scoped evidence. No stress or network application tests were run.
+
+Single-run observations in milliseconds. Unchanged builds still use the full
+pipeline. The generic workload uses a relocated locked application. LSP
+includes cold startup through rendering and shutdown. Debug measures DAP
+initialization before launch. No incremental cache was introduced.
+
+| Host | Clean | Unchanged | Edited | Generic | Debug | LSP docs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Windows x64 | 741.3 | 734.1 | 740.1 | 751.2 | 939.8 | 212.0 |
+| Linux x64 WSL | 214.0 | 216.8 | 213.9 | 203.1 | 665.2 | 99.7 |
+| macOS arm64 | 72.4 | 71.6 | 81.7 | 69.6 | 194.9 | 39.1 |
+
+Clean VSIX profiles on all three hosts passed compiler selection, diagnostics,
+completion, Test Explorer and a source breakpoint. Windows and Linux also
+passed native Undo. On the locked Mac the first LSP host timed out, the
+shorter temporary path run reported a canceled request, and a fresh profile
+passed with explicit edit restoration. Native Undo for formatting, an import
+fix and three renames remains unverified on that host. The Windows Phase 24
+Defender investigation remains separate.
+
+## Phase 25A — Regular expressions in Meo
+
+**Complete on three test hosts.** Revision 65 provides `std.regex` for validation, search,
+capture, replacement and splitting. The parser, Thompson NFA compiler and
+matcher are **100% Meo**. They reuse ordinary standard package APIs with no
+regex-specific C, native adapter, external engine, dynamic loader or build-time
+dependency for consumers. Patterns are ordinary Meo strings. The package preserves the
+[V1 rule hierarchy](language/specification.md#which-rule-governs),
+[ownership and cleanup](language/ownership.md) and existing string methods.
+No compiler special cases, new syntax, ABI changes or implicit imports.
+
+The package provides reusable patterns with whole-input matching and a
+leftmost-first search. An ordered list of active instructions replaces
+recursive backtracking. Backreferences, lookaround, recursive patterns,
+executable expressions and full PCRE compatibility are out of scope. Reject
+unsupported constructs at their source positions. Keep protocol parsers
+independent of regex.
+
+**Acceptance examples for 25A.1.** Patterns below show the text
+received by the engine after Meo has decoded the string. A span `[a, b)`
+includes scalar `a` and excludes scalar `b`.
+
+| Operation | Pattern | Input | Expected result |
+| --- | --- | --- | --- |
+| Whole input | `[a-z]+[0-9]+` | `hello123!` | False |
+| First search | `[a-z]+[0-9]+` | `hello123!` | `[0, 8)` |
+| Ordered choice | `a\|aa` | `aa` | Search gives `[0, 1)`. Whole-input matching succeeds via the second branch. |
+| Capture | `(x)?(é)` | `🙂é` | Group 1 absent, group 2 at `[1, 2)` |
+| Empty capture | `(a*)b` | `b` | Group 1 present at `[0, 0)` |
+| Replace all with `-` | Empty | `🙂a` | `-🙂-a-` |
+| Split | `,` | `,a,,` | Four fields, three empty |
+| Reject | `(a)\1` | Any | Unsupported backreference at scalar 3 |
+
+### 25A.1 Define the public contract and acceptance cases
+
+- [x] **25A.1.1** Write a behavior table for whole-input `matches`, first `find`, non-overlapping matches, captures, replacement and split. Include empty input, empty patterns, a miss and a successful zero-length match.
+- [x] **25A.1.2** Review the public signatures for caller-created `Pattern`, a one-shot helper, nullable value spans and result owners. Pin argument order, defaults, copy costs and which operations can throw before publishing the API.
+- [x] **25A.1.3** Specify precedence, branch order, greedy and lazy repetition, dot and newline behavior, anchors, shorthand classes, group names and replacement escapes. Distinguish Meo string escaping from pattern escaping in examples.
+- [x] **25A.1.4** Set finite defaults and hard ceilings for pattern and input bytes, nesting, expanded instructions, ranges, captures, scratch storage, work, result count and output bytes. Define units and check arithmetic before allocation or expansion.
+- [x] **25A.1.5** Define pattern and limit errors with a reason and position where applicable. Keep ordinary misses distinct from malformed input, exhausted budgets and [allocation failure](language/functions-and-closures.md#emergency-allocation-failures). Turn the table into expected outputs and rejection cases.
+
+### 25A.2 Establish the package boundary and test project
+
+- [x] **25A.2.1** Create `stdlib/regex/meo.toml` and `stdlib/regex/src/regex/`. Keep the public API in `api.meo` and `results.meo` with private parsing, compilation and matching in the same module.
+- [x] **25A.2.2** Register the explicit import in the [provider index](../stdlib/providers.toml). Keep default bindings unchanged in behavior. Synchronize the standard package revision, manifests, revision checks and generated sources through the existing scripts.
+- [x] **25A.2.3** Add an installed-package regression harness to the [test inventory](../tests/test_inventory.json). Create a real CLI with `meo create cli`, import `std.regex`, build, run and check arguments, output, errors and exit status.
+- [x] **25A.2.4** Audit package source, manifest, dependency graph and emitted program for regex-specific foreign calls or native inputs. Compare an unrelated application before and after registration and check a clean install without an external regex library.
+- [x] **25A.2.5** Record size, time, allocation count and peak bytes for literal search, splitting and a hand-written validator using existing Meo APIs. Reuse these workloads for the final comparison.
+
+### 25A.3 Scan Unicode text and build character classes
+
+- [x] **25A.3.1** Follow the [text scanner](../stdlib/text/src/text/tokens.meo) to encode each bounded string once. Walk UTF-8 in Meo, tracking byte positions internally and zero-based, half-open [scalar spans](language/syntax.md#string-values) publicly. Avoid repeated prefix scans with `slice`.
+- [x] **25A.3.2** Decode literal scalars, escaped metacharacters and control escapes. Check ranges using explicit scalar-to-integer conversions. Reject truncated escapes, invalid scalar values and reversed endpoints at the first offending position.
+- [x] **25A.3.3** Merge overlapping class ranges into sorted, disjoint intervals. Implement negation, shorthand classes and dot using the approved newline rules. Bound both stored ranges and membership work.
+- [x] **25A.3.4** Pin the supported Unicode property set, including letter categories such as `\p{L}`. Verify data version, provenance and notices against the [existing Unicode inputs](../scripts/generate_unicode_case.py). Produce reproducible Meo range data and reject unknown properties.
+- [x] **25A.3.5** Test ASCII, Vietnamese, combining marks, supplementary scalars, embedded NUL, CRLF and class boundaries. Confirm exact scalar positions without implicit normalization, locale changes or case expansion.
+
+### 25A.4 Parse patterns without recursive descent
+
+- [x] **25A.4.1** Tokenize literals, classes, assertions, grouping, alternatives and quantifiers with start and end positions. Preserve the original pattern offset across escapes and multibyte text.
+- [x] **25A.4.2** Use bounded operator and operand stacks for grouping, concatenation and alternation. Emit a flat intermediate form. Cover empty branches, nested groups, missing operands and unmatched delimiters.
+- [x] **25A.4.3** Parse `*`, `+`, `?`, `{m}`, `{m,}` and `{m,n}` with the approved greediness modifiers. Reject invalid order, conflicting suffixes and overflow before multiplying nested repetition counts.
+- [x] **25A.4.4** Assign capture numbers in opening order. Validate named and noncapturing groups, duplicate names and reserved constructs. Reject unsupported syntax explicitly instead of treating it as a literal.
+- [x] **25A.4.5** Test exact error positions and reasons, including failures after partially built classes and groups. Check the last accepted and first rejected nesting, count and pattern sizes.
+
+### 25A.5 Compile an indexed Thompson program
+
+- [x] **25A.5.1** Define value instructions for scalar or class consumption, ordered branches, jumps, assertions, capture saves and acceptance. Store instructions and ranges in private embedded lists with checked integer links.
+- [x] **25A.5.2** Compute expansion sizes and scratch requirements before allocating. Include duplicated fragments, both endpoints of every capture and the whole-match slots. Reject oversized programs before materializing them.
+- [x] **25A.5.3** Lower concatenation and alternatives with explicit pending edges. Patch each edge once, preserve source order and test forward links, loops and empty fragments.
+- [x] **25A.5.4** Lower optional, finite and open-ended repetitions. Encode greedy and lazy decisions in branch order. Keep group numbers stable when a counted repetition duplicates its body.
+- [x] **25A.5.5** Verify the entry point, every target, range and capture slot before construction succeeds. Unwind incomplete owners on failure. Keep the completed program read-only during matching, with no global pattern cache.
+
+### 25A.6 Implement full matching and search
+
+- [x] **25A.6.1** Allocate current, next, pending and visited storage in an operation-local owner. Pre-fill indexable slots and reset logical lengths. [List reserve and clear](language/syntax.md#lists) do not provide this behavior by themselves.
+- [x] **25A.6.2** Follow non-consuming instructions iteratively in priority order. Visit a program counter once per input position, handle generation rollover and prove termination for nested empty repetitions.
+- [x] **25A.6.3** Implement whole-input matching, start and end assertions, consumption and the final end-of-input step. Check that an early accepting branch cannot hide a later full match.
+- [x] **25A.6.4** Implement search by adding eligible starts during one forward scan. Retain a candidate while higher-priority paths remain viable. Test `a|aa`, `aa|a`, greedy and lazy matches, and a long failing prefix.
+- [x] **25A.6.5** Count state visits and class comparisons on bounded fixtures. Verify linear growth in input length for a fixed program on a single search. Account separately for capture copying and repeated searches. Enforce a shared work budget across the whole operation.
+
+### 25A.7 Publish captures without escaping ownership
+
+- [x] **25A.7.1** Add bounded per-path capture slots only when needed. Keep alternative histories independent and retain the first eligible history when paths merge. Release losing state immediately for reuse.
+- [x] **25A.7.2** Publish group zero, numbered groups and name lookup. Specify the final capture of a repeated group. Distinguish an unmatched optional group, an empty capture and an invalid group request.
+- [x] **25A.7.3** Return plain span values where possible. For variable results, let callers construct a result owner with private embedded storage. Keep borrowed pattern and scratch references inside the call. Copy requested text explicitly.
+- [x] **25A.7.4** Check captures after the original input scope ends, after another search, and after pattern destruction. Verify independent result copies, weak expiry and early exits without any transfer of strong ownership.
+- [x] **25A.7.5** Compare capture and Boolean paths for the same patterns. Exercise nested optional groups, competing alternatives, repeated captures, Unicode and exact scratch limits. Verify that rejected searches leave the pattern reusable.
+
+### 25A.8 Deliver bounded find-all, replacement and split
+
+- [x] **25A.8.1** Share one non-overlapping scan policy. After an empty match advance the search by one scalar, preserve the unmatched text and emit the terminal empty match at most once.
+- [x] **25A.8.2** Collect spans into a privately constructed bounded result. Track total matches and capture slots. Test no hits, adjacent hits, a zero result allowance and a limit reached halfway through scanning.
+- [x] **25A.8.3** Implement literal replacement first. Parse capture substitutions separately, validate names and numbers before writing, and define escaping and unmatched-group behavior. Cover first and all replacements.
+- [x] **25A.8.4** Split at matched spans. Pin leading, trailing and adjacent empty fields, zero-width separators, delimiter captures and the final unsplit tail. Compare literal cases with [std.text](../stdlib/text/src/text/tokens.meo) where semantics agree.
+- [x] **25A.8.5** Stage output privately using bounded storage. Bound template parts and the final byte buffer, including the returned string. Verify no partial publication on error and preserve preexisting destination contents.
+
+### 25A.9 Make cleanup and correctness release gates
+
+- [x] **25A.9.1** Write an ownership table for pattern construction, stack and state storage, input buffers, capture slots, result owners and output assembly. Cover success, miss, rejection, early return and exception unwinding.
+- [x] **25A.9.2** Extend the [allocation probe](../tests/fixtures/allocation_probe.c) through a focused harness following [Phase 20](../tests/harness/phase20_tests.py). Inject one-shot and persistent failure at every allocation in small representative programs, including failed constructors and partial output.
+- [x] **25A.9.3** Require zero live tracked allocations and bytes on every tested exit. Verify the first error, unchanged published results and a clean retry. Test the tracking mechanism with a known failing control. Block completion on any unexplained residue.
+- [x] **25A.9.4** Compare deterministic small pattern/input combinations against an independent test-only reference for their shared semantics. Keep explicit fixtures for different priority, capture and empty-match rules. Turn every discrepancy into a minimal regression.
+- [x] **25A.9.5** Measure fixed-pattern reuse, ambiguous alternatives, nested nullable loops, large rejected bounds and output expansion with small, deterministic budgets. Check peak memory, per-scalar allocations and work counters. Keep stress testing separately authorized.
+
+### 25A.10 Verify installed packages and document the release
+
+- [x] **25A.10.1** Exercise an installed file-search CLI with literal and regex modes, Unicode paths, a malformed expression and a bounded result set. Reuse the fixture in Phase 26.1. Verify a failed build preserves the previous executable.
+- [x] **25A.10.2** Run the focused projects in debug and release on Windows x64, Linux x64 through WSL and experimental macOS arm64. Serialize builds. Compare spans, captures, output, diagnostics, limits and cleanup on each host.
+- [x] **25A.10.3** Run the quick tier, installed Phase 20 tests, architecture and distribution checks, default-binding checks, embedded-source regeneration and TOML synchronization checks per [AGENTS.md](../AGENTS.md). Confirm clean installation and unrelated builds without regex dependencies.
+- [x] **25A.10.4** Publish API examples, escaping rules, Unicode version, complexity bounds, supported syntax, limits, copy costs and migration advice for literal string operations. Verify examples with `meo run` and run `python scripts/check_docs.py`.
+- [x] **25A.10.5** Record host-specific baselines and final timings, executable size, peak bytes, failure coverage and any skipped checks. Review regressions before closing the phase. Carry package notices and the memory audit into Phase 27.
+
+### 25A verification and implementation notes
+
+[Usage and limits](guides/regex.md) · [Package](../stdlib/regex/src/regex/api.meo) · [File search](../examples/regex_search/README.md) · [Functional tests](../tests/harness/phase25a_tests.py) · [Allocation and scaling tests](../tests/harness/phase25a_memory.py)
+
+Revision 65 adds a source-only provider. The only new package dependencies are
+general UTF-8 conversion in std.text, byte copying in std.bytes and interval
+sorting in std.order. The compiler receives the ordinary regenerated provider
+snapshot. No regex-specific code was added to the compiler, runtime or default
+string methods. The [Unicode 17.0 data](../stdlib/regex/src/regex/unicode.meo)
+contains 684 letter ranges and 72 decimal ranges and retains the Unicode
+License v3. The [maintainer generator](../scripts/generate_regex_unicode.py)
+checks the data independently of application builds.
+
+| Lifetime | Owner and cleanup |
+| --- | --- |
+| Pattern compilation | The constructor owns temporary scalar data, parse frames, syntax nodes and lowering jobs. A failed constructor unwinds the partially built program. |
+| Compiled pattern | Private embedded instruction, interval, class and name lists. All control flow uses integer indices. |
+| One operation | A local machine owns input tables, reusable state arrays, pending branches and capture saves. Losing paths release their slots for reuse. A miss, error or early return drops all scratch. |
+| Captured results | A caller-created owner holds a string value, copied names and nullable spans. No input or program borrow survives the call. |
+| Output | A bounded byte buffer stages replacement before decoding. Split and capture append operations remove any added suffix on failure. Previous list contents survive. |
+
+The bounded replacement buffer supersedes the proposed builder snapshot. It
+has a single output capacity and the returned string is copied only after
+success. A separate loop-entry and loop-back split preserves the first empty
+alternative in `(|a)*`. Regression cases also distinguish absent groups from
+empty groups, restore nonempty destinations and reuse a pattern after rejection.
+
+Windows x64, Linux x64 under WSL and experimental macOS arm64 each passed
+640 independent Python reference cases in **each** of debug and release,
+plus explicit syntax, limit, Unicode, nullable-branch and expiry cases.
+An isolated catalog toggle rejected the explicit import while unregistered.
+The unrelated CLI's analysis and lockfile were identical before and after
+registration. The guide project and Unicode-path file search passed with
+real `meo run` calls and a failed build preserved the earlier executable.
+
+All three hosts passed the quick tier including the intentional leak control,
+architecture and default binding checks, distribution verification and the
+14 installed Phase 20 projects. During that broader suite one macOS
+`std.process` stream run logged a child process group termination failure
+(code 1) with zero final tracked bytes. A separate stream rerun passed
+without the warning and no matching test child remained at inspection.
+The cause is unconfirmed. Track this separately under 27.6. The regex engine
+does not launch child processes.
+
+The [baseline](../tests/fixtures/phase25a/baseline.meo) uses literal search,
+literal splitting and a hand-written validator. The [regex workload](../tests/fixtures/phase25a/profile.meo)
+reuses three compiled patterns. Both perform 32 iterations and return 416.
+Times are the median of three ordinary executable runs including process
+startup. These small workloads measure end-to-end cost, not peak throughput.
+
+| Host | Baseline ms | Regex ms | Baseline executable bytes | Regex executable bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 9.123 | 12.938 | 117,248 | 267,776 |
+| Linux x64 under WSL | 1.541 | 4.415 | 82,872 | 236,568 |
+| Experimental macOS arm64 | 3.002 | 6.582 | 109,864 | 217,320 |
+
+All hosts recorded 681 allocation attempts and 710 peak tracked bytes in the
+baseline, versus 6,864 attempts and 7,104 peak bytes for regex. Both ended
+at zero. Matching prepares a fresh workspace per call even when the compiled
+pattern is reused. Keep literal APIs for fixed text. Any future workspace
+reuse must preserve owner isolation, error cleanup and result independence.
+
+The [scaling probe](../tests/fixtures/phase25a/scale.meo) searched for
+`(?:[a-b]|aa)*z` in 64, 128 and 256 copies of `a`. Instruction visits were
+453, 901 and 1,797. Interval probes were 64, 128 and 256. Work units were
+1,411, 2,819 and 5,635. Allocation attempts stayed at 129 and peak tracked
+bytes rose from 5,251 to 6,019 to 7,555. A single search with a fixed pattern
+is linear in input length. Repeated search can revisit suffixes and shares
+the per-operation work ceiling.
+
+The [failure fixture](../tests/fixtures/phase25a/fault.meo) exercised
+malformed construction, captures, limited replacement, list rollback and
+reuse. All three hosts passed 452 one-shot and 452 persistent failure cases
+each, with zero live tracked allocations and bytes and a successful retry.
+POSIX regex probes also ran under AddressSanitizer and UndefinedBehaviorSanitizer.
+Linux enabled LeakSanitizer. macOS used the allocation ledger with leak
+detection disabled in ASan. Coverage is exhaustive over the fixture's
+observed allocation points. Larger and different programs remain outside
+that sweep. No stress, live network or Phase 10.10 tests were run.
+
+### 25A performance follow-up
+
+- [x] Profile the repeated search, split and full-match workload. Avoid building
+  capture state for Boolean tests. Read UTF-8 sequentially with one four-region
+  integer list and retain the original work charges and scalar error locations.
+- [x] Route short plain literals through equality and scalar search. Split
+  one-byte literals directly with the same suffix rollback. No shared cache,
+  compiler special case, ABI or syntax change. General captures, replacements
+  and nonliteral searches still allocate per operation.
+- [x] Compare both source trees with the same installed compiler. The
+  [comparison harness](../tests/harness/phase25a_compare.py) accepts
+  `--compiler` and `--before` (the earlier package's `src/regex` directory).
+  Each local module project builds and runs before timing. Eight alternating
+  runs per executable include startup, each returning 6,656 over 512 iterations.
+
+| Host | Prior median ms | Optimized median ms | Speedup | Prior → optimized executable bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 66.093 | 24.170 | 2.73× | 267,264 → 288,768 |
+| Linux x64 under WSL | 49.948 | 13.680 | 3.65× | 236,424 → 257,680 |
+| Experimental macOS arm64 | 34.168 | 11.716 | 2.92× | 217,320 → 234,936 |
+
+The installed 32-iteration regex workload now uses 1,265 allocation attempts
+(down 81.6%) and 5,480 peak tracked bytes (down 22.9%) on each host. The
+plain workload remains cheaper at 681 attempts and 710 bytes. The extra
+execution paths increase executable size. Pattern metadata costs 32 more
+tracked bytes in the general scaling probe, with unchanged work and 129
+allocations at every size. These results apply to the mixed fixture only.
+
+The expanded failure fixture includes Boolean execution and multibyte split
+rollback. Each host passed 502 one-shot and 502 persistent failures with
+zero final tracked allocations and bytes and a clean retry. The same POSIX
+sanitizer settings apply as above. All hosts repeated debug and release
+differential tests, installed projects, distribution verification and quick
+checks. No stress or live network tests ran.
+
+## Phase 25B — Mobile portability and Meo libraries
+
+Prove one library can serve five native hosts before introducing graphics.
+Use the [current platform matrix](architecture/platform-support.md#current-platform-matrix)
+and [C export rules](language/syntax.md#c-library-exports) as the starting point.
+The historical [Android](records/platform/linux-and-android.md) and
+[Apple](records/platform/macos-backend-and-linker.md) results need fresh verification.
+Defer LVGL and microcontroller ports. Keep existing historical fixtures intact.
+
+### Acceptance rules for 25B through 25E
+
+- Follow [AGENTS.md](../AGENTS.md) and the [V1 rule hierarchy](language/specification.md#which-rule-governs).
+  Preserve explicit ownership, weak expiry, final values, checked operations and identical debug/release semantics.
+  Review public interfaces before implementation. Obtain separate approval for syntax, ABI, ownership, concurrency or backend changes.
+- Keep SDL3 and Nuklear in independent external packages. Only the integration package depends on both.
+  Prefer Meo and reviewed generated bindings. Document every handwritten native adapter.
+  Use the existing project plan, lock and atomic publication path. Keep the first diagnostic and previous working artifact on failure.
+- For each resource, identify who owns it, when borrows expire and which thread performs cleanup.
+  Test success, rejection, partial construction, allocation failure, exceptions and clean retry.
+  Require zero live tracked allocations and bytes after teardown, plus balanced native handles, registrations and graphics resources.
+  Report uninstrumented provider memory separately. A leak or skipped teardown blocks acceptance.
+- Add real `meo create cli`, build and run regressions for user-facing changes alongside native consumers.
+  Start with quick checks, serialize Windows x64, WSL Linux x64 and experimental macOS arm64 builds, retain the Windows guard and stop on alarms.
+  Run relevant architecture, distribution and installed-package checks. No stress or live TCP tests without explicit authorization.
+- Record build, link, launch, interaction and cleanup separately. Distinguish simulator, emulator, translated ABI and physical hardware.
+  Mark unavailable checks blocked or unverified. Never count a host build as device execution.
+
+### 25B.1 Audit mobile prerequisites
+
+- [ ] **25B.1.1** Inventory the installed Meo, JDK, Android SDK, NDK, Gradle, Xcode, simulator runtimes and signing availability. Record versions and missing prerequisites without changing the hosts.
+- [ ] **25B.1.2** Check available RAM, disk and virtualization before starting one emulator or simulator at a time. Record which resources the harness must stop.
+- [ ] **25B.1.3** Trace generated C, startup, allocator, exception, thread and filesystem dependencies to the target SDK or a desktop-only assumption.
+- [ ] **25B.1.4** Reproduce the [Android driver tests](../tests/harness/run_android_driver_tests.py) and [iOS simulator smoke test](../tests/harness/run_ios_simulator_tests.py) where available. Preserve first failures.
+- [ ] **25B.1.5** Publish a baseline by target triple, SDK, ABI, deployment floor and available hardware. Assign each gap to the compiler, driver, runtime, package or host application.
+
+### 25B.2 Verify Meo as a consumable library
+
+- [ ] **25B.2.1** Trace [export generation](../compiler/src/codegen/c/emit_c_library.c) from an exported function to the generated header, status code, output slots and release functions.
+- [ ] **25B.2.2** Build the [calculator](../examples/93_c_library/README.md) and stock libraries. Link independent C and C++ clients against supported static, shared and generated-source forms. Record unsupported combinations.
+- [ ] **25B.2.3** Validate symbol names and ABI version checks against frozen clients. Reject mismatched headers and incompatible libraries without replacing good output.
+- [ ] **25B.2.4** Test independent statics, same-context exclusion, reentry, exception details and fatal-context disposal. Quiesce callers before destroying contexts.
+- [ ] **25B.2.5** Measure code size, initialization, call and copy costs. Inject failures into context creation and result allocation, check unchanged outputs and release every successful result exactly once.
+
+### 25B.3 Integrate Android libraries
+
+- [ ] **25B.3.1** Cross-build x86-64 and arm64-v8a libraries with the NDK. Check architecture, minimum API, dependencies and exported symbols.
+- [ ] **25B.3.2** Rebuild the [Android Studio consumer](../examples/94_android_calculator/README.md) with Gradle. Confirm each APK includes the matching Meo and JNI libraries.
+- [ ] **25B.3.3** Extract a reusable JNI bridge for Java and Kotlin. Check lengths, standard UTF-8 conversion, embedded NUL, nullability and exception translation.
+- [ ] **25B.3.4** Exercise scalars, buffers, supported records and collections. Release pinned arrays, JNI references and Meo outputs on every exit.
+- [ ] **25B.3.5** Launch on the emulator, recreate the activity and verify shutdown with pending work. Record physical ARM64 results separately from translation.
+
+### 25B.4 Integrate iOS libraries
+
+- [ ] **25B.4.1** Repeat the simulator build, installation, UIKit probe and launch. Keep the missing-provider and malformed-bundle rejection checks.
+- [ ] **25B.4.2** Audit the device target separately. Fill approved gaps in SDK selection, deployment version, target validation and linking. Inspect the resulting architecture and platform.
+- [ ] **25B.4.3** Produce a static library and public header per target. Link independent Objective-C and Swift clients in Xcode and compare return values, errors and cleanup.
+- [ ] **25B.4.4** Evaluate XCFramework packaging with distinct simulator and device slices. Verify selection from a clean consumer project and reject mismatched slices.
+- [ ] **25B.4.5** Test launch, backgrounding, restoration and teardown in Simulator. Track provisioning, signing, installation and physical-device execution as separate checks.
+
+### 25B.5 Audit the mobile standard library
+
+- [ ] **25B.5.1** Inventory every installed package and transitive native dependency. Classify each target as usable, restricted, unsupported or unverified.
+- [ ] **25B.5.2** Run portable vectors for text, regex, JSON, TOML, math, time, random and collections. Compare output and checked errors with desktop builds.
+- [ ] **25B.5.3** Exercise app-private storage, Unicode paths, denied access and logging. Verify unavailable process operations fail clearly without creating partial output.
+- [ ] **25B.5.4** Check async cancellation, timers, TLS trust selection and HTTP cleanup with offline fixtures. Record any outstanding live checks separately.
+- [ ] **25B.5.5** Publish the package matrix with reproducible commands and diagnostics. Recheck unaffected desktop paths after any portability fixes.
+
+### 25B.6 Prove shared application logic
+
+- [ ] **25B.6.1** Create one shared Meo library with stable inputs and expected results covering classes, structs, embedded ownership, weak expiry, collections, regex, JSON and exceptions.
+- [ ] **25B.6.2** Consume the same sources from desktop C clients, Android Kotlin through JNI and iOS Swift through the C interface. Keep platform startup outside the shared logic.
+- [ ] **25B.6.3** Compare outputs, error locations, UTF-8 round trips and sandboxed persistence across hosts. Test interrupted work and restart with fresh contexts.
+- [ ] **25B.6.4** Verify resource counters after each lifecycle and failed call. Compare initialization, peak memory, artifact size and call overhead by target.
+- [ ] **25B.6.5** Publish reproducible builds and a five-platform evidence table. Identify unresolved device checks before attributing any later failure to graphics.
+
+## Phase 25C — SDL3 external package
+
+Deliver `packages/sdl` for windowing, input and basic rendering. Defer audio, controllers and advanced GPU APIs.
+
+### 25C.1 Establish the package boundary
+
+- [ ] **25C.1.1** Pin SDL3 source, checksum, license notices, configuration and supported link modes per target.
+- [ ] **25C.1.2** Inventory required symbols with `meo-bind`. Review generated declarations against actual headers and isolate macros, unions and callback adapters.
+- [ ] **25C.1.3** Specify subsystem initialization, thread affinity, owner and borrow lifetimes, error snapshots and shutdown ordering for every exposed handle.
+- [ ] **25C.1.4** Build a standalone SDL consumer and a control project without SDL. Check dependency isolation and reproducible offline builds.
+- [ ] **25C.1.5** Reject wrong versions, missing libraries and incompatible architectures. Verify diagnostics, staging cleanup and rollback.
+
+### 25C.2 Manage windows and displays
+
+- [ ] **25C.2.1** Implement scoped subsystem startup and shutdown. Test failed initialization and two independent clients sharing an initialized subsystem.
+- [ ] **25C.2.2** Create and close windows with checked dimensions and owned titles. Reject stale handles and prevent double destruction.
+- [ ] **25C.2.3** Expose display bounds, logical window size, pixel size and scale. Test resizing and moving between displays where available.
+- [ ] **25C.2.4** Exercise fullscreen transitions, minimize and restore. Check failures preserve a usable window or report closure.
+- [ ] **25C.2.5** Route events by window identity. Close one of two windows and verify the surviving window still renders and receives input.
+
+### 25C.3 Deliver input and events
+
+- [ ] **25C.3.1** Define copied event values with explicit handling of unknown kinds. Copy temporary text before the next poll and release owned payloads per SDL contract.
+- [ ] **25C.3.2** Implement bounded polling and waiting. Test quit, wakeup, timestamps and ordered dispatch without busy spinning.
+- [ ] **25C.3.3** Translate key transitions, modifiers, repeat, committed text and composition. Pair text-input activation with deactivation.
+- [ ] **25C.3.4** Cover pointer buttons, wheel movement, touch IDs and clipboard transfers. Check cancellation, focus loss and duplicate synthetic mouse events.
+- [ ] **25C.3.5** Replay deterministic input traces and verify registration removal, exception cleanup and no callback after shutdown.
+
+### 25C.4 Implement basic rendering
+
+- [ ] **25C.4.1** Bind renderer lifetime to a live window. Test renderer creation failure and teardown before window destruction.
+- [ ] **25C.4.2** Draw known colors, lines and rectangles. Verify clipping, scaling and presentation against reference pixels.
+- [ ] **25C.4.3** Validate format, dimensions, pitch and checked byte counts before texture upload. Document copy and lock duration.
+- [ ] **25C.4.4** Exercise texture updates and destruction. Reject cross-renderer and expired resources before native calls.
+- [ ] **25C.4.5** Simulate renderer loss and failed recreation. Invalidate stale texture identities and verify a clean subsequent frame.
+
+### 25C.5 Integrate mobile lifecycle
+
+- [ ] **25C.5.1** Build minimal Android and iOS SDL hosts using the platform entry mechanism. Route work to the required UI thread.
+- [ ] **25C.5.2** Map orientation, safe areas, display density and touch coordinates to one documented coordinate system.
+- [ ] **25C.5.3** Verify soft keyboard show, composition, commit, dismissal and focus changes on each available target.
+- [ ] **25C.5.4** Suspend rendering during background transitions, cancel pending input and rebuild lost surfaces before resuming.
+- [ ] **25C.5.5** Exercise activity or scene recreation and final termination. Verify old events cannot reach the replacement instance.
+
+### 25C.6 Qualify SDL independently
+
+- [ ] **25C.6.1** Run bounded create, draw, resize and close cases with interactive and offscreen results reported separately.
+- [ ] **25C.6.2** Inject failures at subsystem, window, renderer and texture initialization. Check reverse-order release and retry.
+- [ ] **25C.6.3** Compare tracked allocations with native resource counts and available sanitizer reports after shutdown.
+- [ ] **25C.6.4** Measure startup, idle CPU, frame cost, binary size and peak memory using a fixed scene and documented renderer.
+- [ ] **25C.6.5** Publish a minimal consumer, redistribution instructions and results for each target. Document any untested input or display scenarios.
+
+## Phase 25D — Independent Nuklear package
+
+Deliver `packages/nuklear` without SDL imports. Reuse prior headless fixtures as a baseline and keep rendering backend selection external.
+
+### 25D.1 Bind the core context
+
+- [ ] **25D.1.1** Compare the previously pinned Nuklear input with the selected release. Record provenance, license, feature macros and ABI-sensitive layout checks.
+- [ ] **25D.1.2** Generate reviewed bindings and compile the implementation in one translation unit. Reject inconsistent configuration across consumers.
+- [ ] **25D.1.3** Design one explicit context owner. Define input, layout, drawing and teardown phases with checked transitions.
+- [ ] **25D.1.4** Support caller-owned fixed storage with verified alignment and lifetime. Test exhaustion without publishing truncated output.
+- [ ] **25D.1.5** Offer explicit dynamic allocation with paired release hooks where supported. Compare both modes in a headless consumer.
+
+### 25D.2 Implement layouts
+
+- [ ] **25D.2.1** Wrap window begin and end with guaranteed pairing, including collapsed windows and exceptional exits.
+- [ ] **25D.2.2** Add row and column layouts with checked fixed and dynamic widths. Verify computed bounds at multiple sizes.
+- [ ] **25D.2.3** Cover panels, groups, spacing and nesting. Match each conditional begin to its documented end rule.
+- [ ] **25D.2.4** Exercise scrolling, clipping and resize behavior with deterministic input sequences.
+- [ ] **25D.2.5** Reject invalid phase, nesting or context use. Prove the next frame remains usable after an interrupted layout.
+
+### 25D.3 Expose widgets
+
+- [ ] **25D.3.1** Implement labels, buttons and checkboxes. Verify events, disabled controls and caller-owned state across frames.
+- [ ] **25D.3.2** Add radio groups, sliders and progress bars. Check ranges, conversions and boundary interactions.
+- [ ] **25D.3.3** Implement bounded editable text with explicit UTF-8 byte capacity. Test selection, deletion and failed edits without losing prior text.
+- [ ] **25D.3.4** Add combos, menus, trees and dialogs. Test focus, dismissal and cleanup of open scopes on exceptions.
+- [ ] **25D.3.5** Exercise charts, images and tooltips with validated data and resource identities. Compare command output against headless reference cases.
+
+### 25D.4 Manage fonts and styles
+
+- [ ] **25D.4.1** Choose redistributable test fonts and record glyph coverage. Validate font sizes and input byte limits.
+- [ ] **25D.4.2** Document ownership of font bytes, atlas pixels and texture references through baking, upload, replacement and shutdown.
+- [ ] **25D.4.3** Verify Unicode input, missing glyph behavior and text measurements. Record shaping or composition limitations.
+- [ ] **25D.4.4** Implement theme, color and font overrides. Restore nested style changes on normal and exceptional exits.
+- [ ] **25D.4.5** Inject atlas and upload failures. Keep the prior usable font until replacement succeeds and release temporary storage.
+
+### 25D.5 Verify lifetime and failure behavior
+
+- [ ] **25D.5.1** Prevent access to frame data after clearing, beginning another frame or destroying the context. Keep native pointers private.
+- [ ] **25D.5.2** Test fixed and dynamic buffer exhaustion, oversized commands, invalid indices and expired image identities.
+- [ ] **25D.5.3** Interrupt input, layout and command conversion. Unwind active scopes and discard incomplete frames exactly once.
+- [ ] **25D.5.4** Sweep bounded allocation failures with native and Meo counters. Check clean retry, destructor order and no retained callbacks.
+- [ ] **25D.5.5** Run headless tests without SDL linked. Publish allocation costs, storage requirements and the backend consumption contract.
+
+## Phase 25E — Nuklear and SDL3 integration
+
+Deliver `packages/nuklear_sdl` and a shared GUI demonstration. Keep application state in Meo and platform entry code in the host.
+
+### 25E.1 Render Nuklear commands
+
+- [ ] **25E.1.1** Define the frame sequence from SDL event polling through Nuklear layout, conversion, draw, present and clear. Document when each borrow ends.
+- [ ] **25E.1.2** Convert commands into checked vertex and index buffers. Validate offsets, counts and capacity before submission. Discard incomplete frames on failure.
+- [ ] **25E.1.3** Map texture identities to live SDL resources. Upload the font atlas and reject stale textures after recreation.
+- [ ] **25E.1.4** Transform clip rectangles and coordinates for high-density displays. Restore renderer state after drawing or error.
+- [ ] **25E.1.5** Compare known scenes against reference images. Test renderer loss, partial upload and release ordering with no borrowed commands outstanding.
+
+### 25E.2 Translate input
+
+- [ ] **25E.2.1** Bracket each input batch correctly and preserve event order. Route input to the focused window and context only.
+- [ ] **25E.2.2** Map mouse buttons, movement, scrolling, keyboard navigation and shortcuts. Replay focus changes and lost releases.
+- [ ] **25E.2.3** Translate primary touch to pointer events. Define secondary-touch behavior and suppress duplicate synthesized clicks.
+- [ ] **25E.2.4** Test clipboard, text composition and committed UTF-8 with desktop and virtual keyboards. Document any unsupported editing behavior.
+- [ ] **25E.2.5** Cancel gestures, clear pressed state and stop text input on suspension or teardown. Verify no stuck controls after resume.
+
+### 25E.3 Review and implement the application API
+
+- [ ] **25E.3.1** Compare a desktop event loop with platform-driven mobile frame callbacks. Review signatures, thread rules and cancellation before implementing public APIs.
+- [ ] **25E.3.2** Define explicit application ownership of the window, renderer, GUI context and resource registry. Avoid global application state.
+- [ ] **25E.3.3** Expose frame-scoped layout and widget access with deterministic cleanup on early return, exception, failed presentation and close.
+- [ ] **25E.3.4** Provide a small counter example with state owned by the application. Test illegal call order, double close and use after shutdown.
+- [ ] **25E.3.5** Verify shutdown stops dispatch before releasing dependents, then destroys native owners in dependency order. Document safe restart.
+
+### 25E.4 Run a shared demonstration
+
+- [ ] **25E.4.1** Create one GUI project with a counter, calculator and settings view. Keep logic shared and isolate host startup and packaging.
+- [ ] **25E.4.2** Add a bounded text editor, chart, theme switching and a sandbox-aware file viewer. Handle cancellation and denied file access.
+- [ ] **25E.4.3** Replay mouse, keyboard and touch sequences against expected application state. Include resizing, rotation and background recovery.
+- [ ] **25E.4.4** Build and exercise Windows, Linux and macOS windows, an Android APK and an iOS simulator app. Record interactive checks independently of headless output.
+- [ ] **25E.4.5** Provide clean build and launch instructions with SDK versions, assets, licenses and a separate physical-device checklist.
+
+### 25E.5 Measure performance and close the phase
+
+- [ ] **25E.5.1** Build a C reference with the same SDL and Nuklear versions, renderer, scene, frame count and optimization settings.
+- [ ] **25E.5.2** Separate startup, first frame and steady state. Report frame time distribution, idle CPU, input response and artifact size per host.
+- [ ] **25E.5.3** Measure allocations per frame, peak bytes, retained capacity, texture counts and native handles. Explain provider memory outside the ledger.
+- [ ] **25E.5.4** Test failed frames, suspension, restoration, window closure and full teardown. Require balanced resources and a working restart before sign-off.
+- [ ] **25E.5.5** Publish commands, coverage and unresolved risks. Carry the demo into 26.4 and any outstanding release checks into Phase 27.
 
 ## Phase 26 — Real-world application validation
 
-- [ ] **26.1 File-search CLI.** Combine traversal, text search, argument parsing, JSON output, timing and cancellation on real files.
-- [ ] **26.2 REST client.** Exercise HTTPS, authentication headers, JSON construction, downloads, streaming and deadline recovery.
+- [ ] **26.1 File-search CLI.** Extend the [25A single-file example](../examples/regex_search/README.md). Combine traversal, text search, argument parsing, JSON output, timing and cancellation on real files.
+- [ ] **26.2 REST client.** Repeat the [24A checks](#24a-verification-checkpoint) for interrupted uploads and stale connections. Exercise HTTPS, authentication headers, JSON construction, downloads, streaming and deadline recovery.
 - [ ] **26.3 SQLite.** Build an external package and application covering prepared statements, nullable rows, transactions, rollback and connection lifetime.
-- [ ] **26.4 GUI.** Package LVGL or Nuklear externally. Verify windows, user input, callbacks, timers, file opening and orderly destruction.
-- [ ] **26.5 REST service.** Combine concurrent requests, database access, structured logging, cancellation and shutdown.
+- [ ] **26.4 GUI database manager.** Extend the 25E demo with the 26.3 SQLite package. Verify window events, input, callbacks, timers, file selection, transaction rollback and orderly destruction of database and GUI resources. Keep LVGL deferred.
+- [ ] **26.5 REST service.** Preserve the 24A admission cap and listener-first drain under load. Combine concurrent requests, database access, structured logging, cancellation and shutdown.
 - [ ] **26.6 Pure Meo numerical example.** Implement vectors, matrices, activations, weight loading and small-model inference. Compare against known results.
 - [ ] **26.7 Native AI integration.** Wrap an external inference runtime. Verify tensor layout, model lifetime, output conversion, cancellation and performance.
 - [ ] **26.8 Findings.** Publish reproducible builds and summarize usability problems, native glue, performance, peak memory and outstanding resource risks. Assign fixes to the appropriate layer.
@@ -6788,11 +7628,11 @@ streaming and shutdown.
 ## Phase 27 — Public release preparation
 
 - [ ] **27.1 API review.** Inventory supported language and package APIs, experimental features, deferred work and compatibility commitments.
-- [ ] **27.2 Redistribution.** Inventory dependencies, notices and license requirements. Resolve Apple SDK and toolchain redistribution before public packaging.
-- [ ] **27.3 Clean-machine installation.** Extract and run a project without Python or a separate C compiler on supported standalone builds. Check debugger and Git prerequisites separately.
+- [ ] **27.2 Redistribution.** Retain the [Unicode property data notice](../stdlib/regex/src/regex/unicode.meo). Recheck the 24A TLS provider versions and legacy adapter decision. Inventory dependencies, notices and license requirements. Resolve Apple SDK and toolchain redistribution before public packaging.
+- [ ] **27.3 Clean-machine installation.** Repeat 24A without host libcurl. Extract and run a project without Python or a separate C compiler on supported standalone builds. Check debugger and Git prerequisites separately.
 - [ ] **27.4 Archive size.** Measure download and extracted sizes. Remove unused components only after verifying build, link, debug and rollback workflows.
 - [ ] **27.5 Platform compatibility.** Publish exact host, architecture, runtime and debugger requirements. Distinguish supported, experimental and unverified configurations.
-- [ ] **27.6 Memory and resources.** Audit cleanup, allocation failures, handles, cancellation and shutdown. Report coverage and unresolved exclusions.
+- [ ] **27.6 Memory and resources.** Recheck the [25A regex fault sweep and macOS child cleanup warning](#25a-verification-and-implementation-notes). Extend 24A session counts to OS handles and provider-private resources. Audit cleanup, allocation failures, handles, cancellation and shutdown. Report coverage and unresolved exclusions.
 - [ ] **27.7 Stability.** Run compiler, package, editor and application regression suites against the staged artifacts. Investigate repeatable performance regressions.
 - [ ] **27.8 Documentation site.** Publish versioned installation, tutorials, API references, examples, known issues and migration guidance.
 - [ ] **27.9 Release candidate.** Build from a clean tagged source, record artifact provenance and checksums, review signing and verify upgrade and rollback.

@@ -6,6 +6,8 @@
 #include "../../target/target.h"
 #include "driver_internal.h"
 #include "project_commands.h"
+#include "../../toolchain/lldb_windows.h"
+#include "../../toolchain/clang_windows.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -89,17 +91,52 @@ static int write_new_utf8(const wchar_t *path, const char *text) {
     return 1;
 }
 
+static int windows_probe(const char *path, int search) {
+    wchar_t root[32768];
+    if (search == 2) {
+        wchar_t *adapter = NULL;
+        int ok = meo_windows_lldb_dap_find(&adapter);
+        free(adapter);
+        return ok;
+    }
+    if (search == 4) {
+        DWORD n = SearchPathW(NULL, L"git.exe", NULL, 32768, root, NULL);
+        return n && n < 32768;
+    }
+    if (!meo_windows_compiler_directory(root, 32768)) return 0;
+    char leaf[256];
+    int length = snprintf(leaf, sizeof leaf, "%s%s", path, search ? ".exe" : "");
+    if (length < 0 || (size_t)length >= sizeof leaf) return 0;
+    wchar_t *wide = wide_from_utf8(leaf);
+    wchar_t *file = wide ? join_wide(root, wide) : NULL;
+    DWORD attr = file ? GetFileAttributesW(file) : INVALID_FILE_ATTRIBUTES;
+    free(wide);
+    free(file);
+    return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+int meo_windows_info(int argc, wchar_t **argv) {
+    char *first = argc > 1 ? utf8_from_wide(argv[1]) : NULL;
+    char *second = argc > 2 ? utf8_from_wide(argv[2]) : NULL;
+    int status = ((argc > 1 && !first) || (argc > 2 && !second)) ? 1 :
+        meo_cli_info(argc, first ? first : "", second ? second : "", windows_probe);
+    free(first);
+    free(second);
+    return status;
+}
+
 int driver_windows_create_command(int argc, wchar_t **argv) {
+    int library = argc >= 3 && !wcscmp(argv[2], L"lib");
     if ((argc == 3 && !wcscmp(argv[2], L"--help")) ||
-        (argc == 4 && !wcscmp(argv[2], L"cli") && !wcscmp(argv[3], L"--help"))) {
-        fputs("usage: meo create cli <name>\n", stdout);
+        (argc == 4 && (library || !wcscmp(argv[2], L"cli")) && !wcscmp(argv[3], L"--help"))) {
+        fputs("usage: meo create cli <name>\n       meo create lib <name>\n", stdout);
         return 0;
     }
-    char *name = argc == 4 && !wcscmp(argv[2], L"cli") ? utf8_from_wide(argv[3]) : NULL;
-    if (argc != 4 || wcscmp(argv[2], L"cli") || !name ||
+    char *name = argc == 4 && (library || !wcscmp(argv[2], L"cli")) ? utf8_from_wide(argv[3]) : NULL;
+    if (argc != 4 || (!library && wcscmp(argv[2], L"cli")) || !name ||
         !meo_cli_valid_project_name(name)) {
         free(name);
-        fputs("usage: meo create cli <name>\n"
+        fputs("usage: meo create cli <name>\n       meo create lib <name>\n"
               "  <name> must be a valid Meo module name\n", stderr);
         return 2;
     }
@@ -136,10 +173,11 @@ int driver_windows_create_command(int argc, wchar_t **argv) {
         goto cleanup;
     }
     created_module = 1;
-    for (int kind = 0; kind < MEO_CLI_TEMPLATE_COUNT; ++kind) {
-        contents[kind] = meo_cli_template_file(kind, name);
+    int count = library ? MEO_CLI_TEMPLATE_COUNT : MEO_CLI_EXAMPLE_DIR;
+    for (int kind = 0; kind < count; ++kind) {
+        if (!meo_cli_directory(kind)) contents[kind] = meo_cli_template_file(kind, name, library);
         char relative[512];
-        if (!contents[kind] || !meo_cli_template_relative_path(kind, name, relative, sizeof(relative))) {
+        if ((!meo_cli_directory(kind) && !contents[kind]) || !meo_cli_template_relative_path(kind, name, relative, sizeof(relative))) {
             fputs("cannot prepare project template\n", stderr);
             goto cleanup;
         }
@@ -154,18 +192,28 @@ int driver_windows_create_command(int argc, wchar_t **argv) {
             fputs("cannot allocate project file path\n", stderr);
             goto cleanup;
         }
+        if (meo_cli_directory(kind)) {
+            if (!CreateDirectoryW(paths[kind], NULL)) {
+                fputs("cannot create template directory\n", stderr);
+                goto cleanup;
+            }
+            written[kind] = 1;
+            continue;
+        }
         if (!write_new_utf8(paths[kind], contents[kind])) {
             fprintf(stderr, "cannot write project file (Windows error %lu)\n", GetLastError());
             goto cleanup;
         }
         written[kind] = 1;
     }
-    printf("Created %s\nNext: cd %s && meo run\n", name, name);
+    printf("Created %s\nNext: cd %s%s && meo %s\n", name, name, library ? "/example" : "", library ? "test" : "run");
     status = 0;
 cleanup:
     for (int kind = MEO_CLI_TEMPLATE_COUNT - 1; kind >= 0; --kind) {
-        if (status && written[kind])
-            DeleteFileW(paths[kind]);
+        if (status && written[kind]) {
+            if (meo_cli_directory(kind)) RemoveDirectoryW(paths[kind]);
+            else DeleteFileW(paths[kind]);
+        }
         free(paths[kind]);
         free(contents[kind]);
     }

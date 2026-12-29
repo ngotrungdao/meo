@@ -1,0 +1,13 @@
+import std.console { print };
+import std.process;
+import std.regex;
+
+void main() {
+    string v_text = process.argumentAt(1) ?? "";
+    regex.Pattern s_p = new regex.Pattern("(?:[a-b]|aa)*z");
+    regex.Stats v_stats = s_p.measure(v_text);
+    print(v_text.byteLength());
+    print(v_stats.v_visits);
+    print(v_stats.v_classes);
+    print(v_stats.v_work);
+}

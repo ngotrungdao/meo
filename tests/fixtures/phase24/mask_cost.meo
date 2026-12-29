@@ -1,0 +1,12 @@
+import std.http;
+import std.console { print };
+
+void main() {
+    NativeBuffer s_in = new NativeBuffer(2048);
+    NativeBuffer s_out = new NativeBuffer(2060);
+    NativeBuffer s_control = new NativeBuffer(125);
+    http.Frames s_decoder = new http.Frames(true);
+    int64 v_n = http.frame(2, true, true, s_in, 16, s_out);
+    s_decoder.receive(s_out, v_n, s_in, s_control);
+    print("ok");
+}

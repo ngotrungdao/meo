@@ -1,0 +1,101 @@
+module http;
+import std.text;
+import std.time;
+import std.encoding;
+
+public exception HttpError { string v_stage; int64 v_code; }
+public enum Progress { Upload, Download, Done }
+
+public string component(string v_text) {
+    int64 v_n = v_text.byteLength();
+    if (v_n > 8192) { throw HttpError("component", -1); }
+    NativeBuffer s_bytes = new NativeBuffer(v_n);
+    text.encodeUtf8(v_text, s_bytes, 0);
+    return encoding.percent(s_bytes, v_n, v_n * 3);
+}
+
+public class Client {
+    Exchange _e_exchange;
+    int64 _v_status;
+    int64 _v_ms;
+    int64 _v_fields;
+    bool _v_redirect;
+    bool _v_waiting;
+    time.Instant _v_start;
+    constructor() {
+        this._e_exchange = new Exchange();
+    }
+
+    string resolve(string v_base, string v_ref) { return resolveUrl(v_base, v_ref); }
+    string host(string v_url) {
+        string v_name = parseUrl(v_url).v_hostname;
+        if (v_name.contains(":")) { return "[" + v_name + "]"; }
+        return v_name;
+    }
+    string query(string v_url) {
+        string v_target = parseUrl(v_url).v_target;
+        int64 v_q = v_target.indexOf("?");
+        if (v_q < 0) { throw HttpError("url", -1); }
+        return v_target.slice(v_q + 1, v_target.byteLength());
+    }
+
+    void start(string v_method, string v_url, string v_ca, int64 v_bytes, int64 v_limit, int64 v_ms, int64 v_redirects) {
+        if (this?._v_waiting != false) { throw HttpError("busy", -1); }
+        string v_target = this?.resolve(v_url, "") ?? throw HttpError("url", -1);
+        time.Instant v_start = time.monotonic();
+        this?._e_exchange?.begin(v_method, v_target, v_ca, v_bytes, v_limit, v_ms, v_redirects);
+        this?._v_status = 0;
+        this?._v_ms = v_ms;
+        this?._v_start = v_start;
+        this?._v_fields = 0;
+        this?._v_redirect = v_redirects > 0;
+    }
+
+    void header(string v_key, string v_value) {
+        if (this?._v_redirect == true || (this?._v_fields ?? 0) >= 64 ||
+            (v_key != "Accept" && v_key != "Content-Type" && v_key != "Authorization" && !v_key.startsWith("X-")) ||
+            v_key.containsAny(": \t\r\n")) { throw HttpError("header", -1); }
+        this?._e_exchange?.field(v_key + ": " + v_value);
+        this?._v_fields = (this?._v_fields ?? 0) + 1;
+    }
+
+    void upload(const NativeBuffer s_src, int64 v_size) {
+        if (v_size < 1 || v_size > s_src.count()) { throw HttpError("upload", -1); }
+        this?._e_exchange?.push(s_src, v_size);
+    }
+
+    int64 download(NativeBuffer s_dest) {
+        return this?._e_exchange?.take(s_dest) ?? throw HttpError("expired", -1);
+    }
+    string headers() { return this?._e_exchange?.headers() ?? ""; }
+    int64 status() { return this?._v_status ?? 0; }
+    void stop() {
+        this?._e_exchange?.abortRequest();
+        this?._v_ms = 0;
+    }
+
+    Progress nextAsync() {
+        if (this?._v_waiting != false) { throw HttpError("busy", -1); }
+        this?._v_waiting = true;
+        bool v_keep = false;
+        try {
+            while (true) {
+                int64 v_ms = this?._v_ms ?? 0;
+                if (v_ms == 0) { throw HttpError("closed", -1); }
+                if (time.elapsed(this?._v_start ?? throw HttpError("expired", -1)).v_millis >= v_ms) {
+                    throw HttpError("timeout", -1);
+                }
+                int64 v_step = this?._e_exchange?.advance() ?? -1;
+                if (v_step < 0) { throw HttpError("transfer", v_step); }
+                if (v_step == 1) { v_keep = true; return Progress.Upload; }
+                if (v_step == 2) { v_keep = true; return Progress.Download; }
+                if (v_step >= 100) { this?._v_status = v_step; this?._v_ms = 0; v_keep = true; return Progress.Done; }
+                yield(1);
+            }
+        } finally {
+            this?._v_waiting = false;
+            if (!v_keep) { this?.stop(); }
+        }
+        throw HttpError("transfer", -1);
+    }
+}

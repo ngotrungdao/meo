@@ -27,6 +27,18 @@ do not establish interactive window support.
 | iOS simulator / Apple clang smoke | Feasibility smoke path | Limited CI smoke coverage only |
 | Pico 2 / RP2350 | Feasibility experiments only | No validated target support |
 
+### HTTP package availability
+
+[Revision 64 networking](../guides/phase-24.md#http-client) uses
+`new http.Client()`. The HTTP package has no native sources. TCP, TLS,
+hashing and secure randomness still depend on lower-level host services.
+
+| Host | Deployment evidence |
+| --- | --- |
+| WSL Linux x64 | HTTP, HTTPS, WebSocket and unrelated CLI binaries ran in a minimal filesystem without libcurl. This OpenSSL 3 build also required zlib and zstd. |
+| Experimental macOS arm64 | No direct libcurl link. The system Network.framework control itself loaded Apple's libcurl image. A process free of that image is unverified. |
+| Windows x64 | Revision 64 [offline and loopback retry](../roadmap.md#windows-revision-64-retry) passed with Defender active. The earlier finding remains a release blocker. |
+
 The [ordered callback ABI](../language/io-and-native.md#ordered-reply-abi)
 uses each host's Clang record layout and calling convention. The
 [callback regression](../../tests/harness/native_ordered_reply_tests.py)

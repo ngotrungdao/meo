@@ -1,13 +1,13 @@
 [package]
 name = "net"
 kind = "library"
-stdlib_revision = 59
+stdlib_revision = 65
 
 [native]
 select = {}
 sources = [
     "native/common.h", "native/{os}/socket.h", "native/lifetime.h",
     "native/address.h", "native/listener.h", "native/connect.h",
-    "native/accept.h", "native/transfer.h", "native/{os}/reactor.h",
+    "native/accept.h", "native/transfer.h", "native/datagram.h", "native/{os}/reactor.h",
     "native/reactor.h", "native/provider.h"
 ]

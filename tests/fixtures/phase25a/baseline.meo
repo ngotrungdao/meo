@@ -1,0 +1,32 @@
+import std.console { print };
+import std.text;
+
+// Equivalent to a full match against [a-z]+[0-9]+.
+bool valid(string v_value) {
+    int64 v_size = v_value.byteLength();
+    NativeBuffer s_bytes = new NativeBuffer(v_size);
+    text.encodeUtf8(v_value, s_bytes, 0);
+    int64 v_at = 0;
+    while (v_at < v_size && s_bytes[v_at] >= 97 && s_bytes[v_at] <= 122) {
+        v_at = v_at + 1;
+    }
+    if (v_at == 0 || v_at == v_size) { return false; }
+    while (v_at < v_size && s_bytes[v_at] >= 48 && s_bytes[v_at] <= 57) {
+        v_at = v_at + 1;
+    }
+    return v_at == v_size;
+}
+
+void main() {
+    string v_input = "red,green,blue";
+    int64 v_total = 0;
+    int64 v_i = 0;
+    while (v_i < 32) {
+        int64 v_at = v_input.indexOf("green");
+        text.Tokens s_parts = new text.Tokens(v_input, text.SplitMode.Delimiter, ",", 3, 64);
+        v_total = v_total + v_at + s_parts.count() + s_parts.at(1).byteLength();
+        if (valid("alpha42") && !valid("a42x")) { v_total = v_total + 1; }
+        v_i = v_i + 1;
+    }
+    print(v_total);
+}

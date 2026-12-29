@@ -2,6 +2,12 @@
 #include "../../common/cli_commands.h"
 #include "../../common/package_manifest.h"
 #include "project_commands_posix.h"
+#include "../../common/package_build_internal.h"
+#ifdef __APPLE__
+#include "../../toolchain/lldb_macos.h"
+#else
+#include "../../toolchain/lldb_posix.h"
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -49,20 +55,55 @@ static int write_new_file(const char *path, const char *content) {
     return 1;
 }
 
+int meo_posix_probe(const char *path, int search) {
+    if (search == 2) {
+        char *adapter = NULL;
+#ifdef __APPLE__
+        int ok = meo_macos_lldb_dap_find(&adapter);
+#else
+        int ok = meo_posix_lldb_dap_find(&adapter);
+#endif
+        free(adapter);
+        return ok;
+    }
+    char *root = package_stdlib_path();
+    char *leaf = root ? strrchr(root, '/') : NULL;
+    if (leaf) *leaf = 0;
+    char *file = leaf ? join_path(root, path) : NULL;
+    struct stat st;
+    int ok = search != 4 && file && stat(file, &st) == 0 && S_ISREG(st.st_mode) &&
+             access(file, search ? X_OK : R_OK) == 0;
+    free(file);
+    free(root);
+    if (ok || (search != 1 && search != 4)) return ok;
+    const char *name = strrchr(path, '/');
+    const char *env = getenv("PATH");
+    char *dirs = env ? strdup(env) : NULL, *next = NULL;
+    for (char *d = dirs ? strtok_r(dirs, ":", &next) : NULL; d; d = strtok_r(NULL, ":", &next)) {
+        file = join_path(d, name ? name + 1 : path);
+        ok = file && stat(file, &st) == 0 && S_ISREG(st.st_mode) && access(file, X_OK) == 0;
+        free(file);
+        if (ok) break;
+    }
+    free(dirs);
+    return ok;
+}
+
 int meo_posix_create_command(int argc, char **argv) {
+    int library = argc >= 3 && !strcmp(argv[2], "lib");
     if ((argc == 3 && !strcmp(argv[2], "--help")) ||
-        (argc == 4 && !strcmp(argv[2], "cli") && !strcmp(argv[3], "--help"))) {
-        fputs("usage: meo create cli <name>\n", stdout);
+        (argc == 4 && (library || !strcmp(argv[2], "cli")) && !strcmp(argv[3], "--help"))) {
+        fputs("usage: meo create cli <name>\n       meo create lib <name>\n", stdout);
         return 0;
     }
-    if (argc != 4 || strcmp(argv[2], "cli") || !meo_cli_valid_project_name(argv[3])) {
-        fputs("usage: meo create cli <name>\n"
+    if (argc != 4 || (!library && strcmp(argv[2], "cli")) || !meo_cli_valid_project_name(argv[3])) {
+        fputs("usage: meo create cli <name>\n       meo create lib <name>\n"
               "  <name> must be a valid Meo module name\n", stderr);
         return 2;
     }
     const char *name = argv[3];
     char *directory = strdup(name);
-    char *source = join_path(directory, "src");
+    char *source = directory ? join_path(directory, "src") : NULL;
     char *module = source ? join_path(source, name) : NULL;
     char *paths[MEO_CLI_TEMPLATE_COUNT] = {0};
     char *contents[MEO_CLI_TEMPLATE_COUNT] = {0};
@@ -89,11 +130,12 @@ int meo_posix_create_command(int argc, char **argv) {
         goto cleanup;
     }
     created_module = 1;
-    for (int kind = 0; kind < MEO_CLI_TEMPLATE_COUNT; ++kind) {
-        contents[kind] = meo_cli_template_file(kind, name);
+    int count = library ? MEO_CLI_TEMPLATE_COUNT : MEO_CLI_EXAMPLE_DIR;
+    for (int kind = 0; kind < count; ++kind) {
+        if (!meo_cli_directory(kind)) contents[kind] = meo_cli_template_file(kind, name, library);
         char relative[512];
         const char *relative_path = meo_cli_template_relative_path(kind, name, relative, sizeof(relative));
-        if (!contents[kind] || !relative_path) {
+        if ((!meo_cli_directory(kind) && !contents[kind]) || !relative_path) {
             fputs("cannot prepare project template\n", stderr);
             goto cleanup;
         }
@@ -111,18 +153,28 @@ int meo_posix_create_command(int argc, char **argv) {
             fputs("cannot allocate project file path\n", stderr);
             goto cleanup;
         }
+        if (meo_cli_directory(kind)) {
+            if (mkdir(paths[kind], 0777)) {
+                fputs("cannot create template directory\n", stderr);
+                goto cleanup;
+            }
+            written[kind] = 1;
+            continue;
+        }
         if (!write_new_file(paths[kind], contents[kind])) {
             fprintf(stderr, "cannot write project file '%s': %s\n", paths[kind], strerror(errno));
             goto cleanup;
         }
         written[kind] = 1;
     }
-    printf("Created %s\nNext: cd %s && meo run\n", directory, directory);
+    printf("Created %s\nNext: cd %s%s && meo %s\n", name, name, library ? "/example" : "", library ? "test" : "run");
     status = 0;
 cleanup:
     for (int kind = MEO_CLI_TEMPLATE_COUNT - 1; kind >= 0; --kind) {
-        if (status && written[kind])
-            unlink(paths[kind]);
+        if (status && written[kind]) {
+            if (meo_cli_directory(kind)) rmdir(paths[kind]);
+            else unlink(paths[kind]);
+        }
         free(paths[kind]);
         free(contents[kind]);
     }

@@ -4,6 +4,16 @@ extern "C" readiness {
     provider meoNet;
     owner TcpListener;
     owner TcpStream;
+    owner Datagram;
+    open Datagram bindUdp meoNetUdpBind;
+    open Datagram peerUdp meoNetUdpPeer;
+    query Datagram localPort meoNetPort;
+    close Datagram close;
+    read Datagram receiveAsync meoNetUdpReceive;
+    write Datagram sendAsync meoNetUdpSend;
+    query TcpStream noDelay meoNetNoDelay;
+    query TcpStream keepAlive meoNetKeepAlive;
+    query TcpStream shutdownWrite meoNetShutdownWrite;
     open TcpListener listen meoNetListen;
     openWait TcpStream connectAsync meoNetConnect;
     derive TcpListener acceptAsync TcpStream meoNetAccept;

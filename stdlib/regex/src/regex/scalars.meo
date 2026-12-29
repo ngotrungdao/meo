@@ -1,0 +1,47 @@
+module regex;
+import std.text;
+
+struct Decoded { int64 v_scalar; int64 v_after; }
+
+Decoded _readScalar(const NativeBuffer s_utf8, int64 v_at) {
+    int64 v_i = v_at;
+    int64 v_c = s_utf8[v_i];
+    v_i = v_i + 1;
+    int64 v_rest = 0;
+    if (v_c >= 240) { v_c = v_c - 240; v_rest = 3; }
+    else if (v_c >= 224) { v_c = v_c - 224; v_rest = 2; }
+    else if (v_c >= 192) { v_c = v_c - 192; v_rest = 1; }
+    while (v_rest > 0) {
+        v_c = v_c * 64 + s_utf8[v_i] - 128;
+        v_i = v_i + 1;
+        v_rest = v_rest - 1;
+    }
+    return Decoded(v_c, v_i);
+}
+
+// Meo strings have already passed UTF-8 validation. Keep offsets only when
+// a consumer needs to copy byte ranges from this same snapshot.
+void _decode(const NativeBuffer s_utf8, List<int64> w_data, List<int64> w_bytes) {
+    int64 v_n = s_utf8.count();
+    w_data?.reserve(v_n);
+    w_bytes?.reserve(v_n + 1);
+    int64 v_i = 0;
+    while (v_i < v_n) {
+        w_bytes?.add(v_i);
+        Decoded v_unit = _readScalar(s_utf8, v_i);
+        w_data?.add(v_unit.v_scalar);
+        v_i = v_unit.v_after;
+    }
+    w_bytes?.add(v_n);
+}
+
+class Scalars {
+    List<int64> e_data;
+
+    constructor(string v_source) {
+        this.e_data = new List<int64>();
+        NativeBuffer s_utf8 = new NativeBuffer(v_source.byteLength());
+        text.encodeUtf8(v_source, s_utf8, 0);
+        _decode(s_utf8, this.e_data, null);
+    }
+}

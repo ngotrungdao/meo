@@ -15,7 +15,9 @@ one release. Compare both file hashes with that list using `Get-FileHash`,
 have tried the new one. Extract the ZIP on Windows or use `tar -xzf` on
 Linux or macOS to preserve executable permissions and links.
 
-Run the extracted compiler by absolute path. Create a project with
+Run the extracted compiler by absolute path. Check `meo --version` and
+`meo doctor`, then follow the [first-hour guide](developer-workflow.md).
+Create a project with
 `meo create cli hello`, change into `hello` and run `meo run`. For debugging,
 also check `meo debug --adapter-path`. Use **Extensions → Install from VSIX**
 in VS Code, set `meo.compilerPath` to that compiler and open the project.

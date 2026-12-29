@@ -2,6 +2,7 @@
 #define MEO_STD_HASH_H
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #ifdef _WIN32
 #include <windows.h>
 #include <bcrypt.h>
@@ -45,6 +46,39 @@ static void meoDigestClose(uint8_t *raw) {
     if (d->lib) dlclose(d->lib);
 #endif
     free(d);
+}
+
+/* Protocol compatibility only. Stage the complete digest before publication. */
+static int64_t meoLegacySha1(const void *data, int64_t size, int64_t offset,
+                             int64_t n, void *out, int64_t capacity) {
+    if (!out || capacity < 20 || offset < 0 || offset > size ||
+        n < 0 || n > size - offset || n > UINT32_MAX || (!data && n)) return -1;
+    const unsigned char *p = n ? (const unsigned char *)data + offset : (const unsigned char *)"";
+    unsigned char sum[20];
+#ifdef _WIN32
+    HMODULE lib = LoadLibraryExW(L"crypt32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!lib) return -1;
+    BOOL (WINAPI *digest)(ULONG_PTR, unsigned, DWORD, const BYTE *, DWORD, BYTE *, DWORD *);
+    digest = (__typeof__(digest))GetProcAddress(lib, "CryptHashCertificate");
+    DWORD count = sizeof sum;
+    int ok = digest && digest(0, 0x8004, 0, p, (DWORD)n, sum, &count) && count == sizeof sum;
+    FreeLibrary(lib);
+#elif defined(__APPLE__)
+    int ok = CC_SHA1(p, (CC_LONG)n, sum) != NULL;
+#else
+    void *lib = dlopen("libcrypto.so.3", RTLD_NOW | RTLD_LOCAL);
+    if (!lib) return -1;
+    unsigned char *(*digest)(const unsigned char *, size_t, unsigned char *);
+    digest = (__typeof__(digest))dlsym(lib, "SHA1");
+    int ok = digest && digest(p, (size_t)n, sum);
+    dlclose(lib);
+#endif
+#ifdef MEO_TEST_LEGACY_DIGEST_FAILURE
+    ok = 0;
+#endif
+    if (!ok) return -1;
+    memcpy(out, sum, sizeof sum);
+    return 0;
 }
 
 static uint8_t *meoDigestOpen(void) {

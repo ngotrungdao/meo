@@ -90,12 +90,18 @@ The current compiler supports:
   handlers, arbitrary closures and public byte events remain deferred.
 - explicit class copies for eligible classes, including inherited fields,
   generic base/specialization fields and constructor bypass;
+- [regular expressions](regex.md) in revision 65 through explicit `std.regex`,
+  including bounded Unicode matching, captures, splitting and replacement.
+- [revision 64 networking candidate (Windows release review pending)](phase-24.md) with address resolution, TCP and UDP
+  owners, bounded HTTP(S) client transfers and HTTP/1.1 and WebSocket codecs.
+  HTTPS uses Schannel, OpenSSL 3 or Network.framework by default.
 - standard packages (`console`, `filesystem`, `process`, `net`, `text`,
   `native`) with provider identity, lockfiles, staged output and failed-build
   preservation;
 - reusable check-only analysis contexts with structured diagnostics and
   resolved symbol/type snapshots.
-- developer entry commands `meo create cli <name>` and `meo run` over the
+- [developer commands](developer-workflow.md) for help, versions, installation
+  diagnostics, `meo create cli <name>`, `meo create lib <name>` and `meo run` over the
   existing package build and publication path;
 - an explicit debug build profile via `meo build --debug`, with `-g -O0`
   Clang flags and a separate `build/debug/` artifact;

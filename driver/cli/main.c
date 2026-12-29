@@ -78,10 +78,12 @@ int main(void) {
     if (!argv)
         return 1;
     MeoCliCommand command = argc > 1 ? meo_cli_command_wide(argv[1]) : MEO_CLI_COMMAND_COMPILE;
-    if (argc > 1 && !wcscmp(argv[1], L"help")) {
-        meo_cli_print_help();
-        status = 0;
-    } else if (command == MEO_CLI_COMMAND_CREATE) {
+    status = meo_windows_info(argc, argv);
+    if (status >= 0) {
+        LocalFree(argv);
+        return status;
+    }
+    if (command == MEO_CLI_COMMAND_CREATE) {
         status = driver_windows_create_command(argc, argv);
     } else if (command == MEO_CLI_COMMAND_RUN) {
         status = driver_windows_run_command(argc, argv);
