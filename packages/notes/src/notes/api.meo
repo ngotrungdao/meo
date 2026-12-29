@@ -38,3 +38,31 @@ public void append(sqlite.Database w_db, string v_text, bool v_save) {
         rethrow;
     }
 }
+
+// An isolate owns both connections. Only copied commands and results cross
+// the boundary. Callers keep at most one outstanding request per session.
+public struct Command { bool v_second; int64 v_action; string v_body; }
+public struct Snapshot { bool v_second; int64 v_action; int64 v_count; string v_latest; string v_body; }
+
+Snapshot perform(sqlite.Database w_db, Command v_job) {
+    if (v_job.v_action == 1 || v_job.v_action == 2) {
+        append(w_db, v_job.v_body, v_job.v_action == 1);
+    } else if (v_job.v_action != 0) { throw NoteError("invalid action"); }
+    return Snapshot(v_job.v_second, v_job.v_action, count(w_db), latest(w_db), v_job.v_body);
+}
+
+public void serve(string v_first, string v_second, Receiver<Command> v_jobs, Sender<Snapshot> v_results) {
+    sqlite.Database s_first = new sqlite.Database(v_first);
+    sqlite.Database s_second = new sqlite.Database(v_second);
+    initialize(s_first);
+    initialize(s_second);
+    Command v_job = Command(false, 0, "");
+    while (v_jobs.receive(v_job) == ChannelStatus.Received) {
+        Snapshot v_reply;
+        if (v_job.v_second) { v_reply = perform(s_second, v_job); }
+        else { v_reply = perform(s_first, v_job); }
+        if (v_results.send(v_reply) != ChannelStatus.Sent) { throw NoteError("reply channel"); }
+    }
+    s_second.close();
+    s_first.close();
+}

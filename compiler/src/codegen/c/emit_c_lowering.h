@@ -95,6 +95,8 @@ const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *result, Exp
 typedef struct NativeBorrow NativeBorrow;
 Function *emit_c_resource_contract(EmitCContext *ctx, Function *release);
 void emit_c_resource_owner(EmitCContext *ctx, Function *release, const char *owner, const char *local);
+void emit_c_resource_factory(EmitCContext *ctx, Expression *factory, Function *opener,
+                             const char *slot, Binding *field, const char *parent);
 const char *emit_c_resource_callback(Function *release);
 Function *emit_c_resource_callee(Expression *call);
 void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *function,
@@ -109,7 +111,7 @@ const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argumen
                                    NativeBorrow *borrows, const char *raw_result);
 Value emit_c_value_argument(EmitCContext *ctx, Binding *parameter, Expression *input);
 const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *result, Expression *argument, Function *function,
-                                            const char *arguments, NativeBorrow **borrows);
+                                            const char *arguments, NativeBorrow **borrows, const char *factory_parent);
 void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Function *function,
                                     NativeBorrow *borrows);
 void emit_c_validate_native_struct(EmitCContext *ctx, StructType *structure, const char *value);
@@ -124,7 +126,7 @@ const char *emit_c_lowering_strong_collection_receiver(EmitCContext *ctx, Expres
 const char *emit_c_lowering_acquire_weak(EmitCContext *ctx, Expression *e, Class *expected, int list_type);
 const char *emit_c_lowering_constructor_arguments(EmitCContext *ctx, Class *class_type, int list,
                                                    Expression *argument);
-void emit_c_lowering_call_constructor(EmitCContext *ctx, Class *class_type, const char *object,
+void emit_c_lowering_call_constructor(EmitCContext *ctx, Function *constructor, const char *object,
                                        const char *arguments);
 const char *emit_c_lowering_stage_object(EmitCContext *ctx, Class *class_type, const char **entry);
 const char *emit_c_stage_child(EmitCContext *ctx, Class *type, int tag, const char **owner);
@@ -132,6 +134,8 @@ const char *emit_c_child_symbol(Class *type, int tag);
 
 Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *binding,
                                     Expression *replacement, BuiltinMethod method);
+void emit_c_stream_map_call(EmitCContext *ctx, Expression *e, BuiltinMethod method,
+                            const char *map, const char *staged, const char *result, const char *present);
 Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *binding,
                                   Expression *replacement, BuiltinMethod method);
 Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Binding *binding, BuiltinMethod method);

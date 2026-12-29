@@ -227,19 +227,25 @@ void emit_c_struct_collection_copies(FILE *out) {
    fresh child before any fallible field work. A failed copy is then
    covered by the ordinary partial-construction unwind. */
 void emit_c_class_copies(FILE *out) {
+    StructType *invalid = find_struct((Token){NAME, "InvalidCastException"});
     for (Class *owner = meo_context->classes; owner; owner = owner->next) {
         if (owner->copy_depth <= 0) continue;
         const char *type = emit_c_symbol("meo_class_", owner->name);
-        fprintf(out, "static void %s(%s *, const %s *);\n",
+        fprintf(out, "static void %s(%s *, const %s *, const char *, int, int);\n",
                 emit_c_symbol("meo_copy_fields_", owner->name), type, type);
     }
     for (Class *owner = meo_context->classes; owner; owner = owner->next) {
         if (owner->copy_depth <= 0) continue;
         const char *type = emit_c_symbol("meo_class_", owner->name);
-        fprintf(out, "static void %s(%s *dst, const %s *src) {\n",
-                emit_c_symbol("meo_copy_fields_", owner->name), type, type);
+        /* The base portion of a derived instance shares the header.
+           Only independent roots and children require an exact type. */
+        fprintf(out, "static void %s(%s *dst, const %s *src, const char *path, int line, int exact) {\n"
+                     "    if (exact && ((const MeoObject *)src)->type != &%s_type)\n"
+                     "        %s((%s){0}, path, line);\n",
+                emit_c_symbol("meo_copy_fields_", owner->name), type, type, type,
+                emit_c_symbol("meo_throw_", invalid->name), emit_c_type(invalid->type));
         if (owner->base)
-            fprintf(out, "    %s(&dst->base, &src->base);\n",
+            fprintf(out, "    %s(&dst->base, &src->base, path, line, 0);\n",
                     emit_c_symbol("meo_copy_fields_", owner->base->name));
         for (Binding *field = owner->fields; field; field = field->next) {
             const char *member = emit_c_name("meo_field_", field->name);
@@ -254,7 +260,7 @@ void emit_c_class_copies(FILE *out) {
                 const char *child = emit_c_symbol("meo_class_", field->class_type->name);
                 fprintf(out, "    if (%s) {\n"
                              "        meo_require_embedded(meo_embedded_create(&dst->header, &%s, &%s_type));\n"
-                             "        %s((%s *)%s, (const %s *)%s);\n    }\n",
+                             "        %s((%s *)%s, (const %s *)%s, path, line, 1);\n    }\n",
                         from, to, child, emit_c_symbol("meo_copy_fields_", field->class_type->name),
                         child, to, child, from);
             } else if (base_value_type(field->type) == TEXT) {

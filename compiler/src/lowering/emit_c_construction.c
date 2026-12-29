@@ -398,7 +398,7 @@ static int calls_resource_release(Function *fn, Binding *resource) {
 }
 
 const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *result, Expression *argument, Function *function,
-                                            const char *arguments, NativeBorrow **borrows) {
+                                            const char *arguments, NativeBorrow **borrows, const char *factory_parent) {
     unsigned count = parameter_count(function);
     CallArgument *bound = bind_native_arguments(argument, function, count);
     emit_c_note_call(ctx, function, bound, result);
@@ -756,6 +756,11 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         }
         values[bound[order].index] = value.code;
     }
+    /* A later argument can destroy both a factory destination and a
+       borrowed sibling. Skip native staging as well as the factory in
+       that case. emit_c_resource_factory closes the guard after copyback. */
+    if (factory_parent)
+        fprintf(ctx->output, "    if (%s) {\n", factory_parent);
     /* Prepare initially empty field slots only after all argument evaluation.
        Weak parents are checked again when resolving the staged slot. */
     for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next) {
@@ -956,18 +961,18 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
 
 const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *result, Expression *argument, Function *function, const char *arguments) {
     NativeBorrow *borrows = NULL;
-    return emit_c_lowering_native_arguments(ctx, result, argument, function, arguments, &borrows);
+    return emit_c_lowering_native_arguments(ctx, result, argument, function, arguments, &borrows, NULL);
 }
 
 const char *emit_c_lowering_constructor_arguments(EmitCContext *ctx, Class *class_type, int list, Expression *argument) {
     if (!list && class_type->constructor)
-        return emit_c_lowering_arguments(ctx, NULL, argument, class_type->constructor, "");
+        return emit_c_lowering_arguments(ctx, NULL, argument, class_constructor(class_type, argument), "");
     require_default_constructor(argument);
     return "";
 }
 
-void emit_c_lowering_call_constructor(EmitCContext *ctx, Class *class_type, const char *object, const char *arguments) {
-    fprintf(ctx->output, "    %s(%s%s%s);\n", emit_c_function_name(class_type->constructor), object,
+void emit_c_lowering_call_constructor(EmitCContext *ctx, Function *constructor, const char *object, const char *arguments) {
+    fprintf(ctx->output, "    %s(%s%s%s);\n", emit_c_function_name(constructor), object,
             *arguments ? ", " : "", arguments);
 }
 

@@ -157,11 +157,13 @@ Binding *class_copy_source(Statement *s, Class *owner) {
     if (s->copy_fallback) {
         Expression *fallback = s->copy_fallback;
         if (fallback->kind != NEW_OBJECT || fallback->list_type || fallback->runtime_type ||
-            fallback->type_arguments || fallback->arguments ||
+            fallback->type_arguments ||
             reference_class(fallback->token, 0) != owner)
             fail("weak copy fallback must be 'new %s()'", owner->name.text);
-        if (owner->constructor && owner->constructor->parameters)
+        if (!fallback->arguments && owner->constructor && owner->constructor->parameters)
             fail("weak copy fallback requires a no-argument constructor");
+        if (!owner->constructor && fallback->arguments)
+            fail("weak copy fallback must be 'new %s()'", owner->name.text);
     }
     class_copy_depth(owner, 0);
     return source;

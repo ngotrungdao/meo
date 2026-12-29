@@ -496,8 +496,10 @@ static MeoNativeView *meo_native_view_new(MeoOwner *owner, MeoObject *backing,
     uint64_t epoch;
     if (resource) {
         MeoNativeResource *r = (MeoNativeResource *)backing;
-        if (!r->handle || (uint64_t)offset > UINTPTR_MAX - (uintptr_t)r->handle ||
-            (uint64_t)count > UINTPTR_MAX - (uintptr_t)r->handle - (size_t)offset)
+        if (!r->handle) meo_native_view_failure();
+        uintptr_t base = (uintptr_t)meo_native_resource_borrow(r);
+        if ((uint64_t)offset > UINTPTR_MAX - base ||
+            (uint64_t)count > UINTPTR_MAX - base - (size_t)offset)
             meo_native_view_failure();
         epoch = r->view_epoch;
     } else {
@@ -521,7 +523,8 @@ static unsigned char *meo_native_view_check(MeoNativeView *view, int64_t index, 
     if (view->resource) {
         MeoNativeResource *r = (MeoNativeResource *)backing;
         if (!r->handle || r->view_epoch != view->epoch) meo_native_view_failure();
-        bytes = r->handle;
+        /* A view can predate a worker borrowing the same generation. */
+        bytes = meo_native_resource_borrow(r);
     } else {
         MeoNativeBuffer *b = (MeoNativeBuffer *)backing;
         if (!b->bytes || b->view_epoch != view->epoch || view->offset > b->length ||

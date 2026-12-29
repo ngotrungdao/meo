@@ -379,6 +379,15 @@ and joins the reactor, then closes the pair before registry and heap checks.
 
 ### Public TCP
 
+For the [static stream map experiment](../language/syntax.md#static-tcp-stream-maps),
+the compiler guards the unpublished socket until the embedded map insert
+commits. It keeps no entry address across a suspension. Indexed access
+uses a temporary weak observation during argument evaluation, rechecks
+the target and rejects concurrent I/O on a parked stream. If the map
+drops a parked stream, the existing readiness guard takes responsibility
+for closing its descriptor after disarming the wait. An operation never
+uses an integer map key to resume a pending transfer.
+
 The [std.net adapter](../../stdlib/net/native/reactor.h) starts one lazy
 readiness thread per native provider. The [shared runtime](../../runtime/async/readiness_runtime.h)
 keeps managed buffer access inside each nonblocking step. Windows uses

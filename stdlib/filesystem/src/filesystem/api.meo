@@ -268,6 +268,7 @@ public void listDirectory(string v_path, List<string> s_names, int64 v_maxEntrie
 }
 
 extern "C" int64 meoFsWorker(c_inout uint8 v_state, int64 v_size, NativePtr v_sink);
+extern "C" int64 meoFsWriteWorker(c_inout uint8 v_state, int64 v_size);
 extern "C" atomic_safe int64 meoFsBusyCode();
 extern "C" atomic_safe int64 meoFsSetLimit(nativebuffer v_state, int64 v_size, int64 v_limit);
 
@@ -297,6 +298,24 @@ string _response(const NativeBuffer s_state, int64 v_size, int64 v_count, const 
     return _decode(s_state, v_size, v_count, v_close);
 }
 
+// Cancellation withdraws delivery. An already started write may still finish.
+public void writeTextAsync(string v_path, string v_text) {
+    int64 v_start = _capacity(v_path.byteLength());
+    int64 v_bytes = v_text.byteLength();
+    if (v_start > 9223372036854775799 - v_bytes) { throw FileError("length", 0, false, 0); }
+    NativeBuffer s_data = new NativeBuffer(v_start + v_bytes + 8);
+    int64 v_n = _path(v_path, s_data);
+    if (text.encodeUtf8(v_text, s_data, v_start) != v_bytes) { throw FileError("encoding", 0, false, 0); }
+    unsafe {
+        int64 v_size = s_data.count();
+        _check(s_data, meoFsSetLimit(s_data, v_size, v_n), 0);
+        int64 v_result = s_data.runAsync(meoFsWriteWorker, -1);
+        if (v_result == -1) { throw FileError("busy", meoFsBusyCode(), false, 0); }
+        if (v_result != 32) { throw FileError("worker", v_result, false, 0); }
+        _check(s_data, meoFsField(s_data, 2), 0);
+    }
+}
+
 public string readTextAsync(string v_path) {
     return readTextAsync(v_path, 9223372036854775807);
 }
@@ -324,12 +343,11 @@ public class FileReader {
         NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
         int64 v_n = _path(v_path, s_state);
         unsafe {
-            NativeResource s_file = new NativeResource(meoFsOpenText(s_state, v_n, 0), meoFsCloseText);
-            if (!s_file.isOpen()) {
+            this._e_file = new NativeResource(meoFsOpenText(s_state, v_n, 0), meoFsCloseText);
+            if (!this._e_file.isOpen()) {
                 _check(s_state, meoFsField(s_state, 2), 0);
                 throw FileError("open", 0, false, 0);
             }
-            this._e_file = transfer s_file;
         }
     }
 

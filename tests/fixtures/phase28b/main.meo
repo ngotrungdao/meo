@@ -1,0 +1,188 @@
+module hardening;
+import std.console { print };
+import std.filesystem;
+import std.process;
+
+exception Failed { string v_step; }
+
+class State {
+    static int64 v_turns = 0;
+    static int64 v_cleanup = 0;
+}
+
+void check(bool v_ok, string v_step) {
+    if (!v_ok) { throw Failed(v_step); }
+}
+
+// Count the turns made by the other continuously runnable local tasks.
+int64 turns() {
+    int64 v_last = State.v_turns;
+    int64 v_max = 0;
+    int64 v_n = 0;
+    while (v_n < 512) {
+        atomic {
+            int64 v_gap = State.v_turns - v_last;
+            if (v_gap > v_max) { v_max = v_gap; }
+            State.v_turns = State.v_turns + 1;
+            v_last = State.v_turns;
+        }
+        yield();
+        v_n = v_n + 1;
+    }
+    return v_max;
+}
+
+void fairness() {
+    Task<int64> s_a = async { return turns(); };
+    Task<int64> s_b = async { return turns(); };
+    Task<int64> s_c = async { return turns(); };
+    Task<int64> s_d = async { return turns(); };
+    int64 v_a = await s_a;
+    int64 v_b = await s_b;
+    int64 v_c = await s_c;
+    int64 v_d = await s_d;
+    check(State.v_turns == 2048 && v_a <= 32 && v_b <= 32 && v_c <= 32 && v_d <= 32, "starved");
+    print(v_a.toString() + " " + v_b.toString() + " " + v_c.toString() + " " + v_d.toString());
+}
+
+void report(Sender<int64> v_tx, int64 v_lane) {
+    int64 v_i = 0;
+    while (v_i < 256) {
+        check(v_tx.send(v_lane + v_i) == ChannelStatus.Sent, "report");
+        v_i = v_i + 1;
+    }
+}
+
+void expect(Receiver<int64> v_rx, int64 v_want) {
+    int64 v_item = -1;
+    check(v_rx.receive(v_item) == ChannelStatus.Received && v_item == v_want, "lane");
+}
+
+void lanes() {
+    Channel<int64> s_a = new Channel<int64>(0, 8);
+    Channel<int64> s_b = new Channel<int64>(0, 8);
+    Channel<int64> s_c = new Channel<int64>(0, 8);
+    Channel<int64> s_d = new Channel<int64>(0, 8);
+    Sender<int64> v_a = s_a.sender();
+    Sender<int64> v_b = s_b.sender();
+    Sender<int64> v_c = s_c.sender();
+    Sender<int64> v_d = s_d.sender();
+    Isolate<void> s_first = isolate { report(v_a, 1000); };
+    Isolate<void> s_second = isolate { report(v_b, 2000); };
+    Isolate<void> s_third = isolate { report(v_c, 3000); };
+    Isolate<void> s_fourth = isolate { report(v_d, 4000); };
+    int64 v_i = 0;
+    while (v_i < 256) {
+        expect(s_a.receiver(), 1000 + v_i);
+        expect(s_b.receiver(), 2000 + v_i);
+        expect(s_c.receiver(), 3000 + v_i);
+        expect(s_d.receiver(), 4000 + v_i);
+        v_i = v_i + 1;
+    }
+    await s_first;
+    await s_second;
+    await s_third;
+    await s_fourth;
+}
+
+string take(Receiver<string> v_rx) {
+    string v_text = "old";
+    check(v_rx.receive(v_text) == ChannelStatus.Received, "receive");
+    return v_text;
+}
+
+void pressure() {
+    Channel<string> s_q = new Channel<string>(2, 6);
+    Sender<string> v_tx = s_q.sender();
+    Receiver<string> v_rx = s_q.receiver();
+    check(v_tx.trySend("1234567") == ChannelStatus.TooLarge, "oversize");
+    check(v_tx.trySend("12345") == ChannelStatus.Sent, "first");
+    check(v_tx.trySend("ab") == ChannelStatus.Full, "bytes");
+    Task<void> s_a = async { check(v_tx.send("a" + "b") == ChannelStatus.Sent, "ab"); };
+    yield();
+    {
+        Task<void> s_skip = async {
+            try { v_tx.send("skip"); throw Failed("cancelled sender"); }
+            finally { State.v_cleanup = State.v_cleanup + 1; }
+        };
+        yield();
+        check(v_tx.trySend("x") == ChannelStatus.Full, "bypass");
+    }
+    Task<void> s_b = async { check(v_tx.send("cd") == ChannelStatus.Sent, "cd"); };
+    yield();
+    check(take(v_rx) == "12345", "head");
+    await s_a;
+    await s_b;
+    check(v_tx.trySend("x") == ChannelStatus.Full, "items");
+    check(take(v_rx) == "ab" && take(v_rx) == "cd", "sender order");
+    Task<string> s_first = async { return take(v_rx); };
+    yield();
+    Task<string> s_second = async { return take(v_rx); };
+    yield();
+    v_tx.send("1");
+    v_tx.send("2");
+    check(await s_first == "1" && await s_second == "2", "receiver order");
+    {
+        Task<void> s_cancel = async {
+            string v_value;
+            try { v_rx.receive(v_value); }
+            finally { State.v_cleanup = State.v_cleanup + 1; }
+        };
+        yield();
+        check(v_tx.trySend("once") == ChannelStatus.Sent, "commit");
+    }
+    yield();
+    check(v_tx.trySend("drain") == ChannelStatus.Sent, "duplicate");
+    Task<void> s_closed = async { check(v_tx.send("more") == ChannelStatus.Closed, "wake"); };
+    yield();
+    s_q.close();
+    await s_closed;
+    check(take(v_rx) == "drain", "drain");
+    string v_old = "old";
+    check(v_rx.tryReceive(v_old) == ChannelStatus.Closed && v_old == "old", "closed");
+}
+
+void files(string v_name) {
+    int64 v_i = 0;
+    while (v_i < 32) {
+        string v_data = v_name + " 雪 " + v_i.toString();
+        filesystem.writeTextAsync(v_name, v_data);
+        check(filesystem.readTextAsync(v_name, 64) == v_data, "file data");
+        filesystem.removeFile(v_name);
+        v_i = v_i + 1;
+    }
+}
+
+void workload() {
+    Task<void> s_a = async { files("a.txt"); };
+    Task<void> s_b = async { files("b.txt"); };
+    Task<void> s_c = async { files("c.txt"); };
+    Task<void> s_d = async { files("d.txt"); };
+    await s_a;
+    await s_b;
+    await s_c;
+    await s_d;
+}
+
+void main() {
+    // First access to a lazy static cannot happen inside cancellation cleanup.
+    State.v_cleanup = 0;
+    string v_mode = process.argumentAt(0) ?? "test";
+    int64 v_batches = 1;
+    if (v_mode == "soak") { v_batches = 20; }
+    else { fairness(); lanes(); workload(); }
+    int64 v_batch = 0;
+    while (v_batch < v_batches) {
+        if (v_mode == "soak") { lanes(); workload(); }
+        int64 v_i = 0;
+        while (v_i < 128) {
+            pressure();
+            v_i = v_i + 1;
+        }
+        yield();
+        v_batch = v_batch + 1;
+        check(State.v_cleanup == 256 * v_batch, "cleanup count");
+        // SAMPLE
+    }
+    print("done " + State.v_cleanup.toString());
+}

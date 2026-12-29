@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from threading import Barrier
 from types import SimpleNamespace
 
 from phase24_tests import Handler, certificate, command, compile_probe, require, server
@@ -41,6 +42,14 @@ class RestHandler(Handler):
         self.wfile.write(b'HTTP/1.1 201 Created\r\nContent-Length: 8\r\n\r\n{"id":7}')
 
     def do_GET(self):
+        if self.path in ("/pair/a", "/pair/b"):
+            # A serialized client cannot get past this two-request rendezvous.
+            self.server.pair.wait(timeout=3)
+            body = b"a" if self.path.endswith("/a") else b"bb"
+            self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" %
+                             len(body) + body)
+            self.close_connection = True
+            return
         if self.path == "/data":
             if not self.server.tls or self.headers.get_all("Authorization") != ["Bearer " + TOKEN]:
                 self.wfile.write(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n")
@@ -72,7 +81,7 @@ def probe(compiler, app):
     exe, env = compile_probe(SimpleNamespace(root=app, compiler=compiler), "tracked",
                              ROOT / "tests/fixtures/allocation_probe.c", compiler.parent / "stdlib",
                              os.name != "nt", "-DMEO_RUNTIME_VALIDATE", "-DMEO_REPORT_LIVE_BYTES",
-                             "-DMEO_COUNT_ATTEMPTS", "-DMEO_TRACK_REALLOC", "-DPROCESS_ARGUMENT_PROBE",
+                             "-DMEO_COUNT_ATTEMPTS", "-DISOLATE_PROBE", "-DPROCESS_ARGUMENT_PROBE",
                              "-DMEO_AUTHOR_PROBE", "-DMEO_TLS_AUDIT", "-DMEO_REST_RESIZE_PROBE", *flags)
     env.pop("MEO_DENY", None)
     env.pop("MEO_REPEAT", None)
@@ -92,7 +101,7 @@ def run(app, exe, args, status=0, error=b"", env=None):
                 b"Sanitizer" not in p.stderr and b"runtime error:" not in p.stderr, p)
         if status == 0 or "MEO_DENY_DOWNLOAD" in env:
             require(int(owners[1]) > 0 and (os.name == "nt" or all(map(int, pairs.groups()))), p)
-            print("PASS tracked", "post" if "post" in args else "get" if "get" in args else "recovery",
+            print("PASS tracked", "pair" if "pair" in args else "post" if "post" in args else "get" if "get" in args else "recovery",
                   "status", status, "peak", peak[1].decode(), "final 0",
                   owners[0].decode(), pairs[0].decode(), flush=True)
     return p.stdout.strip()
@@ -130,7 +139,7 @@ def project(compiler, root):
     return app, exe
 
 
-def transfers(compiler, app, exe):
+def transfers(compiler, app, exe, rounds=1):
     certificate(app)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(app / "local.pem", app / "key.pem")
@@ -143,6 +152,17 @@ def transfers(compiler, app, exe):
         base = f"http://127.0.0.1:{plain.server_port}"
         host = f"https://localhost:{secure.server_port}"
         wrong = f"https://127.0.0.1:{secure.server_port}"
+        for endpoint, srv, options in ((base, plain, ()), (host, secure, CA)):
+            srv.pair = Barrier(2)
+            pair = (*options, "--timeout-ms", "5000", "pair", endpoint + "/pair/a", endpoint + "/pair/b", "batch")
+            for program, settings in ((exe, None), (tracked, env)) * rounds:
+                require(run(app, program, pair, env=settings).splitlines() ==
+                        [b"HTTP 200 1 bytes", b"HTTP 200 2 bytes"], "overlapping pair")
+                for suffix, expected in ((".1", b"a"), (".2", b"bb")):
+                    path = app / ("batch" + suffix)
+                    require(path.read_bytes() == expected, "pair order")
+                    path.unlink()
+        print(f"PASS {rounds} rounds of simultaneous HTTP and HTTPS pairs with ordered reports", flush=True)
         post = (*AUTH, "post", host + "/messages", "message.txt", OUTPUT)
         get = (*AUTH, "get", host + "/data", OUTPUT)
         require(command(app, compiler, "run", "--", *post) == b"HTTP 201 8 bytes" and
@@ -193,12 +213,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--loopback", action="store_true", help="also run authorized local HTTP and HTTPS tests")
+    parser.add_argument("--rounds", type=int, choices=range(1, 5), default=1,
+                        help="repeat each local request pair with explicit contention approval")
     args = parser.parse_args()
+    if args.rounds > 1 and not args.loopback:
+        parser.error("repeated local transfers require --loopback")
     compiler = args.compiler.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="meo-rest-") as root:
         app, exe = project(compiler, Path(root))
         if args.loopback:
-            transfers(compiler, app, exe)
+            transfers(compiler, app, exe, args.rounds)
         else:
             print("SKIP loopback (requires explicit approval and --loopback)")
 

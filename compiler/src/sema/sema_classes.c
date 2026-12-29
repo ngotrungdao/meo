@@ -49,6 +49,7 @@ static void validate_field_name(Class *base, Binding *field, const char *kind) {
     const char *name = field->name;
     if (field->protected_member && name[0] == '_')
         fail("protected %s '%s' cannot use the private prefix", kind, name);
+    if (name[0] == '_') return;
     if (find_field(base, name) || find_static_field(base, name) || find_method(base, name))
         fail("%s '%s' conflicts with an inherited member", kind, name);
 }
@@ -68,7 +69,9 @@ void validate_inheritance(Class *class_type) {
     for (Binding *field = class_type->static_fields; field; field = field->next)
         validate_field_name(base, field, "static property");
     for (Function *method = class_type->methods; method; method = method->next) {
-        Function *inherited = find_method(base, method->name.text);
+        int private_name = method->name.text[0] == '_';
+        Function *inherited = private_name ? NULL :
+            method_at_arity(base, method->name.text, parameter_count(method));
         locate(method->name);
         if (method->protected_member && method->name.text[0] == '_')
             fail("protected method '%s' cannot use the private prefix", method->name.text);
@@ -76,9 +79,9 @@ void validate_inheritance(Class *class_type) {
             fail("virtual method '%s' cannot be private", method->name.text);
         if (method->abstract_method && !class_type->abstract_class && !class_type->interface_type)
             fail("abstract method '%s' requires an abstract class", method->name.text);
-        if (find_field(base, method->name.text))
+        if (!private_name && find_field(base, method->name.text))
             fail("method '%s' conflicts with an inherited member", method->name.text);
-        if (find_static_field(base, method->name.text))
+        if (!private_name && find_static_field(base, method->name.text))
             fail("method '%s' conflicts with an inherited static property", method->name.text);
         if (method->declares_override) {
             if (!inherited || !inherited->virtual_root)
@@ -88,7 +91,7 @@ void validate_inheritance(Class *class_type) {
             if (method->generic_template &&
                 generic_method_constraints_relation(inherited, method) != GENERIC_CONSTRAINTS_COMPATIBLE)
                 fail("override '%s' must accept all base constraints", method->name.text);
-            if (method->protected_member != inherited->protected_member)
+            if (method->protected_member && !inherited->protected_member)
                 fail("override '%s' must preserve base visibility", method->name.text);
             method->virtual_root = inherited->virtual_root;
         } else {
@@ -121,7 +124,7 @@ static void validate_deferred_method(Class *owner, InterfaceLink *link, Function
     for (Class *type = owner; type; type = type->base) {
         InterfaceLink *other = type == owner ? link->next : type->interfaces;
         for (; other; other = other->next) {
-            Function *peer = find_own_method(other->type, name);
+            Function *peer = method_at_arity(other->type, name, parameter_count(required));
             if (peer && !matching_method_signature(peer, required))
                 fail("interfaces '%s' and '%s' require incompatible signatures for '%s'",
                      link->type->name.text, other->type->name.text, name);
@@ -138,13 +141,13 @@ void validate_contracts(Class *class_type) {
     for (Class *ancestor = class_type; ancestor; ancestor = ancestor->base) {
         if (!class_type->abstract_class) {
             for (Function *method = ancestor->methods; method; method = method->next)
-                if (method->abstract_method && find_method(class_type, method->name.text)->abstract_method)
+                if (method->abstract_method && method_at_arity(class_type, method->name.text, parameter_count(method))->abstract_method)
                     fail("class '%s' must implement abstract method '%s'", class_type->name.text,
                          method->name.text);
         }
         for (InterfaceLink *link = ancestor->interfaces; link; link = link->next) {
             for (Function *required = link->type->methods; required; required = required->next) {
-                Function *implementation = find_method(class_type, required->name.text);
+                Function *implementation = method_at_arity(class_type, required->name.text, parameter_count(required));
                 if (!implementation && class_type->abstract_class && ancestor == class_type)
                     validate_deferred_method(class_type, link, required);
                 if (implementation) {
@@ -261,7 +264,7 @@ void validate_class_members(Class *class_type) {
     }
     for (Function *method = class_type->methods; method; method = method->next) {
         locate(method->name);
-        if (find_own_method(class_type, method->name.text) != method)
+        if (method_at_arity(class_type, method->name.text, parameter_count(method)) != method)
             fail("duplicate method '%s'", method->name.text);
         for (Binding *field = class_type->fields; field; field = field->next)
             if (equal(field->name, method->name.text))
@@ -271,10 +274,14 @@ void validate_class_members(Class *class_type) {
                 fail("method '%s' conflicts with a property", method->name.text);
         validate_parameters(method);
     }
-    verify_final_fields(class_type->fields, class_type->constructor);
-    if (class_type->constructor) {
-        locate(class_type->constructor->name);
-        validate_parameters(class_type->constructor);
+    if (!class_type->constructor) verify_final_fields(class_type->fields, NULL);
+    for (Function *ctor = class_type->constructor; ctor; ctor = ctor->next_constructor) {
+        locate(ctor->name);
+        for (Function *other = ctor->next_constructor; other; other = other->next_constructor)
+            if (parameter_count(ctor) == parameter_count(other))
+                fail("duplicate constructor with %u parameters", parameter_count(ctor));
+        verify_final_fields(class_type->fields, ctor);
+        validate_parameters(ctor);
     }
 }
 

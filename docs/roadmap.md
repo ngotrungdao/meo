@@ -21,6 +21,12 @@
 · [Phase 25F — Complete the Nuklear application API](#phase-25f--complete-the-nuklear-application-api)
 · [Phase 25G — Nuklear application readiness](#phase-25g--nuklear-application-readiness)
 · [Phase 26 — Real-world application validation](#phase-26--real-world-application-validation)
+· [Phase 27 — Public release preparation](#phase-27--public-release-preparation)
+· [Phase 28 — Concurrency and asynchronous programming](#phase-28--concurrency-and-asynchronous-programming)
+· [Phase 28B — Concurrency hardening](#phase-28b--concurrency-hardening)
+· [Phase 28C — Unsafe resource transfers](#phase-28c--unsafe-resource-transfers)
+· [Phase 28D — Permanent native resource ownership](#phase-28d--permanent-native-resource-ownership)
+· [Phase 29 — Classes, abstract classes and inheritance](#phase-29--classes-abstract-classes-and-inheritance)
 
 ## 11.1 — Pin the baseline
 
@@ -7951,3 +7957,135 @@ desktop or mobile GUI support claims.
 - [x] **27.8 Documentation site.** Staged the local 0.1.0 handbook with [installation](guides/installation.md), tutorials, API references, examples, known issues and migration guidance. The [renderer](../scripts/release_site.py) uses Markdown 3.9. The offline ZIP and directory matched across 70 pages, 1,238 local links and fragments, and all 27 package headings.
 - [x] **27.9 Release candidate.** The clean private tag produced the three desktop archives and matching VSIX. The local candidate includes provenance, component inventories, SHA-256 checksums, the [signing review](guides/release-verification.md#release-decision) and rollback evidence.
 - [ ] **27.10 Publication.** Local-only and unsigned by decision. The [release hold test](../tests/harness/release_hold_tests.py) checks the workflow guard, signing status record and hashes. No tag push, public release or external feedback collection. Keep the public gate closed.
+
+## Phase 28 — Concurrency and asynchronous programming
+
+Make concurrent applications practical with the existing [task, isolate and
+channel rules](language/concurrency.md) and [asynchronous operation
+lifecycle](language/async-runtime.md). Start on Windows x64 and WSL Linux
+x64, then verify experimental macOS arm64 separately. Preserve synchronous
+APIs, explicit ownership, task-local suspension and deterministic cleanup.
+Follow the [V1 rule hierarchy](language/specification.md#which-rule-governs).
+Obtain a design decision before changing syntax, ownership, concurrency
+semantics, public compiler contracts or ABI.
+
+- [x] **28.1 Design and implementation audit.** Compare the rules with executable evidence and publish [package guidance and gaps](guides/concurrency-audit.md).
+  - [x] **28.1.1** Trace ownership, captures, result copies, suspension checks, exception propagation, cancellation and shutdown from compiler to runtime.
+  - [x] **28.1.2** Review isolate scheduling, message eligibility, bounded channels, native blocking, thread affinity and delayed completion.
+  - [x] **28.1.3** Inventory standard libraries, external packages and application call sites. Identify where to use cooperative tasks, isolates, readiness or bounded native workers.
+  - [x] **28.1.4** Document how to expose suspending APIs, limit admission, handle owner loss and retain native storage through final access.
+  - [x] **28.1.5** Verify a real package consumer, rejection and rollback. Run the offline runtime probes with allocation accounting and demonstrate that incorrect output fails the smoke tier. [Windows and WSL results](guides/concurrency-audit.md#verification-results) cover 25 executed cases per host.
+- [x] **28.2 Runtime maturity.** Check scheduler fairness with one and multiple workers, starvation, cyclic waits, exception delivery, cancellation priority, channel backpressure and backend drain. Measure delays and classify limitations before changing scheduling.
+- [x] **28.3 Standard packages.** Extend asynchronous filesystem and stream operations, process and console handling, timers and deadlines where needed. Validate concurrent TCP, TLS and HTTP use with bounded admission, per-operation budgets and explicit shutdown.
+- [x] **28.4 External packages.** Keep SQLite transactions serialized per connection. Keep SDL and Nuklear on their required thread while background work completes. Give each Genann worker its own model and compare batched inference with pure Meo. Exercise notes through the database owner.
+- [x] **28.5 Reusable patterns.** Provide runnable producer/consumer, bounded worker pool, pipeline, parallel computation, request, progress, timeout, cancellation and shutdown examples. Review repeated code before proposing public helpers.
+- [x] **28.6 Applications.** Apply those patterns to the notebook, GUI workbench, note service, REST client, file search and inference. Test UI responsiveness, independent client progress, output ordering and clean shutdown. Retain the service admission cap and close the listener before draining.
+- [x] **28.7 Failure and resource verification.** Exercise success, rejection, allocation failure, exceptions, owner loss, channel close, late acknowledgement and shutdown during active work. Check zero live tracked allocations and balanced native resources, registrations and workers. Apply these checks as each earlier change lands.
+- [x] **28.8 Performance and scaling.** Record repeatable task creation, switching, channel throughput, parallel speedup, cancellation latency and memory measurements against sequential workloads. Separate launch, I/O, computation and teardown costs.
+- [x] **28.9 Static TCP stream map trial.** Construct accepted streams directly in an isolate-local static map. Use optional indexed reads and writes without moving a strong local. Check [rejection, cancellation, removal, ID reuse and allocation failures](guides/phase-28.md#static-stream-map-trial).
+
+The [revision 66 guide](guides/phase-28.md) records application checks,
+resource accounting and timing results. The [accepted socket experiment](guides/socket-handoff.md#cleanup-experiment)
+passed bounded cleanup tests on Linux and macOS. Moving the stream
+violates [permanent strong binding](language/ownership.md#3-ownership-and-lifetime).
+The service keeps streams in the accepting function and dispatches copied jobs.
+
+Keep builds and host test groups sequential. Use real CLI projects alongside
+low-level probes. Stress, live TCP and 10.10 remain opt-in. The Windows
+24A quarantine and the [Phase 27 release hold](#phase-27--public-release-preparation)
+remain in effect.
+
+## Phase 28B — Concurrency hardening
+
+Check the [V1 concurrency rules](language/concurrency.md) under bounded
+contention with the [hardening suite](guides/phase-28b.md). Keep the static
+stream map a trial and strong owners local.
+Stress and live loopback require separate opt-ins. Keep Windows networking
+and 10.10 excluded.
+
+- [x] **28B.1 Scheduler fairness.** Measured individual task progress and checked every isolate sequence with one, two and four workers.
+- [x] **28B.2 Deadlock and cancellation.** Checked cyclic awaits, owner loss, cancellation around commit and shutdown under deadlines.
+- [x] **28B.3 Allocation failures.** Exercised both denial modes at every measured position on seven paths. All [13,692 injections](guides/phase-28b.md#verification-results) passed cleanup checks and the workloads passed retry.
+- [x] **28B.4 Channel saturation.** Checked FIFO waiters, byte and item limits, close and drain.
+- [x] **28B.5 Memory stability.** Live counts and bytes stayed steady between batches and reached zero at exit on all three hosts.
+- [x] **28B.6 Concurrent applications.** Verified overlapping file tasks, directory search and bounded HTTP and HTTPS pairs on eligible hosts.
+- [x] **28B.7 Scaling.** Removed [redundant pool wakeups](guides/phase-28b.md#linux-wakeups) on local requeue. Measured equal work across worker counts and added a broadcast regression check.
+
+## Phase 28C — Unsafe resource transfers
+
+Require an explicit `unsafe` block at every [native resource transfer](language/syntax.md#explicit-resource-transfers).
+Keep managed roots permanently bound and preserve the existing native
+release contracts, lifetime checks and deterministic cleanup.
+
+- [x] **28C.1 Compiler.** Reject transfers outside the current callable's unsafe scope at the keyword, including transfers in arguments, initializers, replacements and returns.
+- [x] **28C.2 Migration.** Updated the private TLS helper, standard packages to revision 67, examples and fixtures. The package API and ABI are unchanged.
+- [x] **28C.3 Regression coverage.** Added a [CLI project](../tests/harness/phase28c.py) to the quick tier. It checks 15 rejected programs, including nested callables and managed-owner misuse, then verifies rollback, repair and release counts. The [native owner tests](../tests/fixtures/native_owner_returns_tests.py) retain their allocation-failure and release checks.
+- [x] **28C.4 Verification.** Windows x64, Linux x64 through WSL and experimental macOS arm64 passed the quick tier, all 773 rejection cases, 14 installed package projects, final-value checks and the native ownership, transfer, view and deferred-worker suites.
+
+On each host, the deferred workers released all 31 owners and left no work
+pending. The [concurrency tests](../tests/harness/phase28b.py) held live
+allocation counts and bytes steady over 20 batches with one, two and four
+workers. Each run ended with zero tracked bytes.
+
+Linux and macOS also passed four rounds of simultaneous loopback HTTP and
+HTTPS requests. All tracked TLS connections and operations closed and all
+borrowed bytes were returned, including during recovery. Windows live TCP,
+the quarantined 24A test and the 10.10 rerun remained excluded.
+
+## Phase 28D — Permanent native resource ownership
+
+Keep every standard library resource in its intended owner from acquisition
+through release. Preserve [explicit transfers](language/syntax.md#explicit-resource-transfers)
+inside `unsafe` for native integrations and the permanent binding of managed roots.
+
+- [x] **28D.1 Direct acquisition.** A [direct external factory](language/syntax.md#direct-resource-field-construction) can initialize a closed, independent embedded resource inside `unsafe`. Meo checks the exact release contract and revalidates the destination before borrowing arguments or calling C.
+- [x] **28D.2 Worker lifetime.** [`NativeBuffer.runAsync`](language/async-runtime.md#package-operations-789) can borrow an independent resource field inside `unsafe`. Closing the field revokes delivery. Native release waits for the worker's last access. Reopening starts a separate generation.
+- [x] **28D.3 Standard packages.** Revision 68 removes all 12 transfers from hash, filesystem, paths, process, TLS and TOML. The public APIs are unchanged. A [regression check](../tests/harness/phase28d.py) scans all standard package sources.
+- [x] **28D.4 Verification.** Windows x64, Linux x64 through WSL and experimental macOS arm64 passed the quick tier, 773 rejection cases, 14 installed package projects, final-value tests and the native owner, view, flow and deferred-worker suites.
+
+The [CLI project and allocation probes](guides/verification.md#lightweight-development-suite)
+checked release and debug builds, rollback after 11 rejections, partial
+construction, duplicate worker arguments, expiry during argument evaluation,
+busy reads, cancellation and reopening. Each host released 10 of 10 handles
+in the lifetime scenario. Both failure modes at all 32 measured allocation
+points ended with zero tracked bytes and no pending operations. Retry passed.
+
+Linux and macOS each passed four rounds of simultaneous loopback HTTP and
+HTTPS requests. TLS recovery released all four owners on each host and
+returned all borrowed bytes. Windows used the offline REST checks. Windows
+live TCP, the 24A quarantine case and the 10.10 rerun stayed excluded.
+
+## Phase 29 — Classes, abstract classes and inheritance
+
+The [design decisions and verification](guides/phase-29.md) cover fresh
+construction, exact runtime types for copies, method dispatch and cleanup.
+The [regression project](../tests/harness/phase29.py) exercises these rules
+across modules and checks rejection, rollback and allocation failures.
+
+Preserve [permanent ownership](language/ownership.md#3-ownership-and-lifetime).
+Every object must have one owner in an acyclic tree rooted in a scope or
+isolate. Base and interface views share the same weak control block.
+Construct children in their destination without moving an existing owner.
+Keep constructor `this` from escaping, prohibit virtual calls on unfinished
+objects and release derived fields before base fields on every exit.
+
+- [x] **29.1 Polymorphic ownership.** Extended fresh construction through a base type to local and embedded owners.
+  - [x] **29.1.1** Support `Animal s_pet = new Dog()` for concrete and abstract bases. Require a concrete, compatible constructor and retain the actual type for dispatch and cleanup.
+  - [x] **29.1.2** Apply the same rule to `Animal e_pet`. Test replacement by a different subclass, weak expiry and failed construction that leaves the previous child intact.
+- [x] **29.2 Embedded collections.** Exercise a `List<embed Widget>` containing fresh `Button` and `TextBox` instances. Allow concrete subclass construction for class keys and values in maps and elements in sets. Keep collection types invariant. Check dispatch, removal, replacement where supported and cleanup of each concrete type.
+- [x] **29.3 Class copies and identity.** Enforce [exact runtime types for copies](language/syntax.md#class-copies).
+  - [x] **29.3.1** Reproduced lost derived state through a weak base view. A mismatched live root or embedded child now raises `InvalidCastException`. Retained native resource exclusions. Reviewed the separate [identity opt-out](guides/phase-29.md#copy-sources).
+  - [x] **29.3.2** Allow constructor arguments in `new Customer.copy(w_customer) ?? new Customer(0)`. Evaluate the fallback only for an absent or expired source. A failed copy must unwind and report its error.
+- [x] **29.4 Overloads.** Use the [function argument-count rule](language/syntax.md#function-overloads-and-named-parameters) for class methods and constructors.
+  - [x] **29.4.1** Select constructors by argument count, including `super(...)`, named arguments, `final` initialization and cleanup after a throwing constructor.
+  - [x] **29.4.2** Select methods by argument count. Resolve inherited overloads and ambiguity before virtual dispatch. Keep overrides explicit and interface contracts intact.
+- [x] **29.5 Base method calls.** Use `super?.method(...)` to call a concrete base implementation on the same weak receiver. Revalidate after argument evaluation and reject calls to bodyless methods. Keep `super(...)` first in derived constructors when explicit.
+- [x] **29.6 Visibility across inheritance.** Exercise the [member access rules](language/syntax.md#protected-and-virtual-members) across modules.
+  - [x] **29.6.1** Scope private names to the declaring class so adding a private base member cannot break a subclass. Preserve checks against hiding public or protected members.
+  - [x] **29.6.2** Allow a protected method to become public in an override. Reject narrower visibility.
+  - [x] **29.6.3** In a subclass, require a receiver typed as that subclass or a descendant. Reject protected access through base and sibling receivers.
+- [x] **29.7 Value field initialization.** Run declaration initializers for mutable instance values in declaration order after base construction and before the constructor body. Test declaration order, exceptions and interaction with [final values](language/syntax.md#final-values).
+- [x] **29.8 Documentation and verification.** Added project checks to the quick tier and a separate fault sweep.
+  - [x] **29.8.1** Reconcile [abstract method guidance](language/syntax.md#abstract-classes-and-interfaces) with [generic dispatch](../tests/fixtures/generic_virtual.meo), overload guidance with current rejection cases, and the [copy guide](language/class-copy-and-field-prefixes.md) with [derived and generic copy tests](../tests/harness/class_copy.py). Preserve historical decisions.
+  - [x] **29.8.2** For each changed rule, create a real project with `meo create cli`, check, build and run it in release and debug. Verify rejected programs report the source location and preserve the previous executable. Run Windows x64 and WSL Linux x64 sequentially and report experimental macOS arm64 separately.
+  - [x] **29.8.3** Trace ownership through construction, replacement, copying, cancellation and destruction. Exercise success, rejection, exceptions and allocation failure with zero live tracked allocations and balanced native releases. Verify weak expiry and exactly-once cleanup through base and interface views.

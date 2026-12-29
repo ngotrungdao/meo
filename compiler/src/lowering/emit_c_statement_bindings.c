@@ -4,6 +4,7 @@
 #include "../codegen/c/emit_c_callable.h"
 #include "../codegen/c/emit_c_closure.h"
 #include "../codegen/c/emit_c_names.h"
+#include "../codegen/c/emit_c_literals.h"
 #include "../codegen/c/emit_c_types.h"
 #include "../codegen/c/emit_c_values.h"
 
@@ -219,6 +220,48 @@ static void finish_owner(EmitCContext *ctx, const char *boundary, const char *ow
     fprintf(ctx->output, "    meo_track_owner(&%s, (MeoObject *)%s);\n", owner, value);
 }
 
+/* Local slots are already registered. For an embedded destination, argument
+   evaluation may invalidate the receiver or open the field through an alias.
+   Recheck both before entering C and acquire directly into that field. */
+void emit_c_resource_factory(EmitCContext *ctx, Expression *factory, Function *opener,
+                             const char *slot, Binding *field, const char *parent) {
+    opener->external_called = 1;
+    NativeBorrow *borrows = NULL;
+    const char *boundary = field ? emit_c_lowering_cleanup_mark(ctx) : NULL;
+    const char *arguments = emit_c_lowering_native_arguments(ctx, NULL, factory->arguments, opener, "", &borrows, parent);
+    const char *resource = slot;
+    if (field) {
+        Function *release = field->native_resource_release;
+        const char *callback = emit_c_resource_callback(release);
+        int status = release->parameters->native_release_nonzero;
+        resource = emit_c_format("meo_factory_field_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    meo_native_resource_prepare_field((MeoObject *)%s, &%s, %s, %s);\n"
+                             "    MeoNativeResource *%s = (MeoNativeResource *)%s;\n"
+                             "    if (%s->handle) { fputs(\"MEO native resource field is already open\\n\", stderr); meo_cleanup_and_exit(); }\n",
+                parent, slot, status ? "NULL" : callback, status ? callback : "NULL",
+                resource, slot, resource);
+    }
+    const char *call = emit_c_commit_native_transfer(ctx, factory->arguments, opener,
+        emit_c_format("%s(%s)", emit_c_function_name(opener), arguments));
+    const char *result = emit_c_format("meo_native_factory_result_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    void *%s = (void *)%s;\n", result, call);
+    const char *output_error = emit_c_acquire_native_outputs(ctx, factory->arguments, opener, borrows, result);
+    const char *result_alias = emit_c_guard_native_factory_result(ctx, factory->arguments, opener, result);
+    /* No fallible work between acquiring a distinct handle and owning it. */
+    fprintf(ctx->output, "    if (!%s) meo_native_resource_acquire(%s, %s);\n", result_alias, resource, result);
+    fprintf(ctx->output, "    if (%s) { fputs(\"MEO native factory result aliases a borrowed NativeResource handle\\n\", stderr); meo_cleanup_and_exit(); }\n", result_alias);
+    if (output_error)
+        fprintf(ctx->output, "    if (%s) { fputs(\"MEO native owned output aliases an owned handle\\n\", stderr); meo_cleanup_and_exit(); }\n", output_error);
+    emit_c_validate_native_borrows(ctx, factory->arguments, opener, borrows);
+    if (field) {
+        /* Array staging may register cleanup entries inside the guard.
+           Retire them before those C locals leave scope. If skipped, the
+           enclosing assignment still owns the argument temporaries. */
+        emit_c_lowering_cleanup_to(ctx, boundary);
+        fputs("    }\n", ctx->output);
+    }
+}
+
 static void emit_resource_local(EmitCContext *ctx, Statement *s) {
     Expression *factory = s->value->arguments;
     Expression *input = s->runtime_constructor == RT_NATIVE_RESOURCE && factory &&
@@ -231,25 +274,10 @@ static void emit_resource_local(EmitCContext *ctx, Statement *s) {
         Function *opener;
         closer = resolve_resource_factory(s, &opener);
         emit_c_resource_contract(ctx, closer);
-        if (opener)
-            opener->external_called = 1;
         emit_c_resource_owner(ctx, closer, owner, resource);
         if (opener) {
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-            NativeBorrow *borrows = NULL;
-            const char *arguments = emit_c_lowering_native_arguments(ctx, NULL, factory->arguments, opener, "", &borrows);
-            const char *call = emit_c_commit_native_transfer(ctx, factory->arguments, opener,
-                emit_c_format("%s(%s)", emit_c_function_name(opener), arguments));
-            const char *result = emit_c_format("meo_native_factory_result_%d", ++ctx->temporary_id);
-            fprintf(ctx->output, "    void *%s = (void *)%s;\n", result, call);
-            const char *output_error = emit_c_acquire_native_outputs(ctx, factory->arguments, opener, borrows, result);
-            const char *result_alias = emit_c_guard_native_factory_result(ctx, factory->arguments, opener, result);
-            /* No fallible work between acquiring a distinct handle and owning it. */
-            fprintf(ctx->output, "    if (!%s) meo_native_resource_acquire(%s, %s);\n", result_alias, resource, result);
-            fprintf(ctx->output, "    if (%s) { fputs(\"MEO native factory result aliases a borrowed NativeResource handle\\n\", stderr); meo_cleanup_and_exit(); }\n", result_alias);
-            if (output_error)
-                fprintf(ctx->output, "    if (%s) { fputs(\"MEO native owned output aliases an owned handle\\n\", stderr); meo_cleanup_and_exit(); }\n", output_error);
-            emit_c_validate_native_borrows(ctx, factory->arguments, opener, borrows);
+            emit_c_resource_factory(ctx, factory, opener, resource, NULL, NULL);
             emit_c_lowering_cleanup_to(ctx, boundary);
         }
     } else if (input->kind == FIELD) {
@@ -351,10 +379,10 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     Class *class_type = s->runtime_type ? NULL : reference_class(s->class_name, s->list_type);
     const char *type_name;
     const char *owner_name;
-    if (!s->list_type && !s->runtime_type)
-        require_concrete(class_type);
+    Class *actual = s->runtime_type ? NULL : reference_class(s->constructor, s->list_constructor);
+    if (!s->list_type && !s->runtime_type) require_concrete(actual);
     if (s->runtime_constructor != s->runtime_type || s->list_constructor != s->list_type ||
-        (!s->runtime_type && reference_class(s->constructor, s->list_constructor) != class_type))
+        (!s->runtime_type && (s->list_type ? actual != class_type : !is_subclass(actual, class_type))))
         fail("constructor must match %s '%s'", s->list_type ? "list type" : "class",
              s->runtime_type ? reference_traits(0, s->runtime_type).name :
              emit_c_lowering_reference_type_name(class_type, s->list_type));
@@ -362,6 +390,9 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     owner_name = emit_c_name("meo_owner_", name);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *arguments;
+    const char *instance = emit_c_name("meo_v_", name);
+    if (actual != class_type)
+        instance = emit_c_format("((%s *)%s)", emit_c_symbol("meo_class_", actual->name), instance);
     Binding *copy_source = NULL;
     int weak_copy = 0;
     if (s->copy_constructor) {
@@ -383,15 +414,8 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         arguments = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, size, INTEGER)).code;
     } else {
         if (!s->list_type && class_type)
-            s->value->direct_call = class_type->constructor;
-        arguments = emit_c_lowering_constructor_arguments(ctx, class_type, s->list_type, s->value->arguments);
-    }
-    bind_declaration(s, OBJECT, class_type);
-    if (!s->list_type && class_type) {
-        s->resource_class = class_type;
-        meo_context->locals->local_owner = s;
-        if (!class_type->constructor && !class_type->base)
-            s->local_class = class_type;
+            s->value->direct_call = class_constructor(actual, s->value->arguments);
+        arguments = emit_c_lowering_constructor_arguments(ctx, actual, s->list_type, s->value->arguments);
     }
     fprintf(ctx->output, "    %sMeoOwner %s;\n", emit_c_internal_local(ctx), owner_name);
     if (weak_copy) {
@@ -403,14 +427,23 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         fprintf(ctx->output, "    if (%s) {\n", target);
         fprintf(ctx->output, "        %s = meo_new_owner(&%s, &%s_type);\n",
                 value_name, owner_name, type_name);
-        fprintf(ctx->output, "        %s(%s, %s);\n",
-                emit_c_symbol("meo_copy_fields_", class_type->name), value_name, target);
+        fprintf(ctx->output, "        %s(%s, %s, %s, %d, 1);\n",
+                emit_c_symbol("meo_copy_fields_", class_type->name), value_name, target,
+                emit_c_quoted_source_path(s->token.path), s->token.line);
         fputs("    } else {\n", ctx->output);
+        Expression *fallback = s->copy_fallback;
+        const char *temps = emit_c_lowering_cleanup_mark(ctx);
+        arguments = emit_c_lowering_constructor_arguments(ctx, class_type, 0, fallback->arguments);
         fprintf(ctx->output, "        %s = meo_new_owner(&%s, &%s_type);\n",
                 value_name, owner_name, type_name);
         emit_c_lowering_class_field_defaults(ctx, class_type, value_name);
-        if (class_type->constructor)
-            emit_c_lowering_call_constructor(ctx, class_type, value_name, arguments);
+        if (class_type->constructor) {
+            emit_c_lowering_call_constructor(ctx, class_constructor(class_type, fallback->arguments), value_name, arguments);
+            flow_invalidate_receiver();
+        }
+        /* Fallback argument guards have block lifetime. Unwind them before
+           leaving this branch, keeping the new root registered outside. */
+        finish_owner(ctx, temps, owner_name, value_name);
         fputs("    }\n", ctx->output);
     } else {
         if (s->runtime_type == RT_NATIVE_BUFFER)
@@ -426,17 +459,26 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         else
             fprintf(ctx->output, "    %s *%s = %s(&%s, &%s_type);\n",
                     s->list_type ? "MeoEmbeddedList" : type_name, emit_c_name("meo_v_", name),
-                    s->list_type ? "meo_list_new_owner" : "meo_new_owner", owner_name, type_name);
+                    s->list_type ? "meo_list_new_owner" : "meo_new_owner", owner_name,
+                    actual == class_type ? type_name : emit_c_symbol("meo_class_", actual->name));
         if (copy_source)
-            fprintf(ctx->output, "    %s(%s, %s);\n", emit_c_symbol("meo_copy_fields_", class_type->name),
-                    emit_c_name("meo_v_", name), emit_c_name("meo_v_", copy_source->name));
+            fprintf(ctx->output, "    %s(%s, %s, %s, %d, 1);\n", emit_c_symbol("meo_copy_fields_", class_type->name),
+                    emit_c_name("meo_v_", name), emit_c_name("meo_v_", copy_source->name),
+                    emit_c_quoted_source_path(s->token.path), s->token.line);
         else if (!s->list_type && class_type)
-            emit_c_lowering_class_field_defaults(ctx, class_type, emit_c_name("meo_v_", name));
+            emit_c_lowering_class_field_defaults(ctx, actual, instance);
+    }
+    bind_declaration(s, OBJECT, class_type);
+    if (!s->list_type && class_type) {
+        s->resource_class = actual;
+        meo_context->locals->local_owner = s;
+        if (actual == class_type && !actual->constructor && !actual->base)
+            s->local_class = class_type;
     }
     if (class_type && class_type->channel_message)
         fprintf(ctx->output, "    meo_channel_init(%s, %s);\n", emit_c_name("meo_v_", name), arguments);
-    if (!s->list_type && class_type && class_type->constructor && !s->copy_constructor) {
-        emit_c_lowering_call_constructor(ctx, class_type, emit_c_name("meo_v_", name), arguments);
+    if (!s->list_type && actual && actual->constructor && !s->copy_constructor) {
+        emit_c_lowering_call_constructor(ctx, s->value->direct_call, instance, arguments);
         flow_invalidate_receiver();
     }
     finish_owner(ctx, boundary, owner_name, emit_c_name("meo_v_", name));

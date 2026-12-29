@@ -1,0 +1,78 @@
+import std.console { print };
+
+extern "C" c_owned uint8 field_open(int64 v_value);
+extern "C" void field_drop(c_inout uint8 v_item);
+extern "C" int64 field_opens();
+extern "C" int64 field_drops();
+extern "C" int64 field_started();
+extern "C" void field_resume();
+extern "C" int64 field_work(c_inout uint8 v_data, int64 v_size, c_in uint8 v_item, NativePtr v_context);
+
+exception Failed {}
+exception Wrong { int64 v_line; }
+void verify(bool v_ok, int64 v_line) {
+    if (!v_ok) { throw Wrong(v_line); }
+}
+
+void waitStarted(int64 v_ticket) {
+    unsafe {
+        int64 v_tries = 0;
+        while (field_started() < v_ticket && v_tries < 1000) {
+            yield(1);
+            v_tries = v_tries + 1;
+        }
+        verify(field_started() == v_ticket, 9);
+    }
+}
+
+class Box {
+    NativeResource<field_drop> e_item;
+    constructor(int64 v_value) {
+        unsafe { this.e_item = new NativeResource(field_open(v_value), field_drop); }
+        if (v_value == 7) { throw Failed(); }
+    }
+    void open(int64 v_value) {
+        unsafe { this?.e_item = new NativeResource(field_open(v_value), field_drop); }
+    }
+    void close() { this?.e_item.close(); }
+    int64 read() {
+        NativeBuffer s_bytes = new NativeBuffer(1);
+        unsafe {
+            int64 v_code = s_bytes.runAsync(field_work, this?.e_item, -1);
+            if (v_code != 1) { return v_code; }
+        }
+        return s_bytes[0];
+    }
+}
+
+class Parent { Box e_box; }
+int64 discard(Parent w_parent) {
+    w_parent?.e_box = null;
+    return 50;
+}
+
+void exercise() {
+    {
+        Box s_box = new Box(0);
+        verify(!s_box.e_item.isOpen(), 1);
+        s_box.open(42);
+        verify(s_box.read() == 42, 2);
+        s_box.close();
+        s_box.close();
+        s_box.open(43);
+        verify(s_box.read() == 43, 3);
+    }
+    bool v_failed = false;
+    try { Box s_bad = new Box(7); }
+    catch (Failed v_error) { v_failed = true; }
+    verify(v_failed, 4);
+
+    // Argument evaluation destroys the destination. The factory must not run.
+    Parent s_parent = new Parent();
+    s_parent.e_box = new Box(0);
+    Box w_box = s_parent.e_box;
+    unsafe {
+        w_box?.e_item = new NativeResource(field_open(discard(s_parent)), field_drop);
+        verify(w_box == null && field_opens() == 3 && field_drops() == 3, 5);
+    }
+}

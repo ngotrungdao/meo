@@ -54,13 +54,14 @@ being an object owner. A binding's prefix alone cannot describe its lifetime.
 | Scalars, enums, flags, strings, eligible structs and nullable values | `v_` | Value | Value | Value |
 | Concrete class, including `native.Utf8Decoder` and `process.ChildProcess` | `s_` or `w_` | `e_` or `w_` | Weak only | Fresh `s_` or weak |
 | Interface | Weak | Weak | Weak | Weak |
-| Abstract class | Weak or concrete subtype owner | Weak, no direct construction | Weak | Weak or fresh concrete subtype |
+| Abstract class | Weak or fresh concrete subtype owner | Weak or embedded concrete subtype | Weak | Weak or fresh concrete subtype |
 | List, map, set | `s_` or `w_` | Embedded or weak | Weak or copyable embedded collection | Fresh strong or weak |
 | Capturing closure environment | Strong | Embedded | No owner | No owner |
 | Callable handle, including bound method | Value or weak handle | Value handle | Value handle | Value handle |
 | NativeResource | Strong | Embedded with exact typed contract | No | No |
 | NativeBuffer, NativeView, NativeCallback | Strong local | No | No | No |
-| TCP listener/stream | Strong local | No | No | No |
+| TCP listener | Strong local | No | No | No |
+| TCP stream | Strong local | No | No | Only direct acceptance into an [embedded static map entry](syntax.md#static-tcp-stream-maps) in the experimental compiler |
 | NativePtr, NativeConstPtr | Opaque address value | No | No | No |
 | Task, Isolate | Strong or weak | Embedded or weak | Weak only | No owner |
 | Channel | Strong only | No | No | No |
@@ -90,7 +91,7 @@ being an object owner. A binding's prefix alone cannot describe its lifetime.
 | Strong object, collection or closure | No ordinary copy; an eligible plain-data class may use explicit `new Class.copy(source)` | No | No | Scope or isolate cleanup |
 | Weak reference or callable handle | Handle only | Mutable slot | No | Target may expire independently |
 | Embedded object | No | Fresh child or removal where supported | No | Destroy displaced subtree |
-| NativeResource owner slot | No | Checked acquisition or transfer | Matching contract only | Close once per generation |
+| NativeResource owner slot | No | Checked acquisition or transfer | Inside `unsafe` with matching contract | Close once per generation |
 | Weak resource parameter | No escape | No | No | Caller retains release duty |
 | Buffer, view, callback or I/O owner | No | No ordinary rebinding | No | Type-specific close or invalidation |
 | Task, isolate or channel owner | No | No ordinary rebinding | No | Cancellation or shutdown protocol |
@@ -101,7 +102,10 @@ Changing a field or collection's contents is independent of rebinding its
 owner. A resource move leaves the source closed. A permitted move preserves
 live views of the moved handle. Close invalidates old views before release.
 Outstanding backend access may defer physical release and delay shutdown.
-See [explicit transfers](syntax.md#explicit-resource-transfers) and
+An independent field can acquire a [fresh factory result](syntax.md#direct-resource-field-construction)
+while closed. A worker may use the open handle under a checked
+[`runAsync` borrow](async-runtime.md#package-operations-789). The field keeps
+its release obligation. See [explicit transfers](syntax.md#explicit-resource-transfers) and
 [outstanding operations](ownership.md#outstanding-asynchronous-operations).
 
 The explicit exception is a fresh class copy, not a second owner for the
@@ -144,7 +148,7 @@ Runtime-backed collection tags still require separate classification in
 | Class or interface | Weak | Explicit weak result |
 | Collection | Weak with matching shape and ownership | No general collection result |
 | Callable | Handle | Handle, never a capturing environment owner |
-| NativeResource | Synchronous weak access under a concrete contract | Explicit transfer under a matching contract |
+| NativeResource | Synchronous weak access under a concrete contract | Explicit transfer inside `unsafe` under a matching contract |
 | NativeBuffer | [Scoped read-only or mutable access](syntax.md#scoped-buffer-parameters) | No owner result |
 | NativeView, NativeCallback, I/O owner | No ordinary owner parameter | No owner result |
 | NativePtr, NativeConstPtr | Address value | Address value |

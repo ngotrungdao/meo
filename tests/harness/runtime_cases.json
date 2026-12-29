@@ -331,6 +331,14 @@
         "RuntimeValidation": true
     },
     {
+        "Name": "async_package",
+        "Sources": ["modules\\async_package\\main.meo"],
+        "Workers": 1,
+        "Output": "hello worker\nhello\nstarted\ncleanup\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "async_file",
         "Sources": ["modules\\async_file\\main.meo"],
         "Workers": 1,
@@ -556,6 +564,28 @@
         "Output": "retained result\nMEO isolate stack charge exhausted\nroot cleanup\npeer cleanup",
         "Unordered": true,
         "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "task_cycle",
+        "Workers": 1,
+        "Output": "MEO cyclic task await",
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "scheduler_turns",
+        "Workers": 1,
+        "Output": "true\ntrue\n64\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "scheduler_two",
+        "Sources": ["scheduler_turns.meo"],
+        "Workers": 2,
+        "Output": "true\ntrue\n64\ntrue",
+        "Status": 0,
         "RuntimeValidation": true
     },
     {

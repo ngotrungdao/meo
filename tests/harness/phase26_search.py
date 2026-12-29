@@ -93,13 +93,14 @@ def project(compiler, root):
     return app
 
 
-def ledger(compiler, root, app):
+def ledger(compiler, root, app, exhaustive=False):
     invoke(root, compiler, "--emit-c", SOURCE, root / "program.c")
     # The 4,096-hit rejection case needs the ledger's 32,768-slot profile.
     probe, env = compile_probe(SimpleNamespace(compiler=compiler, root=root), "tracked",
         ROOT / "tests/fixtures/allocation_probe.c", compiler.parent / "stdlib", os.name != "nt",
         "-DMEO_RUNTIME_VALIDATE", "-DMEO_REPORT_LIVE_BYTES", "-DMEO_COUNT_ATTEMPTS", "-DMEO_AST_PROFILE",
-        "-DMEO_TRACK_REALLOC", "-DPROCESS_ARGUMENT_PROBE", "-DMEO_AUTHOR_PROBE", "-DMEO_TEST_INTERRUPT")
+        "-DISOLATE_PROBE", "-DPROCESS_ARGUMENT_PROBE", "-DMEO_AUTHOR_PROBE", "-DMEO_TEST_INTERRUPT",
+        "-DMEO_REPORT_DENIAL")
     env.pop("MEO_DENY", None)
     env.pop("MEO_REPEAT", None)
 
@@ -133,20 +134,26 @@ def ledger(compiler, root, app):
     print(f"PASS signal and timeout cleanup, peak={peak} bytes, final=0", flush=True)
     # Sample early, middle and final allocations in the complete directory run.
     sites = sorted({1, 2, count - 1, count, *(count * i // 16 for i in range(1, 16))})
+    if exhaustive:
+        sites = range(1, count + 1)
+    print(f"Checking {len(sites)} of {count} allocation positions", flush=True)
     for site in sites:
         for mode in ("once", "repeat"):
             p = run(QUERY, MEO_DENY=str(site), MEO_REPEAT=mode)
-            require(p.returncode in (1, 2) and not p.stdout, (site, mode, p))
+            require(f"denied allocation {site}".encode() in p.stderr.splitlines() and
+                    p.returncode in (1, 2) and not p.stdout, (site, mode, p))
     retry = run(QUERY)
     require(retry.returncode == 0 and json.loads(retry.stdout) == EXPECTED, retry)
-    print(f"PASS {len(sites) * 2} sampled allocation failures, zero live bytes and retry", flush=True)
+    print(f"PASS {len(sites) * 2} allocation failures, zero live bytes and retry", flush=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    compiler = parser.parse_args().compiler.resolve()
+    parser.add_argument("--exhaustive", action="store_true", help="opt in to both denials at every observed position")
+    args = parser.parse_args()
+    compiler = args.compiler.resolve()
     with tempfile.TemporaryDirectory(prefix="Meo search ") as tmp:
         root = Path(tmp).resolve()
         app = project(compiler, root)
-        ledger(compiler, root, app)
+        ledger(compiler, root, app, args.exhaustive)

@@ -38,7 +38,7 @@ static int prepare_dispatches(void) {
                 !reference_assignable(class_type, root->owner) ||
                 generic_implementation(root, class_type))
                 continue;
-            Function *template = find_method(class_type, root->name.text);
+            Function *template = method_at_arity(class_type, root->name.text, parameter_count(root));
             if (!template || !template->generic_template) {
                 locate(root->name);
                 fail("missing generic implementation of method '%s'", root->name.text);
@@ -749,6 +749,14 @@ static int builtin_arguments(Expression *e) {
     int tag = receiver ? receiver->list_type : 0;
     if (!tag)
         return 0;
+    if (map_or_set_tag(tag) && map_type(tag)->stream_value && equal(e->token.text, "insert")) {
+        resolve_builtin_method(e, receiver);
+        Expression *factory = e->arguments->next;
+        discover(e->arguments, INTEGER, NULL);
+        discover(factory->left, INVALID, NULL);
+        if (factory->arguments) discover(factory->arguments, INTEGER, NULL);
+        return 1;
+    }
     if (meo_context->report) {
         BuiltinMethod method = resolve_builtin_method(e, receiver);
         require_collection_arguments(e, tag, method.operation);
@@ -856,6 +864,17 @@ static void discover(Expression *e, Type expected, Class *weak) {
         discover_index(e, NULL);
         return;
     case METHOD:
+        if (indexed_stream_map(e)) {
+            discover(e->left->left, INVALID, NULL);
+            discover(e->left->right, INTEGER, NULL);
+            resolve_builtin_method(e, indexed_stream_map(e));
+            discover(e->arguments, INVALID, NULL);
+            for (Expression *a = e->arguments->next; a; a = a->next)
+                discover(a, INTEGER, NULL);
+            if (meo_context->effect_discovery) sema_effects_suspension(e->token.text);
+            flow_invalidate_receiver();
+            return;
+        }
         discover(e->left, INVALID, NULL);
         {
             Binding *channel = e->left->kind == VARIABLE ? find_local(e->left->token.text) : NULL;
@@ -926,7 +945,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
         }
         if (!e->list_type && !e->runtime_type) {
             Class *owner = require_class(e->token);
-            target = owner->constructor;
+            target = class_constructor(owner, e->arguments);
             if (meo_context->report && !target && !owner->channel_message && !owner->task_result)
                 require_default_constructor(e->arguments);
         } else if (meo_context->report && e->list_type) {
@@ -1059,18 +1078,29 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
         case OBSERVE: {
             Class *owner = NULL;
             Type type = declaration_type(s, &owner);
-            if (s->kind == OWN && owner && s->constructor.text)
+            Class *actual = owner;
+            if (s->kind == OWN && owner && s->constructor.text) {
+                if (!s->list_type && !s->runtime_type) {
+                    actual = require_class(s->constructor);
+                    if (meo_context->report) require_concrete(actual);
+                    if (!s->copy_constructor && !is_subclass(actual, owner))
+                        fail("constructor must match class '%s'", owner->name.text);
+                }
                 semantic_observe(MEO_SEMANTIC_CLASS_REFERENCE, &s->constructor,
-                                 INVALID, owner, NULL);
+                                 INVALID, actual, NULL);
+            }
             if (meo_context->effect_discovery && s->kind == OWN && owner && !s->list_type) {
-                s->resource_class = owner;
+                s->resource_class = actual;
                 if (meo_context->report) {
                     /* Analysis has no lowering pass to record every alias.
                        Prove field stability before using an initial closed state. */
                     s->owner_exposed = 1;
-                    if (!owner->constructor && !owner->base) s->local_class = owner;
+                    if (actual == owner && !owner->constructor && !owner->base) s->local_class = owner;
                 }
             }
+            if (meo_context->report && s->kind == OBSERVE && s->list_type &&
+                s->value && s->value->kind == VARIABLE)
+                checked_reference_source(s->value, owner, s->list_type);
             ReadyOp *factory_op = NULL;
             if ((meo_context->effect_discovery || meo_context->report) &&
                 s->kind == OWN && ready_owner(s->runtime_type)) {
@@ -1136,9 +1166,10 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                 if (arg) fail("too many arguments for %s", factory_op->name);
             } else if (s->copy_constructor) {
                 class_copy_source(s, owner);
+                if (s->copy_fallback) discover(s->copy_fallback, OBJECT, owner);
             } else if (s->kind == OWN && s->constructor.text &&
                        (meo_context->report || meo_context->effect_discovery || needs_expression(s->value))) {
-                Function *ctor = owner && !s->list_type ? owner->constructor : NULL;
+                Function *ctor = actual && !s->list_type ? class_constructor(actual, s->value->arguments) : NULL;
                 if (meo_context->report && !ctor && !s->runtime_type &&
                     !(owner && (owner->channel_message || owner->task_result)))
                     require_default_constructor(s->value->arguments);
@@ -1173,7 +1204,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                         release = callee->result_release;
                 }
             }
-            if (s->kind == OWN && (release || (owner && owner->constructor)))
+            if (s->kind == OWN && (release || (actual && actual->constructor)))
                 flow_invalidate_receiver();
             if (meo_context->effect_discovery && s->kind == OWN &&
                 s->runtime_type == RT_NATIVE_RESOURCE && release)
@@ -1202,8 +1233,14 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             if (dest->final_read) fail("cannot assign to module final");
             Binding *binding = dest->kind == VARIABLE ? find_local(dest->token.text) : NULL;
             int visit = needs_visit(s->value);
-            if (dest->kind == FIELD && (meo_context->current_this_live || visit))
+            if (dest->kind == FIELD && (meo_context->current_this_live || visit || meo_context->report))
                 binding = resolve_field(dest);
+            if (binding && binding->native_resource_contract.text && s->value->kind == NEW_OBJECT &&
+                s->value->runtime_type == RT_NATIVE_RESOURCE) {
+                resolve_resource_field_factory(s->value, binding);
+                if (meo_context->effect_discovery)
+                    sema_effects_native(binding->native_resource_release);
+            }
             if (meo_context->report) {
                 if (dest->kind == FIELD)
                     require_field_write(dest, binding);
@@ -1226,6 +1263,13 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             }
             if (visit)
                 discover_value(s->value, binding ? binding->type : INVALID, binding ? binding->class_type : NULL);
+            if (meo_context->report && binding && binding->type == EMBEDDED && binding->class_type &&
+                !binding->runtime_type && !binding->list_type && !binding->class_type->task_result &&
+                !binding->callable_signature && !(s->value->kind == LITERAL && equal(s->value->token.text, "null"))) {
+                if (!matches_embedded_constructor(s->value, binding->class_type, 0))
+                    fail("embedded field '%s' requires new %s() or null", binding->name, binding->class_type->name.text);
+                construction_type(s->value, binding->class_type, 0);
+            }
             if (binding && binding->type == EMBEDDED)
                 flow_invalidate_receiver();
             if (meo_context->effect_discovery && binding && binding->type == WEAK &&
@@ -1265,13 +1309,13 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
         case SUPER:
             if (meo_context->effect_discovery && meo_context->current_class &&
                 meo_context->current_class->base && meo_context->current_class->base->constructor) {
-                Function *base_ctor = meo_context->current_class->base->constructor;
+                Function *base_ctor = class_constructor(meo_context->current_class->base, s->value->arguments);
                 CallArgument *bound = base_ctor->external ? NULL :
                     bind_call_arguments(s->value->arguments, base_ctor, parameter_count(base_ctor));
                 sema_effects_call(NULL, base_ctor, bound);
             }
             arguments(s->value->arguments, meo_context->current_class && meo_context->current_class->base ?
-                      meo_context->current_class->base->constructor : NULL, NULL);
+                      class_constructor(meo_context->current_class->base, s->value->arguments) : NULL, NULL);
             break;
         case IF: {
             discover(s->value, BOOL, NULL);
@@ -1360,7 +1404,7 @@ static void visit_function(Function *function) {
     if (meo_context->current_struct && !function->static_method)
         bind_receiver(function, meo_context->current_struct->type);
     if (meo_context->current_class && !function->static_method) {
-        meo_context->current_this_live = meo_context->current_class->constructor != function;
+        meo_context->current_this_live = !class_initializer(function);
         bind_receiver(function, meo_context->current_this_live ? WEAK : OBJECT);
     }
     Specialization *previous = set_specialization_context(function->generic_instance ? function->generic_instance :
@@ -1400,12 +1444,13 @@ void discover_specializations(void) {
                     !field->initializer->runtime_type) {
                     Class *actual = reference_class(field->initializer->token, 0);
                     if (actual && actual->constructor)
-                        field->initializer->direct_call = actual->constructor;
+                        field->initializer->direct_call = class_constructor(actual, field->initializer->arguments);
                 }
                 if (meo_context->effect_discovery) sema_effects_leave_static();
             }
             set_specialization_context(previous);
-            visit_function(type->constructor);
+            for (Function *ctor = type->constructor; ctor; ctor = ctor->next_constructor)
+                visit_function(ctor);
             for (Function *m = type->methods; m; m = m->next)
                 visit_function(m);
             owner = &type->next;

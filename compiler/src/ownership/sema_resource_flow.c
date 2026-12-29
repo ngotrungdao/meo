@@ -604,7 +604,14 @@ static FlowPath resource_statement(FlowAnalysis *a, FlowPath s, Statement *stmt,
             (e && e->kind == TRANSFER && e->left->kind != VARIABLE))
             flow_join(a, errors, s);
         s = expression(a, s, e, errors);
-        set(f, s, stmt->destination, OPEN);
+        if (e && e->kind == NEW_OBJECT && e->runtime_type == RT_NATIVE_RESOURCE) {
+            /* Arguments can change the destination. A null factory result
+               leaves the original slot closed, even on normal return. */
+            check(f, s, stmt->destination, 1);
+            set(f, s, stmt->destination, UNKNOWN);
+        } else {
+            set(f, s, stmt->destination, OPEN);
+        }
         flow_join(a, &s, skipped);
         break;
     }
@@ -622,7 +629,7 @@ void check_resource_flow(Function *function, Statement *body, ResourceTargets ta
         add_place(&f, NULL, NULL);
         f.places->owner = b->name;
     }
-    if (function->owner && function == function->owner->constructor)
+    if (class_initializer(function))
         fields(&f, NULL, function->owner);
     collect(&f, body);
     if (!f.count) return;
@@ -646,6 +653,6 @@ void check_resource_flow(Function *function, Statement *body, ResourceTargets ta
     Place *p = bad->place;
     locate(bad->site->token);
     fail("NativeResource '%s%s%s' %s", p->owner, p->field ? "." : "", p->field ? p->field : "",
-         bad->output ? "is already open; owned output requires a closed resource" :
+         bad->output ? "is already open. Close it before acquiring another handle" :
          bad->states == MOVED ? "was transferred and is closed" : "is closed");
 }

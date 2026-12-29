@@ -647,7 +647,8 @@ length. Never dereference a zero-length range. Fixed-output adapters can
 then take, in order,
 
 1. Zero or more `c_in T` handles. Supply one distinct strong local
-   `NativeResource` per handle with the matching pointee type. Each must
+   `NativeResource` or [owning field](syntax.md#direct-resource-field-construction)
+   per handle with the matching pointee type. Each must
    be open, independent, idle and owned by this isolate. Each remains
    unavailable to synchronous borrows and moves until final access ends.
 2. An optional `c_inout uint8` and `int64` pair for error bytes and capacity.
@@ -666,6 +667,15 @@ uses `s_data.runAsync(pair_step, s_first, s_second, s_error, v_ms)`.
 The timeout is always last. Failed admission unwinds any handles already
 attached. A close revokes delivery and defers physical release of each
 handle independently. Cancellation never releases storage under a worker.
+
+For a field argument, the calling isolate observes the original resource
+and its generation before evaluating later arguments. It checks the field
+again before admission. For a valid nonzero timeout, an expired receiver,
+closed field or changed generation returns `-3` without starting the worker.
+The worker cannot access the parent. A pending worker also blocks synchronous
+access through an existing native view or bounded string copy. Closing and
+reopening the field cannot deliver an earlier operation's bytes to the new
+generation.
 
 A lone third `NativePtr` preserves the [streaming contract](native-packages.md#scoped-outputs-and-streaming-workers).
 It accepts an optional local error buffer before the timeout for worker

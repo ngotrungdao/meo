@@ -116,8 +116,8 @@ static void enter(InitNode *n, InitNode *parent) {
     } else {
         Function *fn = n->function;
         Class *owner = fn->owner;
-        if (owner && owner->constructor == fn && owner->base && owner->base->constructor)
-            dependency(n, node(NULL, owner->base->constructor), fn->name);
+        if (class_initializer(fn) && owner->base && owner->base->constructor)
+            dependency(n, node(NULL, class_constructor(owner->base, fn->body && fn->body->kind == SUPER ? fn->body->value->arguments : NULL)), fn->name);
         statements(n, fn->body);
     }
 }

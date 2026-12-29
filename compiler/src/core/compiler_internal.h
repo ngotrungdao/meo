@@ -68,7 +68,7 @@ struct Module {
     Token first_use;
     const void *package;
     const void *standard_source;
-    int default_provider;
+    int default_provider, standard_provider;
     const char *native_source, *ready_provider;
     Token ready_origin;
     const char *ready_begin, *ready_end;
@@ -105,6 +105,7 @@ typedef struct {
     unsigned unsafe_depth;
     int generic_class_body;
     int generic_signature_probe;
+    int static_map_root;
     SourceFile *file;
     const char *base;
     size_t base_offset, previous_end;
@@ -277,6 +278,7 @@ typedef struct MapType {
     /* A void value denotes a key-only Set. Map values cannot be void. */
     Type key, value;
     int key_collection, value_collection;
+    RuntimeType stream_value;
     Token declaration;
     Token key_referent_name;
     struct Class *key_referent;
@@ -353,6 +355,7 @@ typedef struct Expression {
     int final_init, final_read;
     struct Binding *static_access;
     struct Function *direct_call;
+    int base_call;
     int exact_receiver;
     struct ConditionCache *condition_cache;
     struct Binding *resource_argument; /* Reuse staged field through native copyback. */
@@ -660,6 +663,7 @@ typedef struct Function {
     struct Function *generic_origin;
     struct GenericImplementation *implementations;
     struct Function *virtual_root;
+    struct Function *next_constructor;
     struct SuspensionNode *suspension;
     struct InitNode *init_node;
     struct Function *next;
@@ -891,6 +895,11 @@ Function *find_function(Token name);
 Function *find_function_with_arity(Token name, unsigned count);
 Function *find_function_call(Expression *call);
 unsigned parameter_count(Function *function);
+unsigned call_arity(Expression *args);
+Function *class_constructor(Class *owner, Expression *args);
+Function *method_at_arity(Class *owner, const char *name, unsigned arity);
+int class_initializer(Function *fn);
+Class *construction_type(Expression *creation, Class *declared, int tag);
 Function *find_method(Class *owner, const char *name);
 int same_function_signature(Function *left, Function *right);
 Function *resolve_method(Expression *e, Binding *receiver);
@@ -933,6 +942,7 @@ typedef struct {
 
 ReferenceKind check_builtin_index(Expression *e, Binding *receiver, int write);
 BuiltinMethod resolve_builtin_method(Expression *e, Binding *receiver);
+Binding *indexed_stream_map(Expression *call);
 Type hint(Expression *e);
 Type primitive_method_result(Expression *call, Type source);
 int callable_may_skip(Expression *call, Binding *binding);
@@ -948,6 +958,7 @@ int same_resource_place(Expression *a, Expression *b);
 void validate_external_call(Expression *call);
 int validate_native_local(Binding *parameter, Binding *local, Token site);
 Function *resolve_resource_factory(Statement *s, Function **opener_out);
+Function *resolve_resource_field_factory(Expression *source, Binding *field);
 void require_resource_transfer(const Binding *source, const char *diagnostic);
 void bind_resource_contract(Binding *binding, Function *release);
 void bind_parameter(Binding *parameter);

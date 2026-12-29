@@ -33,7 +33,7 @@ static MeoNativeStringResult meo_native_copy_utf8z(MeoNativeResource *resource, 
         MeoNativeStringResult result = {0};
         result.reason = MEO_UTF8_CLOSED_RESOURCE; result.offset = -1; return result;
     }
-    return meo_native_pointer_copy_utf8z(resource->handle, bound);
+    return meo_native_pointer_copy_utf8z(meo_native_resource_borrow(resource), bound);
 }
 
 typedef struct MeoUtf8Result {

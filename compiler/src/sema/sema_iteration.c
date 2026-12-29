@@ -2,7 +2,7 @@
 #include "flow.h"
 
 static Function *operation(Class *cursor, const char *name) {
-    Function *method = find_method(cursor, name);
+    Function *method = method_at_arity(cursor, name, 0);
     if (!method || method->parameters || method->static_method || method->protected_member ||
         method->abstract_method || method->generic_template)
         fail("iterator '%s' requires a public parameterless instance method %s()", cursor->name.text, name);
@@ -23,7 +23,9 @@ void validate_iterator(Class *source) {
     locate(source->iterator_name);
     Class *cursor = require_class(source->iterator_name);
     require_concrete(cursor);
-    Binding *arg = cursor->constructor ? cursor->constructor->parameters : NULL;
+    Function *ctor = cursor->constructor;
+    while (ctor && parameter_count(ctor) != 1) ctor = ctor->next_constructor;
+    Binding *arg = ctor ? ctor->parameters : NULL;
     if (!arg || arg->next || arg->type != WEAK || arg->list_type || arg->class_type != source ||
         arg->named_parameter || resource_borrowed(arg))
         fail("iterator '%s' requires one weak constructor parameter of type '%s'",
@@ -66,8 +68,8 @@ static int index_method(Function *method) {
 
 void validate_indexed(Class *source) {
     locate(source->name);
-    Function *get = find_method(source, "get");
-    Function *set = find_method(source, "set");
+    Function *get = method_at_arity(source, "get", 1);
+    Function *set = method_at_arity(source, "set", 2);
     if (!index_method(get) || !index_parameter(get->parameters) || get->parameters->next ||
         !readable_result(get))
         fail("indexed '%s' requires a public get(key) returning a value or weak object", source->name.text);
@@ -88,11 +90,14 @@ Function *index_accessor(Expression *e, Binding *receiver, int write) {
     locate(e->token);
     Class *contract = collection_contract(receiver->class_type, 1);
     if (!contract) fail("user-defined indexing requires an explicit indexed clause");
-    if (write && !find_method(contract, "set"))
+    if (write && !method_at_arity(contract, "set", 2))
         fail("indexed source is read-only");
     Expression call = *e;
     call.kind = METHOD;
     call.token.text = write ? "set" : "get";
+    Expression args[2] = {0};
+    if (write) args[0].next = &args[1];
+    call.arguments = args;
     return resolve_method(&call, receiver);
 }
 
@@ -241,7 +246,7 @@ static int stable_static(Expression *e) {
 
 static int snapshot_dispatch(const SnapshotScope *scope, Expression *e) {
     if (is_this(e->left) && scope->cursor)
-        return snapshot_enqueue(scope->calls, find_method(scope->cursor, e->token.text), scope->cursor);
+        return snapshot_enqueue(scope->calls, method_at_arity(scope->cursor, e->token.text, call_arity(e->arguments)), scope->cursor);
     Class *view = weak_view(scope, e->left);
     if (!view) return 0;
     /* Include every concrete target. Discovery may add implementations,
@@ -249,7 +254,7 @@ static int snapshot_dispatch(const SnapshotScope *scope, Expression *e) {
     int found = 0;
     for (Class *type = meo_context->classes; type; type = type->next) {
         if (type->abstract_class || type->interface_type || !reference_assignable(type, view)) continue;
-        if (!snapshot_enqueue(scope->calls, find_method(type, e->token.text), NULL)) return 0;
+        if (!snapshot_enqueue(scope->calls, method_at_arity(type, e->token.text, call_arity(e->arguments)), NULL)) return 0;
         found = 1;
     }
     return found;
@@ -523,7 +528,7 @@ static Class *declared_call(Expression *e) {
         if (!owner && e->left->kind == VARIABLE && !find_local(e->left->token.text))
             owner = declared_class(NULL, e->left->token);
         if (!owner) return NULL;
-        fn = find_method(owner, e->token.text);
+        fn = method_at_arity(owner, e->token.text, call_arity(e->arguments));
         if (fn && fn->generic_template) sig = generic_method_signature(fn);
     } else if (!fn) {
         if (!e->left || e->left->kind != VARIABLE) return NULL;

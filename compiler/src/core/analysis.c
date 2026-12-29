@@ -473,7 +473,9 @@ static void cursor_scope(MeoCursorQuery *q, Token at) {
         if (c->generated_closure || c->generic_instance || !cursor_visible(at, c->name, c->exported)) continue;
         if (c->interface_type || c->abstract_class)
             cursor_value(q, c->name.text, "type", c->name.text);
-        else cursor_callable(q, c->name.text, "constructor", c->constructor, NULL, NULL);
+        else if (!c->constructor) cursor_callable(q, c->name.text, "constructor", NULL, NULL, NULL);
+        else for (Function *f = c->constructor; f; f = f->next_constructor)
+            cursor_callable(q, c->name.text, "constructor", f, NULL, NULL);
     }
     for (StructType *s = meo_context->structs; s; s = s->next) {
         if (s->generic_instance || !cursor_visible(at, s->name, s->exported)) continue;
@@ -517,8 +519,12 @@ static void cursor_members(MeoCursorQuery *q, Expression *call) {
         if (!owner && !structure) compiler_cursor_defaults(q, type);
     }
     if (q->constructor) {
-        if (owner && !owner->abstract_class && !owner->interface_type && owner->generic_instance)
-            cursor_callable(q, owner->generic_instance->name.text, "constructor", owner->constructor, NULL, NULL);
+        if (owner && !owner->abstract_class && !owner->interface_type && owner->generic_instance) {
+            Function *f = owner->constructor;
+            do {
+                cursor_callable(q, owner->generic_instance->name.text, "constructor", f, NULL, NULL);
+            } while (f && (f = f->next_constructor));
+        }
         if (structure && structure->generic_instance)
             cursor_callable(q, structure->generic_instance->name.text, "constructor",
                             structure->constructor, structure->fields, NULL);
@@ -575,8 +581,9 @@ static int capture_symbols(void *data) {
                                 ANALYSIS_TARGET_FIELD))
                     return 0;
             }
-        if (!capture_function_symbol(symbols, class_type->constructor))
-            return 0;
+        for (Function *ctor = class_type->constructor; ctor; ctor = ctor->next_constructor)
+            if (!capture_function_symbol(symbols, ctor))
+                return 0;
         for (Function *method = class_type->methods; method; method = method->next)
             if (!capture_function_symbol(symbols, method))
                 return 0;

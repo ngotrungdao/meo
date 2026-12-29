@@ -5,6 +5,31 @@ import std.process;
 import std.console { print };
 import std.time;
 
+// Each worker reconstructs and owns its native model. No handle crosses isolates.
+float64 batch(dense.Network v_network, int64 v_start, int64 v_end) {
+    List<float64> s_weights = new List<float64>();
+    s_weights.add(v_network.v_bias.v_x);
+    s_weights.add(v_network.v_hidden.v_first.v_x);
+    s_weights.add(v_network.v_hidden.v_first.v_y);
+    s_weights.add(v_network.v_bias.v_y);
+    s_weights.add(v_network.v_hidden.v_second.v_x);
+    s_weights.add(v_network.v_hidden.v_second.v_y);
+    s_weights.add(v_network.v_offset);
+    s_weights.add(v_network.v_output.v_x);
+    s_weights.add(v_network.v_output.v_y);
+    genann.Model s_worker = new genann.Model(s_weights);
+    float64 v_sum = 0.0;
+    while (v_start < v_end) {
+        float64 v_x = (v_start % 2).toFloat64();
+        float64 v_y = ((v_start / 2) % 2).toFloat64();
+        float64 v_value = s_worker.predict(v_x, v_y);
+        if (v_value != dense.predict(v_network, dense.Vector(v_x, v_y))) { throw genann.ModelError("batch"); }
+        v_sum = v_sum + v_value;
+        v_start = v_start + 1;
+    }
+    return v_sum;
+}
+
 void main() {
     List<float64> s_values = new List<float64>();
     dense.load(process.argumentAt(0) ?? "weights.csv", s_values);
@@ -33,6 +58,11 @@ void main() {
         v_i = v_i + 1;
     }
     if (v_pure != v_native) { throw genann.ModelError("mismatch"); }
+    Isolate<float64> s_left = isolate { return batch(v_ref, 0, 5000); };
+    Isolate<float64> s_right = isolate { return batch(v_ref, 5000, 10000); };
+    float64 v_parallel = await s_left + await s_right;
+    // Grouping the partial sums can change rounding. Each prediction above is checked exactly.
+    if (v_parallel != v_parallel) { throw genann.ModelError("batch total"); }
     s_model.cancel();
     try { s_model.predict(0.0, 0.0); throw genann.ModelError("missed"); }
     catch (genann.ModelError v_cancel) { if (v_cancel.v_reason != "cancelled") { rethrow; } }

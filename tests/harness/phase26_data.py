@@ -56,6 +56,16 @@ def ledger(work, c, vendor):
     check()
     print("PASS", n*2, "allocation failures, two native denials, clean retry", flush=True)
 
+    files[-1] = FIX.parent / "phase28/resources.meo"
+    src.write_text("\n".join(re.sub(r"^module \w+;", "", f.read_text(encoding="utf8"))
+                             for f in files), encoding="utf8")
+    run(work, c, "--emit-c", "--c-header", header, src, work / "program.c")
+    run(work, *toolchain(c), "-I", sql / "native", "-I", ann / "native", "-I", work,
+        "-I", c.parent / "stdlib", "-DMEO_RUNTIME_VALIDATE", "-DMEO_REPORT_LIVE_BYTES",
+        "-DISOLATE_PROBE", "-DMEO_WORKERS=1", "-DPROCESS_ARGUMENT_PROBE",
+        FIX / "data.c", FIX.parent / "allocation_probe.c", sql / "sdk/sqlite.a", "-lm", "-o", exe)
+    print("PASS cancelled database and model owner", check().strip(), flush=True)
+
 
 def service(app, exe, tag, solo=None):
     db = app / (tag + ".db")

@@ -40,6 +40,18 @@ Reading inputs and saving the completed file are separate operations.
 Exit codes are 0 for success, 2 for a handled input, file or HTTP error,
 and 124 for a transfer timeout.
 
+## Two concurrent downloads
+
+```text
+meo run -- pair FIRST_URL SECOND_URL OUTPUT_BASE
+```
+
+Each task owns a separate client and transfer deadline. The first URL
+writes `OUTPUT_BASE.1` and the second writes `OUTPUT_BASE.2`. Reports are
+printed in input order. Each file publishes independently after a complete
+successful response. A failed pair can leave a completed sibling file.
+Only use a common token when both destinations should receive it.
+
 ## Verification
 
 From the repository root, replace `<compiler>` with the installed executable.

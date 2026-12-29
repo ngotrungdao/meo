@@ -297,13 +297,13 @@ NativeResource<release> interrupted() { unsafe {
     try { return transfer s_new; }
     finally { throw Problem(9); }
 } }
-NativeResource<release> chain() { return transfer make(); }
+NativeResource<release> chain() { unsafe { return transfer make(); } }
 int64 badArg() { throw Problem(8); }
-NativeResource<release> withArg(int64 v_arg) { return transfer make(); }
-NativeResource<release> failedArg() {
+NativeResource<release> withArg(int64 v_arg) { unsafe { return transfer make(); } }
+NativeResource<release> failedArg() { unsafe {
     try { return transfer withArg(badArg()); }
     catch (Problem v_problem) { print(v_problem.v_code); return transfer make(); }
-}
+} }
 NativeResource<release> fromField() { unsafe {
     Holder s_holder = new Holder();
     NativeResource s_value = new NativeResource(transfer make());
@@ -648,13 +648,13 @@ void main() {
             ('class H { void f(NativeResource<release> s_r) {} } void main() {}', "w_ name"),
             ('class H { void f(NativeResource<release> w_r) { yield(); } } void main() {}', "may suspend"),
             ('class H { void f(NativeResource<release> w_r) { w_r?.close(); } } void main() {}', "cannot close"),
-            ('class H { NativeResource<release> e_r; NativeResource<release_status> f() { return transfer this?.e_r; } } void main() {}', "contracts do not match"),
-            ('class H { NativeResource<release> e_r; NativeResource<release> f() { return transfer this?.e_r; } } void main() { H s_h = new H(); s_h.f(); }', "explicit transfer"),
+            ('class H { NativeResource<release> e_r; NativeResource<release_status> f() { unsafe { return transfer this?.e_r; } } } void main() {}', "contracts do not match"),
+            ('class H { NativeResource<release> e_r; NativeResource<release> f() { unsafe { return transfer this?.e_r; } } } void main() { H s_h = new H(); s_h.f(); }', "explicit transfer"),
             ('void f(NativeResource<release> w_r) { w_r = null; } void main() {}', "cannot replace"),
             ('void f(NativeResource<release> w_r) { unsafe { refill(w_r); } } void main() {}', "cannot replace"),
             ('void f(NativeResource<release> w_r) { unsafe { consume(transfer w_r, true); } } void main() {}',
              "cannot transfer"),
-            ('NativeResource<release> f(NativeResource<release> w_r) { return transfer w_r; } void main() {}',
+            ('NativeResource<release> f(NativeResource<release> w_r) { unsafe { return transfer w_r; } } void main() {}',
              "cannot transfer"),
             ('void f(NativeResource<release> w_r) { unsafe { NativeResource s_x = new NativeResource(transfer w_r); } } void main() {}',
              "cannot transfer"),
@@ -667,7 +667,7 @@ void main() {
             ('void f(NativeResource<release_const> w_r) {} void main() {}', "mutable borrow requires"),
             ('void g(NativeResource<release> w_y) {} void f(const NativeResource<release> w_x) { g(w_x); } void main() {}',
              "read-only resource"),
-            ('class Box { NativeResource<release> e_r; } void f(NativeResource<release> w_x) { Box s_b = new Box(); s_b.e_r = transfer w_x; } void main() {}',
+            ('class Box { NativeResource<release> e_r; } void f(NativeResource<release> w_x) { Box s_b = new Box(); unsafe { s_b.e_r = transfer w_x; } } void main() {}',
              "cannot transfer"),
             ('void f(NativeResource<release> w_x) { Task<void> s_t = async { print(w_x?.isOpen()); }; } void main() {}',
              "cannot capture"),
@@ -707,7 +707,7 @@ void main() {
             rejections.append((pair + "void main() { unsafe { Pair s_pair = new Pair(); "
                                "Pair s_other = new Pair(); NativeResource s_dst = new NativeResource(null, release); "
                                + escape + " } }", "cannot transfer dependent resource"))
-        rejections.append((pair + "NativeResource<release> bad(Pair w_p) { return transfer w_p?.e_child; } "
+        rejections.append((pair + "NativeResource<release> bad(Pair w_p) { unsafe { return transfer w_p?.e_child; } } "
                            "void main() {}", "cannot transfer dependent resource"))
         for parameters, args, error in [
             ("NativeResource<release> w_x, const NativeResource<release> w_y", "s_a, s_a", "conflicting resource"),

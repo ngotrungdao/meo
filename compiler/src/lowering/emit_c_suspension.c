@@ -125,8 +125,9 @@ void emit_c_note_dispatch_target(Function *root, Function *target) {
 }
 
 int emit_c_exact_receiver(Expression *expression, Binding *receiver) {
-    /* A local owner must be initialized with exactly its declared class.
-       Constructor 'this' may instead belong to a derived instance. */
+    if (expression->base_call) return 1;
+    /* A base-typed owner can dispatch to a suspending override. */
     return receiver->type == OBJECT && !receiver->static_member &&
+           receiver->local_owner && receiver->local_owner->resource_class == receiver->class_type &&
            expression->left->kind == VARIABLE && !equal(expression->left->token.text, "this");
 }

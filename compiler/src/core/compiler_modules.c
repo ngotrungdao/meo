@@ -390,6 +390,7 @@ static Module *provider_module(Token name, const EmbeddedProvider *entry) {
         meo_context->identities = id;
     }
     Module *module = module_in_package(name, id);
+    module->standard_provider = 1;
     if (equal(name.text, standard_defaults)) module->default_provider = 1;
     return module;
 }

@@ -85,13 +85,39 @@ The quick tier currently contains:
 - standard default-binding catalog;
 - versioned distribution manifest;
 - external declaration compatibility;
+- [native transfer boundaries](../../tests/harness/phase28c.py) in a CLI
+  project, including nested callables, release counts and build rollback;
 - non-network async runtime smoke (tasks, channels, atomics, async operations and backends);
 - intentional-leak and failed-build output-preservation negative controls.
 
-The async smoke runs normal fixture outputs and targeted lifecycle probes without
-allocation-fault sweeps. The full counted allocation audit
+The [async smoke](../../tests/harness/async_smoke_tests.py) creates and
+runs a CLI project with a local dependency and checks suspension diagnostics
+and rollback. It also compiles and executes each selected allocation probe,
+checks exit status and output, and runs targeted lifecycle controls before
+skipping the fault sweeps. See the [concurrency audit](concurrency-audit.md)
+for the coverage boundary and the [Phase 28 guide](phase-28.md) for the
+separate project, scheduler and socket ownership checks. The full counted allocation audit
 (`tests/harness/run_runtime_cases.py --async-audit`) and sanitizer lanes remain
 longer regression checks outside the quick tier.
+
+For the [unsafe transfer rule](../language/syntax.md#explicit-resource-transfers),
+use a compiler with revision 68 of the standard library. The CLI test checks
+the same invalid programs through `meo check`, `meo build` and `--emit-c`.
+It runs the previous executable after rejection and rebuilds the repaired
+source. The [owner tests](../../tests/fixtures/native_owner_returns_tests.py)
+exercise allocation failures during typed returns and field replacement.
+The [native transfer suite](../../tests/fixtures/native_transfer_tests.py)
+also runs the owned-output and factory cases.
+
+The [permanent native field project](../../tests/harness/phase28d.py) checks
+that the standard packages contain no transfer expressions. It builds and
+runs in both profiles, checks release counts, closes and reopens a resource
+while a worker is active, and verifies that rejected builds preserve the
+executable. To include the tracked runtime and allocation failure probes, run
+
+```sh
+python -B tests/harness/phase28d.py --compiler dist/meo.exe
+```
 
 ## Negative controls and retained evidence
 

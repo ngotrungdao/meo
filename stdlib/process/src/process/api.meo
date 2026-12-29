@@ -132,11 +132,10 @@ public class ChildProcess {
             v_i = v_i + 1;
         }
         unsafe {
-            NativeResource s_handle = new NativeResource(meoChildCreate(), meoChildDrop);
-            if (_result(meoChildStart(s_handle, s_data, v_size, v_count + 1)) != 0) {
+            this._e_child = new NativeResource(meoChildCreate(), meoChildDrop);
+            if (_result(meoChildStart(this._e_child, s_data, v_size, v_count + 1)) != 0) {
                 throw ProcessError("start", 0);
             }
-            this._e_child = transfer s_handle;
         }
     }
 
@@ -238,9 +237,8 @@ public class InterruptScope {
 
     constructor() {
         unsafe {
-            NativeResource s_owner = new NativeResource(meoInterruptOpen(), meoInterruptClose);
-            if (!s_owner.isOpen()) { throw ProcessError("interrupt registration", 0); }
-            this._e_owner = transfer s_owner;
+            this._e_owner = new NativeResource(meoInterruptOpen(), meoInterruptClose);
+            if (!this._e_owner.isOpen()) { throw ProcessError("interrupt registration", 0); }
         }
     }
 }

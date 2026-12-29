@@ -233,6 +233,13 @@ static void parse_object_local(Parser *p, Statement *node) {
     }
 }
 
+static int starts_base_constructor(Parser *p) {
+    if (!equal(p->token.text, "super")) return 0;
+    Parser probe = *p;
+    advance(&probe);
+    return equal(probe.token.text, "(");
+}
+
 static void parse_control(Parser *p, Statement *node, int depth) {
     if (depth > 256)
         fail("control-flow nesting limit exceeded");
@@ -349,7 +356,7 @@ Statement *parser_statement(Parser *p, int depth) {
         node->value = parse_expression(p, 1, 0);
         require(p, ")");
         node->body = parser_block(p, depth + 1);
-    } else if (take(p, "super")) {
+    } else if (starts_base_constructor(p) && take(p, "super")) {
         node->kind = SUPER;
         node->value = allocate(sizeof(*node->value));
         require(p, "(");
@@ -399,6 +406,9 @@ Statement *parser_statement(Parser *p, int depth) {
         if (!equal(p->token.text, ";"))
             node->value = parse_expression(p, 1, 0);
     } else if (equal(p->token.text, "transfer")) {
+        /* Check the unsafe boundary before reporting a missing destination. */
+        parse_expression(p, 1, 0);
+        locate(node->token);
         fail("transfer is only supported for a native transfer parameter");
     } else if (equal(p->token.text, "await")) {
         node->kind = INVOKE;

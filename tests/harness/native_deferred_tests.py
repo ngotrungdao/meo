@@ -82,8 +82,8 @@ NativeResource<closePort> acquirePort() {
 }
 class PortBox {
     NativeResource<closePort> e_port;
-    constructor() { this.e_port = transfer acquirePort(); }
-    NativeResource<closePort> take() { return transfer this?.e_port; }
+    constructor() { unsafe { this.e_port = transfer acquirePort(); } }
+    NativeResource<closePort> take() { unsafe { return transfer this?.e_port; } }
 }
 public int64 verify()""").replace(
         "NativeResource s_port = new NativeResource(openPort(0), closePort);",

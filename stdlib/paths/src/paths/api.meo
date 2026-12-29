@@ -129,9 +129,8 @@ public class TemporaryTree {
         int64 v_n = text.encodeUtf8(v_dir, s_name, 0);
         s_name[v_n] = 0;
         unsafe {
-            NativeResource s_dir = new NativeResource(meoScratchTreeCreate(s_name, v_n), meoScratchClose);
-            if (!s_dir.isOpen()) { throw PathError(v_dir, "create scratch", 0); }
-            this._e_dir = transfer s_dir;
+            this._e_dir = new NativeResource(meoScratchTreeCreate(s_name, v_n), meoScratchClose);
+            if (!this._e_dir.isOpen()) { throw PathError(v_dir, "create scratch", 0); }
         }
     }
 
@@ -153,9 +152,8 @@ public class TemporaryDirectory {
         int64 v_n = text.encodeUtf8(v_dir, s_name, 0);
         s_name[v_n] = 0;
         unsafe {
-            NativeResource s_dir = new NativeResource(meoScratchCreate(s_name, v_n), meoScratchClose);
-            if (!s_dir.isOpen()) { throw PathError(v_dir, "create scratch", 0); }
-            this._e_dir = transfer s_dir;
+            this._e_dir = new NativeResource(meoScratchCreate(s_name, v_n), meoScratchClose);
+            if (!this._e_dir.isOpen()) { throw PathError(v_dir, "create scratch", 0); }
         }
     }
 }
@@ -181,9 +179,8 @@ public class Workspace {
         int64 v_n = text.encodeUtf8(v_dir, s_name, 0);
         s_name[v_n] = 0;
         unsafe {
-            NativeResource s_root = new NativeResource(meoScratchCreate(s_name, v_n), meoScratchClose);
-            if (!s_root.isOpen()) { throw PathError(v_dir, "create scratch", 0); }
-            this._e_root = transfer s_root;
+            this._e_root = new NativeResource(meoScratchCreate(s_name, v_n), meoScratchClose);
+            if (!this._e_root.isOpen()) { throw PathError(v_dir, "create scratch", 0); }
         }
     }
 

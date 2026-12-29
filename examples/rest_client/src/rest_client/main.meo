@@ -9,6 +9,7 @@ import std.process;
 string usage() {
     return "usage rest_client [options] get URL OUTPUT\n" +
            "      rest_client [options] post URL MESSAGE_FILE OUTPUT\n" +
+           "      rest_client [options] pair FIRST_URL SECOND_URL OUTPUT_BASE\n" +
            "  --token-file FILE   Read one bearer token for HTTPS\n" +
            "  --ca FILE           Use a trusted CA file for HTTPS\n" +
            "  --timeout-ms N      Total transfer deadline, default 10000 ms\n";
@@ -29,19 +30,31 @@ void fail(string v_message) {
     console.writeError(v_message + "\n");
 }
 
+Reply download(Request v_request, string v_output) {
+    http.Client s_client = new http.Client();
+    try { return exchange(s_client, v_request, "", v_output); }
+    finally { s_client.stop(); }
+}
+
+void report(Reply v_reply) {
+    console.write("HTTP " + v_reply.v_status.toString() + " " + v_reply.v_size.toString() + " bytes\n");
+}
+
 void main() {
     string v_file = "";
     try {
         cli.Parser s_args = new cli.Parser("rest_client");
         s_args.command("get");
         s_args.command("post");
+        s_args.command("pair");
         s_args.option("token-file", "", false, false, null);
         s_args.option("ca", "", false, false, null);
         s_args.option("timeout-ms", "", false, false, "10000");
         s_args.parse();
         if (s_args.wantsHelp()) { console.write(usage()); return; }
         bool v_post = s_args.selected() == "post";
-        if ((v_post && s_args.size() != 3) || (!v_post && s_args.size() != 2)) {
+        bool v_pair = s_args.selected() == "pair";
+        if (((v_post || v_pair) && s_args.size() != 3) || (!v_post && !v_pair && s_args.size() != 2)) {
             throw cli.CliError("arguments");
         }
         int64 v_timeout = (s_args.value("timeout-ms", 0) ?? "").tryParseInt64() ?? 0;
@@ -60,10 +73,20 @@ void main() {
         }
         Request v_request = Request(s_args.argument(0), v_ca, v_token, v_timeout);
         v_file = s_args.argument(s_args.size() - 1);
+        if (v_pair) {
+            Request v_other = Request(s_args.argument(1), v_ca, v_token, v_timeout);
+            Task<Reply> s_first = async { return download(v_request, v_file + ".1"); };
+            Task<Reply> s_second = async { return download(v_other, v_file + ".2"); };
+            Reply v_one = await s_first;
+            Reply v_two = await s_second;
+            report(v_one);
+            report(v_two);
+            return;
+        }
         http.Client s_client = new http.Client();
         Reply v_reply = exchange(s_client, v_request, v_body, v_file);
         s_client.stop();
-        console.write("HTTP " + v_reply.v_status.toString() + " " + v_reply.v_size.toString() + " bytes\n");
+        report(v_reply);
     } catch (cli.CliError v_cli) {
         process.setExitCode(2);
         console.writeError(usage());

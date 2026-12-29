@@ -51,7 +51,7 @@ The [ownership contract](ownership.md) governs lifetime and cleanup.
 | What may suspend or cross an isolate? | [Concurrency](concurrency.md), [asynchronous operations](async-runtime.md) |
 | How does C request an immediate answer? | [Ordered replies](syntax.md#ordered-synchronous-replies), [exact ABI and lifetime rules](io-and-native.md#ordered-reply-abi) |
 | How do copied records, weak observations and private outputs expire? | [Reply ownership](io-and-native.md#ordered-reply-abi), [verified examples](../records/phase-18/advanced-replies.md#ownership-and-failure-obligations) |
-| What crosses the native boundary? | [Static state and native I/O](io-and-native.md), [resource transfers](syntax.md#explicit-resource-transfers) |
+| What crosses the native boundary? | [Static state and native I/O](io-and-native.md), [direct field construction](syntax.md#direct-resource-field-construction), [resource transfers](syntax.md#explicit-resource-transfers) |
 | Which APIs can move to packages? | [Core language and standard library boundary](core-library-boundary.md) |
 | How is the language implemented and tested? | [Compiler](../architecture/compiler.md), [runtime](../architecture/runtime.md), [current status](../guides/status.md), [platform matrix](../architecture/platform-support.md#current-platform-matrix), [test inventory](../../tests/test_inventory.json), [macOS linker audit](../records/audits/macos-lld-trace-audit.md) |
 
@@ -69,8 +69,9 @@ The [ownership contract](ownership.md) governs lifetime and cleanup.
 The following distinctions settle recurring documentation conflicts.
 
 - **Ownership.** A managed root stays in its declaring scope or isolate.
-  A native transfer changes the release obligation for a handle. The source
-  closes. It confers no right to adopt a managed child. A C export's
+  Every `transfer` expression requires an `unsafe` block. A committed
+  native transfer changes the release obligation for a handle and closes
+  the source. It confers no right to adopt a managed child. A C export's
   `NativeBuffer` input is copied into a temporary adapter owner.
 - **Visibility.** An underscore marks a private class member, including
   a static property. The older blanket private-field default conflicts

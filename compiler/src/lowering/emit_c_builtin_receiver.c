@@ -20,16 +20,35 @@ void emit_utf8_error(EmitCContext *ctx, Expression *call, const char *result) {
     emit_provider_error(ctx, call->token, call->conversion_provider, result, "reason", "offset");
 }
 
+/* Evaluate the receiver in argument order. Later arguments (including the
+   timeout) can close, replace or destroy it. Only keep a weak observation
+   until the admission expression resolves the original slot again. */
+static const char *worker_field(EmitCContext *ctx, Expression *arg) {
+    const char *parent, *slot;
+    emit_c_resource_field(ctx, arg, &parent, &slot);
+    if (arg->weak_access)
+        slot = emit_c_format("(%s ? %s : NULL)", parent, slot);
+    const char *snapshot = emit_c_format("meo_worker_field_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    %sMeoLibraryField %s = meo_library_observe(%s);\n",
+            emit_c_internal_local(ctx), snapshot, slot);
+    emit_c_lowering_track_weak(ctx, emit_c_format("%s.weak", snapshot));
+    return emit_c_format("meo_library_resolve(%s, %s)", snapshot, slot);
+}
+
 static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *binding, const char *buffer) {
     BufferWorkerCall worker = resolve_buffer_worker(call, binding);
     Function *fn = worker.function;
     Expression *timeout = worker.timeout;
     const char *errors = worker.errors ? emit_c_name("meo_v_", worker.errors->token.text) : "NULL";
     const char *handles = "";
+    const char *scope = NULL;
     unsigned count = worker.handles;
     Expression *arg = call->arguments->next;
-    for (unsigned i = 0; i < count; ++i, arg = arg->next)
-        handles = emit_c_format("%s%s%s", handles, i ? ", " : "", emit_c_name("meo_v_", arg->token.text));
+    for (unsigned i = 0; i < count; ++i, arg = arg->next) {
+        if (arg->kind == FIELD && !scope) scope = emit_c_lowering_cleanup_mark(ctx);
+        const char *handle = arg->kind == FIELD ? worker_field(ctx, arg) : emit_c_name("meo_v_", arg->token.text);
+        handles = emit_c_format("%s%s%s", handles, i ? ", " : "", handle);
+    }
     fn->external_called = 1;
     emit_c_note_native(ctx, fn);
     Value ms = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, timeout, INTEGER));
@@ -42,10 +61,12 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
     }
     ctx->features |= USE_LIBRARY;
     if (!fn->native_async_thunk) fn->native_async_thunk = ++ctx->temporary_id;
-    return emit_c_lowering_temporary(ctx, (Value){
+    Value result = emit_c_lowering_temporary(ctx, (Value){
         emit_c_format("meo_library_wait(%s, meo_async_thunk_%d, %s, %u, %s, %s)", buffer,
                       fn->native_async_thunk, count ? emit_c_format("(MeoNativeResource *[]){%s}", handles) : "NULL",
                       count, errors, ms.code), INTEGER});
+    if (scope) emit_c_lowering_cleanup_to(ctx, scope);
+    return result;
 }
 
 static const char *ready_timeout(EmitCContext *ctx, Expression *call, Expression *timeout) {
@@ -153,6 +174,54 @@ static BufferRange buffer_range(EmitCContext *ctx, Expression *first, const char
     Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next, INTEGER));
     Value length = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next->next, INTEGER));
     return (BufferRange){emit_c_name("meo_v_", buffer->name), offset.code, length.code};
+}
+
+/* Strong static map and int64 key have already been evaluated. No user
+   binding can observe the new stream before the embedded insert commits. */
+void emit_c_stream_map_call(EmitCContext *ctx, Expression *e, BuiltinMethod method,
+                            const char *map, const char *staged, const char *result, const char *present) {
+    ReadyOp *op = method.ready;
+    Module *module = op->module;
+    Expression *first = op->shape == READY_DERIVE ? e->arguments->next : e->arguments;
+    ctx->features |= USE_READINESS;
+    emit_c_use_helper(ctx, &module->ready_uses, op->symbol);
+    const char *stream = emit_c_format("meo_stream_%d", ++ctx->temporary_id);
+    if (op->shape == READY_DERIVE) {
+        const char *guard = emit_c_format("meo_stream_guard_%d", ++ctx->temporary_id);
+        const char *listener = emit_c_name("meo_v_", first->left->token.text);
+        const char *timeout = ready_timeout(ctx, first, first->arguments);
+        fprintf(ctx->output, "    meo_map_require(meo_map_check_embedded(%s, &%s.key, 0));\n"
+                "    MeoOwner %s;\n    MeoReady *%s = meo_ready_new(&%s, &%s);\n",
+                map, staged, guard, stream, guard, module->ready_provider);
+        ready_result(ctx, first->token, module,
+            emit_c_format("meo_ready_create(%s, %s, %s, (MeoString){0}, 0, 1, %s, NULL, 0)",
+                          stream, listener, op->symbol, timeout));
+        /* Recheck after the wait. A failed insert still owns the guard. */
+        fprintf(ctx->output, "    meo_map_require(meo_map_put_embedded(%s, &%s.key, &%s.header, &%s, 0));\n",
+                map, staged, staged, guard);
+        return;
+    }
+    /* No entry pointer survives argument evaluation. An expired observation
+       cannot accidentally bind to a new connection under the same key. */
+    const char *entry = emit_c_format("meo_peer_entry_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    MeoMapEntry *%s = meo_map_at(%s, &%s.key);\n", entry, map, staged);
+    fprintf(ctx->output, "    if (%s) {\n", entry);
+    const char *scope = emit_c_lowering_cleanup_mark(ctx);
+    const char *weak = emit_c_lowering_temporary(ctx, (Value){
+        emit_c_format("meo_weak_from_owner(%s->owned)", entry), WEAK}).code;
+    emit_c_lowering_track_weak(ctx, weak);
+    BufferRange range = buffer_range(ctx, first, op->name, method.writes_buffer);
+    const char *timeout = ready_timeout(ctx, e, first->next->next->next);
+    fprintf(ctx->output, "    MeoReady *%s = (MeoReady *)meo_weak_target(%s);\n    if (%s) {\n", stream, weak, stream);
+    const char *call = emit_c_format(
+        "%s->watch ? meo_ready_error(\"busy\", %s.busy) : "
+        "meo_ready_transfer(%s, %s, %s, %s, %s, %s, %d)",
+        stream, module->ready_provider, stream,
+        op->symbol, range.buffer, range.offset, range.length, timeout, method.writes_buffer);
+    const char *reply = ready_result(ctx, e->token, module, call);
+    fprintf(ctx->output, "    %s = %s.value;\n    %s = 1;\n    }\n", result, reply, present);
+    emit_c_lowering_cleanup_to(ctx, scope);
+    fputs("    }\n", ctx->output);
 }
 
 static Value ready_method(EmitCContext *ctx, Expression *e, Binding *binding, BuiltinMethod resolved) {

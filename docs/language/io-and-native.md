@@ -249,7 +249,9 @@ checks cover this target and the exercised signatures only.
   [owned-output contract](syntax.md#owned-native-output-slots).
   Explicit local-to-local moves, typed internal top-level resource returns,
   and owning instance fields are supported by a narrow `NativeResource`-only
-  pilot. Moves leave the source closed and preserve the matching release.
+  pilot. Each [explicit transfer](syntax.md#explicit-resource-transfers)
+  requires an `unsafe` block. A committed move closes the source and
+  preserves the matching release.
   This does not expose resource handles through the C ABI.
   The implemented status-release slice is limited to a `c_int` result with
   `c_release_if_nonzero`. Its one non-nullable release parameter is either

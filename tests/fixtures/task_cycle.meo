@@ -1,0 +1,19 @@
+class Pair {
+    Task<void> e_first;
+    Task<void> e_second;
+}
+void main() {
+    Pair s_pair = new Pair();
+    Pair w_pair = s_pair;
+    atomic {
+        s_pair.e_first = async {
+            Task<void> w_next = w_pair?.e_second;
+            await w_next;
+        };
+        s_pair.e_second = async {
+            Task<void> w_previous = w_pair?.e_first;
+            await w_previous;
+        };
+    }
+    await s_pair.e_first;
+}

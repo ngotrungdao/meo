@@ -18,6 +18,12 @@ The third command prints one JSON document on stdout.
 {"files":1,"matches":[{"path":"sample.txt","start":2,"end":7},{"path":"sample.txt","start":8,"end":12}]}
 ```
 
+Directory searches overlap up to two bounded asynchronous UTF-8 reads.
+The coordinator consumes them in sorted path order and owns the compiled
+pattern and match list. Traversal itself remains synchronous. On error
+the remaining task owner leaves scope and requests cancellation.
+Use standard library revision 68 with this checkout.
+
 ## Options
 
 ```text

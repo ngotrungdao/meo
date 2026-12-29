@@ -37,16 +37,24 @@ void verify(sqlite.Database w_db) {
     catch (sqlite.SqlError v_many) { if (v_many.v_code != 21) { rethrow; } }
 }
 
-void main() {
-    string v_file = process.argumentAt(0) ?? ":memory:";
-    string v_op = process.argumentAt(1) ?? "verify";
+string execute(string v_file, string v_op, string v_note) {
     sqlite.Database s_db = new sqlite.Database(v_file);
     notes.initialize(s_db);
     if (v_op == "verify") { verify(s_db); }
-    else if (v_op == "add") { notes.append(s_db, process.argumentAt(2) ?? throw Failed(8), true); }
+    else if (v_op == "add") { notes.append(s_db, v_note, true); }
     else if (v_op != "list") { throw Failed(9); }
-    print(notes.count(s_db).toString() + " " + notes.latest(s_db));
+    string v_result = notes.count(s_db).toString() + " " + notes.latest(s_db);
     s_db.close();
     try { s_db.prepare("SELECT 1"); throw Failed(10); }
     catch (sqlite.SqlError v_closed) { if (v_closed.v_code != 21) { rethrow; } }
+    return v_result;
+}
+
+void main() {
+    string v_file = process.argumentAt(0) ?? ":memory:";
+    string v_op = process.argumentAt(1) ?? "verify";
+    string v_note = "";
+    if (v_op == "add") { v_note = process.argumentAt(2) ?? throw Failed(8); }
+    Isolate<string> s_query = isolate { return execute(v_file, v_op, v_note); };
+    print(await s_query);
 }

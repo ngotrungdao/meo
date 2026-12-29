@@ -564,7 +564,7 @@ Weak-list insertion rejects null or expired references. Assigning one to an exis
 | Operation | Example | Ownership behavior |
 | --- | --- | --- |
 | Declare an embedded list field | `List<embed Nút> e_các_nút;` | The containing object owns the list, and the list owns its elements. |
-| Append a child to a live list | `s_danh_sách.add(new Nút());` or `w_danh_sách?.add(new Nút());` | Creates an element directly under the list's ownership. The constructor must match the declared element class. |
+| Append a child to a live list | `s_danh_sách.add(new Nút());` or `w_danh_sách?.add(new Nút());` | Creates an element directly under the list's ownership. Construct the declared class or a concrete subclass. |
 | Observe an element | `Nút w_nút = s_danh_sách[v_chỉ_số];` or `Nút w_nút = w_danh_sách?.[v_chỉ_số];` | Supplies a weak reference to the element. |
 | Remove an element | `w_danh_sách?.removeAt(v_chỉ_số);` | Destroys the element and its subtree, invalidating their weak references. |
 
@@ -844,9 +844,13 @@ Direct reads of non-null value fields through `this?.` can be used as non-null v
 
 ## Constructors
 
-Declare one `constructor(...)` inside a class. Its parameters follow the usual `v_` and `w_` rules. Call it with `new ClassName(...)` for a strong local or an embedded field. Use `list.add(new ClassName(...))` to construct an embedded list element. A class with no constructor supports default initialization with no arguments.
+A class can declare one `constructor(...)` per argument count. Its parameters follow the usual `v_` and `w_` rules. Call it with `new ClassName(...)` for a strong local or an embedded field. Use `list.add(new ClassName(...))` to construct an embedded list element. A class with no constructor supports default initialization with no arguments.
 
-Fields start with their type defaults before the constructor body runs. Inside a constructor, `this.` accesses the object being initialized. The compiler prohibits passing, storing, or converting constructor `this` to a weak reference, and prohibits calling ordinary methods on it. Ordinary instance methods use weak `this?.`.
+Fields start with their type defaults. Mutable and `final` instance value
+fields may have declaration initializers. Each constructor runs these in
+declaration order after base construction and before its remaining body.
+A class with initializers and no written constructor has an implicit
+zero-argument constructor. Every overload must initialize all final fields. Inside a constructor, `this.` accesses the object being initialized. The compiler prohibits passing, storing, or converting constructor `this` to a weak reference, and prohibits calling ordinary methods on it. Ordinary instance methods use weak `this?.`.
 
 An embedded replacement is published after its constructor succeeds. A failed constructor cleans up the partial object and its children. The previous child stays installed until replacement succeeds.
 
@@ -897,8 +901,9 @@ Car s_copy = new Car.copy(w_observed) ?? new Car();
 ```
 
 The destination must be a fresh strong local. The fallback is evaluated only
-when the weak target is null or expired; it must be `new Class()` with no
-arguments. A live weak source produces an independent copy, not a strong
+when the weak target is null or expired. Use a fresh constructor of the same
+class, with any arguments that match its signature. Evaluate those arguments
+only on the fallback path. A live weak source produces an independent copy, not a strong
 owner for the original object. The form is not available for weak destinations,
 embedded fields, static properties, returns, or ordinary function arguments;
 assignment still never copies a class.
@@ -913,8 +918,9 @@ Static properties are not copied, and no user constructor runs. The copy
 includes the complete base-class field layout. Generic classes and concrete
 classes derived from generic bases are eligible; virtual dispatch and
 interface implementations remain those of the concrete destination class.
-Allocation failure while creating a copy or its fallback does not choose the
-fallback path.
+The live source and each copied embedded object must match the destination
+class exactly at runtime. A mismatch throws `InvalidCastException` at the
+copy site. Neither mismatches nor allocation failures select the fallback.
 
 Abstract classes, interface declarations, generated capture/task/channel/isolate
 types, and classes with an ineligible field are not copyable. Every instance
@@ -926,10 +932,20 @@ to embedded children and base classes too.
 
 ## Single class inheritance
 
-Declare one base class with `extends`. Public and protected fields and methods are inherited. An underscore-prefixed member stays private to the class that declared it. Reusing an inherited member name requires a valid method override.
+Declare one base class with `extends`. Public and protected fields and methods are inherited. An underscore-prefixed member stays private to the class that declared it. Different classes can use the same private name independently.
+An inherited method at the same argument count requires a valid override.
+Another argument count adds an overload.
 
 Instance fields and static properties share the same name checks. Neither can
-hide a field, static property or method declared anywhere in the base chain.
+hide a public or protected field, static property or method in the base chain.
+
+A strong local, embedded field or embedded class element of a list, map or
+set may construct a concrete subclass directly. For example,
+`Animal s_pet = new Dog();` is valid when `Dog extends Animal`, even if
+`Animal` is abstract. The binding exposes the declared type. Construction,
+virtual dispatch and destruction use the concrete type. A base view shares
+the original weak control block. Existing owners cannot move into these
+slots. Collection types themselves remain invariant.
 
 A derived constructor may place `super(...);` first. Its arguments can use constructor parameters. The base constructor completes before the derived constructor body runs. If the base accepts zero arguments, the compiler supplies an omitted `super();`. A derived class can also use default construction when its base can be constructed without arguments.
 
@@ -980,8 +996,15 @@ Base constructors, protected members, virtual dispatch, inherited interfaces, an
 ## Protected and virtual members
 
 Use `protected` before a field or method declaration to allow access from the declaring class and its subclasses. The member keeps its usual ownership or value prefix. A protected member uses a name without the private underscore.
+Outside the declaring class, protected instance access requires a receiver
+typed as the accessing subclass or one of its descendants.
 
-Methods use static dispatch by default. Declare a base method with `virtual` and its replacement with `override`. An override matches the base return type, parameter types, and visibility. For a protected virtual method, write `protected virtual` and `protected override`. Private methods cannot be virtual.
+Methods use static dispatch by default. Declare a base method with `virtual` and its replacement with `override`. An override matches the base return type, parameter types and named labels. It may widen protected access to public. For a protected virtual method, write `protected virtual` and `protected override`. Private methods cannot be virtual.
+
+Use `super?.method(...)` in a derived instance method to call the base
+implementation directly. The method selected in the base chain must have a
+body. The current receiver stays weak. An expired receiver skips argument
+evaluation and the receiver is checked again before the call.
 
 ```meo
 class ĐộngVật {
@@ -1005,12 +1028,12 @@ A virtual call selects the most-derived override on the live receiver, including
 
 Use `abstract class` for a class that supplies shared state or behavior without allowing direct construction. An abstract class can have fields, constructors, ordinary methods, and bodyless `abstract` methods. Abstract methods are implicitly virtual. Concrete descendants must implement them with `override` before they can be constructed.
 
-Generic classes may also be abstract, for example `abstract class Box<T : object>`. Each specialization follows the same construction, override, weak-reference, and cleanup rules. The abstract methods themselves must not have type parameters.
+Generic classes may also be abstract, for example `abstract class Box<T : object>`. Each specialization follows the same construction, override, weak-reference, and cleanup rules. Abstract methods may declare their own type parameters under the [generic method rules](#generic-methods).
 
 An `interface` lists public method signatures without bodies. A class declares interfaces with `implements` after its optional `extends` clause. Separate multiple interfaces with commas. A concrete class must supply a matching public implementation, which may be inherited. An ordinary method can implement an interface signature. Use `override` when replacing a virtual or abstract class method.
 
 An abstract class may leave an interface method for a descendant to implement.
-If several interfaces require the same method name, one method must satisfy
+If several interfaces require the same method name and arity, one method must satisfy
 them all. Incompatible signatures, including different named parameter labels,
 are rejected when the abstract class combines the interfaces. Generic bounds
 may differ if the implementation accepts every type each interface permits.
@@ -1427,7 +1450,9 @@ Functions and methods can call themselves or one another, including across the l
 
 ## Function overloads and named parameters
 
-Top-level functions may share a name when they have different numbers of parameters. Calls select the overload by the total number of arguments. Declarations with the same name and parameter count are rejected.
+Top-level functions, class methods and class constructors support overloading by parameter count. Calls select the overload by the total number of arguments. Declarations in one scope with the same name and parameter count are rejected.
+Class method selection precedes virtual dispatch. A method reference without
+a call must identify a single arity.
 
 Put named parameters in braces after any positional parameters. All named parameters are required. The `required` keyword is optional. After the positional arguments, supply each named argument once in the form `name = expression`. The named arguments may appear in any order.
 
@@ -1564,6 +1589,18 @@ See [79_process_arguments](../../examples/79_process_arguments/app/main.meo) for
 
 #### Streaming child processes
 
+Revision 66 adds `std.io.Buffer.readPipeAsync(child, error, max, ms)` and
+`writePipeAsync(child, ms)`. They wait for the corresponding pipe using
+`waitAsync` and return a nullable byte count. A timeout returns `null`.
+A completed attempt retains the underlying pipe's return convention.
+Choose stderr with `error = true`. Keep both owners alive across suspension
+and retry a partial transfer with the remaining budget.
+
+`std.time.remainingMillis(start, budget)` uses a monotonic instant, rejects
+negative budgets and clamps elapsed budgets to zero. `std.time.delayAsync(ms)`
+suspends the calling task for a scheduler delay from 0 through 4294967294 ms.
+See the [runnable example](../../examples/concurrency/README.md).
+
 On Windows and experimental Linux, `std.process` also supports owned children with separate arguments and binary streaming:
 
 ```dart
@@ -1682,7 +1719,7 @@ IPv6 listeners are IPv6-only. Ports are `int64` from 1 to 65535; among TCP opera
 `listen` accepts 0 to request an OS-assigned port. `localPort()` on the
 listener returns the bound port.
 
-`TcpListener` and `TcpStream` are strong locals, initialized directly by
+`TcpListener` and `TcpStream` can be strong locals, initialized directly by
 `listen`, `connectAsync` or `acceptAsync` as shown. They have one owner,
 cannot be copied, and close automatically on scope exit, including on
 exceptions or cancellation. Explicit `close()` is idempotent. Closing the
@@ -1695,7 +1732,8 @@ does not wait for a future readiness notification. The deadline covers the
 whole operation, not each retry. These calls suspend the current task as
 needed and return their result directly, not a `Task`. Do not call them
 in `finally`. For concurrent work, start a separate `async` block and
-create its socket inside that block.
+create its socket inside that block, or use the experimental indexed
+access below for a stream accepted directly into a static map.
 
 Use a strong `NativeBuffer` local with a nonnegative byte offset and a
 positive length within its bounds. Both transfers return an `int64` count.
@@ -1712,6 +1750,59 @@ failures. `string v_operation` identifies the step (`address`, `port`,
 is platform-specific. Exhausting [shared capacity](../architecture/runtime.md#asynchronous-operation-limits)
 reports `watch` when a watch slot is unavailable. Out-of-memory remains fatal with cleanup. See the
 [runtime limits and cancellation rules](../architecture/runtime.md#public-tcp).
+
+#### Static TCP stream maps
+
+The Phase 28 experiment supports one additional construction site for an
+accepted connection. The isolate owns a strong class static map. The map
+owns each stream as an embedded child from construction. A same-isolate
+task can use a copied key. No function-local strong binding changes owner.
+
+```meo
+import std.net;
+
+class Server {
+    static Map<int64, embed net.TcpStream> s_peers = new Map<int64, embed net.TcpStream>();
+}
+
+void serveOne() {
+    net.TcpListener s_listener = net.listen("127.0.0.1", 8080);
+    int64 v_id = 1;
+    Server.s_peers.insert(v_id, s_listener.acceptAsync(3000));
+    try {
+        Task<void> s_job = async {
+            NativeBuffer s_bytes = new NativeBuffer(1024);
+            int64 v_n = Server.s_peers[v_id]?.readAsync(s_bytes, 0, 1024, 1000) ?? 0;
+            if (v_n > 0) {
+                Server.s_peers[v_id]?.writeAsync(s_bytes, 0, v_n, 1000);
+            }
+        };
+        await s_job;
+    } finally { Server.s_peers.remove(v_id); }
+}
+```
+
+Only `insert(key, listener.acceptAsync(...))` constructs a stream entry.
+An already bound stream cannot be inserted. The map checks the key before
+acceptance and at publication. A duplicate fails under the ordinary map
+rules. Failed construction, cancellation or allocation failure releases
+any unpublished socket. Other entries remain accessible while accept waits.
+
+Use `map[key]?.readAsync(...)` or `map[key]?.writeAsync(...)`. Both return
+`int64?`. A missing key skips argument evaluation and returns `null`.
+If argument evaluation removes the original entry, the call also returns
+`null`, even if the key has been reused. A read returning zero means EOF.
+A conflicting transfer while a wait is parked raises `NetworkError` with
+operation `busy`. Removing a parked connection wakes its operation with
+`watch` and defers native close until the wait registration is removed.
+
+The map supports `count`, `isEmpty`, `containsKey`, `remove` and `clear`.
+It cannot expose a stream through iteration, a standalone index, a weak
+binding or a copy. Use a fresh ID per client until all tasks holding the
+old ID have finished. A later lookup by number sees the current entry.
+Keep admission bounded and remove entries in cleanup. A handler finishing
+or being cancelled does not remove its map entry. Remaining entries close
+at isolate shutdown. Static maps are separate in each isolate.
 
 ### Built-in filesystem
 
@@ -1778,6 +1869,13 @@ also apply. A large explicit limit does not consume that budget
 unless data is read. The call does not wait for capacity or return partial text.
 `worker` means native thread creation failed. Cancellation discards the
 result but cannot forcibly interrupt an active OS call.
+
+From standard library revision 66, `fs.writeTextAsync(path, text)` stages a
+copy of the path and UTF-8 bytes and suspends the caller during the worker
+operation. It has the create and truncate behavior of `writeText`. Catch
+`FileError` for admission, worker, path, write and close failures.
+Cancellation stops delivery and cannot undo a partial write or prevent a
+worker already running from finishing.
 
 #### ASCII text files
 
@@ -3477,7 +3575,12 @@ Inside `unsafe`, `s_buffer.runAsync(adapter, v_ms)` runs a native adapter on
 a bounded worker pool. Insert any matching read-only resource owners and
 then an optional error buffer before the timeout, for example
 `s_buffer.runAsync(adapter, s_left, s_right, s_errors, v_ms)`.
-All owners must be distinct strong locals. The primary buffer may be empty.
+Buffers must be distinct strong locals. The primary buffer may be empty.
+Each resource must be a distinct strong local or an independent
+[owning field](#direct-resource-field-construction). For example,
+`s_buffer.runAsync(adapter, this?.e_file, v_ms)` borrows the open field.
+The worker receives only its native handle. Closing the field revokes delivery
+and the runtime defers release through the worker's last access.
 The result is an `int64` byte count or a negative status.
 The compiler treats the call as a suspension point. See the
 [adapter signature and status table](async-runtime.md#package-operations-789).
@@ -3685,11 +3788,25 @@ diagnostic channel; failures of the diagnostic sink itself cannot be reported.
 The binding is unsafe: Meo cannot verify that native code fulfills these
 promises.
 
-`nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local or supported owning field and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource owners cannot be implicitly copied, aliased, captured, stored in collections, or accessed asynchronously. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. A void release must not fail, suspend, or re-enter Meo. Such native contracts cannot be enforced by Meo; crashes, contract violations and process termination are outside the cleanup guarantee. Deferred release belongs to internal runtime operations only. It does not extend the lifetime of a C argument.
+`nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local or supported owning field and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource owners cannot be implicitly copied, aliased, captured or stored in collections. The [worker adapter](async-runtime.md#package-operations-789) permits checked asynchronous access to an independent handle. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. A void release must not fail, suspend, or re-enter Meo. Such native contracts cannot be enforced by Meo; crashes, contract violations and process termination are outside the cleanup guarantee. Deferred release belongs to internal runtime operations only. It does not extend the lifetime of a C argument.
 
 #### Explicit resource transfers
 
-Use `transfer` to move a resource to one owner. The source and destination
+Every `transfer` expression must appear inside an explicit `unsafe` block
+in the current function, method, constructor, closure, task or isolate.
+This applies to transfers between Meo slots, typed returns and arguments
+to native transfer parameters. An enclosing caller's block or a block
+around the creation of a closure, task or isolate cannot authorize its body.
+The compiler reports `transfer requires an unsafe block` at the keyword.
+
+Use the smallest block that covers the transfer and any use of a new
+local declared in that block. Leaving the block cleans up its local owners.
+An ordinary caller can use a wrapper that performs the transfer internally.
+Standard packages use [direct field construction](#direct-resource-field-construction)
+instead and keep each handle with one owner throughout its lifetime.
+Managed strong bindings remain permanent, including inside `unsafe`.
+
+Use `transfer` to move a native resource to one owner. The source and destination
 must use the same resolved release declaration, including its pointer type,
 constness and release policy. The compiler infers the contract of a new local.
 A weak parameter can never supply or receive ownership. An owning field can
@@ -3704,11 +3821,13 @@ be reached through a live weak parent.
 | Weak resource parameter | No | No | No | No |
 
 ```meo
-NativeResource s_dst = new NativeResource(transfer s_src);
-s_dst = transfer s_box.e_item;
-s_dst = transfer makeItem();
-s_dst = transfer s_box.take();
-s_pair.e_right?.e_item = transfer s_pair.e_left?.e_item;
+unsafe {
+    NativeResource s_dst = new NativeResource(transfer s_src);
+    s_dst = transfer s_box.e_item;
+    s_dst = transfer makeItem();
+    s_dst = transfer s_box.take();
+    s_pair.e_right?.e_item = transfer s_pair.e_left?.e_item;
+}
 ```
 
 The source becomes closed. Its resource object, handle and live views move
@@ -3742,8 +3861,10 @@ NativeResource<release_item> makeItem() {
 }
 class Holder { NativeResource<release_item> e_item; }
 // With a strong local s_holder:
-// s_holder.e_item = transfer makeItem();
-// NativeResource s_item = new NativeResource(transfer s_holder.e_item);
+unsafe {
+    s_holder.e_item = transfer makeItem();
+    NativeResource s_item = new NativeResource(transfer s_holder.e_item);
+}
 ```
 
 The contract must name the same external release declaration as the source,
@@ -3753,6 +3874,35 @@ Return expressions require explicit `transfer` of a local, supported field,
 or direct resource-returning call. A pending return remains owned through
 `finally`; if a finalizer throws, it is released before propagation.
 Resource fields start closed.
+
+#### Direct resource field construction
+
+Use `new NativeResource` inside `unsafe` to initialize a closed, independent
+resource field in its owning object. Constructor code uses `this.e_file`.
+An ordinary method uses `this?.e_file`.
+
+```meo
+class Reader {
+    NativeResource<closeFile> e_file;
+    constructor(string v_path) {
+        unsafe { this.e_file = new NativeResource(openFile(v_path), closeFile); }
+    }
+}
+```
+
+The factory must be a direct external call with an owned result. The
+release declaration must match the field exactly. A factory returning a
+null pointer leaves the field closed. A literal `null`, a transferred owner,
+a dependent field, and factories with owned outputs, consuming parameters
+or callback registration are outside this construction form.
+
+The compiler rejects a field known to be open. At runtime, a missing weak
+receiver skips the arguments. After argument evaluation Meo rechecks the
+original receiver and skips the factory if it expired. A still-open field
+fails before entering C and receives normal cleanup. Close the field before
+opening it again. Meo prepares the field's tracked storage before acquisition
+and registers the result there immediately. Constructor failure releases
+every acquired handle.
 
 #### Resource-owning classes
 
@@ -3765,11 +3915,11 @@ object releases acquired fields, including those in its base class.
 ```meo
 class Box {
     NativeResource<release_item> e_item;
-    constructor() { this.e_item = transfer makeItem(); }
-    void replace() { this?.e_item = transfer makeItem(); }
+    constructor() { unsafe { this.e_item = transfer makeItem(); } }
+    void replace() { unsafe { this?.e_item = transfer makeItem(); } }
     void close() { this?.e_item.close(); }
     NativeResource<release_item> take() {
-        return transfer this?.e_item;
+        unsafe { return transfer this?.e_item; }
     }
 }
 ```
@@ -3784,7 +3934,8 @@ requires an open resource.
 On an expired parent, `isOpen()` reports false and `close()` does nothing.
 Operations requiring a live field, including a native borrow or an explicit
 move from that field, fail with cleanup. Fields support compatible synchronous
-C borrows, explicit native transfers and owned outputs. A new `NativeView`
+C borrows, [worker access](async-runtime.md#package-operations-789), explicit
+native transfers and owned outputs. A new `NativeView`
 still requires a local owner or compatible weak parameter.
 
 Resource signatures support concrete instance and static methods. Virtual,
@@ -4023,7 +4174,7 @@ remain unsupported.
 
 The owned operation covers NUL-terminated UTF-8 data owned by a `NativeResource`. A resource may be acquired through the documented `NativePtr` or typed `c_owned T` factory, with a matching release declaration. If a native API's factory or release signatures do not match those declarations, the caller must supply a compatible C adapter.
 
-`s_resource.copyUtf8Z(v_maxBytes)` is a synchronous operation requiring `unsafe`. The receiver is a strong local `NativeResource`. `v_maxBytes` is a positive `int64` count of bytes guaranteed readable from the native address, **including** the terminator. It is an actual accessibility guarantee supplied by the native API, not a guessed scan limit. The native allocation must stay readable and unchanged throughout the copy. A bad pointer, incorrect bound, concurrent mutation, or other native contract violation can still cause memory corruption or a crash.
+`s_resource.copyUtf8Z(v_maxBytes)` is a synchronous operation requiring `unsafe`. The receiver can be a strong local `NativeResource` or an owning field. Worker access must have finished before copying. `v_maxBytes` is a positive `int64` count of bytes guaranteed readable from the native address, **including** the terminator. It is an actual accessibility guarantee supplied by the native API, not a guessed scan limit. The native allocation must stay readable and unchanged throughout the copy. A bad pointer, incorrect bound, concurrent mutation, or other native contract violation can still cause memory corruption or a crash.
 
 The operation searches no further than the supplied bound for the first NUL, strictly validates the preceding bytes as UTF-8, and returns a separately owned immutable Meo `string`. An initial NUL produces the empty string; a terminator at the final byte of the bound is valid. The result does not alias native storage and remains valid after the resource is closed. No native pointer escapes into the result.
 
@@ -4632,7 +4783,7 @@ void main() {
 }
 ```
 
-On a generic type, the owner type arguments are fixed by the receiver and the method's own arguments are explicit or inferred independently. Static calls use `GenericClass<Concrete>.method<T>(...)`. A method type parameter cannot reuse an enclosing type parameter's name. Instance methods use ordinary class weak-receiver and struct value/mutation rules. Generic method calls use the existing value and weak-reference cleanup rules, including exception and allocation-failure cleanup. Generic instance methods support `virtual`, `abstract` and `override`. Each override must preserve the base signature and visibility and accept every type tuple allowed by the base. Dispatch selects the implementation on the actual receiver for the requested tuple. Static methods remain nonvirtual. Generic enum methods are unsupported.
+On a generic type, the owner type arguments are fixed by the receiver and the method's own arguments are explicit or inferred independently. Static calls use `GenericClass<Concrete>.method<T>(...)`. A method type parameter cannot reuse an enclosing type parameter's name. Instance methods use ordinary class weak-receiver and struct value/mutation rules. Generic method calls use the existing value and weak-reference cleanup rules, including exception and allocation-failure cleanup. Generic instance methods support `virtual`, `abstract` and `override`. Each override must preserve the base signature, maintain or widen visibility and accept every type tuple allowed by the base. Dispatch selects the implementation on the actual receiver for the requested tuple. Static methods remain nonvirtual. Generic enum methods are unsupported.
 
 ### Generic interfaces
 

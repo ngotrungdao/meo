@@ -370,7 +370,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         Value weak_result = function->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         NativeBorrow *borrows = NULL;
-        const char *arguments = emit_c_lowering_native_arguments(ctx, e, e->arguments, function, "", &borrows);
+        const char *arguments = emit_c_lowering_native_arguments(ctx, e, e->arguments, function, "", &borrows, NULL);
         if (string_sink_result(function)) {
             Value scratch = emit_c_lowering_text_temporary(ctx, "(MeoString){0}", NULL);
             int id = ++ctx->temporary_id;

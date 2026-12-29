@@ -111,7 +111,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
         if (function->parameters)
             fputs(", ", output);
     } else if (function->owner && !function->static_method) {
-        if (function == function->owner->constructor)
+        if (class_initializer(function))
             fprintf(output, "%s *meo_this_arg", emit_c_symbol("meo_class_", function->owner->name));
         else
             fputs("MeoWeakControl *meo_this_arg", output);
@@ -243,7 +243,7 @@ void emit_c_virtual_dispatch(FILE *output, Function *root) {
           "    if (!receiver) abort();\n"
           "    for (const MeoTypeInfo *type = receiver->type; type; type = type->base_type) {\n", output);
     for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
-        Function *method = find_method(class_type, root->name.text);
+        Function *method = method_at_arity(class_type, root->name.text, parameter_count(root));
         if (!method || method->static_method || method->abstract_method || class_type->interface_type)
             continue;
         if (root->generic_origin || root->owner->interface_type) {

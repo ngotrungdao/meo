@@ -5,16 +5,16 @@ exception Stop {}
 class Box {
     NativeResource<release> e_one;
     NativeResource<release> e_two;
-    NativeResource<release> take() { return transfer this?.e_one; }
+    NativeResource<release> take() { unsafe { return transfer this?.e_one; } }
     NativeResource<release> interrupted() {
-        try { return transfer this?.e_one; }
+        try { unsafe { return transfer this?.e_one; } }
         finally { throw Stop(); }
     }
 }
 class Typed {
     NativeResource<release_const> e_read;
     NativeResource<release_status> e_status;
-    NativeResource<release_status> takeStatus() { return transfer this?.e_status; }
+    NativeResource<release_status> takeStatus() { unsafe { return transfer this?.e_status; } }
 }
 NativeResource<release_const> makeRead() { unsafe {
     NativeResource s_const = new NativeResource(acquire_const(), release_const);

@@ -37,8 +37,7 @@ class Search {
         this?._e_hits?.add(Hit(v_path, v_start, v_end));
     }
 
-    void file(string v_path, string v_label) {
-        string v_input = filesystem.readText(v_path, 65536);
+    void file(string v_input, string v_label) {
         int64 v_i = 0;
         if (this?._e_pattern != null) {
             regex.Results s_matches = new regex.Results(this?._e_pattern, v_input, 64);
@@ -154,16 +153,36 @@ void main() {
             paths.walk(v_root, s_paths, 32, 4096, 1048576);
             string v_base = v_root;
             if (!v_base.endsWith("/")) { v_base = v_base + "/"; }
-            for (string v_name in s_paths) {
+            int64 v_next = 0;
+            while (v_next < s_paths.count()) {
                 check(v_start, v_timeout);
-                if (v_name.endsWith("/") || !v_name.endsWith(v_suffix)) { continue; }
-                v_current = v_base + v_name;
-                s_search.file(v_current, v_name);
+                string v_entry = s_paths[v_next];
+                v_next = v_next + 1;
+                if (v_entry.endsWith("/") || !v_entry.endsWith(v_suffix)) { continue; }
+                v_current = v_base + v_entry;
+                Task<string> s_read = async { return filesystem.readTextAsync(v_base + v_entry, 65536); };
+                string v_second = "";
+                while (v_next < s_paths.count() && v_second == "") {
+                    string v_candidate = s_paths[v_next];
+                    v_next = v_next + 1;
+                    if (!v_candidate.endsWith("/") && v_candidate.endsWith(v_suffix)) { v_second = v_candidate; }
+                }
+                // Keep the pattern and result owner on the coordinator. Consume in path order.
+                Task<string> s_ahead = async {
+                    if (v_second == "") { return ""; }
+                    return filesystem.readTextAsync(v_base + v_second, 65536);
+                };
+                s_search.file(await s_read, v_entry);
+                if (v_second != "") {
+                    check(v_start, v_timeout);
+                    v_current = v_base + v_second;
+                    s_search.file(await s_ahead, v_second);
+                }
             }
         } else {
             if (v_info.v_kind != filesystem.PathKind.File) { throw SearchError("file error (expected file or directory)"); }
             if (s_args.count("suffix") != 0) { throw cli.CliError("--suffix requires a directory"); }
-            s_search.file(v_root, v_root);
+            s_search.file(filesystem.readTextAsync(v_root, 65536), v_root);
         }
         check(v_start, v_timeout);
         string v_output = s_search.render(s_args.count("json") != 0, v_tree);

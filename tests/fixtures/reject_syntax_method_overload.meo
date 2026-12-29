@@ -1,2 +1,2 @@
-class Foo { void f() {} void f(bool v_n) {} }
+class Foo { void f(int64 v_n) {} void f(bool v_n) {} }
 void main() {}

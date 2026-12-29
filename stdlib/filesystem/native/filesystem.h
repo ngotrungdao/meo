@@ -776,6 +776,19 @@ static int64_t meoFsWriteText(void *scratch, int64_t n, const void *bytes, int64
     return fs_finish(scratch, result);
 }
 
+// One worker-owned copy contains path scratch, payload and a length trailer.
+// Return only the four result words, including the first error and close status.
+static int64_t meoFsWriteWorker(uint8_t *state, int64_t size) {
+    if (!state || size < 40) return -6;
+    int64_t n;
+    memcpy(&n, state + size - 8, sizeof n);
+    if (n < 0 || n > (size - 40) / 3) return -6;
+    int64_t start = 3 * n + 32;
+    int64_t status = meoFsWriteText(state, n, state + start, size - start - 8);
+    memcpy(state + 16, &status, sizeof status);
+    return 32;
+}
+
 // meo:end
 // meo:auto
 #ifdef _WIN32

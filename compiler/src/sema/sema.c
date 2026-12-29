@@ -125,6 +125,26 @@ int native_async_pointer(Binding *p) {
            !p->native_struct_array && !p->native_string_depth;
 }
 
+/* A worker borrows an existing owner. Dependency links stay on the isolate
+   and cannot be retained by a worker after the parent has been destroyed. */
+static Binding *worker_resource(Expression *arg) {
+    if (arg && arg->next) {
+        if (arg->kind == FIELD) {
+            Binding *field = resolve_field(arg);
+            if (field->resource_provider)
+                fail("runAsync requires an independent NativeResource field");
+            if (field->native_resource_contract.text && field->declaring_class && !field->static_member)
+                return field;
+        } else if (arg->kind == VARIABLE) {
+            Binding *local = find_local(arg->token.text);
+            if (resource_owner(local) && !local->native_resource_contract.text)
+                return local;
+        }
+    }
+    fail("runAsync requires a strong local NativeResource or an independent resource field");
+    return NULL;
+}
+
 BufferWorkerCall resolve_buffer_worker(Expression *call, Binding *binding) {
     if (!call->unsafe_context)
         fail("NativeBuffer.runAsync requires an unsafe block");
@@ -147,14 +167,11 @@ BufferWorkerCall resolve_buffer_worker(Expression *call, Binding *binding) {
        diagnostics it supplies a cancellation probe for fixed output. */
     int stream = p && p->type == NATIVE_PTR && !p->native_pointer;
     for (; p && p->native_pointer == 1; p = p->next) {
-        if (!timeout) fail("runAsync requires a strong local NativeResource");
-        Binding *owner = timeout->kind == VARIABLE ? find_local(timeout->token.text) : NULL;
-        if (!resource_owner(owner) || owner->native_resource_contract.text || !timeout->next)
-            fail("runAsync requires a strong local NativeResource");
+        Binding *owner = worker_resource(timeout);
         if (!native_async_pointer(p) || owner->native_resource_pointee != p->type)
             fail("runAsync resource does not match the adapter pointer");
         for (Expression *arg = adapter->next; arg != timeout; arg = arg->next)
-            if (equal(arg->token.text, timeout->token.text))
+            if (same_resource_place(arg, timeout))
                 fail("runAsync requires distinct resource owners");
         timeout->resource_parameter = p;
         ++count;
@@ -291,6 +308,32 @@ Function *resolve_resource_factory(Statement *s, Function **opener_out) {
         fail("NativeResource requires an external release function");
     *opener_out = opener;
     return resolve_resource_release(release->token, closed ? RESOURCE_CLOSED : RESOURCE_FACTORY, opener);
+}
+
+Function *resolve_resource_field_factory(Expression *source, Binding *field) {
+    locate(source->token);
+    if (source->kind != NEW_OBJECT || source->runtime_type != RT_NATIVE_RESOURCE ||
+        !field->native_resource_contract.text || field->static_member || !field->declaring_class)
+        fail("expected new NativeResource for an owning resource field");
+    if (!source->unsafe_context)
+        fail("NativeResource field construction requires an unsafe block");
+    if (field->resource_provider)
+        fail("cannot directly construct a dependent resource field");
+    Statement init = {.value = source, .runtime_constructor = source->runtime_type};
+    Function *opener;
+    Function *release = resolve_resource_factory(&init, &opener);
+    if (!opener)
+        fail("NativeResource field construction requires a direct external factory call");
+    if (release != field->native_resource_release)
+        fail("NativeResource release contracts do not match");
+    /* A field is the only output. No callback can re-enter Meo between
+       checking the closed slot and registering the factory result. */
+    if (reply_provider(opener) || callback_start(opener))
+        fail("NativeResource field factory cannot register a callback");
+    for (Binding *p = opener->parameters; p; p = p->next)
+        if (p->native_take_policy || p->native_owned_out)
+            fail("NativeResource field factory cannot consume resources or use owned outputs");
+    return opener;
 }
 
 void bind_resource_contract(Binding *binding, Function *release) {
@@ -443,6 +486,7 @@ void validate_specialization_types(void) {
                 fail("type '%s' is not a supported set element", type_name(type->key));
             fail("type '%s' is not a supported map key", type_name(type->key));
         }
+        if (type->stream_value) continue;
         if (type->value == WEAK || type->value == EMBEDDED)
             type->referent = reference_class(type->referent_name, type->value_collection);
         if (type->value == EMBEDDED && !type->value_collection && type->referent->interface_type)

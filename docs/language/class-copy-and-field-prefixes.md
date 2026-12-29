@@ -39,12 +39,16 @@ available for an embedded field, static property, assignment, return, or weak
 destination.
 
 For a strong source, `?? new Class()` is rejected because the left operand is
-not nullable. For a weak source, `?? new Class()` is required. The fallback
-must construct the same class with no arguments. It is evaluated only when
+not nullable. For a weak source, `?? new Class(...)` is required. The fallback
+must construct the same class with a matching argument list. It is evaluated only when
 the weak target is null or expired; then its fresh object becomes the
 destination. If the weak target is live, the fallback is not needed and the
 destination is an independent copy of that live target. Copy allocation
 failure is still an error and never triggers the fallback.
+
+A live source or embedded child whose concrete type differs from the
+destination raises `InvalidCastException`. Copying a derived instance
+through a base view cannot silently discard its derived state.
 
 The weak target is looked up immediately before creating the destination.
 The copy operation does not suspend or run user code, so the target cannot be
@@ -98,16 +102,14 @@ constructor prologue. It is an explicit structural copy of an already live
 object. Weak fields follow the same rule as struct fields: the source's
 ownership edges are copied, but observations keep pointing at the original
 targets. Existing observers outside the copy never redirect to its fresh
-children. A weak-source fallback is ordinary fresh construction, so it does
-run a zero-argument constructor when the class has one; a class with only a
-parameterized constructor cannot supply `?? new Class()` and must be copied
-from a strong source.
+children. A weak-source fallback is ordinary fresh construction. It evaluates
+its arguments and runs the selected constructor only for a missing target.
 
 ## Implementation and failure behavior
 
 The parser recognizes the `.copy` qualifier while preserving qualified
 constructors, including an imported module or class named `copy`. For a weak
-source it also parses the optional `?? new SameClass()` fallback. Semantic
+source it also parses the required `?? new SameClass(...)` fallback. Semantic
 discovery validates the source, destination, class shape, weak fallback and
 recursive field eligibility in both build and check-only paths. The C backend
 emits a typed field copier per eligible concrete class and generic
@@ -150,6 +152,5 @@ positive case also injects every allocation failure once and persistently
 and requires zero final tracked bytes. The harness is part of the normal
 Windows, Linux WSL and macOS CLI test entry points.
 
-Unsupported extensions remain separate design work: derived or generic class
-copying, custom copy policies, identity remapping for weak references, native
-resource duplication, and copying into existing storage.
+Custom copy policies, remapping weak references, duplicating native resources
+and copying into existing storage remain separate design work.

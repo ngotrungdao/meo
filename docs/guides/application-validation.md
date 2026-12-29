@@ -51,7 +51,7 @@ Preparation installs these files in both build directories.
 | [notebook](../../applications/notebook/src/notebook/main.meo) | `meo run -- scratch.db verify` | A fresh database reports zero rows after rollback. Use `add "first note"` or `list` in place of `verify` to see the count and latest note. |
 | [workbench](../../applications/workbench/database.meo) | `meo run -- a.db b.db --demo` | Rolls back in A, chooses B, commits “trial” and closes. Omit `--demo` for interactive use. |
 | [numerical](../../applications/numerical/src/numerical/main.meo) | `meo run -- weights.csv 1 0` | Prints 3.25. No native inference library is needed. |
-| [inference](../../applications/inference/src/inference/main.meo) | `meo run -- weights.csv` | Checks the two accumulated results, prints four predictions and reports milliseconds for Meo then Genann. |
+| [inference](../../applications/inference/src/inference/main.meo) | `meo run -- weights.csv` | Checks the two accumulated results and two batches of 5,000 predictions with private models, prints four predictions and reports milliseconds for Meo then Genann. |
 
 ## SQLite and the workbench
 
@@ -67,10 +67,11 @@ statements before closing. Extension loading is disabled.
 The [notes package](../../packages/notes/src/notes/api.meo) limits new
 notes to 256 UTF-8 bytes. The workbench opens the two paths supplied at
 launch and lets the user switch between them. It has no native file dialog.
-Its Meo view records commands during layout. Database operations happen
-after frame cleanup and a monotonic timer refreshes the display at 100 ms
-intervals. Both connections and the session close on exit. Slow queries
-can block the UI. Keep long-running work out of this synchronous example.
+A database isolate owns both connections and serializes whole commands.
+The UI polls for a reply after frame cleanup, keeps at most one request
+outstanding and ignores stale results after a switch. The demo delays
+database work to check that frames continue. See the [concurrency
+guide](phase-28.md) for shutdown and cancellation behavior.
 
 ## Bounded HTTP service
 
@@ -84,7 +85,7 @@ without authentication or TLS. Never expose it to a public interface.
 The first accept waits up to five seconds. A second client has 250 ms to
 join. The listener closes before draining either slot. Each admitted socket
 owns its own parser. The pair alternates short reads and serializes writes
-to SQLite on the owner thread. A stalled request is cancelled after a
+through a bounded queue to a dedicated SQLite isolate. A stalled request is cancelled after a
 1,200 ms read budget. Writes use 200 ms timeouts. Structured events record
 the slot and outcome without logging note contents. A disconnect after
 commit can lose the response. Retrying a POST can insert a second row.
@@ -125,7 +126,7 @@ SQLite's own high-water counter is separate from Meo and wrapper counts.
 These measurements exclude the GUI, OS resources, filesystem cache and
 the full service process.
 
-All three hosts passed the five release and debug project checks, including
+In Phase 26 all three hosts passed the five release and debug project checks, including
 the approved loopback cases. The raw probe peaked at 1,024 tracked Meo
 bytes. Each host finished 102 managed failure cases at 51 sites, both
 native owner denials and a clean retry with zero tracked Meo bytes,

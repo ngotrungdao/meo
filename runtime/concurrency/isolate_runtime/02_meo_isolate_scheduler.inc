@@ -152,7 +152,11 @@ static void *meo_worker_run(void *arg) {
             }
             job->done = 1;
             meo_notify_locked(job->parent);
-        } else if (job->ready) meo_notify_locked(job);
+        } else if (job->ready) {
+            /* This worker is already awake and owns the pinned queue.
+               Append at its tail before checking the next runnable job. */
+            meo_enqueue_locked(job);
+        }
     }
 #ifdef MEO_ASYNC_OPERATIONS
     if (worker == meo_workers && (meo_io_last_backend || meo_io_monitor_required)) meo_io_monitor_locked();

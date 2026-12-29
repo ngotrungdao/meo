@@ -244,6 +244,8 @@ static Token at_type_use(Token name, Token site) {
 }
 
 static Token parse_object_type(Parser *p, int *list_type, RuntimeType *runtime, unsigned depth) {
+    int static_root = p->static_map_root && !depth;
+    p->static_map_root = 0;
     if (depth > 256)
         fail("collection type nesting limit exceeded");
     *runtime = RT_NONE;
@@ -301,7 +303,27 @@ static Token parse_object_type(Parser *p, int *list_type, RuntimeType *runtime, 
         spec.key = collection_member(p, &spec.key_referent_name, &spec.key_collection, depth);
         if (equal(declaration.text, "Map")) {
             require(p, ",");
-            spec.value = collection_member(p, &spec.referent_name, &spec.value_collection, depth);
+            /* Only a direct static Map value may name the standard stream.
+               Never grant a general collection or weak-reference capability. */
+            if (static_root && spec.key == INTEGER && equal(p->token.text, "embed")) {
+                Parser probe = *p;
+                advance(&probe);
+                if (probe.token.kind == NAME && !parser_current_type_argument(&probe) &&
+                    !parser_starts_collection(&probe)) {
+                    RuntimeType candidate;
+                    Token name = reference_name(&probe, &candidate);
+                    Module *module = token_module(name);
+                    if (ready_owner(candidate) && module && module->standard_provider &&
+                        equal(module->name, "net") && equal(name.text, "TcpStream")) {
+                        spec.stream_value = candidate;
+                        spec.referent_name = name;
+                        spec.value = EMBEDDED;
+                        *p = probe;
+                    }
+                }
+            }
+            if (!spec.stream_value)
+                spec.value = collection_member(p, &spec.referent_name, &spec.value_collection, depth);
             if (spec.value == VOID)
                 fail("map values cannot have type void");
         }

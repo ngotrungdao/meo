@@ -8,7 +8,7 @@ NativeResource<release> make(int64 v_id) { unsafe {
 } }
 class Base {
     NativeResource<release> e_db;
-    constructor() { this.e_db = transfer make(1); }
+    constructor() { unsafe { this.e_db = transfer make(1); } }
 }
 class Session extends Base {
     NativeResource<release> e_stmt dependsOn e_db;
@@ -36,11 +36,11 @@ void build() { unsafe {
     s_tree.e_last = transfer make(6);
     print(read_byte(s_tree.e_session?.e_peer));
 } }
-NativeResource<release> interrupted() {
+NativeResource<release> interrupted() { unsafe {
     NativeResource s_waiting = new NativeResource(transfer make(9));
     try { return transfer s_waiting; }
     finally { throw Stop(); }
-}
+} }
 void main() { unsafe {
     build();
     print(order());

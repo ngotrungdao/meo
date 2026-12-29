@@ -8,16 +8,14 @@ extern "C" void meoTlsFree(c_inout uint8 v_owner);
 extern "C" int64 meoTlsWork(c_inout uint8 v_bytes, int64 v_n, c_in uint8 v_owner, NativePtr v_cancel);
 extern "C" int64 meoTlsPrepare(nativeresource v_owner, int64 v_action, int64 v_count);
 
-// During a wait the local owns the handle. Cancellation unwinds that owner.
-// The worker's runtime lease keeps the channel alive through acknowledgement.
+// The session owns the handle throughout each wait. Closing revokes delivery.
+// The runtime defers native release until the worker acknowledges its last use.
 public class Session {
     NativeResource<meoTlsFree> _e_owner;
     bool _v_busy;
     bool _v_open;
     bool _v_aborted;
     constructor() {}
-    NativeResource<meoTlsFree> _take() { return transfer this?._e_owner; }
-
     int64 _perform(io.Buffer w_buf, int64 v_action, int64 v_n, int64 v_timeout) {
         if (v_timeout <= 0 || v_n < 1 || v_n > 16384) { throw TransportError("range", -6); }
         if (this?._v_busy != false || this?._v_open != true) { throw TransportError("closed", -6); }
@@ -34,8 +32,7 @@ public class Session {
         try {
             unsafe {
                 if (meoTlsPrepare(this?._e_owner, v_action, v_n) != 0) { throw TransportError("prepare", -6); }
-                NativeResource s_job = new NativeResource(transfer this?._take());
-                int64 v_result = s_stage.runAsync(meoTlsWork, s_job, v_timeout);
+                int64 v_result = s_stage.runAsync(meoTlsWork, this?._e_owner, v_timeout);
                 if (this?._v_aborted != false) { throw TransportError("cancelled", -3); }
                 if (v_result < 0) { throw TransportError("transport", v_result); }
                 if (v_action == 1) {
@@ -43,12 +40,14 @@ public class Session {
                     w_buf?.writeAll(s_stage, 0, v_result);
                 }
                 if (v_action != 3 && (v_action != 1 || v_result > 0)) {
-                    this?._e_owner = transfer s_job;
                     this?._v_open = true;
                 }
                 return v_result;
             }
-        } finally { this?._v_busy = false; }
+        } finally {
+            if (this?._v_open != true) { this?._e_owner.close(); }
+            this?._v_busy = false;
+        }
     }
 
     void connectAsync(string v_host, int64 v_port, bool v_secure, string v_ca, int64 v_ms) {
@@ -56,9 +55,8 @@ public class Session {
             v_host == "" || v_host.byteLength() > 253 || v_ca.byteLength() > 4095 ||
             (!v_secure && v_ca != "") || v_ms <= 0) { throw TransportError("connect", -6); }
         unsafe {
-            NativeResource s_new = new NativeResource(meoTlsCreate(v_host, v_port, v_secure, v_ca), meoTlsFree);
-            if (!s_new.isOpen()) { throw TransportError("provider", -6); }
-            this?._e_owner = transfer s_new;
+            this?._e_owner = new NativeResource(meoTlsCreate(v_host, v_port, v_secure, v_ca), meoTlsFree);
+            if (!this?._e_owner.isOpen()) { throw TransportError("provider", -6); }
         }
         bool v_connected = false;
         try {
@@ -66,7 +64,7 @@ public class Session {
             this?._perform(null, 0, 1, v_ms);
             v_connected = true;
         } finally {
-            // Staging or transfer can fail before the worker takes its lease.
+            // Staging can fail before the worker takes its lease.
             if (!v_connected) { this?.close(); }
         }
     }
@@ -82,7 +80,7 @@ public class Session {
     }
     void close() {
         this?._v_aborted = true;
-        if (this?._v_busy == false) { this?._e_owner.close(); }
+        this?._e_owner.close();
         this?._v_open = false;
     }
 }

@@ -181,7 +181,7 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
     else
         fputs("    ", ctx->output);
     fprintf(ctx->output, "%s(%s);\n",
-            method->virtual_root ? emit_c_dispatch_name(method->virtual_root) : emit_c_function_name(method),
+            !e->base_call && method->virtual_root ? emit_c_dispatch_name(method->virtual_root) : emit_c_function_name(method),
             arguments);
     if (e->weak_access)
         fputs("    }\n", ctx->output);
@@ -295,6 +295,9 @@ static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, Str
 }
 
 Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
+    Binding *streams = indexed_stream_map(e);
+    if (streams)
+        return emit_c_lowering_map_operation(ctx, e, streams, NULL, emit_c_resolve_builtin_method(ctx, e, streams));
     if (e->left->kind == VARIABLE) {
         Binding *local = find_local(e->left->token.text);
         StructType *endpoint = local ? struct_for_type(local->type) : NULL;

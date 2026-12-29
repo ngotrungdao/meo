@@ -218,8 +218,10 @@ void sema_effects_call(Expression *result, Function *function, CallArgument *arg
     if (function->external) {
         if (result && function->external_owned_result && meo_context->report) {
             Statement *site = effects.statement;
-            if (!site || site->kind != OWN || site->runtime_type != RT_NATIVE_RESOURCE ||
-                !site->value || site->value->arguments != result)
+            int local = site && site->kind == OWN && site->runtime_type == RT_NATIVE_RESOURCE;
+            int field = site && site->kind == ASSIGN && site->destination->kind == FIELD &&
+                        site->value->kind == NEW_OBJECT && site->value->runtime_type == RT_NATIVE_RESOURCE;
+            if ((!local && !field) || !site->value || site->value->arguments != result)
                 fail("owned C pointer result requires a NativeResource constructor");
         }
         if (result) validate_external_call(result);
@@ -329,9 +331,10 @@ static void note_dispatch_target(Function *root, Function *target) {
 }
 
 int sema_effects_exact_receiver(Expression *expression, Binding *receiver) {
-    /* A local owner must be initialized with exactly its declared class.
-       Constructor 'this' may instead belong to a derived instance. */
+    if (expression->base_call) return 1;
+    /* A base-typed owner can dispatch to a suspending override. */
     return receiver->type == OBJECT && !receiver->static_member &&
+           receiver->local_owner && receiver->local_owner->resource_class == receiver->class_type &&
            expression->left->kind == VARIABLE && !equal(expression->left->token.text, "this");
 }
 
@@ -962,7 +965,7 @@ int sema_effects_validate(Function *function) {
 
 static void prepare_dispatch_targets(Function *root) {
     for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
-        Function *method = find_method(class_type, root->name.text);
+        Function *method = method_at_arity(class_type, root->name.text, parameter_count(root));
         if (!method || method->static_method || method->abstract_method || class_type->interface_type)
             continue;
         if (root->generic_origin || root->owner->interface_type) {

@@ -214,8 +214,8 @@ movedThrow();
              'Check s_f = () { return s_v[0]; }; }', "closure cannot capture strong owner"),
             ('void main() { unsafe { NativeResource s_r = new NativeResource(acquire_const(), release_const); '
              + RVIEW + 's_v[0] = 1; } }', "read-only NativeView"),
-            ('void main() { ' + BUFFER +
-             'NativeResource s_r = new NativeResource(transfer s_b); }', "move requires transfer"),
+            ('void main() { unsafe { ' + BUFFER +
+             'NativeResource s_r = new NativeResource(transfer s_b); } }', "move requires transfer"),
             ('void main() { unsafe { NativeResource s_c = new NativeResource(acquire_const(), release_const); '
              'NativeResource s_m = new NativeResource(transfer s_c); consume(transfer s_m, true); } }',
              "identical native pointee type and constness"),

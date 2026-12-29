@@ -16,15 +16,15 @@ class Box {
         try { fail_after(1); this?.e_r = transfer this?.replacement(); }
         catch (OutOfMemoryException v_oom) { print(s_next.isOpen()); print(this?.e_r.isOpen()); }
     } }
-    void dropDuringReplace(Outer w_parent) { this?.e_r = transfer dropAndMake(w_parent); }
-    NativeResource<release> takeAfter(int64 v_n) { return transfer this?.e_r; }
+    void dropDuringReplace(Outer w_parent) { unsafe { this?.e_r = transfer dropAndMake(w_parent); } }
+    NativeResource<release> takeAfter(int64 v_n) { unsafe { return transfer this?.e_r; } }
     void close() { this?.e_r.close(); }
     void replace() { unsafe {
         NativeResource s_next = new NativeResource(acquire(), release);
         this?.e_r = transfer s_next;
     } }
-    NativeResource<release> take() { return transfer this?.e_r; }
-    NativeResource<release> forward() { return transfer this?.take(); }
+    NativeResource<release> take() { unsafe { return transfer this?.e_r; } }
+    NativeResource<release> forward() { unsafe { return transfer this?.take(); } }
     void inspect(const NativeResource<release> w_input) { unsafe { print(read_byte(w_input)); } }
     void change(NativeResource<release> w_input) { unsafe {
         NativeView s_view = new NativeView(w_input, 0, 1);

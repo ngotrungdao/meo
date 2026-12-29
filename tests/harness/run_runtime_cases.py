@@ -32,6 +32,18 @@ ALLOCATION_FAILURE = re.compile(
 )
 
 
+# The full runtime inventory includes live TCP. A plain --smoke invocation
+# must stay offline now that it executes the generated programs.
+SMOKE_CASES = (
+    "async_provider", "async_capacity", "async_relief", "async_stream",
+    "async_child", "async_console", "async_operation", "async_backend",
+    "async_file", "async_file_pool", "async_library", "async_worker_error",
+    "callback_int64", "retained_callback", "tasks", "task_lifetime",
+    "task_failure", "channel_lifetime", "channel_rendezvous",
+    "channel_collections", "channel_generic_tokens", "channel_isolates",
+    "atomic_blocks", "atomic_channels", "async_package",
+)
+
 ASYNC_CASES = {
     "async_provider", "async_capacity", "async_relief", "async_stream", "async_child", "async_console",
     "async_operation", "async_backend", "async_socket", "async_file", "async_file_pool",
@@ -79,7 +91,10 @@ def audit_allocations(name, run_probe, expected):
                     and not re.search(r"Sanitizer|runtime error:|leak|accounting mismatch", text)):
                 continue
             raise RuntimeError(f"{name} {mode} fault {index}/{count} ({status}): {text}")
-    print(f"PASS {name}, {count} single and {count} persistent fault positions", flush=True)
+    status, text = run_probe()
+    if status or text != expected:
+        raise RuntimeError(f"{name} retry ({status}): {text}")
+    print(f"PASS {name}, {count} single and {count} persistent fault positions and retry", flush=True)
 
 
 def main():
@@ -94,10 +109,12 @@ def main():
     parser.add_argument("--async-audit", action="store_true",
                         help="Run counted single and persistent allocation sweeps for asynchronous fixtures")
     parser.add_argument("--smoke", action="store_true",
-                        help="Run normal outputs and targeted probes without allocation-fault sweeps")
+                        help="Run normal outputs and targeted probes without fault sweeps (default: offline async cases)")
     args = parser.parse_args()
     if args.smoke and args.async_audit:
         parser.error("--smoke and --async-audit are mutually exclusive")
+    if args.smoke and not args.test_case:
+        args.test_case = SMOKE_CASES
     if args.async_audit:
         if not args.test_case:
             args.test_case = sorted(ASYNC_CASES)
@@ -184,11 +201,10 @@ def main():
                 defines.append("-DPROCESS_ARGUMENT_PROBE")
             measure_allocations = not args.smoke and (
                 args.async_audit or name == "async_file" or case.get("CountAllocations"))
-            if args.smoke:
-                print(f"PASS {name}", flush=True)
-                continue
             if measure_allocations:
                 defines.append("-DMEO_COUNT_ATTEMPTS")
+                if args.async_audit:
+                    defines.append("-DMEO_REQUIRE_DENIAL")
             if name == "oom_library":
                 defines.extend(["-DMEO_LIBRARY_RUNTIME", "-DMEO_OOM_LIBRARY"])
             if name in ("oom_await_limit", "oom_mandatory_cleanup"):
@@ -216,7 +232,7 @@ def main():
                 defines.append("-DMEO_SHUTDOWN_WARNING_MS=30")
             if name == "async_capacity":
                 defines.extend(["-DMEO_CAPACITY_PROBE", "-DMEO_IO_REQUESTS=4", "-DMEO_IO_BYTES=8"])
-            if name in ("async_file", "async_file_pool", "async_mixed"):
+            if name in ("async_file", "async_file_pool", "async_mixed", "async_package"):
                 (scratch / "async-input.txt").write_bytes(b"hello")
                 (scratch / "async-large.txt").write_bytes(b"a" * 4095 + b"\xf0\x9f\x98\x80" + b"z" * 4096)
                 (scratch / "async-empty.txt").write_bytes(b"")
@@ -423,6 +439,11 @@ def main():
                             raise RuntimeError(f"Unexpected {key}={invalid} result ({status}): {text}")
                     probe_env.pop(key)
 
+            # Smoke still executes the allocation probe and checks the lifecycle
+            # controls above. Only the allocation-failure sweeps are optional.
+            if args.smoke:
+                print(f"PASS {name} runtime probe", flush=True)
+                continue
             if measure_allocations:
                 audit_allocations(name, run_probe, expected)
                 continue

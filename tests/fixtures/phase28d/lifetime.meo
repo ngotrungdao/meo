@@ -1,0 +1,81 @@
+int64 replaceDuringTimeout(Box w_box) {
+    w_box?.close();
+    w_box?.open(44);
+    return 5000;
+}
+
+void revalidate() {
+    Box s_box = new Box(41);
+    NativeBuffer s_bytes = new NativeBuffer(1);
+    s_bytes[0] = 17;
+    unsafe {
+        int64 v_status = s_bytes.runAsync(field_work, s_box.e_item, replaceDuringTimeout(s_box));
+        verify(v_status == -3 && s_bytes[0] == 17, 6);
+    }
+    verify(s_box.read() == 44, 7);
+    Parent s_parent = new Parent();
+    s_parent.e_box = new Box(45);
+    unsafe {
+        int64 v_gone = s_bytes.runAsync(field_work, s_parent.e_box?.e_item, discard(s_parent));
+        verify(v_gone == -3 && s_bytes[0] == 17, 8);
+    }
+}
+
+void waitReleased(int64 v_n) {
+    unsafe {
+        int64 v_tries = 0;
+        while (field_drops() < v_n && v_tries < 1000) {
+            yield(1);
+            v_tries = v_tries + 1;
+        }
+        verify(field_drops() == v_n, 10);
+    }
+}
+
+void retire(bool v_reopen, int64 v_ticket) {
+    Parent s_parent = new Parent();
+    s_parent.e_box = new Box(99);
+    Box w_box = s_parent.e_box;
+    Task<int64> s_wait = async {
+        NativeBuffer s_bytes = new NativeBuffer(1);
+        s_bytes[0] = 17;
+        unsafe {
+            int64 v_code = s_bytes.runAsync(field_work, w_box?.e_item, -1);
+            verify(s_bytes[0] == 17, 11);
+            return v_code;
+        }
+    };
+    waitStarted(v_ticket);
+    verify(w_box?.read() == -1, 12);
+    if (v_reopen) {
+        w_box?.close();
+        w_box?.open(46);
+    } else {
+        s_parent.e_box = null;
+        verify(w_box == null, 13);
+    }
+    unsafe { field_resume(); }
+    int64 v_retired = await s_wait;
+    verify(v_retired == -3, 14);
+    if (v_reopen) { verify(w_box?.read() == 46, 15); }
+}
+
+void main() {
+    exercise();
+    revalidate();
+    waitReleased(6);
+    retire(true, 1);
+    waitReleased(8);
+    retire(false, 2);
+    waitReleased(9);
+    {
+        Task<void> s_job = async {
+            Box s_temp = new Box(99);
+            s_temp.read();
+        };
+        waitStarted(3);
+    }
+    unsafe { field_resume(); }
+    waitReleased(10);
+    unsafe { print(field_opens()); print(field_drops()); }
+}

@@ -290,6 +290,34 @@ Function *find_function_call(Expression *call) {
     return function;
 }
 
+unsigned call_arity(Expression *args) {
+    unsigned n = 0;
+    for (; args; args = args->next) ++n;
+    return n;
+}
+
+int class_initializer(Function *fn) {
+    return fn && fn->owner && fn->owner->constructor && equal(fn->name.text, "constructor");
+}
+
+Function *class_constructor(Class *owner, Expression *args) {
+    Function *first = owner ? owner->constructor : NULL;
+    if (!first || !first->next_constructor) return first;
+    unsigned arity = call_arity(args);
+    for (Function *fn = first; fn; fn = fn->next_constructor)
+        if (parameter_count(fn) == arity) return fn;
+    fail("no constructor for '%s' with %u arguments", owner->name.text, arity);
+    return NULL;
+}
+
+Function *method_at_arity(Class *owner, const char *name, unsigned arity) {
+    for (; owner; owner = owner->base)
+        for (Function *fn = owner->methods; fn; fn = fn->next)
+            if (equal(fn->name.text, name) && parameter_count(fn) == arity)
+                return fn;
+    return NULL;
+}
+
 Function *find_own_method(Class *owner, const char *name) {
     for (Function *method = owner->methods; method; method = method->next)
         if (equal(method->name.text, name))
@@ -343,6 +371,29 @@ static Function *receiver_method(Binding *receiver, const char *name) {
     return method;
 }
 
+/* Select before generic instantiation and virtual dispatch. Retain the
+   single-declaration diagnostic for missing or excess arguments. */
+static Function *select_method(Expression *call, Class *type) {
+    const char *name = call->token.text;
+    Function *first = find_method(type, name);
+    if (!first) return NULL;
+    if (call->kind == FIELD) {
+        for (Class *c = type; c; c = c->base)
+            for (Function *m = c->methods; m; m = m->next)
+                if (equal(m->name.text, name) && parameter_count(m) != parameter_count(first))
+                    fail("ambiguous overloaded method reference '%s'", name);
+        return first;
+    }
+    Function *selected = method_at_arity(type, name, call_arity(call->arguments));
+    return selected ? selected : first;
+}
+
+static void check_protected_receiver(Class *declaring, Class *receiver, const char *name) {
+    Class *context = access_class();
+    if (context && context != declaring && is_subclass(context, declaring) && !is_subclass(receiver, context))
+        fail("protected member '%s' requires a receiver of class '%s' or a subclass", name, context->name.text);
+}
+
 static Function *check_method_access(Expression *e, Function *method, int static_call) {
     if (e->type_arguments && !method->generic_template)
         fail("method '%s' is not generic", e->token.text);
@@ -360,7 +411,20 @@ Function *resolve_method(Expression *e, Binding *receiver) {
         fail("constructor 'this' cannot call instance methods");
     if ((receiver->type != OBJECT) != e->weak_access)
         fail("use '%s' for this method call", receiver->type == OBJECT ? "." : "?.");
-    method = receiver_method(receiver, e->token.text);
+    if (e->base_call) {
+        Class *scope = access_class();
+        if (!scope || !scope->base || receiver->type != WEAK || receiver->class_type != scope)
+            fail("super?. requires a derived instance method");
+        method = select_method(e, scope->base);
+        if (!method || method->abstract_method || method->static_method)
+            fail("super?. requires a concrete base method '%s'", e->token.text);
+    } else {
+        method = select_method(e, receiver->class_type);
+        for (const TypeView *v = receiver->other_views; v && !method; v = v->next)
+            method = select_method(e, v->type);
+        if (method && method->protected_member)
+            check_protected_receiver(method->owner, field_owner(receiver), method->name.text);
+    }
     if (!method)
         fail("class '%s' has no method '%s'", receiver->class_type->name.text, e->token.text);
     return check_method_access(e, method, 0);
@@ -368,7 +432,7 @@ Function *resolve_method(Expression *e, Binding *receiver) {
 
 Function *resolve_static_method(Expression *e, Class *owner) {
     require_visible(e->left->token, owner->exported);
-    Function *method = find_method(owner, e->token.text);
+    Function *method = select_method(e, owner);
     if (!method)
         fail("class '%s' has no static method '%s'", owner->name.text, e->token.text);
     return check_method_access(e, method, 1);
@@ -573,8 +637,18 @@ Class *reference_class(Token name, int list_type) {
 }
 
 int matches_embedded_constructor(Expression *creation, Class *leaf, int tag) {
-    return creation && creation->kind == NEW_OBJECT && !creation->runtime_type &&
-           creation->list_type == tag && reference_class(creation->token, tag) == leaf;
+    if (!creation || creation->kind != NEW_OBJECT || creation->runtime_type || creation->list_type != tag)
+        return 0;
+    Class *actual = reference_class(creation->token, tag);
+    return tag ? actual == leaf : leaf && is_subclass(actual, leaf);
+}
+
+Class *construction_type(Expression *creation, Class *declared, int tag) {
+    if (tag) return declared;
+    Class *actual = require_class(creation->token);
+    if (!is_subclass(actual, declared)) fail("incompatible class constructor");
+    require_concrete(actual);
+    return actual;
 }
 
 static void check_receiver_syntax(Expression *e, Binding *receiver, ReferenceTraits traits) {
@@ -600,6 +674,8 @@ ReferenceKind check_builtin_index(Expression *e, Binding *receiver, int write) {
             fail("embedded list elements cannot be assigned; '%s' owns its elements (line %d). "
                  "Use replaceAt with a fresh constructor. Weak references to the old element expire",
                  receiver->name, receiver->declaration.line);
+        if (traits.map && traits.map->stream_value)
+            fail("TCP stream maps do not expose stream references; use map[key]?.readAsync or writeAsync");
         if (traits.kind == REF_MAP)
             fail("embedded map elements require insert or replace with a constructor");
         if (traits.kind == REF_UNTAGGED)
@@ -613,13 +689,28 @@ ReferenceKind check_builtin_index(Expression *e, Binding *receiver, int write) {
     return traits.kind;
 }
 
+/* Only an immediate indexed method receiver can observe a stream. A
+   standalone index never produces a first-class reference. */
+Binding *indexed_stream_map(Expression *call) {
+    Expression *index = call->left;
+    if (index->kind != INDEX || index->left->kind != FIELD) return NULL;
+    Binding *field = lookup_binding(index->left);
+    if (!field || !field->static_member || !map_or_set_tag(field->list_type)) return NULL;
+    return map_type(field->list_type)->stream_value ? field : NULL;
+}
+
 BuiltinMethod resolve_builtin_method(Expression *e, Binding *receiver) {
     ReferenceTraits traits = reference_traits(receiver->list_type, receiver->runtime_type);
     if (traits.kind == REF_UNTAGGED)
         fail("expected a built-in receiver");
     if (e->type_arguments)
         fail("method '%s' is not generic", e->token.text);
-    check_receiver_syntax(e, receiver, traits);
+    if (traits.map && traits.map->stream_value && e->left->kind == INDEX) {
+        if (e->left->weak_access || !e->weak_access)
+            fail("TCP stream access requires map[key]?.%s(...)", e->token.text);
+    } else {
+        check_receiver_syntax(e, receiver, traits);
+    }
     require_positional_arguments(e);
     return builtin_method_signature(e, receiver, traits);
 }
@@ -698,6 +789,8 @@ static Binding *resolve_member(Expression *e) {
     if (!field)
         fail("class '%s' has no field '%s'", owner->class_type->name.text, e->token.text);
     check_member_access(field->declaring_class, field->name, "field", field->protected_member);
+    if (field->protected_member)
+        check_protected_receiver(field->declaring_class, field_owner(owner), field->name);
     return record_field_reference(e, field);
 }
 

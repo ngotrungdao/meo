@@ -247,7 +247,7 @@ int emit_c_forwards_string_views(Function *function) {
 static void lower_body(EmitCContext *ctx, Function *function) {
     int returned;
     int exception_frame = mark_exception_frame_storage(function);
-    int constructing = function->owner && function == function->owner->constructor;
+    int constructing = class_initializer(function);
     Statement *body = function->body;
     int borrow_views = emit_c_forwards_string_views(function);
     const char *exception_state_type = exception_frame ?
@@ -434,7 +434,7 @@ static void lower_body(EmitCContext *ctx, Function *function) {
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
             const char *values = emit_c_lowering_constructor_arguments(ctx, base, 0, arguments);
             if (base->constructor)
-                emit_c_lowering_call_constructor(ctx, base, "&meo_this_arg->base", values);
+                emit_c_lowering_call_constructor(ctx, class_constructor(base, arguments), "&meo_this_arg->base", values);
             emit_c_lowering_cleanup_to(ctx, boundary);
         }
         bind_receiver(function, OBJECT);
@@ -549,9 +549,9 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
             locate(field->class_name.text ? field->class_name : class_type->name);
             emit_c_static_initializer(ctx, field);
         }
-        if (class_type->constructor) {
-            locate(class_type->constructor->name);
-            lower_function(ctx, class_type->constructor);
+        for (Function *ctor = class_type->constructor; ctor; ctor = ctor->next_constructor) {
+            locate(ctor->name);
+            lower_function(ctx, ctor);
         }
         for (Function *method = class_type->methods; method; method = method->next) {
             if (method->abstract_method || method->generic_template)

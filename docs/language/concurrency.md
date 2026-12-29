@@ -21,12 +21,15 @@ The design below also records longer-term goals, not just shipped behavior.
 
 ## Implementation boundary
 
-Process and filesystem calls are synchronous except for
-[readTextAsync](syntax.md#asynchronous-text-reads). [TCP](syntax.md#built-in-tcp)
-connect, accept, read and write suspend only the calling task. Python build and
-test scripts do not implement language-level concurrency; consult the
-[roadmap](../history/legacy-roadmap.md#16-implementation-roadmap)
-and current tests for implementation status.
+Desktop packages provide suspending [console operations](syntax.md#built-in-console-input),
+[child stream readiness waits](syntax.md#streaming-child-processes) and
+[text reads and writes](syntax.md#asynchronous-text-reads). A child readiness wait
+does not move the entire process API onto a worker. [TCP](syntax.md#built-in-tcp)
+connect, accept, read and write have variants that suspend only the calling task.
+See the [package audit](../guides/concurrency-audit.md) for provider limits
+and the [concurrency examples](../guides/phase-28.md) for bounded pipelines,
+stream buffers, timers and shutdown. The executable runtime implements concurrency. Python
+scripts build and test it.
 
 ### Using tasks
 
@@ -303,7 +306,7 @@ cannot retract a send or return a delivery to the queue.
 - Stackful coroutines, Go-like suspension through ordinary call stack, no async function coloring. Explicit `async { ... }` launches task; await explicit, no implicit await. One executing coroutine per isolate at a time. Strong locals survive suspension.
 - Task single owner strong local or embedded parent; no transfer/detach, weak no lifetime extension. Owner destruction cancels unfinished task. Scheduler execution is not ownership. Await suspends current task, not isolate. Completed task releases stack/locals, retains value result/error until owner destruction.
 - Cooperative two-phase cancellation: immediate public invalidation, mark cancelling, retain active stack until safe unwind, reclaim off-stack. Checkpoints function entry/return, loop backedges, before/after suspension/I/O and potentially destroying operations. No normal resume or catch swallowing cancellation. Cleanup all scopes, no suspension, exactly once, pending reclaim tracked, safe completion IDs.
-- Scheduler per-isolate FIFO round robin, waiting no CPU, automatic and explicit yield, hybrid time/counter budgets, compiler checkpoints, no arbitrary preemption. Intrusive queues, no allocation per switch, cancellation priority. Bounded worker pool default logical processors configurable; one worker per isolate at a time, synchronized migration, global runnable queue/bounded turns. Work stealing/affinity optimization deferred; native affinity respected.
+- Scheduler per-isolate FIFO round robin, waiting no CPU, automatic and explicit yield, hybrid time/counter budgets, compiler checkpoints, no arbitrary preemption. Intrusive queues, no allocation per switch, cancellation priority. The bounded pool pins each isolate to one worker with a per-worker runnable queue. Synchronized migration and a global runnable queue remain design goals. Work stealing and affinity optimization are deferred. Native affinity must be respected.
 - Stable independent coroutine stacks; reserve virtual memory where supported, demand-backed, guard pages, compiler capacity checks, configurable max and total budget. Overflow detection/emergency cleanup; fixed fallback. No relocation/segmented stack V1. Smaller initial commitments, including 8–16 KiB, remain candidates for constrained targets. ABI/TLS/migration and overflow recovery pending.
 
 ### Using atomic blocks

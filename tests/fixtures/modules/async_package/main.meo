@@ -1,0 +1,48 @@
+module async_package;
+import std.console { print };
+import jobs;
+
+void main() {
+    Task<string> s_load = async { return jobs.loadAsync("async-input.txt"); };
+    Channel<string> s_jobs = new Channel<string>(1, 16);
+    Sender<string> v_tx = s_jobs.sender();
+    Receiver<string> v_rx = s_jobs.receiver();
+    Isolate<string> s_worker = isolate {
+        string v_item = "";
+        if (v_rx.receive(v_item) != ChannelStatus.Received) { return "missing"; }
+        return v_item + " worker";
+    };
+    try {
+        v_tx.send(await s_load);
+    } finally {
+        s_jobs.close();
+    }
+    print(await s_worker);
+    print(await s_load);
+
+    // Synchronize with the child inside its try block. The empty gate has
+    // no sender, so losing the owner is the only way to finish this task.
+    Channel<string> s_events = new Channel<string>(1, 16);
+    Sender<string> v_events = s_events.sender();
+    Receiver<string> v_next = s_events.receiver();
+    Channel<string> s_gate = new Channel<string>(0, 16);
+    Receiver<string> v_gate = s_gate.receiver();
+    string v_event = "";
+    {
+        Task<void> s_wait = async {
+            try {
+                v_events.send("started");
+                string v_unused = "";
+                v_gate.receive(v_unused);
+                print("unexpected resume");
+            } finally {
+                v_events.trySend("cleanup");
+            }
+        };
+        v_next.receive(v_event);
+        print(v_event);
+    }
+    v_next.receive(v_event);
+    print(v_event);
+    print(v_next.tryReceive(v_event) == ChannelStatus.Empty);
+}

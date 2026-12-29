@@ -193,6 +193,24 @@ public class Buffer {
         }
     }
 
+    // Null means the readiness deadline expired. Preserve the underlying
+    // pipe count (including EOF) and consume only confirmed writes.
+    int64? readPipeAsync(process.ChildProcess w_child, bool v_error, int64 v_max, int64 v_ms) {
+        this?._chunk(v_max);
+        process.StreamReady v_interest = process.StreamReady.Stdout;
+        if (v_error) { v_interest = process.StreamReady.Stderr; }
+        process.StreamReady v_ready = w_child?.waitAsync(v_interest, v_ms) ?? throw StreamError("expired pipe");
+        if (v_ready == process.StreamReady.none) { return null; }
+        return this?.readPipe(w_child, v_error, v_max) ?? throw StreamError("expired buffer");
+    }
+
+    int64? writePipeAsync(process.ChildProcess w_child, int64 v_ms) {
+        if (this?.count() == 0) { return 0; }
+        process.StreamReady v_ready = w_child?.waitAsync(process.StreamReady.Stdin, v_ms) ?? throw StreamError("expired pipe");
+        if (v_ready == process.StreamReady.none) { return null; }
+        return this?.writePipe(w_child) ?? throw StreamError("expired buffer");
+    }
+
     int64 readPipe(process.ChildProcess w_child, bool v_error, int64 v_max) {
         NativeBuffer s_tmp = new NativeBuffer(this?._chunk(v_max) ?? 0);
         int64 v_n = 0;

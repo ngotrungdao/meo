@@ -1,0 +1,20 @@
+import std.net as net;
+
+extern "C" void trial_launch();
+
+extern "C" int64 trial_early();
+
+void main() {
+    net.TcpListener s_listener = net.listen("127.0.0.1", 0);
+    net.TcpStream s_client = net.connectAsync("127.0.0.1", s_listener.localPort(), 3000);
+    net.TcpStream s_source = s_listener.acceptAsync(3000);
+    s_listener.close();
+    int64 v_early = 0;
+    unsafe { v_early = trial_early(); }
+    if (v_early == 1) { s_client.close(); }
+    unsafe { trial_launch(); }
+    if (v_early == 1) { return; }
+    // No access to s_source after this point.
+    NativeBuffer s_byte = new NativeBuffer(1);
+    if (s_client.readAsync(s_byte, 0, 1, 3000) != 0) { throw net.NetworkError("EOF", 1); }
+}

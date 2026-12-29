@@ -213,10 +213,10 @@ static void parse_collection_clauses(Parser *p, Class *source) {
 
 /* Field initializers follow the ordinary constructor assignment path.
    In particular, the owner already exists when a managed value throws. */
-static void prepend_final_initializers(Binding *fields, Function **ctor, Class *owner, StructType *record) {
+static void prepend_field_initializers(Binding *fields, Function **ctor, Class *owner, StructType *record) {
     Statement **tail = NULL;
     for (Binding *f = fields; f; f = f->next) {
-        if (!f->final_site || !f->initializer) continue;
+        if (!f->initializer) continue;
         if (!*ctor) {
             *ctor = allocate(sizeof(Function));
             (*ctor)->name = f->declaration;
@@ -251,6 +251,14 @@ static void prepend_final_initializers(Binding *fields, Function **ctor, Class *
 }
 
 void parser_class_body(Parser *p, Class *class_type) {
+    /* Reparse each initializer per overload. Its names and temporaries
+       belong to that constructor's own semantic context. */
+    typedef struct Initializer {
+        Binding *field;
+        Parser start;
+        struct Initializer *next;
+    } Initializer;
+    Initializer *initializers = NULL;
     Binding **tail = &class_type->fields;
     Binding **static_tail = &class_type->static_fields;
     Function **method = &class_type->methods;
@@ -289,9 +297,12 @@ void parser_class_body(Parser *p, Class *class_type) {
         if (equal(p->token.text, "constructor")) {
             if (protected_member || virtual_method || override_method || abstract_method || static_member)
                 fail("these modifiers apply to fields or ordinary methods");
-            if (class_type->constructor)
-                fail("duplicate constructor");
-            class_type->constructor = parser_function(p, class_type, 1, 0);
+            Function *ctor = parser_function(p, class_type, 1, 0);
+            Function **slot = &class_type->constructor;
+            /* Keep the parameterless constructor first for implicit super(). */
+            if (*slot && ctor->parameters) slot = &(*slot)->next_constructor;
+            ctor->next_constructor = *slot;
+            *slot = ctor;
             continue;
         }
         int generic_method = parser_starts_generic(p);
@@ -325,10 +336,14 @@ void parser_class_body(Parser *p, Class *class_type) {
             } else {
                 if (equal(p->token.text, "Channel"))
                     fail("Channel<T> requires a strong local owner; pass an endpoint instead");
+                p->static_map_root = 1;
                 field->class_name = parser_object_type(p, &field->list_type, &field->runtime_type);
                 int optional = take(p, "?");
                 check_runtime_storage(field->runtime_type, 0);
                 field->name = parser_binding_name(p, field, 0);
+                MapType *map = map_type(field->list_type);
+                if (map && map->stream_value && !parser_has_prefix(field->name, 's'))
+                    fail("a TCP stream map requires a static strong property");
                 if (!field->list_type && parser_has_prefix(field->name, 'v')) {
                     field->type = intern_struct(field->class_name)->type;
                     StructType *structure = struct_for_type(field->type);
@@ -345,7 +360,9 @@ void parser_class_body(Parser *p, Class *class_type) {
                     field->type = OBJECT;
                     if (!take(p, "="))
                         fail("static strong property '%s' requires an initializer", field->name);
+                    p->static_map_root = map && map->stream_value;
                     field->initializer = parse_expression(p, 1, 0);
+                    p->static_map_root = 0;
                     if (field->initializer->kind != NEW_OBJECT)
                         fail("static strong property '%s' requires a constructor", field->name);
                     if (!field->list_type && !field->initializer->list_type && !field->initializer->runtime_type)
@@ -360,7 +377,14 @@ void parser_class_body(Parser *p, Class *class_type) {
             }
         } else {
             parser_binding(p, field, 1, 0);
-            if (final_site && take(p, "=")) field->initializer = parse_expression(p, 1, 0);
+            if (take(p, "=")) {
+                if (!parser_has_prefix(field->name, 'v'))
+                    fail("only value fields support declaration initializers");
+                Initializer *init = allocate(sizeof(*init));
+                *init = (Initializer){field, *p, initializers};
+                initializers = init;
+                field->initializer = parse_expression(p, 1, 0);
+            }
             if (take(p, "dependsOn")) {
                 if (!field->native_resource_contract.text)
                     fail("dependsOn requires a NativeResource field");
@@ -394,7 +418,15 @@ void parser_class_body(Parser *p, Class *class_type) {
             tail = &field->next;
         }
     }
-    prepend_final_initializers(class_type->fields, &class_type->constructor, class_type, NULL);
+    prepend_field_initializers(class_type->fields, &class_type->constructor, class_type, NULL);
+    if (initializers)
+        for (Function *ctor = class_type->constructor->next_constructor; ctor; ctor = ctor->next_constructor) {
+            for (Initializer *i = initializers; i; i = i->next) {
+                Parser start = i->start;
+                i->field->initializer = parse_expression(&start, 1, 0);
+            }
+            prepend_field_initializers(class_type->fields, &ctor, class_type, NULL);
+        }
 }
 
 void parser_interface_body(Parser *p, Class *interface_type) {
@@ -450,7 +482,7 @@ void parser_struct_body(Parser *p, StructType *structure) {
         *tail = field;
         tail = &field->next;
     }
-    prepend_final_initializers(structure->fields, &structure->constructor, NULL, structure);
+    prepend_field_initializers(structure->fields, &structure->constructor, NULL, structure);
 }
 
 void parser_exception(Parser *p, int exported) {

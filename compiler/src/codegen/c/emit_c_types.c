@@ -314,6 +314,7 @@ const char *emit_c_lowering_reference_type_name(Class *class_type, int list_type
                           type_name(type->key);
         if (traits.kind == REF_SET)
             return emit_c_format("Set<%s>", key);
+        if (type->stream_value) return "Map<int64, embed net.TcpStream>";
         const char *value = type->value == WEAK || type->value == EMBEDDED ?
                             emit_c_format("%s %s", type->value == WEAK ? "weak" : "embed",
                                 emit_c_lowering_reference_type_name(type->referent, type->value_collection)) :

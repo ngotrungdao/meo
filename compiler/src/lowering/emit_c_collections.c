@@ -159,15 +159,15 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
             fail("embedded list %s expects an index and new %s(...)", e->token.text, child_name);
         creation = operand->next;
     }
+    Class *actual = binding->class_type;
     if (appending || indexed_creation) {
         if (!creation || creation->next ||
             creation->kind != NEW_OBJECT || creation->runtime_type || creation->list_type != child)
             fail("embedded list %s expects %snew %s(...)", e->token.text,
                  indexed_creation ? "an index and " : "", child_name);
-        if (reference_class(creation->token, child) != binding->class_type)
+        if (!matches_embedded_constructor(creation, binding->class_type, child))
             fail("embedded list %s requires a constructor for '%s'", e->token.text, child_name);
-        if (!child)
-            require_concrete(binding->class_type);
+        actual = construction_type(creation, binding->class_type, child);
     }
     if (indexing) {
         result = emit_c_format("meo_item_%d", ++ctx->temporary_id);
@@ -180,7 +180,7 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
         emit_c_guard_weak(ctx, held);
     }
     const char *marks = emit_c_lowering_cleanup_mark(ctx);
-    const char *arguments = appending ? emit_c_lowering_constructor_arguments(ctx, binding->class_type, child, creation->arguments) : "";
+    const char *arguments = appending ? emit_c_lowering_constructor_arguments(ctx, actual, child, creation->arguments) : "";
     if (!appending)
         index = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, operand, INTEGER)).code;
     if (held) {
@@ -200,17 +200,17 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
             index = position;
             fprintf(ctx->output, "    meo_require_list(meo_list_check_embedded_change(%s, %s, %d));\n", list, index, replacing);
             argument_scope = emit_c_lowering_cleanup_mark(ctx);
-            arguments = emit_c_lowering_constructor_arguments(ctx, binding->class_type, child, creation->arguments);
+            arguments = emit_c_lowering_constructor_arguments(ctx, actual, child, creation->arguments);
             if (held)
                 emit_c_revalidate_collection(ctx, list, "MeoEmbeddedList", held);
             fprintf(ctx->output, "    meo_require_list(meo_list_check_embedded_change(%s, %s, %d));\n", list, index, replacing);
         }
         if (!indexed_creation)
             fprintf(ctx->output, "    if (meo_list_iterating(%s)) meo_require_list(MEO_EMBED_ITERATING);\n", list);
-        const char *entry, *object = emit_c_stage_child(ctx, binding->class_type, child, &entry);
-        int constructing = !child && binding->class_type->constructor;
+        const char *entry, *object = emit_c_stage_child(ctx, actual, child, &entry);
+        int constructing = !child && actual->constructor;
         if (constructing)
-            emit_c_lowering_call_constructor(ctx, binding->class_type, object, arguments);
+            emit_c_lowering_call_constructor(ctx, class_constructor(actual, creation->arguments), object, arguments);
         if (held && constructing) {
             fprintf(ctx->output, "    %s = (MeoEmbeddedList *)meo_weak_target(%s);\n", list, held);
             fprintf(ctx->output, "    if (%s) {\n", list);

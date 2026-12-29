@@ -1,0 +1,29 @@
+import std.process;
+import std.console { print };
+
+int64 calculate(int64 v_lo, int64 v_end) {
+    int64 v_total = 0;
+    while (v_lo < v_end) {
+        v_total = v_total + (v_lo * 19 + 3) % 997;
+        v_lo = v_lo + 1;
+    }
+    return v_total;
+}
+
+int64 compute(string v_mode) {
+    if (v_mode == "serial") { return calculate(0, 1000000); }
+    if (v_mode == "two") {
+        Isolate<int64> s_l = isolate { return calculate(0, 500000); };
+        Isolate<int64> s_r = isolate { return calculate(500000, 1000000); };
+        return await s_l + await s_r;
+    }
+    Isolate<int64> s_a = isolate { return calculate(0, 250000); };
+    Isolate<int64> s_b = isolate { return calculate(250000, 500000); };
+    Isolate<int64> s_c = isolate { return calculate(500000, 750000); };
+    Isolate<int64> s_d = isolate { return calculate(750000, 1000000); };
+    return await s_a + await s_b + await s_c + await s_d;
+}
+
+void main() {
+    print(compute(process.argumentAt(0) ?? "serial"));
+}

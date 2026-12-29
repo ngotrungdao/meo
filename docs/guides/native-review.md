@@ -536,7 +536,7 @@ scope exit after an exception.
 
 For independent owners, the existing `take` decision emits `c_take_always`
 or the matching `c_take_if_…` predicate on a typed handle. Call explicitly
-with `transfer s_item`. A rejected transfer leaves the original owner
+with `transfer s_item` inside `unsafe`. A rejected transfer leaves the original owner
 responsible. On acceptance only C may release the item. The generator
 never moves a dependent field out of its owner.
 

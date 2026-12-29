@@ -33,6 +33,20 @@ public Duration elapsed(Instant v_start) {
     return Duration(v_end.v_ticks - v_start.v_ticks);
 }
 
+public int64 remainingMillis(Instant v_start, int64 v_budget) {
+    if (v_budget < 0) { throw TimeError("negative budget"); }
+    int64 v_used = elapsed(v_start).v_millis;
+    if (v_used >= v_budget) { return 0; }
+    return v_budget - v_used;
+}
+
+public void delayAsync(int64 v_ms) {
+    if (v_ms < 0 || v_ms > 4294967294) { throw TimeError("delay"); }
+    // Establish a scheduler even if the caller has no other tasks.
+    Task<void> s_timer = async { yield(v_ms); };
+    await s_timer;
+}
+
 public Timestamp add(Timestamp v_time, Duration v_delta) {
     return Timestamp(v_time.v_unixMillis + v_delta.v_millis);
 }

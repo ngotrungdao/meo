@@ -22,8 +22,8 @@ const char *emit_c_function_name(Function *function) {
         return emit_c_format("%s_%s", emit_c_symbol("meo_sm_", function->struct_owner->name),
                       emit_c_name("method_", function->name.text));
     if (function->owner)
-        return emit_c_format("%s_%s", emit_c_symbol("meo_m_", function->owner->name),
-                      emit_c_name("method_", function->name.text));
+        return emit_c_format("%s_%s_%u", emit_c_symbol("meo_m_", function->owner->name),
+                      emit_c_name("method_", function->name.text), parameter_count(function));
     return emit_c_format("%s_%u", emit_c_symbol("meo_f_", function->name), parameter_count(function));
 }
 

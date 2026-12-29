@@ -8,7 +8,7 @@
 
 void emit_c_map_embedded_store(EmitCContext *ctx, MapType *map, Expression *creation, const char *receiver,
                                      const char *held, const char *staged, const char *weak_key, int replacing) {
-    Class *class_type = map->referent;
+    Class *class_type = construction_type(creation, map->referent, map->value_collection);
     const char *check = map->key == WEAK ?
         emit_c_format("meo_map_check_weak_embedded(%s, &%s, %d)", receiver, weak_key, replacing) :
         emit_c_format("meo_map_check_embedded(%s, &%s.key, %d)", receiver, staged, replacing);
@@ -30,7 +30,7 @@ void emit_c_map_embedded_store(EmitCContext *ctx, MapType *map, Expression *crea
                         "    MeoOwner %s;\n"
                         "    meo_map_begin_construction(&%s, &%s);\n",
                 weak, receiver, guard, guard, weak);
-        emit_c_lowering_call_constructor(ctx, class_type, object, arguments);
+        emit_c_lowering_call_constructor(ctx, class_constructor(class_type, creation->arguments), object, arguments);
         fputs("    meo_release_owner();\n", ctx->output);
         if (held)
             emit_c_revalidate_collection(ctx, receiver, "MeoValueMap", held);
@@ -58,18 +58,17 @@ void emit_c_map_embedded_key_store(EmitCContext *ctx, MapType *map, Expression *
     if (!matches_embedded_constructor(creation, map->key_referent, map->key_collection))
         fail("embedded collection key expects new %s(...)",
              emit_c_lowering_reference_type_name(map->key_referent, map->key_collection));
-    if (!map->key_collection)
-        require_concrete(map->key_referent);
+    Class *key_class = construction_type(creation, map->key_referent, map->key_collection);
     fprintf(ctx->output, "    if (%s) meo_%s_require(meo_map_check_embedded_key(%s));\n",
             receiver, map->value == VOID ? "set" : "map", receiver);
-    const char *key_arguments = emit_c_lowering_constructor_arguments(ctx, map->key_referent, map->key_collection, creation->arguments);
+    const char *key_arguments = emit_c_lowering_constructor_arguments(ctx, key_class, map->key_collection, creation->arguments);
     fprintf(ctx->output, "    %s = (MeoValueMap *)meo_weak_target(%s);\n"
                     "    if (%s) meo_%s_require(meo_map_check_embedded_key(%s));\n",
             receiver, observation, receiver, map->value == VOID ? "set" : "map", receiver);
     const char *key_owner;
-    const char *key_object = emit_c_stage_child(ctx, map->key_referent, map->key_collection, &key_owner);
+    const char *key_object = emit_c_stage_child(ctx, key_class, map->key_collection, &key_owner);
     fprintf(ctx->output, "    %s.key = (MeoObject *)%s;\n", staged, key_object);
-    if (!map->key_collection && map->key_referent->constructor) {
+    if (!map->key_collection && key_class->constructor) {
         const char *weak = emit_c_format("meo_key_construction_weak_%d", ++ctx->temporary_id);
         const char *guard = emit_c_format("meo_key_construction_owner_%d", ++ctx->temporary_id);
         const char *active = emit_c_format("meo_key_construction_active_%d", ++ctx->temporary_id);
@@ -77,7 +76,7 @@ void emit_c_map_embedded_key_store(EmitCContext *ctx, MapType *map, Expression *
                         "    MeoOwner %s = {0};\n"
                         "    int %s = meo_map_begin_construction_if_live(&%s, &%s);\n",
                 weak, observation, guard, active, guard, weak);
-        emit_c_lowering_call_constructor(ctx, map->key_referent, key_object, key_arguments);
+        emit_c_lowering_call_constructor(ctx, class_constructor(key_class, creation->arguments), key_object, key_arguments);
         fprintf(ctx->output, "    if (%s) meo_release_owner();\n", active);
     }
     fprintf(ctx->output, "    %s = (MeoValueMap *)meo_weak_target(%s);\n"
@@ -91,13 +90,14 @@ void emit_c_map_embedded_key_store(EmitCContext *ctx, MapType *map, Expression *
     }
 
     if (map->value == EMBEDDED) {
-        const char *value_arguments = emit_c_lowering_constructor_arguments(ctx, map->referent, map->value_collection, value->arguments);
+        Class *value_class = construction_type(value, map->referent, map->value_collection);
+        const char *value_arguments = emit_c_lowering_constructor_arguments(ctx, value_class, map->value_collection, value->arguments);
         fprintf(ctx->output, "    %s = (MeoValueMap *)meo_weak_target(%s);\n"
                         "    if (%s) meo_map_require(meo_map_check_embedded_key(%s));\n",
                 receiver, observation, receiver, receiver);
         const char *value_owner;
-        const char *value_object = emit_c_stage_child(ctx, map->referent, map->value_collection, &value_owner);
-        if (!map->value_collection && map->referent->constructor) {
+        const char *value_object = emit_c_stage_child(ctx, value_class, map->value_collection, &value_owner);
+        if (!map->value_collection && value_class->constructor) {
             const char *weak = emit_c_format("meo_value_construction_weak_%d", ++ctx->temporary_id);
             const char *guard = emit_c_format("meo_value_construction_owner_%d", ++ctx->temporary_id);
             const char *active = emit_c_format("meo_value_construction_active_%d", ++ctx->temporary_id);
@@ -105,7 +105,7 @@ void emit_c_map_embedded_key_store(EmitCContext *ctx, MapType *map, Expression *
                             "    MeoOwner %s = {0};\n"
                             "    int %s = meo_map_begin_construction_if_live(&%s, &%s);\n",
                     weak, observation, guard, active, guard, weak);
-            emit_c_lowering_call_constructor(ctx, map->referent, value_object, value_arguments);
+            emit_c_lowering_call_constructor(ctx, class_constructor(value_class, value->arguments), value_object, value_arguments);
             fprintf(ctx->output, "    if (%s) meo_release_owner();\n", active);
         }
         fprintf(ctx->output, "    %s = (MeoValueMap *)meo_weak_target(%s);\n"

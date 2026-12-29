@@ -65,7 +65,7 @@ int intern_map_type(MapType spec) {
         fail("%s are disabled by compiler option", value == VOID ? "weak sets" : "weak map keys");
     }
     for (MapType *type = meo_context->map_types; type; type = type->next)
-        if (type->key == key && type->value == value &&
+        if (type->key == key && type->value == value && type->stream_value == spec.stream_value &&
             type->key_collection == spec.key_collection && type->value_collection == spec.value_collection &&
             same_element(key, spec.key_collection, type->key_referent_name, spec.key_referent_name) &&
             same_element(value, spec.value_collection, type->referent_name, spec.referent_name))
@@ -97,7 +97,7 @@ ReferenceTraits reference_traits(int tag, RuntimeType runtime) {
             fail("unknown map type");
         if (map->value == VOID)
             return (ReferenceTraits){REF_SET, "Set", REF_ITERATE, map};
-        unsigned access = map->value == EMBEDDED ? readable : readable | REF_INDEX_WRITE;
+        unsigned access = map->stream_value ? 0 : map->value == EMBEDDED ? readable : readable | REF_INDEX_WRITE;
         return (ReferenceTraits){REF_MAP, "Map", access, map};
     }
     if (list_tag(tag)) {

@@ -109,13 +109,16 @@ static int meo_isolate_stopping(void) {
 }
 /* Only queue links, admission, stop requests and completion cross threads.
    The owning worker alone mutates coroutine state and waiter lists. */
-static void meo_notify_locked(MeoIsolate *job) {
-    if (job->queued || job->done) return;
+static int meo_enqueue_locked(MeoIsolate *job) {
+    if (job->queued || job->done) return 0;
     job->queued = 1;
     MeoWorker *worker = job->worker;
     if (worker) {
         if (worker->tail) worker->tail->next = job; else worker->head = job;
         worker->tail = job;
     }
-    meo_signal();
+    return 1;
+}
+static void meo_notify_locked(MeoIsolate *job) {
+    if (meo_enqueue_locked(job)) meo_signal();
 }

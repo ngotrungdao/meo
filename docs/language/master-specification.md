@@ -52,9 +52,13 @@ If any other historical rule conflicts with this section, this section wins; do 
 
 The language is a statically typed, Dart-like, native-compiled language that translates to C and uses Clang/LLVM. It combines function-scoped single ownership, dynamic embedding, weak object references, [managed and unmanaged value structs](types.md#5-values-and-type-system), isolates and stackful coroutines. Ordinary functions can suspend without async coloring. Explicit async blocks launch tasks. No user destructors or managed-object ownership transfer.
 
-A [native resource transfer](syntax.md#explicit-resource-transfers) changes
-the slot responsible for releasing a handle. It cannot move an ordinary
+A [native resource transfer](syntax.md#explicit-resource-transfers) requires
+an explicit `unsafe` block and changes the slot responsible for releasing
+a handle. It cannot move an ordinary
 managed object, promote a weak reference or reparent an embedded child.
+Standard packages [construct native handles in their intended owner](syntax.md#direct-resource-field-construction).
+An independent field may supply its handle to a [scoped native worker](async-runtime.md#package-operations-789).
+The field retains ownership through the wait.
 
 ```meo
 import std.console { print };

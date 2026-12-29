@@ -127,6 +127,10 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
         expression->kind = AWAIT;
         expression->left = parse_expression(p, PREFIX_PRECEDENCE, depth + 1);
     } else if (take(p, "transfer")) {
+        if (!p->unsafe_depth) {
+            locate(expression->token);
+            fail("transfer requires an unsafe block");
+        }
         expression->kind = TRANSFER;
         expression->left = parse_expression(p, PREFIX_PRECEDENCE, depth + 1);
     } else if (take(p, "-") || take(p, "~") || take(p, "!")) {
@@ -140,6 +144,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
         expression->switch_arms = parser_switch_arms(p, 1, depth);
     } else if (take(p, "new")) {
         expression->kind = NEW_OBJECT;
+        expression->unsafe_context = p->unsafe_depth != 0;
         if (equal(p->token.text, "Isolate"))
             fail("Isolate<T> requires an isolate initializer");
         if (equal(p->token.text, "Task"))
@@ -160,7 +165,11 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
         advance(p);
     } else {
         int adjacent_type_arguments = p->rest[0] == '<';
-        if (!take(p, "this")) {
+        if (take(p, "super")) {
+            if (!equal(p->token.text, "?.")) fail("base method calls require super?.method(...)");
+            expression->base_call = 1;
+            expression->token.text = "this";
+        } else if (!take(p, "this")) {
             expression->token = parser_symbol(p);
             expression->token.qualified = selective_module(p->unit, expression->token.text);
         }
@@ -194,6 +203,8 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             if (equal(p->token.text, "?."))
                 advance(&optional_call);
             is_optional_call = equal(optional_call.token.text, "(");
+            if (is_optional_call && expression->kind == VARIABLE && expression->base_call)
+                fail("super?. requires a method name");
             if (is_optional_call && equal(p->token.text, "?.")) {
                 advance(p);
                 require(p, "(");
@@ -251,6 +262,11 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                     field->token.qualified = module;
                     field->left = NULL;
                 }
+            }
+            if (expression->kind == VARIABLE && expression->base_call) {
+                if (field->kind != METHOD) fail("super?. requires a method call");
+                field->base_call = 1;
+                expression->base_call = 0;
             }
             expression = field;
         }

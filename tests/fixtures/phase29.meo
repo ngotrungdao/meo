@@ -1,0 +1,100 @@
+import std.console { print };
+exception InvalidWidget {}
+interface Readable {
+    int64 read();
+    int64 read(int64 v_extra);
+}
+
+abstract class Widget implements Readable {
+    final int64 v_id;
+    int64 _v_state = 3;
+    constructor() { this.v_id = 4; }
+    constructor({int64 v_id}) { this.v_id = v_id; }
+    protected virtual int64 width() { return this?._v_state; }
+    abstract int64 read();
+    virtual int64 read(int64 v_extra) {
+        return (this?.read() ?? 0) + v_extra;
+    }
+}
+
+class Button extends Widget {
+    int64 _v_state = this.v_id + 1;
+    string v_label = "button";
+    constructor() { super(); }
+    constructor(int64 v_id) {
+        super(v_id = v_id);
+        if (v_id < 0) { throw InvalidWidget(); }
+    }
+    override int64 width() { return (super?.width() ?? 0) + 1; }
+    override int64 read() { return this?._v_state; }
+    override int64 read(int64 v_more) { return (super?.read(v_more) ?? 0) + 10; }
+}
+class Label extends Widget {
+    override int64 read() { return 9; }
+}
+class Panel { Widget e_child; }
+
+class Data {
+    string v_name;
+    constructor(string v_name) { this.v_name = v_name; }
+}
+class Child extends Data {
+    constructor() { super("child"); }
+}
+class Pair { Data e_data; }
+string fallback() { print("fallback"); return "empty"; }
+
+void main() {
+    Widget s_button = new Button(6);
+    Readable w_readable = s_button;
+    print(s_button.read());
+    print(w_readable?.read(2));
+    Button s_other = new Button();
+    print(s_other.width());
+    print(s_other.read());
+    Panel s_p = new Panel();
+    s_p.e_child = new Button(12);
+    Readable w_old = s_p.e_child;
+    try { s_p.e_child = new Button(-1); }
+    catch (InvalidWidget v_error) { print(w_old?.read()); }
+    s_p.e_child = new Label();
+    print(w_old == null);
+    List<embed Widget> s_rows = new List<embed Widget>();
+    s_rows.add(new Button());
+    s_rows.add(new Label());
+    Widget w_row = s_rows[0];
+    print(w_row?.read());
+    s_rows.replaceAt(0, new Label());
+    print(w_row == null);
+    print(s_rows[1]?.read());
+    Map<int64, embed Widget> s_map = new Map<int64, embed Widget>();
+    s_map.insert(2, new Button(22));
+    Widget w_mapped = s_map[2];
+    print(w_mapped?.read());
+    s_map.replace(2, new Label());
+    print(w_mapped == null);
+    Set<embed Widget> s_set = new Set<embed Widget>();
+    s_set.add(new Label());
+    Widget w_key = null;
+    for (Widget w_item in s_set) { w_key = w_item; }
+    print(w_key?.read());
+    s_set.clear();
+    print(w_key == null);
+    Data s_source = new Data("original");
+    Data w_source = s_source;
+    Data s_copy = new Data.copy(w_source) ?? new Data(fallback());
+    print(s_copy.v_name);
+    w_source = null;
+    Data s_default = new Data.copy(w_source) ?? new Data(fallback());
+    print(s_default.v_name);
+    Data s_base = new Child();
+    w_source = s_base;
+    try { Data s_bad = new Data.copy(w_source) ?? new Data(fallback()); }
+    catch (InvalidCastException v_weak) { print("weak"); }
+    try { Data s_wrong = new Data.copy(s_base); }
+    catch (InvalidCastException v_strong) { print("strong"); }
+    Pair s_pair = new Pair();
+    s_pair.e_data = new Child();
+    try { Pair s_nested = new Pair.copy(s_pair); }
+    catch (InvalidCastException v_nested) { print("nested"); }
+}

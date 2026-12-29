@@ -64,6 +64,9 @@ static int report_attempts;
 
 static int fail_allocation(void) {
     ++attempts;
+#ifdef MEO_REPORT_DENIAL
+    if (attempts == fail_at) fprintf(stderr, "denied allocation %u\n", attempts);
+#endif
 #ifdef MEO_PROBE_FAIL_RESERVATION
     if (MEO_PROBE_FAIL_RESERVATION()) return 1;
 #endif
@@ -236,6 +239,12 @@ static void check_cleanup(void) {
                 live_count, live_bytes, peak_live_bytes, total_allocations, total_frees);
         probe_exit(98);
     }
+#ifdef MEO_REQUIRE_DENIAL
+    if (fail_at && attempts < fail_at) {
+        fprintf(stderr, "missed denial %u after %u attempts\n", fail_at, attempts);
+        probe_exit(95);
+    }
+#endif
 }
 
 #ifdef ISOLATE_PROBE

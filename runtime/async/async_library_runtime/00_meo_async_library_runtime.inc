@@ -32,6 +32,24 @@ static MeoIoBackend meo_library_backend = {
     .pool = {.threads = meo_library_threads, .limit = 3, .reserve = 1, .run = meo_library_run}
 };
 
+/* Only the caller sees this snapshot. Check both the field and generation:
+   a transfer preserves the wrapper, while reopening can reuse its address. */
+typedef struct {
+    MeoWeakControl *weak;
+    uint64_t epoch;
+} MeoLibraryField;
+
+static MeoLibraryField meo_library_observe(MeoObject *slot) {
+    MeoNativeResource *resource = (MeoNativeResource *)slot;
+    if (!resource || !resource->handle) return (MeoLibraryField){0};
+    return (MeoLibraryField){meo_weak_from_owner(slot), resource->view_epoch};
+}
+
+static MeoNativeResource *meo_library_resolve(MeoLibraryField field, MeoObject *slot) {
+    MeoNativeResource *resource = meo_resource_target(field.weak, field.epoch);
+    return (MeoObject *)resource == slot ? resource : NULL;
+}
+
 /* Bind only before submission. Abandonment retires the already attached
    prefix, including when allocation of a later lifetime fails. */
 static MeoIoResult meo_library_bind(MeoLibraryJob *job, MeoNativeResource *resource) {
@@ -55,6 +73,8 @@ static int64_t meo_library_wait(MeoNativeBuffer *buffer, MeoLibraryWork work,
     if (ms < -1 || !buffer || buffer->length > INT64_MAX || buffer == errors ||
         (errors && (errors->length < 4 || errors->length > INT64_MAX))) return -4;
     if (!ms) return -2;
+    for (size_t i = 0; i < count; ++i)
+        if (!owners[i]) return -3;
     uint64_t deadline = ms < 0 ? UINT64_MAX : meo_deadline_after((uint64_t)ms);
     size_t length = buffer->length, extra = errors ? errors->length : 0;
     if (extra > SIZE_MAX - length || count > (SIZE_MAX - length - extra) / sizeof(MeoIoLease)) return -4;

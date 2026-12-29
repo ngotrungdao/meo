@@ -41,8 +41,8 @@ roots as an approved exception; older historical descriptions may not.
 
 - Every managed object has exactly one logical owner. A function-local root is owned for its lexical scope; a class static strong property is an isolate-owned root, initialized lazily and destroyed at isolate shutdown. An embedded child is owned by its parent, without a separate user-visible strong pointer. Strong parameters, returns, and top-level strong globals are prohibited.
 - Strong binding is permanent; no copy, move, reassignment, transfer, adoption or reparenting. Fresh construction occurs directly in the intended owner. Instance class object-reference properties are weak or explicitly embedded; strong instance fields are prohibited. A static strong property is the sole class-level ownership exception and must initialize from a fresh constructor. Value properties (e.g. int, string, unmanaged struct) remain allowed. An embedded property is an ownership slot, not a transferable strong pointer.
-- An eligible class can be explicitly copied with `new Class.copy(source)` into a fresh strong local. This creates a separate ownership tree: inherited and own fields, owned fields and embedded children are copied, while weak observations still refer to their original targets. Generic classes and concrete classes derived from generic bases are eligible; each copied object has the concrete destination class and its dispatch behavior. It is not an ownership transfer or a second owner for the source. A weak source requires the explicit `?? new Class()` fallback; it still creates a new owner and never promotes the observed target. See [class copies](syntax.md#class-copies).
-- The [explicit resource transfer rules](syntax.md#explicit-resource-transfers) apply only to native resource ownership slots. A transfer preserves the handle identity and its live views. These rules do not permit strong managed-object fields, general managed-object moves/reparenting, or native resource handles in exported C signatures.
+- An eligible class can be explicitly copied with `new Class.copy(source)` into a fresh strong local. This creates a separate ownership tree: inherited and own fields, owned fields and embedded children are copied, while weak observations still refer to their original targets. Generic classes and concrete classes derived from generic bases are eligible; each copied object has the concrete destination class and its dispatch behavior. It is not an ownership transfer or a second owner for the source. A weak source requires the explicit `?? new Class(...)` fallback; it still creates a new owner and never promotes the observed target. See [class copies](syntax.md#class-copies).
+- The [explicit resource transfer rules](syntax.md#explicit-resource-transfers) apply only to native resource ownership slots inside `unsafe`. Between Meo slots, a transfer preserves the handle identity and its live views. The compiler still checks the release contract and ownership flow. Even inside `unsafe`, these rules do not permit strong managed-object fields, general managed-object moves or reparenting, or native resource handles in exported C signatures.
 - [Scoped buffer parameters](syntax.md#scoped-buffer-parameters) preserve the caller's single local owner. A synchronous callee can read or update bytes within its access mode. It cannot resize, retain or release the backing buffer.
 - [Weak resource parameters](syntax.md#weak-resource-parameters) use `w_` and `?.`. The caller keeps ownership. Only the pointee can be modified through a mutable parameter. A `const` parameter permits shared reads. Neither form can escape or suspend.
 - Dynamic embedding uses separately allocated stable identities, not inline class storage. Explicit creation prevents eager recursive allocation. Removal destroys the embedded object; parent destruction destroys its descendants. Ownership is a tree and cannot form cycles.
@@ -206,6 +206,13 @@ The exported function returns a value. Both the ordinary return and a thrown
 exception end the local wrapper's lifetime within the call.
 
 #### Outstanding asynchronous operations
+
+The standard packages use [direct acquisition](syntax.md#direct-resource-field-construction)
+when the owner is a resource field. For example, a TLS session owns the
+same resource throughout connection, reads, writes and shutdown.
+[`runAsync`](async-runtime.md#package-operations-789) may borrow the open
+field for one operation. The worker receives no managed pointer to the
+session and has no authority to release its handle.
 
 Scope exit destroys the sole managed owner. Closing invalidates the handle
 and its views immediately, including when an operation is still running.

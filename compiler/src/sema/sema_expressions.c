@@ -157,6 +157,37 @@ static BuiltinMethod runtime_method_signature(Expression *e, Binding *receiver) 
 BuiltinMethod builtin_method_signature(Expression *e, Binding *receiver, ReferenceTraits traits) {
     if (traits.kind == REF_RUNTIME)
         return runtime_method_signature(e, receiver);
+    if (traits.map && traits.map->stream_value) {
+        locate(e->token);
+        if (!receiver->static_member || receiver->type != OBJECT)
+            fail("TCP stream map operations require a static strong property");
+        if (e->left->kind == INDEX) {
+            ReadyOp *op = ready_operation(NULL, traits.map->stream_value, e->token.text);
+            if (!op || (op->shape != READY_READ && op->shape != READY_WRITE))
+                fail("an indexed TCP stream supports only readAsync and writeAsync");
+            unsigned count = 0;
+            for (Expression *a = e->arguments; a; a = a->next) ++count;
+            if (count != 3 && count != 4)
+                fail("%s expects a buffer, offset, length and optional timeout", op->name);
+            return (BuiltinMethod){RUNTIME_WAIT, INTEGER, op->shape == READY_READ, op};
+        }
+        if (equal(e->token.text, "replace"))
+            fail("TCP stream maps require removal before a new accept");
+        if (equal(e->token.text, "insert")) {
+            Expression *factory = e->arguments ? e->arguments->next : NULL;
+            Binding *listener = factory && factory->kind == METHOD && factory->left->kind == VARIABLE ?
+                                find_local(factory->left->token.text) : NULL;
+            ReadyOp *op = listener && listener->type == OBJECT && ready_owner(listener->runtime_type) ?
+                          ready_operation(NULL, listener->runtime_type, factory->token.text) : NULL;
+            if (!op || op->shape != READY_DERIVE || op->creates != traits.map->stream_value ||
+                factory->next || factory->weak_access || factory->type_arguments)
+                fail("TCP stream map insert requires a key and a direct listener.acceptAsync(...) call");
+            require_positional_arguments(factory);
+            if (factory->arguments && factory->arguments->next)
+                fail("acceptAsync expects at most one positional timeout");
+            return (BuiltinMethod){RUNTIME_WAIT, VOID, 0, op};
+        }
+    }
     enum { LIST = 1, MAP = 2, SET = 4, ALL = LIST | MAP | SET };
     static const struct {
         const char *name;
@@ -238,6 +269,8 @@ static Type expression_type(Expression *e, int exact) {
         return optional ? optional : storage_type(value, exact);
     }
     case METHOD: {
+        Binding *streams = indexed_stream_map(e);
+        if (streams) return resolve_builtin_method(e, streams).result;
         if (e->left->kind == VARIABLE && (local = find_local(e->left->token.text))) {
             StructType *endpoint = struct_for_type(local->type);
             if (endpoint && endpoint->endpoint_message)

@@ -71,6 +71,7 @@ call compiler/src/frontend/parser_constraints.c compiler/src/types/sema_types.c 
 call compiler/src/frontend/parser_declarations.c compiler/src/core/compiler_modules.c parser_enum->require_visible
 call compiler/src/frontend/parser_declarations.c compiler/src/core/compiler_modules.c parser_exception->require_visible
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_class_body->intern_struct
+call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_class_body->map_type
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_class_body->struct_for_type
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_enum->find_struct
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_enum->intern_struct
@@ -151,6 +152,8 @@ call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c p
 call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parser_statement->struct_for_type
 call compiler/src/frontend/parser_switch.c compiler/src/core/compiler_modules.c starts_struct_pattern->imported_module
 call compiler/src/frontend/parser_switch.c compiler/src/types/sema_types.c starts_struct_pattern->find_struct
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parse_object_type->ready_owner
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parse_object_type->token_module
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parser_type_pattern->resolve_import_qualifier
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parser_type_pattern->selective_module
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c reference_name->resolve_import_qualifier
@@ -191,6 +194,8 @@ call compiler/src/sema/sema_classes.c compiler/src/frontend/parser_constraints.c
 call compiler/src/sema/sema_classes.c compiler/src/frontend/parser_constraints.c validate_contracts->generic_method_constraints_relation
 call compiler/src/sema/sema_classes.c compiler/src/frontend/parser_constraints.c validate_inheritance->generic_method_constraints_relation
 call compiler/src/sema/sema_classes.c compiler/src/frontend/parser_generic_validation.c validate_late_generic_classes->validate_generic_constraints
+call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c builtin_method_signature->ready_operation
+call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c builtin_method_signature->ready_owner
 call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c expression_type->require_visible
 call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c expression_type->resolve_native_conversion
 call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c resolve_default_call->compiler_default_binding

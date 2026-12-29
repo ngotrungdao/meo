@@ -1,0 +1,44 @@
+import std.console { print };
+
+class State { static bool v_ran = false; }
+
+int64 consume(Receiver<int64> v_in, Sender<int64> v_ready) {
+    v_ready.send(1);
+    int64 v_count = 0;
+    int64 v_item = 0;
+    while (v_in.receive(v_item) == ChannelStatus.Received) {
+        v_count = v_count + v_item;
+        yield();
+    }
+    return v_count;
+}
+
+void main() {
+    // Both waiters must make progress even when pinned to just one worker.
+    Channel<int64> s_work = new Channel<int64>(1, 8);
+    Channel<int64> s_ready = new Channel<int64>(0, 8);
+    Sender<int64> v_go = s_ready.sender();
+    Receiver<int64> v_ack = s_ready.receiver();
+    Receiver<int64> v_in = s_work.receiver();
+    Sender<int64> v_out = s_work.sender();
+    print(v_out.trySend(1) == ChannelStatus.Sent);
+    print(v_out.trySend(2) == ChannelStatus.Full);
+    Isolate<int64> s_a = isolate { return consume(v_in, v_go); };
+    Isolate<int64> s_b = isolate { return consume(v_in, v_go); };
+    int64 v_n = 0;
+    v_ack.receive(v_n);
+    v_ack.receive(v_n);
+    while (v_n < 64) { v_out.send(1); v_n = v_n + 1; }
+    s_work.close();
+    print(await s_a + await s_b);
+
+    // Force a turn through compiler checkpoints, without explicit yields.
+    Task<int64> s_spin = async {
+        int64 v_i = 0;
+        while (v_i < 100000 && !State.v_ran) { v_i = v_i + 1; }
+        return v_i;
+    };
+    Task<void> s_peer = async { State.v_ran = true; };
+    print(await s_spin < 100000);
+    await s_peer;
+}

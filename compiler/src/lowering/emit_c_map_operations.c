@@ -71,15 +71,15 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     int empty = op == COLLECTION_EMPTY;
     int clearing = op == COLLECTION_CLEAR;
     int pruning = op == COLLECTION_PRUNE;
-    Expression *key = indexed ? e->right : e->arguments;
-    require_collection_arguments(e, binding->list_type, op);
+    int stream_io = method.ready && e->left->kind == INDEX;
+    Expression *key = stream_io ? e->left->right : indexed ? e->right : e->arguments;
+    if (!method.ready) require_collection_arguments(e, binding->list_type, op);
     if (embedded && storing) {
         Expression *creation = key->next;
         if (!matches_embedded_constructor(creation, map->referent, map->value_collection))
             fail("embedded map %s expects a key and new %s(...)", e->token.text,
                  emit_c_lowering_reference_type_name(map->referent, map->value_collection));
-        if (!map->value_collection)
-            require_concrete(map->referent);
+
     }
     Type type = reading ? map->value : method.result;
     const char *result = NULL, *present = NULL;
@@ -97,8 +97,10 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     }
     const char *scope = emit_c_lowering_cleanup_mark(ctx);
     const char *held = NULL;
-    const char *receiver = e->weak_access ? NULL : emit_c_lowering_strong_collection_receiver(ctx, e->left, binding);
-    if (e->weak_access) {
+    Expression *target = stream_io ? e->left->left : e->left;
+    const char *receiver = e->weak_access && !stream_io ? NULL :
+                           emit_c_lowering_strong_collection_receiver(ctx, target, binding);
+    if (e->weak_access && !stream_io) {
         held = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, e->left, NULL, binding->list_type), WEAK}).code;
         emit_c_lowering_track_weak(ctx, held);
         emit_c_guard_weak(ctx, held);
@@ -140,7 +142,9 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
         fprintf(ctx->output, "    if (%s) {\n", receiver);
     }
     const char *match_scope = emit_c_lowering_cleanup_mark(ctx);
-    if (embedded_key_store) {
+    if (method.ready) {
+        emit_c_stream_map_call(ctx, e, method, receiver, staged, result, present);
+    } else if (embedded_key_store) {
         emit_c_map_embedded_key_store(ctx, map, key, inserting ? key->next : NULL,
                                      receiver, observation, staged, result);
     } else if (adding) {
@@ -231,7 +235,7 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     } else {
         fprintf(ctx->output, "    meo_map_clear(%s);\n", receiver);
     }
-    if (present && !reading)
+    if (present && !reading && !stream_io)
         fprintf(ctx->output, "    %s = 1;\n", present);
     emit_c_lowering_cleanup_to(ctx, match_scope);
     if (held)

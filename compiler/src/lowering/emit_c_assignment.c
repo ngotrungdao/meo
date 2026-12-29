@@ -42,7 +42,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         binding = resolve_field(destination);
         require_field_write(destination, binding);
         if (binding->native_resource_contract.text) {
-            slot = NULL; /* Resource moves stage their own receiver below. */
+            slot = NULL; /* Resource assignments stage their own receiver below. */
         } else if (binding->static_member) {
             slot = emit_c_static_place(ctx, destination, binding);
         } else if (!binding->declaring_class) {
@@ -129,7 +129,10 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         Expression *input = source && source->kind == TRANSFER ? source->left : NULL;
         Function *closer = field->native_resource_release;
         const char *provider = emit_c_resource_provider(field, parent);
-        if (input && input->kind == FIELD) {
+        if (source && source->kind == NEW_OBJECT) {
+            Function *opener = resolve_resource_field_factory(source, field);
+            emit_c_resource_factory(ctx, source->arguments, opener, field_slot, field, parent);
+        } else if (input && input->kind == FIELD) {
             if (same_resource_place(destination, input))
                 fail("cannot transfer a NativeResource to itself");
             const char *source_parent, *source_slot;
@@ -186,10 +189,10 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         if (!emit_c_is_null(source) && !matches_embedded_constructor(source, binding->class_type, binding->list_type))
             fail("embedded field '%s' requires new %s() or null", binding->name,
                  emit_c_lowering_reference_type_name(class_type, binding->list_type));
+        if (!emit_c_is_null(source))
+            class_type = construction_type(source, class_type, binding->list_type);
         const char *arguments = emit_c_is_null(source) ? "" :
                                 emit_c_lowering_constructor_arguments(ctx, class_type, binding->list_type, source->arguments);
-        if (!emit_c_is_null(source) && !binding->list_type)
-            require_concrete(class_type);
         if (held) {
             fprintf(ctx->output, "    MeoObject *%s = meo_weak_target(%s);\n", target, held);
             fprintf(ctx->output, "    if (%s) {\n", target);
@@ -208,7 +211,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             /* Even implicit construction must initialize inherited value fields. */
             const char *entry, *object = emit_c_lowering_stage_object(ctx, class_type, &entry);
             if (class_type->constructor)
-                emit_c_lowering_call_constructor(ctx, class_type, object, arguments);
+                emit_c_lowering_call_constructor(ctx, class_constructor(class_type, source->arguments), object, arguments);
             if (held && class_type->constructor) {
                 fprintf(ctx->output, "    %s = meo_weak_target(%s);\n", target, held);
                 fprintf(ctx->output, "    if (%s) {\n", target);

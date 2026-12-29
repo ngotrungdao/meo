@@ -28,9 +28,8 @@ public class Sha256 {
 
     constructor() {
         unsafe {
-            NativeResource s_context = new NativeResource(meoDigestOpen(), meoDigestClose);
-            if (!s_context.isOpen()) { throw HashError("provider"); }
-            this._e_state = transfer s_context;
+            this._e_state = new NativeResource(meoDigestOpen(), meoDigestClose);
+            if (!this._e_state.isOpen()) { throw HashError("provider"); }
         }
     }
 

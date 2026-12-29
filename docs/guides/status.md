@@ -6,6 +6,18 @@ See the [local 0.1.0 candidate](release-0.1.0.md) for compatibility and
 release blockers. See [standard library foundations](standard-foundations.md) and the
 [Wave A](wave-a.md), [Wave B](wave-b.md) and [Wave C](wave-c.md) package guides for APIs, host dependencies and limits.
 [Phase 23](phase-23.md) adds numeric spellings and ownership and generic diagnostics.
+[Phase 28](phase-28.md) adds revision 66 asynchronous writes, pipe buffers,
+timers and bounded application examples. The [static TCP map trial](../language/syntax.md#static-tcp-stream-maps)
+adds direct construction in an embedded slot. A [local stream cannot move](socket-handoff.md).
+[Phase 28B](phase-28b.md) checks task progress, channel saturation, cancellation,
+allocation failures and scaling under bounded desktop workloads.
+[Phase 28C](../roadmap.md#phase-28c--unsafe-resource-transfers) requires
+[`transfer` inside `unsafe`](../language/syntax.md#explicit-resource-transfers).
+[Phase 28D](../roadmap.md#phase-28d--permanent-native-resource-ownership)
+adds [direct field construction](../language/syntax.md#direct-resource-field-construction)
+and checked field access for native workers. Use revision 68 of the standard
+packages with this compiler. Standard packages keep each native resource
+in one owner. External wrappers can still use explicit transfers inside `unsafe`.
 The [Phase 25B library experiment](mobile-libraries.md) runs one Meo
 library on three desktop hosts, Android Emulator and iOS Simulator.
 Device execution, Android task stacks and mobile TLS remain open.

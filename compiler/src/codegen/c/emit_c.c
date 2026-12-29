@@ -774,8 +774,9 @@ void emit_program(MeoSourceBuild *build) {
         }
     }
     for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
-        if (class_type->constructor && class_type->constructor->reachable) {
-            emit_c_signature(ctx->output, class_type->constructor);
+        for (Function *ctor = class_type->constructor; ctor; ctor = ctor->next_constructor) {
+            if (!ctor->reachable) continue;
+            emit_c_signature(ctx->output, ctor);
             fputs(";\n", ctx->output);
         }
         for (Function *method = class_type->methods; method; method = method->next) {

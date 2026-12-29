@@ -16,16 +16,15 @@ public class Document {
         int64 v_written = text.encodeUtf8(v_source, s_src, 0);
         NativeBuffer s_error = new NativeBuffer(200);
         unsafe {
-            NativeResource s_doc = new NativeResource(meoConfigParse(s_src, v_written), meoConfigDrop);
-            if (!s_doc.isOpen()) { throw TomlError("", "allocation"); }
-            int64 v_len = meoConfigRead(s_doc, s_src, 0, 0, 0, s_error, 200);
+            this._e_state = new NativeResource(meoConfigParse(s_src, v_written), meoConfigDrop);
+            if (!this._e_state.isOpen()) { throw TomlError("", "allocation"); }
+            int64 v_len = meoConfigRead(this._e_state, s_src, 0, 0, 0, s_error, 200);
             if (v_len > 0) {
-                int64 v_at = meoConfigRead(s_doc, s_src, 0, 7, 0, s_error, 200);
-                int64 v_size = meoConfigRead(s_doc, s_src, 0, 8, 0, s_error, 200);
+                int64 v_at = meoConfigRead(this._e_state, s_src, 0, 7, 0, s_error, 200);
+                int64 v_size = meoConfigRead(this._e_state, s_src, 0, 8, 0, s_error, 200);
                 string v_key = text.decodeUtf8(s_src, v_at, v_size);
                 throw TomlError(v_key, text.decodeUtf8(s_error, 0, v_len));
             }
-            this._e_state = transfer s_doc;
         }
     }
 
