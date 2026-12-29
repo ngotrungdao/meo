@@ -19,11 +19,11 @@ struct MeoTlsChannel {
     TlsWindowsBuffers *buffers;
 };
 static void tlsDispose(MeoTlsChannel *c) {
-    if (c->context) c->api->DeleteSecurityContext(&c->ctx);
-    if (c->credentials) c->api->FreeCredentialsHandle(&c->cred);
-    if (c->security) FreeLibrary(c->security);
-    if (c->fd != TLS_INVALID) closesocket(c->fd);
-    if (c->wsa) WSACleanup();
+    if (c->context) TLS_CHECK_DROP(c->api->DeleteSecurityContext(&c->ctx) == SEC_E_OK);
+    if (c->credentials) TLS_CHECK_DROP(c->api->FreeCredentialsHandle(&c->cred) == SEC_E_OK);
+    if (c->security) TLS_CHECK_DROP(FreeLibrary(c->security));
+    if (c->fd != TLS_INVALID) tlsWindowsClose(c->fd);
+    if (c->wsa) TLS_CHECK_DROP(WSACleanup() == 0);
     free(c->buffers);
 }
 
@@ -32,6 +32,7 @@ static void tlsDispose(MeoTlsChannel *c) {
 static int tlsWindowsTrust(MeoTlsChannel *c, const char *path) {
     HMODULE lib = LoadLibraryExW(L"crypt32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!lib) return 0;
+    TLS_REF();
     int trusted = 0;
     HCERTSTORE store = NULL;
     HCERTCHAINENGINE engine = NULL;
@@ -61,13 +62,16 @@ static int tlsWindowsTrust(MeoTlsChannel *c, const char *path) {
         !pCryptStringToBinaryA((char *)c->buffers->plain, (DWORD)n, CRYPT_STRING_BASE64HEADER,
                                c->buffers->record, &length, NULL, NULL)) goto cleanup;
     store = pCertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, 0, NULL);
+    if (store) TLS_REF();
     if (!store || !pCertAddEncodedCertificateToStore(store, X509_ASN_ENCODING, c->buffers->record, length,
                                                       CERT_STORE_ADD_NEW, NULL)) goto cleanup;
     CERT_CHAIN_ENGINE_CONFIG config = {0};
     config.cbSize = sizeof config;
     config.hExclusiveRoot = store;
-    if (!pCertCreateCertificateChainEngine(&config, &engine) ||
-        c->api->QueryContextAttributesW(&c->ctx, SECPKG_ATTR_REMOTE_CERT_CONTEXT, &peer) != SEC_E_OK) goto cleanup;
+    if (!pCertCreateCertificateChainEngine(&config, &engine)) goto cleanup;
+    TLS_REF();
+    if (c->api->QueryContextAttributesW(&c->ctx, SECPKG_ATTR_REMOTE_CERT_CONTEXT, &peer) != SEC_E_OK) goto cleanup;
+    TLS_REF();
     if (pCertVerifyTimeValidity(NULL, peer->pCertInfo)) goto cleanup;
     CERT_CHAIN_PARA options = {0};
     options.cbSize = sizeof options;
@@ -76,6 +80,7 @@ static int tlsWindowsTrust(MeoTlsChannel *c, const char *path) {
     options.RequestedUsage.Usage.rgpszUsageIdentifier = &usage;
     if (!pCertGetCertificateChain(engine, peer, NULL, peer->hCertStore, &options,
                                    CERT_CHAIN_CACHE_ONLY_URL_RETRIEVAL, NULL, &chain)) goto cleanup;
+    TLS_REF();
     SSL_EXTRA_CERT_CHAIN_POLICY_PARA ssl = {0};
     ssl.cbSize = sizeof ssl;
     ssl.dwAuthType = AUTHTYPE_SERVER;
@@ -88,11 +93,11 @@ static int tlsWindowsTrust(MeoTlsChannel *c, const char *path) {
     trusted = pCertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policy, &result) && !result.dwError;
 cleanup:
     if (file) fclose(file);
-    if (chain) pCertFreeCertificateChain(chain);
-    if (peer) pCertFreeCertificateContext(peer);
-    if (engine) pCertFreeCertificateChainEngine(engine);
-    if (store) pCertCloseStore(store, 0);
-    FreeLibrary(lib);
+    if (chain) TLS_DROP(pCertFreeCertificateChain(chain));
+    if (peer) TLS_CHECK_DROP(pCertFreeCertificateContext(peer));
+    if (engine) TLS_DROP(pCertFreeCertificateChainEngine(engine));
+    if (store) TLS_CHECK_DROP(pCertCloseStore(store, 0));
+    TLS_CHECK_DROP(FreeLibrary(lib));
     return trusted;
 }
 
@@ -127,9 +132,13 @@ static int tlsHandshake(MeoTlsChannel *c, void *cancel, int closing) {
         SECURITY_STATUS status = c->api->InitializeSecurityContextW(&c->cred, c->context ? &c->ctx : NULL,
             c->name, flags, 0, SECURITY_NATIVE_DREP, c->context && !closing ? &in : NULL, 0,
             &c->ctx, &out, &attr, &expiry);
-        if (status >= 0 || SecIsValidHandle(&c->ctx)) c->context = 1;
+        if (!c->context && (status >= 0 || SecIsValidHandle(&c->ctx))) {
+            c->context = 1;
+            TLS_REF();
+        }
+        if (token.pvBuffer) TLS_REF();
         int sent = !token.cbBuffer || tlsPlain(c->fd, 2, token.pvBuffer, token.cbBuffer, cancel) == (int)token.cbBuffer;
-        if (token.pvBuffer) c->api->FreeContextBuffer(token.pvBuffer);
+        if (token.pvBuffer) TLS_CHECK_DROP(c->api->FreeContextBuffer(token.pvBuffer) == SEC_E_OK);
         if (!sent) return -6;
         if (closing) return status == SEC_E_OK || status == SEC_I_CONTEXT_EXPIRED ? 0 : -6;
         if (status != SEC_E_INCOMPLETE_MESSAGE) tlsExtra(c, input, 2);
@@ -142,6 +151,7 @@ static int tlsHandshake(MeoTlsChannel *c, void *cancel, int closing) {
 static int tlsWindowsStart(const MeoTlsOwner *o, MeoTlsChannel *c, void *cancel) {
     c->security = LoadLibraryExW(L"secur32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!c->security) return -7;
+    TLS_REF();
     INIT_SECURITY_INTERFACE_W init = (INIT_SECURITY_INTERFACE_W)GetProcAddress(c->security, "InitSecurityInterfaceW");
     if (!init || !(c->api = init()) || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
             o->host, -1, c->name, 254)) return -7;
@@ -153,6 +163,7 @@ static int tlsWindowsStart(const MeoTlsOwner *o, MeoTlsChannel *c, void *cancel)
     if (c->api->AcquireCredentialsHandleW(NULL, UNISP_NAME_W, SECPKG_CRED_OUTBOUND, NULL,
             &settings, NULL, NULL, &c->cred, &expiry) != SEC_E_OK) return -7;
     c->credentials = 1;
+    TLS_REF();
     SecInvalidateHandle(&c->ctx);
     int status = tlsHandshake(c, cancel, 0);
     if (status < 0) return status;
@@ -166,6 +177,7 @@ static int tlsExecute(const MeoTlsOwner *o, MeoTlsChannel *c, uint8_t *data, voi
         WSADATA info;
         if (WSAStartup(MAKEWORD(2,2), &info)) return -7;
         c->wsa = 1;
+        TLS_REF();
         c->fd = tlsDial(o, cancel);
         if (c->fd == TLS_INVALID) return -6;
         return o->secure ? tlsWindowsStart(o, c, cancel) : 1;

@@ -57,3 +57,6 @@ static int64_t meoTlsWork(uint8_t *data, int64_t n, const uint8_t *handle, void 
     return result;
 }
 #undef TLS_CHARGE
+#undef TLS_REF
+#undef TLS_DROP
+#undef TLS_CHECK_DROP

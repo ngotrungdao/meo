@@ -1,0 +1,6 @@
+[package]
+name = "lake"
+kind = "application"
+
+[dependencies]
+sdl = { path = "vendor/sdl" }

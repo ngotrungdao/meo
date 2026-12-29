@@ -1,0 +1,28 @@
+plugins {
+    id 'com.android.application' version '9.5.3'
+}
+def inputsDir = file(providers.gradleProperty("meoBundles").get())
+def generated = layout.buildDirectory.dir("generated/jniLibs")
+android {
+    namespace 'org.meo.shared'
+    compileSdk 37
+    defaultConfig {
+        applicationId 'org.meo.shared'
+        minSdk 35
+        targetSdk 35
+    }
+    sourceSets.main.jniLibs.srcDir(generated.get().asFile)
+    packaging { jniLibs.useLegacyPackaging = true }
+}
+def jni = tasks.register("stageLibraries", Sync) {
+    from(inputsDir) { include "*/libshared.so", "*/libbridge.so" }
+    into generated
+    doFirst {
+        ['x86_64', 'arm64-v8a'].each { abi ->
+            ['libshared.so','libbridge.so'].each { lib ->
+                if (!new File(inputsDir, "$abi/$lib").isFile()) throw new GradleException("Missing $abi/$lib")
+            }
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn jni }

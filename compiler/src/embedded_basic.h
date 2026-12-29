@@ -1651,6 +1651,8 @@ static const EmbeddedProvider embedded_providers[] = {
             "    if (v_timeout <= 0 || v_executable == \"\" || v_cwd == \"\") { throw ProcessError(\"arguments\", 0); }\n"
             "    int64 v_start = 0;\n"
             "    unsafe { v_start = meoChildClock(); }\n"
+            "    // The provider returns -1 when this platform has no child process API.\n"
+            "    if (v_start == -1) { throw ProcessError(\"unsupported\", 0); }\n"
             "    if (v_start < 0) { throw ProcessError(\"clock\", 0); }\n"
             "    NativeBuffer s_cmd = new NativeBuffer(_packedSize(v_executable, w_args));\n"
             "    NativeBuffer s_opts = new NativeBuffer(_packedSize(v_cwd, w_environment));\n"

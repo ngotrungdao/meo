@@ -1,0 +1,37 @@
+"""Run the existing document and numeric vectors before the iOS lifecycle marker."""
+from pathlib import Path
+import tempfile
+import run_ios_simulator_tests as ios
+
+
+def main():
+    fixtures = Path(__file__).resolve().parents[1] / "fixtures"
+    documents = (fixtures / "phase20/documents.meo").read_text(encoding="utf8")
+    wave = (fixtures / "phase22/wave.meo").read_text(encoding="utf8")
+    smoke = ios.FIXTURE.read_text(encoding="utf8")
+    protocol = (fixtures / "phase24/protocol.meo").read_text(encoding="utf8")
+    mobile = (fixtures / "mobile_lifetime.meo").read_text(encoding="utf8")
+    sources = [mobile, protocol.replace("Failed", "ProtocolFailure"), documents.replace("Failed", "DocumentFailure").replace("void main()", "void documents()")
+               .replace("print(42);", "return;"),
+               wave.replace("void main()", "void wave()").replace('print("wave-ok");', "return;"),
+               smoke.replace("void main() {", 'void main() { documents(); wave(); lifecycle(); unavailableProcess("unsupported", "/meo-no-such-executable"); protocol();')]
+    imports = ["import std.console { print };"]
+    body = []
+    for source in sources:
+        for line in source.replace(imports[0], "").splitlines():
+            if line.startswith("import "):
+                imports.append(line)
+            else:
+                body.append(line)
+    with tempfile.TemporaryDirectory() as folder:
+        original = ios.FIXTURE
+        try:
+            ios.FIXTURE = Path(folder) / "mobile.meo"
+            ios.FIXTURE.write_text("\n".join(imports + body), encoding="utf8")
+            ios.main()
+        finally:
+            ios.FIXTURE = original
+
+
+if __name__ == "__main__":
+    main()

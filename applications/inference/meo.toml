@@ -1,0 +1,7 @@
+[package]
+name = "inference"
+kind = "application"
+
+[dependencies]
+dense = { path = "vendor/dense" }
+genann = { path = "vendor/genann" }

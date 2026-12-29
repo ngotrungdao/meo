@@ -1,0 +1,140 @@
+module workbench;
+import std.console { print };
+import std.process;
+import std.time;
+import std.text;
+import sdl;
+import nuklear as ui;
+import nuklear_sdl as gui;
+import sqlite;
+import notes;
+
+// Changes requested by the view run after frame cleanup, never inside a native callback.
+class Manager implements gui.View {
+    Workbench e_tools;
+    bool v_tools;
+    bool v_second;
+    string v_firstPath;
+    string v_secondPath;
+    string v_note;
+    string v_latest;
+    string v_status;
+    int64 v_count;
+    int64 v_command;
+    int64 v_ticks;
+    ui.Bounds v_inputBox;
+    ui.Bounds v_saveBox;
+    ui.Bounds v_cancelBox;
+    ui.Bounds v_fileBox;
+
+    constructor(string v_first, string v_second) {
+        this.e_tools = new Workbench(false);
+        this.v_firstPath = v_first;
+        this.v_secondPath = v_second;
+        this.v_status = "Ready";
+        this.v_note = "";
+    }
+    void layout(ui.Context w_ui, gui.Input v_input) {
+        w_ui?.row(30, 0, 2);
+        if (w_ui?.button("Database", true) == true) { this?.v_tools = false; }
+        if (w_ui?.button("Workbench", true) == true) { this?.v_tools = true; }
+        if (this?.v_tools == true) { this?.e_tools?.layout(w_ui, v_input); return; }
+        w_ui?.row(24, 0, 1);
+        w_ui?.label("Choose database");
+        w_ui?.row(32, 0, 2);
+        if (w_ui?.selectable(this?.v_firstPath ?? "", ui.Alignment.Left, this?.v_second == false) == true) {
+            this?.v_second = false;
+        }
+        this?.v_fileBox = w_ui?.bounds() ?? throw gui.GuiError("file");
+        if (w_ui?.selectable(this?.v_secondPath ?? "", ui.Alignment.Left, this?.v_second == true) == true) {
+            this?.v_second = true;
+        }
+        w_ui?.row(26, 0, 1);
+        w_ui?.label("New note");
+        w_ui?.row(36, 0, 1);
+        this?.v_inputBox = w_ui?.bounds() ?? throw gui.GuiError("field");
+        NativeBuffer s_text = new NativeBuffer(256);
+        int64 v_n = text.encodeUtf8(this?.v_note ?? "", s_text, 0);
+        ui.EditResult v_edit = w_ui?.field(71, s_text, v_n, ui.FieldMode.SingleLine,
+                                           ui.InputFilter.Text) ?? throw gui.GuiError("edit");
+        this?.v_note = text.decodeUtf8(s_text, 0, v_edit.v_length);
+        w_ui?.row(36, 0, 2);
+        this?.v_saveBox = w_ui?.bounds() ?? throw gui.GuiError("save");
+        if (w_ui?.button("Commit", v_edit.v_length > 0) == true || v_edit.v_committed) { this?.v_command = 1; }
+        this?.v_cancelBox = w_ui?.bounds() ?? throw gui.GuiError("cancel");
+        if (w_ui?.button("Try and roll back", v_edit.v_length > 0) == true) { this?.v_command = 2; }
+        w_ui?.row(26, 0, 1);
+        w_ui?.label((this?.v_status ?? "") + "   |   Notes " + (this?.v_count ?? 0).toString());
+        w_ui?.label("Latest note");
+        w_ui?.row(80, 0, 1);
+        w_ui?.wrappedLabel(this?.v_latest ?? "");
+        w_ui?.row(24, 0, 1);
+        w_ui?.label("Refresh " + (this?.v_ticks ?? 0).toString());
+    }
+    void refresh(sqlite.Database w_db) {
+        if (this?.v_command != 0) {
+            bool v_save = this?.v_command == 1;
+            this?.v_command = 0;
+            notes.append(w_db, this?.v_note ?? "", v_save);
+            if (v_save) { this?.v_status = "Saved"; this?.v_note = ""; }
+            else { this?.v_status = "Rolled back"; }
+        }
+        this?.v_count = notes.count(w_db);
+        this?.v_latest = notes.latest(w_db);
+        this?.v_ticks = (this?.v_ticks ?? 0) + 1;
+    }
+}
+
+sdl.Event replay(sdl.EventKind v_kind, int64 v_id, ui.Bounds v_box, string v_text) {
+    return sdl.Event(v_kind, 0, v_id, 0, 0, 0, 0, false, v_text, 0, 0,
+                     v_box.v_x + 8.0, v_box.v_y + 8.0, 0.0, 0.0, 1, 1, 0, 0, false);
+}
+
+void main() {
+    string v_first = process.argumentAt(0) ?? "personal.db";
+    string v_second = process.argumentAt(1) ?? "shared.db";
+    bool v_demo = process.argumentAt(2) == "--demo";
+    Manager s_view = new Manager(v_first, v_second);
+    sqlite.Database s_a = new sqlite.Database(v_first);
+    sqlite.Database s_b = new sqlite.Database(v_second);
+    notes.initialize(s_a);
+    notes.initialize(s_b);
+    gui.Session s_app = new gui.Session("Meo  /  Database", 720, 560, v_demo);
+    NativeBuffer s_text = new NativeBuffer(4096);
+    time.Instant v_last = time.monotonic();
+    int64 v_i = 0;
+    s_view.refresh(s_a);
+    try {
+        s_app.textInput(true);
+        while (true) {
+            sdl.Event v_event = s_app.nextEvent(50, s_text);
+            if (v_demo) {
+                ui.Bounds v_box = s_view.v_inputBox;
+                if (v_i == 0) { v_event = replay(sdl.EventKind.Focus, s_app.id(), v_box, ""); }
+                else if (v_i == 3) { v_event = replay(sdl.EventKind.Text, s_app.id(), v_box, "trial"); }
+                else if (v_i == 10) { v_event = replay(sdl.EventKind.Quit, s_app.id(), v_box, ""); }
+                else {
+                    if (v_i == 4 || v_i == 5) { v_box = s_view.v_cancelBox; }
+                    if (v_i == 6 || v_i == 7) { v_box = s_view.v_fileBox; }
+                    if (v_i == 8 || v_i == 9) { v_box = s_view.v_saveBox; }
+                    sdl.EventKind v_kind = sdl.EventKind.ButtonDown;
+                    if (v_i == 2 || v_i == 5 || v_i == 7 || v_i == 9) { v_kind = sdl.EventKind.ButtonUp; }
+                    v_event = replay(v_kind, s_app.id(), v_box, "");
+                }
+                v_i = v_i + 1;
+                if (v_i > 11) { throw gui.GuiError("quit ignored"); }
+            }
+            bool v_old = s_view.v_second;
+            if (!s_app.frame(s_view, v_event)) { break; }
+            if (v_old != s_view.v_second || s_view.v_command != 0 || time.elapsed(v_last).v_millis >= 100) {
+                if (s_view.v_second) { s_view.refresh(s_b); } else { s_view.refresh(s_a); }
+                v_last = time.monotonic();
+            }
+            if (v_demo && v_i == 6 && s_view.v_status != "Rolled back") { throw gui.GuiError("rollback"); }
+        }
+        if (v_demo && (s_view.v_latest != "trial" || !s_view.v_second || s_view.v_ticks < 4)) {
+            throw gui.GuiError("database replay");
+        }
+    } finally { s_app.close(); s_b.close(); s_a.close(); }
+    print("database closed");
+}

@@ -1011,20 +1011,29 @@ static pid_t meo_child_stop(pid_t pid) {
     /* Never signal group zero or -1. An Android pre-exec failure can
        leave only the direct child before setpgid succeeds. */
     if (pid <= 1) return 0;
+    struct timespec start, now, pause = {0, 1000000};
+    int timed = !clock_gettime(CLOCK_MONOTONIC, &start);
     if (kill(-pid, SIGKILL) && errno != ESRCH) {
         int error = errno;
 #ifdef __APPLE__
-        /* Darwin returns EPERM for a group containing only a zombie.
-           Check again in case the leader exited during cleanup. */
-        if (error == EPERM && (info.si_pid ||
-            (!meo_child_observe(pid, WNOHANG, &info) && info.si_pid))) error = 0;
+        /* Darwin can stop accepting group signals before waitid observes
+           the exit. Keep the PID reserved and share the reap deadline.
+           Never treat a live child's permission error as a confirmed exit. */
+        if (error == EPERM) {
+            for (int retry = 0; !info.si_pid; ++retry) {
+                if (meo_child_observe(pid, WNOHANG, &info) || info.si_pid) break;
+                if (retry == 4 || !timed || clock_gettime(CLOCK_MONOTONIC, &now) ||
+                    (now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000 >= MEO_CHILD_REAP_MS)
+                    break;
+                nanosleep(&pause, NULL);
+            }
+            if (info.si_pid == pid) error = 0;
+        }
 #endif
         if (error) meoHostReleaseError("MEO child cleanup: group termination failed (code ", error);
     }
     if (!info.si_pid && kill(pid, SIGKILL) && errno != ESRCH)
         meoHostReleaseError("MEO child cleanup: termination failed (code ", errno);
-    struct timespec start, now, pause = {0, 1000000};
-    int timed = !clock_gettime(CLOCK_MONOTONIC, &start);
     for (;;) {
         pid_t waited = waitpid(pid, NULL, WNOHANG);
         if (waited == pid) return 0;

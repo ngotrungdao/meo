@@ -1,0 +1,70 @@
+module bench;
+import std.console { print };
+import nuklear_sdl as gui;
+import nuklear as ui;
+import sdl;
+
+extern "C" int64 lake_wall_ns();
+extern "C" int64 lake_cpu_ns();
+extern "C" int64 lake_peak_bytes();
+
+int64 wall() { unsafe { return lake_wall_ns(); } }
+int64 cpu() { unsafe { return lake_cpu_ns(); } }
+
+class Scene implements gui.View {
+    bool v_pressed;
+    void layout(ui.Context w_ui, gui.Input v_input) {
+        w_ui?.row(32, 0, 1);
+        if (w_ui?.button("Count", true) == true) { this?.v_pressed = true; }
+    }
+}
+
+void measure() {
+    gui.Session s_app = new gui.Session("Tracked", 320, 240, false);
+    Scene s_scene = new Scene();
+    NativeBuffer s_text = new NativeBuffer(4096);
+    int64 v_id = s_app.id();
+    sdl.Event v_first = sdl.Event(sdl.EventKind.Focus, 0, v_id, 0, 0, 0, 0, false,
+                            "", 0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0, 0, false);
+    print("ready");
+    int64 v_start = wall();
+    if (!s_app.frame(s_scene, v_first)) { throw gui.GuiError("first frame"); }
+    int64 v_firstNs = wall() - v_start;
+    List<int64> s_samples = new List<int64>();
+    int64 v_i = 0;
+    while (v_i < 35) {
+        int64 v_begin = wall();
+        if (!s_app.frame(s_scene, v_first)) { throw gui.GuiError("frame"); }
+        int64 v_duration = wall() - v_begin;
+        if (v_i >= 5) { s_samples.add(v_duration); }
+        v_i = v_i + 1;
+    }
+    sdl.Event v_click = sdl.Event(sdl.EventKind.ButtonDown, 0, v_id, 0, 0, 0, 0, false,
+                                "", 0, 0, 90.0, 54.0, 0.0, 0.0, 1, 1, 0, 0, false);
+    int64 v_down = wall();
+    if (!s_app.frame(s_scene, v_click)) { throw gui.GuiError("click"); }
+    int64 v_latency = wall() - v_down;
+    if (!s_scene.v_pressed) { throw gui.GuiError("lost click"); }
+    int64 v_idle = wall();
+    int64 v_cpu = cpu();
+    int64 v_polls = 0;
+    while (wall() - v_idle < 1000000000) {
+        sdl.Event v_e = s_app.nextEvent(50, s_text);
+        if (v_e.v_kind == sdl.EventKind.Close || v_e.v_kind == sdl.EventKind.Quit || v_polls > 256) {
+            throw gui.GuiError("idle interrupted");
+        }
+        v_polls = v_polls + 1;
+    }
+    int64 v_used = cpu() - v_cpu;
+    int64 v_elapsed = wall() - v_idle;
+    s_app.close();
+    print(v_firstNs);
+    print(v_latency);
+    print(v_elapsed);
+    print(v_used);
+    for (int64 v_time in s_samples) { print(v_time); }
+}
+void main() {
+    measure();
+    unsafe { print(lake_peak_bytes()); }
+}

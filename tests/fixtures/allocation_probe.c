@@ -122,7 +122,16 @@ static void *probe_malloc(size_t size) {
     return track(malloc(size), size);
 }
 
+#ifdef MEO_REST_RESIZE_PROBE
+static int deny_download_growth(size_t count, size_t size);
+#endif
 static void *probe_calloc(size_t count, size_t size) {
+#ifdef MEO_REST_RESIZE_PROBE
+    if (deny_download_growth(count, size)) {
+        fputs("deny download resize\n", stderr);
+        return NULL;
+    }
+#endif
 #ifdef UTF8_SPLIT_PROBE
     /* The fixture owns one large input. NativeBuffer requests calloc(length, 1). */
     static int input_seen;
@@ -395,6 +404,14 @@ void phase24Arm(int64_t site) {
 #define main sample_main
 #include "program.c"
 #undef main
+#ifdef MEO_REST_RESIZE_PROBE
+/* The isolate heap adds its charge before forwarding the first 4-to-8 KiB
+   response buffer growth to the allocator. Only fail with a live session. */
+static int deny_download_growth(size_t count, size_t size) {
+    return count == 1 && size == 8192 + sizeof(MeoCharge) && tlsActive &&
+           getenv("MEO_DENY_DOWNLOAD");
+}
+#endif
 #ifdef MEO_OOM_LIBRARY
 static int sample_main(void) {
     MeoLibraryContext *context = NULL;
@@ -667,7 +684,8 @@ static void check_tls_cleanup(void) {
     fprintf(stderr, "TLS owners %u peak %u released %u active %u\n", tlsAcquired, tlsPeak, tlsReleased, tlsActive);
     fprintf(stderr, "TLS connections %u/%u operations %u/%u borrowed bytes %llu/%llu\n",
             tlsOpened, tlsClosed, tlsStarted, tlsFinished, tlsBorrowed, tlsReturned);
-    if (tlsActive || tlsAcquired != tlsReleased || tlsOpened != tlsClosed ||
+    fprintf(stderr, "TLS provider references %u/%u\n", tlsProviderRefs, tlsProviderDrops);
+    if (tlsProviderRefs != tlsProviderDrops || tlsActive || tlsAcquired != tlsReleased || tlsOpened != tlsClosed ||
         tlsStarted != tlsFinished || tlsBorrowed != tlsReturned) abort();
 }
 #endif

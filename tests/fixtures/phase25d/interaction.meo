@@ -1,0 +1,153 @@
+module panel;
+import std.console { print };
+import nuklear as ui;
+
+exception Broken { int64 v_step; }
+void check(bool v_ok, int64 v_step) {
+    if (!v_ok) { print(v_step); throw Broken(v_step); }
+}
+
+void exercise(ui.StorageMode v_mode) {
+    ui.Context s_ui = new ui.Context(v_mode);
+    try {
+        try { s_ui.keyState(ui.Key.Tab); throw Broken(1); }
+        catch (ui.UiError v_err) { check(v_err.v_code == -1, 2); }
+        s_ui.beginInput();
+        s_ui.key(ui.Key.F12, true);
+        s_ui.key(ui.Key.F12, false);
+        s_ui.mouse(30.0, 60.0, 3, true);
+        s_ui.mouse(35.0, 62.0, 3, false);
+        s_ui.wheel(1.5, -2.25);
+        s_ui.endInput();
+        ui.KeyState v_key = s_ui.keyState(ui.Key.F12);
+        check(v_key.v_pressed && v_key.v_released && !v_key.v_down, 3);
+        ui.PointerState v_p = s_ui.pointerState(ui.MouseButton.Right);
+        check(v_p.v_button.v_pressed && v_p.v_button.v_released && !v_p.v_button.v_down &&
+              v_p.v_press.v_x == 30.0 && v_p.v_release.v_y == 62.0 && v_p.v_moved &&
+              v_p.v_wheel.v_x == 1.5 && v_p.v_wheel.v_y == -2.25, 4);
+        check(s_ui.beginPanel("Tools", ui.Bounds(0.0, 0.0, 440.0, 480.0)), 5);
+        check(s_ui.hasFocus() && s_ui.windowHovered() && s_ui.anyWindowHovered() && s_ui.anyItemActive(), 6);
+        ui.Bounds v_content = s_ui.contentBounds();
+        check(v_content.v_width > 300.0 && v_content.v_y > 0.0, 7);
+        s_ui.row(50, 0, 1);
+        ui.Hit v_hit = s_ui.widgetHit(ui.MouseButton.Right);
+        check(v_hit.v_hovered && !v_hit.v_previous && v_hit.v_pressed && v_hit.v_released, 8);
+        ui.Hit v_box = s_ui.hitTest(s_ui.bounds(), ui.MouseButton.Left);
+        check(v_box.v_anyRelease && !v_box.v_pressed, 9);
+        ui.Hover v_t = s_ui.hoverDelay(v_hit, ui.Hover(0, false, false), 5, 10, true, true);
+        check(v_t.v_blocked && !v_t.v_ready, 10);
+        s_ui.label("Target");
+        s_ui.scrollGroupTo("log", 5, 17);
+        ui.Scroll v_scroll = s_ui.groupScroll("log");
+        check(v_scroll.v_x == 5 && v_scroll.v_y == 17, 11);
+        s_ui.row(144, 0, 1);
+        check(s_ui.beginGroup("log", "Messages"), 12);
+        s_ui.beginFree(96, 1);
+        ui.Bounds v_space = s_ui.freeBounds();
+        ui.Bounds v_local = ui.Bounds(10.0, 20.0, 100.0, 30.0);
+        ui.Bounds v_screen = s_ui.toScreen(v_local);
+        ui.Bounds v_back = s_ui.toLocal(v_screen);
+        check(v_back.v_x == 10.0 && v_back.v_y == 20.0 && v_back.v_width == 100.0 &&
+              v_space.v_width > 250.0 && v_screen.v_y > 100.0, 13);
+        s_ui.place(v_local);
+        ui.Bounds v_cell = s_ui.bounds();
+        check(v_cell.v_x == v_screen.v_x && v_cell.v_y == v_screen.v_y, 14);
+        s_ui.label("First");
+        s_ui.end(ui.Scope.FreeLayout);
+        s_ui.row(140, 600, 1);
+        s_ui.label("Wide content");
+        s_ui.end(ui.Scope.Group);
+        try { s_ui.scrollGroupTo("log", -1, 0); throw Broken(15); }
+        catch (ui.UiError v_scrollErr) { check(v_scrollErr.v_code == -2, 16); }
+        try { s_ui.toLocal(v_screen); throw Broken(17); }
+        catch (ui.UiError v_localErr) { check(v_localErr.v_code == -1, 18); }
+        s_ui.scrollTo(2, 3);
+        ui.Scroll v_window = s_ui.windowScroll();
+        check(v_window.v_x == 2 && v_window.v_y == 3, 19);
+        s_ui.end(ui.Scope.Window);
+        s_ui.convert(1703936);
+        s_ui.clear();
+        s_ui.showWindow("Tools", false);
+        check(s_ui.isHidden("Tools") && !s_ui.isClosed("Tools"), 20);
+        s_ui.beginInput();
+        s_ui.endInput();
+        check(!s_ui.beginPanel("Tools", ui.Bounds(20.0, 20.0, 320.0, 160.0)), 21);
+        check(!s_ui.anyWindowHovered(), 22);
+        s_ui.clear();
+        check(s_ui.isHidden("Tools"), 23);
+        s_ui.showWindow("Tools", true);
+        s_ui.beginInput();
+        s_ui.endInput();
+        check(s_ui.beginPanel("Tools", ui.Bounds(20.0, 20.0, 320.0, 160.0)), 24);
+        ui.Bounds v_same = s_ui.windowBounds();
+        check(!s_ui.isHidden("Tools") && v_same.v_width == 440.0 && s_ui.hasFocus(), 25);
+        s_ui.row(50, 0, 1);
+        ui.Hit v_still = s_ui.widgetHit(ui.MouseButton.Left);
+        ui.Hover v_wait = s_ui.hoverDelay(v_still, ui.Hover(0, false, false), 5, 10, true, false);
+        check(v_still.v_hovered && v_still.v_previous && v_wait.v_ms == 5 && !v_wait.v_ready, 26);
+        s_ui.beginDisabled();
+        s_ui.beginDisabled();
+        try { s_ui.end(ui.Scope.Window); throw Broken(27); }
+        catch (ui.UiError v_scopeErr) { check(v_scopeErr.v_code == -1, 28); }
+        s_ui.clear();
+        s_ui.beginInput();
+        s_ui.pointer(35, 62, true);
+        s_ui.key(ui.Key.Enter, true);
+        s_ui.cancelInput();
+        s_ui.endInput();
+        ui.PointerState v_lost = s_ui.pointerState(ui.MouseButton.Left);
+        ui.KeyState v_lostKey = s_ui.keyState(ui.Key.Enter);
+        check(v_lost.v_cancelled && !v_lost.v_button.v_down && !v_lost.v_button.v_released &&
+              !v_lostKey.v_down && !v_lostKey.v_pressed && !v_lostKey.v_released, 29);
+        check(s_ui.beginWindow("Again", 300, 240), 30);
+        s_ui.row(36, 0, 1);
+        check(!s_ui.focusButton(1, "Try", true), 31);
+        try { s_ui.focusStop(1, true); throw Broken(32); }
+        catch (ui.UiError v_idErr) { check(v_idErr.v_code == -1, 33); }
+        s_ui.end(ui.Scope.Window);
+        s_ui.convert(1703936);
+    } finally { s_ui.close(); }
+}
+
+void history(ui.StorageMode v_mode) {
+    ui.Context s_ui = new ui.Context(v_mode);
+    NativeBuffer s_bytes = new NativeBuffer(8);
+    int64 v_n = 0;
+    int64 v_i = 0;
+    while (v_i < 5) {
+        s_ui.beginInput();
+        if (v_i == 0) { s_ui.focusField(1); s_ui.insertText("1"); }
+        if (v_i == 1) { s_ui.insertText("0"); }
+        if (v_i == 2) { s_ui.key(ui.Key.Undo, true); }
+        if (v_i == 3) { s_ui.key(ui.Key.Undo, false); s_ui.key(ui.Key.Redo, true); }
+        if (v_i == 4) { s_ui.key(ui.Key.Redo, false); s_ui.insertText("8"); }
+        s_ui.endInput();
+        check(s_ui.beginWindow("History", 360, 240), 41);
+        s_ui.minimumRow(32, 1);
+        check(s_ui.pixelRatio(50) > 0.0 && s_ui.pixelRatio(50) < 1.0, 42);
+        if (v_i == 4) {
+            try { s_ui.field(1, s_bytes, v_n, ui.FieldMode.SingleLine, ui.InputFilter.Octal); throw Broken(43); }
+            catch (ui.UiError v_oct) { check(v_oct.v_code == -2, 44); }
+            try { s_ui.field(1, s_bytes, v_n, ui.FieldMode.SingleLine, ui.InputFilter.Binary); throw Broken(45); }
+            catch (ui.UiError v_bin) { check(v_bin.v_code == -2, 46); }
+        }
+        ui.EditResult v_edit = s_ui.field(1, s_bytes, v_n, ui.FieldMode.SingleLine, ui.InputFilter.Ascii);
+        v_n = v_edit.v_length;
+        if (v_i == 0 || v_i == 2) { check(v_n == 1 && s_bytes[0] == 49, 47); }
+        if (v_i == 1 || v_i == 3) { check(v_n == 2 && s_bytes[1] == 48, 48); }
+        if (v_i == 4) { check(v_n == 3 && s_bytes[2] == 56, 49); }
+        check(!s_ui.beginContextMenu(ui.Bounds(1.0, 1.0, 60.0, 60.0), 100.0, 80.0), 50);
+        s_ui.end(ui.Scope.Window);
+        s_ui.convert(1703936);
+        v_i = v_i + 1;
+    }
+    s_ui.close();
+}
+
+void main() {
+    history(ui.StorageMode.Fixed);
+    history(ui.StorageMode.Dynamic);
+    exercise(ui.StorageMode.Fixed);
+    exercise(ui.StorageMode.Dynamic);
+    print("interaction OK");
+}

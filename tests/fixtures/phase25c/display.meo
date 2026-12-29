@@ -1,0 +1,80 @@
+module scene;
+import std.console { print };
+import sdl;
+
+exception DisplayFailure { int64 v_step; }
+
+void main() {
+    try { exercise(); }
+    catch (sdl.SdlError v_error) {
+        print(v_error.v_operation + " " + v_error.v_detail);
+        throw v_error;
+    }
+}
+
+void exercise() {
+    sdl.Window s_view = new sdl.Window("Méo display check", 320, 200, false);
+    // Let the window manager finish mapping the new window before resizing.
+    NativeBuffer s_text = new NativeBuffer(256);
+    int64 v_wait = 0;
+    while (v_wait < 64 && s_view.nextEvent(50, s_text).v_kind != sdl.EventKind.None) {
+        v_wait = v_wait + 1;
+    }
+    s_view.resize(480, 288);
+    sdl.Display v_info = s_view.display();
+    if (v_info.v_windowWidth != 480 || v_info.v_windowHeight != 288 ||
+        v_info.v_pixelWidth <= 0 || v_info.v_pixelHeight <= 0 || v_info.v_density <= 0.0 ||
+        v_info.v_scale <= 0.0) { throw DisplayFailure(1); }
+    int64 v_count = s_view.displayCount();
+    print("displays " + v_count.toString());
+    int64 v_at = 0;
+    while (v_at < v_count) {
+        int64 v_target = s_view.centerOnDisplay(v_at);
+        if (s_view.display().v_id != v_target) { throw DisplayFailure(2); }
+        v_at = v_at + 1;
+    }
+    s_view.clear(1449039);
+    s_view.renderScale(2.0, 2.0);
+    s_view.fillRect(10, 10, 220, 124, 4505784);
+    s_view.line(10, 10, 229, 10, 16777215);
+    s_view.renderScale(1.0, 1.0);
+    if (s_view.pixel(19, 20) != 1449039 || s_view.pixel(20, 20) != 16777215 ||
+        s_view.pixel(20, 22) != 4505784) { throw DisplayFailure(3); }
+    s_view.present();
+    // Keep fullscreen isolated from the user's desktop.
+    if (virtualDesktop()) {
+        s_view.fullscreen(true);
+        if (!s_view.display().v_fullscreen) { throw DisplayFailure(4); }
+        s_view.fullscreen(false);
+        if (s_view.display().v_fullscreen) { throw DisplayFailure(5); }
+        try {
+            s_view.minimize();
+            throw DisplayFailure(6);
+        } catch (sdl.SdlError v_error) {
+            if (v_error.v_operation != "minimize" ||
+                v_error.v_detail != "That operation is not supported") { throw v_error; }
+        }
+    } else if (testMinimize()) {
+        s_view.minimize();
+        if (!s_view.display().v_minimized) { throw DisplayFailure(6); }
+        s_view.restore();
+        if (s_view.display().v_minimized) { throw DisplayFailure(7); }
+    }
+    s_view.clear(42);
+    if (s_view.pixel(1, 1) != 42) { throw DisplayFailure(8); }
+    NativeBuffer s_rgba = new NativeBuffer(4);
+    s_rgba[0] = 255;
+    s_rgba[3] = 255;
+    sdl.TextureId v_old = s_view.createTexture(sdl.TextureFormat.Rgba8, 1, 1, s_rgba, 4);
+    s_view.drawTexture(v_old, 1, 1);
+    if (s_view.pixel(1, 1) != 16711680) { throw DisplayFailure(9); }
+    s_view.present();
+    s_view.recreateRenderer();
+    s_view.clear(42);
+    sdl.TextureId v_new = s_view.createTexture(sdl.TextureFormat.Bgra8, 1, 1, s_rgba, 4);
+    s_view.drawTexture(v_new, 2, 2);
+    if (s_view.pixel(1, 1) != 42 || s_view.pixel(2, 2) != 255) { throw DisplayFailure(10); }
+    s_view.present();
+    s_view.close();
+    print("display OK");
+}

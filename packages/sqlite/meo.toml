@@ -1,0 +1,7 @@
+[package]
+name = "sqlite"
+kind = "library"
+
+[native]
+headers = ["native/db.h"]
+libraries = ["sdk/sqlite.a"]

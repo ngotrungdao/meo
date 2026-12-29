@@ -1,0 +1,9 @@
+[package]
+name = "lettering"
+kind = "application"
+
+[dependencies]
+nuklear = { path = "vendor/nuklear" }
+sdl = { path = "vendor/sdl" }
+nuklear_sdl = { path = "vendor/nuklear_sdl" }
+typography = { path = "vendor/typography" }

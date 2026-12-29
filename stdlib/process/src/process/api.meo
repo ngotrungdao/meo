@@ -333,6 +333,8 @@ TextCapture _capture(string v_executable, List<string> w_args, string v_cwd,
     if (v_timeout <= 0 || v_executable == "" || v_cwd == "") { throw ProcessError("arguments", 0); }
     int64 v_start = 0;
     unsafe { v_start = meoChildClock(); }
+    // The provider returns -1 when this platform has no child process API.
+    if (v_start == -1) { throw ProcessError("unsupported", 0); }
     if (v_start < 0) { throw ProcessError("clock", 0); }
     NativeBuffer s_cmd = new NativeBuffer(_packedSize(v_executable, w_args));
     NativeBuffer s_opts = new NativeBuffer(_packedSize(v_cwd, w_environment));

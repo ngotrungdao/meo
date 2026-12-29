@@ -56,7 +56,7 @@ jobs:
         id: build_author
         run: python3 scripts/build_bind.py --output "$RUNNER_TEMP/meo-install/meo-bind"
       - name: Stage versioned linux-x64 archive
-        run: python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
+        run: python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release --tagged --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
       - uses: actions/upload-artifact@v4
         with:
           name: meo-linux-x64
@@ -92,11 +92,11 @@ jobs:
           msystem: MINGW64
           update: true
           install: >-
-            mingw-w64-x86_64-clang=23.1.8-1
-            mingw-w64-x86_64-lld=23.1.8-1
+            mingw-w64-x86_64-clang=23.1.8-2
+            mingw-w64-x86_64-lld=23.1.8-2
             mingw-w64-x86_64-lldb=23.1.8-2
-            mingw-w64-x86_64-llvm-tools=23.1.8-1
-            mingw-w64-x86_64-compiler-rt=23.1.8-1
+            mingw-w64-x86_64-llvm-tools=23.1.8-2
+            mingw-w64-x86_64-compiler-rt=23.1.8-2
             mingw-w64-x86_64-gcc
       - name: Stage pinned MSYS2 toolchain layout
         shell: pwsh
@@ -134,7 +134,7 @@ jobs:
         shell: pwsh
         run: python scripts/build_bind.py
       - name: Stage versioned windows-x64 archive
-        run: python scripts/release_archive.py --install dist --output release --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
+        run: python scripts/release_archive.py --install dist --output release --tagged --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
       - uses: actions/upload-artifact@v4
         with:
           name: meo-windows-x64
@@ -171,19 +171,13 @@ jobs:
         run: python3 tests/harness/phase11_context.py --save "$RUNNER_TEMP/analysis-context"
       - name: Check documentation
         run: python3 scripts/check_docs.py
-      - name: Bundle self-contained macOS Clang toolchain
-        run: |
-          python3 scripts/package_posix_toolchain.py --platform macos \
-            --install "$RUNNER_TEMP/meo-install" \
-            --clang "$(xcrun --find clang)" --sdk "$(xcrun --show-sdk-path)"
-          python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
-          python3 tests/harness/check_bundled_toolchain.py \
-            --compiler "$RUNNER_TEMP/meo-install/meo"
+      - name: Verify host Xcode prerequisites
+        run: xcrun --find clang && xcrun --show-sdk-version
       - name: Build locked Meo author tool
         id: build_author
         run: python3 scripts/build_bind.py --output "$RUNNER_TEMP/meo-install/meo-bind"
       - name: Stage versioned macos-arm64 archive
-        run: python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
+        run: python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release --tagged --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
       - uses: actions/upload-artifact@v4
         with:
           name: meo-macos-arm64
@@ -197,6 +191,8 @@ jobs:
 
   publish:
     name: Publish GitHub release
+    # The 0.1.0 candidate is local pending the 24A security review.
+    if: github.ref_name != 'v0.1.0'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: candidate

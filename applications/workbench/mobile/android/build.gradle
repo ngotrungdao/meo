@@ -1,0 +1,21 @@
+plugins {
+    id 'com.android.application' version '9.5.3'
+}
+def bundleRoot = file(providers.gradleProperty("meoBundle").get())
+android {
+    namespace 'org.meo.workbench'
+    buildFeatures { buildConfig = true }
+    compileSdk 37
+    defaultConfig {
+        applicationId 'org.meo.workbench'
+        minSdk 35
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'boolean', 'CHECKS', new File(bundleRoot, 'assets/workbench-checks').exists().toString()
+    }
+    sourceSets.main.java.srcDir(new File(bundleRoot, "java"))
+    sourceSets.main.jniLibs.srcDir(new File(bundleRoot, "jniLibs"))
+    sourceSets.main.assets.srcDir(new File(bundleRoot, "assets"))
+    packaging { jniLibs.useLegacyPackaging = true }
+}

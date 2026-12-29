@@ -4,7 +4,7 @@ int main(void) {
     const unsigned char key[] = "key";
     const int64_t ids[] = {1};
     meo_t626f78_m626f78_s426f78_f655f6d6170_0_pair entries[] = {{{key, 3}, {ids, 1}}};
-    meo_string_view names[] = {{key, 3}};
+    MeoLibraryStringView names[] = {{key, 3}};
     meo_p3_box_struct_Box input = {8, {{key, 3}, 'A'}, {names, 1, 1}, {entries, 1, 1}};
     for (size_t failure = 1; failure < 512; ++failure) {
         MeoLibraryContext *ctx = NULL;

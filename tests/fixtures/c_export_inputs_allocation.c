@@ -2,7 +2,7 @@
 
 static int sweep(int duplicate) {
     const unsigned char row[] = "row", red[] = "red";
-    meo_string_view tags[] = {{red, 3}, {red, 3}};
+    MeoLibraryStringView tags[] = {{red, 3}, {red, 3}};
     meo_i6_inputs_0_1_inspect_view sets[] = {{tags, 1}, {tags, 1 + duplicate}};
     meo_i6_inputs_0_0_inspect_pair groups[] = {{{row, 3}, {sets, 2}}};
     int64_t ids[] = {7, 8};

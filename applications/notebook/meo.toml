@@ -1,0 +1,7 @@
+[package]
+name = "notebook"
+kind = "application"
+
+[dependencies]
+sqlite = { path = "vendor/sqlite" }
+notes = { path = "vendor/notes" }

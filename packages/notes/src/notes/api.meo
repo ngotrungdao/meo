@@ -1,0 +1,40 @@
+module notes;
+import sqlite;
+
+public exception NoteError { string v_reason; }
+
+public void initialize(sqlite.Database w_db) {
+    w_db?.execute("CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, body TEXT, CHECK(length(body)<=256))");
+}
+
+public int64 count(sqlite.Database w_db) {
+    w_db?.prepare("SELECT count(*) FROM notes");
+    try {
+        if (w_db?.step() != true) { throw NoteError("missing count"); }
+        return w_db?.integer(0) ?? throw NoteError("invalid count");
+    } finally { w_db?.finish(); }
+}
+
+public string latest(sqlite.Database w_db) {
+    w_db?.prepare("SELECT body FROM notes ORDER BY id DESC LIMIT 1");
+    try {
+        if (w_db?.step() != true) { return ""; }
+        return w_db?.stringAt(0, 1024) ?? "(null)";
+    } finally { w_db?.finish(); }
+}
+
+public void append(sqlite.Database w_db, string v_text, bool v_save) {
+    if (v_text.byteLength() > 256) { throw NoteError("note too long"); }
+    w_db?.begin();
+    try {
+        w_db?.prepare("INSERT INTO notes(body) VALUES (?)");
+        try {
+            w_db?.bindText(1, v_text);
+            w_db?.step();
+        } finally { w_db?.finish(); }
+        if (v_save) { w_db?.commit(); } else { w_db?.rollback(); }
+    } catch {
+        w_db?.rollback();
+        rethrow;
+    }
+}

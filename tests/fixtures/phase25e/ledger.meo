@@ -1,0 +1,71 @@
+extern "C" void msdl_track();
+extern "C" void mn_track();
+extern "C" void gui_fault(int64 v_code);
+extern "C" void gui_live(int64 v_expected);
+extern "C" void gui_empty();
+extern "C" int64 gui_presented();
+extern "C" void gui_mark(int64 v_step);
+
+class Scene implements View {
+    void layout(Context w_ui, Input v_input) {
+        w_ui?.row(32, 0, 1);
+        w_ui?.button("Count", true);
+    }
+}
+void tracked() {
+    Session s_app = new Session("Tracked", 320, 240, true);
+    Scene s_scene = new Scene();
+    s_app.textInput(true);
+    Event v_event = Event(EventKind.Focus, 0, s_app.id(), 0, 0, 0, 0, false,
+                          "", 0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0, 0, false);
+    int64 v_fail = 3;
+    while (v_fail > 0) {
+        unsafe { gui_fault(v_fail); }
+        try { s_app.frame(s_scene, v_event); throw GuiError("missing rejection"); }
+        catch (SdlError v_error) {
+            if (v_fail == 3 && v_error.v_detail != "denied upload") { rethrow; }
+            if (v_fail == 2 && v_error.v_detail != "denied presentation") { rethrow; }
+            if (v_fail == 1 && v_error.v_detail != "denied geometry") { rethrow; }
+        }
+        unsafe {
+            if (v_fail == 3) { gui_live(0); } else { gui_live(1); }
+            if (gui_presented() != 0) { throw GuiError("partial present"); }
+        }
+        v_fail = v_fail - 1;
+    }
+    unsafe { gui_fault(0); }
+    s_app.frame(s_scene, v_event);
+    unsafe { gui_live(1); gui_mark(0); }
+    s_app.frame(s_scene, v_event);
+    unsafe { gui_mark(1); gui_live(1); }
+    NativeBuffer s_strokes = new NativeBuffer(5);
+    s_strokes[0] = 1;
+    s_strokes[3] = 255;
+    s_strokes[4] = 255;
+    unsafe { gui_fault(3); }
+    try { s_app.useStrokes(s_strokes, 65, 1, 65, 16); throw GuiError("missing font rejection"); }
+    catch (SdlError v_font) {
+        if (v_font.v_detail != "denied upload") { rethrow; }
+    }
+    unsafe { gui_live(1); gui_fault(0); }
+    s_app.useStrokes(s_strokes, 65, 1, 65, 16);
+    unsafe { gui_live(1); }
+    NativeBuffer s_pixels = new NativeBuffer(64);
+    Image v_sheet = s_app.upload(4, 4, s_pixels);
+    Image v_first = s_app.subImage(v_sheet, 0, 0, 2, 2);
+    Image v_second = s_app.subImage(v_sheet, 2, 2, 2, 2);
+    unsafe { gui_live(2); }
+    s_app.removeSubImage(v_first);
+    unsafe { gui_live(2); }
+    s_app.recreate();
+    try { s_app.removeSubImage(v_second); throw GuiError("surviving region"); }
+    catch (UiError v_expired) { if (v_expired.v_code != -4) { rethrow; } }
+    s_app.frame(s_scene, v_event);
+    unsafe { gui_live(1); }
+    s_app.close();
+    unsafe { gui_empty(); }
+}
+void main() {
+    unsafe { msdl_track(); mn_track(); }
+    tracked();
+}

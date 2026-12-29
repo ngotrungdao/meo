@@ -1,0 +1,8 @@
+[package]
+name = "workbench"
+kind = "application"
+
+[dependencies]
+nuklear_sdl = { path = "vendor/nuklear_sdl" }
+nuklear = { path = "vendor/nuklear" }
+sdl = { path = "vendor/sdl" }

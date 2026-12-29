@@ -297,8 +297,8 @@ class Server(ThreadingHTTPServer):
 
 
 @contextmanager
-def server(tls=None, stalled=False):
-    with Server(("127.0.0.1", 0), Handler) as srv:
+def server(tls=None, stalled=False, handler=Handler):
+    with Server(("127.0.0.1", 0), handler) as srv:
         srv.uploads = []
         srv.prefixes = []
         srv.closes = []
@@ -357,8 +357,11 @@ def audit(compiler, app, source, sanitize, expected, args=(), flags=(), headers=
         require(re.search(rb"TLS owners (\d+) peak \d+ released \1 active 0", p.stderr), p)
         pairs = re.search(rb"TLS connections (\d+)/(\d+) operations (\d+)/(\d+) borrowed bytes (\d+)/(\d+)", p.stderr)
         require(pairs and pairs.groups()[::2] == pairs.groups()[1::2], p)
-        if os.name != "nt":
-            require(all(int(x) > 0 for x in pairs.groups()), pairs.groups())
+        require(all(int(x) > 0 for x in pairs.groups()), pairs.groups())
+        refs = re.search(rb"TLS provider references (\d+)/(\d+)", p.stderr)
+        require(refs and refs[1] == refs[2], p)
+        if source.name == "network.meo":
+            require(int(refs[1]) > 0, p)
         print(p.stderr.decode(errors="replace")[-320:], flush=True)
     print("PASS", source.name, "peak", peak[1].decode(), "final 0", flush=True)
     if source.name in ("masking.meo", "cost.meo"):

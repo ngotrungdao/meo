@@ -1,0 +1,1109 @@
+module nuklear;
+import std.text;
+
+public exception UiError { string v_operation; int64 v_code; }
+public enum StorageMode { Fixed = 0, Dynamic = 1 }
+public enum Key { SelectAll = 0, Delete = 1, Backspace = 2, Left = 3, Right = 4, Enter = 5,
+                  Shift = 6, Home = 7, End = 8, Up = 9, Down = 10,
+                  Tab = 11, BackTab = 12, Escape = 13, Commit = 14, Space = 15,
+                  Control = 16, Alt = 17, Copy = 18, Cut = 19, Paste = 20,
+                  InsertMode = 21, ReplaceMode = 22, ResetMode = 23, LineStart = 24,
+                  LineEnd = 25, Undo = 26, Redo = 27, WordLeft = 28, WordRight = 29,
+                  ScrollStart = 30, ScrollEnd = 31, PageDown = 32, PageUp = 33,
+                  F1 = 34, F2 = 35, F3 = 36, F4 = 37, F5 = 38, F6 = 39,
+                  F7 = 40, F8 = 41, F9 = 42, F10 = 43, F11 = 44, F12 = 45 }
+public enum MouseButton { Left = 1, Middle = 2, Right = 3, DoubleLeft = 4, Back = 5, Forward = 6 }
+public struct KeyState { bool v_down; bool v_pressed; bool v_released; }
+public struct Point { float64 v_x; float64 v_y; }
+public struct Scroll { int64 v_x; int64 v_y; }
+public struct Hover { int64 v_ms; bool v_blocked; bool v_ready; }
+public struct PointerState {
+    KeyState v_button;
+    Point v_position;
+    Point v_previous;
+    Point v_press;
+    Point v_release;
+    Point v_wheel;
+    bool v_moved;
+    bool v_cancelled;
+}
+public struct Hit {
+    bool v_hovered;
+    bool v_previous;
+    bool v_pressed;
+    bool v_released;
+    bool v_held;
+    bool v_anyRelease;
+}
+public enum FieldMode { SingleLine = 0, Multiline = 1, ReadOnly = 2, ReadOnlyMultiline = 3, Disabled = 4 }
+public enum InputFilter { Text = 0, Integer = 1, Decimal = 2, Hex = 3, Ascii = 4, Binary = 5, Octal = 6 }
+public struct EditResult { int64 v_length; bool v_active; bool v_committed; bool v_cancelled; }
+public enum Scope { Window = 1, Group = 2, Tree = 3, Combo = 4, Menu = 5, Dialog = 6, Style = 7, ListView = 8,
+                    MenuBar = 9, ContextMenu = 10, FreeLayout = 11, ButtonStyle = 12, Canvas = 13,
+                    Disabled = 14, Tooltip = 15, Chart = 16, ButtonSkin = 17, ButtonLayout = 18 }
+public enum Underline { None = 0, Hover = 1, Always = 2 }
+public enum Heading { Up = 0, Right = 1, Down = 2, Left = 3 }
+public enum Anchor { TopLeft = 0, TopCenter = 1, TopRight = 2, MiddleLeft = 3, Center = 4,
+                     MiddleRight = 5, BottomLeft = 6, BottomCenter = 7, BottomRight = 8 }
+public enum Cursor { Arrow = 0, Text = 1, Move = 2, Vertical = 3, Horizontal = 4,
+                     TopLeftBottomRight = 5, TopRightBottomLeft = 6 }
+public struct Insets { int64 v_left; int64 v_top; int64 v_right; int64 v_bottom; }
+public struct LinkStyle { Underline v_line; int64 v_normal; int64 v_hover; int64 v_active; }
+public struct TreeResult { bool v_open; bool v_selected; }
+public struct ChartHit { bool v_hovered; bool v_clicked; }
+public struct Rgba { float64 v_red; float64 v_green; float64 v_blue; float64 v_alpha; }
+public struct Hsva { float64 v_hue; float64 v_saturation; float64 v_value; float64 v_alpha; }
+public enum Symbol { Cross = 1, Underline = 2, Dot = 3, Circle = 4, Square = 5, Box = 6,
+                     Up = 7, Down = 8, Left = 9, Right = 10, Plus = 11, Minus = 12 }
+public enum Alignment { Left = 0, Center = 1, Right = 2 }
+
+public struct VisibleRows { bool v_open; int64 v_first; int64 v_end; }
+public struct Image { int64 v_id; }
+public struct Bounds { float64 v_x; float64 v_y; float64 v_width; float64 v_height; }
+public struct Frame { int64 v_id; int64 v_batches; int64 v_vertices; int64 v_indices; }
+public struct Batch { Image v_image; int64 v_first; int64 v_count; Bounds v_clip; }
+
+int64 _flag(bool v_on) {
+    if (v_on) { return 1; }
+    return 0;
+}
+void _check(string v_operation, int64 v_code) {
+    if (v_code < 0) { throw UiError(v_operation, v_code); }
+}
+int64 _ok(string v_operation, int64 v_code) {
+    _check(v_operation, v_code);
+    return v_code;
+}
+
+public class Context {
+    NativeResource<mn_release> _e_storage;
+    NativeResource<mn_drop> _e_ctx dependsOn _e_storage;
+
+    constructor(StorageMode v_mode) {
+        unsafe {
+            NativeResource s_storage = new NativeResource(mn_storage(v_mode.toInt64()), mn_release);
+            if (!s_storage.isOpen()) { throw UiError("storage", -3); }
+            this._e_storage = transfer s_storage;
+            NativeResource s_ctx = new NativeResource(mn_open(this._e_storage), mn_drop);
+            if (!s_ctx.isOpen()) { throw UiError("open", -3); }
+            this._e_ctx = transfer s_ctx;
+        }
+    }
+
+    void close() {
+        this?._e_ctx.close();
+        this?._e_storage.close();
+    }
+    void _require() {
+        if (!this?._e_ctx.isOpen()) { throw UiError("closed", -1); }
+    }
+    void clear() {
+        this?._require();
+        unsafe { _check("clear", mn_clear(this?._e_ctx)); }
+    }
+    void beginInput() {
+        this?._require();
+        unsafe { _check("beginInput", mn_input(this?._e_ctx)); }
+    }
+    void pointer(int64 v_x, int64 v_y, bool v_down) {
+        this?._require();
+        unsafe { _check("pointer", mn_pointer(this?._e_ctx, v_x, v_y, _flag(v_down))); }
+    }
+    void scroll(int64 v_delta) {
+        this?._require();
+        unsafe { _check("scroll", mn_scroll(this?._e_ctx, v_delta)); }
+    }
+    void mouse(float64 v_x, float64 v_y, int64 v_button, bool v_down) {
+        this?._require();
+        unsafe { _check("mouse", mn_mouse(this?._e_ctx, v_x, v_y, v_button, _flag(v_down))); }
+    }
+    void wheel(float64 v_dx, float64 v_dy) {
+        this?._require();
+        unsafe { _check("wheel", mn_wheel(this?._e_ctx, v_dx, v_dy)); }
+    }
+    void cancelInput() {
+        this?._require();
+        unsafe { _check("cancelInput", mn_cancel(this?._e_ctx)); }
+    }
+    void insertText(string v_text) {
+        this?._require();
+        unsafe { _check("insertText", mn_insert(this?._e_ctx, v_text)); }
+    }
+    int64 copySelection(NativeBuffer s_bytes) {
+        this?._require();
+        unsafe { return _ok("copySelection", mn_selection(this?._e_ctx, s_bytes, s_bytes.count())); }
+    }
+    void key(Key v_key, bool v_down) {
+        this?._require();
+        unsafe { _check("key", mn_key(this?._e_ctx, v_key.toInt64(), _flag(v_down))); }
+    }
+    void unicode(int64 v_rune) {
+        this?._require();
+        unsafe { _check("unicode", mn_unicode(this?._e_ctx, v_rune)); }
+    }
+    void endInput() {
+        this?._require();
+        unsafe { _check("endInput", mn_layout(this?._e_ctx)); }
+    }
+    KeyState keyState(Key v_key) {
+        this?._require();
+        unsafe {
+            MnKeys v_k = mn_keys(this?._e_ctx, v_key.toInt64());
+            _check("keyState", v_k.v_down);
+            return KeyState(v_k.v_down != 0, v_k.v_pressed != 0, v_k.v_released != 0);
+        }
+    }
+    PointerState pointerState(MouseButton v_button) {
+        this?._require();
+        unsafe {
+            MnPointer v_p = mn_pointer_state(this?._e_ctx, v_button.toInt64());
+            _check("pointerState", v_p.v_down);
+            return PointerState(KeyState(v_p.v_down != 0, v_p.v_pressed != 0, v_p.v_released != 0),
+                Point(v_p.v_x, v_p.v_y), Point(v_p.v_previous_x, v_p.v_previous_y),
+                Point(v_p.v_press_x, v_p.v_press_y), Point(v_p.v_release_x, v_p.v_release_y),
+                Point(v_p.v_wheel_x, v_p.v_wheel_y),
+                v_p.v_x != v_p.v_previous_x || v_p.v_y != v_p.v_previous_y, v_p.v_cancelled != 0);
+        }
+    }
+    Hit _hit(string v_op, MouseButton v_button, bool v_widget, Bounds v_box) {
+        this?._require();
+        unsafe {
+            MnHit v_h = mn_hit(this?._e_ctx, v_button.toInt64(), _flag(v_widget),
+                               v_box.v_x, v_box.v_y, v_box.v_width, v_box.v_height);
+            _check(v_op, v_h.v_hovered);
+            return Hit(v_h.v_hovered != 0, v_h.v_previous != 0, v_h.v_pressed != 0,
+                       v_h.v_released != 0, v_h.v_held != 0, v_h.v_any_release != 0);
+        }
+    }
+    Hit hitTest(Bounds v_box, MouseButton v_button) {
+        return this?._hit("hitTest", v_button, false, v_box) ?? throw UiError("hitTest", -1);
+    }
+    Hit widgetHit(MouseButton v_button) {
+        return this?._hit("widgetHit", v_button, true, Bounds(0.0, 0.0, 0.0, 0.0))
+            ?? throw UiError("widgetHit", -1);
+    }
+    // The caller owns one timer per target. Advance it once per frame.
+    Hover hoverDelay(Hit v_hit, Hover v_old, int64 v_elapsed, int64 v_delay,
+                     bool v_still, bool v_untilClick) {
+        PointerState v_p = this?.pointerState(MouseButton.Left) ?? throw UiError("hoverDelay", -1);
+        if (v_elapsed < 0 || v_delay < 0 || v_old.v_ms < 0) { throw UiError("hoverDelay", -2); }
+        if (v_p.v_cancelled || !v_hit.v_hovered) { return Hover(0, false, false); }
+        if (v_untilClick && (v_old.v_blocked || v_hit.v_pressed || v_hit.v_released)) {
+            return Hover(0, true, false);
+        }
+        if (v_still && v_p.v_moved) { return Hover(0, false, false); }
+        int64 v_time = 0;
+        if (v_hit.v_previous) {
+            v_time = v_delay;
+            if (v_old.v_ms < v_delay && v_elapsed < v_delay - v_old.v_ms) {
+                v_time = v_old.v_ms + v_elapsed;
+            }
+        }
+        return Hover(v_time, false, v_time >= v_delay);
+    }
+    void beginDisabled() {
+        this?._require();
+        unsafe { _check("beginDisabled", mn_disabled(this?._e_ctx)); }
+    }
+    int64 focusId() {
+        this?._require();
+        unsafe { return _ok("focusId", mn_focus_id(this?._e_ctx)); }
+    }
+    bool focusStop(int64 v_id, bool v_enabled) {
+        this?._require();
+        unsafe { return _ok("focusStop", mn_stop(this?._e_ctx, v_id, _flag(v_enabled))) != 0; }
+    }
+    bool focusButton(int64 v_id, string v_label, bool v_enabled) {
+        this?._require();
+        unsafe {
+            return _ok("focusButton", mn_focus_button(this?._e_ctx, v_id, v_label, _flag(v_enabled))) != 0;
+        }
+    }
+    bool beginWindow(string v_title, int64 v_width, int64 v_height) {
+        this?._require();
+        unsafe { return _ok("beginWindow", mn_window(this?._e_ctx, v_title, v_width, v_height)) != 0; }
+    }
+    void collapse(string v_title, bool v_collapsed) {
+        this?._require();
+        unsafe { _check("collapse", mn_collapse(this?._e_ctx, v_title, _flag(v_collapsed))); }
+    }
+    void minimumRow(int64 v_height, int64 v_columns) {
+        this?._require();
+        unsafe { _check("minimumRow", mn_min_row(this?._e_ctx, v_height, v_columns)); }
+    }
+    float64 pixelRatio(int64 v_width) {
+        Bounds v_b = this?.contentBounds() ?? throw UiError("pixelRatio", -1);
+        if (v_width < 0 || v_b.v_width <= 0.0) { throw UiError("pixelRatio", -2); }
+        if (v_width.toFloat64() >= v_b.v_width) { return 1.0; }
+        return v_width.toFloat64() / v_b.v_width;
+    }
+    void row(int64 v_height, int64 v_width, int64 v_columns) {
+        this?._require();
+        unsafe { _check("row", mn_row(this?._e_ctx, v_height, v_width, v_columns)); }
+    }
+    void columns(int64 v_height, List<int64> w_widths) {
+        this?._widths(v_height, w_widths, 0);
+    }
+    void ratios(int64 v_height, List<int64> w_weights) {
+        this?._widths(v_height, w_weights, 1);
+    }
+    void minimumColumns(int64 v_height, List<int64> w_widths) {
+        this?._widths(v_height, w_widths, 2);
+    }
+    void _widths(int64 v_height, List<int64> w_widths, int64 v_mode) {
+        this?._require();
+        int64 v_n = w_widths?.count() ?? throw UiError("columns", -1);
+        if (v_n < 1 || v_n > 16) { throw UiError("columns", -2); }
+        // Snapshot each width as a little-endian pair for this call only.
+        NativeBuffer s_widths = new NativeBuffer(v_n * 2);
+        int64 v_i = 0;
+        while (v_i < v_n) {
+            int64 v_width = w_widths?.[v_i] ?? throw UiError("columns", -1);
+            if (v_width < 0 || v_width > 8192) { throw UiError("columns", -2); }
+            s_widths[2 * v_i] = v_width % 256;
+            s_widths[2 * v_i + 1] = v_width / 256;
+            v_i = v_i + 1;
+        }
+        unsafe { _check("columns", mn_widths(this?._e_ctx, v_height, s_widths, s_widths.count(), v_mode)); }
+    }
+    VisibleRows beginList(string v_title, int64 v_height, int64 v_count) {
+        this?._require();
+        unsafe {
+            MnRows v_rows = mn_list(this?._e_ctx, v_title, v_height, v_count);
+            _check("beginList", v_rows.v_open);
+            return VisibleRows(v_rows.v_open != 0, v_rows.v_first, v_rows.v_end);
+        }
+    }
+    void spacing(int64 v_count) {
+        this?._require();
+        unsafe { _check("spacing", mn_space(this?._e_ctx, v_count)); }
+    }
+    int64 scrollOffset() {
+        this?._require();
+        unsafe { return _ok("scrollOffset", mn_offset(this?._e_ctx)); }
+    }
+    bool begin(Scope v_kind, string v_title) {
+        this?._require();
+        unsafe { return _ok("begin", mn_begin(this?._e_ctx, v_kind.toInt64(), v_title)) != 0; }
+    }
+    void end(Scope v_kind) {
+        this?._require();
+        unsafe { _check("end", mn_end(this?._e_ctx, v_kind.toInt64())); }
+    }
+    void dismiss() {
+        this?._require();
+        unsafe { _check("dismiss", mn_dismiss(this?._e_ctx)); }
+    }
+    void label(string v_text) {
+        this?._require();
+        unsafe { _check("label", mn_label(this?._e_ctx, v_text)); }
+    }
+    void alignedLabel(string v_text, Alignment v_align) {
+        this?._require();
+        unsafe { _check("alignedLabel", mn_aligned(this?._e_ctx, v_text, v_align.toInt64())); }
+    }
+    bool selectable(string v_text, Alignment v_align, bool v_selected) {
+        this?._require();
+        unsafe {
+            return _ok("selectable", mn_selectable(this?._e_ctx, v_text, v_align.toInt64(), _flag(v_selected))) != 0;
+        }
+    }
+    bool link(string v_label, Alignment v_align, LinkStyle v_style) {
+        this?._require();
+        unsafe {
+            return _ok("link", mn_link(this?._e_ctx, v_label, v_align.toInt64(), v_style.v_line.toInt64(),
+                v_style.v_normal, v_style.v_hover, v_style.v_active)) != 0;
+        }
+    }
+    bool repeatButton(string v_label, bool v_enabled) {
+        this?._require();
+        unsafe { return _ok("repeatButton", mn_repeat(this?._e_ctx, v_label, _flag(v_enabled))) != 0; }
+    }
+    bool colorButton(int64 v_color) {
+        this?._require();
+        unsafe { return _ok("colorButton", mn_swatch(this?._e_ctx, v_color)) != 0; }
+    }
+    bool alignedCheckbox(string v_label, bool v_value, Alignment v_side, Alignment v_text) {
+        this?._require();
+        unsafe {
+            return _ok("alignedCheckbox", mn_toggle(this?._e_ctx, v_label, _flag(v_value),
+                v_side.toInt64(), v_text.toInt64(), 0)) != 0;
+        }
+    }
+    bool alignedRadio(string v_label, bool v_value, Alignment v_side, Alignment v_text) {
+        this?._require();
+        unsafe {
+            return _ok("alignedRadio", mn_toggle(this?._e_ctx, v_label, _flag(v_value),
+                v_side.toInt64(), v_text.toInt64(), 1)) != 0;
+        }
+    }
+    bool symbolSelectable(Symbol v_symbol, string v_label, Alignment v_align, bool v_selected) {
+        this?._require();
+        unsafe {
+            return _ok("symbolSelectable", mn_choice(this?._e_ctx, v_label, v_symbol.toInt64(), 0,
+                v_align.toInt64(), _flag(v_selected), 0)) != 0;
+        }
+    }
+    bool imageSelectable(Image v_image, string v_label, Alignment v_align, bool v_selected) {
+        this?._require();
+        unsafe {
+            return _ok("imageSelectable", mn_choice(this?._e_ctx, v_label, 0, v_image.v_id,
+                v_align.toInt64(), _flag(v_selected), 0)) != 0;
+        }
+    }
+    bool symbolMenuItem(Symbol v_symbol, string v_label, Alignment v_align, bool v_selected) {
+        this?._require();
+        unsafe {
+            return _ok("symbolMenuItem", mn_choice(this?._e_ctx, v_label, v_symbol.toInt64(), 0,
+                v_align.toInt64(), _flag(v_selected), 1)) != 0;
+        }
+    }
+    bool imageMenuItem(Image v_image, string v_label, Alignment v_align, bool v_selected) {
+        this?._require();
+        unsafe {
+            return _ok("imageMenuItem", mn_choice(this?._e_ctx, v_label, 0, v_image.v_id,
+                v_align.toInt64(), _flag(v_selected), 1)) != 0;
+        }
+    }
+    bool beginSymbolPopup(Scope v_kind, string v_label, Symbol v_symbol, bool v_iconOnly,
+                          int64 v_width, int64 v_height) {
+        this?._require();
+        unsafe {
+            return _ok("beginSymbolPopup", mn_trigger(this?._e_ctx, v_kind.toInt64(), v_label,
+                v_symbol.toInt64(), 0, -1, _flag(v_iconOnly), v_width, v_height)) != 0;
+        }
+    }
+    bool beginImagePopup(Scope v_kind, string v_label, Image v_image, bool v_iconOnly,
+                          int64 v_width, int64 v_height) {
+        this?._require();
+        unsafe {
+            return _ok("beginImagePopup", mn_trigger(this?._e_ctx, v_kind.toInt64(), v_label,
+                0, v_image.v_id, -1, _flag(v_iconOnly), v_width, v_height)) != 0;
+        }
+    }
+    bool beginColorCombo(int64 v_color, int64 v_width, int64 v_height) {
+        this?._require();
+        unsafe {
+            return _ok("beginColorCombo", mn_trigger(this?._e_ctx, Scope.Combo.toInt64(), "",
+                0, 0, v_color, 1, v_width, v_height)) != 0;
+        }
+    }
+    Scroll popupScroll() {
+        this?._require();
+        unsafe {
+            MnScroll v_s = mn_popup_offsets(this?._e_ctx, 0, 0, 0);
+            return Scroll(_ok("popupScroll", v_s.v_x), v_s.v_y);
+        }
+    }
+    void scrollPopupTo(int64 v_x, int64 v_y) {
+        this?._require();
+        unsafe {
+            MnScroll v_s = mn_popup_offsets(this?._e_ctx, 1, v_x, v_y);
+            _check("scrollPopupTo", v_s.v_x);
+        }
+    }
+    void delayedTooltip(string v_label, Hover v_timer, Anchor v_anchor, int64 v_x, int64 v_y) {
+        this?._require();
+        if (!v_timer.v_ready || v_timer.v_blocked) { return; }
+        unsafe { _check("delayedTooltip", mn_tip(this?._e_ctx, v_label, 0, v_anchor.toInt64(), v_x, v_y)); }
+    }
+    bool beginTooltip(int64 v_width, Anchor v_anchor, int64 v_x, int64 v_y) {
+        this?._require();
+        unsafe {
+            return _ok("beginTooltip", mn_tip(this?._e_ctx, "", v_width, v_anchor.toInt64(), v_x, v_y)) != 0;
+        }
+    }
+    int64 intKnob(int64 v_low, int64 v_value, int64 v_high, int64 v_step,
+                  Heading v_heading, int64 v_deadDegrees, bool v_enabled) {
+        this?._require();
+        unsafe {
+            MnNumber v_n = mn_knob(this?._e_ctx, v_low.toFloat64(), v_value.toFloat64(),
+                v_high.toFloat64(), v_step.toFloat64(), v_heading.toInt64(), v_deadDegrees, _flag(v_enabled));
+            _check("intKnob", v_n.v_status);
+            return v_n.v_value.toInt64();
+        }
+    }
+    float64 floatKnob(float64 v_low, float64 v_value, float64 v_high, float64 v_step,
+                      Heading v_heading, int64 v_deadDegrees, bool v_enabled) {
+        this?._require();
+        unsafe {
+            MnNumber v_n = mn_knob(this?._e_ctx, v_low, v_value, v_high, v_step,
+                v_heading.toInt64(), v_deadDegrees, _flag(v_enabled));
+            _check("floatKnob", v_n.v_status);
+            return v_n.v_value;
+        }
+    }
+    bool button(string v_text, bool v_enabled) {
+        this?._require();
+        unsafe { return _ok("button", mn_button(this?._e_ctx, v_text, _flag(v_enabled))) != 0; }
+    }
+    bool checkbox(string v_text, bool v_value) {
+        this?._require();
+        unsafe { return _ok("checkbox", mn_check(this?._e_ctx, v_text, _flag(v_value))) != 0; }
+    }
+    bool radio(string v_text, bool v_selected) {
+        this?._require();
+        unsafe { return _ok("radio", mn_radio(this?._e_ctx, v_text, _flag(v_selected))) != 0; }
+    }
+    int64 slider(int64 v_low, int64 v_value, int64 v_high, int64 v_step) {
+        this?._require();
+        unsafe { return _ok("slider", mn_slider(this?._e_ctx, v_low, v_value, v_high, v_step)); }
+    }
+    int64 progress(int64 v_value, int64 v_maximum) {
+        this?._require();
+        unsafe { return _ok("progress", mn_progress(this?._e_ctx, v_value, v_maximum)); }
+    }
+    int64 edit(NativeBuffer s_bytes, int64 v_length, bool v_focus) {
+        this?._require();
+        unsafe { return _ok("edit", mn_edit(this?._e_ctx, s_bytes, s_bytes.count(), v_length, _flag(v_focus))); }
+    }
+    void focusField(int64 v_id) {
+        this?._require();
+        unsafe { _check("focusField", mn_focus(this?._e_ctx, v_id)); }
+    }
+    EditResult field(int64 v_id, NativeBuffer s_bytes, int64 v_length, FieldMode v_mode, InputFilter v_filter) {
+        this?._require();
+        unsafe {
+            MnField v_result = mn_field(this?._e_ctx, v_id, s_bytes, s_bytes.count(), v_length,
+                                        v_mode.toInt64(), v_filter.toInt64());
+            _check("field", v_result.v_length);
+            return EditResult(v_result.v_length, v_result.v_active != 0,
+                              v_result.v_committed != 0, v_result.v_cancelled != 0);
+        }
+    }
+    int64 intProperty(string v_label, int64 v_low, int64 v_value, int64 v_high, int64 v_step, bool v_enabled) {
+        this?._require();
+        unsafe {
+            MnNumber v_n = mn_property_int(this?._e_ctx, v_label, v_low, v_value, v_high, v_step, _flag(v_enabled));
+            _check("intProperty", v_n.v_status);
+            return v_n.v_value.toInt64();
+        }
+    }
+    float64 floatProperty(string v_label, float64 v_low, float64 v_value, float64 v_high, float64 v_step, bool v_enabled) {
+        this?._require();
+        unsafe {
+            MnNumber v_n = mn_property_float(this?._e_ctx, v_label, v_low, v_value, v_high, v_step, _flag(v_enabled));
+            _check("floatProperty", v_n.v_status);
+            return v_n.v_value;
+        }
+    }
+    int64 intSlider(int64 v_low, int64 v_value, int64 v_high, int64 v_step, bool v_enabled) {
+        this?._require();
+        unsafe {
+            MnNumber v_n = mn_slider_int(this?._e_ctx, v_low, v_value, v_high, v_step, _flag(v_enabled));
+            _check("intSlider", v_n.v_status);
+            return v_n.v_value.toInt64();
+        }
+    }
+    float64 floatSlider(float64 v_low, float64 v_value, float64 v_high, float64 v_step, bool v_enabled) {
+        this?._require();
+        unsafe {
+            MnNumber v_n = mn_slider_float(this?._e_ctx, v_low, v_value, v_high, v_step, _flag(v_enabled));
+            _check("floatSlider", v_n.v_status);
+            return v_n.v_value;
+        }
+    }
+    int64 colorPicker(int64 v_rgba, bool v_enabled) {
+        this?._require();
+        unsafe { return _ok("colorPicker", mn_color(this?._e_ctx, v_rgba, _flag(v_enabled))); }
+    }
+    void chart(NativeBuffer s_bytes, int64 v_count) {
+        this?._require();
+        unsafe { _check("chart", mn_plot(this?._e_ctx, s_bytes, s_bytes.count(), v_count)); }
+    }
+    // The packed layout is RRGGBBAA in both storage modes.
+    int64 packColor(int64 v_red, int64 v_green, int64 v_blue, int64 v_alpha) {
+        this?._require();
+        if (v_red < 0 || v_red > 255 || v_green < 0 || v_green > 255 ||
+            v_blue < 0 || v_blue > 255 || v_alpha < 0 || v_alpha > 255) {
+            throw UiError("packColor", -2);
+        }
+        return ((v_red * 256 + v_green) * 256 + v_blue) * 256 + v_alpha;
+    }
+    int64 fromRgba(Rgba v_c) {
+        this?._require();
+        unsafe { return _ok("fromRgba", mn_pack(v_c.v_red, v_c.v_green, v_c.v_blue, v_c.v_alpha, 0)); }
+    }
+    int64 fromHsva(Hsva v_c) {
+        this?._require();
+        unsafe { return _ok("fromHsva", mn_pack(v_c.v_hue, v_c.v_saturation, v_c.v_value, v_c.v_alpha, 1)); }
+    }
+    Rgba toRgba(int64 v_color) {
+        this?._require();
+        unsafe {
+            MnChannels v_c = mn_unpack(v_color, 0);
+            _check("toRgba", v_c.v_status);
+            return Rgba(v_c.v_x, v_c.v_y, v_c.v_z, v_c.v_alpha);
+        }
+    }
+    Hsva toHsva(int64 v_color) {
+        this?._require();
+        unsafe {
+            MnChannels v_c = mn_unpack(v_color, 1);
+            _check("toHsva", v_c.v_status);
+            return Hsva(v_c.v_x, v_c.v_y, v_c.v_z, v_c.v_alpha);
+        }
+    }
+    int64 scaleColor(int64 v_color, float64 v_factor) {
+        this?._require();
+        unsafe { return _ok("scaleColor", mn_scale(v_color, v_factor)); }
+    }
+    int64 parseColor(string v_hex) {
+        this?._require();
+        unsafe { return _ok("parseColor", mn_hex(v_hex)); }
+    }
+    string _colorText(string v_name, int64 v_value, int64 v_mode) {
+        this?._require();
+        NativeBuffer s_bytes = new NativeBuffer(48);
+        int64 v_length = 0;
+        unsafe { v_length = _ok(v_name, mn_color_text(v_value, v_mode, s_bytes, s_bytes.count())); }
+        return text.decodeUtf8(s_bytes, 0, v_length);
+    }
+    string colorHex(int64 v_color, bool v_alpha) {
+        return this?._colorText("colorHex", v_color, _flag(v_alpha)) ?? throw UiError("colorHex", -1);
+    }
+    string styleColorName(int64 v_index) {
+        return this?._colorText("styleColorName", v_index, 2) ?? throw UiError("styleColorName", -1);
+    }
+    void palette(NativeBuffer s_colors) {
+        this?._require();
+        unsafe { _check("palette", mn_palette(this?._e_ctx, s_colors, s_colors.count())); }
+    }
+    void defaultStyle() {
+        this?._require();
+        unsafe { _check("defaultStyle", mn_default_style(this?._e_ctx)); }
+    }
+    Image registerTexture(int64 v_width, int64 v_height) {
+        this?._require();
+        unsafe { return Image(_ok("registerTexture", mn_texture(this?._e_ctx, v_width, v_height))); }
+    }
+    Image subImage(Image v_source, int64 v_x, int64 v_y, int64 v_width, int64 v_height) {
+        this?._require();
+        unsafe {
+            return Image(_ok("subImage", mn_subimage(this?._e_ctx, v_source.v_id,
+                                                     v_x, v_y, v_width, v_height)));
+        }
+    }
+    void removeSubImage(Image v_image) {
+        this?._require();
+        unsafe { _check("removeSubImage", mn_remove_view(this?._e_ctx, v_image.v_id)); }
+    }
+    void loadCursor(Cursor v_kind, Image v_image, int64 v_hotX, int64 v_hotY) {
+        this?._require();
+        unsafe {
+            _check("loadCursor", mn_cursor(this?._e_ctx, v_kind.toInt64(), v_image.v_id, v_hotX, v_hotY));
+        }
+    }
+    void setCursor(Cursor v_kind) {
+        this?._require();
+        unsafe { _check("setCursor", mn_cursor_select(this?._e_ctx, v_kind.toInt64())); }
+    }
+    void showCursor(bool v_show) {
+        this?._require();
+        unsafe { _check("showCursor", mn_cursor_visible(this?._e_ctx, _flag(v_show))); }
+    }
+    void pushImageSkin(Image v_image) {
+        this?._require();
+        unsafe { _check("pushImageSkin", mn_skin(this?._e_ctx, 1, v_image.v_id, 0, 0, 0, 0)); }
+    }
+    void pushNineSliceSkin(Image v_image, Insets v_insets) {
+        this?._require();
+        unsafe {
+            _check("pushNineSliceSkin", mn_skin(this?._e_ctx, 2, v_image.v_id, v_insets.v_left,
+                v_insets.v_top, v_insets.v_right, v_insets.v_bottom));
+        }
+    }
+    void pushHiddenSkin() {
+        this?._require();
+        unsafe { _check("pushHiddenSkin", mn_skin(this?._e_ctx, 0, 0, 0, 0, 0, 0)); }
+    }
+    void pushButtonLayout(Alignment v_align, int64 v_padX, int64 v_padY) {
+        this?._require();
+        unsafe {
+            _check("pushButtonLayout", mn_button_layout(this?._e_ctx, v_align.toInt64(), v_padX, v_padY));
+        }
+    }
+    Image registerImage() {
+        this?._require();
+        unsafe { return Image(_ok("registerImage", mn_register(this?._e_ctx))); }
+    }
+    void unregisterImage(Image v_image) {
+        this?._require();
+        unsafe { _check("unregisterImage", mn_unregister(this?._e_ctx, v_image.v_id)); }
+    }
+    void tintedImage(Image v_image, int64 v_color) {
+        this?._require();
+        unsafe { _check("tintedImage", mn_tinted(this?._e_ctx, v_image.v_id, v_color)); }
+    }
+    void image(Image v_image) {
+        this?._require();
+        unsafe { _check("image", mn_image(this?._e_ctx, v_image.v_id)); }
+    }
+    void tooltip(string v_text) {
+        this?._require();
+        unsafe { _check("tooltip", mn_tooltip(this?._e_ctx, v_text)); }
+    }
+    void theme(bool v_light) {
+        this?._require();
+        unsafe { _check("theme", mn_theme(this?._e_ctx, _flag(v_light))); }
+    }
+    void pushStyle(int64 v_rgb, int64 v_height) {
+        this?._require();
+        unsafe { _check("pushStyle", mn_style(this?._e_ctx, v_rgb, v_height)); }
+    }
+    Image font() {
+        this?._require();
+        unsafe { return Image(_ok("font", mn_font(this?._e_ctx))); }
+    }
+    Image bake(NativeBuffer s_bytes, int64 v_height) {
+        this?._require();
+        unsafe { return Image(_ok("bake", mn_bake(this?._e_ctx, s_bytes, s_bytes.count(), v_height))); }
+    }
+    int64 copyAtlas(Image v_image, NativeBuffer s_bytes) {
+        this?._require();
+        unsafe { return _ok("copyAtlas", mn_atlas(this?._e_ctx, v_image.v_id, s_bytes, s_bytes.count())); }
+    }
+    void commitFont(Image v_image, bool v_uploaded) {
+        this?._require();
+        unsafe { _check("commitFont", mn_commit(this?._e_ctx, v_image.v_id, _flag(v_uploaded))); }
+    }
+    int64 measure(string v_text) {
+        this?._require();
+        unsafe { return _ok("measure", mn_measure(this?._e_ctx, v_text)); }
+    }
+    bool hasGlyph(int64 v_rune) {
+        this?._require();
+        unsafe { return _ok("hasGlyph", mn_has(this?._e_ctx, v_rune)) != 0; }
+    }
+    int64 copyVertices(Frame v_frame, NativeBuffer s_bytes) {
+        this?._require();
+        unsafe { return _ok("copyVertices", mn_copy(this?._e_ctx, v_frame.v_id, 0, s_bytes, s_bytes.count())); }
+    }
+    int64 copyIndices(Frame v_frame, NativeBuffer s_bytes) {
+        this?._require();
+        unsafe { return _ok("copyIndices", mn_copy(this?._e_ctx, v_frame.v_id, 1, s_bytes, s_bytes.count())); }
+    }
+    Bounds bounds() {
+        this?._require();
+        unsafe {
+            MnRect v_r = mn_bounds(this?._e_ctx);
+            if (v_r.v_w < 0.0) { throw UiError("bounds", -1); }
+            return Bounds(v_r.v_x, v_r.v_y, v_r.v_w, v_r.v_h);
+        }
+    }
+    bool beginPanel(string v_title, Bounds v_box) {
+        this?._require();
+        unsafe {
+            return _ok("beginPanel", mn_panel(this?._e_ctx,
+                v_title, v_box.v_x, v_box.v_y, v_box.v_width, v_box.v_height)) != 0;
+        }
+    }
+    bool isClosed(string v_title) {
+        this?._require();
+        unsafe {
+            return _ok("isClosed", mn_window_action(this?._e_ctx, v_title, 0, 0.0, 0.0, 0.0, 0.0)) != 0;
+        }
+    }
+    bool isHidden(string v_title) {
+        this?._require();
+        unsafe {
+            return _ok("isHidden", mn_window_action(this?._e_ctx, v_title, 6, 0.0, 0.0, 0.0, 0.0)) != 0;
+        }
+    }
+    void showWindow(string v_title, bool v_show) {
+        this?._require();
+        unsafe {
+            _check("showWindow", mn_window_action(this?._e_ctx, v_title, 8 - _flag(v_show), 0.0, 0.0, 0.0, 0.0));
+        }
+    }
+    bool anyWindowHovered() {
+        this?._require();
+        unsafe { return _ok("anyWindowHovered", mn_window_query(this?._e_ctx, 0)) != 0; }
+    }
+    bool anyItemActive() {
+        this?._require();
+        unsafe { return _ok("anyItemActive", mn_window_query(this?._e_ctx, 1)) != 0; }
+    }
+    bool hasFocus() {
+        this?._require();
+        unsafe { return _ok("hasFocus", mn_window_query(this?._e_ctx, 2)) != 0; }
+    }
+    bool windowHovered() {
+        this?._require();
+        unsafe { return _ok("windowHovered", mn_window_query(this?._e_ctx, 3)) != 0; }
+    }
+    Bounds _region(string v_name, int64 v_op, Bounds v_b) {
+        this?._require();
+        unsafe {
+            MnRect v_r = mn_region(this?._e_ctx, v_op, v_b.v_x, v_b.v_y, v_b.v_width, v_b.v_height);
+            if (v_r.v_w < 0.0) { throw UiError(v_name, v_r.v_w.toInt64()); }
+            return Bounds(v_r.v_x, v_r.v_y, v_r.v_w, v_r.v_h);
+        }
+    }
+    Bounds contentBounds() {
+        return this?._region("contentBounds", 0, Bounds(0.0, 0.0, 0.0, 0.0))
+            ?? throw UiError("contentBounds", -1);
+    }
+    Bounds freeBounds() {
+        return this?._region("freeBounds", 1, Bounds(0.0, 0.0, 0.0, 0.0))
+            ?? throw UiError("freeBounds", -1);
+    }
+    Bounds toScreen(Bounds v_box) {
+        return this?._region("toScreen", 2, v_box) ?? throw UiError("toScreen", -1);
+    }
+    Bounds toLocal(Bounds v_box) {
+        return this?._region("toLocal", 3, v_box) ?? throw UiError("toLocal", -1);
+    }
+    bool beginGroup(string v_id, string v_title) {
+        this?._require();
+        unsafe { return _ok("beginGroup", mn_group(this?._e_ctx, v_id, v_title)) != 0; }
+    }
+    Scroll windowScroll() {
+        this?._require();
+        unsafe {
+            MnScroll v_s = mn_offsets(this?._e_ctx, "", 0, 0, 0);
+            return Scroll(_ok("windowScroll", v_s.v_x), v_s.v_y);
+        }
+    }
+    Scroll groupScroll(string v_id) {
+        this?._require();
+        if (v_id == "") { throw UiError("groupScroll", -2); }
+        unsafe {
+            MnScroll v_s = mn_offsets(this?._e_ctx, v_id, 0, 0, 0);
+            return Scroll(_ok("groupScroll", v_s.v_x), v_s.v_y);
+        }
+    }
+    void scrollGroupTo(string v_id, int64 v_x, int64 v_y) {
+        this?._require();
+        if (v_id == "") { throw UiError("scrollGroupTo", -2); }
+        unsafe {
+            MnScroll v_s = mn_offsets(this?._e_ctx, v_id, 1, v_x, v_y);
+            _check("scrollGroupTo", v_s.v_x);
+        }
+    }
+    bool isFocused(string v_title) {
+        this?._require();
+        unsafe {
+            return _ok("isFocused", mn_window_action(this?._e_ctx, v_title, 1, 0.0, 0.0, 0.0, 0.0)) != 0;
+        }
+    }
+    bool isCollapsed(string v_title) {
+        this?._require();
+        unsafe {
+            return _ok("isCollapsed", mn_window_action(this?._e_ctx, v_title, 2, 0.0, 0.0, 0.0, 0.0)) != 0;
+        }
+    }
+    void focusWindow(string v_title) {
+        this?._require();
+        unsafe {
+            _check("focusWindow", mn_window_action(this?._e_ctx, v_title, 3, 0.0, 0.0, 0.0, 0.0));
+        }
+    }
+    void closeWindow(string v_title) {
+        this?._require();
+        unsafe {
+            _check("closeWindow", mn_window_action(this?._e_ctx, v_title, 4, 0.0, 0.0, 0.0, 0.0));
+        }
+    }
+    void setWindowBounds(string v_title, Bounds v_box) {
+        this?._require();
+        unsafe {
+            _check("setWindowBounds", mn_window_action(this?._e_ctx,
+                v_title, 5, v_box.v_x, v_box.v_y, v_box.v_width, v_box.v_height));
+        }
+    }
+    void scrollTo(int64 v_x, int64 v_y) {
+        this?._require();
+        unsafe {
+            _check("scrollTo", mn_scroll_to(this?._e_ctx, v_x, v_y));
+        }
+    }
+    void beginFree(int64 v_height, int64 v_count) {
+        this?._require();
+        unsafe {
+            _check("beginFree", mn_free_layout(this?._e_ctx, v_height, v_count));
+        }
+    }
+    void place(Bounds v_box) {
+        this?._require();
+        unsafe {
+            _check("place", mn_place(this?._e_ctx, v_box.v_x, v_box.v_y, v_box.v_width, v_box.v_height));
+        }
+    }
+    void beginMenuBar() {
+        this?._require();
+        unsafe {
+            _check("beginMenuBar", mn_bar(this?._e_ctx));
+        }
+    }
+    bool beginImageTree(Image v_icon, string v_label, int64 v_id, bool v_expanded) {
+        this?._require();
+        unsafe {
+            return _ok("beginImageTree", mn_tree_row(this?._e_ctx, v_label, v_id,
+                       _flag(v_expanded), -1, 1, v_icon.v_id, 0)) != 0;
+        }
+    }
+    bool beginStateTree(string v_label, bool v_expanded) {
+        this?._require();
+        unsafe {
+            return _ok("beginStateTree", mn_tree_row(this?._e_ctx, v_label, 0,
+                       _flag(v_expanded), -1, 0, 0, 1)) != 0;
+        }
+    }
+    bool beginImageStateTree(Image v_icon, string v_label, bool v_expanded) {
+        this?._require();
+        unsafe {
+            return _ok("beginImageStateTree", mn_tree_row(this?._e_ctx, v_label, 0,
+                       _flag(v_expanded), -1, 1, v_icon.v_id, 1)) != 0;
+        }
+    }
+    TreeResult beginSelectableTree(string v_label, int64 v_id, bool v_expanded, bool v_selected) {
+        this?._require();
+        unsafe {
+            int64 v_result = _ok("beginSelectableTree", mn_tree_row(this?._e_ctx, v_label,
+                v_id, _flag(v_expanded), _flag(v_selected), 0, 0, 0));
+            return TreeResult(v_result % 2 != 0, v_result >= 2);
+        }
+    }
+    TreeResult beginSelectableImageTree(Image v_icon, string v_label, int64 v_id, bool v_expanded, bool v_selected) {
+        this?._require();
+        unsafe {
+            int64 v_result = _ok("beginSelectableImageTree", mn_tree_row(this?._e_ctx, v_label,
+                v_id, _flag(v_expanded), _flag(v_selected), 1, v_icon.v_id, 0));
+            return TreeResult(v_result % 2 != 0, v_result >= 2);
+        }
+    }
+    bool beginTree(string v_label, int64 v_id, bool v_expanded) {
+        this?._require();
+        unsafe {
+            return _ok("beginTree", mn_tree(this?._e_ctx, v_label, v_id, _flag(v_expanded))) != 0;
+        }
+    }
+    bool beginDialog(string v_title, Bounds v_box) {
+        this?._require();
+        if (v_title == "") { throw UiError("beginDialog", -2); }
+        unsafe {
+            return _ok("beginDialog", mn_popup_at(this?._e_ctx,
+                v_title, v_box.v_x, v_box.v_y, v_box.v_width, v_box.v_height, 0.0, 0.0)) != 0;
+        }
+    }
+    bool beginContextMenu(Bounds v_box, float64 v_width, float64 v_height) {
+        this?._require();
+        unsafe {
+            return _ok("beginContextMenu", mn_popup_at(this?._e_ctx,
+                "", v_box.v_x, v_box.v_y, v_box.v_width, v_box.v_height, v_width, v_height)) != 0;
+        }
+    }
+    int64 navigate(int64 v_index, int64 v_count) {
+        this?._require();
+        unsafe {
+            return _ok("navigate", mn_navigate(this?._e_ctx, v_index, v_count));
+        }
+    }
+    bool menuItem(string v_label, bool v_highlighted) {
+        this?._require();
+        unsafe {
+            return _ok("menuItem", mn_item(this?._e_ctx, v_label, _flag(v_highlighted))) != 0;
+        }
+    }
+    void pushButtonStyle(int64 v_background, int64 v_ink, int64 v_rounding) {
+        this?._require();
+        unsafe {
+            _check("pushButtonStyle", mn_button_style(this?._e_ctx, v_background, v_ink, v_rounding));
+        }
+    }
+    void wrappedLabel(string v_text) {
+        this?._require();
+        unsafe {
+            _check("wrappedLabel", mn_wrapped(this?._e_ctx, v_text));
+        }
+    }
+    bool symbolButton(Symbol v_symbol, string v_text, bool v_enabled) {
+        this?._require();
+        unsafe {
+            return _ok("symbolButton", mn_icon_button(this?._e_ctx,
+                v_symbol.toInt64(), 0, v_text, _flag(v_enabled))) != 0;
+        }
+    }
+    bool imageButton(Image v_image, string v_text, bool v_enabled) {
+        this?._require();
+        unsafe {
+            return _ok("imageButton", mn_icon_button(this?._e_ctx, 0, v_image.v_id, v_text, _flag(v_enabled))) != 0;
+        }
+    }
+    void chartSeries(NativeBuffer s_values, int64 v_count, int64 v_series, bool v_bars) {
+        this?._require();
+        unsafe {
+            _check("chartSeries", mn_series(this?._e_ctx,
+                s_values, s_values.count(), v_count, v_series, _flag(v_bars)));
+        }
+    }
+    bool beginChart(int64 v_count, bool v_bars, int64 v_color, int64 v_highlight) {
+        this?._require();
+        unsafe {
+            return _ok("beginChart", mn_chart_slot(this?._e_ctx, 0, v_count,
+                       _flag(v_bars), v_color, v_highlight)) != 0;
+        }
+    }
+    int64 addChartSeries(int64 v_count, bool v_bars, int64 v_color, int64 v_highlight) {
+        this?._require();
+        unsafe {
+            return _ok("addChartSeries", mn_chart_slot(this?._e_ctx, 1, v_count,
+                       _flag(v_bars), v_color, v_highlight));
+        }
+    }
+    ChartHit chartPoint(int64 v_series, int64 v_value) {
+        this?._require();
+        unsafe {
+            int64 v_flags = _ok("chartPoint", mn_chart_point(this?._e_ctx, v_series, v_value));
+            return ChartHit(v_flags % 2 != 0, v_flags >= 2);
+        }
+    }
+    void divider(int64 v_color, bool v_rounded) {
+        this?._require();
+        unsafe { _check("divider", mn_divider(this?._e_ctx, v_color, _flag(v_rounded))); }
+    }
+    void drawNineSlice(Bounds v_box, Image v_image, Insets v_edges, int64 v_color) {
+        this?._require();
+        unsafe {
+            _check("drawNineSlice", mn_nine(this?._e_ctx, v_image.v_id, v_edges.v_left, v_edges.v_top,
+                v_edges.v_right, v_edges.v_bottom, v_box.v_x, v_box.v_y, v_box.v_width, v_box.v_height, v_color));
+        }
+    }
+    void drawGradient(Bounds v_box, int64 v_topLeft, int64 v_topRight, int64 v_bottomRight, int64 v_bottomLeft) {
+        this?._require();
+        unsafe {
+            _check("drawGradient", mn_gradient(this?._e_ctx, v_box.v_x, v_box.v_y, v_box.v_width,
+                v_box.v_height, v_topLeft, v_topRight, v_bottomRight, v_bottomLeft));
+        }
+    }
+    void drawRoundedRect(Bounds v_box, int64 v_radius, int64 v_width, int64 v_color) {
+        this?._require();
+        unsafe {
+            _check("drawRoundedRect", mn_rounded(this?._e_ctx, v_box.v_x, v_box.v_y, v_box.v_width,
+                v_box.v_height, v_radius, v_width, v_color));
+        }
+    }
+    void drawArc(Point v_center, int64 v_radius, float64 v_start, float64 v_end, int64 v_width, int64 v_color) {
+        this?._require();
+        unsafe {
+            _check("drawArc", mn_arc(this?._e_ctx, v_center.v_x, v_center.v_y, v_radius,
+                v_start, v_end, v_width, v_color));
+        }
+    }
+    void drawCurve(Point v_a, Point v_b, Point v_c, Point v_d, int64 v_width, int64 v_color) {
+        this?._require();
+        unsafe {
+            _check("drawCurve", mn_shape(this?._e_ctx, 1, v_a.v_x, v_a.v_y, v_b.v_x, v_b.v_y,
+                v_c.v_x, v_c.v_y, v_d.v_x, v_d.v_y, v_width, v_color));
+        }
+    }
+    void drawTriangle(Point v_a, Point v_b, Point v_c, int64 v_width, int64 v_color) {
+        this?._require();
+        unsafe {
+            _check("drawTriangle", mn_shape(this?._e_ctx, 0, v_a.v_x, v_a.v_y, v_b.v_x, v_b.v_y,
+                v_c.v_x, v_c.v_y, 0.0, 0.0, v_width, v_color));
+        }
+    }
+    void fillPolygon(NativeBuffer s_points, int64 v_color) {
+        this?._require();
+        unsafe { _check("fillPolygon", mn_polygon(this?._e_ctx, s_points, s_points.count(), v_color)); }
+    }
+    bool beginCanvas() {
+        this?._require();
+        unsafe {
+            return _ok("beginCanvas", mn_canvas(this?._e_ctx)) != 0;
+        }
+    }
+    void drawLine(float64 v_x, float64 v_y, float64 v_toX, float64 v_toY, int64 v_width, int64 v_rgba) {
+        this?._require();
+        unsafe {
+            _check("drawLine", mn_draw(this?._e_ctx, 0, v_x, v_y, v_toX, v_toY, v_width, v_rgba, "", 0));
+        }
+    }
+    void drawRect(Bounds v_box, int64 v_width, int64 v_rgba) {
+        this?._require();
+        unsafe {
+            _check("drawRect", mn_draw(this?._e_ctx,
+                1, v_box.v_x, v_box.v_y, v_box.v_width, v_box.v_height, v_width, v_rgba, "", 0));
+        }
+    }
+    void drawEllipse(Bounds v_box, int64 v_width, int64 v_rgba) {
+        this?._require();
+        unsafe {
+            _check("drawEllipse", mn_draw(this?._e_ctx,
+                2, v_box.v_x, v_box.v_y, v_box.v_width, v_box.v_height, v_width, v_rgba, "", 0));
+        }
+    }
+    void drawText(Bounds v_box, string v_text, int64 v_rgba) {
+        this?._require();
+        unsafe {
+            _check("drawText", mn_draw(this?._e_ctx,
+                3, v_box.v_x, v_box.v_y, v_box.v_width, v_box.v_height, 0, v_rgba, v_text, 0));
+        }
+    }
+    void drawImage(Bounds v_box, Image v_image, int64 v_tint) {
+        this?._require();
+        unsafe {
+            _check("drawImage", mn_draw(this?._e_ctx,
+                4, v_box.v_x, v_box.v_y, v_box.v_width, v_box.v_height, 0, v_tint, "", v_image.v_id));
+        }
+    }
+    void drawPath(NativeBuffer s_points, int64 v_width, int64 v_rgba, bool v_closed) {
+        this?._require();
+        unsafe {
+            _check("drawPath", mn_path(this?._e_ctx, s_points, s_points.count(), v_width, v_rgba, _flag(v_closed)));
+        }
+    }
+    Image bakeGrid(NativeBuffer s_pixels, int64 v_first, int64 v_count, int64 v_fallback, int64 v_height) {
+        this?._require();
+        unsafe {
+            return Image(_ok("bakeGrid", mn_grid(this?._e_ctx,
+                s_pixels, s_pixels.count(), v_first, v_count, v_fallback, v_height)));
+        }
+    }
+    Image bakeStrokes(NativeBuffer s_data, int64 v_first, int64 v_count, int64 v_fallback, int64 v_height) {
+        this?._require();
+        unsafe {
+            return Image(_ok("bakeStrokes", mn_strokes(this?._e_ctx,
+                s_data, s_data.count(), v_first, v_count, v_fallback, v_height)));
+        }
+    }
+    int64 atlasWidth(Image v_image) {
+        this?._require();
+        unsafe {
+            return _ok("atlasWidth", mn_atlas_size(this?._e_ctx, v_image.v_id, 0));
+        }
+    }
+    int64 atlasHeight(Image v_image) {
+        this?._require();
+        unsafe {
+            return _ok("atlasHeight", mn_atlas_size(this?._e_ctx, v_image.v_id, 1));
+        }
+    }
+    Bounds windowBounds() {
+        this?._require();
+        unsafe {
+            MnRect v_r = mn_window_rect(this?._e_ctx);
+            if (v_r.v_w < 0.0) { throw UiError("windowBounds", -1); }
+            return Bounds(v_r.v_x, v_r.v_y, v_r.v_w, v_r.v_h);
+        }
+    }
+    Frame convert(int64 v_limit) {
+        this?._require();
+        unsafe {
+            MnFrame v_f = mn_convert(this?._e_ctx, v_limit);
+            _check("convert", v_f.v_id);
+            return Frame(v_f.v_id, v_f.v_batches, v_f.v_vertices, v_f.v_indices);
+        }
+    }
+    Batch batch(Frame v_frame, int64 v_index) {
+        this?._require();
+        unsafe {
+            MnBatch v_b = mn_batch(this?._e_ctx, v_frame.v_id, v_index);
+            _check("batch", v_b.v_image);
+            return Batch(Image(v_b.v_image), v_b.v_first, v_b.v_count,
+                         Bounds(v_b.v_x, v_b.v_y, v_b.v_w, v_b.v_h));
+        }
+    }
+}

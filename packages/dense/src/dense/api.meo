@@ -1,0 +1,42 @@
+module dense;
+import std.filesystem;
+import std.text;
+
+public exception ShapeError { string v_reason; }
+public struct Vector { float64 v_x; float64 v_y; }
+public struct Matrix { Vector v_first; Vector v_second; }
+public struct Network { Matrix v_hidden; Vector v_bias; Vector v_output; float64 v_offset; }
+
+public void load(string v_path, List<float64> w_values) {
+    string v_data = filesystem.readText(v_path, 1024).trimSuffix("\n").trimSuffix("\r");
+    text.Tokens s_tokens = new text.Tokens(v_data, text.SplitMode.Delimiter, ",", 16, 1024);
+    if (s_tokens.count() != 9) { throw ShapeError("expected 9 weights"); }
+    if (w_values?.count() != 0) { throw ShapeError("expected empty list"); }
+    int64 v_i = 0;
+    while (v_i < 9) {
+        float64 v_number = s_tokens.at(v_i).tryParseFloat64() ?? throw ShapeError("invalid weight");
+        if (v_number < -10000.0 || v_number > 10000.0) { throw ShapeError("weight out of range"); }
+        w_values?.add(v_number);
+        v_i = v_i + 1;
+    }
+}
+public Network network(List<float64> w_data) {
+    if (w_data?.count() != 9) { throw ShapeError("shape"); }
+    Matrix v_m = Matrix(Vector(w_data?.[1] ?? throw ShapeError("expired"), w_data?.[2] ?? throw ShapeError("expired")),
+                        Vector(w_data?.[4] ?? throw ShapeError("expired"), w_data?.[5] ?? throw ShapeError("expired")));
+    return Network(v_m, Vector(w_data?.[0] ?? throw ShapeError("expired"), w_data?.[3] ?? throw ShapeError("expired")),
+                   Vector(w_data?.[7] ?? throw ShapeError("expired"), w_data?.[8] ?? throw ShapeError("expired")),
+                   w_data?.[6] ?? throw ShapeError("expired"));
+}
+float64 affine(float64 v_bias, Vector v_a, Vector v_b) {
+    return v_bias + v_a.v_x * v_b.v_x + v_a.v_y * v_b.v_y;
+}
+float64 relu(float64 v_x) {
+    if (v_x < 0.0) { return 0.0; }
+    return v_x;
+}
+public float64 predict(Network v_model, Vector v_input) {
+    Vector v_h = Vector(relu(affine(v_model.v_bias.v_x, v_model.v_hidden.v_first, v_input)),
+                        relu(affine(v_model.v_bias.v_y, v_model.v_hidden.v_second, v_input)));
+    return affine(v_model.v_offset, v_model.v_output, v_h);
+}

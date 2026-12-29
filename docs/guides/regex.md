@@ -33,6 +33,9 @@ void main() {
 Expected lines are `true`, `2`, `Café` and `42/Café`. The emoji and the space
 each count as one scalar. Use the [file search example](../../examples/regex_search/README.md)
 to compare regex and literal searches, including the behavior on a bad pattern.
+For a directory, `--suffix .txt` selects text files and `--json` groups
+their scalar spans into one document. The search reuses a compiled pattern
+and drops each file's results before opening the next file.
 
 - `regex.matches(text, pattern)` compiles once per call. Reuse a local
   `regex.Pattern s_p = new regex.Pattern(pattern);` for repeated work.

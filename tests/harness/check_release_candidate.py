@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -49,17 +50,16 @@ def native_dependencies(root):
                     raise RuntimeError("unbundled Linux dependency: " + line)
         print("PASS Linux Clang/LLD non-system dependencies resolved inside archive")
     elif sys.platform == "darwin":
-        for tool in [*(root / "llvm/bin").iterdir(), *(root / "llvm/lib").glob("*.dylib")]:
-            if tool.name == "clang":
-                continue
+        if (root / "llvm").exists():
+            raise RuntimeError("unexpected bundled Apple tools")
+        for tool in (root / "meo", root / "meo-bind"):
             output = subprocess.check_output(["/usr/bin/otool", "-L", tool], text=True)
             for line in output.splitlines()[1:]:
                 dependency = line.strip().split(" (", 1)[0]
                 if dependency.startswith(("/usr/lib/", "/System/")):
                     continue
-                if not (root / "llvm/lib" / Path(dependency).name).is_file():
-                    raise RuntimeError("unbundled Apple tool dependency: " + dependency)
-        print("PASS Apple tool dependency inventory")
+                raise RuntimeError("unexpected Mac dependency: " + dependency)
+        print("PASS host Xcode profile without redistributed Apple tools")
 
 
 def isolated_project(compiler, work, env):
@@ -68,10 +68,14 @@ def isolated_project(compiler, work, env):
     empty.mkdir()
     path = Path(os.environ["SystemRoot"]) / "System32" if os.name == "nt" else empty
     isolated = dict(env, PATH=str(path))
+    if sys.platform == "darwin":
+        isolated.update(MEO_CLANG="/usr/bin/clang", PATH="/usr/bin:/bin")
     for key in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH"):
         isolated.pop(key, None)
     if sys.platform.startswith("linux"):
         check_linux_toolchain(compiler, work, isolated)
+    if os.name == "nt":
+        check_mingw(compiler, work, isolated)
     author = compiler.with_name("meo-bind" + compiler.suffix)
     subprocess.run([author, "--help"], cwd=work, env=isolated, check=True)
     check_installed_native(compiler, work, isolated)
@@ -145,8 +149,69 @@ def isolated_project(compiler, work, env):
         saved.rename(library)
     if run("run", "--", "repaired") != ["42", "repaired"]:
         raise RuntimeError("restored installation did not recover")
+    # Switch complete installations. Do not mix compilers and standard libraries.
+    original = compiler.parent
+    moved = work / "upgraded install"
+    original.rename(moved)
+    try:
+        active = moved / compiler.name
+        result = subprocess.run([active, "run", "--", "upgraded"], cwd=project,
+                                env=isolated, capture_output=True, timeout=150)
+        if result.returncode or result.stdout.splitlines() != [b"42", b"upgraded"] or b"ALARM" in result.stderr:
+            raise RuntimeError(result)
+    finally:
+        moved.rename(original)
+    if run("run", "--", "restored") != ["42", "restored"]:
+        raise RuntimeError("failed to switch back to previous path")
+    print("PASS relocated installation and switch back", flush=True)
     print("PASS offline project, check/build/run/test, rejected build, missing component and rollback",
           flush=True)
+
+
+def check_mingw(compiler, work, env):
+    # Check both supported layouts and absence without touching the real SDK.
+    def doctor(exe, expected, code):
+        result = subprocess.run([exe, "doctor"], cwd=work, env=env,
+                                capture_output=True, text=True, timeout=30)
+        if result.returncode != code or expected not in result.stdout or "ALARM" in result.stderr:
+            raise RuntimeError(result)
+
+    doctor(compiler, "OK MinGW", 0)
+    with tempfile.TemporaryDirectory(dir=work) as folder:
+        root = Path(folder)
+        exe = root / compiler.name
+        shutil.copyfile(compiler, exe)
+        for name in ("stdlib/providers.toml", "stdlib/.meo-distribution.json",
+                     "stdlib/default-bindings.toml", "llvm/bin/clang.exe", "llvm/bin/ld.lld.exe"):
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        doctor(exe, "MISSING MinGW", 1)
+        for name in ("mingw/include/stdio.h", "mingw/x86_64-w64-mingw32/include/stdio.h"):
+            header = root / name
+            header.parent.mkdir(parents=True)
+            header.touch()
+            doctor(exe, "OK MinGW (" + name + ")", 0)
+            header.unlink()
+    print("PASS doctor MinGW installed, flat, target-prefixed and missing headers")
+
+
+def check_mac_author(compiler, work, env):
+    # Ordinary projects above use system Clang. Native inspection requires
+    # an explicit installation-local toolchain chosen by the author.
+    root = compiler.parent
+    setup = [sys.executable, "-B", ROOT / "scripts/package_posix_toolchain.py",
+             "--platform", "macos", "--local-author", "--install", root]
+    subprocess.run(setup, env=env, cwd=work, check=True, timeout=60)
+    launcher = root / "llvm/bin/clang"
+    sdk = root / "llvm/sysroot/MacOSX.sdk"
+    original = file_digest(launcher), sdk.resolve(strict=True)
+    result = subprocess.run(setup, env=env, cwd=work, capture_output=True, timeout=60)
+    if not result.returncode or original != (file_digest(launcher), sdk.resolve(strict=True)):
+        raise RuntimeError("author setup replaced an existing installation")
+    subprocess.run([sys.executable, "-B", ROOT / "tests/harness/phase20_tests.py",
+                    "--compiler", compiler, "inspect"], cwd=work, env=env, check=True)
+    print("PASS host Xcode author setup, repeat rejection and constants project")
 
 
 def check_shutdown(root):
@@ -235,6 +300,8 @@ def main():
         verify_install(root, ROOT)
         native_dependencies(root)
         isolated_project(compiler, work, env)
+        if sys.platform == "darwin":
+            check_mac_author(compiler, work, env)
         verify_install(root, ROOT)
         for probe in ("lsp_protocol_tests.py", "lsp_reuse_tests.py"):
             subprocess.run([sys.executable, "-B", ROOT / "tests/harness" / probe, "--compiler", compiler],

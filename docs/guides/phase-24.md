@@ -189,6 +189,12 @@ completed exchange may keep one eligible idle connection. Cancellation,
 timeout and transfer errors abort the request. Call `stop()` to abandon
 a request or close an idle connection. Repeated calls are safe.
 
+The [REST client example](../../examples/rest_client/README.md) combines
+these calls with bearer authentication, a JSON writer and atomic file
+publication. Its [recovery fixture](../../tests/fixtures/phase26/rest_recovery.meo)
+reuses a single client after a silent peer close, interrupted upload and
+partial download timeout. The caller starts each follow-up request explicitly.
+
 The two masking sites use four repeating key positions. Encoding draws a
 new client key. Decoding uses the wire key. The key and message buffers
 never cross a native ownership boundary for masking. Frame assembly is
@@ -236,9 +242,12 @@ libc, libm, libgcc, OpenSSL 3 and its zlib and zstd dependencies. This tests the
 The compiler runs outside that filesystem.
 
 Audit builds count native transport connections, worker calls and bytes
-borrowed by those calls through return. Linux counts socket acquisitions
-including unsuccessful dial attempts. macOS counts the Network.framework
-objects owned by the adapter. A nonzero balance fails the test. The
+borrowed by those calls through return. Linux and Windows count sockets
+including unsuccessful dial attempts. The audit tracks provider references
+to OpenSSL modules, contexts and sessions, Schannel credentials, contexts,
+tokens, certificate objects and Winsock startup, and macOS dispatch,
+Network.framework and trust objects. It counts releases at the adapter
+boundary. A nonzero balance fails the test. The
 [failure fixture](../../tests/fixtures/phase24/faults.meo) denies the first
 tracked allocation at handshake, masked frame, request setup and active
 download boundaries, then retries in a fresh process. Digest failure after

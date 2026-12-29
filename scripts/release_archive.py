@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import platform
+import re
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -18,7 +20,20 @@ from package_windows_toolchain import LLDB_DIGESTS, LLDB_PACKAGE, NOTICES, verif
 ROOT = Path(__file__).resolve().parents[1]
 HOSTS = {"windows-x64": "zip", "linux-x64": "tar.gz", "macos-arm64": "tar.gz"}
 NOTICES_IN_TREE = {"LICENSE": "LICENSE", "notices/tomlc17/LICENSE": "third_party/tomlc17/LICENSE",
+                   "notices/REDISTRIBUTION.md": "docs/guides/redistribution.md",
                    "notices/tomlc17/UPSTREAM": "third_party/tomlc17/UPSTREAM"}
+
+
+def tagged_revision():
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+    tag = "v" + read_package()["version"]
+    head = git("rev-parse", "HEAD")
+    if head != git("rev-parse", "--verify", "refs/tags/" + tag + "^{commit}"):
+        raise RuntimeError("HEAD is not the release tag " + tag)
+    if git("status", "--porcelain", "--untracked-files=normal"):
+        raise RuntimeError("release source has local changes")
+    return head
 
 
 def host():
@@ -58,7 +73,12 @@ def payload(install, target):
         yield author, install / author
     for name, relative in NOTICES_IN_TREE.items():
         yield name, ROOT / relative
-    for folder in (["stdlib", "llvm", "mingw"] if windows else ["stdlib", "llvm"]):
+    folders = ["stdlib"]
+    if target != "macos-arm64":
+        folders.append("llvm")
+    if windows:
+        folders.append("mingw")
+    for folder in folders:
         for path in sorted((install / folder).rglob("*")):
             if path.is_symlink() or path.is_file():
                 yield path.relative_to(install).as_posix(), path
@@ -70,7 +90,8 @@ def verify_author(stream, target, expected):
     digest = hashlib.sha256(prefix)
     for block in iter(lambda: stream.read(1024 * 1024), b""):
         digest.update(block)
-    if digest.hexdigest() != expected:
+    actual = digest.hexdigest()
+    if expected is not None and actual != expected:
         raise RuntimeError("author digest differs from the selected build")
     if target == "windows-x64":
         pe = int.from_bytes(prefix[60:64], "little")
@@ -84,7 +105,7 @@ def verify_author(stream, target, expected):
         valid = False
     if not valid:
         raise RuntimeError("author executable does not match " + target)
-    return expected
+    return actual
 
 
 def check_author_install(install, target, expected):
@@ -95,7 +116,7 @@ def check_author_install(install, target, expected):
         verify_author(stream, target, expected)
 
 
-def package(install, output, *, author_sha256=None):
+def package(install, output, *, author_sha256=None, revision=None):
     target = host()
     windows = target == "windows-x64"
     if output.name != filename(target):
@@ -131,7 +152,7 @@ def package(install, output, *, author_sha256=None):
                     writer.write(path, name)
                 else:
                     writer.add(path, name, recursive=False)
-            record = {"version": read_package()["version"], "host": target,
+            record = {"version": read_package()["version"], "host": target, "revision": revision,
                       "set_sha256": verified["set_sha256"], "payload_sha256": set_digest(hashes)}
             data = (json.dumps(record, sort_keys=True) + "\n").encode()
             if windows:
@@ -161,7 +182,7 @@ def archive_record(path, *, author_sha256=None):
         if name in sizes:
             raise RuntimeError("duplicate entry: " + name)
         sizes[name] = size
-        if name == author and author_sha256 is not None:
+        if name == author:
             if link is not None:
                 raise RuntimeError("unexpected author symlink")
             hashes[name] = verify_author(stream, target, author_sha256)
@@ -203,23 +224,28 @@ def archive_record(path, *, author_sha256=None):
                 if member.issym():
                     consume(member.name, 0, None, member.linkname)
                 elif member.isfile():
-                    if member.name == author and author_sha256 is not None and not member.mode & 0o111:
-                        raise RuntimeError("archived author is not executable")
+                    if member.name in (binary, author) and not member.mode & 0o111:
+                        raise RuntimeError("archived tool is not executable: " + member.name)
                     consume(member.name, member.size, archive.extractfile(member))
                 else:
                     raise RuntimeError("unsupported archive entry: " + member.name)
-        for name in ("clang", "clang.real", "ld.lld" if target == "linux-x64" else "ld"):
-            if not sizes.get("llvm/bin/" + name):
-                raise RuntimeError("missing bundled tool " + name)
         if target == "linux-x64":
+            for name in ("llvm/bin/clang", "llvm/bin/clang.real", "llvm/bin/ld.lld", "llvm/TOOLCHAIN.txt"):
+                if not sizes.get(name):
+                    raise RuntimeError("missing bundled tool " + name)
             # The release builder uses the Ubuntu compiler and sysroot.
             for package in ("clang-", "lld-", "libc6-dev.", "libgcc-s1.", "linux-libc-dev."):
                 if not any(size and name.startswith("llvm/licenses/" + package)
                            for name, size in sizes.items()):
                     raise RuntimeError("missing Linux toolchain notice: " + package)
-        if not sizes.get("llvm/TOOLCHAIN.txt") or any(
-                PurePosixPath(name).name.startswith("lldb-dap") for name in sizes):
-            raise RuntimeError("expected host LLDB and bundled toolchain provenance")
+        elif any(name not in {binary, author, "release.json", *NOTICES_IN_TREE}
+                 and not name.startswith("stdlib/") for name in sizes):
+            raise RuntimeError("the Mac archive requires a host toolchain, no bundled SDK")
+        if any(PurePosixPath(name).name.startswith("lldb-dap") for name in sizes):
+            raise RuntimeError("expected host LLDB")
+    unicode_file = "stdlib/regex/src/regex/unicode.meo"
+    if hashes.get(unicode_file) != file_digest(ROOT / unicode_file):
+        raise RuntimeError("missing or changed Unicode property data and license")
     for name, relative in NOTICES_IN_TREE.items():
         if hashes.get(name) != file_digest(ROOT / relative):
             raise RuntimeError("missing or stale notice: " + name)
@@ -240,10 +266,14 @@ def archive_record(path, *, author_sha256=None):
     if parts["installed_library"] != {"sha256": library.hexdigest(), "files": len(names)}:
         raise RuntimeError("standard library differs from distribution manifest")
     version = read_package()["version"]
-    if metadata["release.json"] != {"version": version, "host": target,
+    revision = metadata["release.json"].get("revision")
+    if revision is not None and not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", revision):
+        raise RuntimeError("invalid release commit")
+    if metadata["release.json"] != {"version": version, "host": target, "revision": revision,
                                     "set_sha256": info["set_sha256"], "payload_sha256": set_digest(hashes)}:
         raise RuntimeError("archive contents, version or host differ from release manifest")
-    return {"file": path.name, "installed_bytes": sum(sizes.values()),
+    return {"file": path.name, "installed_bytes": sum(sizes.values()), "revision": revision,
+            "author_sha256": hashes.get(author),
             "compressed_bytes": path.stat().st_size, "sha256": file_digest(path),
             "compiler_sha256": hashes[binary], "stdlib_revision": info["stdlib_revision"],
             "set_sha256": info["set_sha256"], "payload_sha256": set_digest(hashes)}
@@ -254,8 +284,10 @@ if __name__ == "__main__":
     parser.add_argument("--install", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True, help="New candidate directory")
     parser.add_argument("--author-sha256", help="require the matching fresh author from the build step")
+    parser.add_argument("--tagged", action="store_true", help="require clean source at the matching local tag")
     args = parser.parse_args()
     expected = args.author_sha256
     if expected is not None and len(expected) != 64:
         parser.error("missing or invalid author digest")
-    package(args.install.resolve(), args.output.resolve() / filename(host()), author_sha256=expected)
+    package(args.install.resolve(), args.output.resolve() / filename(host()), author_sha256=expected,
+            revision=tagged_revision() if args.tagged else None)

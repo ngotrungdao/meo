@@ -1,0 +1,38 @@
+module lettering;
+import std.console { print };
+import std.filesystem;
+import typography as ty;
+import sdl;
+import nuklear as ui;
+import nuklear_sdl as gui;
+
+class Caption implements gui.View {
+    ui.Image v_image;
+    int64 v_width;
+    int64 v_height;
+    void layout(ui.Context w_ui, gui.Input v_input) {
+        w_ui?.row(this?.v_height ?? 1, this?.v_width ?? 1, 1);
+        w_ui?.image(this?.v_image ?? ui.Image(0));
+    }
+}
+
+void main() {
+    NativeBuffer s_data = new NativeBuffer(1048576);
+    int64 v_bytes = filesystem.readBytes("Amiri-Regular.ttf", s_data);
+    ty.Font s_face = new ty.Font(s_data, v_bytes);
+    ty.Line v_line = s_face.render("abc سلام 123", 36, ty.Direction.Auto);
+    NativeBuffer s_pixels = new NativeBuffer(v_line.v_width * v_line.v_height * 4);
+    s_face.copyPixels(v_line, s_pixels);
+    s_face.close();
+    gui.Session s_app = new gui.Session("Caption", 400, 200, true);
+    Caption s_view = new Caption();
+    try {
+        s_view.v_width = v_line.v_width;
+        s_view.v_height = v_line.v_height;
+        s_view.v_image = s_app.upload(v_line.v_width, v_line.v_height, s_pixels);
+        sdl.Event v_first = s_app.nextEvent(0, s_data);
+        if (!s_app.frame(s_view, v_first)) { throw gui.GuiError("early quit"); }
+        s_app.remove(s_view.v_image);
+        print("caption OK");
+    } finally { s_app.close(); }
+}

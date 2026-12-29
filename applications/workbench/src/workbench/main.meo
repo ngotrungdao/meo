@@ -1,0 +1,39 @@
+module workbench;
+import sdl;
+import nuklear_sdl as gui;
+import std.console { print };
+import std.process;
+import std.time;
+
+void main() {
+    bool v_bounded = process.argumentAt(0) == "--demo";
+    Workbench s_view = new Workbench(process.argumentAt(0) == "--read-sample");
+    gui.Session s_app = new gui.Session("Meo  /  Workbench", 700, 476, false);
+    NativeBuffer s_text = new NativeBuffer(4096);
+    bool v_light = false;
+    bool v_typing = false;
+    bool v_redraw = true;
+    time.Instant v_start = time.monotonic();
+    try {
+        s_app.theme(false);
+        while (!v_bounded || time.elapsed(v_start).v_millis < 2200) {
+            int64 v_wait = 80;
+            if (v_redraw) { v_wait = 0; }
+            sdl.Event v_event = s_app.nextEvent(v_wait, s_text);
+            if (!v_redraw && v_event.v_kind == sdl.EventKind.None) { continue; }
+            if (v_event.v_kind == sdl.EventKind.KeyDown && v_event.v_key == 27 && s_view.v_page != 4) { break; }
+            v_redraw = v_event.v_kind != sdl.EventKind.None;
+            if (!s_app.frame(s_view, v_event)) { break; }
+            if (v_light != s_view.v_light) {
+                v_light = s_view.v_light;
+                s_app.theme(v_light);
+                v_redraw = true;
+            }
+            if (v_typing != (s_view.v_page == 2 || s_view.v_page == 4)) {
+                v_typing = s_view.v_page == 2 || s_view.v_page == 4;
+                s_app.textInput(v_typing);
+            }
+        }
+    } finally { s_app.close(); }
+    print("workbench closed");
+}

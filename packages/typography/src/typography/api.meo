@@ -1,0 +1,125 @@
+module typography;
+import std.text;
+
+public exception TextError { string v_operation; int64 v_code; }
+public enum Direction { Auto = 0, LeftToRight = 1, RightToLeft = 2 }
+public enum Edit { Refresh = 0, Insert, Left, Right, Backspace, Delete, SelectAll,
+                   Undo, Redo, Pointer, Preedit, Home, End, Up, Down }
+public struct Page { int64 v_lines; int64 v_caret; int64 v_anchor; int64 v_x; int64 v_y; }
+extern "C" struct MfPage {
+    int64 v_lines as "lines";
+    int64 v_caret as "caret";
+    int64 v_anchor as "anchor";
+    int64 v_x as "x";
+    int64 v_y as "y";
+}
+extern "C" int64 mf_fallback(nativeresource v_owner, nativebuffer v_bytes, int64 v_capacity, int64 v_length);
+extern "C" int64 mf_grid(nativeresource v_owner, nativebuffer v_pixels, int64 v_capacity,
+                         int64 v_first, int64 v_count, int64 v_size);
+extern "C" MfPage mf_edit(nativeresource v_owner, int64 v_action, cstring v_input, int64 v_length,
+                          int64 v_selecting, int64 v_x, int64 v_y, int64 v_size, int64 v_width,
+                          int64 v_height, nativebuffer v_pixels, int64 v_capacity);
+extern "C" int64 mf_value(nativeresource v_owner, int64 v_selection, nativebuffer v_bytes, int64 v_capacity);
+
+// Metrics and identity only. A new successful render expires the old line.
+public struct Line {
+    int64 v_id;
+    int64 v_width;
+    int64 v_height;
+    int64 v_baseline;
+    int64 v_glyphs;
+    int64 v_runs;
+    bool v_rtl;
+}
+
+extern "C" struct MfLine {
+    int64 v_id as "id";
+    int64 v_width as "width";
+    int64 v_height as "height";
+    int64 v_baseline as "baseline";
+    int64 v_glyphs as "glyphs";
+    int64 v_runs as "runs";
+    int64 v_rtl as "rtl";
+}
+extern "C" c_owned uint8 mf_open(nativebuffer v_bytes, int64 v_capacity, int64 v_length);
+extern "C" void mf_drop(c_inout uint8 v_owner);
+extern "C" MfLine mf_render(nativeresource v_owner, cstring v_text, int64 v_length, int64 v_size, int64 v_direction);
+extern "C" int64 mf_cluster(nativeresource v_owner, int64 v_id, int64 v_index);
+extern "C" int64 mf_pixels(nativeresource v_owner, int64 v_id, nativebuffer v_bytes, int64 v_capacity);
+
+public class Font {
+    NativeResource<mf_drop> _e_face;
+
+    constructor(NativeBuffer s_bytes, int64 v_length) {
+        unsafe {
+            NativeResource s_face = new NativeResource(mf_open(s_bytes, s_bytes.count(), v_length), mf_drop);
+            if (!s_face.isOpen()) { throw TextError("open", -3); }
+            this._e_face = transfer s_face;
+        }
+    }
+    void close() { this?._e_face.close(); }
+    void fallback(NativeBuffer s_bytes, int64 v_length) {
+        this?._require();
+        unsafe {
+            int64 v_code = mf_fallback(this?._e_face, s_bytes, s_bytes.count(), v_length);
+            if (v_code < 0) { throw TextError("fallback", v_code); }
+        }
+    }
+    void grid(NativeBuffer s_pixels, int64 v_first, int64 v_count, int64 v_size) {
+        this?._require();
+        unsafe {
+            int64 v_code = mf_grid(this?._e_face, s_pixels, s_pixels.count(), v_first, v_count, v_size);
+            if (v_code < 0) { throw TextError("grid", v_code); }
+        }
+    }
+    Page edit(Edit v_action, string v_input, bool v_selecting, int64 v_x, int64 v_y,
+              int64 v_size, int64 v_width, int64 v_height, NativeBuffer s_pixels) {
+        this?._require();
+        int64 v_extend = 0;
+        if (v_selecting) { v_extend = 1; }
+        unsafe {
+            MfPage v_p = mf_edit(this?._e_face, v_action.toInt64(), v_input, v_input.byteLength(),
+                v_extend, v_x, v_y, v_size, v_width, v_height, s_pixels, s_pixels.count());
+            if (v_p.v_lines < 0) { throw TextError("edit", v_p.v_lines); }
+            return Page(v_p.v_lines, v_p.v_caret, v_p.v_anchor, v_p.v_x, v_p.v_y);
+        }
+    }
+    string value(bool v_selection) {
+        this?._require();
+        NativeBuffer s_bytes = new NativeBuffer(256);
+        int64 v_only = 0;
+        if (v_selection) { v_only = 1; }
+        int64 v_n = 0;
+        unsafe { v_n = mf_value(this?._e_face, v_only, s_bytes, s_bytes.count()); }
+        if (v_n < 0) { throw TextError("value", v_n); }
+        return text.decodeUtf8(s_bytes, 0, v_n);
+    }
+    void _require() {
+        if (!this?._e_face.isOpen()) { throw TextError("closed", -4); }
+    }
+    Line render(string v_text, int64 v_size, Direction v_direction) {
+        this?._require();
+        unsafe {
+            MfLine v_line = mf_render(this?._e_face, v_text, v_text.byteLength(), v_size, v_direction.toInt64());
+            if (v_line.v_id < 0) { throw TextError("render", v_line.v_id); }
+            return Line(v_line.v_id, v_line.v_width, v_line.v_height, v_line.v_baseline,
+                        v_line.v_glyphs, v_line.v_runs, v_line.v_rtl != 0);
+        }
+    }
+    int64 clusterAt(Line v_line, int64 v_index) {
+        this?._require();
+        unsafe {
+            int64 v_offset = mf_cluster(this?._e_face, v_line.v_id, v_index);
+            if (v_offset < 0) { throw TextError("clusterAt", v_offset); }
+            return v_offset;
+        }
+    }
+    int64 copyPixels(Line v_line, NativeBuffer s_bytes) {
+        this?._require();
+        unsafe {
+            int64 v_size = mf_pixels(this?._e_face, v_line.v_id, s_bytes, s_bytes.count());
+            if (v_size < 0) { throw TextError("copyPixels", v_size); }
+            return v_size;
+        }
+    }
+}

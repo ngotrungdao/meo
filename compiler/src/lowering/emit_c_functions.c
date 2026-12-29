@@ -281,7 +281,7 @@ static void lower_body(EmitCContext *ctx, Function *function) {
         emit_c_signature(ctx->output, function);
     fputs(" {\n", ctx->output);
     emit_c_debug_function_begin(ctx, function);
-    fputs("#ifdef MEO_TASKS\n    meo_task_check_stack();\n#endif\n", ctx->output);
+    fputs("#ifdef MEO_TASKS\n    if (MEO_TASK_FRAME) meo_task_check_stack();\n#endif\n", ctx->output);
     /* The mutable value must live in the caller, not in an automatic object
        of the function containing the try/setjmp.  Even nested catches may
        observe writes made before longjmp.  Parameters cannot be shadowed by

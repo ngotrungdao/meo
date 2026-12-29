@@ -1,0 +1,3 @@
+[package]
+name = "dense"
+kind = "library"

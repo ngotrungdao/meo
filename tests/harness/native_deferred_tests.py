@@ -72,6 +72,35 @@ def direct(compiler, root):
             r = invoke(compiler, app, cmd)
             require(r.returncode and error in r.stderr and saved == published(app), (error, r))
         lsp_rejection(compiler, app, path, error, line)
+    # The release contract must survive each transfer before worker analysis.
+    moved = source.replace("public int64 verify()", """
+NativeResource<closePort> acquirePort() {
+    unsafe {
+        NativeResource s_new = new NativeResource(openPort(0), closePort);
+        return transfer s_new;
+    }
+}
+class PortBox {
+    NativeResource<closePort> e_port;
+    constructor() { this.e_port = transfer acquirePort(); }
+    NativeResource<closePort> take() { return transfer this?.e_port; }
+}
+public int64 verify()""").replace(
+        "NativeResource s_port = new NativeResource(openPort(0), closePort);",
+        """PortBox s_box = new PortBox();
+        NativeResource s_port = new NativeResource(transfer s_box.take());""")
+    for origin in ("s_box.take()", "s_box.e_port", "acquirePort()"):
+        put(path, moved.replace("transfer s_box.take()", "transfer " + origin))
+        run(compiler, "check", cwd=app)
+        require(run(compiler, "run", cwd=app).splitlines() == ["42"], origin)
+    saved = published(app)
+    bad = moved.replace("c_in Port v_owner", "c_in uint8 v_owner")
+    put(path, bad)
+    line = next(i for i, row in enumerate(bad.splitlines(), 1) if "runAsync" in row)
+    for cmd in ("check", "build"):
+        r = invoke(compiler, app, cmd)
+        require(r.returncode and "resource does not match the adapter pointer" in r.stderr and
+                f"api.meo:{line}:" in r.stderr and saved == published(app), r)
     put(path, source)
     lifecycle(p, app, False)
     print("PASS handwritten worker", flush=True)

@@ -44,8 +44,16 @@ static void emit_ios_application_callbacks(FILE *output) {
         for (Function *function = meo_context->functions; function; function = function->next)
             if (!function->external && !function->owner && !function->struct_owner &&
                 token_module(function->name) == meo_context->entry_module &&
-                equal(function->name.text, ios_callbacks[i].function_name))
+                equal(function->name.text, ios_callbacks[i].function_name)) {
+                fputs("#ifdef MEO_TASKS\n"
+                      "    MeoIosCallback frame = {0}, *saved = meo_ios_host_callback;\n"
+                      "    if (!meo_current) meo_ios_host_callback = &frame;\n"
+                      "#endif\n", output);
                 fprintf(output, "    %s();\n", emit_c_function_name(function));
+                fputs("#ifdef MEO_TASKS\n"
+                      "    meo_ios_host_callback = saved;\n"
+                      "#endif\n", output);
+            }
         fputs("}\n", output);
     }
     fputs("#endif\n", output);
@@ -818,7 +826,7 @@ void emit_program(MeoSourceBuild *build) {
     emit_ios_application_callbacks(ctx->output);
     emit_c_library_exports(ctx->output, library_header);
     if (isolates)
-        fputs("#pragma pop_macro(\"free\")\n#pragma pop_macro(\"calloc\")\n#pragma pop_macro(\"malloc\")\n", destination);
+        fputs("#pragma pop_macro(\"free\")\n#pragma pop_macro(\"calloc\")\n#pragma pop_macro(\"malloc\")\n#pragma pop_macro(\"realloc\")\n", destination);
 
     if (fflush(ctx->output) || ferror(ctx->output))
         fail("could not write generated C");

@@ -52,7 +52,8 @@ def allocations(compiler, root, name, sanitize):
                 shutil.copyfile(root / "probe/tool.path", Path(work) / "tool.path")
             p = subprocess.run([probe, *params], cwd=work, env=env, text=True, capture_output=True, timeout=20)
             require(re.search(r"peak \d+ final 0\s*$", p.stderr, re.M) and
-                    "Sanitizer" not in p.stderr and "runtime error:" not in p.stderr, p)
+                    "Sanitizer" not in p.stderr and "runtime error:" not in p.stderr and
+                    "MEO child cleanup:" not in p.stderr, p)
             if name == "lifetime":
                 require(not list(Path(work).iterdir()), p)
             return p

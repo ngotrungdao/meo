@@ -1,0 +1,43 @@
+module inference;
+import dense;
+import genann;
+import std.process;
+import std.console { print };
+import std.time;
+
+void main() {
+    List<float64> s_values = new List<float64>();
+    dense.load(process.argumentAt(0) ?? "weights.csv", s_values);
+    dense.Network v_ref = dense.network(s_values);
+    genann.Model s_model = new genann.Model(s_values);
+    int64 v_i = 0;
+    float64 v_pure = 0.0;
+    float64 v_native = 0.0;
+    time.Instant v_start = time.monotonic();
+    while (v_i < 10000) {
+        v_pure = v_pure + dense.predict(v_ref, dense.Vector((v_i % 2).toFloat64(), ((v_i / 2) % 2).toFloat64()));
+        v_i = v_i + 1;
+    }
+    int64 v_ms = time.elapsed(v_start).v_millis;
+    v_start = time.monotonic();
+    v_i = 0;
+    while (v_i < 10000) {
+        float64 v_output = s_model.predict((v_i % 2).toFloat64(), ((v_i / 2) % 2).toFloat64());
+        v_native = v_native + v_output;
+        v_i = v_i + 1;
+    }
+    int64 v_elapsed = time.elapsed(v_start).v_millis;
+    v_i = 0;
+    while (v_i < 4) {
+        print(s_model.predict((v_i % 2).toFloat64(), ((v_i / 2) % 2).toFloat64()));
+        v_i = v_i + 1;
+    }
+    if (v_pure != v_native) { throw genann.ModelError("mismatch"); }
+    s_model.cancel();
+    try { s_model.predict(0.0, 0.0); throw genann.ModelError("missed"); }
+    catch (genann.ModelError v_cancel) { if (v_cancel.v_reason != "cancelled") { rethrow; } }
+    s_model.close();
+    try { s_model.predict(1.0, 0.0); throw genann.ModelError("live"); }
+    catch (genann.ModelError v_closed) { if (v_closed.v_reason != "closed") { rethrow; } }
+    print("10000 predictions ms " + v_ms.toString() + " " + v_elapsed.toString());
+}

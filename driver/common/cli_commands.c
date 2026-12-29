@@ -47,7 +47,7 @@ static int doctor(MeoProbe probe) {
         {"LLD", "llvm/bin/ld.lld", 1, 1},
 #endif
 #ifdef _WIN32
-        {"MinGW", "mingw/x86_64-w64-mingw32/include/stdio.h", 0, 1},
+        {"MinGW", "mingw/include/stdio.h", 0, 1},
 #endif
         {"debugger", "lldb-dap", 2, 0},
         {"binding tool", "meo-bind", 3, 0},
@@ -57,10 +57,19 @@ static int doctor(MeoProbe probe) {
     version();
     int failed = 0;
     for (int i = 0; checks[i].name; ++i) {
-        int ok = probe(checks[i].path, checks[i].search);
+        const char *path = checks[i].path;
+        int ok = probe(path, checks[i].search);
+#ifdef _WIN32
+        /* Older toolchains put the headers under the target triple. */
+        if (!ok && !strcmp(path, "mingw/include/stdio.h")) {
+            const char *target = "mingw/x86_64-w64-mingw32/include/stdio.h";
+            ok = probe(target, 0);
+            if (ok) path = target;
+        }
+#endif
         if (!ok && checks[i].required) failed = 1;
         printf("%s %s (%s)\n", ok ? "OK" : checks[i].required ? "MISSING" : "OPTIONAL",
-               checks[i].name, checks[i].path);
+               checks[i].name, path);
     }
     if (failed) fputs("Restore the matching Meo installation or toolchain.\n", stderr);
     return failed;

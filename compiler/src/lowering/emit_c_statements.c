@@ -19,16 +19,16 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
     if (ctx->debug_tasks)
         fputs("#ifdef MEO_DEBUG_TASKS\n    meo_function_exception.debug_frame[2] = 0;\n#endif\n", ctx->output);
     if (!meo_context->current_this_live)
-        fputs("#ifdef MEO_TASKS\n    meo_task_poll();\n#endif\n", ctx->output);
+        fputs("#ifdef MEO_TASKS\n    if (MEO_TASK_FRAME) meo_task_poll();\n#endif\n", ctx->output);
     else
-        fputs("#ifdef MEO_TASKS\n    meo_task_checkpoint();\n#endif\n", ctx->output);
+        fputs("#ifdef MEO_TASKS\n    if (MEO_TASK_FRAME) meo_task_checkpoint();\n#endif\n", ctx->output);
     for (Statement *s = body; s; s = s->next) {
         ctx->current_statement = s;
         locate(s->token);
         emit_c_debug_statement_begin(ctx, s);
         if (s->kind != WHILE && s->token.line > 0)
             fprintf(ctx->output, "    meo_source_line = %d;\n", s->token.line);
-        fputs("#ifdef MEO_TASKS\n    meo_task_checkpoint();\n#endif\n", ctx->output);
+        fputs("#ifdef MEO_TASKS\n    if (MEO_TASK_FRAME) meo_task_checkpoint();\n#endif\n", ctx->output);
         FlowRoutes nested = FLOW_NEXT;
         StatementKind kind = s->kind;
         if (kind == OBSERVE && !s->list_type && s->class_name.generic_type) {
@@ -140,7 +140,7 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
         emit_c_debug_statement_end(ctx);
         emit_c_debug_locals_sync(ctx, s, last, 0);
         routes = flow_append(routes, kind, nested);
-        fputs("#ifdef MEO_TASKS\n    meo_co_checkpoint();\n#endif\n"
+        fputs("#ifdef MEO_TASKS\n    if (MEO_TASK_FRAME) meo_co_checkpoint();\n#endif\n"
               "#ifdef MEO_RUNTIME_VALIDATE\n"
               "    meo_validate_runtime(1);\n"
               "#endif\n", ctx->output);

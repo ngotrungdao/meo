@@ -1,0 +1,11 @@
+[package]
+name = "sdl"
+kind = "library"
+
+[native]
+source = "native/bridge.h"
+headers = ["native/bridge.h", "native/version.h"]
+units = ["native/bridge.c"]
+include_dirs = ["sdk/include"]
+libraries = ["sdk/@LIB@"]
+linked_symbols = ["SDL_GetVersion"]

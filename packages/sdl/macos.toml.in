@@ -1,0 +1,7 @@
+[package]
+name = "sdl"
+kind = "library"
+
+[native]
+headers = ["native/bridge.h", "native/version.h"]
+libraries = ["sdk/libmeosdl.dylib", "sdk/@LIB@"]

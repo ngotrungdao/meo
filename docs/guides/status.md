@@ -2,9 +2,63 @@
 
 > **Status:** current · **Authority:** current implementation status · **Owner:** language implementation
 
-See [standard library foundations](standard-foundations.md) and the
+See the [local 0.1.0 candidate](release-0.1.0.md) for compatibility and
+release blockers. See [standard library foundations](standard-foundations.md) and the
 [Wave A](wave-a.md), [Wave B](wave-b.md) and [Wave C](wave-c.md) package guides for APIs, host dependencies and limits.
 [Phase 23](phase-23.md) adds numeric spellings and ownership and generic diagnostics.
+The [Phase 25B library experiment](mobile-libraries.md) runs one Meo
+library on three desktop hosts, Android Emulator and iOS Simulator.
+Device execution, Android task stacks and mobile TLS remain open.
+The [Phase 25C SDL3 desktop preview](sdl.md) adds a separately staged
+external package for scoped windows, display changes, copied input events,
+text, clipboard and scaled software drawing. Windows own their RGBA and
+BGRA textures. Tests cover simulated renderer loss and recreation. The
+bounded lake example ran with Windows, X11 through WSL and Cocoa video
+drivers. The [desktop baseline](sdl.md#desktop-performance) covers startup,
+idle CPU, frame times, executable size and peak memory.
+The [Phase 25D Nuklear package](nuklear.md) builds a headless interface,
+checks input and layout, and hands copied indexed triangles to an external
+renderer. The package has no SDL dependency.
+The [Phase 25E workbench](workbench.md) combines the two packages on
+desktop. The [mobile workbench](mobile-workbench.md) runs on Android
+x86_64 Emulator and iOS arm64 Simulator with touch, virtual keyboards
+and clipboard checks. Android arm64 is packaged. Physical-device
+execution and store distribution remain unverified.
+The [Phase 25F.1 data list](nuklear.md#selectable-data-lists) adds
+selectable labels, aligned text, mixed column widths and a visible row
+range for large lists. The [Phase 25F.2 form controls](nuklear.md#editing-and-forms)
+add multiple caller-owned text fields, keyboard focus, selection, commit
+and cancellation, numeric properties and sliders, and an RGBA picker.
+The [desktop API](nuklear.md#desktop-panels-and-navigation) adds named
+panels, flexible layouts, menus and keyboard navigation. The
+[Records view](workbench.md#records) demonstrates a sortable, filtered
+table. Scoped button styles, clipped drawing and caller-supplied stroke
+fonts complete the [25F application inventory](nuklear.md#application-coverage).
+The [25G review](../roadmap.md#phase-25g--nuklear-application-readiness)
+tracks incomplete operations, missing features and clean installation.
+The [desktop starter](gui-starter.md) packages Nuklear, SDL3 and
+their Meo integration together for offline project creation.
+The [interaction API](nuklear.md#interaction-and-keyboard-focus) adds
+frame input queries, disabled scopes, keyboard traversal between controls,
+panel visibility, group scrolling and local coordinate transforms.
+The [controls and styling API](nuklear.md#controls-and-styling) adds
+selectable trees, icon menus, links, repeat buttons, knobs, chart events,
+palettes, cursors, texture regions and nine-slice drawing.
+The optional desktop [OpenType package](nuklear.md#opentype-lines) renders
+TTF and OTF captions with script shaping and bidirectional ordering.
+The [paragraph editor](nuklear.md#editable-opentype-text) supports visual
+selection, wrapping and composition. Ordinary fields use a scalar atlas.
+The [application examples](application-validation.md) combine SQLite, GUI
+and bounded HTTP handling, and compare Meo inference with Genann.
+The [Phase 26.1 search CLI](../../examples/regex_search/README.md)
+searches bounded UTF-8 directory trees, reuses a compiled pattern across files
+and supports JSON, timing and cooperative cancellation.
+The [Phase 26.2 REST client](../../examples/rest_client/README.md)
+posts JSON and downloads binary responses with a single transfer deadline.
+It publishes a file only after a complete 2xx response. Project checks
+retain the native release contract when a resource transfers into a local
+from a field, function or method.
+
 New installations build
 `meo-bind` from [Meo sources](../../tools/bind/meo/README.md). The historical
 C++ tool remains available for comparison and rollback.

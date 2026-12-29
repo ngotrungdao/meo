@@ -1,0 +1,82 @@
+module rest_client;
+import std.cli;
+import std.console;
+import std.filesystem;
+import std.http;
+import std.json;
+import std.process;
+
+string usage() {
+    return "usage rest_client [options] get URL OUTPUT\n" +
+           "      rest_client [options] post URL MESSAGE_FILE OUTPUT\n" +
+           "  --token-file FILE   Read one bearer token for HTTPS\n" +
+           "  --ca FILE           Use a trusted CA file for HTTPS\n" +
+           "  --timeout-ms N      Total transfer deadline, default 10000 ms\n";
+}
+
+string token(string v_path) {
+    string v_value = filesystem.readText(v_path, 2048);
+    if (v_value.endsWith("\n")) { v_value = v_value.trimSuffix("\n").trimSuffix("\r"); }
+    string v_core = v_value.trimRight("=");
+    if (v_core == "" || v_core.trimChars("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~+/") != "") {
+        throw RequestError("invalid bearer token file");
+    }
+    return v_value;
+}
+
+void fail(string v_message) {
+    process.setExitCode(2);
+    console.writeError(v_message + "\n");
+}
+
+void main() {
+    string v_file = "";
+    try {
+        cli.Parser s_args = new cli.Parser("rest_client");
+        s_args.command("get");
+        s_args.command("post");
+        s_args.option("token-file", "", false, false, null);
+        s_args.option("ca", "", false, false, null);
+        s_args.option("timeout-ms", "", false, false, "10000");
+        s_args.parse();
+        if (s_args.wantsHelp()) { console.write(usage()); return; }
+        bool v_post = s_args.selected() == "post";
+        if ((v_post && s_args.size() != 3) || (!v_post && s_args.size() != 2)) {
+            throw cli.CliError("arguments");
+        }
+        int64 v_timeout = (s_args.value("timeout-ms", 0) ?? "").tryParseInt64() ?? 0;
+        if (v_timeout < 1 || v_timeout > 2147483647) { throw RequestError("invalid timeout"); }
+        string v_ca = s_args.value("ca", 0) ?? "";
+        if (v_ca == "" && s_args.count("ca") != 0) { throw RequestError("empty CA path"); }
+        string v_token = "";
+        if (s_args.count("token-file") != 0) {
+            v_file = s_args.value("token-file", 0) ?? "";
+            v_token = token(v_file);
+        }
+        string v_body = "";
+        if (v_post) {
+            v_file = s_args.argument(1);
+            v_body = messageBody(filesystem.readText(v_file, 8192));
+        }
+        Request v_request = Request(s_args.argument(0), v_ca, v_token, v_timeout);
+        v_file = s_args.argument(s_args.size() - 1);
+        http.Client s_client = new http.Client();
+        Reply v_reply = exchange(s_client, v_request, v_body, v_file);
+        s_client.stop();
+        console.write("HTTP " + v_reply.v_status.toString() + " " + v_reply.v_size.toString() + " bytes\n");
+    } catch (cli.CliError v_cli) {
+        process.setExitCode(2);
+        console.writeError(usage());
+    } catch (RequestError v_requestError) {
+        fail(v_requestError.v_reason);
+    } catch (http.HttpError v_http) {
+        if (v_http.v_stage == "timeout") { process.setExitCode(124); console.writeError("request timed out\n"); }
+        else { fail("HTTP error " + v_http.v_stage + " " + v_http.v_code.toString()); }
+    } catch (json.JsonError v_json) {
+        fail("JSON error " + v_json.v_reason);
+    } catch (filesystem.FileError v_io) {
+        string v_detail = "file error " + v_io.v_operation + " " + v_io.v_code.toString() + " " + v_file;
+        if (v_io.v_closeFailed) { v_detail = v_detail + " close " + v_io.v_closeCode.toString(); }
+        fail(v_detail);
+    } catch (process.ProcessError v_process) { fail("argument error " + v_process.v_operation); }
+}

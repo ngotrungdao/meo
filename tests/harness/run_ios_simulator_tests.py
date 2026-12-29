@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import uuid
 import subprocess
 import tempfile
 import time
@@ -107,6 +108,15 @@ def main():
         if missing_provider.returncode == 0 or app.exists():
             raise RuntimeError("iOS native declaration linked without a provider")
         command += ["--native-source", native_source, source]
+        app.mkdir()
+        malformed = app / "Info.plist"
+        malformed.write_bytes(b"invalid bundle")
+        refused = subprocess.run(command, cwd=root, env=env, text=True, capture_output=True, timeout=180)
+        if (not refused.returncode or "refusing to replace non-Meo app bundle" not in refused.stderr
+                or malformed.read_bytes() != b"invalid bundle"):
+            raise RuntimeError("malformed app was not preserved: " + refused.stderr)
+        malformed.unlink()
+        app.rmdir()
         run(command, root, env=env)
         run(command, root, env=env)
         if not app.is_dir():
@@ -118,13 +128,19 @@ def main():
                 info.get("CFBundleSupportedPlatforms") != ["iPhoneSimulator"]):
             raise RuntimeError(f"unexpected iOS app metadata: {info!r}")
 
+        # Keep the installed test distinct from any pre-existing smoke app.
+        info["CFBundleIdentifier"] += "-" + uuid.uuid4().hex
+        (app / "Info.plist").write_bytes(plistlib.dumps(info))
         run(["codesign", "--force", "--deep", "--sign", "-", "--timestamp=none", app], root)
         try:
             if booted_here:
                 run(["xcrun", "simctl", "boot", device["udid"]], root)
             run(["xcrun", "simctl", "bootstatus", device["udid"], "-b"], root)
             run(["xcrun", "simctl", "install", device["udid"], app], root)
-            output = launch_with_console(device["udid"], info["CFBundleIdentifier"], root)
+            try:
+                output = launch_with_console(device["udid"], info["CFBundleIdentifier"], root)
+            finally:
+                run(["xcrun", "simctl", "uninstall", device["udid"], info["CFBundleIdentifier"]], root)
             lines = output.splitlines()
             if "42" not in lines or "7" not in lines or lines.index("42") >= lines.index("7"):
                 raise RuntimeError(f"simulator app missed lifecycle output: {output!r}")

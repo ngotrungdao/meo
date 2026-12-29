@@ -411,6 +411,7 @@ static void meo_task_retire(MeoTask *task) {
 }
 static void meo_task_launch(MeoTaskHandle *handle, MeoOwner *environment, MeoTaskBody body,
                            size_t size, void (*drop)(void *)) {
+    if (!meo_current) MEO_STOP("task launch outside a running task");
     if (meo_active_runtime->coroutine_fatal || meo_current->co.outcome) {
         fputs("MEO cannot launch during task unwind\n", stderr); meo_cleanup_and_exit();
     }
@@ -446,6 +447,7 @@ static void meo_atomic_leave(void *slot) {
 #endif
 }
 static void meo_atomic_enter(MeoOwner *guard) {
+    if (!meo_current) MEO_STOP("atomic block outside a running task");
 #ifdef MEO_RUNTIME_VALIDATE
     if (!meo_current->atomic_depth) meo_current->atomic_start = clock();
 #endif
@@ -453,6 +455,7 @@ static void meo_atomic_enter(MeoOwner *guard) {
     meo_track_value(guard, meo_current, meo_atomic_leave, NULL);
 }
 static void meo_require_outside_atomic(void) {
+    if (!meo_current) MEO_STOP("operation outside a running task");
     if (meo_current->atomic_depth) {
         fputs("MEO operation prohibited in atomic block\n", stderr);
         meo_cleanup_and_exit();

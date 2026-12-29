@@ -12,9 +12,9 @@ struct MeoTlsChannel {
     long (*verified)(const void *);
 };
 static void tlsDispose(MeoTlsChannel *c) {
-    if (c->ssl) c->freeSession(c->ssl);
-    if (c->ctx) c->freeContext(c->ctx);
-    if (c->lib) dlclose(c->lib);
+    if (c->ssl) TLS_DROP(c->freeSession(c->ssl));
+    if (c->ctx) TLS_DROP(c->freeContext(c->ctx));
+    if (c->lib) TLS_CHECK_DROP(dlclose(c->lib) == 0);
     if (c->fd != TLS_INVALID) {
         if (close(c->fd) == 0) TLS_CHARGE(tlsClosed, 1);
     }
@@ -22,6 +22,7 @@ static void tlsDispose(MeoTlsChannel *c) {
 static int tlsInit(const MeoTlsOwner *o, MeoTlsChannel *c) {
     c->lib = dlopen("libssl.so.3", RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE);
     if (!c->lib) return -7;
+    TLS_REF();
     const void *(*method)(void);
     void *(*context)(const void *), *(*session)(void *);
     int (*roots)(void *), (*load)(void *, const char *, const char *);
@@ -53,9 +54,11 @@ static int tlsInit(const MeoTlsOwner *o, MeoTlsChannel *c) {
 #undef TLS_LOAD
     c->ctx = context(method());
     if (!c->ctx) return -7;
+    TLS_REF();
     verify(c->ctx, 1, NULL);
     if ((o->ca[0] ? load(c->ctx, o->ca, NULL) : roots(c->ctx)) != 1) return -160;
     c->ssl = session(c->ctx);
+    if (c->ssl) TLS_REF();
     if (!c->ssl || !setFd(c->ssl, c->fd) || !ctrl(c->ssl, 123, 0x303, NULL)) return -7;
     unsigned char addr[16];
     if (inet_pton(AF_INET, o->host, addr) || inet_pton(AF_INET6, o->host, addr)) {

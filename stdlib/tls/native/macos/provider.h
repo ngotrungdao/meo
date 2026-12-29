@@ -19,11 +19,11 @@ static void tlsDispose(MeoTlsChannel *c) {
         nw_release(c->connection);
         TLS_CHARGE(tlsClosed, 1);
     }
-    if (c->queue) dispatch_release(c->queue);
-    if (c->ready) dispatch_release(c->ready);
-    if (c->stopped) dispatch_release(c->stopped);
-    if (c->done) dispatch_release(c->done);
-    if (c->roots) CFRelease(c->roots);
+    if (c->queue) TLS_DROP(dispatch_release(c->queue));
+    if (c->ready) TLS_DROP(dispatch_release(c->ready));
+    if (c->stopped) TLS_DROP(dispatch_release(c->stopped));
+    if (c->done) TLS_DROP(dispatch_release(c->done));
+    if (c->roots) TLS_DROP(CFRelease(c->roots));
 }
 static int tlsMacWait(MeoTlsChannel *c, dispatch_semaphore_t event, void *cancel) {
     while (dispatch_semaphore_wait(event, dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_MSEC))) {
@@ -45,10 +45,12 @@ static int tlsMacRoots(MeoTlsChannel *c, const char *path) {
     if (!valid || !n) return 0;
     CFDataRef data = CFDataCreate(NULL, bytes, n);
     if (!data) return 0;
+    TLS_REF();
     SecExternalFormat format = kSecFormatX509Cert;
     SecExternalItemType kind = kSecItemTypeCertificate;
     OSStatus result = SecItemImport(data, NULL, &format, &kind, 0, NULL, NULL, &c->roots);
-    CFRelease(data);
+    if (c->roots) TLS_REF();
+    TLS_DROP(CFRelease(data));
     return result == errSecSuccess && c->roots && CFArrayGetCount(c->roots) > 0;
 }
 static int tlsMacStart(const MeoTlsOwner *o, MeoTlsChannel *c, void *cancel) {
@@ -56,32 +58,40 @@ static int tlsMacStart(const MeoTlsOwner *o, MeoTlsChannel *c, void *cancel) {
     c->ready = dispatch_semaphore_create(0);
     c->stopped = dispatch_semaphore_create(0);
     c->done = dispatch_semaphore_create(0);
+    if (c->queue) TLS_REF();
+    if (c->ready) TLS_REF();
+    if (c->stopped) TLS_REF();
+    if (c->done) TLS_REF();
     if (!c->queue || !c->ready || !c->stopped || !c->done) return -7;
     if (*o->ca && !tlsMacRoots(c, o->ca)) return -160;
     nw_endpoint_t endpoint = nw_endpoint_create_host(o->host, o->service);
     if (!endpoint) return -6;
+    TLS_REF();
     nw_parameters_configure_protocol_block_t setup = NW_PARAMETERS_DISABLE_PROTOCOL;
     if (o->secure) setup = NW_PARAMETERS_DEFAULT_CONFIGURATION;
     nw_parameters_configure_protocol_block_t custom = ^(nw_protocol_options_t opts) {
         sec_protocol_options_t options = nw_tls_copy_sec_protocol_options(opts);
+        TLS_REF();
         sec_protocol_options_set_verify_block(options, ^(sec_protocol_metadata_t metadata,
                 sec_trust_t trust, sec_protocol_verify_complete_t complete) {
             SecTrustRef ref = sec_trust_copy_ref(trust);
+            if (ref) TLS_REF();
             bool ok = ref && !SecTrustSetAnchorCertificates(ref, c->roots) &&
                 !SecTrustSetAnchorCertificatesOnly(ref, true) && SecTrustEvaluateWithError(ref, NULL);
-            if (ref) CFRelease(ref);
+            if (ref) TLS_DROP(CFRelease(ref));
             complete(ok);
         }, c->queue);
-        sec_release(options);
+        TLS_DROP(sec_release(options));
     };
     if (c->roots) setup = custom;
     nw_parameters_t params = nw_parameters_create_secure_tcp(setup, NW_PARAMETERS_DEFAULT_CONFIGURATION);
     if (params) {
+        TLS_REF();
         c->connection = nw_connection_create(endpoint, params);
         if (c->connection) TLS_CHARGE(tlsOpened, 1);
-        nw_release(params);
+        TLS_DROP(nw_release(params));
     }
-    nw_release(endpoint);
+    TLS_DROP(nw_release(endpoint));
     if (!c->connection) return -7;
     nw_connection_set_queue(c->connection, c->queue);
     nw_connection_set_state_changed_handler(c->connection, ^(nw_connection_state_t state, nw_error_t error) {
@@ -112,11 +122,12 @@ static int tlsExecute(const MeoTlsOwner *o, MeoTlsChannel *c, uint8_t *data, voi
                     const void *bytes = NULL;
                     size_t size = 0;
                     dispatch_data_t flat = dispatch_data_create_map(chunk, &bytes, &size);
+                    if (flat) TLS_REF();
                     if (flat && size <= (size_t)o->count) {
                         if (size) memcpy(data, bytes, size);
                         c->result = (int)size;
                     }
-                    if (flat) dispatch_release(flat);
+                    if (flat) TLS_DROP(dispatch_release(flat));
                 } else if (final) c->result = 0;
             }
             dispatch_semaphore_signal(c->done);
@@ -126,6 +137,7 @@ static int tlsExecute(const MeoTlsOwner *o, MeoTlsChannel *c, uint8_t *data, voi
         if (o->action == 2) {
             body = dispatch_data_create(data, o->count, NULL, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
             if (!body) return -7;
+            TLS_REF();
         }
         nw_connection_send(c->connection, body,
             body ? NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT : NW_CONNECTION_FINAL_MESSAGE_CONTEXT,
@@ -133,7 +145,7 @@ static int tlsExecute(const MeoTlsOwner *o, MeoTlsChannel *c, uint8_t *data, voi
                 c->result = error ? -6 : o->count;
                 dispatch_semaphore_signal(c->done);
             });
-        if (body) dispatch_release(body);
+        if (body) TLS_DROP(dispatch_release(body));
     }
     return tlsMacWait(c, c->done, cancel) ? c->result : -6;
 }

@@ -1,0 +1,142 @@
+# Classification | Context methods | Application behavior or missing capability | NK_API names (omit nk_)
+# Lifecycle
+route | close clear | Context owns storage and releases it in dependency order | clear free init_fixed
+private | - | Allocators and opaque callback state stay inside the adapter | init init_custom init_default set_user_data
+# Input
+route | beginInput endInput | Bracket event delivery | input_begin input_end
+route | pointer mouse wheel scroll | Deliver pointer, button and scroll events | input_button input_motion input_scroll
+route | unicode | Decode to scalars before submission | input_char input_glyph input_unicode
+route | key keyState | Logical keys with independent down, pressed and released state | input_key input_is_key_pressed input_is_key_down input_is_key_released
+route | pointerState hitTest | Inspect movement, press and release positions, held origin, hover and release edges | input_any_mouse_click_in_rect input_has_mouse_click input_has_mouse_click_down_in_rect input_has_mouse_click_in_button_rect input_has_mouse_click_in_rect input_is_mouse_click_down_in_rect input_is_mouse_click_in_rect input_is_mouse_down input_is_mouse_hovering_rect input_is_mouse_hovering_still_rect input_is_mouse_moved input_is_mouse_pressed input_is_mouse_prev_hovering_rect input_is_mouse_released input_mouse_clicked
+route | hitTest hoverDelay | Caller advances a value timer with optional movement reset and click suppression | input_is_mouse_hovering_delay_rect input_is_mouse_hovering_still_delay_clicked_rect input_is_mouse_hovering_still_delay_rect
+# Windows
+route | beginWindow beginPanel end | Logical windows with paired ends | begin end
+partial | beginPanel | Title doubles as identity | begin_titled
+route | closeWindow isClosed | Close and query named panel | window_close window_is_closed
+route | collapse isCollapsed | Conditional collapse uses a Meo branch | window_collapse window_collapse_if window_is_collapsed
+route | isFocused focusWindow | Query or change active named panel | window_is_active window_set_focus
+route | hasFocus windowHovered anyWindowHovered | Current and global hover, current focus | window_has_focus window_is_any_hovered window_is_hovered
+route | isHidden showWindow | Visibility uses a Meo branch for conditional changes | window_is_hidden window_show window_show_if
+route | windowBounds | Read position and dimensions from a value | window_get_bounds window_get_height window_get_position window_get_size window_get_width
+partial | setWindowBounds | Replacing a single component requires the other bounds | window_set_position window_set_size
+route | setWindowBounds | Replace panel rectangle | window_set_bounds
+route | windowScroll scrollOffset | Both axes or vertical offset alone | window_get_scroll
+route | scrollTo | Set both axes | window_set_scroll
+route | contentBounds | Origin and size of the content rectangle | window_get_content_region window_get_content_region_max window_get_content_region_min window_get_content_region_size
+private | - | Borrowed window and panel pointers | window_find window_get_panel
+partial | beginCanvas | Drawing limited to a clipped cell | window_get_canvas
+# Layout
+route | begin end | Group scope | group_begin group_end
+route | beginGroup groupScroll scrollGroupTo end | Stable ID with value offsets before and after a group | group_begin_titled group_get_scroll group_scrolled_begin group_scrolled_end group_scrolled_offset_begin group_set_scroll
+route | row | Equal dynamic or fixed widths | layout_row_dynamic layout_row_static
+partial | columns ratios | Caller supplies all columns before placing cells | layout_row layout_row_begin layout_row_end layout_row_push
+route | columns | Mixed fixed and flexible cells | layout_row_template_begin layout_row_template_end layout_row_template_push_dynamic layout_row_template_push_static
+partial | minimumColumns | Distributes surplus across minima without mixed variable templates | layout_row_template_push_variable
+route | minimumRow pixelRatio | Scoped row minimum and fraction of available content width | layout_ratio_from_pixel layout_reset_min_row_height layout_set_min_row_height
+partial | beginFree place end | Pixel rectangles only | layout_space_begin layout_space_end layout_space_push
+route | freeBounds toLocal toScreen | Convert rectangles or zero-size points in a free layout | layout_space_bounds layout_space_rect_to_local layout_space_rect_to_screen layout_space_to_local layout_space_to_screen
+route | spacing | Skip cells | spacer spacing
+partial | bounds | Peek at the next cell rectangle | layout_widget_bounds widget_bounds widget_height widget_position widget_size widget_width
+partial | beginCanvas | Reserves a drawing cell without arbitrary widget state | widget
+route | beginDisabled end | Nested scopes restore the previous state | widget_disable_begin widget_disable_end
+route | anyItemActive widgetHit | Window activity and clipped next-cell queries | item_is_any_active widget_has_mouse_click_down widget_is_hovered widget_is_mouse_clicked
+# Lists
+route | beginList end | Visible range and paired end | list_view_begin list_view_end
+route | selectable | Caller keeps selection and passes Meo text | select_label select_text selectable_label selectable_text
+route | imageSelectable symbolSelectable | Image and symbol selection rows | select_image_label select_image_text select_symbol_label select_symbol_text selectable_image_label selectable_image_text selectable_symbol_label selectable_symbol_text
+route | beginTree end | Identified tree nodes | tree_pop tree_push_hashed
+route | beginImageTree beginStateTree beginImageStateTree beginSelectableTree beginSelectableImageTree end | Nodes with caller selection, icons or external expansion state | tree_element_image_push_hashed tree_element_pop tree_element_push_hashed tree_image_push_hashed tree_state_image_push tree_state_pop tree_state_push
+# Popups
+route | begin dismiss end | Label combo scope | combo_begin_label combo_begin_text combo_close combo_end
+partial | begin menuItem end | Build choices explicitly from Meo values | combo combo_callback combo_separator combo_string combobox combobox_callback combobox_separator combobox_string
+route | beginColorCombo beginImagePopup beginSymbolPopup end | Color, image and symbol combo triggers | combo_begin_color combo_begin_image combo_begin_image_label combo_begin_image_text combo_begin_symbol combo_begin_symbol_label combo_begin_symbol_text
+route | beginContextMenu dismiss end | Context menu scope | contextual_begin contextual_close contextual_end
+route | beginMenuBar end | Menu bar scope | menubar_begin menubar_end
+route | begin dismiss end | Label menu scope | menu_begin_label menu_begin_text menu_close menu_end
+partial | beginImagePopup beginSymbolPopup end | Icon or left-aligned label and icon in a menu trigger | menu_begin_image menu_begin_image_label menu_begin_image_text menu_begin_symbol menu_begin_symbol_label menu_begin_symbol_text
+partial | menuItem navigate | Label items with keyboard navigation and fixed presentation | combo_item_label combo_item_text contextual_item_label contextual_item_text menu_item_label menu_item_text
+route | imageMenuItem symbolMenuItem navigate | Aligned icon items with keyboard and pointer activation | combo_item_image_label combo_item_image_text combo_item_symbol_label combo_item_symbol_text contextual_item_image_label contextual_item_image_text contextual_item_symbol_label contextual_item_symbol_text menu_item_image_label menu_item_image_text menu_item_symbol_label menu_item_symbol_text
+partial | beginDialog dismiss end | Single static dialog level | popup_begin popup_close popup_end
+route | popupScroll scrollPopupTo | Popup scroll position | popup_get_scroll popup_set_scroll
+route | tooltip | Immediate tooltip with Meo formatted text | tooltip tooltipf tooltipfv
+route | hoverDelay delayedTooltip beginTooltip end | Caller-timed, offset and custom tooltips | do_tooltip do_tooltip_delay do_tooltip_delay_clicked tooltip_begin tooltip_begin_offset tooltip_end tooltip_offset tooltipf_offset tooltipfv_offset
+# Labels
+route | label alignedLabel | Meo strings and interpolation | label labelf labelfv text
+route | wrappedLabel | Wrap Meo string | label_wrap labelf_wrap labelfv_wrap text_wrap
+partial | pushStyle label wrappedLabel end | Scoped RGB text overrides | label_colored label_colored_wrap labelf_colored labelf_colored_wrap labelfv_colored labelfv_colored_wrap text_colored text_wrap_colored
+partial | label | Format values in Meo | value_bool value_color_byte value_color_float value_color_hex value_float value_int value_uint
+partial | link | Aligned links with three colors and three underline modes, no raw style access | link_label link_label_colored link_label_hover_underline link_label_no_underline link_label_styled link_label_underline link_text link_text_colored link_text_hover_underline link_text_no_underline link_text_styled link_text_underline
+# Buttons
+route | button focusButton | Text buttons with optional keyboard focus and activation | button_label button_text
+route | symbolButton | Optional label with a supported symbol | button_symbol button_symbol_label button_symbol_text
+route | imageButton | Registered icon with optional label | button_image button_image_label button_image_text
+partial | pushButtonStyle pushButtonLayout pushImageSkin pushHiddenSkin pushNineSliceSkin end | Scoped button skin, padding, alignment, ink and rounding | button_image_label_styled button_image_styled button_image_text_styled button_label_styled button_symbol_label_styled button_symbol_styled button_symbol_text_styled button_text_styled
+route | colorButton | Packed color swatch | button_color
+partial | repeatButton | Repeat scoped to a single text button | button_pop_behavior button_push_behavior button_set_behavior
+route | checkbox | Caller keeps checked value | check_label check_text checkbox_label checkbox_text
+partial | checkbox | Update flag masks in Meo | check_flags_label check_flags_text checkbox_flags_label checkbox_flags_text
+route | radio | Caller keeps radio selection | option_label option_text radio_label radio_text
+route | alignedCheckbox alignedRadio | Choose control and label alignment | check_text_align checkbox_label_align checkbox_text_align option_label_align option_text_align radio_label_align radio_text_align
+# Editing
+route | field edit | Explicit byte length and checked capacity | edit_string edit_string_zero_terminated
+route | focusField | Pass zero to clear focus | edit_focus edit_unfocus
+partial | field | Meo validates the resulting field using its own text, integer, decimal and hex rules | filter_default filter_decimal filter_float filter_hex
+route | field | Printable ASCII, binary and octal filters | filter_ascii filter_binary filter_oct
+private | - | Mutable native editor and its allocator stay inside the adapter | edit_buffer textedit_free textedit_init textedit_init_default textedit_init_fixed
+partial | key copySelection insertText | Editing commands target only the focused field | textedit_cut textedit_delete textedit_delete_selection textedit_paste textedit_select_all textedit_text
+route | field key | Eight bounded revisions for the active field | textedit_redo textedit_undo
+# Numbers
+route | intKnob floatKnob | Knobs with checked tick indices, heading and dead angle | knob_float knob_int
+partial | progress | Interactive progress with a returned value | prog progress
+route | intProperty | Integer property | property_int propertyi
+route | floatProperty | Floating property uses a double | property_double property_float propertyd propertyf
+partial | intSlider floatSlider slider | Checked linear ticks only | slide_float slide_int slider_float slider_int
+# Colors
+route | colorPicker | RGBA picker returns the packed value | color_pick color_picker
+route | packColor toRgba | Pack four bytes and convert in RGBA order | color_u32 rgb rgb_bv rgb_iv rgba rgba_bv rgba_iv rgba_u32
+route | toRgba fromRgba parseColor colorHex scaleColor | Normalized channels, saturating RGB scale and exact hexadecimal formats | color_cf color_d color_dv color_f color_fv color_hex_rgb color_hex_rgba rgb_cf rgb_f rgb_factor rgb_fv rgb_hex rgba_cf rgba_f rgba_fv rgba_hex
+route | toHsva fromHsva | Normalized channels with explicit alpha | color_hsv_b color_hsv_bv color_hsv_f color_hsv_fv color_hsv_i color_hsv_iv color_hsva_b color_hsva_bv color_hsva_f color_hsva_fv color_hsva_i color_hsva_iv colorf_hsva_f colorf_hsva_fv hsv hsv_bv hsv_f hsv_fv hsv_iv hsva hsva_bv hsva_colorf hsva_colorfv hsva_f hsva_fv hsva_iv
+# Charts
+route | chart chartSeries beginChart addChartSeries chartPoint end | Colored byte series with per-point feedback | chart_add_slot chart_add_slot_colored chart_begin chart_begin_colored chart_end chart_push chart_push_slot plot
+partial | chartPoint | Evaluate the data provider in Meo | plot_function
+# Style
+route | defaultStyle palette theme | Restore defaults or install a copied RGBA palette | style_default style_from_table
+partial | pushStyle pushButtonStyle end | Scoped subset of style properties | style_item_color style_pop_color style_pop_float style_pop_font style_pop_style_item style_push_color style_push_float style_push_font style_push_style_item
+partial | pushButtonLayout end | Scoped button alignment and padding | style_pop_flags style_pop_vec2 style_push_flags style_push_vec2
+partial | font bake bakeStrokes commitFont | Apply a package atlas | style_set_font
+route | styleColorName pushHiddenSkin pushImageSkin pushNineSliceSkin | Palette names and scoped button skins | style_get_color_by_name style_item_hide style_item_image style_item_nine_slice
+route | loadCursor setCursor showCursor | Load software cursors individually and select or hide them | style_hide_cursor style_load_all_cursors style_load_cursor style_set_cursor style_show_cursor
+# Fonts
+private | - | Native atlas allocation and cleanup belong to the owner | font_atlas_cleanup font_atlas_clear font_atlas_init font_atlas_init_custom font_atlas_init_default
+partial | bake bakeStrokes copyAtlas commitFont | Separate bitmap and stroke atlas protocol | font_atlas_bake font_atlas_begin font_atlas_end font_atlas_add_default
+partial | bakeStrokes | Contiguous caller-provided stroke ranges only | font_chinese_glyph_ranges font_cyrillic_glyph_ranges font_default_glyph_ranges font_korean_glyph_ranges
+partial | hasGlyph measure | Coverage and advance without borrowed glyph records | font_find_glyph
+partial | bakeGrid commitFont | Caller reads a face into typography and supplies a fixed grid, no arbitrary packing configuration | font_atlas_add font_atlas_add_from_file font_atlas_add_from_memory font_config
+gap | - | Compressed and base85 embedded font sources remain unsupported | font_atlas_add_compressed font_atlas_add_compressed_base85
+# Images
+route | registerImage image unregisterImage | Register whole textures by opaque identity | image image_id
+route | tintedImage drawImage | Tint an image in a row or canvas | image_color
+private | - | Native handle construction belongs to renderer | image_handle image_ptr
+route | registerTexture subImage removeSubImage drawNineSlice pushNineSliceSkin | Sized textures and shared regions with optional checked insets | nine_slice_handle nine_slice_id nine_slice_ptr sub9slice_handle sub9slice_id sub9slice_ptr subimage_handle subimage_id subimage_ptr
+partial | subImage | Caller records whether it created a region | image_is_subimage nine_slice_is_sub9slice
+# Canvas
+route | drawImage | Draw a registered texture | draw_image
+route | drawText | Draw text with the current atlas | draw_text
+route | drawEllipse | Filled or outlined ellipse | fill_circle stroke_circle
+route | drawRect drawRoundedRect | Filled or outlined rectangle with optional rounding | fill_rect stroke_rect
+route | drawLine | Straight segment | stroke_line
+partial | drawPath | Bounded open or closed outline with integer coordinates | stroke_polygon stroke_polyline
+partial | beginCanvas end | Clip to canvas and restore the previous scissor | push_scissor
+route | drawNineSlice drawArc drawGradient drawTriangle drawCurve divider | Slices, degree arcs, gradients, triangles, cubic curves and horizontal rules | draw_nine_slice fill_arc fill_rect_multi_color fill_triangle rule_horizontal stroke_arc stroke_curve stroke_triangle
+partial | fillPolygon | Strictly convex integer paths only | fill_polygon
+private | - | Callback command lifetime is outside the public frame contract | push_custom
+# Output
+route | convert | Produce a checked frame | convert
+route | batch copyVertices copyIndices | Iterate converted batches by index and copy frame data | _draw_begin _draw_end _draw_next
+private | - | Raw command traversal and mutable draw-list state stay inside the renderer | _begin _draw_list_begin _draw_list_end _draw_list_next _next draw_list_init draw_list_push_userdata draw_list_setup
+private | - | Low-level draw-list writes are internal, see Canvas for application geometry | draw_list_add_image draw_list_add_text draw_list_fill_circle draw_list_fill_poly_convex draw_list_fill_rect draw_list_fill_rect_multi_color draw_list_fill_triangle draw_list_path_arc_to draw_list_path_arc_to_fast draw_list_path_clear draw_list_path_curve_to draw_list_path_fill draw_list_path_line_to draw_list_path_rect_to draw_list_path_stroke draw_list_stroke_circle draw_list_stroke_curve draw_list_stroke_line draw_list_stroke_poly_line draw_list_stroke_rect draw_list_stroke_triangle
+# Utilities
+private | - | Internal buffer management | buffer_clear buffer_free buffer_info buffer_init buffer_init_default buffer_init_fixed buffer_mark buffer_memory buffer_memory_const buffer_push buffer_reset buffer_total
+private | - | Internal geometry, identity and hashing | get_null_rect handle_id handle_ptr murmur_hash rect rect_pos rect_size recta recti rectiv rectv triangle_from_direction vec2 vec2i vec2iv vec2v
+private | - | Internal C string storage | str_append_str_char str_append_str_runes str_append_str_utf8 str_append_text_char str_append_text_runes str_append_text_utf8 str_at_char str_at_char_const str_at_const str_at_rune str_clear str_delete_chars str_delete_runes str_free str_get str_get_const str_init str_init_default str_init_fixed str_insert_at_char str_insert_at_rune str_insert_str_char str_insert_str_runes str_insert_str_utf8 str_insert_text_char str_insert_text_runes str_insert_text_utf8 str_len str_len_char str_remove_chars str_remove_runes str_rune_at
+private | - | Internal string, parsing and Unicode helpers | strfilter stricmp stricmpn strlen strmatch_fuzzy_string strmatch_fuzzy_text strtod strtof strtoi utf_at utf_decode utf_encode utf_len

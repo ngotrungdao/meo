@@ -1,0 +1,8 @@
+[package]
+name = "genann"
+kind = "library"
+
+[native]
+source = "native/model.h"
+headers = ["native/model.h"]
+units = ["native/model.c"]

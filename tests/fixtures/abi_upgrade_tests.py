@@ -34,6 +34,10 @@ def main():
             # Private driver/config: never install a config in shared tooling.
             private_cc = root / "clang.exe"
             shutil.copyfile(cc, private_cc)
+            # The bundled Clang launcher delegates to its versioned sibling.
+            for sibling in cc.parent.glob("clang-[0-9]*.exe"):
+                shutil.copyfile(sibling, root / sibling.name)
+            env["PATH"] = str(cc.parent) + os.pathsep + env.get("PATH", "")
             resource = subprocess.run([str(cc), "--no-default-config", "-print-resource-dir"],
                                       check=True, capture_output=True, text=True).stdout.strip()
             (root / "clang.cfg").write_text(

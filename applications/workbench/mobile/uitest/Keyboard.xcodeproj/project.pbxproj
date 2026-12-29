@@ -1,0 +1,28 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    objectVersion = 56;
+    objects = {
+        111111111111111111111111 = {isa = PBXProject; buildConfigurationList = 111111111111111111111112;
+            compatibilityVersion = "Xcode 14.0"; developmentRegion = en;
+            mainGroup = 111111111111111111111114; targets = (111111111111111111111115,); };
+        111111111111111111111112 = {isa = XCConfigurationList; buildConfigurations = (111111111111111111111113,); defaultConfigurationName = Debug; };
+        111111111111111111111113 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {
+            SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 15.0; SWIFT_VERSION = 5.0;
+            CLANG_ENABLE_MODULES = YES; }; };
+        111111111111111111111114 = {isa = PBXGroup; children = (111111111111111111111116,111111111111111111111117,); sourceTree = "<group>"; };
+        111111111111111111111115 = {isa = PBXNativeTarget; name = Keyboard; productName = Keyboard;
+            productReference = 111111111111111111111117;
+            productType = "com.apple.product-type.bundle.ui-testing";
+            buildConfigurationList = 111111111111111111111118;
+            buildPhases = (111111111111111111111120,); dependencies = (); buildRules = (); };
+        111111111111111111111116 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keyboard.swift; sourceTree = "<group>"; };
+        111111111111111111111117 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = Keyboard.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+        111111111111111111111118 = {isa = XCConfigurationList; buildConfigurations = (111111111111111111111119,); defaultConfigurationName = Debug; };
+        111111111111111111111119 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {
+            PRODUCT_BUNDLE_IDENTIFIER = org.meo.Keyboard; PRODUCT_NAME = Keyboard; GENERATE_INFOPLIST_FILE = YES; TARGETED_DEVICE_FAMILY = 1; }; };
+        111111111111111111111120 = {isa = PBXSourcesBuildPhase; files = (111111111111111111111121,); };
+        111111111111111111111121 = {isa = PBXBuildFile; fileRef = 111111111111111111111116; };
+    };
+    rootObject = 111111111111111111111111;
+}

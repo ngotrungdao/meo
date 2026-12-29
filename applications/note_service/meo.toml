@@ -1,0 +1,7 @@
+[package]
+name = "note_service"
+kind = "application"
+
+[dependencies]
+notes = { path = "vendor/notes" }
+sqlite = { path = "vendor/sqlite" }

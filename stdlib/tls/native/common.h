@@ -6,10 +6,17 @@
 #ifdef MEO_TLS_AUDIT
 /* Worker and scheduler threads can update these counters concurrently. */
 static unsigned tlsOpened, tlsClosed, tlsStarted, tlsFinished;
+static unsigned tlsProviderRefs, tlsProviderDrops;
 static unsigned long long tlsBorrowed, tlsReturned;
 #define TLS_CHARGE(counter, amount) ((void)__atomic_fetch_add(&(counter), (amount), __ATOMIC_RELAXED))
+#define TLS_REF() TLS_CHARGE(tlsProviderRefs, 1)
+#define TLS_DROP(call) do { call; TLS_CHARGE(tlsProviderDrops, 1); } while (0)
+#define TLS_CHECK_DROP(ok) do { if (ok) TLS_CHARGE(tlsProviderDrops, 1); } while (0)
 #else
 #define TLS_CHARGE(counter, amount) ((void)0)
+#define TLS_REF() ((void)0)
+#define TLS_DROP(call) ((void)(call))
+#define TLS_CHECK_DROP(ok) ((void)(ok))
 #endif
 
 typedef struct MeoTlsChannel MeoTlsChannel;
@@ -30,7 +37,9 @@ static int tlsRunning(void *cancel) {
 #include <ws2tcpip.h>
 typedef SOCKET TlsSocket;
 #define TLS_INVALID INVALID_SOCKET
-#define tlsCloseSocket closesocket
+static void tlsWindowsClose(SOCKET fd) {
+    if (!closesocket(fd)) TLS_CHARGE(tlsClosed, 1);
+}
 #define TLS_AGAIN (WSAGetLastError() == WSAEWOULDBLOCK)
 #else
 #include <netdb.h>
@@ -76,10 +85,11 @@ static SOCKET tlsWindowsDial(struct addrinfo *it, void *cancel) {
             SOCKET fd = WSASocketW(target->ai_family, SOCK_STREAM, IPPROTO_TCP, NULL, 0,
                                    WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
             if (fd == INVALID_SOCKET) continue;
+            TLS_CHARGE(tlsOpened, 1);
             u_long on = 1;
-            if (ioctlsocket(fd, FIONBIO, &on)) { closesocket(fd); continue; }
+            if (ioctlsocket(fd, FIONBIO, &on)) { tlsWindowsClose(fd); continue; }
             if (!connect(fd, target->ai_addr, (int)target->ai_addrlen)) { winner = fd; break; }
-            if (!TLS_AGAIN) { closesocket(fd); continue; }
+            if (!TLS_AGAIN) { tlsWindowsClose(fd); continue; }
             pending[count++] = (WSAPOLLFD){fd, POLLWRNORM, 0};
             next = GetTickCount64() + 200;
         }
@@ -94,11 +104,11 @@ static SOCKET tlsWindowsDial(struct addrinfo *it, void *cancel) {
                 winner = fd;
                 break;
             }
-            closesocket(fd);
+            tlsWindowsClose(fd);
         }
         if (winner != INVALID_SOCKET) break;
     }
-    while (count) closesocket(pending[--count].fd);
+    while (count) tlsWindowsClose(pending[--count].fd);
     return winner;
 }
 #endif

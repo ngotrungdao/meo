@@ -1162,6 +1162,15 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                     Binding *source = find_local(factory->left->token.text);
                     require_resource_transfer(source, "NativeResource move requires transfer of a strong NativeResource local");
                     release = source->native_resource_release;
+                } else if (factory->left->kind == FIELD) {
+                    release = resolve_field(factory->left)->native_resource_release;
+                } else if (factory->left->kind == CALL || factory->left->kind == METHOD) {
+                    /* A transferred result carries its declared release contract.
+                       runAsync needs the pointee during analysis, before lowering. */
+                    Expression *input = factory->left;
+                    Function *callee = input->kind == CALL ? find_function_call(input) : lookup_result_method(input);
+                    if (callee)
+                        release = callee->result_release;
                 }
             }
             if (s->kind == OWN && (release || (owner && owner->constructor)))

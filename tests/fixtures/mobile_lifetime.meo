@@ -1,0 +1,50 @@
+import std.filesystem;
+import std.process;
+
+exception MobileFailure { int64 v_step; }
+class Pending {
+    Task<void> e_job;
+    static bool v_cleaned = false;
+}
+
+void lifecycle() {
+    // First use of a static cannot occur during cancellation cleanup.
+    Pending.v_cleaned = false;
+    Pending s_parent = new Pending();
+    Pending w_owner = s_parent;
+    s_parent.e_job = async {
+        try {
+            atomic { w_owner?.e_job = null; }
+        } finally { Pending.v_cleaned = true; }
+    };
+    yield(1);
+    if (s_parent.e_job != null || !Pending.v_cleaned) { throw MobileFailure(1); }
+    try {
+        filesystem.readText("/meo-no-such-directory/missing", 64);
+        throw MobileFailure(2);
+    } catch (filesystem.FileError v_denied) {}
+}
+
+void unavailableProcess(string v_expected, string v_program) {
+    List<string> s_args = new List<string>();
+    NativeBuffer s_input = new NativeBuffer(0);
+    NativeBuffer s_out = new NativeBuffer(8);
+    NativeBuffer s_err = new NativeBuffer(8);
+    s_out[0] = 42;
+    s_err[0] = 17;
+    try {
+        process.capture(v_program, s_args, ".", null, s_input, s_out, s_err, 5000);
+        throw MobileFailure(3);
+    } catch (process.ProcessError v_error) {
+        if (v_error.v_operation != v_expected || (v_expected == "unsupported" && v_error.v_code != 0) ||
+            s_out[0] != 42 || s_err[0] != 17) {
+            throw MobileFailure(4);
+        }
+    }
+    try {
+        process.ChildProcess s_child = new process.ChildProcess(v_program, s_args);
+        throw MobileFailure(5);
+    } catch (process.ProcessError v_start) {
+        if (v_start.v_operation != v_expected) { throw MobileFailure(6); }
+    }
+}

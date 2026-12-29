@@ -1,0 +1,109 @@
+extern "C" void mn_track();
+extern "C" int64 mn_inject();
+extern "C" void mn_retry();
+exception Interrupted {}
+
+void scoped(StorageMode v_mode) {
+    Context s_ctx = new Context(v_mode);
+    s_ctx.beginInput();
+    s_ctx.focusField(2);
+    s_ctx.mouse(6.0, 10.0, 0, false);
+    s_ctx.insertText("abc");
+    s_ctx.endInput();
+    if (s_ctx.beginWindow("Panel", 320, 240)) {
+        s_ctx.scrollGroupTo("Items", 0, 0);
+        s_ctx.row(140, 0, 1);
+        VisibleRows v_rows = s_ctx.beginList("Items", 24, 10000);
+        if (!v_rows.v_open) { throw UiError("list", -1); }
+        List<int64> s_widths = new List<int64>();
+        s_widths.add(0);
+        try { s_ctx.columns(25, s_widths); throw UiError("accepted mismatched height", -5); }
+        catch (UiError v_height) {
+            if (v_height.v_operation != "columns" || v_height.v_code != -2) { throw v_height; }
+        }
+        s_widths.add(64);
+        s_ctx.columns(24, s_widths);
+        s_ctx.selectable("Hello", Alignment.Left, true);
+        s_ctx.alignedLabel("1", Alignment.Right);
+        s_ctx.end(Scope.ListView);
+        s_ctx.row(26, 0, 2);
+        NativeBuffer s_first = new NativeBuffer(2);
+        NativeBuffer s_second = new NativeBuffer(8);
+        s_ctx.field(1, s_first, 0, FieldMode.ReadOnly, InputFilter.Text);
+        try { s_ctx.field(2, s_first, 0, FieldMode.SingleLine, InputFilter.Text); throw Interrupted(); }
+        catch (UiError v_full) {
+            if (v_full.v_operation != "field" || v_full.v_code != -3) { throw v_full; }
+        }
+        EditResult v_result = s_ctx.field(2, s_second, 0, FieldMode.Multiline, InputFilter.Text);
+        if (v_result.v_length != 3 || !v_result.v_active) { throw UiError("focus", -5); }
+        s_ctx.intProperty("Level", -10, -1, 10, 1, true);
+        s_ctx.floatProperty("Gain", -1.0, 0.25, 1.0, 0.01, true);
+        s_ctx.intSlider(-8, -4, 8, 2, true);
+        s_ctx.floatSlider(-1.0, 0.5, 1.0, 0.1, true);
+        s_ctx.colorPicker(255, true);
+        s_ctx.end(Scope.Window);
+    }
+    Frame v_frame = s_ctx.convert(1703936);
+    NativeBuffer s_bytes = new NativeBuffer(v_frame.v_vertices * 20);
+    if (s_ctx.copyVertices(v_frame, s_bytes) != s_bytes.count()) { throw UiError("copy", -5); }
+    s_ctx.clear();
+    NativeBuffer s_strokes = new NativeBuffer(5);
+    s_strokes[0] = 1;
+    s_strokes[3] = 255;
+    s_strokes[4] = 255;
+    Image v_font = s_ctx.bakeStrokes(s_strokes, 65, 1, 65, 16);
+    NativeBuffer s_pixels = new NativeBuffer(16384);
+    if (s_ctx.copyAtlas(v_font, s_pixels) != 16384) { throw UiError("atlas", -5); }
+    s_ctx.commitFont(v_font, true);
+    Image v_grid = s_ctx.bakeGrid(s_pixels, 65, 1, 65, 16);
+    s_ctx.commitFont(v_grid, false);
+    Image v_sheet = s_ctx.registerTexture(24, 24);
+    Image v_tile = s_ctx.subImage(v_sheet, 4, 4, 16, 16);
+    s_ctx.loadCursor(Cursor.Arrow, v_tile, 1, 1);
+    if (s_ctx.colorHex(4294967295, true) != "FFFFFFFF") { throw UiError("hex", -5); }
+    s_ctx.beginInput();
+    s_ctx.endInput();
+    if (s_ctx.beginWindow("Panel", 320, 240)) {
+        s_ctx.row(80, 0, 1);
+        if (s_ctx.beginGroup("Nested", "")) {
+            s_ctx.row(48, 0, 1);
+            VisibleRows v_inner = s_ctx.beginList("Interrupted", 20, 5);
+            if (!v_inner.v_open) { throw UiError("nested list", -1); }
+            s_ctx.beginDisabled();
+            s_ctx.pushStyle(255, 20);
+            s_ctx.pushNineSliceSkin(v_tile, Insets(2, 2, 2, 2));
+            s_ctx.row(20, 0, 1);
+            if (s_ctx.beginCanvas()) { s_ctx.drawLine(0.0, 0.0, 12.0, 12.0, 1, 255); }
+            throw Interrupted();
+        }
+    }
+    throw UiError("scope", -1);
+}
+void reject(StorageMode v_mode, string v_expected) {
+    try { scoped(v_mode); }
+    catch (UiError v_error) {
+        if (v_error.v_operation != v_expected || v_error.v_code != -3) { throw v_error; }
+        unsafe { mn_retry(); }
+        return;
+    }
+    throw UiError("missing rejection", -1);
+}
+void exercise() {
+    int64 v_site = 0;
+    unsafe { v_site = mn_inject(); }
+    if (v_site == 1) { reject(StorageMode.Fixed, "storage"); }
+    if (v_site == 2) { reject(StorageMode.Fixed, "open"); }
+    if (v_site == 3) { reject(StorageMode.Dynamic, "storage"); }
+    if (v_site == 4 || v_site == 5) { reject(StorageMode.Dynamic, "open"); }
+    if (v_site == 6) { reject(StorageMode.Dynamic, "convert"); }
+    if (v_site == 7) { reject(StorageMode.Fixed, "bakeStrokes"); }
+    if (v_site == 8) { reject(StorageMode.Dynamic, "bakeStrokes"); }
+    if (v_site == 9) { reject(StorageMode.Fixed, "bakeGrid"); }
+    if (v_site == 10) { reject(StorageMode.Dynamic, "bakeGrid"); }
+    try { scoped(StorageMode.Fixed); } catch (Interrupted v_first) {}
+    try { scoped(StorageMode.Dynamic); } catch (Interrupted v_second) {}
+}
+void main() {
+    unsafe { mn_track(); }
+    exercise();
+}

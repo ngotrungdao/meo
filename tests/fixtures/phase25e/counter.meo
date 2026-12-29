@@ -1,0 +1,28 @@
+module workbench;
+import std.console { print };
+import sdl;
+import nuklear as ui;
+import nuklear_sdl as gui;
+
+class Counter implements gui.View {
+    int64 v_count;
+    void layout(ui.Context w_ui, gui.Input v_input) {
+        w_ui?.row(34, 0, 2);
+        if (w_ui?.button("Add", true) == true || v_input.v_key == 32) {
+            this?.v_count = (this?.v_count ?? 0) + 1;
+        }
+        int64 v_value = this?.v_count ?? 0;
+        w_ui?.label(`Count ${v_value}`);
+    }
+}
+
+void main() {
+    gui.Session s_app = new gui.Session("Counter", 360, 160, true);
+    Counter s_counter = new Counter();
+    NativeBuffer s_text = new NativeBuffer(4096);
+    try {
+        sdl.Event v_event = s_app.nextEvent(0, s_text);
+        if (!s_app.frame(s_counter, v_event)) { throw gui.GuiError("early quit"); }
+        print("counter OK");
+    } finally { s_app.close(); }
+}

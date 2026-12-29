@@ -1,0 +1,34 @@
+extern "C" int64 mf_read(nativebuffer v_bytes, int64 v_capacity);
+extern "C" void mf_deny();
+extern "C" void mf_track();
+exception Unexpected {}
+void exercise() {
+    NativeBuffer s_data = new NativeBuffer(1048576);
+    int64 v_size = 0;
+    unsafe {
+        v_size = mf_read(s_data, s_data.count());
+        mf_deny();
+    }
+    try { Font s_fail = new Font(s_data, v_size); throw Unexpected(); }
+    catch (TextError v_open) { if (v_open.v_operation != "open") { throw v_open; } }
+    Font s_face = new Font(s_data, v_size);
+    Line v_first = s_face.render("abc سلام 123", 36, Direction.Auto);
+    unsafe { mf_deny(); }
+    try { s_face.render("abc", 24, Direction.Auto); throw Unexpected(); }
+    catch (TextError v_fail) { if (v_fail.v_code != -3) { throw v_fail; } }
+    s_face.copyPixels(v_first, s_data);
+    s_face.render("سلام", 24, Direction.Auto);
+    unsafe { v_size = mf_read(s_data, s_data.count()); }
+    s_face.fallback(s_data, v_size);
+    s_face.edit(Edit.Insert, "abc سلام", false, 0, 0, 20, 200, 96, s_data);
+    unsafe { mf_deny(); }
+    try { s_face.edit(Edit.Backspace, "", false, 0, 0, 20, 200, 96, s_data); throw Unexpected(); }
+    catch (TextError v_edit) { if (v_edit.v_code != -3) { rethrow; } }
+    if (s_face.value(false) != "abc سلام") { throw Unexpected(); }
+    NativeBuffer s_grid = new NativeBuffer(16 * 6 * 16 * 16 * 4);
+    s_face.grid(s_grid, 32, 95, 16);
+}
+void main() {
+    unsafe { mf_track(); }
+    exercise();
+}

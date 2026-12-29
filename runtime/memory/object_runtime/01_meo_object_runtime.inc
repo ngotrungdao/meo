@@ -193,8 +193,20 @@ static int meo_runtime_activate(MeoRuntimeState *runtime) { meo_active_runtime =
 #endif
 #define meo_owners (meo_active_runtime->owners)
 #define meo_static_owners (meo_active_runtime->static_owners)
+#if defined(MEO_TASKS) && defined(MEO_IOS_APP)
+/* A synchronous UIKit call owns its exception bookkeeping on the host
+   stack. It must never publish a fictitious running coroutine. */
+typedef struct { unsigned finally_depth; MeoAwaitTrace awaits; } MeoIosCallback;
+static MEO_RUNTIME_THREAD_LOCAL MeoIosCallback *meo_ios_host_callback;
+#define MEO_TASK_FRAME (!meo_ios_host_callback)
+#define MEO_FRAME_FIELD(field) (*(meo_ios_host_callback ? &meo_ios_host_callback->field : \
+                                  &meo_active_runtime->running_coroutine->field))
+#elif defined(MEO_TASKS)
+#define MEO_TASK_FRAME 1
+#define MEO_FRAME_FIELD(field) (meo_active_runtime->running_coroutine->field)
+#endif
 #ifdef MEO_TASKS
-#define meo_finally_depth (meo_active_runtime->running_coroutine->finally_depth)
+#define meo_finally_depth MEO_FRAME_FIELD(finally_depth)
 #else
 #define meo_finally_depth (meo_active_runtime->finally_depth)
 #endif
@@ -1046,7 +1058,7 @@ static void meo_print_trace(const MeoExceptionRecord *record) {
     if (trace->truncated) fputs("  ... older frames omitted\n", stderr);
 }
 #ifdef MEO_TASKS
-#define meo_await_trace (meo_active_runtime->running_coroutine->awaits)
+#define meo_await_trace MEO_FRAME_FIELD(awaits)
 static void meo_print_awaits(const MeoAwaitTrace *trace, MeoExceptionRecord *record) {
     size_t local = sizeof(trace->entries) / sizeof(trace->entries[0]);
     /* Only one coroutine runs in this runtime. Thread the retained sites

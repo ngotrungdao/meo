@@ -458,7 +458,7 @@ static const char *library_array_element_c_type(Type type, int header) {
                              collection_leaf_name(base_value_type(type)));
     StructType *structure = struct_for_type(type);
     if (type == TEXT)
-        return "meo_string_view";
+        return header ? "meo_string_view" : "MeoLibraryStringView";
     return structure ? (header ? library_struct_type(structure) :
                                   library_image_struct_type(structure)) :
                        library_scalar_type(type, header);
@@ -656,7 +656,7 @@ static void emit_input_check(FILE *out, Type type, const char *value) {
         emit_input_check(out, base_value_type(type), emit_c_format("%s.value", value));
         fputs("        }\n", out);
     } else if (type == TEXT) {
-        fprintf(out, "        { meo_string_view s = %s; size_t bad;\n"
+        fprintf(out, "        { MeoLibraryStringView s = %s; size_t bad;\n"
                      "          if ((!s.data && s.length) || s.length > INT64_MAX || s.length == SIZE_MAX ||\n"
                      "              s.length > UINTPTR_MAX - (uintptr_t)s.data || s.length > SIZE_MAX - *bytes ||\n"
                      "              !meo_string_valid_utf8((MeoString){(const char *)s.data, s.length, 0}, &bad)) return 0;\n"
@@ -1306,11 +1306,11 @@ void emit_c_library_exports(FILE *output, FILE *header) {
           prefix, prefix, prefix, prefix, prefix);
     emit_library_struct_declarations(output, 0);
     if (library_has_string_array())
-        fputs("typedef struct { const unsigned char *data; size_t length; } meo_string_view;\n"
+        fputs("typedef struct { const unsigned char *data; size_t length; } MeoLibraryStringView;\n"
               "static int meo_library_string_array_copy(MeoEmbeddedList *list, void **result) {\n"
               "    size_t count = list->count, total, bad;\n"
-              "    if (count > SIZE_MAX / sizeof(meo_string_view)) return MEO_LIBRARY_FAILED;\n"
-              "    total = count * sizeof(meo_string_view);\n"
+              "    if (count > SIZE_MAX / sizeof(MeoLibraryStringView)) return MEO_LIBRARY_FAILED;\n"
+              "    total = count * sizeof(MeoLibraryStringView);\n"
               "    for (size_t i = 0; i < count; ++i) {\n"
               "        MeoString s = *(MeoString *)meo_list_stored_at(list, i);\n"
               "        if (!meo_string_valid_utf8(s, &bad) || s.length > SIZE_MAX - total)\n"
@@ -1318,12 +1318,12 @@ void emit_c_library_exports(FILE *output, FILE *header) {
               "        total += s.length;\n"
               "    }\n"
               "    if (!total) { *result = NULL; return MEO_LIBRARY_OK; }\n"
-              "    meo_string_view *copy = malloc(total);\n"
+              "    MeoLibraryStringView *copy = malloc(total);\n"
               "    if (!copy) return MEO_LIBRARY_FAILED;\n"
               "    unsigned char *bytes = (unsigned char *)(copy + count);\n"
               "    for (size_t i = 0; i < count; ++i) {\n"
               "        MeoString s = *(MeoString *)meo_list_stored_at(list, i);\n"
-              "        copy[i] = (meo_string_view){s.length ? bytes : NULL, s.length};\n"
+              "        copy[i] = (MeoLibraryStringView){s.length ? bytes : NULL, s.length};\n"
               "        if (s.length) { memcpy(bytes, s.bytes, s.length); bytes += s.length; }\n"
               "    }\n"
               "    *result = copy; return MEO_LIBRARY_OK;\n"
@@ -1619,7 +1619,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                             index, index, index, index, index, index);
                 else if (element == TEXT)
                     fprintf(output, "    for (size_t check_%u = 0; check_%u < argument_%u_length; ++check_%u) {\n"
-                                    "        meo_string_view s = argument_%u[check_%u]; size_t bad;\n"
+                                    "        MeoLibraryStringView s = argument_%u[check_%u]; size_t bad;\n"
                                     "        if ((!s.data && s.length) || s.length == SIZE_MAX ||\n"
                                     "            s.length > UINTPTR_MAX - (uintptr_t)s.data ||\n"
                                     "            (uint64_t)s.length > INT64_MAX ||\n"
@@ -2031,7 +2031,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                         "                if (status == MEO_LIBRARY_OK) {\n"
                         "                    call_state->array_result_entry_%u->data = call_state->array_result_data_%u;\n"
                         "                    call_state->array_result_entry_%u->length = call_state->array_list_%u->count;\n"
-                        "                    call_state->array_result_entry_%u->element_size = sizeof(meo_string_view);\n"
+                        "                    call_state->array_result_entry_%u->element_size = sizeof(MeoLibraryStringView);\n"
                         "                    call_state->array_result_entry_%u->element_type = %d;\n"
                         "                }\n",
                         index, index, index, index, index, index, index, index,

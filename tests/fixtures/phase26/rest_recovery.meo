@@ -1,0 +1,47 @@
+module rest_client;
+import std.console;
+import std.filesystem;
+import std.http;
+import std.process;
+
+exception Failed { string v_check; }
+
+void fresh(http.Client w_client, string v_base, bool v_reused) {
+    Reply v_reply = exchange(w_client, Request(v_base + "/fresh", "", "", 4000), "", "result");
+    string v_headers = w_client?.headers() ?? "";
+    if (v_reply.v_status != 200 || v_reply.v_size != 2 || filesystem.readText("result", 2) != "ok" ||
+        v_headers.contains("X-Reused") != v_reused) { throw Failed("connection state"); }
+}
+
+void interrupted(http.Client w_client, string v_url, string v_body, bool v_pause) {
+    int64 v_timeout = 4000;
+    if (v_pause) { v_timeout = 250; }
+    try {
+        exchange(w_client, Request(v_url, "", "", v_timeout), v_body, "result");
+        throw Failed("unexpected success");
+    } catch (http.HttpError v_error) {
+        if (v_pause) {
+            if (v_error.v_stage != "timeout") { throw Failed(v_error.v_stage); }
+        } else if (v_error.v_stage != "transfer" && v_error.v_stage != "incomplete") {
+            throw Failed(v_error.v_stage);
+        }
+    }
+    if (filesystem.readText("result", 2) != "ok") { throw Failed("partial publication"); }
+}
+
+void main() {
+    string v_base = process.argumentAt(0) ?? throw Failed("missing base");
+    http.Client s_client = new http.Client();
+    try {
+        fresh(s_client, v_base, false);
+        fresh(s_client, v_base, true);
+        exchange(s_client, Request(v_base + "/silent-close", "", "", 4000), "", "result");
+        interrupted(s_client, v_base + "/must-not-replay", "", false);
+        fresh(s_client, v_base, false);
+        interrupted(s_client, v_base + "/interrupted", messageBody(filesystem.readText("message.txt", 8192)), false);
+        fresh(s_client, v_base, false);
+        interrupted(s_client, v_base + "/pause", "", true);
+        fresh(s_client, v_base, false);
+    } finally { s_client.stop(); }
+    console.write("recovery-ok\n");
+}

@@ -50,12 +50,43 @@ static void meo_heap_free(void *ptr) {
     meo_heap_refund(saved.charge.heap, saved.charge.bytes);
     meo_heap_refund(&meo_process_heap, saved.charge.bytes);
 }
+/* Native realloc must use the same charge header as malloc and free.
+   Resize on the current heap, including a stream worker's handoff. Failure
+   leaves both the original allocation and its owner's charges untouched. */
+static void *meo_heap_realloc(void *ptr, size_t size) {
+    if (!ptr) return meo_heap_allocate(size, 0);
+    if (!size) { meo_heap_free(ptr); return NULL; }
+    if (size > SIZE_MAX - sizeof(MeoCharge)) return NULL;
+    MeoCharge *entry = (MeoCharge *)ptr - 1;
+    MeoHeap *from = entry->charge.heap;
+    size_t old = entry->charge.bytes, total = size + sizeof(MeoCharge);
+    size_t growth = total > old ? total - old : 0;
+    size_t reserve = from == meo_heap ? growth : total;
+    if (!meo_heap_reserve(meo_heap, MEO_ISOLATE_HEAP_BYTES, reserve)) return NULL;
+    if (meo_heap_reserve(&meo_process_heap, MEO_PROCESS_HEAP_BYTES, growth)) {
+        if (total != old) entry = realloc(entry, total);
+        if (entry) {
+            if (from != meo_heap) meo_heap_refund(from, old);
+            else if (old > total) meo_heap_refund(from, old - total);
+            if (old > total) meo_heap_refund(&meo_process_heap, old - total);
+            entry->charge.heap = meo_heap;
+            entry->charge.bytes = total;
+            return entry + 1;
+        }
+        meo_heap_refund(&meo_process_heap, growth);
+    }
+    meo_heap_refund(meo_heap, reserve);
+    return NULL;
+}
+#pragma push_macro("realloc")
 #pragma push_macro("malloc")
 #pragma push_macro("calloc")
 #pragma push_macro("free")
+#undef realloc
 #undef malloc
 #undef calloc
 #undef free
 #define malloc(bytes) meo_heap_allocate((bytes), 0)
 #define calloc meo_heap_calloc
 #define free meo_heap_free
+#define realloc meo_heap_realloc

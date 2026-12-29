@@ -32,7 +32,7 @@ int meo_string_allocation_sweep(void) {
 int main(void) {
 #endif
     const unsigned char bytes[] = {'a', 0, 0xc3, 0xa9};
-    meo_string_view input[] = {{bytes, sizeof bytes}, {bytes, sizeof bytes}, {NULL, 0}};
+    MeoLibraryStringView input[] = {{bytes, sizeof bytes}, {bytes, sizeof bytes}, {NULL, 0}};
     for (size_t failure = 1; failure < 512; ++failure) {
         MeoLibraryContext *context = NULL;
         meo_p13_structexports_array_string a = {0}, b = {0};

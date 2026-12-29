@@ -30,35 +30,11 @@ static void meo_stream_dispose(MeoIoOperation *op) {
     meo_heap_free(((MeoStreamJob *)op)->bytes);
 }
 
-/* Grow on the worker or transfer to the receiving heap after claim.
-   Reserve before realloc. On failure the original charge and pointer survive. */
 static int meo_stream_resize(MeoStreamJob *job, size_t size) {
-    if (!job->bytes) {
-        job->bytes = meo_heap_allocate(size, 0);
-        return job->bytes != NULL;
-    }
-    if (size > SIZE_MAX - sizeof(MeoCharge)) return 0;
-    MeoCharge *entry = (MeoCharge *)job->bytes - 1;
-    MeoHeap *from = entry->charge.heap;
-    size_t old = entry->charge.bytes, total = size + sizeof(MeoCharge);
-    size_t growth = total > old ? total - old : 0;
-    size_t reserve = from == meo_heap ? growth : total;
-    if (!meo_heap_reserve(meo_heap, MEO_ISOLATE_HEAP_BYTES, reserve)) return 0;
-    if (meo_heap_reserve(&meo_process_heap, MEO_PROCESS_HEAP_BYTES, growth)) {
-        if (total != old) entry = realloc(entry, total);
-        if (entry) {
-            if (from != meo_heap) meo_heap_refund(from, old);
-            else if (old > total) meo_heap_refund(from, old - total);
-            if (old > total) meo_heap_refund(&meo_process_heap, old - total);
-            entry->charge.heap = meo_heap;
-            entry->charge.bytes = total;
-            job->bytes = (unsigned char *)(entry + 1);
-            return 1;
-        }
-        meo_heap_refund(&meo_process_heap, growth);
-    }
-    meo_heap_refund(meo_heap, reserve);
-    return 0;
+    void *next = meo_heap_realloc(job->bytes, size);
+    if (!next) return 0;
+    job->bytes = next;
+    return 1;
 }
 
 static int meo_stream_append(void *context, const void *data, size_t size) {

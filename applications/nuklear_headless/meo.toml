@@ -1,0 +1,6 @@
+[package]
+name = "panel"
+kind = "application"
+
+[dependencies]
+nuklear = { path = "vendor/nuklear" }

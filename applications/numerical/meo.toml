@@ -1,0 +1,6 @@
+[package]
+name = "numerical"
+kind = "application"
+
+[dependencies]
+dense = { path = "vendor/dense" }

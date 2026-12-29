@@ -1,0 +1,107 @@
+module lettering;
+import typography as ty;
+import std.filesystem;
+import std.console { print };
+
+exception Broken { int64 v_step; }
+void check(bool v_result, int64 v_step) {
+    if (!v_result) { throw Broken(v_step); }
+}
+void main() {
+    NativeBuffer s_source = new NativeBuffer(1048576);
+    int64 v_bytes = filesystem.readBytes("Amiri-Regular.ttf", s_source);
+    ty.Font s_face = new ty.Font(s_source, v_bytes);
+    // Reuse the entire source buffer. The first face owns its own copy.
+    int64 v_otf = filesystem.readBytes("SourceSansPro-Regular.otf", s_source);
+    ty.Font s_latin = new ty.Font(s_source, v_otf);
+    ty.Line v_word = s_latin.render("office", 36, ty.Direction.Auto);
+    check(v_word.v_glyphs == 5 && s_latin.clusterAt(v_word, 2) == 3, 1);
+    ty.Line v_arabic = s_face.render("لا", 36, ty.Direction.Auto);
+    check(v_arabic.v_rtl && s_face.clusterAt(v_arabic, 0) == 2, 2);
+    int64 v_left = s_face.render("ل", 36, ty.Direction.Auto).v_width;
+    int64 v_right = s_face.render("ا", 36, ty.Direction.Auto).v_width;
+    check(v_arabic.v_width < v_left + v_right, 3);
+    ty.Line v_mix = s_face.render("abc سلام 123", 36, ty.Direction.Auto);
+    check(!v_mix.v_rtl && v_mix.v_runs == 3 && v_mix.v_glyphs == 12, 4);
+    check(s_face.clusterAt(v_mix, 4) == 13 && s_face.clusterAt(v_mix, 6) == 15, 5);
+    check(s_face.clusterAt(v_mix, 8) == 10 && s_face.clusterAt(v_mix, 11) == 4, 6);
+    try { s_face.clusterAt(v_arabic, 0); throw Broken(7); }
+    catch (ty.TextError v_old) { check(v_old.v_code == -4, 8); }
+    try { s_face.clusterAt(v_word, 0); throw Broken(9); }
+    catch (ty.TextError v_foreign) { check(v_foreign.v_code == -4, 10); }
+    try { s_face.render("a\nb", 36, ty.Direction.Auto); throw Broken(11); }
+    catch (ty.TextError v_newline) { check(v_newline.v_code == -1, 12); }
+    try { s_face.render("ಕ", 36, ty.Direction.Auto); throw Broken(13); }
+    catch (ty.TextError v_missing) { check(v_missing.v_code == -5, 14); }
+    try { s_face.render("a", 129, ty.Direction.Auto); throw Broken(25); }
+    catch (ty.TextError v_size) { check(v_size.v_code == -1, 26); }
+    try { s_face.clusterAt(v_mix, v_mix.v_glyphs); throw Broken(27); }
+    catch (ty.TextError v_index) { check(v_index.v_code == -1, 28); }
+    try {
+        s_face.render("WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", 128, ty.Direction.Auto);
+        throw Broken(29);
+    } catch (ty.TextError v_wide) { check(v_wide.v_code == -2, 30); }
+    NativeBuffer s_pixels = new NativeBuffer(v_mix.v_width * v_mix.v_height * 4);
+    check(s_face.copyPixels(v_mix, s_pixels) == s_pixels.count(), 15);
+    int64 v_ink = 0;
+    int64 v_i = 3;
+    while (v_i < s_pixels.count()) {
+        if (s_pixels[v_i] > 0) { v_ink = v_ink + 1; }
+        v_i = v_i + 4;
+    }
+    check(v_ink > 600 && v_ink < 3000 && v_mix.v_baseline > 0, 16);
+    NativeBuffer s_tiny = new NativeBuffer(8);
+    s_tiny[0] = 42;
+    try { s_face.copyPixels(v_mix, s_tiny); throw Broken(17); }
+    catch (ty.TextError v_full) { check(v_full.v_code == -2 && s_tiny[0] == 42, 18); }
+    check(s_face.render("abc", 18, ty.Direction.RightToLeft).v_rtl, 19);
+    ty.Line v_rtl = s_face.render("سلام abc", 18, ty.Direction.Auto);
+    check(v_rtl.v_rtl && s_face.clusterAt(v_rtl, 0) == 9, 31);
+    s_face.close();
+    s_face.close();
+    try { s_face.clusterAt(v_mix, 0); throw Broken(20); }
+    catch (ty.TextError v_closed) { check(v_closed.v_operation == "closed", 21); }
+    try { ty.Font s_bad = new ty.Font(s_tiny, 8); throw Broken(22); }
+    catch (ty.TextError v_bad) { check(v_bad.v_operation == "open", 23); }
+    try { ty.Font s_cut = new ty.Font(s_source, 24); throw Broken(32); }
+    catch (ty.TextError v_cut) { check(v_cut.v_operation == "open", 33); }
+    int64 v_kn = filesystem.readBytes("NotoSansKannada-Regular.ttf", s_source);
+    ty.Font s_kannada = new ty.Font(s_source, v_kn);
+    ty.Line v_indic = s_kannada.render("ಕನ್ನಡ", 36, ty.Direction.Auto);
+    check(v_indic.v_glyphs == 4 && s_kannada.clusterAt(v_indic, 1) == 3 &&
+          s_kannada.clusterAt(v_indic, 2) == 3, 24);
+    s_latin.fallback(s_source, v_kn);
+    check(s_latin.render("abc ಕನ್ನಡ", 24, ty.Direction.Auto).v_runs >= 2, 34);
+    NativeBuffer s_page = new NativeBuffer(256 * 256 * 4);
+    ty.Page v_p = s_latin.edit(ty.Edit.Insert, "éx", false, 0, 0, 24, 256, 256, s_page);
+    check(v_p.v_caret == 4, 35);
+    s_latin.edit(ty.Edit.Left, "", false, 0, 0, 24, 256, 256, s_page);
+    s_latin.edit(ty.Edit.Left, "", true, 0, 0, 24, 256, 256, s_page);
+    check(s_latin.value(true) == "é", 36);
+    s_latin.edit(ty.Edit.Preedit, "trial", false, 0, 0, 24, 256, 256, s_page);
+    check(s_latin.value(false) == "éx", 37);
+    v_p = s_latin.edit(ty.Edit.Preedit, "", false, 0, 0, 24, 256, 256, s_page);
+    check(v_p.v_caret != v_p.v_anchor && s_latin.value(true) == "é", 46);
+    s_latin.edit(ty.Edit.Backspace, "", false, 0, 0, 24, 256, 256, s_page);
+    check(s_latin.value(false) == "x", 38);
+    s_latin.edit(ty.Edit.Undo, "", false, 0, 0, 24, 256, 256, s_page);
+    check(s_latin.value(false) == "éx", 39);
+    s_latin.edit(ty.Edit.Redo, "", false, 0, 0, 24, 256, 256, s_page);
+    check(s_latin.value(false) == "x", 40);
+    v_p = s_latin.edit(ty.Edit.Insert, "office office office", false, 0, 0, 24, 100, 256, s_page);
+    check(v_p.v_lines > 1, 41);
+    string v_before = s_latin.value(false);
+    try {
+        s_latin.edit(ty.Edit.Insert, "x", false, 0, 0, 24, 16, 24, s_page);
+        throw Broken(42);
+    } catch (ty.TextError v_limit) { check(v_limit.v_code == -2 && s_latin.value(false) == v_before, 43); }
+    int64 v_ttf = filesystem.readBytes("Amiri-Regular.ttf", s_source);
+    s_latin.fallback(s_source, v_ttf);
+    s_latin.edit(ty.Edit.SelectAll, "", false, 0, 0, 24, 256, 256, s_page);
+    ty.Page v_start = s_latin.edit(ty.Edit.Insert, "سلام", false, 0, 0, 24, 256, 256, s_page);
+    ty.Page v_next = s_latin.edit(ty.Edit.Right, "", true, 0, 0, 24, 256, 256, s_page);
+    check(v_next.v_caret < v_start.v_caret && v_next.v_x > v_start.v_x, 44);
+    s_latin.edit(ty.Edit.SelectAll, "", false, 0, 0, 24, 256, 256, s_page);
+    check(s_latin.edit(ty.Edit.Insert, "abc سلام 123", false, 0, 0, 24, 256, 256, s_page).v_lines == 1, 45);
+    print("typography OK");
+}

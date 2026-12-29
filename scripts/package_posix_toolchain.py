@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -201,7 +202,7 @@ def copy_linux_notices(llvm, tools):
     # compiler, linker, development libraries and shared dependencies.
     if not shutil.which("dpkg-query"):
         return
-    packages = {"libc6-dev", "libgcc-s1", "linux-libc-dev"}
+    packages = {"libc6", "libc6-dev", "libgcc-s1", "linux-libc-dev"}
     for tool in tools:
         found = subprocess.run(["dpkg-query", "-S", str(tool)], text=True,
                                capture_output=True)
@@ -307,7 +308,14 @@ fi
 exec "$dir/clang.real" --sysroot="$root/sysroot" --gcc-toolchain="$root/sysroot/usr" "$@"
 """)
     sysroot = llvm / "sysroot"
-    copy_tree(Path("/usr/include"), sysroot / "usr" / "include")
+    # Host include trees may also contain unrelated third-party SDKs.
+    for package in ("libc6-dev", "linux-libc-dev"):
+        for line in subprocess.check_output(["dpkg-query", "-L", package], text=True).splitlines():
+            source = Path(line)
+            if line.startswith("/usr/include/") and source.is_file():
+                destination = sysroot / line[1:]
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination)
     copy_gcc_runtime(Path("/usr/lib/gcc"), sysroot / "usr" / "lib" / "gcc")
     copy_linux_runtime_libs(Path("/usr/lib/x86_64-linux-gnu"),
                             sysroot / "usr" / "lib" / "x86_64-linux-gnu")
@@ -376,6 +384,28 @@ exec "$dir/clang.real" -isysroot "$root/sysroot/MacOSX.sdk" "$@"
         f"macos clang={clang}\nsdk={sdk}\n", encoding="utf-8")
 
 
+def configure_macos_author(install):
+    """Opt-in, local Xcode installation for meo-bind's contained input review."""
+    if sys.platform != "darwin" or os.uname().machine != "arm64":
+        raise RuntimeError("requires macOS arm64")
+    for item in ("release.json", "meo-bind", "stdlib/.meo-distribution.json"):
+        if not (install / item).is_file():
+            raise RuntimeError("expected an extracted Meo candidate")
+    target = install / "llvm"
+    if os.path.lexists(target):
+        raise FileExistsError("refusing to replace " + str(target))
+    def xcode(*args):
+        return subprocess.check_output(["/usr/bin/xcrun", "--sdk", "macosx", *args],
+                                       text=True).strip()
+    with tempfile.TemporaryDirectory(dir=install, prefix=".author-") as folder:
+        stage = Path(folder)
+        package_macos(stage, xcode("--find", "clang"), xcode("--show-sdk-path"))
+        subprocess.run([stage / "llvm/bin/clang", "--version"], check=True)
+        if os.path.lexists(target):
+            raise FileExistsError("refusing to replace " + str(target))
+        (stage / "llvm").rename(target)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", choices=("linux", "macos"), required=True)
@@ -384,11 +414,17 @@ def main():
     parser.add_argument("--lld")
     parser.add_argument("--gcc")
     parser.add_argument("--sdk")
+    parser.add_argument("--local-author", action="store_true",
+                        help="configure a fresh Mac candidate with local Xcode for native review")
     args = parser.parse_args()
     install = args.install.resolve()
     if not (install / "meo").is_file() or not (install / "stdlib").is_dir():
         raise RuntimeError(f"installation is incomplete: {install}")
-    if args.platform == "linux":
+    if args.local_author:
+        if args.platform != "macos" or any((args.clang, args.sdk, args.gcc, args.lld)):
+            parser.error("--local-author uses the selected Xcode on macOS only")
+        configure_macos_author(install)
+    elif args.platform == "linux":
         package_linux(install, args.clang, args.lld, args.gcc)
     else:
         if sys.platform != "darwin":

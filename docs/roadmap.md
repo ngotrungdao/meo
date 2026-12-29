@@ -14,6 +14,13 @@
 · [Phase 20 — Standard library foundations for meo-bind](#phase-20--standard-library-foundations-for-meo-bind)
 · [Phase 21 — Rewrite meo-bind in Meo](#phase-21--rewrite-meo-bind-in-meo)
 · [Phase 25A — Regular expressions in Meo](#phase-25a--regular-expressions-in-meo)
+· [Phase 25B — Mobile portability and Meo libraries](#phase-25b--mobile-portability-and-meo-libraries)
+· [Phase 25C — SDL3 external package](#phase-25c--sdl3-external-package)
+· [Phase 25D — Independent Nuklear package](#phase-25d--independent-nuklear-package)
+· [Phase 25E — Nuklear and SDL3 integration](#phase-25e--nuklear-and-sdl3-integration)
+· [Phase 25F — Complete the Nuklear application API](#phase-25f--complete-the-nuklear-application-api)
+· [Phase 25G — Nuklear application readiness](#phase-25g--nuklear-application-readiness)
+· [Phase 26 — Real-world application validation](#phase-26--real-world-application-validation)
 
 ## 11.1 — Pin the baseline
 
@@ -7401,6 +7408,18 @@ checks. No stress or live network tests ran.
 
 ## Phase 25B — Mobile portability and Meo libraries
 
+**Remaining work deferred, 29 of 30 complete.** [Five-host evidence, package matrix and reproduction](guides/mobile-libraries.md).
+Resume with 25B.5.4 for Android tasks and mobile TLS. See the separate
+[SDL and GUI lifecycle checks](guides/mobile-workbench.md) for 25C and 25E.
+The shared library ran on Windows, WSL, macOS, Android x86_64 Emulator and
+iOS arm64 Simulator. Both ARM64 device builds linked. Physical devices
+remain unverified. Android task stacks need a separately reviewed runtime
+implementation. Both apps verified denied writes. The iOS capture path
+reports `unsupported` and preserves both output buffers. The Android test
+image lacks OpenSSL 3 and the iOS SDKs lack the macOS certificate import
+API. The five allocation sweeps and both mobile
+UI checks ended with zero live tracked Meo blocks and bytes.
+
 Prove one library can serve five native hosts before introducing graphics.
 Use the [current platform matrix](architecture/platform-support.md#current-platform-matrix)
 and [C export rules](language/syntax.md#c-library-exports) as the starting point.
@@ -7428,212 +7447,507 @@ Defer LVGL and microcontroller ports. Keep existing historical fixtures intact.
 
 ### 25B.1 Audit mobile prerequisites
 
-- [ ] **25B.1.1** Inventory the installed Meo, JDK, Android SDK, NDK, Gradle, Xcode, simulator runtimes and signing availability. Record versions and missing prerequisites without changing the hosts.
-- [ ] **25B.1.2** Check available RAM, disk and virtualization before starting one emulator or simulator at a time. Record which resources the harness must stop.
-- [ ] **25B.1.3** Trace generated C, startup, allocator, exception, thread and filesystem dependencies to the target SDK or a desktop-only assumption.
-- [ ] **25B.1.4** Reproduce the [Android driver tests](../tests/harness/run_android_driver_tests.py) and [iOS simulator smoke test](../tests/harness/run_ios_simulator_tests.py) where available. Preserve first failures.
-- [ ] **25B.1.5** Publish a baseline by target triple, SDK, ABI, deployment floor and available hardware. Assign each gap to the compiler, driver, runtime, package or host application.
+- [x] **25B.1.1** Inventory the installed Meo, JDK, Android SDK, NDK, Gradle, Xcode, simulator runtimes and signing availability. Record versions and missing prerequisites without changing the hosts.
+- [x] **25B.1.2** Check available RAM, disk and virtualization before starting one emulator or simulator at a time. Record which resources the harness must stop.
+- [x] **25B.1.3** Trace generated C, startup, allocator, exception, thread and filesystem dependencies to the target SDK or a desktop-only assumption.
+- [x] **25B.1.4** Reproduce the [Android driver tests](../tests/harness/run_android_driver_tests.py) and [iOS simulator smoke test](../tests/harness/run_ios_simulator_tests.py) where available. Preserve first failures.
+- [x] **25B.1.5** Publish a baseline by target triple, SDK, ABI, deployment floor and available hardware. Assign each gap to the compiler, driver, runtime, package or host application.
 
 ### 25B.2 Verify Meo as a consumable library
 
-- [ ] **25B.2.1** Trace [export generation](../compiler/src/codegen/c/emit_c_library.c) from an exported function to the generated header, status code, output slots and release functions.
-- [ ] **25B.2.2** Build the [calculator](../examples/93_c_library/README.md) and stock libraries. Link independent C and C++ clients against supported static, shared and generated-source forms. Record unsupported combinations.
-- [ ] **25B.2.3** Validate symbol names and ABI version checks against frozen clients. Reject mismatched headers and incompatible libraries without replacing good output.
-- [ ] **25B.2.4** Test independent statics, same-context exclusion, reentry, exception details and fatal-context disposal. Quiesce callers before destroying contexts.
-- [ ] **25B.2.5** Measure code size, initialization, call and copy costs. Inject failures into context creation and result allocation, check unchanged outputs and release every successful result exactly once.
+- [x] **25B.2.1** Trace [export generation](../compiler/src/codegen/c/emit_c_library.c) from an exported function to the generated header, status code, output slots and release functions.
+- [x] **25B.2.2** Build the [calculator](../examples/93_c_library/README.md) and stock libraries. Link independent C and C++ clients against supported static, shared and generated-source forms. Record unsupported combinations.
+- [x] **25B.2.3** Validate symbol names and ABI version checks against frozen clients. Reject mismatched headers and incompatible libraries without replacing good output.
+- [x] **25B.2.4** Test independent statics, same-context exclusion, reentry, exception details and fatal-context disposal. Quiesce callers before destroying contexts.
+- [x] **25B.2.5** Measure code size, initialization, call and copy costs. Inject failures into context creation and result allocation, check unchanged outputs and release every successful result exactly once.
 
 ### 25B.3 Integrate Android libraries
 
-- [ ] **25B.3.1** Cross-build x86-64 and arm64-v8a libraries with the NDK. Check architecture, minimum API, dependencies and exported symbols.
-- [ ] **25B.3.2** Rebuild the [Android Studio consumer](../examples/94_android_calculator/README.md) with Gradle. Confirm each APK includes the matching Meo and JNI libraries.
-- [ ] **25B.3.3** Extract a reusable JNI bridge for Java and Kotlin. Check lengths, standard UTF-8 conversion, embedded NUL, nullability and exception translation.
-- [ ] **25B.3.4** Exercise scalars, buffers, supported records and collections. Release pinned arrays, JNI references and Meo outputs on every exit.
-- [ ] **25B.3.5** Launch on the emulator, recreate the activity and verify shutdown with pending work. Record physical ARM64 results separately from translation.
+- [x] **25B.3.1** Cross-build x86-64 and arm64-v8a libraries with the NDK. Check architecture, minimum API, dependencies and exported symbols.
+- [x] **25B.3.2** Rebuild the [Android Studio consumer](../examples/94_android_calculator/README.md) with Gradle. Confirm each APK includes the matching Meo and JNI libraries.
+- [x] **25B.3.3** Extract a reusable JNI bridge for Java and Kotlin. Check lengths, standard UTF-8 conversion, embedded NUL, nullability and exception translation.
+- [x] **25B.3.4** Exercise scalars, buffers, supported records and collections. Release pinned arrays, JNI references and Meo outputs on every exit.
+- [x] **25B.3.5** Launch on the emulator, recreate the activity and verify shutdown with pending work. Record physical ARM64 results separately from translation.
 
 ### 25B.4 Integrate iOS libraries
 
-- [ ] **25B.4.1** Repeat the simulator build, installation, UIKit probe and launch. Keep the missing-provider and malformed-bundle rejection checks.
-- [ ] **25B.4.2** Audit the device target separately. Fill approved gaps in SDK selection, deployment version, target validation and linking. Inspect the resulting architecture and platform.
-- [ ] **25B.4.3** Produce a static library and public header per target. Link independent Objective-C and Swift clients in Xcode and compare return values, errors and cleanup.
-- [ ] **25B.4.4** Evaluate XCFramework packaging with distinct simulator and device slices. Verify selection from a clean consumer project and reject mismatched slices.
-- [ ] **25B.4.5** Test launch, backgrounding, restoration and teardown in Simulator. Track provisioning, signing, installation and physical-device execution as separate checks.
+- [x] **25B.4.1** Repeat the simulator build, installation, UIKit probe and launch. Keep the missing-provider and malformed-bundle rejection checks.
+- [x] **25B.4.2** Audit the device target separately. Fill approved gaps in SDK selection, deployment version, target validation and linking. Inspect the resulting architecture and platform.
+- [x] **25B.4.3** Produce a static library and public header per target. Link independent Objective-C and Swift clients in Xcode and compare return values, errors and cleanup.
+- [x] **25B.4.4** Evaluate XCFramework packaging with distinct simulator and device slices. Verify selection from a clean consumer project and reject mismatched slices.
+- [x] **25B.4.5** Test launch, backgrounding, restoration and teardown in Simulator. Track provisioning, signing, installation and physical-device execution as separate checks.
 
 ### 25B.5 Audit the mobile standard library
 
-- [ ] **25B.5.1** Inventory every installed package and transitive native dependency. Classify each target as usable, restricted, unsupported or unverified.
-- [ ] **25B.5.2** Run portable vectors for text, regex, JSON, TOML, math, time, random and collections. Compare output and checked errors with desktop builds.
-- [ ] **25B.5.3** Exercise app-private storage, Unicode paths, denied access and logging. Verify unavailable process operations fail clearly without creating partial output.
+- [x] **25B.5.1** Inventory every installed package and transitive native dependency. Classify each target as usable, restricted, unsupported or unverified.
+- [x] **25B.5.2** Run portable vectors for text, regex, JSON, TOML, math, time, random and collections. Compare output and checked errors with desktop builds.
+- [x] **25B.5.3** Exercise app-private storage, Unicode paths, denied access and logging. Verify unavailable process operations fail clearly without creating partial output.
 - [ ] **25B.5.4** Check async cancellation, timers, TLS trust selection and HTTP cleanup with offline fixtures. Record any outstanding live checks separately.
-- [ ] **25B.5.5** Publish the package matrix with reproducible commands and diagnostics. Recheck unaffected desktop paths after any portability fixes.
+- [x] **25B.5.5** Publish the package matrix with reproducible commands and diagnostics. Recheck unaffected desktop paths after any portability fixes.
 
 ### 25B.6 Prove shared application logic
 
-- [ ] **25B.6.1** Create one shared Meo library with stable inputs and expected results covering classes, structs, embedded ownership, weak expiry, collections, regex, JSON and exceptions.
-- [ ] **25B.6.2** Consume the same sources from desktop C clients, Android Kotlin through JNI and iOS Swift through the C interface. Keep platform startup outside the shared logic.
-- [ ] **25B.6.3** Compare outputs, error locations, UTF-8 round trips and sandboxed persistence across hosts. Test interrupted work and restart with fresh contexts.
-- [ ] **25B.6.4** Verify resource counters after each lifecycle and failed call. Compare initialization, peak memory, artifact size and call overhead by target.
-- [ ] **25B.6.5** Publish reproducible builds and a five-platform evidence table. Identify unresolved device checks before attributing any later failure to graphics.
+- [x] **25B.6.1** Create one shared Meo library with stable inputs and expected results covering classes, structs, embedded ownership, weak expiry, collections, regex, JSON and exceptions.
+- [x] **25B.6.2** Consume the same sources from desktop C clients, Android Kotlin through JNI and iOS Swift through the C interface. Keep platform startup outside the shared logic.
+- [x] **25B.6.3** Compare outputs, error locations, UTF-8 round trips and sandboxed persistence across hosts. Test interrupted work and restart with fresh contexts.
+- [x] **25B.6.4** Verify resource counters after each lifecycle and failed call. Compare initialization, peak memory, artifact size and call overhead by target.
+- [x] **25B.6.5** Publish reproducible builds and a five-platform evidence table. Identify unresolved device checks before attributing any later failure to graphics.
 
 ## Phase 25C — SDL3 external package
 
 Deliver `packages/sdl` for windowing, input and basic rendering. Defer audio, controllers and advanced GPU APIs.
 
+**Desktop and mobile preview.** [SDL3 setup, ownership and verification](guides/sdl.md)
+cover Windows x64, Linux x64 through WSL and experimental macOS arm64.
+The [lake example](../applications/sdl_window/src/lake/main.meo)
+ran on all three with a reusable star texture, resizing and input handling.
+Visible tests checked scaled pixels and fresh frames after software renderer
+recreation on Windows, X11 and Cocoa. Windows and X11 also verified moving
+between two displays. Dummy video covered fullscreen, clipboard, event
+replay, simulated device loss, failed recreation and 186 allocation failures
+per host. The event loop uses polling or bounded waits and registers no
+callbacks. Physical input and high-DPI transitions remain unverified.
+The [desktop performance baseline](guides/sdl.md#desktop-performance)
+records startup, idle CPU, frame times, executable size and peak memory.
+The fixed lake scene used SDL 3.4.22 software rendering at 800 × 448.
+Visible median frame times were 2.33 ms on Windows, 2.28 ms on WSL X11
+and 8.06 ms on Cocoa. Section 25C.5 uses the
+[mobile workbench](guides/mobile-workbench.md) on Android Emulator
+and iOS Simulator. Hardware and forced GPU loss remain unverified.
+
 ### 25C.1 Establish the package boundary
 
-- [ ] **25C.1.1** Pin SDL3 source, checksum, license notices, configuration and supported link modes per target.
-- [ ] **25C.1.2** Inventory required symbols with `meo-bind`. Review generated declarations against actual headers and isolate macros, unions and callback adapters.
-- [ ] **25C.1.3** Specify subsystem initialization, thread affinity, owner and borrow lifetimes, error snapshots and shutdown ordering for every exposed handle.
-- [ ] **25C.1.4** Build a standalone SDL consumer and a control project without SDL. Check dependency isolation and reproducible offline builds.
-- [ ] **25C.1.5** Reject wrong versions, missing libraries and incompatible architectures. Verify diagnostics, staging cleanup and rollback.
+- [x] **25C.1.1** Pin SDL3 source, checksum, license notices, configuration and supported link modes per target.
+- [x] **25C.1.2** Inventory required symbols with `meo-bind`. Review generated declarations against actual headers and isolate macros, unions and callback adapters.
+- [x] **25C.1.3** Specify subsystem initialization, thread affinity, owner and borrow lifetimes, error snapshots and shutdown ordering for every exposed handle.
+- [x] **25C.1.4** Build a standalone SDL consumer and a control project without SDL. Check dependency isolation and reproducible offline builds.
+- [x] **25C.1.5** Reject wrong versions, missing libraries and incompatible architectures. Verify diagnostics, staging cleanup and rollback.
 
 ### 25C.2 Manage windows and displays
 
-- [ ] **25C.2.1** Implement scoped subsystem startup and shutdown. Test failed initialization and two independent clients sharing an initialized subsystem.
-- [ ] **25C.2.2** Create and close windows with checked dimensions and owned titles. Reject stale handles and prevent double destruction.
-- [ ] **25C.2.3** Expose display bounds, logical window size, pixel size and scale. Test resizing and moving between displays where available.
-- [ ] **25C.2.4** Exercise fullscreen transitions, minimize and restore. Check failures preserve a usable window or report closure.
-- [ ] **25C.2.5** Route events by window identity. Close one of two windows and verify the surviving window still renders and receives input.
+- [x] **25C.2.1** Implement scoped subsystem startup and shutdown. Test failed initialization and two independent clients sharing an initialized subsystem.
+- [x] **25C.2.2** Create and close windows with checked dimensions and owned titles. Reject stale handles and prevent double destruction.
+- [x] **25C.2.3** Expose display bounds, logical window size, pixel size and scale. Test resizing and moving between displays where available.
+- [x] **25C.2.4** Exercise fullscreen transitions, minimize and restore. Check failures preserve a usable window or report closure.
+- [x] **25C.2.5** Route events by window identity. Close one of two windows and verify the surviving window still renders and receives input.
 
 ### 25C.3 Deliver input and events
 
-- [ ] **25C.3.1** Define copied event values with explicit handling of unknown kinds. Copy temporary text before the next poll and release owned payloads per SDL contract.
-- [ ] **25C.3.2** Implement bounded polling and waiting. Test quit, wakeup, timestamps and ordered dispatch without busy spinning.
-- [ ] **25C.3.3** Translate key transitions, modifiers, repeat, committed text and composition. Pair text-input activation with deactivation.
-- [ ] **25C.3.4** Cover pointer buttons, wheel movement, touch IDs and clipboard transfers. Check cancellation, focus loss and duplicate synthetic mouse events.
-- [ ] **25C.3.5** Replay deterministic input traces and verify registration removal, exception cleanup and no callback after shutdown.
+- [x] **25C.3.1** Define copied event values with explicit handling of unknown kinds. Copy temporary text before the next poll and release owned payloads per SDL contract.
+- [x] **25C.3.2** Implement bounded polling and waiting. Test quit, wakeup, timestamps and ordered dispatch without busy spinning.
+- [x] **25C.3.3** Translate key transitions, modifiers, repeat, committed text and composition. Pair text-input activation with deactivation.
+- [x] **25C.3.4** Cover pointer buttons, wheel movement, touch IDs and clipboard transfers. Check cancellation, focus loss and duplicate synthetic mouse events.
+- [x] **25C.3.5** Replay deterministic input traces and verify registration removal, exception cleanup and no callback after shutdown.
 
 ### 25C.4 Implement basic rendering
 
-- [ ] **25C.4.1** Bind renderer lifetime to a live window. Test renderer creation failure and teardown before window destruction.
-- [ ] **25C.4.2** Draw known colors, lines and rectangles. Verify clipping, scaling and presentation against reference pixels.
-- [ ] **25C.4.3** Validate format, dimensions, pitch and checked byte counts before texture upload. Document copy and lock duration.
-- [ ] **25C.4.4** Exercise texture updates and destruction. Reject cross-renderer and expired resources before native calls.
-- [ ] **25C.4.5** Simulate renderer loss and failed recreation. Invalidate stale texture identities and verify a clean subsequent frame.
+- [x] **25C.4.1** Bind renderer lifetime to a live window. Test renderer creation failure and teardown before window destruction.
+- [x] **25C.4.2** Draw known colors, lines and rectangles. Verify clipping, scaling and presentation against reference pixels.
+- [x] **25C.4.3** Validate format, dimensions, pitch and checked byte counts before texture upload. Document copy and lock duration.
+- [x] **25C.4.4** Exercise texture updates and destruction. Reject cross-renderer and expired resources before native calls.
+- [x] **25C.4.5** Simulate renderer loss and failed recreation. Invalidate stale texture identities and verify a clean subsequent frame.
 
 ### 25C.5 Integrate mobile lifecycle
 
-- [ ] **25C.5.1** Build minimal Android and iOS SDL hosts using the platform entry mechanism. Route work to the required UI thread.
-- [ ] **25C.5.2** Map orientation, safe areas, display density and touch coordinates to one documented coordinate system.
-- [ ] **25C.5.3** Verify soft keyboard show, composition, commit, dismissal and focus changes on each available target.
-- [ ] **25C.5.4** Suspend rendering during background transitions, cancel pending input and rebuild lost surfaces before resuming.
-- [ ] **25C.5.5** Exercise activity or scene recreation and final termination. Verify old events cannot reach the replacement instance.
+- [x] **25C.5.1** Build minimal Android and iOS SDL hosts using the platform entry mechanism. Route work to the required UI thread.
+- [x] **25C.5.2** Map orientation, safe areas, display density and touch coordinates to one documented coordinate system.
+- [x] **25C.5.3** Verify soft keyboard show, composition, commit, dismissal and focus changes on each available target.
+- [x] **25C.5.4** Suspend rendering during background transitions, cancel pending input and rebuild lost surfaces before resuming.
+- [x] **25C.5.5** Exercise activity or scene recreation and final termination. Verify old events cannot reach the replacement instance.
 
 ### 25C.6 Qualify SDL independently
 
-- [ ] **25C.6.1** Run bounded create, draw, resize and close cases with interactive and offscreen results reported separately.
-- [ ] **25C.6.2** Inject failures at subsystem, window, renderer and texture initialization. Check reverse-order release and retry.
-- [ ] **25C.6.3** Compare tracked allocations with native resource counts and available sanitizer reports after shutdown.
-- [ ] **25C.6.4** Measure startup, idle CPU, frame cost, binary size and peak memory using a fixed scene and documented renderer.
-- [ ] **25C.6.5** Publish a minimal consumer, redistribution instructions and results for each target. Document any untested input or display scenarios.
+- [x] **25C.6.1** Run bounded create, draw, resize and close cases with interactive and offscreen results reported separately.
+- [x] **25C.6.2** Inject failures at subsystem, window, renderer and texture initialization. Check reverse-order release and retry.
+- [x] **25C.6.3** Compare tracked allocations with native resource counts and available sanitizer reports after shutdown.
+- [x] **25C.6.4** Measure startup, idle CPU, frame cost, binary size and peak memory using a fixed scene and documented renderer.
+- [x] **25C.6.5** Publish a minimal consumer, redistribution instructions and results for each target. Document any untested input or display scenarios.
 
 ## Phase 25D — Independent Nuklear package
 
 Deliver `packages/nuklear` without SDL imports. Reuse prior headless fixtures as a baseline and keep rendering backend selection external.
 
+The [headless package and consumption guide](guides/nuklear.md) covers the
+unchanged v4.13.4 pin, generated adapter declarations, fixed and dynamic
+storage, the bitmap atlas and checked triangle output. The
+[sample](../applications/nuklear_headless/src/panel/main.meo) consumes both
+modes without SDL. The [regression suite](../tests/harness/phase25d.py)
+passed on Windows x64, WSL Linux x64 and experimental macOS arm64. Per host,
+110 Meo failures and 12 native failures exercised both allocation policies.
+The native cases ran through C and Meo. Both ledgers ended at zero.
+Renderer integration remains in 25E.
+
 ### 25D.1 Bind the core context
 
-- [ ] **25D.1.1** Compare the previously pinned Nuklear input with the selected release. Record provenance, license, feature macros and ABI-sensitive layout checks.
-- [ ] **25D.1.2** Generate reviewed bindings and compile the implementation in one translation unit. Reject inconsistent configuration across consumers.
-- [ ] **25D.1.3** Design one explicit context owner. Define input, layout, drawing and teardown phases with checked transitions.
-- [ ] **25D.1.4** Support caller-owned fixed storage with verified alignment and lifetime. Test exhaustion without publishing truncated output.
-- [ ] **25D.1.5** Offer explicit dynamic allocation with paired release hooks where supported. Compare both modes in a headless consumer.
+- [x] **25D.1.1** Compare the previously pinned Nuklear input with the selected release. Record provenance, license, feature macros and ABI-sensitive layout checks.
+- [x] **25D.1.2** Generate reviewed bindings and compile the implementation in one translation unit. Reject inconsistent configuration across consumers.
+- [x] **25D.1.3** Design one explicit context owner. Define input, layout, drawing and teardown phases with checked transitions.
+- [x] **25D.1.4** Support caller-owned fixed storage with verified alignment and lifetime. Test exhaustion without publishing truncated output.
+- [x] **25D.1.5** Offer explicit dynamic allocation with paired release hooks where supported. Compare both modes in a headless consumer.
 
 ### 25D.2 Implement layouts
 
-- [ ] **25D.2.1** Wrap window begin and end with guaranteed pairing, including collapsed windows and exceptional exits.
-- [ ] **25D.2.2** Add row and column layouts with checked fixed and dynamic widths. Verify computed bounds at multiple sizes.
-- [ ] **25D.2.3** Cover panels, groups, spacing and nesting. Match each conditional begin to its documented end rule.
-- [ ] **25D.2.4** Exercise scrolling, clipping and resize behavior with deterministic input sequences.
-- [ ] **25D.2.5** Reject invalid phase, nesting or context use. Prove the next frame remains usable after an interrupted layout.
+- [x] **25D.2.1** Wrap window begin and end with guaranteed pairing, including collapsed windows and exceptional exits.
+- [x] **25D.2.2** Add row and column layouts with checked fixed and dynamic widths. Verify computed bounds at multiple sizes.
+- [x] **25D.2.3** Cover panels, groups, spacing and nesting. Match each conditional begin to its documented end rule.
+- [x] **25D.2.4** Exercise scrolling, clipping and resize behavior with deterministic input sequences.
+- [x] **25D.2.5** Reject invalid phase, nesting or context use. Prove the next frame remains usable after an interrupted layout.
 
 ### 25D.3 Expose widgets
 
-- [ ] **25D.3.1** Implement labels, buttons and checkboxes. Verify events, disabled controls and caller-owned state across frames.
-- [ ] **25D.3.2** Add radio groups, sliders and progress bars. Check ranges, conversions and boundary interactions.
-- [ ] **25D.3.3** Implement bounded editable text with explicit UTF-8 byte capacity. Test selection, deletion and failed edits without losing prior text.
-- [ ] **25D.3.4** Add combos, menus, trees and dialogs. Test focus, dismissal and cleanup of open scopes on exceptions.
-- [ ] **25D.3.5** Exercise charts, images and tooltips with validated data and resource identities. Compare command output against headless reference cases.
+- [x] **25D.3.1** Implement labels, buttons and checkboxes. Verify events, disabled controls and caller-owned state across frames.
+- [x] **25D.3.2** Add radio groups, sliders and progress bars. Check ranges, conversions and boundary interactions.
+- [x] **25D.3.3** Implement bounded editable text with explicit UTF-8 byte capacity. Test selection, deletion and failed edits without losing prior text.
+- [x] **25D.3.4** Add combos, menus, trees and dialogs. Test focus, dismissal and cleanup of open scopes on exceptions.
+- [x] **25D.3.5** Exercise charts, images and tooltips with validated data and resource identities. Compare command output against headless reference cases.
 
 ### 25D.4 Manage fonts and styles
 
-- [ ] **25D.4.1** Choose redistributable test fonts and record glyph coverage. Validate font sizes and input byte limits.
-- [ ] **25D.4.2** Document ownership of font bytes, atlas pixels and texture references through baking, upload, replacement and shutdown.
-- [ ] **25D.4.3** Verify Unicode input, missing glyph behavior and text measurements. Record shaping or composition limitations.
-- [ ] **25D.4.4** Implement theme, color and font overrides. Restore nested style changes on normal and exceptional exits.
-- [ ] **25D.4.5** Inject atlas and upload failures. Keep the prior usable font until replacement succeeds and release temporary storage.
+- [x] **25D.4.1** Choose redistributable test fonts and record glyph coverage. Validate font sizes and input byte limits.
+- [x] **25D.4.2** Document ownership of font bytes, atlas pixels and texture references through baking, upload, replacement and shutdown.
+- [x] **25D.4.3** Verify Unicode input, missing glyph behavior and text measurements. Record shaping or composition limitations.
+- [x] **25D.4.4** Implement theme, color and font overrides. Restore nested style changes on normal and exceptional exits.
+- [x] **25D.4.5** Inject atlas and upload failures. Keep the prior usable font until replacement succeeds and release temporary storage.
 
 ### 25D.5 Verify lifetime and failure behavior
 
-- [ ] **25D.5.1** Prevent access to frame data after clearing, beginning another frame or destroying the context. Keep native pointers private.
-- [ ] **25D.5.2** Test fixed and dynamic buffer exhaustion, oversized commands, invalid indices and expired image identities.
-- [ ] **25D.5.3** Interrupt input, layout and command conversion. Unwind active scopes and discard incomplete frames exactly once.
-- [ ] **25D.5.4** Sweep bounded allocation failures with native and Meo counters. Check clean retry, destructor order and no retained callbacks.
-- [ ] **25D.5.5** Run headless tests without SDL linked. Publish allocation costs, storage requirements and the backend consumption contract.
+- [x] **25D.5.1** Prevent access to frame data after clearing, beginning another frame or destroying the context. Keep native pointers private.
+- [x] **25D.5.2** Test fixed and dynamic buffer exhaustion, oversized commands, invalid indices and expired image identities.
+- [x] **25D.5.3** Interrupt input, layout and command conversion. Unwind active scopes and discard incomplete frames exactly once.
+- [x] **25D.5.4** Sweep bounded allocation failures with native and Meo counters. Check clean retry, destructor order and no retained callbacks.
+- [x] **25D.5.5** Run headless tests without SDL linked. Publish allocation costs, storage requirements and the backend consumption contract.
 
 ## Phase 25E — Nuklear and SDL3 integration
 
 Deliver `packages/nuklear_sdl` and a shared GUI demonstration. Keep application state in Meo and platform entry code in the host.
 
+The [desktop workbench](guides/workbench.md) and
+[integration package](../packages/nuklear_sdl/src/nuklear_sdl/session.meo)
+ran on Windows x64, WSL X11 x64 and experimental macOS arm64.
+The [replay and lifetime harness](../tests/harness/phase25e.py) checks
+release and debug, failed publication, image and input lifetimes and
+522 allocation failures per host. Visible window launches and simulated
+interaction are recorded separately. The [C comparison](guides/workbench.md#desktop-comparison)
+uses the same SDL software renderer and Nuklear scene.
+The [mobile run](guides/mobile-workbench.md#evidence-and-limits) adds
+Android x86_64 Emulator and iOS arm64 Simulator, with software keyboard
+taps, platform composition, clipboard, rotation and background recovery.
+The APK also contains arm64-v8a libraries. Device execution remains open.
+
 ### 25E.1 Render Nuklear commands
 
-- [ ] **25E.1.1** Define the frame sequence from SDL event polling through Nuklear layout, conversion, draw, present and clear. Document when each borrow ends.
-- [ ] **25E.1.2** Convert commands into checked vertex and index buffers. Validate offsets, counts and capacity before submission. Discard incomplete frames on failure.
-- [ ] **25E.1.3** Map texture identities to live SDL resources. Upload the font atlas and reject stale textures after recreation.
-- [ ] **25E.1.4** Transform clip rectangles and coordinates for high-density displays. Restore renderer state after drawing or error.
-- [ ] **25E.1.5** Compare known scenes against reference images. Test renderer loss, partial upload and release ordering with no borrowed commands outstanding.
+- [x] **25E.1.1** Define the frame sequence from SDL event polling through Nuklear layout, conversion, draw, present and clear. Document when each borrow ends.
+- [x] **25E.1.2** Convert commands into checked vertex and index buffers. Validate offsets, counts and capacity before submission. Discard incomplete frames on failure.
+- [x] **25E.1.3** Map texture identities to live SDL resources. Upload the font atlas and reject stale textures after recreation.
+- [x] **25E.1.4** Transform clip rectangles and coordinates for high-density displays. Restore renderer state after drawing or error.
+- [x] **25E.1.5** Compare known scenes against reference images. Test renderer loss, partial upload and release ordering with no borrowed commands outstanding.
 
 ### 25E.2 Translate input
 
-- [ ] **25E.2.1** Bracket each input batch correctly and preserve event order. Route input to the focused window and context only.
-- [ ] **25E.2.2** Map mouse buttons, movement, scrolling, keyboard navigation and shortcuts. Replay focus changes and lost releases.
-- [ ] **25E.2.3** Translate primary touch to pointer events. Define secondary-touch behavior and suppress duplicate synthesized clicks.
-- [ ] **25E.2.4** Test clipboard, text composition and committed UTF-8 with desktop and virtual keyboards. Document any unsupported editing behavior.
-- [ ] **25E.2.5** Cancel gestures, clear pressed state and stop text input on suspension or teardown. Verify no stuck controls after resume.
+- [x] **25E.2.1** Bracket each input batch correctly and preserve event order. Route input to the focused window and context only.
+- [x] **25E.2.2** Map mouse buttons, movement, scrolling, keyboard navigation and shortcuts. Replay focus changes and lost releases.
+- [x] **25E.2.3** Translate primary touch to pointer events. Define secondary-touch behavior and suppress duplicate synthesized clicks.
+- [x] **25E.2.4** Test clipboard, text composition and committed UTF-8 with desktop and virtual keyboards. Document any unsupported editing behavior.
+- [x] **25E.2.5** Cancel gestures, clear pressed state and stop text input on suspension or teardown. Verify no stuck controls after resume.
 
 ### 25E.3 Review and implement the application API
 
-- [ ] **25E.3.1** Compare a desktop event loop with platform-driven mobile frame callbacks. Review signatures, thread rules and cancellation before implementing public APIs.
-- [ ] **25E.3.2** Define explicit application ownership of the window, renderer, GUI context and resource registry. Avoid global application state.
-- [ ] **25E.3.3** Expose frame-scoped layout and widget access with deterministic cleanup on early return, exception, failed presentation and close.
-- [ ] **25E.3.4** Provide a small counter example with state owned by the application. Test illegal call order, double close and use after shutdown.
-- [ ] **25E.3.5** Verify shutdown stops dispatch before releasing dependents, then destroys native owners in dependency order. Document safe restart.
+- [x] **25E.3.1** Compare a desktop event loop with platform-driven mobile frame callbacks. Review signatures, thread rules and cancellation before implementing public APIs.
+- [x] **25E.3.2** Define explicit application ownership of the window, renderer, GUI context and resource registry. Avoid global application state.
+- [x] **25E.3.3** Expose frame-scoped layout and widget access with deterministic cleanup on early return, exception, failed presentation and close.
+- [x] **25E.3.4** Provide a small counter example with state owned by the application. Test illegal call order, double close and use after shutdown.
+- [x] **25E.3.5** Verify shutdown stops dispatch before releasing dependents, then destroys native owners in dependency order. Document safe restart.
 
 ### 25E.4 Run a shared demonstration
 
-- [ ] **25E.4.1** Create one GUI project with a counter, calculator and settings view. Keep logic shared and isolate host startup and packaging.
-- [ ] **25E.4.2** Add a bounded text editor, chart, theme switching and a sandbox-aware file viewer. Handle cancellation and denied file access.
-- [ ] **25E.4.3** Replay mouse, keyboard and touch sequences against expected application state. Include resizing, rotation and background recovery.
-- [ ] **25E.4.4** Build and exercise Windows, Linux and macOS windows, an Android APK and an iOS simulator app. Record interactive checks independently of headless output.
-- [ ] **25E.4.5** Provide clean build and launch instructions with SDK versions, assets, licenses and a separate physical-device checklist.
+- [x] **25E.4.1** Create one GUI project with a counter, calculator and settings view. Keep logic shared and isolate host startup and packaging.
+- [x] **25E.4.2** Add a bounded text editor, chart, theme switching and a sandbox-aware file viewer. Handle cancellation and denied file access.
+- [x] **25E.4.3** Replay mouse, keyboard and touch sequences against expected application state. Include resizing, rotation and background recovery.
+- [x] **25E.4.4** Build and exercise Windows, Linux and macOS windows, an Android APK and an iOS simulator app. Record interactive checks independently of headless output.
+- [x] **25E.4.5** Provide clean build and launch instructions with SDK versions, assets, licenses and a separate physical-device checklist.
 
 ### 25E.5 Measure performance and close the phase
 
-- [ ] **25E.5.1** Build a C reference with the same SDL and Nuklear versions, renderer, scene, frame count and optimization settings.
-- [ ] **25E.5.2** Separate startup, first frame and steady state. Report frame time distribution, idle CPU, input response and artifact size per host.
-- [ ] **25E.5.3** Measure allocations per frame, peak bytes, retained capacity, texture counts and native handles. Explain provider memory outside the ledger.
-- [ ] **25E.5.4** Test failed frames, suspension, restoration, window closure and full teardown. Require balanced resources and a working restart before sign-off.
-- [ ] **25E.5.5** Publish commands, coverage and unresolved risks. Carry the demo into 26.4 and any outstanding release checks into Phase 27.
+- [x] **25E.5.1** Build a C reference with the same SDL and Nuklear versions, renderer, scene, frame count and optimization settings.
+- [x] **25E.5.2** Separate startup, first frame and steady state. Report frame time distribution, idle CPU, input response and artifact size per host.
+- [x] **25E.5.3** Measure allocations per frame, peak bytes, retained capacity, texture counts and native handles. Explain provider memory outside the ledger.
+- [x] **25E.5.4** Test failed frames, suspension, restoration, window closure and full teardown. Require balanced resources and a working restart before sign-off.
+- [x] **25E.5.5** Publish commands, coverage and unresolved risks. Carry the demo into 26.4 and any outstanding release checks into Phase 27.
+
+## Phase 25F — Complete the Nuklear application API
+
+Extend the [independent package](guides/nuklear.md) for the 26.4 database
+manager. Keep window events and texture ownership in 25E. Preserve the
+existing context and frame lifetimes, caller-owned widget state and the
+single native implementation. Keep raw pointers and callbacks private.
+Track coverage by application operation against the pinned v4.13.4 header.
+Document any unsupported operation and its reason before closing the phase.
+
+### 25F.1 Selectable data lists
+
+- [x] **25F.1.1** Support mixed fixed and flexible columns, checked widths and aligned text. Verify bounds after resize.
+- [x] **25F.1.2** Add selectable labels with caller-owned selection. Test click, release, deselection and clipping.
+- [x] **25F.1.3** Expose a scrolling list's visible row range. Cover empty and shrinking data, clipped panels, balanced ends and interrupted frames.
+- [x] **25F.1.4** Ship a headless data browser. Test created projects in both storage modes and audit Meo and native cleanup under allocation denial.
+
+The [sample](../applications/nuklear_headless/src/panel/main.meo) draws the
+visible slice of 10,000 records. The [list guide](guides/nuklear.md#selectable-data-lists)
+describes selection, template widths, scrolling and scope cleanup. The
+[extended headless suite](../tests/harness/phase25d.py) checks the sample
+and a second consumer in release and debug, then repeats 194 Meo and 12
+native allocation failures. Windows x64, WSL Linux x64 and experimental
+macOS arm64 passed with zero live tracked blocks and bytes. The
+[storage measurements](guides/nuklear.md#storage-and-verification) include
+48 more bytes per context and no new native allocations.
+
+### 25F.2 Editing and forms
+
+- [x] **25F.2.1** Support multiple fields per frame with stable identities, focus traversal, selection and clipboard routing.
+- [x] **25F.2.2** Add multiline editing, read-only fields, commit and cancellation. Check UTF-8 capacity before copyback and preserve prior values on failure.
+- [x] **25F.2.3** Add signed integer and floating-point properties, sliders, input filters and color pickers. Test precision, limits and disabled state.
+
+The [sample form](../applications/nuklear_headless/src/panel/main.meo)
+uses caller-owned buffers and stable field IDs in both storage modes.
+The [form guide](guides/nuklear.md#editing-and-forms) covers copyback,
+keyboard commands, filters and numeric precision. Focus, selection and
+rollback add 2,888 bytes per context without new native allocations.
+
+Windows x64, WSL Linux x64 and experimental macOS arm64 passed the
+[headless suite](../tests/harness/phase25d.py) and the
+[dummy-video SDL replay](../tests/harness/phase25e.py) in release and
+debug. Each host passed 274 Meo allocation failures in the headless
+suite, 12 native failures through each of C and Meo, and 522 Meo failures
+in the SDL suite. All tracked blocks and bytes returned to zero. The
+replay used synthetic events and left the system clipboard untouched.
+
+### 25F.3 Desktop layout and navigation
+
+- [x] **25F.3.1** Support multiple named Nuklear windows per frame with position, sizing, focus, collapse and close. Distinguish native SDL windows.
+- [x] **25F.3.2** Add free positioning, ratio layouts, minimum column widths and explicit scrolling. Review frame budgets for large forms.
+- [x] **25F.3.3** Complete menu bars, context menus, popup placement, tree identities and keyboard navigation. Test dismissal and exceptional unwind.
+- [x] **25F.3.4** Build a reusable table example with headers, resizing, sorting, filtering and stable selection across changes to the visible rows.
+
+The [panel guide](guides/nuklear.md#desktop-panels-and-navigation)
+covers eight logical windows per context, shared frame budgets and scope
+pairing. The [Records example](guides/workbench.md#records) keeps stable
+IDs across sorting, selection, filtering and resizing. The
+[replay](../tests/fixtures/phase25e/replay.meo) exercises the desktop
+view through SDL events, including clipboard paste and renderer loss.
+
+### 25F.4 Styling, drawing and fonts
+
+- [x] **25F.4.1** Expand scoped widget styles, symbols, image controls, wrapped text and multi-series charts. Restore nested overrides on every exit.
+- [x] **25F.4.2** Expose clipped canvas drawing for lines, shapes, paths, text and images. Validate geometry and command budgets before submission.
+- [x] **25F.4.3** Review font licensing and baking, then add scalable fonts, glyph ranges and fallback. Specify shaping, bidirectional text and IME coverage separately.
+
+The [drawing guide](guides/nuklear.md#scoped-controls-and-canvas)
+describes clipped geometry and the 128-command allowance. The
+[stroke rasterizer](guides/nuklear.md#scalable-stroke-fonts) accepts
+caller-supplied vector glyphs and a required fallback. It keeps file
+parsers and third-party faces out of the core package. See 25F.6 for
+shaped captions. IME candidate positioning remains outside this release.
+
+### 25F.5 Coverage and integration
+
+- [x] **25F.5.1** Publish a family-by-family inventory of upstream operations, Meo equivalents, exclusions, examples and regression coverage.
+- [x] **25F.5.2** Exercise forms and tables in the SDL workbench with mouse, keyboard, clipboard, resizing and renderer recreation. Recheck mobile input separately.
+- [x] **25F.5.3** Repeat desktop project, sanitizer and allocation checks. Record memory budgets, retained resources, failed-frame recovery and unresolved limitations before 26.4.
+
+The [inventory](guides/nuklear.md#application-coverage) maps 567 public
+function names in the pinned header to 18 families. The Meo context
+exposes 91 operations. The inventory records exclusions and their reasons.
+The [headless](guides/nuklear.md#storage-and-verification) and
+[workbench](guides/workbench.md#verification-and-limits) project and
+failure tests passed on Windows x64, WSL Linux x64 and experimental macOS
+arm64. Each host passed 326 headless Meo failures, 16 native failures
+through each of C and Meo, and 618 workbench failures. Tracked blocks and
+bytes returned to zero. Linux and macOS used ASan and UBSan. The
+[mobile input checks](guides/mobile-workbench.md#evidence-and-limits)
+passed on Android Emulator and iOS Simulator on rerun. First runs on both
+missed the two keyboard taps after composition. Physical devices
+and desktop hardware interaction remain release checks.
+
+### 25F.6 OpenType captions and first-use keyboards
+
+- [x] **25F.6.1** Load TTF and OTF outlines, shape mixed-script text and render bidirectional lines through the existing image API. Verify rollback and cleanup.
+- [x] **25F.6.2** Check software keyboard delivery on fresh Android and iOS targets and preserve the application event checks.
+
+The optional [OpenType package](guides/nuklear.md#opentype-lines) handles
+single-line captions. It leaves built-in labels and editing unchanged.
+The [project regression](../tests/harness/phase25text.py) passed on
+Windows x64, WSL Linux x64 and experimental macOS arm64. Each host
+passed release and debug, rejection with executable preservation,
+38 managed allocation failures and two adapter allocation failures.
+The tracked counts returned to zero. Linux and macOS used ASan and
+UBSan on the diagnostic adapter and Meo program. The SDL dummy driver
+also exercised the caption on Windows.
+
+The [first-use checks](guides/mobile-workbench.md#evidence-and-limits)
+passed on fresh Android API 37 and iOS 26.3 virtual devices. XCUITest
+now dismisses the QuickPath tutorial covering the iOS keyboard. Android
+waits for the input connection, visible keyboard and response to the first
+press. The cause of the original Android miss remains uncertain. Both
+targets reached thirteen bytes after the keys, twenty-six after paste
+and zero tracked allocations at shutdown and after restart.
+
+## Phase 25G — Nuklear application readiness
+
+Keep Nuklear external. A user should be able to start from an installed
+Meo toolchain and a prepared package, edit a GUI in Meo and run it without
+writing C, generating bindings or locating shared libraries by hand.
+Track application behavior, native interoperation and deployment separately.
+Treat a missing language capability as a compiler issue only after a
+minimal project demonstrates the limitation. Preserve the ownership
+rules, explicit unsafe boundary and single project build pipeline.
+
+- [x] **25G.1 Inventory.** Record a [decision for every upstream name](guides/nuklear.md#application-coverage). Check the pin, family and referenced Meo methods. Initial review identified 108 routes, 129 partial mappings, 209 gaps and 121 private mechanisms across 567 names. These counts do not establish feature parity.
+- [x] **25G.2 First project.** Deliver versioned desktop packages with notices and a minimal editable GUI starter. From a clean installation verify create, check, build, run, debug and deployment with the native libraries in place. Test paths with spaces, stale packages, missing runtimes and failed upgrades. Start with Windows x64, Linux x64 and experimental macOS arm64.
+- [x] **25G.3 Interaction and layout.** Complete key and pointer queries, window visibility, content bounds, group scrolling, coordinate transforms, disabled scopes, hover, focus and keyboard traversal. Test actual user interactions and cancellation.
+- [x] **25G.4 Controls and styling.** Cover links, selection and menu variants, delayed tooltips, repeat buttons, knobs, color conversions, chart feedback, cursor and skin controls, subimages, nine-slice images and drawing primitives.
+- [x] **25G.5 Editable text.** Extend font selection and fallback to ordinary widgets. Cover shaping, wrapping, grapheme selection, bidirectional caret motion, filters, undo and redo, clipboard and IME composition in real fields.
+- [ ] **25G.6 Evidence.** Require a tested Meo workflow for each application operation, including alternatives to private C mechanisms. Review every remaining partial or missing behavior explicitly. Keep private storage, mutable pointers and retained callbacks behind the adapter. Verify debug and release, previous executable preservation, zero tracked resources on success, rejection and allocation failure, and the [device checklist](guides/workbench.md#device-and-release-checklist). Keep unresolved gaps visible in release claims.
+
+The [desktop starter](guides/gui-starter.md) first shipped as an external 0.1.0
+kit for each host. The [project regression](../tests/harness/phase25g.py)
+passed with SDL dummy video on Windows x64, Linux x64 through WSL and
+experimental macOS arm64. Each host hit a Meo breakpoint, resumed,
+launched a relocated release and finished 162 injected allocation failures
+with zero tracked allocations. Windows also presented one frame with the
+native video driver. Physical interaction remains a separate check.
+
+The 0.2.0 starter uses [keyboard focus and input queries](guides/nuklear.md#interaction-and-keyboard-focus).
+The [headless interaction project](../tests/fixtures/phase25d/interaction.meo)
+checks panel visibility, group offsets, free layout coordinates and scope
+recovery. The [SDL traversal project](../tests/fixtures/phase25e/traversal.meo)
+exercises mixed controls, disabled and removed targets, held keys, pointer
+activation and focus loss. At 25G.3 the review recorded 158 routes, 124 partial
+mappings, 164 gaps and 121 private mechanisms across 567 names.
+
+Windows x64, WSL Linux x64 and experimental macOS arm64 passed release
+and debug interaction checks. Each passed 346 headless, 618 workbench
+and 162 starter allocation failures, plus 16 native failures directly
+and through Meo. Tracked blocks and bytes returned to zero. Linux and
+macOS used ASan and UBSan on the diagnostic builds. SDL replay used
+dummy video. The foreground Windows counter also passed pointer activation,
+Tab, Shift+Tab, Enter, Space and Escape via desktop automation.
+
+The 0.3.0 starter includes [controls and styling](guides/nuklear.md#controls-and-styling).
+The [controls project](../tests/fixtures/phase25d/appearance.meo) uses links,
+aligned toggles, selectable trees, icon menus, timed tooltips, knobs, chart
+events, colors, skins, cursors and canvas primitives in both storage modes.
+The [native replay](../tests/fixtures/phase25d/probe.c) checks held buttons,
+wheel motion, click feedback, style stack exhaustion and cursor expiry.
+The [SDL replay](../tests/fixtures/phase25e/replay.meo) checks region
+lifetimes across removal and renderer reset. A subimage shares its parent's
+texture. Neither cursors nor skins retain Meo buffers.
+
+The 25G.4 [inventory](guides/nuklear.md#application-coverage) covers 170 public
+`Context` methods. Across 567 upstream names it records 302 routes,
+130 partial mappings, 14 gaps and 121 private mechanisms. The gaps concern
+row sizing, text filters, undo and redo, and widget font loading.
+
+Windows x64, WSL Linux x64 and experimental macOS arm64 passed the
+release and debug projects, rejection and rollback checks and relocated
+starter with SDL dummy video. Each host passed 374 headless, 664 workbench
+and 162 starter allocation failures, plus 16 native failures directly and
+through Meo. All tracked resources returned to zero. Linux and macOS
+diagnostic builds passed ASan and UBSan. Windows and macOS also passed
+an interactive breakpoint, continue and exit. WSL lacked an LLDB adapter.
+
+The 0.4.0 kit adds minimum rows, pixel ratios, grid fonts, eight edits
+of history and ASCII, binary and octal filters. Ordinary controls still
+advance by scalar. The optional [paragraph editor](guides/nuklear.md#editable-opentype-text)
+and [composer](../applications/lettering/src/lettering/main.meo) use
+HarfBuzz, SheenBidi and utf8proc for visual selection, grapheme wrapping,
+fallback and IME previews. They support one bounded paragraph per font.
+
+Windows x64, WSL Linux x64 and experimental macOS arm64 passed the
+headless, workbench, starter, typography and method coverage projects.
+Per host, single and persistent failures accounted for 382 headless,
+664 workbench, 162 starter and 66 typography cases. Native tests also
+denied allocation and retried. All tracked resources returned to zero.
+Diagnostic builds used ASan and UBSan on both POSIX hosts. Windows and
+macOS passed the interactive breakpoint check. WSL had no LLDB adapter.
+
+**25G.6 remains open.** The [workflow regression](../tests/harness/phase25_workflows.py)
+requires all 173 public Context methods to run in real projects. The
+[review](guides/nuklear.md#application-coverage) records 310 routes,
+134 partial mappings, two missing compressed-font loaders and 121 private
+mechanisms. Method coverage does not establish full upstream parity.
+The workbench and database manager exercise the combined packages.
+Physical input, IME candidate placement, accessibility, display changes,
+mobile hardware and clean-machine release checks still need evidence.
 
 ## Phase 26 — Real-world application validation
 
-- [ ] **26.1 File-search CLI.** Extend the [25A single-file example](../examples/regex_search/README.md). Combine traversal, text search, argument parsing, JSON output, timing and cancellation on real files.
-- [ ] **26.2 REST client.** Repeat the [24A checks](#24a-verification-checkpoint) for interrupted uploads and stale connections. Exercise HTTPS, authentication headers, JSON construction, downloads, streaming and deadline recovery.
-- [ ] **26.3 SQLite.** Build an external package and application covering prepared statements, nullable rows, transactions, rollback and connection lifetime.
-- [ ] **26.4 GUI database manager.** Extend the 25E demo with the 26.3 SQLite package. Verify window events, input, callbacks, timers, file selection, transaction rollback and orderly destruction of database and GUI resources. Keep LVGL deferred.
-- [ ] **26.5 REST service.** Preserve the 24A admission cap and listener-first drain under load. Combine concurrent requests, database access, structured logging, cancellation and shutdown.
-- [ ] **26.6 Pure Meo numerical example.** Implement vectors, matrices, activations, weight loading and small-model inference. Compare against known results.
-- [ ] **26.7 Native AI integration.** Wrap an external inference runtime. Verify tensor layout, model lifetime, output conversion, cancellation and performance.
-- [ ] **26.8 Findings.** Publish reproducible builds and summarize usability problems, native glue, performance, peak memory and outstanding resource risks. Assign fixes to the appropriate layer.
+- [x] **26.1 File-search CLI.** Extend the [25A file search](../examples/regex_search/README.md). Combine traversal, text search, argument parsing, JSON output, timing and cancellation on real files.
+  The [project and allocation regression](../tests/harness/phase26_search.py)
+  covers sorted traversal, Unicode spans, exact file and match limits, a
+  scoped interrupt after matching, timeout, late rejection and retry.
+  Windows x64, WSL Linux x64 and experimental macOS arm64 passed release
+  and debug, 38 sampled allocation failures per host and the original
+  25A publication checks. Linux and macOS used ASan and UBSan on the
+  instrumented executable. Only Linux enabled LeakSanitizer.
+  The ledger finished with zero live blocks and bytes. An interruption
+  during a synchronous walk or match is observed at the next checkpoint.
+- [x] **26.2 REST client.** Repeat the [24A checks](#24a-verification-checkpoint) for interrupted uploads and stale connections. Exercise HTTPS, authentication headers, JSON construction, downloads, streaming and deadline recovery.
+  The [Meo example](../examples/rest_client/README.md) sends bearer-authenticated
+  JSON and publishes complete 2xx responses up to 1 MiB. The
+  [project regression](../tests/harness/phase26_rest.py) checks exact binary
+  downloads and preserves the previous file on rejection or timeout. One
+  client recovers from a stale socket, an interrupted upload and a stalled
+  download without replaying a request. The checker now carries the native
+  release contract through resource transfers from fields and calls so
+  `meo check` and `meo build` agree on the TLS worker pointer.
+  Windows x64, WSL Linux x64 and experimental macOS arm64 passed the
+  release and debug CLI cases and 13 allocation failures per host,
+  including response growth during HTTPS. All four recovery session
+  owners were released on each host with zero live tracked bytes.
+  See the [measurements and exclusions](../examples/rest_client/README.md#tracked-resources).
+  The [24A release review](#24a-verification-checkpoint) remains open.
+- [x] **26.3 SQLite.** Build an external package and application covering prepared statements, nullable rows, transactions, rollback and connection lifetime.
+- [x] **26.4 GUI database manager.** Extend the 25E demo with the 26.3 SQLite package. Verify window events, input, callbacks, timers, file selection, transaction rollback and orderly destruction of database and GUI resources. Keep LVGL deferred.
+- [x] **26.5 REST service.** Preserve the 24A admission cap and listener-first drain under load. Combine concurrent requests, database access, structured logging, cancellation and shutdown.
+- [x] **26.6 Pure Meo numerical example.** Implement vectors, matrices, activations, weight loading and small-model inference. Compare against known results.
+- [x] **26.7 Native AI integration.** Wrap an external inference runtime. Verify tensor layout, model lifetime, output conversion, cancellation and performance.
+- [x] **26.8 Findings.** Publish reproducible builds and summarize usability problems, native glue, performance, peak memory and outstanding resource risks. Assign fixes to the appropriate layer.
+
+The [application guide](guides/application-validation.md) covers the
+five new release and debug projects, verified dependency pins, ownership
+and platform-specific deployment. Windows x64, WSL Linux x64 and
+experimental macOS arm64 passed the [project regression](../tests/harness/phase26_data.py).
+It checks stored rows, GUI rollback and commit, bounded two-client
+admission, listener-first drain, a stalled peer, single and malformed
+requests and the same four known model outputs. Every project preserved
+its previous release after an intentionally rejected build.
+
+The allocation fixture denied creation of each native owner and exercised
+102 managed allocation failures per host. Meo, adapter and SQLite counters
+returned to zero. The service is a local one-batch example. Sustained
+load, production deployment and the 24A release review remain separate.
+The [release samples](guides/application-validation.md#measurement-procedure)
+include OS peak memory and launch-to-exit time for four offline projects
+and one native starter frame on Windows, X11 and Cocoa.
 
 ## Phase 27 — Public release preparation
 
-- [ ] **27.1 API review.** Inventory supported language and package APIs, experimental features, deferred work and compatibility commitments.
-- [ ] **27.2 Redistribution.** Retain the [Unicode property data notice](../stdlib/regex/src/regex/unicode.meo). Recheck the 24A TLS provider versions and legacy adapter decision. Inventory dependencies, notices and license requirements. Resolve Apple SDK and toolchain redistribution before public packaging.
-- [ ] **27.3 Clean-machine installation.** Repeat 24A without host libcurl. Extract and run a project without Python or a separate C compiler on supported standalone builds. Check debugger and Git prerequisites separately.
-- [ ] **27.4 Archive size.** Measure download and extracted sizes. Remove unused components only after verifying build, link, debug and rollback workflows.
-- [ ] **27.5 Platform compatibility.** Publish exact host, architecture, runtime and debugger requirements. Distinguish supported, experimental and unverified configurations.
-- [ ] **27.6 Memory and resources.** Recheck the [25A regex fault sweep and macOS child cleanup warning](#25a-verification-and-implementation-notes). Extend 24A session counts to OS handles and provider-private resources. Audit cleanup, allocation failures, handles, cancellation and shutdown. Report coverage and unresolved exclusions.
-- [ ] **27.7 Stability.** Run compiler, package, editor and application regression suites against the staged artifacts. Investigate repeatable performance regressions.
-- [ ] **27.8 Documentation site.** Publish versioned installation, tutorials, API references, examples, known issues and migration guidance.
-- [ ] **27.9 Release candidate.** Build from a clean tagged source, record artifact provenance and checksums, review signing and verify upgrade and rollback.
-- [ ] **27.10 Publication.** Release the verified archives, matching VSIX, notices and release notes. Collect feedback and track regressions against the published version.
+**Local 0.1.0 candidate only.** The corrected private tag points to
+`53a8f545dd502a034ca559368a08a952c6886605`. It is separate from the
+development branch. Public distribution is on hold. Do not rerun the
+Windows 24A services case until the previous Defender quarantine has
+security clearance. Keep protections enabled.
+
+Carry the [25E release checklist](guides/workbench.md#device-and-release-checklist)
+into the package API, redistribution and platform reviews before publishing
+desktop or mobile GUI support claims.
+
+- [x] **27.1 API review.** Inventory supported language and package APIs, experimental features, deferred work and compatibility commitments. See the [0.1.0 candidate notes](guides/release-0.1.0.md).
+- [x] **27.2 Redistribution.** The [local source review](guides/release-source-review.md) covers all 20 MSYS2 and 24 Ubuntu inventory entries, the [Unicode notice](../stdlib/regex/src/regex/unicode.meo) and host dependencies. The companion provides 12 signed MSYS2 archives and 13 Ubuntu source versions. Mac archives exclude Apple tools and SDK files. External delivery requires a separate review.
+- [ ] **27.3 Clean-machine installation.** Linux passed a new project in an empty filesystem without host development tools or networking. The Mac passed a clean-home check with Xcode. Windows passed both MinGW layouts, missing-header rejection and the [offline check](guides/installation.md#offline-archive-checks) on the development host. A fresh Windows machine run is explicitly pending. Keep 24A blocked.
+- [x] **27.4 Archive size.** Measured both archive and payload sizes in the [installation matrix](guides/release-verification.md#installation-matrix). Linux header staging is restricted to the development packages. The Mac uses host Xcode.
+- [x] **27.5 Platform compatibility.** Recorded exact tested systems, runtime providers, debugger prerequisites and unverified targets in the same matrix.
+- [ ] **27.6 Memory and resources.** Repeated the [25A fault sweep and child warning investigation](#25a-verification-and-implementation-notes). The Mac child-status fix passed normal and sanitized sweeps. Linux and Mac balanced sockets or connections, operations, borrows and adapter-owned references. [Windows live counts](guides/release-verification.md#memory-and-performance) remain blocked by 24A.
+- [x] **27.7 Stability.** The [local regression matrix](guides/release-verification.md#acceptance-and-recovery) includes native desktop VS Code on all three hosts. Windows and Linux exercised native Undo. Locked Mac tests checked edits and restoration separately. Native Undo remains unverified on that Mac.
+- [x] **27.8 Documentation site.** Staged the local 0.1.0 handbook with [installation](guides/installation.md), tutorials, API references, examples, known issues and migration guidance. The [renderer](../scripts/release_site.py) uses Markdown 3.9. The offline ZIP and directory matched across 70 pages, 1,238 local links and fragments, and all 27 package headings.
+- [x] **27.9 Release candidate.** The clean private tag produced the three desktop archives and matching VSIX. The local candidate includes provenance, component inventories, SHA-256 checksums, the [signing review](guides/release-verification.md#release-decision) and rollback evidence.
+- [ ] **27.10 Publication.** Local-only and unsigned by decision. The [release hold test](../tests/harness/release_hold_tests.py) checks the workflow guard, signing status record and hashes. No tag push, public release or external feedback collection. Keep the public gate closed.

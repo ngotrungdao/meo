@@ -1,0 +1,56 @@
+module workbench;
+import sdl;
+import nuklear_sdl as gui;
+
+extern "C" void wb_observe(int64 v_kind, int64 v_page, int64 v_bytes, int64 v_count, int64 v_payload);
+
+extern "C" int64 wb_restart(int64 v_session);
+
+bool runWorkbench(bool v_restart) {
+    Workbench s_view = new Workbench(false);
+    s_view.v_mobile = true;
+    s_view.v_restart = v_restart;
+    gui.Session s_app = new gui.Session("Meo  /  Workbench", 480, 760, false);
+    NativeBuffer s_text = new NativeBuffer(4096);
+    bool v_typing = false;
+    bool v_light = false;
+    bool v_redraw = true;
+    try {
+        s_app.theme(false);
+        while (!s_view.v_exit) {
+            int64 v_wait = 80;
+            if (v_redraw) { v_wait = 0; }
+            sdl.Event v_event = s_app.nextEvent(v_wait, s_text);
+            if (!v_redraw && v_event.v_kind == sdl.EventKind.None) { continue; }
+            v_redraw = v_event.v_kind != sdl.EventKind.None;
+            if (!s_app.frame(s_view, v_event)) { break; }
+            s_view.clipboard(s_app);
+            if (v_light != s_view.v_light) {
+                v_light = s_view.v_light;
+                s_app.theme(v_light);
+                v_redraw = true;
+            }
+            if (v_typing != (s_view.v_page == 2) ||
+                (v_typing && v_event.v_kind == sdl.EventKind.TouchUp)) {
+                v_typing = s_view.v_page == 2;
+                s_app.textInput(v_typing);
+                v_redraw = true;
+            }
+            unsafe {
+                wb_observe(v_event.v_kind.toInt64(), s_view.v_page, s_view.v_note.byteLength(),
+                    s_view.v_count, v_event.v_text.byteLength());
+            }
+        }
+    } finally { s_app.close(); }
+    return v_restart && s_view.v_exit;
+}
+
+void main() {
+    int64 v_session = 0;
+    while (true) {
+        int64 v_restart = 0;
+        unsafe { v_restart = wb_restart(v_session); }
+        if (!runWorkbench(v_restart == 1)) { break; }
+        v_session = v_session + 1;
+    }
+}

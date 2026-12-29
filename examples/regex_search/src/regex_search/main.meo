@@ -1,37 +1,99 @@
 module regex_search;
+import std.cli;
 import std.console;
 import std.filesystem;
+import std.json;
+import std.paths;
 import std.process;
 import std.regex;
 import std.text;
+import std.time;
 
-void report(int64 v_start, int64 v_end) {
-    console.write(v_start.toString() + " " + v_end.toString() + "\n");
+struct Hit { string v_path; int64 v_start; int64 v_end; }
+exception SearchError { string v_reason; }
+exception Deadline {}
+
+void check(time.Instant v_start, int64 v_timeout) {
+    process.checkpoint();
+    if (v_timeout >= 0 && time.elapsed(v_start).v_millis >= v_timeout) { throw Deadline(); }
 }
 
-void literalSearch(string v_query, string v_input) {
-    // A successful split into N fields locates exactly N - 1 non-overlapping literals.
-    text.Tokens s_fields = new text.Tokens(v_input, text.SplitMode.Delimiter, v_query, 65, 65536);
-    int64 v_at = 0;
-    int64 v_width = v_query.codePointCount();
-    int64 v_i = 0;
-    while (v_i + 1 < s_fields.count()) {
-        int64 v_start = v_at + s_fields.at(v_i).codePointCount();
-        v_at = v_start + v_width;
-        report(v_start, v_at);
-        v_i = v_i + 1;
+// Retain only the display path and scalar offsets. File text, tokens and
+// regex results expire at the end of each call.
+class Search {
+    final string _v_query;
+    regex.Pattern _e_pattern;
+    List<Hit> _e_hits;
+    int64 v_files;
+
+    constructor(string v_mode, string v_query) {
+        this._v_query = v_query;
+        if (v_mode == "regex") { this._e_pattern = new regex.Pattern(v_query); }
+        this._e_hits = new List<Hit>();
+    }
+
+    void _hit(string v_path, int64 v_start, int64 v_end) {
+        if (this?._e_hits?.count() == 4096) { throw SearchError("search limit exceeded (total matches)"); }
+        this?._e_hits?.add(Hit(v_path, v_start, v_end));
+    }
+
+    void file(string v_path, string v_label) {
+        string v_input = filesystem.readText(v_path, 65536);
+        int64 v_i = 0;
+        if (this?._e_pattern != null) {
+            regex.Results s_matches = new regex.Results(this?._e_pattern, v_input, 64);
+            while (v_i < s_matches.count()) {
+                regex.Span v_span = s_matches.at(v_i);
+                this?._hit(v_label, v_span.v_start, v_span.v_end);
+                v_i = v_i + 1;
+            }
+        } else {
+            string v_query = this?._v_query ?? "";
+            text.Tokens s_fields = new text.Tokens(v_input, text.SplitMode.Delimiter, v_query, 65, 65536);
+            int64 v_at = 0;
+            int64 v_width = v_query.codePointCount();
+            while (v_i + 1 < s_fields.count()) {
+                int64 v_start = v_at + s_fields.at(v_i).codePointCount();
+                v_at = v_start + v_width;
+                this?._hit(v_label, v_start, v_at);
+                v_i = v_i + 1;
+            }
+        }
+        this?.v_files = (this?.v_files ?? 0) + 1;
+    }
+
+    string render(bool v_json, bool v_tree) {
+        if (v_json) {
+            json.Writer s_out = new json.Writer(2097152);
+            s_out.beginObject(null);
+            s_out.writeInteger("files", this?.v_files ?? 0);
+            s_out.beginArray("matches");
+            for (Hit v_hit in this?._e_hits) {
+                s_out.beginObject(null);
+                s_out.writeString("path", v_hit.v_path);
+                s_out.writeInteger("start", v_hit.v_start);
+                s_out.writeInteger("end", v_hit.v_end);
+                s_out.end();
+            }
+            s_out.end();
+            s_out.end();
+            return s_out.snapshot() + "\n";
+        }
+        List<string> s_lines = new List<string>();
+        int64 v_left = 2097152;
+        for (Hit v_row in this?._e_hits) {
+            string v_line = v_row.v_start.toString() + " " + v_row.v_end.toString() + "\n";
+            if (v_tree) { v_line = v_row.v_path + "\t" + v_line; }
+            v_left = v_left - v_line.byteLength();
+            if (v_left < 0) { throw SearchError("output limit exceeded"); }
+            s_lines.add(v_line);
+        }
+        return s_lines.join("");
     }
 }
 
-void patternSearch(string v_query, string v_input) {
-    regex.Pattern s_pattern = new regex.Pattern(v_query);
-    regex.Results s_matches = new regex.Results(s_pattern, v_input, 64);
-    int64 v_i = 0;
-    while (v_i < s_matches.count()) {
-        regex.Span v_span = s_matches.at(v_i);
-        report(v_span.v_start, v_span.v_end);
-        v_i = v_i + 1;
-    }
+string usage() {
+    return "usage regex_search [--json] [--time] [--suffix EXT] [--timeout-ms N] literal|regex PATTERN FILE_OR_DIRECTORY";
 }
 
 void fail(string v_message) {
@@ -40,26 +102,103 @@ void fail(string v_message) {
 }
 
 void main() {
+    string v_current = "";
     try {
-        string v_mode = process.argumentAt(0) ?? "";
-        string v_query = process.argumentAt(1) ?? "";
-        if (process.argumentCount() != 3 || (v_mode != "regex" && v_mode != "literal") ||
-            (v_mode == "literal" && v_query == "")) {
-            fail("usage regex_search literal|regex PATTERN FILE");
+        process.InterruptScope s_interrupts = new process.InterruptScope();
+        cli.Parser s_args = new cli.Parser("regex_search");
+        s_args.command("literal");
+        s_args.command("regex");
+        s_args.flag("json", "j");
+        s_args.flag("time", "t");
+        s_args.option("suffix", "", false, false, "");
+        s_args.option("timeout-ms", "", false, false, null);
+        // In the original three-argument form a leading dash is query or path data.
+        string v_first = process.argumentAt(0) ?? "";
+        if (process.argumentCount() == 3 && (v_first == "literal" || v_first == "regex")) {
+            List<string> s_raw = new List<string>();
+            s_raw.add(v_first);
+            s_raw.add("--");
+            s_raw.add(process.argumentAt(1) ?? "");
+            s_raw.add(process.argumentAt(2) ?? "");
+            s_args.parseArgs(s_raw);
+        } else { s_args.parse(); }
+        if (s_args.wantsHelp()) {
+            console.write(usage() + "\n" +
+                "Search a UTF-8 file or walk a directory in sorted order.\n" +
+                "  -j, --json          Write one JSON document with file count and match spans\n" +
+                "  -t, --time          Report elapsed milliseconds on stderr\n" +
+                "  --suffix EXT        Read only names ending in EXT in a directory\n" +
+                "  --timeout-ms N      Cancel after N milliseconds (zero expires immediately)\n" +
+                "  --                  Treat remaining arguments as data\n" +
+                "Spans count Unicode scalars from zero and exclude the end position.\n");
             return;
         }
-        string v_input = filesystem.readText(process.argumentAt(2) ?? "", 65536);
-        if (v_mode == "literal") { literalSearch(v_query, v_input); }
-        else { patternSearch(v_query, v_input); }
+        if (s_args.size() != 2) { throw cli.CliError("expected a pattern and path"); }
+        string v_query = s_args.argument(0);
+        if (s_args.selected() == "literal" && v_query == "") { throw cli.CliError("empty literal"); }
+        int64 v_timeout = -1;
+        if (s_args.count("timeout-ms") != 0) {
+            v_timeout = (s_args.value("timeout-ms", 0) ?? "").tryParseInt64() ?? -1;
+            if (v_timeout < 0) { throw cli.CliError("expected nonnegative timeout in milliseconds"); }
+        }
+        string v_suffix = s_args.value("suffix", 0) ?? "";
+        string v_root = s_args.argument(1);
+        v_current = v_root;
+        time.Instant v_start = time.monotonic();
+        check(v_start, v_timeout);
+        Search s_search = new Search(s_args.selected(), v_query);
+        filesystem.FileInfo v_info = filesystem.info(v_root);
+        bool v_tree = v_info.v_kind == filesystem.PathKind.Directory;
+        if (v_tree) {
+            List<string> s_paths = new List<string>();
+            paths.walk(v_root, s_paths, 32, 4096, 1048576);
+            string v_base = v_root;
+            if (!v_base.endsWith("/")) { v_base = v_base + "/"; }
+            for (string v_name in s_paths) {
+                check(v_start, v_timeout);
+                if (v_name.endsWith("/") || !v_name.endsWith(v_suffix)) { continue; }
+                v_current = v_base + v_name;
+                s_search.file(v_current, v_name);
+            }
+        } else {
+            if (v_info.v_kind != filesystem.PathKind.File) { throw SearchError("file error (expected file or directory)"); }
+            if (s_args.count("suffix") != 0) { throw cli.CliError("--suffix requires a directory"); }
+            s_search.file(v_root, v_root);
+        }
+        check(v_start, v_timeout);
+        string v_output = s_search.render(s_args.count("json") != 0, v_tree);
+        check(v_start, v_timeout);
+        if (s_args.count("time") != 0) {
+            console.writeError("elapsed_ms=" + time.elapsed(v_start).v_millis.toString() + "\n");
+        }
+        console.write(v_output);
+    } catch (cli.CliError v_args) {
+        fail(v_args.v_message + "\n" + usage());
+    } catch (SearchError v_search) {
+        fail(v_search.v_reason + " " + v_current);
     } catch (regex.PatternError v_pattern) {
         fail("pattern error at scalar " + v_pattern.v_offset.toString() + " " + v_pattern.v_reason);
     } catch (regex.LimitError v_limit) {
-        fail("search limit exceeded");
+        fail("search limit exceeded " + v_limit.v_reason + " " + v_current);
     } catch (text.TextError v_textLimit) {
-        fail("search limit exceeded");
+        fail("search limit exceeded " + v_current);
     } catch (filesystem.FileError v_file) {
-        fail("file error " + v_file.v_operation);
-    } catch (process.ProcessError v_args) {
-        fail("argument error " + v_args.v_operation);
+        string v_error = "file error " + v_file.v_operation + " " + v_file.v_code.toString() + " " + v_current;
+        if (v_file.v_closeFailed) { v_error = v_error + " close " + v_file.v_closeCode.toString(); }
+        fail(v_error);
+    } catch (paths.PathError v_path) {
+        fail("path error " + v_path.v_reason + " " + v_path.v_code.toString() + " " + v_path.v_path);
+    } catch (json.JsonError v_json) {
+        fail("JSON error " + v_json.v_reason);
+    } catch (time.TimeError v_clock) {
+        fail("clock error " + v_clock.v_reason);
+    } catch (Deadline v_timeoutError) {
+        process.setExitCode(124);
+        console.writeError("search timed out\n");
+    } catch (process.ProcessError v_process) {
+        if (v_process.v_operation == "interrupted") {
+            process.setExitCode(130);
+            console.writeError("search interrupted\n");
+        } else { fail("process error " + v_process.v_operation); }
     }
 }

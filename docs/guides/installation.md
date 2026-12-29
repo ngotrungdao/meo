@@ -25,6 +25,54 @@ To roll back, restore the previous path and reinstall its matching VSIX.
 Keep the directories separate so an incomplete extraction cannot replace a
 working installation.
 
+### Offline archive checks
+
+The corrected local Windows candidate includes a
+[PowerShell check](../../tests/harness/release_windows_offline.ps1).
+On a fresh Windows x64 system, use a 64-bit PowerShell session permitted
+to run the reviewed script. Keep security protections enabled. Copy the
+ZIP and script into the same folder. Compare their hashes against the
+trusted release record before running anything. Substitute the expected
+ZIP digest below.
+
+```powershell
+.\release_windows_offline.ps1 -Archive .\meo-0.1.0-windows-x64.zip -Sha256 <expected-zip-digest>
+```
+
+This requires the standard Windows tar executable. It uses a temporary
+directory, a private home and a System32-only PATH for Meo. It checks
+doctor, creation, build, argument forwarding, debug output, adapter
+selection, invalid source and preservation of the previous executables.
+It performs no live network tests. Keep the final result, OS build and
+digest with the machine's provisioning record. An isolated run on a
+development host does not count as a fresh Windows installation.
+
+On Linux, the [minimal filesystem check](../../tests/harness/release_minimal_linux.sh)
+uses bubblewrap on the host. Pass the absolute path to the extracted
+installation. The private network namespace and filesystem contain no
+external compiler, debugger, Python, Git or libcurl.
+
+```sh
+sh release_minimal_linux.sh /absolute/path/to/meo-install
+```
+
+### Native authoring on macOS
+
+Ordinary projects can use the host Xcode installation directly.
+For `meo-bind inspect`, verify the companion script in the local candidate
+against `SHA256SUMS`, then run it once on a fresh extraction.
+
+```sh
+python3 package_posix_toolchain.py --platform macos --local-author --install "/path/to/extracted Meo"
+```
+
+This optional step uses Python 3.9+ and the active Xcode to stage local
+tools, headers and SDK files for contained input review. Allow about 1.2 GiB
+extra with Xcode 27.2. It refuses to replace an existing `llvm` directory.
+Keep `MEO_CLANG` unset for native review. After an Xcode change, configure
+a fresh extraction and verify native inputs again. Keep the configured
+directory local to that Mac.
+
 ## Keep the installed pieces together
 
 A Meo installation consists of:
@@ -37,9 +85,9 @@ A Meo installation consists of:
   library hashes;
 - `release.json` and notices in versioned release archives. The manifest
   identifies the host and version and covers the payload with a digest.
-- a bundled `llvm/` toolchain in release archives: Windows also has `mingw/`;
-  Linux bundles Clang/LLD, resource files and a x86_64 sysroot; macOS bundles
-  Apple Clang and the macOS SDK. Source-only builds may omit `llvm/` and use
+- a bundled `llvm/` toolchain on Windows and Linux. Windows also has `mingw/`.
+  Linux bundles Clang/LLD, resource files and an x86_64 sysroot. The Mac
+  archive uses Xcode installed on the host. Source-only builds may omit `llvm/` and use
   the host Clang instead.
 
 Do not move only the compiler away from its sibling `stdlib`. The compiler
@@ -68,8 +116,8 @@ python scripts/distribution.py --verify <install-directory> --source-root .
   libraries. The tested WSL compiler was Clang 21.1.8 with GCC 15.2. Release
   archives include their own `llvm/` toolchain and sysroot.
 - **macOS arm64 source builds:** Apple Clang and the system `-lm`/`-liconv`
-  libraries. Tested with Apple Clang 21.0.0. Release archives include their
-  own `llvm/` Apple Clang toolchain and macOS SDK.
+  libraries. Tested with Apple Clang 21.0.0. Install Xcode and its SDK
+  separately for the experimental archive.
 - **Android targets:** a separate Android NDK provides the target Clang
   wrappers and sysroot. Android Studio is an IDE and is not a Meo compiler or
   NDK substitute.
@@ -82,9 +130,9 @@ full installation also pins `mingw-w64-x86_64-lldb=23.1.8-2`. See
 [driver-regression.yml](../../.github/workflows/driver-regression.yml). The
 workflow stages a trimmed `llvm/` and `mingw/` layout with
 `scripts/package_windows_toolchain.py` before running the build.
-The release workflow stages the Linux apt toolchain and the macOS Xcode
-Clang/SDK into `llvm/` with `scripts/package_posix_toolchain.py` before
-archiving.
+The release job uses the 23.1.8-2 MSYS2 builds, including LLDB.
+The Linux job stages its apt toolchain with `scripts/package_posix_toolchain.py`.
+See [redistribution](redistribution.md) for the host requirements and notices.
 
 ## Native C package authors
 
@@ -183,11 +231,9 @@ python3 tests/harness/run_macos_cli_tests.py --compiler /tmp/meo-macos/meo \
 
 The macOS driver is experimental. Native libraries use validated deferred
 bindings; the old unsafe snapshot option warns and uses the same path.
-The self-contained macOS release layout is created with
-`python3 scripts/package_posix_toolchain.py --platform macos --install /tmp/meo-macos --clang "$(xcrun --find clang)" --sdk "$(xcrun --show-sdk-path)"`;
-`check_bundled_toolchain.py` verifies that the compiler finds its sibling
-toolchain without `MEO_CLANG` or a `PATH` Clang. Redistribution of the
-bundled Xcode Clang/macOS SDK requires review of Apple's license terms.
+The Mac release archive excludes Apple Clang and SDK files. Verify the
+host with `xcrun --find clang` and `xcrun --show-sdk-version`.
+The separate local toolchain staging recipe is for developer tests only.
 
 ## Build from a clean source-only copy
 
@@ -209,7 +255,7 @@ with no repository-relative stdlib or runtime paths.
 ## Apple package prerequisites
 
 The [15.2 desktop review](../records/phase-15/release-review.md) covers
-one arm64 Mac. macOS remains experimental. Use the bundled Apple Clang
+one arm64 Mac. macOS remains experimental. Use the host Apple Clang
 and SDK together for the consumer tests. The Swift package author needs
 Apple Swift 6.4.2 and the Xcode SDK to build its C provider. The consumer
 needs a compatible system Swift runtime and the provider dylib beside
@@ -290,6 +336,12 @@ the supplied VSIX into a fresh profile, compare installed files and run
 the installed code. Use a graphical desktop and the native VS Code CLI.
 The debugger also needs LLDB DAP and permission to launch a local process.
 See the [candidate checks](#tests) below.
+
+## Desktop GUI starter
+
+The separate [GUI kit](gui-starter.md) creates a Meo project with
+Nuklear, SDL3, runtime files and a counter example. Choose the kit
+for your host and compiler revision. It works offline.
 
 ## Tests
 

@@ -1,0 +1,6 @@
+[package]
+name = "notes"
+kind = "library"
+
+[dependencies]
+sqlite = { path = "../sqlite" }

@@ -23,8 +23,8 @@ do not establish interactive window support.
 | WSL/Linux x64 | Experimental source/package and native-library paths | Source builds require compatible Clang/LLD and host libraries; release archives bundle Clang/LLD and an x86_64 sysroot; not general Linux support |
 | Linux arm64 | Experimental target with cross/QEMU and native-runner CI evidence | Requires a matching cross compiler/sysroot for cross builds |
 | macOS arm64 | Experimental source/package and native-header/library paths | Apple Clang and macOS SDK. Supports deferred dylib bindings, [package-local thin archives](../language/native-packages.md#thin-archives-in-macos-packages) and [indexed C archives with public frameworks](../language/native-packages.md#combining-archives-and-sdk-frameworks) within the [tested TAPI v4 SDK subset](../records/phase-15/sdk-compatibility.md). |
-| Android x86_64 / arm64 | Feasibility targets through Android NDK Clang and sysroot | Not a general product-support claim; emulator/ARM translation availability varies |
-| iOS simulator / Apple clang smoke | Feasibility smoke path | Limited CI smoke coverage only |
+| Android x86_64 / arm64 | [API 35 shared library and JNI](../guides/mobile-libraries.md) on API 37 x86_64 Emulator | ARM64 link and APK only. Linux task stack API unavailable in the NDK |
+| iOS arm64 | [UIKit, Swift and Objective-C feasibility](../guides/mobile-libraries.md) on Simulator | Test-only XCFramework slices. Device link only, no provisioning or execution evidence |
 | Pico 2 / RP2350 | Feasibility experiments only | No validated target support |
 
 ### HTTP package availability

@@ -1,0 +1,7 @@
+[package]
+name = "typography"
+kind = "library"
+
+[native]
+headers = ["native/line.h"]
+libraries = ["sdk/render.a"]

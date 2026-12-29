@@ -1,0 +1,9 @@
+[package]
+name = "nuklear"
+kind = "library"
+
+[native]
+source = "native/ui.h"
+headers = ["native/ui.h"]
+units = ["native/ui.c"]
+defines = { NK_INCLUDE_FIXED_TYPES = 1, NK_INCLUDE_VERTEX_BUFFER_OUTPUT = 1, NK_UINT_DRAW_INDEX = 1 }

@@ -1,0 +1,7 @@
+[package]
+name = "nuklear_sdl"
+kind = "library"
+
+[dependencies]
+nuklear = { path = "../nuklear" }
+sdl = { path = "../sdl" }
