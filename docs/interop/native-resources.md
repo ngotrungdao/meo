@@ -4,6 +4,8 @@
 
 ## Native resource ownership
 
+For unconditional or success-only handle transfer, see [consumption on native return](native-results.md#conditional-native-ownership-transfer-pilot). For a failed explicit close, see [why cleanup cannot retry](#status-returning-releases).
+
 A `NativeResource` owner is a strong local, a supported owning instance
 field or a temporary root used during a move or return. Each open owner
 holds one unique native handle and its matching release contract.
@@ -207,6 +209,10 @@ promises.
 `nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local or supported owning field and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource owners cannot be implicitly copied, aliased, captured or stored in collections. The [worker adapter](readiness.md#package-operations) permits checked asynchronous access to an independent handle. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. A void release must not fail, suspend, or re-enter Meo. Such native contracts cannot be enforced by Meo; crashes, contract violations and process termination are outside the cleanup guarantee. Deferred release belongs to internal runtime operations only. It does not extend the lifetime of a C argument.
 
 ### Explicit resource transfers
+
+See the [raw return predicates](native-results.md#conditional-native-ownership-transfer-pilot).
+A borrow cannot transfer a handle. A failed explicit status-returning
+`close()` still consumes the handle.
 
 Every `transfer` expression must appear inside an explicit `unsafe` block
 in the current function, method, constructor, closure, task or isolate.

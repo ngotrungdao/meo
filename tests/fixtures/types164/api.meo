@@ -5,10 +5,9 @@ public int64 verify() {
         Bound_Pair v_next = shift(v_pair);
         if (v_next.v_first.v_x != 42 || v_pair.v_first.v_x != 40) { return -1; }
         List<int64> s_items = new List<int64>();
-        List<int64> w_items = s_items;
         s_items.add(10);
         s_items.add(32);
-        if (total(w_items, 2) != 42 || inspectCell(null) != -9) { return -2; }
+        if (total(s_items, 2) != 42 || inspectCell(null) != -9) { return -2; }
         uint64 v_value = 12;
         if (measure(0, v_value) != -1 || v_value != 12) { return -3; }
         if (measure(1, v_value) != 0 || v_value != 65535) { return -4; }

@@ -4,6 +4,9 @@
 
 ## Control flow
 
+For type patterns, check [interface compatibility and narrowing](interfaces.md#abstract-classes-and-interfaces)
+before relying on a case binding or capturing the subject.
+
 `if` and `while` require a parenthesized `bool` condition and a braced body. An `if` can be followed by any number of `else if` clauses and an optional `else` block. A `while` checks its condition before each iteration.
 
 `break;` exits the nearest enclosing loop or switch. `continue;` advances the nearest enclosing loop. Locals declared in a body are visible within that body and its nested blocks. Local names are unique within a function.

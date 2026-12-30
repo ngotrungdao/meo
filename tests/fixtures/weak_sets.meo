@@ -15,16 +15,19 @@ void main() {
     Set<weak Item> w_right = s_right;
     Set<weak Item> s_result = new Set<weak Item>();
     Set<weak Item> w_result = s_result;
-    print(s_left.add(s_holder.e_first) && s_left.add(s_holder.e_first) == false);
-    print(s_left.add(s_holder.e_second) && s_right.add(s_holder.e_second));
-    print(s_right.add(s_holder.e_third) && s_left.contains(null) == false && s_left.remove(null) == false);
-    s_result.add(s_holder.e_third);
+    Item w_view_first = s_holder.e_first;
+    print(s_left.add(w_view_first) && s_left.add(w_view_first) == false);
+    Item w_view_second = s_holder.e_second;
+    print(s_left.add(w_view_second) && s_right.add(w_view_second));
+    Item w_view_third = s_holder.e_third;
+    print(s_right.add(w_view_third) && s_left.contains(null) == false && s_left.remove(null) == false);
+    s_result.add(w_view_third);
     s_left.union(w_right, w_result);
-    print(s_result.count() == 3 && s_result.contains(s_holder.e_first) && s_result.contains(s_holder.e_third));
+    print(s_result.count() == 3 && s_result.contains(w_view_first) && s_result.contains(w_view_third));
     s_left.intersection(w_right, w_right);
-    print(s_right.count() == 1 && s_right.contains(s_holder.e_second));
+    print(s_right.count() == 1 && s_right.contains(w_view_second));
     s_result.difference(w_right, w_result);
-    print(s_result.count() == 2 && s_result.contains(s_holder.e_first) && s_result.contains(s_holder.e_third));
+    print(s_result.count() == 2 && s_result.contains(w_view_first) && s_result.contains(w_view_third));
     int64 v_outer = 0;
     int64 v_inner = 0;
     for (Item w_outer in s_result) {
@@ -57,12 +60,17 @@ void main() {
     s_holder.e_third = new Item();
     {
         Set<weak Item> s_short = new Set<weak Item>();
-        print(s_short.add(s_holder.e_first) && s_short.add(s_holder.e_second) && s_short.count() == 2);
+        Item w_view_first2 = s_holder.e_first;
+        Item w_view_second2 = s_holder.e_second;
+        print(s_short.add(w_view_first2) && s_short.add(w_view_second2) && s_short.count() == 2);
     }
     print(s_holder.e_first != null && s_holder.e_second != null);
-    s_left.add(s_holder.e_first);
-    s_left.add(s_holder.e_second);
-    s_left.add(s_holder.e_third);
+    Item w_view_first3 = s_holder.e_first;
+    s_left.add(w_view_first3);
+    Item w_view_second3 = s_holder.e_second;
+    s_left.add(w_view_second3);
+    Item w_view_third2 = s_holder.e_third;
+    s_left.add(w_view_third2);
     int64 v_visited = 0;
     for (Item w_item in s_left) {
         v_visited = v_visited + 1;
@@ -71,7 +79,8 @@ void main() {
     print(v_visited == 2 && s_left.count() == 2 && s_left.contains(w_expired) == false);
     Set<weak Named> s_views = new Set<weak Named>();
     Named w_view = s_holder.e_first;
-    print(s_views.add(w_view) && s_views.contains(s_holder.e_first) && s_views.add(s_holder.e_first) == false);
+    Item w_view_first4 = s_holder.e_first;
+    print(s_views.add(w_view) && s_views.contains(w_view_first4) && s_views.add(w_view_first4) == false);
     s_holder.e_first = null;
     print(w_view == null && s_views.isEmpty() && s_left.count() == 1);
 }

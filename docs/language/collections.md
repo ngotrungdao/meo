@@ -25,6 +25,52 @@ void main() {
 Use a live weak view for insertion. Use `removeAt` to delete a list entry.
 See [iteration](iteration.md) for mutation rules during traversal.
 
+## Built-in method index
+
+These are compiler methods. The result column assumes a present receiver.
+Use `.` on strong owners and `?.` on weak or embedded receivers. Initial
+absence skips the arguments. Recheck liveness after evaluating arguments
+in order. A skipped query yields null. See [call rules](functions.md)
+and [mutation during iteration](iteration.md).
+
+| Method | Receiver | Result | Contract |
+| --- | --- | --- | --- |
+| `add(item)` | List | void | [Append](#lists) |
+| `add(item)` | Set | bool | [Insert if new](#sets) |
+| `capacity()` | List | int64 | [Allocated slots](#lists) |
+| `clear()` | List, Map, Set | void | [Release all entries](#entry-lifetime) |
+| `contains(item)` | List, Set | bool | [Search](#entry-lifetime) |
+| `containsKey(key)` | Map | bool | [Search keys](#maps) |
+| `count()` | List, Map, Set | int64 | [Number of entries](#entry-lifetime) |
+| `difference(other, destination)` | Set | void | [Left only](#sets) |
+| `indexOf(item)` | List | int64 | [First match or -1](#lists) |
+| `insert(key, value)` | Map | void | [Insert](#maps) |
+| `insertAt(index, item)` | List | void | [Shift right](#lists) |
+| `intersection(other, destination)` | Set | void | [Shared members](#sets) |
+| `isEmpty()` | List, Map, Set | bool | [Count equals zero](#entry-lifetime) |
+| `join(separator)` | List | string | [Strings only](#lists) |
+| `lastIndexOf(item)` | List | int64 | [Last match or -1](#lists) |
+| `remove(item)` | List, Set | bool | [Remove one match](#entry-lifetime) |
+| `remove(key)` | Map | bool | [Remove by key](#maps) |
+| `removeAll(item)` | List | int64 | [Number removed](#lists) |
+| `removeAt(index)` | List | void | [Shift left](#lists) |
+| `removeExpired()` | List, Map | int64 | [Weak elements or map values](#entry-lifetime) |
+| `replace(key, value)` | Map | void | [Existing entry](#maps) |
+| `replaceAt(index, item)` | List | void | [Existing slot](#lists) |
+| `reserve(minCapacity)` | List | void | [Grow capacity](#lists) |
+| `swapContents(w_other)` | List | void | [Exchange value lists](#lists) |
+| `union(other, destination)` | Set | void | [Combine members](#sets) |
+
+## Entry lifetime
+
+Read `item`, `key` and `value` as the corresponding type arguments.
+Insert a value copy, a live weak reference or a fresh embedded object.
+Searches use value equality or reference identity. Null searches are legal
+for nullable values and reference slots. Removing a missing match returns
+false. Removing or clearing entries releases copies and observations and
+destroys owned children. Count excludes automatically removed entries.
+`removeExpired()` normally returns zero because cleanup is automatic.
+
 ## What happens when the target expires?
 
 A weak key identifies one particular object. Once its owner goes out of
@@ -72,6 +118,37 @@ and owns each list. The lists observe sets owned elsewhere. Each set stores
 string values. Collections themselves are reference types, not inline values.
 
 ## Lists
+
+`reserve(2)` allocates room. Only insertion creates a live entry.
+There is no `resize` method. `swapContents(w_other)` exchanges the
+contents of two matching value lists. Use a strong or weak receiver
+variable and a live weak variable as the argument. A missing argument
+target or an active iterator on either list raises a runtime error.
+Swapping a list with itself otherwise does nothing. Growing the smaller
+buffer precedes the exchange, so allocation failure preserves both lists.
+
+```meo
+// stdout: 0\n1
+import std.console { print };
+class Item {}
+void main() {
+    List<weak Item> s_items = new List<weak Item>();
+    s_items.reserve(2);
+    print(s_items.count());
+    Item s_item = new Item();
+    Item w_item = s_item;
+    s_items.add(w_item);
+    print(s_items.count());
+}
+```
+
+```meo
+// error: unknown list method 'resize'
+void main() {
+    List<int64> s_items = new List<int64>();
+    s_items.resize(2);
+}
+```
 
 Lists start empty. Create them with `new List<...>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` reference can observe an existing list.
 

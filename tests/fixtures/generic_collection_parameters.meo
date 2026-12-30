@@ -113,10 +113,12 @@ void main() {
     Holder w_ref_holder = s_holder;
     s_holder.e_items = new List<weak Item>();
     s_holder.e_items?.add(w_item);
-    print(Tools.after(s_holder.e_items, releaseList(w_ref_holder)) == -1 && s_holder.e_items == null);
+    List<weak Item> w_view_items = s_holder.e_items;
+    print(Tools.after(w_view_items, releaseList(w_ref_holder)) == -1 && s_holder.e_items == null);
     s_holder.e_items = new List<weak Item>();
     s_holder.e_items?.add(w_item);
-    try { Tools.after(s_holder.e_items, failArgument(7)); }
+    List<weak Item> w_view_items2 = s_holder.e_items;
+    try { Tools.after(w_view_items2, failArgument(7)); }
     catch (Problem v_problem) {
         print(v_problem.v_code == 7 && (s_holder.e_items?.count() ?? 0) == 1);
     }

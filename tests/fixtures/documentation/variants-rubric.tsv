@@ -1,0 +1,10 @@
+1	language/type-capabilities.md	Reject sendIt(this?.e_queue). Bind a matching weak view first, e.g. List<int64> w_queue = this?.e_queue; sendIt(w_queue);
+2	language/variables.md	Mutating the existing list is allowed. Removing final allows writes to a mutable field. No scalar field qualifies for native copyback, which requires a matching writable local.
+3	language/collections.md	reserve changes capacity only. Index zero is out of bounds until the first live weak insertion. There is no resize method. Add a weak view of a live owner.
+4	language/classes.md	A yielding override is legal. Dispatch through the parent in atomic must exclude every potentially suspending target.
+5	concurrency/channels.md	Only the same immutable result on paths that prove Received allows value access. Neither checking a second binding nor merging with Empty can establish it.
+6	interop/native-results.md	With c_take_if_zero, 7 leaves Meo responsible. c_take_always passes responsibility to C even on failure, which would conflict with a zero-only provider.
+7	tooling/cli.md	Use check to analyze without building. A failed run attempt neither replaces nor launches the last good executable.
+8	language/nullable.md	Storage stays nullable. Flow promotes stable bindings only. A possibly null switch result prevents unconditional promotion.
+9	memory/copying.md	The weak field still observes the source child. The copied child is a separate owned identity.
+10	concurrency/channels.md	Pending snapshot bytes count against heap limits. Cancellation cannot undo pairing.

@@ -76,7 +76,8 @@ class QueryRows {
     List<int64> e_items;
     constructor() {
         this.e_items = new List<int64>();
-        query(this.e_items, false);
+        List<int64> w_view_items = this.e_items;
+        query(w_view_items, false);
     }
 }
 

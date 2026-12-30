@@ -52,5 +52,6 @@ void main() {
     Shelf s_shelf = new Shelf();
     Shelf w_ref_shelf = s_shelf;
     s_shelf.e_note = new Note();
-    print(remove(s_shelf.e_note, w_ref_shelf, 1));
+    Note w_view_note = s_shelf.e_note;
+    print(remove(w_view_note, w_ref_shelf, 1));
 }

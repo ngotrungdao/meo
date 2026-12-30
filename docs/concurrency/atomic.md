@@ -2,6 +2,15 @@
 
 > **Status:** current · **Authority:** concurrency rules · **Owner:** concurrency
 
+## Virtual dispatch
+
+A non-yielding base implementation can have an override that yields.
+An ordinary call outside restricted contexts may reach that override.
+Inside `atomic`, even `w_base?.work()` fails analysis if a possible target
+suspends or its effects are unknown. The base body alone cannot establish
+safety. Compare the [paired dispatch tests](../../tests/fixtures/phase32.json)
+and [class rules](../language/classes.md).
+
 ## Using atomic blocks
 
 An `atomic` block prevents the current isolate from switching tasks, even
@@ -59,7 +68,7 @@ callback registration and retirement each need their own promise inside
 an atomic block. A closure, task or isolate body needs its own `unsafe`
 block for external calls, even when created inside one.
 
-Keep calls short. Blocking C code can stall the worker, and an atomic block offers
+An `atomic_safe` promise does not extend [weak lifetimes](../memory/ownership.md#ownership-and-lifetime) or remove the [unsafe boundary](../memory/unsafe.md). Keep calls short. Blocking C code can stall the worker, and an atomic block offers
 no protection against synchronous reentry.
 
 ---

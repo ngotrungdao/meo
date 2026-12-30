@@ -34,7 +34,8 @@ void releaseContents(string v_root,Receipt w_receipt) {
             w_receipt?.e_files?.add(new ReceiptFile(v_name,v_sum));
         }
     }
-    order.sortStrings(w_receipt?.e_empty);
+    List<string> w_view_empty = w_receipt?.e_empty;
+    order.sortStrings(w_view_empty);
 }
 
 void verifyReleaseImage(string v_image,string v_digest,Toolchain w_tool) {

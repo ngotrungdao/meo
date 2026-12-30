@@ -4,6 +4,13 @@
 
 ## Iterating lists
 
+The runtime checks the collection itself. During traversal, `w_alias?.add(1)`
+on the same integer list is still a structural change and fails. Updating
+an existing value or live weak slot is allowed, including ordinary map
+value updates. Replacing an embedded list child destroys an identity and
+fails during traversal. Automatic cleanup of expired weak entries can
+continue. See [collection operations](collections.md#built-in-method-index).
+
 ```meo
 for (Nút w_nút in s_các_nút) {
     print(w_nút?.v_giá_trị ?? 0);

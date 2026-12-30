@@ -40,7 +40,8 @@ void main() {
     Box s_box = new Box();
     s_box.e_note = new Note();
     s_box.e_note?.v_value = 23;
-    print(read(s_box.e_note) == 23);
+    Note w_view_note = s_box.e_note;
+    print(read(w_view_note) == 23);
 
     Note w_expired;
     {

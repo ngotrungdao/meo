@@ -1,0 +1,20 @@
+import sys,json,re,fnmatch
+from pathlib import Path
+sys.stdout.reconfigure(encoding='utf-8')
+paths={p.as_posix():p.read_text(encoding='utf8').splitlines() for p in [Path('AGENTS.md'),Path('README.md'),*sorted(Path('docs').rglob('*.md'))]}
+for s in sys.argv[1:]:
+ q,glob,pat,*options=s.split(';')
+ radius,limit=(list(map(int,options))+[0,35])[:2] if len(options)!=1 else (int(options[0]),35)
+ seen={};hits=0;out=[]
+ for p,lines in paths.items():
+  if not fnmatch.fnmatchcase(p,glob):continue
+  for i,l in enumerate(lines):
+   if (pat.startswith('@') and any(int(r.split('-')[0])<=i+1<=int(r.split('-')[-1]) for r in pat[1:].split(','))) or (not pat.startswith('@') and re.search(pat,l,re.I)):
+    hits+=1
+    if hits>limit:continue
+    if p not in seen:seen[p]=[];out.append(p)
+    for j in range(max(0,i-radius),min(i+radius+1,len(lines))):
+     if j+1 not in seen[p]:seen[p].append(j+1);out.append(f'{j+1} {lines[j]}')
+ result='\n'.join([q+' '+str(hits)+' hits',*out])
+ print(result)
+ with Path(__file__).with_name('log.jsonl').open('a',encoding='utf8') as f:f.write(json.dumps(dict(query=s,hits=hits,lines=seen,chars=len(result)))+'\n')

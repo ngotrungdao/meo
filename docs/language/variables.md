@@ -77,6 +77,44 @@ A `char4` result represents a Unicode scalar from 0 through 1114111,
 excluding 55296 through 57343. For example, `final char4 v_a = (65).toChar4();`
 has the same value at module scope and inside a function.
 
+### Final records and embedded collections
+
+`final` protects the binding and its nested value fields. A method on an
+existing embedded list can still mutate that list. A mutable copy of a
+[record](records.md) gets its own collection.
+
+```meo
+// stdout: 1\n0
+import std.console { print };
+record Row { int64 v_id; List<int64> e_items; }
+void main() {
+    Channel<Row> s_rows = new Channel<Row>(1, 65536);
+    final Row v_row = Row(1, new List<int64>());
+    v_row.e_items?.add(7);
+    Row v_copy = v_row;
+    v_copy.e_items?.clear();
+    print(v_row.e_items?.count() ?? 0);
+    print(v_copy.e_items?.count() ?? 0);
+}
+```
+
+```meo
+// error: cannot modify final 'v_row'
+record Row { int64 v_id; }
+void main() {
+    Channel<Row> s_rows = new Channel<Row>(1, 65536);
+    final Row v_row = Row(1);
+    v_row.v_id = 2;
+}
+```
+
+Reassigning `v_row = Row(2);` also fails. A `final` field declaration protects that field even through a mutable binding.
+
+A writable scalar C argument must be a matching mutable local. Even a
+mutable record's scalar field fails the local-storage requirement. A final
+scalar local meets the storage requirement but fails the write check.
+See [native pointer arguments](../interop/native-types.md#scalar-copyback).
+
 ### Assignment and initialization
 
 An omitted initializer gives an ordinary mutable value its type default. For example, an

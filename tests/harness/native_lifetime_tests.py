@@ -171,9 +171,6 @@ int64 convert(NativeBuffer w_input, NativeBuffer w_dest, int64 v_at,
     return v_written;
 }
 int64 offset() { print(71); return 1; }
-export "C" int64 grow(NativeBuffer s_data) {
-    print(72); s_data.resize(3); s_data[1] = 65; s_data[2] = 66; return 2;
-}
 void registry(int64 v_fault) { unsafe {
     NativeResource s_owner = new NativeResource(demo_start(v_fault), demo_final);
     if (s_owner.isOpen()) {
@@ -208,7 +205,12 @@ void main() { unsafe {
     print(convert(w_src, w_dst, -1, 1, 2, 0));
     print(convert(w_src, w_dst, 0, 1, 3, 0));
     print(calls());
-    print(convert(w_src, w_dst, offset(), grow(w_src), 1, 0));
+    int64 v_offset = offset();
+    print(72);
+    s_src.resize(3);
+    s_src[1] = 65;
+    s_src[2] = 66;
+    print(convert(w_src, w_dst, v_offset, 2, 1, 0));
     print(convert(w_src, w_dst, 1, 2, 2, 1));
     print(convert(w_src, w_dst, 1, 2, 2, 2));
     print(s_dst[0]);
@@ -259,6 +261,18 @@ def main():
             if actual != expected:
                 raise RuntimeError((expected, actual))
         saved = published(app)
+        put(source, """module lifetest;
+export "C" void grow(NativeBuffer s_data) { s_data.resize(3); }
+void main() {
+    NativeBuffer s_data = new NativeBuffer(1);
+    NativeBuffer w_data = s_data;
+    grow(w_data);
+}
+""")
+        for cmd in ("check", "build"):
+            run(cmd, reject="cannot forward a scoped buffer to a C export")
+            if published(app) != saved:
+                raise RuntimeError("failed scoped forward replaced output")
         db = "NativeResource s_db = new NativeResource(null, dispose_db); open_db(s_db); "
         mutable = "NativeResource s_stmt = new NativeResource(null, dispose_stmt); "
         readonly = "NativeResource s_stmt = new NativeResource(null, dispose_readonly); "

@@ -397,7 +397,8 @@ public class Session {
                 Input w_ref_input = s_input;
                 s_input.assign(s_d.v_windowWidth, s_d.v_windowHeight, v_key,
                     this?._v_composition ?? "", this?._v_start ?? 0, this?._v_length ?? 0);
-                w_view?.layout(this?._e_ui, w_ref_input);
+                ui.Context w_view_ui = this?._e_ui;
+                w_view?.layout(w_view_ui, w_ref_input);
                 this?._e_ui?.end(ui.Scope.Window);
             }
             ui.Frame s_frame = new ui.Frame();

@@ -8,7 +8,7 @@ An `s_` binding owns the root of an ownership tree and is declared inside a func
 
 An `e_` field holds one child object owned by its containing object. Use `_e_` for a private embedded field. The field starts empty. Assign `new ClassName()` to construct a child directly in the field or replace its current child. Assign `null` to clear the field. Replacement and clearing destroy the old subtree and invalidate its weak handles.
 
-Use `?.` to access a child or copy the field into a `w_` variable to observe it. The containing object retains ownership. A failed replacement allocation leaves the previous child in the slot until the normal error cleanup runs.
+Use `?.` to call a method on a child. To pass that child as an argument, first bind a `w_` view. See [passing arguments](type-capabilities.md#passing-arguments). The containing object retains ownership. A failed replacement allocation leaves the previous child in the slot until the normal error cleanup runs.
 
 ```meo
 // stdout: 7\ntrue
@@ -180,6 +180,8 @@ class ConChó extends ĐộngVật {
     }
 }
 ```
+
+See [suspension through overrides](../concurrency/atomic.md#virtual-dispatch) before calling a virtual method from a restricted context.
 
 A virtual call selects the most-derived override on the live receiver, including when the caller holds a base-typed weak reference. The receiver stays weak throughout dispatch and the call.
 

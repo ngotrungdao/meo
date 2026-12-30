@@ -4,6 +4,13 @@
 
 ## Class copies
 
+If `Base w_base` observes a live `Derived`, `new Base.copy(w_base)`
+throws `InvalidCastException`. It cannot slice off the derived fields.
+For eligible classes, narrow first with `Derived w_d = w_base as Derived;`
+then use `Derived s_d = new Derived.copy(w_d) ?? new Derived();` if a
+default object is the desired fallback for absence. The live source must
+match the requested type exactly. See [narrowing](../language/interfaces.md).
+
 An eligible class can be copied into a fresh strong local with
 `new Class.copy(source)`:
 

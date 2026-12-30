@@ -76,7 +76,7 @@ string _replace(Program w_p, string v_input, string v_repl, int64 v_limit, bool 
     text.encodeUtf8(v_repl, w_tpl, 0);
     List<embed Piece> s_parts = new List<embed Piece>();
     List<embed Piece> w_parts = s_parts;
-    if (v_expand) { _template(w_tpl, w_p?.e_names, w_parts); }
+    if (v_expand) { List<string> w_view_names = w_p?.e_names; _template(w_tpl, w_view_names, w_parts); }
     else { s_parts.add(new Piece(-1, 0, s_tpl.count())); }
 
     NativeBuffer s_src = new NativeBuffer(_size(v_input));
@@ -84,7 +84,9 @@ string _replace(Program w_p, string v_input, string v_repl, int64 v_limit, bool 
     text.encodeUtf8(v_input, w_ref_src, 0);
     Machine s_m = new Machine(w_p, v_expand);
     Machine w_m = s_m;
-    _decode(w_ref_src, s_m.e_data, s_m.e_bytes);
+    List<int64> w_view_data = s_m.e_data;
+    List<int64> w_view_bytes = s_m.e_bytes;
+    _decode(w_ref_src, w_view_data, w_view_bytes);
     NativeBuffer s_out = new NativeBuffer(v_limit);
     NativeBuffer w_ref_out = s_out;
     int64 v_last = 0;

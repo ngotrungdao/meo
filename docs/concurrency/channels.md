@@ -55,7 +55,10 @@ even when `final` is omitted. Check that same local's `status` against
 For a record payload, call `receive()` or `tryReceive()` in a top-level
 function. The result contains the record even when only status is used.
 Methods can pass an endpoint to that function and consume a scalar result.
-Check `ChannelStatus.Received` on the same result before reading its value.
+The proof belongs to the same immutable local. Inside
+`if (v_result.status == ChannelStatus.Received)` or the corresponding
+`switch` arm, `v_result.value` is available. Checking another result or
+reading after the branches merge with an undelivered path fails analysis.
 
 A received `T?` can itself be null. `Empty` is specific to `tryReceive()`.
 `Closed` follows draining and `Expired` indicates loss of the owner.

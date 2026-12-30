@@ -43,9 +43,9 @@ Use [records](../language/records.md#boundary-records) for typed messages and su
 
 ## Ownership and lifetime
 
-An application aggregate is a class instance with one owner. Passing an
-embedded child to a weak parameter lets the callee observe that child.
-The owner remains responsible for destruction. To duplicate data, construct
+Initialize a strong local at its declaration. The binding stays with that owner for its lifetime. A function cannot return the owner. To fill several results, let the caller construct a destination and pass a weak view.
+
+Never pass a strong owner or embedded child directly. Inside a method, use `Item w_child = this?.e_item;` then `use(w_child);`. See the [ordinary argument table](../language/type-capabilities.md#passing-arguments). The owner remains responsible for destruction. To duplicate data, construct
 a fresh owner explicitly with [class copying](copying.md)
 when the class is eligible. For results with several fields, see the
 [caller-owned result example](../guides/migration.md).

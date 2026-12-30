@@ -6,7 +6,8 @@ class Item {
     constructor(bool v_fail, Map<string, weak Child> w_observers) {
         this.e_child = new Child();
         this.e_child?.v_label = "owned:" + "buffer";
-        w_observers?.insert("staged:" + "child", this.e_child);
+        Child w_view_child = this.e_child;
+        w_observers?.insert("staged:" + "child", w_view_child);
         if (v_fail) {
             int64 v_error = 1 / 0;
         }

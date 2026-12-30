@@ -548,10 +548,11 @@ string inspectUsing(string v_root, string v_compiler, string v_entry, string? v_
     if (s_values.count() != 0) {
         v_more = v_more + ",\"constant_header\":" + quoted(v_entry) + ",\"constants\":" + pairsObject(w_values);
     }
+    List<embed Option> w_view_inputs = s_tool.e_inputs;
     string v_body = "{\"discovery\":{\"entry\":" + quoted(v_file) + ",\"standard\":\"c99\",\"public_roots\":[" + s_encoded.join(",") +
         "],\"include_dirs\":[" + s_includes.join(",") + "],\"defines\":[" + s_defines.join(",") + "],\"dependencies\":" +
         pairsObject(w_files) + ",\"api\":" + pairsObject(w_api) + ",\"requested\":" + pairsObject(w_requests) +
-        ",\"macros\":" + pairsObject(w_macros) + "},\"inputs\":" + pairsObject(s_tool.e_inputs) + ",\"target\":" + quoted(s_tool.v_target) +
+        ",\"macros\":" + pairsObject(w_macros) + "},\"inputs\":" + pairsObject(w_view_inputs) + ",\"target\":" + quoted(s_tool.v_target) +
         ",\"clang\":" + s_tool.v_clang + ",\"declarations\":" + pairsObject(w_decls) + ",\"unsupported\":[" + s_skipped.join(",") + "]" + v_more + "}";
     if (v_version != null) { return identified(v_body, "inspection"); }
     return v_body;

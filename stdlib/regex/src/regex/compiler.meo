@@ -176,8 +176,13 @@ class Program {
         Scalars s_source = new Scalars(v_source);
         List<int64> s_tree = new List<int64>();
         List<int64> w_ref_tree = s_tree;
-        int64 v_root = _rxParse(v_source, s_source.e_data, w_ref_tree, this.e_names, this.e_sets, this.e_ranges);
-        _rxLower(w_ref_tree, v_root, this.e_code);
-        _rxVerify(this.e_code, this.e_sets, this.e_ranges, 0, 2 * (this.e_names?.count() ?? 0));
+        List<int64> w_view_data = s_source.e_data;
+        List<string> w_view_names = this.e_names;
+        List<int64> w_view_sets = this.e_sets;
+        List<int64> w_view_ranges = this.e_ranges;
+        int64 v_root = _rxParse(v_source, w_view_data, w_ref_tree, w_view_names, w_view_sets, w_view_ranges);
+        List<int64> w_view_code = this.e_code;
+        _rxLower(w_ref_tree, v_root, w_view_code);
+        _rxVerify(w_view_code, w_view_sets, w_view_ranges, 0, 2 * (this.e_names?.count() ?? 0));
     }
 }

@@ -14,7 +14,8 @@ void main() {
     Item s_live = new Item();
     s_owner.insert("one", new Item());
     s_map.insert("owned:" + "key", s_owner["one"]?.e_child);
-    s_map.insert("live", s_live.e_child);
+    Child w_view_child = s_live.e_child;
+    s_map.insert("live", w_view_child);
     s_list.add(s_owner["one"]?.e_child);
     s_list.reserve(48);
     for (string v_key, Child w_child in s_map) {

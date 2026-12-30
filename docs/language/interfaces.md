@@ -4,6 +4,12 @@
 
 ## Abstract classes and interfaces
 
+An interface switch pattern must pass the same compatibility test as
+`is`. An impossible type is rejected even in a later case. A live match
+binds a weak reference in the arm. Reassigning the subject loses its
+narrowing. Inside a closure, test the captured subject again before using
+a derived member. See [switch syntax](control-flow.md).
+
 Use `abstract class` for a class that supplies shared state or behavior without allowing direct construction. An abstract class can have fields, constructors, ordinary methods, and bodyless `abstract` methods. Abstract methods are implicitly virtual. Concrete descendants must implement them with `override` before they can be constructed.
 
 Generic classes may also be abstract, for example `abstract class Box<T : object>`. Each specialization follows the same construction, override, weak-reference, and cleanup rules. Abstract methods may declare their own type parameters under the [generic method rules](generics.md#generic-methods).

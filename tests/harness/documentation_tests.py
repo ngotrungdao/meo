@@ -12,6 +12,28 @@ META = "> **Status:** current · **Authority:** reference · **Owner:** docs"
 
 
 class Handbook(unittest.TestCase):
+    def test_lookup_tables(self):
+        from check_docs import inventory_errors, ROOT
+
+        def read(path):
+            return (ROOT / path).read_text(encoding="utf8")
+
+        vocab = read("compiler/src/frontend/lexer_vocabulary.h")
+        table = read("compiler/src/sema/sema_expressions.c")
+        symbols = read("docs/language/symbols.md")
+        methods = read("docs/language/collections.md")
+
+        def errors(words=symbols, rows=methods, header=vocab):
+            return list(inventory_errors(header, words, table, rows))
+
+        self.assertEqual(errors(), [])
+        self.assertIn("missing symbol added", errors(header=vocab + ' X("added")'))
+        self.assertIn("missing symbol class", errors(symbols.replace("`class`", "")))
+        self.assertIn("duplicate symbol class", errors(symbols + "\n- `class` [test](classes.md)"))
+        renamed = errors(rows=methods.replace("`reserve(minCapacity)`", "`resize(n)`"))
+        self.assertIn("missing method ('List', 'reserve', 'void')", renamed)
+        self.assertIn("extra method ('List', 'resize', 'void')", renamed)
+
     def test_failures(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -30,6 +52,8 @@ class Handbook(unittest.TestCase):
             for change, reason in [
                 (text + "[missing](no.md)", "missing target"),
                 (text + "[bad slug](topic.md#us-age)", "missing anchor"),
+                (text + "[fixture](../tests/absent.json)", "missing target"),
+                (text + "[source](../compiler/missing.c)", "missing target"),
                 (text + "[bad](topic.md#removed)", "missing anchor"),
                 (text.replace("# Topic", "# Index"), "duplicate topic"),
                 (text.replace(META, ""), "metadata"),

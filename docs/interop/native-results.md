@@ -94,6 +94,12 @@ ownership-transfer form.
 
 ## Conditional native ownership transfer (pilot)
 
+Inside `unsafe`, transfer a matching open local owner. Never transfer a
+weak borrow. If a call returns 1 to signal failure, `c_take_always` still
+consumes the handle while `c_take_if_zero` leaves it with Meo. The raw
+return controls consumption before any wrapper translates the result.
+See [explicit close](native-resources.md#status-returning-releases).
+
 Synchronous external C declarations may annotate one or more parameters with
 an explicit transfer policy. For example, `c_take_if_true` uses the exact
 Meo `bool` / C `_Bool` result:

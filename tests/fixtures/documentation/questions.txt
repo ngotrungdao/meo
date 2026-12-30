@@ -1,0 +1,50 @@
+1. A method needs an Employee snapshot from a channel. Can it receive only the status, accept the record directly, or keep an endpoint? Where should decoding happen?
+2. Can I send a record containing a map of lists of weak class references if all targets are alive? What if I replace the classes with nested records?
+3. A library declares an unused public record with only integers. Is the declaration enough? Can it have private fields or field initializers?
+4. I want to replace my exported layout written as struct. Which spelling do I use now, and what happens to field order, symbols and release obligations?
+5. I own an object in s_item and another in this.e_item. Can I pass either directly to an ordinary Meo function expecting w_item? Show the safe pattern.
+6. A parent is destroyed while its child is executing. When do weak observers expire relative to physical reclamation, and can code resurrect the child?
+7. A live weak receiver expires during argument evaluation of an optional method call. What happens to argument effects and the call? Contrast an initially absent receiver.
+8. If a class copy contains weak fields pointing into the source tree and embedded collections, which identities does the new tree observe or own?
+9. A base-typed weak view refers to a derived instance. Can I copy it into a base object? How do I copy the full derived object?
+10. Can I predeclare a strong local and initialize it in both branches, or transfer it out of a function? How can a caller obtain several results?
+11. Can a constructor schedule a task before all final fields are initialized? Contrast capturing this with a task that does not observe it.
+12. Does final on a record forbid mutating its embedded list or passing its scalar field for native copyback?
+13. After int64? v_x = 1, can I read it as int64 and later assign null? Does proving a field present work the same way?
+14. An absent local uses ??= with a switch fallback. One arm throws and another may yield null. When is it promoted after the assignment?
+15. Can a nullable module final be compared with null on the left? What about comparing two absent values and calling an arbitrary helper in the initializer?
+16. Can I explicitly specialize a function taking List<T> with int64 and pass a weak List<string>? Does unused generic code get the same body checks?
+17. Do Cache<int64> and Cache<string> share static lists? What about two isolates? Can I call a static method via ?. or an instance?
+18. A nullable value key, a literal null weak key, and a weak key that expired before insertion all reach a map. Which fail, and when?
+19. Can I search for and remove null in a weak list? Can I resize it to populate missing weak slots?
+20. In a Map<weak Key, embed Value>, can indexing replace the owned value? What happens to it when the key dies?
+21. Where can I put a union of two owning sets? Can the result keep removed input objects alive?
+22. Can a loop over a collection replace an existing entry and add a new one? Does mutating through another alias bypass the rule?
+23. I have a noncapturing function, a bound method, and a capturing closure. Which may escape as return values and what keeps a receiver alive?
+24. Can a switch pattern on an interface narrow to a type which is impossible under is? Does that fact survive capture by a closure?
+25. A module final uses a checked char4 conversion and another compares enum members. What is legal, and what happens to an invalid scalar?
+26. A base method never yields but one override does. Is that override legal? Can I dispatch through the base inside atomic?
+27. Does unsafe make a C call legal inside atomic? What does atomic_safe guarantee about weak lifetimes and blocking?
+28. Does atomic make an increment globally synchronized across isolates? What happens to scheduling and cancellation while inside it?
+29. Can I capture a strong socket in a local task if the enclosing function immediately awaits it? What alternative works for an accepted stream?
+30. Can I send an interface view to another isolate to avoid copying? Which channel capabilities can I give it, and who closes the channel?
+31. A record containing an embedded list is sent, then the sender clears it. What does the receiver see, and what limits bound this copy?
+32. May I read a receive result's value without checking status? What proof allows it and what can invalidate that proof?
+33. Does a zero-capacity channel require zero bytes? How does a waiting send differ from a buffered message?
+34. An async native read is cancelled while the provider still uses its buffer. When may the buffer be reused and what can delay shutdown?
+35. Can I feed an atomic_safe C import through a closure defined inside unsafe without a new unsafe block? Why?
+36. A status-returning native release fails during explicit close. Is the handle still owned, and should cleanup retry?
+37. What distinguishes unconditional and success-only native handle transfer when a call fails? Can a weak resource be the transfer source?
+38. A retained callback has been logically closed. When may C discard the context, and how many acknowledgements are required?
+39. If an exported function fails after preparing array outputs, which caller outputs may change? Can an output descriptor overlap another mutable output?
+40. A C client sees MEO_EXCEPTION and then tries an invalid call. Does that clear the error? How long do the borrowed error strings live?
+41. How do I distinguish end of input from an empty console line and from invalid UTF-8? Is the final unterminated line lost?
+42. In a regex search of emoji, space, then Café, what unit is the start index of Café? How do I retrieve a span with caller-owned storage?
+43. Can a filesystem writeAt call short-write? How do I retry only the suffix and does it truncate the file?
+44. Can I add a direct Git dependency and use --offline after the first build? How can I pin a reviewed dependency and what does the lock actually verify?
+45. My project already has a working executable. Which command can check it without publishing, and what should happen to the old executable on a failed build?
+46. How do I list tests without running them, select an individual test, and deal with zero matches? Give exact options.
+47. Can a successful WSL build establish macOS or Windows release readiness? Identify the platform authority and one remaining Windows release restriction.
+48. A nullable proof differs between check and build. Which compiler layer should decide the type, where should I investigate, and which regression harness covers it?
+49. How can I add a guide with a runnable multi-line output and an expected rejection? Give marker syntax and the checks that catch broken links and incorrect examples.
+50. An old phase plan, a tutorial, the capability table, and actual compiler output disagree. Which carries authority and what should a contributor do before changing behavior?

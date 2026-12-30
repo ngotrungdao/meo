@@ -54,7 +54,8 @@ class Search {
     void file(string v_input, string v_label) {
         int64 v_i = 0;
         if (this?._e_pattern != null) {
-            regex.Results s_matches = new regex.Results(this?._e_pattern, v_input, 64);
+            regex.Pattern w_view_pattern = this?._e_pattern;
+            regex.Results s_matches = new regex.Results(w_view_pattern, v_input, 64);
             regex.Span s_span = new regex.Span();
             regex.Span w_span = s_span;
             while (v_i < s_matches.count()) {

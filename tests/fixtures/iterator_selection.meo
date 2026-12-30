@@ -19,7 +19,8 @@ void main() {
     Source s_source = new Source();
     s_source.w_holder = s_parent;
     s_source.e_items = new List<weak Item>();
-    s_source.e_items?.add(s_parent.e_item);
+    Item w_view_item = s_parent.e_item;
+    s_source.e_items?.add(w_view_item);
     for (string v_item in s_source) { print(v_item); break; }
     print(s_parent.e_item == null);
 }

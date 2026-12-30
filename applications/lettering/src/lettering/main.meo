@@ -21,7 +21,8 @@ class Composer implements gui.View {
         w_ui?.row(32, 0, 1);
         w_ui?.label("Write a note");
         w_ui?.row(200, 480, 1);
-        if (w_ui?.bounds(this?.e_box) != true) { throw gui.GuiError("field"); }
+        ui.Bounds w_view_box = this?.e_box;
+        if (w_ui?.bounds(w_view_box) != true) { throw gui.GuiError("field"); }
         w_ui?.image(this?.v_image ?? 0);
         w_ui?.row(36, 0, 3);
         if (w_ui?.button("Undo", true) == true) { this?.v_pending = ty.Edit.Undo; }

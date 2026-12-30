@@ -73,7 +73,8 @@ void main() {
         Shelf w_shelf = s_shelf;
         Source w_source = s_shelf;
         Source w_returnedSource = source(w_ref_shelf);
-        Item w_item = identity(s_shelf.e_item);
+        Item w_child = s_shelf.e_item;
+        Item w_item = identity(w_child);
         print(w_item?.v_name == "tea 42");
         print(identity(w_item)?.v_name == "tea 42");
         print(w_item?.self()?.v_name == "tea 42");
@@ -84,7 +85,7 @@ void main() {
         print(w_shelf?.get()?.v_name == "tea 42");
         print(w_source?.get()?.v_name == "tea 42");
         print(w_returnedSource?.get()?.v_name == "tea 42" && Registry.w_none == null);
-        Item w_generic = keep(s_shelf.e_item);
+        Item w_generic = keep(w_child);
         print(w_generic?.v_name == "tea 42");
         Item w_none = none();
         Item w_staticNone = Shelf.none();

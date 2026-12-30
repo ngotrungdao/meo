@@ -26,6 +26,7 @@ records verification, exclusions and the original scope.
 
 | Phase | Result | Current reference |
 | --- | --- | --- |
+| 36 | [Call arguments](language/type-capabilities.md#passing-arguments), native pointer checks and [symbol lookup](language/symbols.md) | [Verification and navigation review](../plans/phase-36.md#implementation-record) |
 | 35 | Handbook consolidation, native baseline relocation and tested CLI examples | [Maintenance](internals/documentation.md) |
 | 34 | Generic calls and collection operands checked consistently, literal null rejected in weak storage | [Collections](language/collections.md) |
 | 33 | Nullable promotion, fallback analysis and constant equality | [Nullable values](language/nullable.md) |

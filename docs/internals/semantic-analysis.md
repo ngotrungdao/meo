@@ -18,6 +18,23 @@ between check and build warrants a review of specialization and lowering.
 | Unsafe virtual dispatch in a restricted context | [Effect analysis](../../compiler/src/effects) | [Call-site checks](../../tests/harness/phase32.py) |
 | Incorrect transfer or expired view | [Ownership analysis](../../compiler/src/ownership) | [Lifetime projects](../../tests/harness/phase31_lifetimes.py) |
 
+## Rule and test map
+
+Start with the failing source expression. Compare analysis and lowering
+before changing a rule. The following names are search targets.
+
+| Rule | Where to start | First check and regression |
+| --- | --- | --- |
+| [Arguments](../language/type-capabilities.md#parameters-and-results) | [Specialization](../../compiler/src/sema/sema_specialization.c) `require_explicit_reference` | Inspect the actual binding before conversion in [call projects](../../tests/harness/phase36.py) and [generic calls](../../tests/harness/phase34.py). |
+| [Final writes](../language/variables.md#final-values) and [C pointers](../interop/native-types.md) | [Validation](../../compiler/src/sema/sema_validation.c) `final_write` and [binding](../../compiler/src/sema/sema.c) `validate_native_local` | Distinguish a field from a writable local in [final tests](../../tests/harness/final_tests.py) and [native parity](../../tests/harness/phase36.py). |
+| [Copies](../memory/copying.md) and [task capture](../concurrency/tasks.md) | [Capabilities](../../compiler/src/sema/sema_capabilities.c) `class_copy_depth` and `require_capture` | Check the class layout and capture role against [type capabilities](../language/type-capabilities.md) and [projects](../../tests/harness/phase32.py). |
+| [Collections](../language/collections.md) and [iteration](../language/iteration.md) | [Methods](../../compiler/src/sema/sema_expressions.c) `builtin_method_signature` and [loops](../../compiler/src/sema/sema_iteration.c) `resolve_iteration` | Check receiver and element roles in [collection cases](../../tests/fixtures/phase34.json). |
+| [Nullable](../language/nullable.md) and [receive proofs](../concurrency/channels.md) | [Flow](../../compiler/src/sema/sema_flow.c) `require_received` and [paths](../../compiler/src/sema/sema_paths.c) | Compare binding IDs at joins in [nullable](../../tests/harness/phase33.py) and [channel projects](../../tests/harness/phase31_channels.py). |
+| [Patterns](../language/interfaces.md) and [virtual effects](../concurrency/atomic.md#virtual-dispatch) | [Switch](../../compiler/src/sema/sema_switch.c) `validate_switch` and [effects](../../compiler/src/effects/sema_effects.c) `prepare_dispatch_targets` | Check compatible types and possible targets in [paired projects](../../tests/fixtures/phase32.json). |
+| [Transfer](../interop/native-results.md) | [Native arguments](../../compiler/src/sema/sema.c) `bind_native_arguments` | Compare open-owner and borrower paths in [native lifetime tests](../../tests/harness/native_lifetime_tests.py). |
+| [Cancellation](../concurrency/async.md) | [Operation runtime](../../runtime/async/async_operation_runtime/00_meo_async_operation_runtime.inc) `meo_io_cancel` | Separate delivery from final provider access in [async smoke tests](../../tests/harness/async_smoke_tests.py). |
+| [Publication](../tooling/cli.md#publication-and-failure) | [Package compiler](../../driver/common/package_compile.c) `package_run_build` | Compare published bytes and child exit status in [command projects](../../tests/harness/driver_commands_tests.py). |
+
 ## Implementation boundary
 
 Resolve binding identities before consuming facts. Build reusable control

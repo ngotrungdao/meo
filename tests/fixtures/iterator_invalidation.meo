@@ -22,7 +22,8 @@ void main() {
     s_source.e_items = new List<weak Item>();
     s_source.e_by_key = new Map<string, weak Item>();
     s_holder.e_item = new Item();
-    s_source.e_items?.add(s_holder.e_item);
+    Item w_view_item = s_holder.e_item;
+    s_source.e_items?.add(w_view_item);
     for (int64 v_outer in s_source) {
         for (int64 v_inner in s_source) {
             print(v_inner);
@@ -31,7 +32,8 @@ void main() {
         for (int64 v_new in s_source) { print(v_new); }
     }
     s_holder.e_item = new Item();
-    s_source.e_by_key?.insert("item", s_holder.e_item);
+    Item w_view_item2 = s_holder.e_item;
+    s_source.e_by_key?.insert("item", w_view_item2);
     for (int64 v_step in s_source) {
         print(v_step);
         s_holder.e_item = null;

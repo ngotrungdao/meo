@@ -10,5 +10,6 @@ void main() {
     Holder w_ref_holder = s_holder;
     s_holder.e_key = new Key();
     Map<weak Key, embed Value> s_map = new Map<weak Key, embed Value>();
-    s_map.insert(s_holder.e_key, new Value(expire(w_ref_holder)));
+    Key w_view_key = s_holder.e_key;
+    s_map.insert(w_view_key, new Value(expire(w_ref_holder)));
 }

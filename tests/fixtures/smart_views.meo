@@ -44,5 +44,6 @@ void main() {
         w_value = s_other;
         print(w_value?.id() ?? -1);
     }
-    check(s_box.e_item, w_ref_box);
+    Item<int64> w_view_item = s_box.e_item;
+    check(w_view_item, w_ref_box);
 }

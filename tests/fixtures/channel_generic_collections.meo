@@ -24,7 +24,8 @@ void main() {
     s_batch.e_groups?.["team"]?.add(new Set<string>());
     Set<string> w_tags = s_batch.e_groups?.["team"]?.[0];
     w_tags?.add("saved");
-    print(count(s_batch.e_groups));
+    Map<string, embed List<embed Set<string>>> w_view_groups = s_batch.e_groups;
+    print(count(w_view_groups));
     Sender<string> v_copy = forward(v_tx);
     for (string v_tag in w_tags) { v_copy.send(v_tag); }
     w_tags?.clear();

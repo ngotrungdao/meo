@@ -52,7 +52,8 @@ class RecordTable {
         w_ui?.label("Filter record");
         w_ui?.label("Filter group");
         w_ui?.row(32, 0, 2);
-        if (w_ui?.bounds(this?.e_filter) != true) { throw gui.GuiError("missing filter"); }
+        ui.Bounds w_view_filter = this?.e_filter;
+        if (w_ui?.bounds(w_view_filter) != true) { throw gui.GuiError("missing filter"); }
         string v_record = this?._filter(w_ui, 101, this?.v_record ?? "") ?? "";
         string v_group = this?._filter(w_ui, 102, this?.v_group ?? "") ?? "";
         this?.v_record = v_record;
@@ -73,7 +74,8 @@ class RecordTable {
         if (this?.v_byGroup == true) { v_right = v_right + v_order; }
         else { v_left = v_left + v_order; }
         if (w_ui?.button(v_left, true) == true) { this?.sort(false); }
-        if (w_ui?.bounds(this?.e_groupHeader) != true) { throw gui.GuiError("missing header"); }
+        ui.Bounds w_view_groupHeader = this?.e_groupHeader;
+        if (w_ui?.bounds(w_view_groupHeader) != true) { throw gui.GuiError("missing header"); }
         if (w_ui?.button(v_right, true) == true) { this?.sort(true); }
         // 128 records in eight groups. Walk either index in either direction.
         List<int64> s_ids = new List<int64>();
@@ -104,7 +106,8 @@ class RecordTable {
             while (v_i < s_rows.v_end) {
                 int64 v_current = s_ids[v_i];
                 if (v_i == s_rows.v_first) {
-                    if (w_ui?.bounds(this?.e_firstCell) != true) { throw gui.GuiError("missing row"); }
+                    ui.Bounds w_view_firstCell = this?.e_firstCell;
+                    if (w_ui?.bounds(w_view_firstCell) != true) { throw gui.GuiError("missing row"); }
                     this?.v_firstId = v_current;
                 }
                 bool v_on = this?.v_selected == v_current;

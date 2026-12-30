@@ -84,8 +84,10 @@ void main() {
     s_holder.e_first = new Node(30);
     s_holder.e_second = new Node(31);
     Map<embed Node, weak Node> s_iter = new Map<embed Node, weak Node>();
-    s_iter.insert(new Node(32), s_holder.e_first);
-    s_iter.insert(new Node(33), s_holder.e_second);
+    Node w_view_first = s_holder.e_first;
+    s_iter.insert(new Node(32), w_view_first);
+    Node w_view_second = s_holder.e_second;
+    s_iter.insert(new Node(33), w_view_second);
     int64 v_seen = 0;
     for (Node w_iter_key, Node w_iter_value in s_iter) {
         v_seen = v_seen + 1;

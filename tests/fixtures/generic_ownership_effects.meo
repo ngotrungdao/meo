@@ -15,7 +15,8 @@ void main() {
     {
         Box<Item> s_box = new Box<Item>();
         s_box.e_item?.v_text = "kept";
-        w_saved = view(s_box.e_item);
+        Item w_view_item = s_box.e_item;
+        w_saved = view(w_view_item);
         atomic { print(pass(w_saved?.v_text ?? "missing")); }
         try { interrupt<Item>(w_saved); }
         catch (Stop v_stop) { print(w_saved != null); }

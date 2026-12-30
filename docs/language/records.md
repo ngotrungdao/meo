@@ -60,6 +60,8 @@ for the byte budget, cancellation and receive rules.
   message from an object. Methods and constructors cannot take, return or
   use records or collections of records. This also covers temporary values
   and field initializers. See the [conversion example](../guides/migration.md#identify-the-boundary-before-choosing-a-record).
+* A [final record](variables.md#final-records-and-embedded-collections)
+  protects its value fields. Its existing embedded list can still be mutated.
 * Copying a record copies its owned collections. Records cannot be ordinary
   generic type arguments, closure captures or task or isolate results.
   A closure cannot retain a weak view of a collection of records either.

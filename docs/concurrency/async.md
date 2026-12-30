@@ -46,6 +46,11 @@ and time budgets. No generic executor or implicit handle sharing is needed.
 
 ## Operation lifecycle
 
+Cancelling a native read revokes delivery. The managed destination stays
+unchanged. The staging buffer remains charged and unavailable for reuse
+until the provider finishes accessing it and acknowledges completion.
+A stuck provider can delay [shutdown](cancellation.md) indefinitely.
+
 Track two independent facts. Can the owner still receive a result? Can
 the backend still access storage? The existing `PENDING`, `ARMED`,
 `READY` and `CANCELLED` phases can encode these facts together with

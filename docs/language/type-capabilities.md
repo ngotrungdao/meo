@@ -166,8 +166,33 @@ Runtime-backed collection tags still require separate classification in
 | Exception | Catch binding only | Throw or rethrow |
 | void | No | Yes |
 
-Meo rejects direct strong arguments, including static owners and closure
-owners. Create a weak reference first. Collection parameters use ordinary
+### Passing arguments
+
+Ordinary Meo functions, methods, constructors and callable invocations
+accept values and weak references. Never pass an owner directly. The
+same check applies to generic specializations and private names. A receiver
+is separate from the arguments inside the parentheses.
+
+| Expression | As an argument | Example or correction |
+| --- | --- | --- |
+| Value local or value expression | Yes, if compatible | `print(v_count)` |
+| Weak local, parameter, field or weak result | Yes, if compatible | `use(w_item)` |
+| Strong local or class static root | No | `Item w_arg = Store.s_item;` then `use(w_arg)` |
+| Embedded class or collection field | No | `Item w_arg = s_box.e_item;` then `use(w_arg)` |
+| Embedded field on a weak parent | No, even with optional access | `Item w_arg = this?.e_item;` then `use(w_arg)` |
+| Capturing closure owner | No | Pass a compatible weak callable view |
+
+An empty slot gives a null view. Replacing a child expires observers of
+the old child. The view cannot keep the parent or child alive. In a regular
+method, `this.e_item` has a separate receiver error because `this` is weak.
+See [working calls](functions.md#borrowing-an-object) and [weak access](../memory/lifetime.md).
+
+An indexed observation of an owned element is already a weak result.
+Constructing a fresh child in an owning collection slot is an insertion
+operation. It cannot adopt an existing owner. C imports and native handle
+transfers have separate [native contracts](../interop/native-resources.md).
+
+Collection parameters use ordinary
 weak semantics. A `NativeBuffer w_data` reference grants synchronous
 access to caller storage. The caller alone destroys it. A callee can
 forward a compatible reference but cannot capture it or suspend while

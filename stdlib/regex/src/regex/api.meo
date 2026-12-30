@@ -58,7 +58,8 @@ public class Pattern {
         NativeBuffer s_b = new NativeBuffer(v_len);
         NativeBuffer w_b = s_b;
         text.encodeUtf8(v_text, w_b, 0);
-        return _full(this?._e_program, w_b);
+        Program w_view_program = this?._e_program;
+        return _full(w_view_program, w_b);
     }
 
     bool find(string v_text, Span w_result) {
@@ -72,10 +73,12 @@ public class Pattern {
         NativeBuffer s_b = new NativeBuffer(v_len);
         NativeBuffer w_b = s_b;
         text.encodeUtf8(v_text, w_b, 0);
-        Machine s_m = new Machine(this?._e_program, false);
+        Program w_view_program = this?._e_program;
+        Machine s_m = new Machine(w_view_program, false);
         Machine w_m = s_m;
-        _decode(w_b, s_m.e_data, null);
-        if (!_search(w_m, this?._e_program, 0)) { return _span(w_result, -1, -1); }
+        List<int64> w_view_data = s_m.e_data;
+        _decode(w_b, w_view_data, null);
+        if (!_search(w_m, w_view_program, 0)) { return _span(w_result, -1, -1); }
         return s_m.group(0, w_result);
     }
 
@@ -94,14 +97,16 @@ public class Pattern {
         NativeBuffer s_b = new NativeBuffer(_size(v_text));
         NativeBuffer w_b = s_b;
         text.encodeUtf8(v_text, w_b, 0);
-        Machine s_m = new Machine(this?._e_program, true);
+        Program w_view_program = this?._e_program;
+        Machine s_m = new Machine(w_view_program, true);
         Machine w_m = s_m;
-        _decode(w_b, s_m.e_data, null);
+        List<int64> w_view_data = s_m.e_data;
+        _decode(w_b, w_view_data, null);
         int64 v_groups = s_m.v_width / 2;
         int64 v_n = 0;
         bool v_done = false;
         try {
-            while (_advance(w_m, this?._e_program)) {
+            while (_advance(w_m, w_view_program)) {
                 if (v_n >= v_maxMatches || v_n >= 262144 / v_groups) {
                     throw LimitError("matches", -1);
                 }
@@ -149,12 +154,15 @@ public class Pattern {
                     v_atByte = v_atByte + 1;
                 }
             } else {
-                Machine s_m = new Machine(this?._e_program, false);
+                Program w_view_program = this?._e_program;
+                Machine s_m = new Machine(w_view_program, false);
                 Machine w_m = s_m;
-                _decode(w_b, s_m.e_data, s_m.e_bytes);
+                List<int64> w_view_data = s_m.e_data;
+                List<int64> w_view_bytes = s_m.e_bytes;
+                _decode(w_b, w_view_data, w_view_bytes);
                 Span s_span = new Span();
                 Span w_span = s_span;
-                while (_advance(w_m, this?._e_program)) {
+                while (_advance(w_m, w_view_program)) {
                     if (!s_m.group(0, w_span)) { throw PatternError("missing match", -1); }
                     if (v_n >= v_maxItems) { throw LimitError("items", s_span.v_start); }
                     int64 v_at = s_m.e_bytes?.[s_span.v_start] ?? 0;
@@ -175,15 +183,18 @@ public class Pattern {
     }
 
     string replaceAll(string v_text, string v_literal, int64 v_maxBytes) {
-        return _replace(this?._e_program, v_text, v_literal, v_maxBytes, false, false);
+        Program w_view_program = this?._e_program;
+        return _replace(w_view_program, v_text, v_literal, v_maxBytes, false, false);
     }
 
     string replaceFirst(string v_text, string v_literal, int64 v_maxBytes) {
-        return _replace(this?._e_program, v_text, v_literal, v_maxBytes, false, true);
+        Program w_view_program = this?._e_program;
+        return _replace(w_view_program, v_text, v_literal, v_maxBytes, false, true);
     }
 
     string expandAll(string v_text, string v_template, int64 v_maxBytes) {
-        return _replace(this?._e_program, v_text, v_template, v_maxBytes, true, false);
+        Program w_view_program = this?._e_program;
+        return _replace(w_view_program, v_text, v_template, v_maxBytes, true, false);
     }
 
     void measure(string v_text, Stats w_result) {
@@ -191,10 +202,12 @@ public class Pattern {
         NativeBuffer s_b = new NativeBuffer(_size(v_text));
         NativeBuffer w_b = s_b;
         text.encodeUtf8(v_text, w_b, 0);
-        Machine s_m = new Machine(this?._e_program, false);
+        Program w_view_program = this?._e_program;
+        Machine s_m = new Machine(w_view_program, false);
         Machine w_m = s_m;
-        _decode(w_b, s_m.e_data, null);
-        _search(w_m, this?._e_program, 0);
+        List<int64> w_view_data = s_m.e_data;
+        _decode(w_b, w_view_data, null);
+        _search(w_m, w_view_program, 0);
         w_result?.v_visits = s_m.v_visits;
         w_result?.v_classes = s_m.v_classes;
         w_result?.v_work = s_m.v_work;

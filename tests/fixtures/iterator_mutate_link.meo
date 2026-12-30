@@ -5,7 +5,7 @@ class Cursor {
     Link e_link;
     constructor(Source w_source) { this.e_link = new Link(w_source); }
     bool moveNext() { return true; }
-    int64 current() { return readLink(this?.e_link); }
+    int64 current() { Link w_view_link = this?.e_link; return readLink(w_view_link); }
 }
 void main() {
     Source s_source = new Source();

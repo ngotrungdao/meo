@@ -48,6 +48,7 @@ class Scalars {
         NativeBuffer s_utf8 = new NativeBuffer(v_source.byteLength());
         NativeBuffer w_ref_utf8 = s_utf8;
         text.encodeUtf8(v_source, w_ref_utf8, 0);
-        _decode(w_ref_utf8, this.e_data, null);
+        List<int64> w_view_data = this.e_data;
+        _decode(w_ref_utf8, w_view_data, null);
     }
 }

@@ -13,6 +13,16 @@
 4. Test a valid program and an intended failure. Update [status](../status.md)
    only when observed support changes.
 
+When adding syntax, update the [symbol index](../language/symbols.md).
+For each collection method, add a [method row](../language/collections.md#built-in-method-index)
+with every receiver and result type. Keep the detailed contract in its
+receiver section. For a changed diagnostic, update the failing CLI example,
+its regression and the [source map](semantic-analysis.md#rule-and-test-map).
+Run `python -B tests/harness/documentation_tests.py` for negative controls.
+
+After a major rewrite, repeat the manual [navigation evaluation](../../tests/fixtures/documentation/README.md).
+Use independent fresh readers and keep grading separate from retrieval.
+
 ## Add a topic
 
 Use a lowercase hyphenated filename. Link the page directly from its

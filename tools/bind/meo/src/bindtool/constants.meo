@@ -284,7 +284,8 @@ void verifyConstants(Command w_cmd, string v_root) {
         s_lines.insert((w_item?.v_name ?? throw ReviewError("expired Constant")), finalDeclaration(w_item));
     }
     if (s_doc.child(w_top, "provider") != null) { providerUnits(w_ref_tool, v_dir, w_ref_flags); }
-    string v_inputs = pairsObject(s_tool.e_inputs);
+    List<embed Option> w_view_inputs = s_tool.e_inputs;
+    string v_inputs = pairsObject(w_view_inputs);
     if (part(w_ref_doc, w_top, "inputs") != authorJson(v_inputs, false, v_inputs.byteLength()) ||
         part(w_ref_doc, w_top, "clang") != authorJson(s_tool.v_clang, false, s_tool.v_clang.byteLength())) {
         throw ReviewError("constant inputs or toolchain changed");
@@ -296,7 +297,8 @@ void verifyConstants(Command w_cmd, string v_root) {
     s_args.add("-include"); s_args.add(v_file); s_args.add("-fsyntax-only"); s_args.add("-");
     final string v_result = cTool(s_tool.v_compiler, s_tool.v_root, w_args, s_checks.snapshot());
     scanIncludes(w_ref_tool, v_dir, v_file, w_ref_flags, null, true);
-    if (v_inputs != pairsObject(s_tool.e_inputs)) { throw ReviewError("constant inputs or toolchain changed"); }
+    List<embed Option> w_view_inputs2 = s_tool.e_inputs;
+    if (v_inputs != pairsObject(w_view_inputs2)) { throw ReviewError("constant inputs or toolchain changed"); }
     if (w_cmd?.get("finals") != null) {
         order.sortStrings(w_ref_names);
         builder.Builder s_final = new builder.Builder(v_documentLimit);

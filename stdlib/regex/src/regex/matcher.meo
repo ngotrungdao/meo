@@ -43,11 +43,16 @@ class Machine {
         this.e_best = new List<int64>();
         this.e_stack = new List<int64>();
         // Each consuming instruction contributes at most one seed per step.
-        _fill(this.e_seeds, 2 * v_n * (2 * v_groups + 1));
-        _fill(this.e_seen, v_n);
-        _fill(this.e_current, 2 * v_groups);
-        _fill(this.e_best, 2 * v_groups);
-        _fill(this.e_stack, 3 * v_n);
+        List<int64> w_view_seeds = this.e_seeds;
+        _fill(w_view_seeds, 2 * v_n * (2 * v_groups + 1));
+        List<int64> w_view_seen = this.e_seen;
+        _fill(w_view_seen, v_n);
+        List<int64> w_view_current = this.e_current;
+        _fill(w_view_current, 2 * v_groups);
+        List<int64> w_view_best = this.e_best;
+        _fill(w_view_best, 2 * v_groups);
+        List<int64> w_view_stack = this.e_stack;
+        _fill(w_view_stack, 3 * v_n);
         this.e_check = new Membership();
     }
 

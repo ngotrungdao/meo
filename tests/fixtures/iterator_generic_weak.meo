@@ -25,7 +25,8 @@ void main() {
     visit(w_empty);
     List<weak Item> s_weak = new List<weak Item>();
     List<weak Item> w_weak = s_weak;
-    s_weak.add(s_items.e_item);
+    Item w_view_item = s_items.e_item;
+    s_weak.add(w_view_item);
     visit(w_weak);
     visit<Item, List<weak Item>>(w_weak);
     List<embed Item> s_owned = new List<embed Item>();

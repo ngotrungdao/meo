@@ -1,0 +1,10 @@
+1. A method calls sendIt(this?.e_queue) where sendIt takes a weak list. Does optional access make this legal? Show the invocation that will work.
+2. My final channel payload has an integer and a list. Can I append, increment the integer, or let a C function overwrite the field? Does removing final fix all three?
+3. I reserved ten places in an empty list of weak objects. Is index zero accessible? Can resize create ten empty entries? How do I create the first entry?
+4. A library adds a derived implementation that yields. Which is invalid, defining the override or dispatching to it inside an atomic region via a parent view?
+5. A tryReceive succeeds for one local. Can that justify reading a second result or reading the first after paths merge with an empty result?
+6. A provider consumes a handle on zero only. Compare returning 7 with unconditional consumption, including who must release the resource.
+7. If a type error is introduced after publishing a binary, do check and run overwrite or execute that old file? Which operation avoids compilation?
+8. After assigning a present value to a nullable variable, does its storage change? Is a switch fallback with one nullable branch sufficient proof?
+9. What happens to a weak reference inside a copy if its target is a child of the original? Does the copied child share its identity?
+10. A sender is suspended on a rendezvous. Are its snapshot bytes free? Can cancellation undo an already paired send?

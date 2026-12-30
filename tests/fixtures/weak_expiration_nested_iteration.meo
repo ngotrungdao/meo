@@ -11,12 +11,15 @@ void main() {
     s_holder.e_third?.v_number = 3;
     List<weak Item> s_items = new List<weak Item>();
     Map<string, weak Item> s_map = new Map<string, weak Item>();
-    s_items.add(s_holder.e_first);
-    s_items.add(s_holder.e_second);
-    s_items.add(s_holder.e_third);
-    s_map.insert("first", s_holder.e_first);
-    s_map.insert("second", s_holder.e_second);
-    s_map.insert("third", s_holder.e_third);
+    Item w_view_first = s_holder.e_first;
+    s_items.add(w_view_first);
+    Item w_view_second = s_holder.e_second;
+    s_items.add(w_view_second);
+    Item w_view_third = s_holder.e_third;
+    s_items.add(w_view_third);
+    s_map.insert("first", w_view_first);
+    s_map.insert("second", w_view_second);
+    s_map.insert("third", w_view_third);
 
     int64 v_outer = 0;
     int64 v_inner = 0;

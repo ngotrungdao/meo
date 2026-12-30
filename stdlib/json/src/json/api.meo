@@ -255,7 +255,9 @@ public class Document {
         int64 v_written = text.encodeUtf8(v_source, w_data, 0);
         this._e_nodes = new List<embed Node>();
         this._e_ends = new Map<weak Node, int64>();
-        int64 v_at = _parse(w_data, w_ref_tmp, this._e_nodes, this._e_ends, _space(w_data, 0), v_depth, v_nodes);
+        List<embed Node> w_view_nodes = this._e_nodes;
+        Map<weak Node, int64> w_view_ends = this._e_ends;
+        int64 v_at = _parse(w_data, w_ref_tmp, w_view_nodes, w_view_ends, _space(w_data, 0), v_depth, v_nodes);
         if (_space(w_data, v_at) != v_n) { throw JsonError("trailing data", v_at); }
     }
 
@@ -420,7 +422,9 @@ public class Document {
         if (v_limit < 0) { throw JsonError("output limit", 0); }
         NativeBuffer s_out = new NativeBuffer(v_limit);
         NativeBuffer w_ref_out = s_out;
-        int64 v_size = _write(this?._e_nodes, this?._e_ends, v_index, w_ref_out, v_pretty);
+        List<embed Node> w_view_nodes = this?._e_nodes;
+        Map<weak Node, int64> w_view_ends = this?._e_ends;
+        int64 v_size = _write(w_view_nodes, w_view_ends, v_index, w_ref_out, v_pretty);
         if (v_pretty) { v_size = _emit(w_ref_out, v_size, "\n"); }
         return text.decodeUtf8(w_ref_out, 0, v_size);
     }

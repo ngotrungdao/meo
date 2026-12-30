@@ -2,6 +2,7 @@
 
 > **Status:** current · **Authority:** navigation · **Owner:** language design
 
+- [Keywords, operators and symbols](symbols.md)
 - [Principles and rule precedence](principles.md)
 - [Identifiers, comments and statements](lexical.md)
 - [Primitive types, literals and conversions](types.md)

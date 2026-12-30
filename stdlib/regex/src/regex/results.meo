@@ -11,7 +11,8 @@ public class Results {
         int64 v_groups = w_pattern?.groupCount() ?? throw PatternError("expired pattern", -1);
         this._e_names = new List<string>();
         this._e_spans = new List<embed Span>();
-        w_pattern?.appendSpans(v_input, this._e_spans, v_maxMatches);
+        List<embed Span> w_view_spans = this._e_spans;
+        w_pattern?.appendSpans(v_input, w_view_spans, v_maxMatches);
         int64 v_i = 0;
         while (v_i < v_groups) {
             this._e_names?.add(w_pattern?.groupName(v_i) ?? throw PatternError("expired pattern", -1));
@@ -55,7 +56,8 @@ public class Parts {
     constructor(Pattern w_pattern, string v_input, int64 v_maxItems) {
         if (w_pattern == null) { throw PatternError("expired pattern", -1); }
         this._e_fields = new List<string>();
-        w_pattern?.appendParts(v_input, this._e_fields, v_maxItems);
+        List<string> w_view_fields = this._e_fields;
+        w_pattern?.appendParts(v_input, w_view_fields, v_maxItems);
     }
 
     int64 count() { return this?._e_fields?.count() ?? 0; }

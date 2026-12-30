@@ -38,7 +38,8 @@ class Results {
     List<string> e_rows;
     constructor(List<string> w_input, bool v_fail) {
         this.e_rows = new List<string>();
-        collect(w_input, this.e_rows, v_fail);
+        List<string> w_view_rows = this.e_rows;
+        collect(w_input, w_view_rows, v_fail);
     }
 }
 

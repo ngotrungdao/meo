@@ -405,6 +405,19 @@ any required release remain the caller's responsibility.
 
 - [Native type tests](../../tests/harness/native_types_tests.py)
 
+## Scalar copyback
+
+For an ordinary imported `c_inout int64` parameter, pass a mutable
+`int64 v_number` local. A literal, computed expression, indexed element
+or record field has no eligible local storage. Removing `final` from a
+record does not make `v_row.v_id` a local. Instead copy the number to a
+mutable local, call C and explicitly assign the result back only when the
+field is writable and the provider's contract permits it. A matching
+read-only `c_in` parameter can borrow a final scalar local.
+
+See [final writes](../language/variables.md#final-records-and-embedded-collections)
+and the separate [native resource borrow](native-resources.md) rules.
+
 ---
 
 [C and native interoperability](README.md) · [Documentation index](../README.md)

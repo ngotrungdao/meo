@@ -22,6 +22,21 @@ Use `meo --help` or `meo help build` to see the installed command surface.
 Use [dependencies](dependencies.md) for lock and snapshot workflows.
 The driver keeps a previous successful build when a later build fails.
 
+## Publication and failure
+
+Use `meo check [path]` for analysis without publishing an executable.
+`meo build` publishes on success. A failed rebuild preserves the previous
+executable. `meo run` rebuilds first and returns failure without launching
+that stale executable. See [driver tests](../../tests/harness/driver_commands_tests.py).
+
+## Test selection
+
+`meo test --list` discovers without executing. An empty unfiltered listing
+succeeds. Use `meo test --test my_app_test::test_addition` for one test
+or `meo test --module my_app_test` for a module. A missing selection exits
+1. Ordinary `meo test` builds and runs tests and fails if there are none.
+See [project testing](testing.md).
+
 ## Run
 
 ### Contract

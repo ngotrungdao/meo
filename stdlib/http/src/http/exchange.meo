@@ -94,7 +94,8 @@ class Exchange {
     }
     string headers() { return this?._v_head ?? ""; }
     int64 _read() {
-        return this?._e_link?.readAsync(this?._e_wire, 16384, this?._budget() ?? 0) ?? throw HttpError("read", -1);
+        io.Buffer w_view_wire = this?._e_wire;
+        return this?._e_link?.readAsync(w_view_wire, 16384, this?._budget() ?? 0) ?? throw HttpError("read", -1);
     }
     string _until(string v_sep, int64 v_max) {
         while (true) {
@@ -113,7 +114,8 @@ class Exchange {
         while ((this?._e_out?.count() ?? 0) > 0) {
             int64 v_n = this?._e_out?.count() ?? 0;
             if (v_n > 16384) { v_n = 16384; }
-            if (this?._e_link?.writeAsync(this?._e_out, v_n, this?._budget() ?? 0) != v_n) {
+            io.Buffer w_view_out = this?._e_out;
+            if (this?._e_link?.writeAsync(w_view_out, v_n, this?._budget() ?? 0) != v_n) {
                 throw HttpError("write", -1);
             }
         }

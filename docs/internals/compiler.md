@@ -32,6 +32,8 @@ cross-platform support or memory safety.
 
 ## Source map
 
+Use the [rule and test map](semantic-analysis.md#rule-and-test-map) to trace an individual diagnostic.
+
 - [Compiler frontend](../../compiler/src/frontend),
   [semantic analysis](../../compiler/src/sema),
   [C code generation](../../compiler/src/codegen/c), and

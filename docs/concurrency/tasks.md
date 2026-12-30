@@ -4,6 +4,11 @@
 
 ## Using tasks
 
+Immediate `await` does not allow a local task to capture a strong socket.
+Keep an accepted stream in the accepting function, dispatch copied jobs
+and write replies there. For long-lived connections see the
+[stream map and socket handoff patterns](../guides/socket-handoff.md).
+
 ```meo
 // stdout: 21\n42
 import std.console { print };

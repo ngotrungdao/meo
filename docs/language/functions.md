@@ -4,11 +4,50 @@
 
 ## Function declarations
 
+For returning a bound method or a capturing closure, see [callable lifetimes](closures.md).
+
 Declare a return type, a name and typed parameters. A function that returns a value must supply one on each normally completing path.
 
 ```meo
 int64 doubleValue(int64 v_input) { return v_input * 2; }
 ```
+
+## Borrowing an object
+
+Use the [argument table](type-capabilities.md#passing-arguments) to pass a
+value or weak pointer. Here the caller owns the box, and the box owns
+its child. The ordinary call still runs if its argument is null.
+
+```meo
+// stdout: 7\n0
+import std.console { print };
+class Item { int64 v_number = 7; }
+class Box { Item e_item; }
+void show(Item w_item) { print(w_item?.v_number ?? 0); }
+void main() {
+    Box s_box = new Box();
+    s_box.e_item = new Item();
+    Item w_item = s_box.e_item;
+    show(w_item);
+    s_box.e_item = null;
+    show(w_item);
+}
+```
+
+```meo
+// error: embedded argument 'e_item'
+class Item {}
+class Box { Item e_item; }
+void use(Item w_item) {}
+void main() {
+    Box s_box = new Box();
+    use(s_box.e_item);
+}
+```
+
+An optional invocation such as `w_box?.save(next())` skips `next()` if the
+receiver starts absent. If it expires during argument evaluation, effects
+already performed remain and dispatch is skipped.
 
 ## Function overloads and named parameters
 

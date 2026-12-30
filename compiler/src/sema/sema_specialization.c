@@ -642,8 +642,6 @@ static void verify_replies(void) {
     verify_reply_mode(2);
 }
 
-/* A call must never manufacture a weak argument from an owner.
-   Check the written expression before lowering can acquire a handle. */
 /* A concrete collection parameter has the same invariant shape whether
    the caller supplied type arguments or inference filled them in. */
 static void collection_reference(Expression *input, Class *leaf, int tag, const char *role) {
@@ -699,12 +697,19 @@ static void discover_set_arguments(Expression *e, int tag) {
         collection_reference(destination, NULL, tag, "set destination");
 }
 
+/* Check the argument itself. An optional field read still names an owned
+   slot. A weak result, cast or index observation has no owner to pass. */
 static void require_explicit_reference(Expression *arg) {
     if (arg->kind != VARIABLE && arg->kind != FIELD) return;
     const char *name = arg->token.text;
     if (*name == '_') ++name;
-    if (name[0] != 's' || name[1] != '_') return;
+    if ((name[0] != 's' && name[0] != 'e') || name[1] != '_') return;
     Binding *source = arg->kind == VARIABLE ? find_local(arg->token.text) : lookup_binding(arg);
+    if (source && source->type == EMBEDDED) {
+        locate(arg->token);
+        fail("embedded argument '%s' cannot cross a Meo call boundary; use a compatible weak argument",
+             arg->token.text);
+    }
     if (source && (source->type == OBJECT || source->closure_owner)) {
         locate(arg->token);
         if (source->runtime_type == RT_NATIVE_RESOURCE)
@@ -741,13 +746,14 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
                 locate(input->token);
                 buffer_argument_binding(bound, i);
             }
-            /* A known value local can be checked without emitting C. Resource
-               fields and transfer slots have their own ownership checks. */
+            /* A scalar or layout pointer borrows actual local storage. Only
+               resource fields have a separate handle-borrowing contract. */
             if (p->native_pointer && !p->native_struct_array && !p->native_erased_pointer &&
                 !p->native_string_depth && !p->native_take_policy && !p->native_owned_out &&
-                input->kind == VARIABLE) {
-                Binding *local = find_local(input->token.text);
-                if (local && local->type != OBJECT && !resource_accessible(local))
+                !native_array_element(p->type) && !(p->native_nullable && is_null_literal(input))) {
+                Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+                int handle_field = input->kind == FIELD && resolve_field(input)->native_resource_contract.text;
+                if (!handle_field && !resource_accessible(local))
                     validate_native_local(p, local, input->token);
             }
             /* Only ordinary scalar inputs have a Meo value expectation.

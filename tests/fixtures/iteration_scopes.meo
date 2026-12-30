@@ -6,7 +6,8 @@ void main() {
     Host s_host = new Host();
     s_host.e_item = new Item();
     List<weak Item> s_items = new List<weak Item>();
-    s_items.add(s_host.e_item);
+    Item w_view_item = s_host.e_item;
+    s_items.add(w_view_item);
     Set<string> s_keys = new Set<string>();
     s_keys.add("owned:" + "key");
     Map<string, string?> s_pairs = new Map<string, string?>();
@@ -32,7 +33,8 @@ void main() {
         s_pairs.clear();
         s_keys.clear();
         s_host.e_item = new Item();
-        s_items.add(s_host.e_item);
+        Item w_view_item2 = s_host.e_item;
+        s_items.add(w_view_item2);
         print(s_items.count());
     }
 }

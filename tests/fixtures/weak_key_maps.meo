@@ -28,10 +28,12 @@ void main() {
     s_holder.e_third?.v_number = 3;
     Map<weak Item, string?> s_map = new Map<weak Item, string?>();
     print(s_map[null] == null && s_map.containsKey(null) == false && s_map.remove(null) == false);
-    s_map.insert(s_holder.e_first, "first:" + "value");
+    Item w_view_first = s_holder.e_first;
+    s_map.insert(w_view_first, "first:" + "value");
     s_map[s_holder.e_second] = "second";
     s_map[s_holder.e_third] = null;
-    print(s_map.count() == 3 && s_map.containsKey(s_holder.e_third) && s_map[s_holder.e_third] == null);
+    Item w_view_third = s_holder.e_third;
+    print(s_map.count() == 3 && s_map.containsKey(w_view_third) && s_map[s_holder.e_third] == null);
     string v_saved = s_map[s_holder.e_first] ?? "";
     s_map[s_holder.e_first] = "updated";
     print(v_saved == "first:value" && s_map[s_holder.e_first] == "updated");
@@ -70,7 +72,8 @@ void main() {
     }
     print(v_visited == 1 && s_map.count() == 1);
     Map<weak Item, embed Value> s_values = new Map<weak Item, embed Value>();
-    s_values.insert(s_holder.e_second, new Value("stored:" + "value", 7));
+    Item w_view_second = s_holder.e_second;
+    s_values.insert(w_view_second, new Value("stored:" + "value", 7));
     Value w_copy = s_values[s_holder.e_second];
     print(w_copy?.v_text == "stored:value" && w_copy?.v_number == 7);
     Map<weak Named, int64> s_views = new Map<weak Named, int64>();

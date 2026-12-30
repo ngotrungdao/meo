@@ -2,6 +2,50 @@
   "schema": 1,
   "entries": [
     {
+      "id": "phase36-quick",
+      "subsystem": "Argument ownership and native pointer diagnostics",
+      "rules": ["36.1", "36.2", "36.3"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS explicit weak arguments and native locals",
+      "command": ["{python}", "-B", "tests/harness/phase36.py", "--compiler", "{compiler}", "--quick"]
+    },
+    {
+      "id": "phase36",
+      "subsystem": "Argument ownership and native pointer diagnostics",
+      "rules": ["36.1", "36.2", "36.3"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo and Clang"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS call boundaries, editor recovery, rollback and cleanup",
+      "command": ["{python}", "-B", "tests/harness/phase36.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "navigation-fixtures",
+      "subsystem": "Documentation",
+      "rules": ["36.8"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS navigation fixtures",
+      "command": ["{python}", "-B", "scripts/benchmark_docs.py", "check"]
+    },
+    {
+      "id": "navigation-review",
+      "subsystem": "Documentation",
+      "rules": ["36.8"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "two fresh readers following tests/fixtures/documentation/README.md"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "Review both fresh reader sessions and compare metrics against the baseline",
+      "command": ["{python}", "-B", "scripts/benchmark_docs.py", "report", "questions"]
+    },
+    {
       "id": "documentation-checks",
       "subsystem": "Documentation",
       "rules": ["35.9"],

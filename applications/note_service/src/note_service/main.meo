@@ -50,7 +50,8 @@ class Request {
                 if ((this?._e_bytes?.count() ?? 0) > 32771) { throw http.HttpError("head", -1); }
                 return null;
             }
-            http.parseHead(v_raw ?? "", 256, this?._e_head);
+            http.Request w_view_head = this?._e_head;
+            http.parseHead(v_raw ?? "", 256, w_view_head);
             this?._v_ready = true;
         }
         http.Request w_head = this?._e_head;
@@ -72,7 +73,8 @@ class Request {
     string reply(int64 v_count) {
         if (this?._v_ready != true) { throw http.HttpError("head", -1); }
         string v_result = "{\"count\":" + v_count.toString() + "}";
-        return http.route(this?._e_head, "/notes", v_result, 256);
+        http.Request w_view_head = this?._e_head;
+        return http.route(w_view_head, "/notes", v_result, 256);
     }
 }
 

@@ -37,7 +37,8 @@ void main() {
     Box s_box = new Box();
     s_box.e_note = new Note();
     s_box.e_lookup = new Map<string, weak Note>();
-    s_box.e_lookup?.insert("child", s_box.e_note);
+    Note w_view_note = s_box.e_note;
+    s_box.e_lookup?.insert("child", w_view_note);
     Map<string, weak Note> w_lookup = s_box.e_lookup;
     w_lookup?.insert("next", w_live);
     int64 v_visited = 0;

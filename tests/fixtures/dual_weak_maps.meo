@@ -17,12 +17,15 @@ void main() {
     s_holder.e_two?.v_number = 20;
     Map<weak Key, weak Value> s_map = new Map<weak Key, weak Value>();
     print(s_map[null] == null && s_map.containsKey(null) == false && s_map.remove(null) == false);
-    s_map.insert(s_holder.e_first, s_holder.e_one);
+    Key w_view_first = s_holder.e_first;
+    Value w_view_one = s_holder.e_one;
+    s_map.insert(w_view_first, w_view_one);
     s_map[s_holder.e_second] = s_holder.e_one;
     s_map[s_holder.e_third] = s_holder.e_two;
     print(s_map.count() == 3 && s_map[s_holder.e_first]?.v_number == 10);
     s_holder.e_one = null;
-    print(s_map.count() == 1 && s_map.containsKey(s_holder.e_first) == false && s_map.containsKey(s_holder.e_second) == false);
+    Key w_view_second = s_holder.e_second;
+    print(s_map.count() == 1 && s_map.containsKey(w_view_first) == false && s_map.containsKey(w_view_second) == false);
     s_map[s_holder.e_first] = s_holder.e_two;
     s_map[s_holder.e_second] = s_holder.e_two;
     int64 v_outer = 0;
@@ -39,9 +42,10 @@ void main() {
         }
     }
     print(v_outer == 6 && v_inner == 6 && s_map.count() == 2);
-    s_map.remove(s_holder.e_first);
-    s_map.remove(s_holder.e_first);
-    print(s_map.count() == 1 && s_map.containsKey(s_holder.e_first) == false);
+    Key w_view_first2 = s_holder.e_first;
+    s_map.remove(w_view_first2);
+    s_map.remove(w_view_first2);
+    print(s_map.count() == 1 && s_map.containsKey(w_view_first2) == false);
     s_holder.e_two = null;
     print(s_map.isEmpty() && s_map.removeExpired() == 0);
 
@@ -61,8 +65,9 @@ void main() {
             print(w_next != null && w_next_value == null);
         }
     }
-    print(v_sum == 4 && s_map.count() == 1 && s_map.containsKey(s_holder.e_third));
-    s_map.remove(s_holder.e_third);
+    Key w_view_third = s_holder.e_third;
+    print(v_sum == 4 && s_map.count() == 1 && s_map.containsKey(w_view_third));
+    s_map.remove(w_view_third);
     print(s_map.isEmpty() && s_holder.e_third != null);
 
     Map<weak Item, weak Item> s_self = new Map<weak Item, weak Item>();
@@ -78,7 +83,8 @@ void main() {
     s_holder.e_self = new Item();
     {
         Map<weak Item, weak Item> s_short = new Map<weak Item, weak Item>();
-        s_short.insert(s_holder.e_self, s_holder.e_self);
+        Item w_view_self = s_holder.e_self;
+        s_short.insert(w_view_self, w_view_self);
     }
     print(s_holder.e_self != null);
 }

@@ -217,12 +217,14 @@ string inventory(Toolchain w_tool, string v_app, List<string> w_libs) {
         }
     }
     string v_thin = "";
-    if (w_tool?.e_thin?.count() != 0) { v_thin = ",\"thin_members\":" + pairsObject(w_tool?.e_thin); }
+    List<embed Option> w_view_thin = w_tool?.e_thin;
+    if (w_tool?.e_thin?.count() != 0) { v_thin = ",\"thin_members\":" + pairsObject(w_view_thin); }
+    List<embed Option> w_view_inputs = w_tool?.e_inputs;
     string v_body = "{\"target\":" + json.quote(w_tool?.v_target ?? "", 4096) +
         ",\"clang\":" + (w_tool?.v_clang ?? "{}") + ",\"compiler\":" +
         json.quote(hash.fileDigest(w_tool?.v_compiler ?? "", v_documentLimit), 66) +
         ",\"version\":" + json.quote(w_tool?.v_version ?? "", 65536) + ",\"inputs\":" +
-        pairsObject(w_tool?.e_inputs) + ",\"selection\":" + pairsObject(w_ref_rules) + v_thin + "}";
+        pairsObject(w_view_inputs) + ",\"selection\":" + pairsObject(w_ref_rules) + v_thin + "}";
     return authorJson(v_body, true, v_documentLimit);
 }
 

@@ -13,6 +13,7 @@ before choosing a target.
 | --- | --- | --- |
 | Learn by example | [Getting started](getting-started/README.md) | [Examples](getting-started/examples.md) |
 | Resolve a language question | [Language reference](language/README.md) | [Rule precedence](language/principles.md#which-rule-governs) |
+| Look up syntax or a method | [Keywords, operators and symbols](language/symbols.md) | [Collection methods](language/collections.md#built-in-method-index) |
 | Choose `v_`, `s_`, `w_` or `e_` | [Memory and ownership](memory/README.md) | [Lifetime](memory/lifetime.md) |
 | Check a nullable read or final write | [Nullable values](language/nullable.md) | [Variables](language/variables.md#final-values) |
 | Use types in collections | [Generics](language/generics.md) | [Collections](language/collections.md) |

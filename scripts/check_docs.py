@@ -71,6 +71,51 @@ def markdown_link_refs(path):
             yield path.parent / unquote(file_part), unquote(fragment), line
 
 
+def inventory_errors(vocabulary, symbols, declarations, methods, contextual=()):
+    """Check lookup coverage against compiler data, without parsing Meo."""
+    required = set(re.findall(r'X\("([^"]+)"\)', vocabulary))
+    required.update(contextual)
+    required.update("final ?.[ ?.( as? weak embed s_ w_ e_ v_ iterates indexed noncopyable c_inout".split())
+    required.update("c_take_" + x for x in
+                    "always if_true if_false if_zero if_nonzero if_eq if_ne if_null if_nonnull".split())
+    seen = set()
+    for line in symbols.splitlines():
+        if not line.startswith("- "):
+            continue
+        if not LINK.search(line):
+            yield "unlinked symbol row " + line
+        for spelling in re.findall(r"`([^`]+)`", line):
+            if spelling in seen:
+                yield "duplicate symbol " + spelling
+            seen.add(spelling)
+    for word in sorted(required - seen):
+        yield "missing symbol " + word
+
+    expected, actual = set(), set()
+    results = {"INTEGER": "int64", "BOOL": "bool", "VOID": "void", "TEXT": "string"}
+    for name, kinds, result in re.findall(
+            r'\{"(\w+)",\s*([A-Z |]+),\s*\{COLLECTION_\w+,\s*(\w+)\}', declarations):
+        receivers = ["LIST", "MAP", "SET"] if kinds == "ALL" else kinds.split("|")
+        for receiver in receivers:
+            expected.add((receiver.strip().title(), name, results.get(result, result)))
+    if not expected:
+        yield "collection declaration table unavailable"
+    for line in methods.splitlines():
+        match = re.match(r"^\| `(\w+)\([^`]*\)` \| ([^|]+) \| (\w+) \|", line)
+        if match:
+            name, kinds, result = match.groups()
+            for kind in kinds.split(", "):
+                row = kind, name, result
+                if row in actual:
+                    yield f"duplicate method {row}"
+                actual.add(row)
+    for row in sorted(expected - actual):
+        yield f"missing method {row}"
+    for row in sorted(actual - expected):
+        yield f"extra method {row}"
+
+
+
 def check(root, current=False):
     docs = root / "docs"
     pages = set(docs.rglob("*.md"))
@@ -148,6 +193,19 @@ def check(root, current=False):
         index = folder / "README.md"
         if page not in navigation.get(index, set()):
             problems.append((page, f"missing navigation from {index.relative_to(root)}"))
+    if (root / "compiler").is_dir():
+        sources = [root / "compiler/src/frontend/lexer_vocabulary.h", docs / "language/symbols.md",
+                   root / "compiler/src/sema/sema_expressions.c", docs / "language/collections.md"]
+        for source in sources:
+            if not source.is_file():
+                problems.append((source, "missing inventory source"))
+        if all(source.is_file() for source in sources):
+            contextual = {token for parser in sources[0].parent.glob("parser*.c")
+                          for token in re.findall(r'(?:take|expect|is)\(p, "(\w+)"',
+                                                  parser.read_text(encoding="utf8"))}
+            for error in inventory_errors(*(p.read_text(encoding="utf8") for p in sources),
+                                          contextual=contextual):
+                problems.append((docs / "language", error))
     return len(paths), problems
 
 

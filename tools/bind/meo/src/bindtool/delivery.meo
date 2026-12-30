@@ -144,10 +144,12 @@ string shipment(Toolchain w_tool, string v_config, string v_dir, string v_versio
     string v_providers = providerSet(w_tool,w_libs,w_readers);
     string v_digest = hash.sha256(v_raw);
     if (hash.fileDigest(v_recipe,v_documentLimit) != v_digest) { throw ReviewError("delivery recipe changed"); }
+    List<embed Option> w_view_packages = w_tool?.e_packages;
+    List<embed Option> w_view_thin = w_tool?.e_thin;
     return "{\"config\":" + quoted(v_config) + ",\"configuration\":" + quoted(v_digest) +
-        ",\"project\":" + quoted(v_project) + ",\"packages\":" + pairsObject(w_tool?.e_packages) +
+        ",\"project\":" + quoted(v_project) + ",\"packages\":" + pairsObject(w_view_packages) +
         ",\"assets\":" + part(w_ref_doc,w_top,"assets") + ",\"notices\":" + part(w_ref_doc,w_top,"notices") +
         ",\"platform\":" + quoted(w_tool?.v_platform ?? "") + ",\"providers\":" + v_providers +
-        ",\"readers\":" + pairsObject(w_readers) + ",\"members\":" + pairsObject(w_tool?.e_thin) +
+        ",\"readers\":" + pairsObject(w_readers) + ",\"members\":" + pairsObject(w_view_thin) +
         ",\"files\":" + textArray(w_files) + "}";
 }

@@ -27,7 +27,8 @@ void main() {
         w_grandchild = w_child?.e_left;
         w_sibling = s_root.e_right;
         w_grandchild?.w_back = s_root;
-        print(read(s_root.e_left?.e_left));
+        Node w_view_left = s_root.e_left?.e_left;
+        print(read(w_view_left));
         s_root.e_left = new Node();
         print(w_child == null && w_grandchild == null);
         print(read(w_sibling));

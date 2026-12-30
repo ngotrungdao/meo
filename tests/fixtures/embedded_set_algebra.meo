@@ -51,7 +51,8 @@ void main() {
     s_left.union(w_left, w_result);
 
     w_first?.e_observations = new Set<weak Item>();
-    s_left.union(w_right, w_first?.e_observations);
+    Set<weak Item> w_view_observations = w_first?.e_observations;
+    s_left.union(w_right, w_view_observations);
     print((w_first?.e_observations?.count() ?? 0) == 4);
     s_right.clear();
     print(w_right_first == null && (w_first?.e_observations?.count() ?? 0) == 2);
