@@ -10,8 +10,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
-from test_support import build_windows_executable
+
+if not __package__:
+    sys.path.append(str(ROOT))
+from tests.support.test_support import build_windows_executable
 
 HEADER = """\
 #ifndef MEO_LED_CYW43

@@ -9,6 +9,10 @@ and the 10.10 rerun require a separate request.
 
 ## Published test inventory
 
+Use the [test placement guide](../../tests/README.md#where-to-add-a-regression)
+to find the suite, data and command for a feature. Run `python -B tests/run.py --list` for commands,
+topics and prerequisites. Topic execution defaults to quick. Use `--id` to select a single registered command.
+
 `tests/test_inventory.json` is the machine-readable inventory of the main
 verification suites. Each entry records its subsystem, governing rules,
 targets, prerequisites, cost, tier, expected result and command.
@@ -20,6 +24,10 @@ The tiers keep the fast feedback path separate from expensive proof:
   negative controls; expected in seconds or a few minutes.
 - **standard** — compiler context, source ranges, diagnostics and analysis
   isolation probes.
+- **manual** — select an individual command ID after checking its
+  prerequisites. Historical comparisons require their specified compiler.
+  See [explicit selections](../../tests/README.md#explicit-selections)
+  for restricted workloads.
 - **engine** — debugger protocol, stepping, evaluation, ownership, exceptions,
   tasks and Test Explorer with a working native LLDB DAP.
 - **editor** — installed LSP and debugger suites with a VSIX, desktop VS Code
@@ -44,10 +52,10 @@ before a test starts.
 
 ## Lightweight development suite
 
-`tests/harness/run_quick.py` defaults to `tier: quick` entries and runs them in
+`tests/run.py` defaults to `tier: quick` entries and runs them in
 repository order. It resolves Python, compiler, C compiler, installation,
-stdlib and dist paths for the inventory commands. It can list the tier with
-`--list` and accepts alternate `--compiler`, `--cc` and `--evidence` paths.
+stdlib and dist paths for the inventory commands. List only that tier with
+`quick --list` or supply alternate `--compiler`, `--cc` and `--evidence` paths.
 
 Use `--tier engine` with `meo debug --adapter-path` configured, or
 `--tier editor --code <cli> --vsix <package>` for a native desktop run.
@@ -56,7 +64,7 @@ Use `check_release_candidate.py` for a fresh installation and rollback checks.
 Run from the checkout. On Unix substitute the installed compiler and host Clang.
 
 ```text
-python -B tests/harness/run_quick.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
+python -B tests/run.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
 ```
 
 The quick tier currently contains:
@@ -71,46 +79,46 @@ The quick tier currently contains:
 - standard default-binding catalog;
 - versioned distribution manifest;
 - external declaration compatibility;
-- [native transfer boundaries](../../tests/harness/phase28c.py) in a CLI
+- [native transfer boundaries](../../tests/interop/resources/transfer.py) in a CLI
   project, including nested callables, release counts and build rollback;
 - non-network async runtime smoke (tasks, channels, atomics, async operations and backends);
 - intentional-leak and failed-build output-preservation negative controls.
 
-The [struct migration harness](../../tests/harness/struct_data_tests.py)
+The [struct migration harness](../../tests/language/records/struct_data_tests.py)
 checks the source-language boundary through a CLI project. Run it with
-`python -B tests/harness/struct_data_tests.py --compiler <install>/meo`.
+`python -B tests/language/records/struct_data_tests.py --compiler <install>/meo`.
 Use the platform executable suffix on Windows.
 
-The [async smoke](../../tests/harness/async_smoke_tests.py) creates and
+The [async smoke](../../tests/concurrency/tasks/async_smoke_tests.py) creates and
 runs a CLI project with a local dependency and checks suspension diagnostics
 and rollback. It also compiles and executes each selected allocation probe,
 checks exit status and output, and runs targeted lifecycle controls before
 skipping the fault sweeps. See the [concurrency audit](../guides/concurrency.md)
 for the coverage boundary and the [async reference](../concurrency/async.md) for the
 separate project, scheduler and socket ownership checks. The full counted allocation audit
-(`tests/harness/run_runtime_cases.py --async-audit`) and sanitizer lanes remain
+(`tests/runtime/cases/run_runtime_cases.py --async-audit`) and sanitizer lanes remain
 longer regression checks outside the quick tier.
 
 For the [unsafe transfer rule](../interop/native-resources.md#explicit-resource-transfers),
 use a compiler with revision 70 of the standard library. The CLI test checks
 the same invalid programs through `meo check`, `meo build` and `--emit-c`.
 It runs the previous executable after rejection and rebuilds the repaired
-source. The [owner tests](../../tests/fixtures/native_owner_returns_tests.py)
+source. The [owner tests](../../tests/interop/providers/native_owner_returns_tests.py)
 exercise allocation failures during typed returns and field replacement.
-The [native transfer suite](../../tests/fixtures/native_transfer_tests.py)
+The [native transfer suite](../../tests/interop/resources/native_transfer_tests.py)
 also runs the owned-output and factory cases.
 
-The [permanent native field project](../../tests/harness/phase28d.py) checks
+The [permanent native field project](../../tests/interop/resources/permanent_fields.py) checks
 that the standard packages contain no transfer expressions. It builds and
 runs in both profiles, checks release counts, closes and reopens a resource
 while a worker is active, and verifies that rejected builds preserve the
 executable. To include the tracked runtime and allocation failure probes, run
 
 ```sh
-python -B tests/harness/phase28d.py --compiler dist/meo.exe
+python -B tests/interop/resources/permanent_fields.py --compiler dist/meo.exe
 ```
 
-Run the [Phase 30 regression suite](../../tests/harness/phase30_12.py)
+Run the [Phase 30 regression suite](../../tests/memory/allocations/offline_contracts.py)
 on one host at a time after the quick tier. Use the installed compiler,
 matching standard library and `meo-bind`. The suite creates temporary CLI
 projects and compares the first source diagnostic across `check`, `build`
@@ -127,25 +135,25 @@ package inspection test uses `meo-bind inspect`, which looks for
 build alone leaves that path missing.
 
 ```sh
-python -B tests/harness/phase30_12.py --compiler dist/meo.exe
+python -B tests/memory/allocations/offline_contracts.py --compiler dist/meo.exe
 ```
 
-Run the [Phase 33 nullable suite](../../tests/harness/phase33.py) with
-`python -B tests/harness/phase33.py --compiler dist/meo.exe`. It exercises
-the [nullable cases](../../tests/fixtures/phase33.json) in both profiles,
+Run the [Phase 33 nullable suite](../../tests/language/nullable/promotion.py) with
+`python -B tests/language/nullable/promotion.py --compiler dist/meo.exe`. It exercises
+the [nullable cases](../../tests/language/nullable/promotion.json) in both profiles,
 checks rollback and repeats allocation failures with retry. The quick tier
 uses `--only quick`. Use `--only projects` or `--only allocations` to isolate
 a failure. The `--only baseline` mode requires a pre-Phase 33 installation.
 Run Windows x64 first and then the corresponding Linux commands in WSL.
 
-Run the [Phase 32 conformance suite](../../tests/harness/phase32.py) with
-`python -B tests/harness/phase32.py --compiler dist/meo.exe`. It checks the
+Run the [Phase 32 conformance suite](../../tests/language/semantic_rules.py) with
+`python -B tests/language/semantic_rules.py --compiler dist/meo.exe`. It checks the
 case catalogue, additional controls,
 both build profiles, rejection rollback and allocation failures. The quick
 tier runs `--only quick`. Run the full suite with the installed compiler on
 Windows x64 and then WSL Linux x64. Use the matching Linux executable there.
 
-Run the [Phase 31 ownership suite](../../tests/harness/phase31.py) on the
+Run the [Phase 31 ownership suite](../../tests/memory/ownership/ownership_audit.py) on the
 same host before moving to the next platform. It uses local providers
 and runs six groups sequentially. To repeat a group, add `--only` and
 one or more of `buffers`, `workers`, `lifetimes`, `atomic`, `channels` or
@@ -154,16 +162,16 @@ groups check rollback, native accounting and allocation failures. The
 Phase 30 suite supplies the full scoped-buffer allocation sweep.
 
 ```sh
-python -B tests/harness/phase31.py --compiler dist/meo.exe
+python -B tests/memory/ownership/ownership_audit.py --compiler dist/meo.exe
 ```
 
-The [session cancellation project](../../tests/harness/phase30_7.py)
+The [session cancellation project](../../tests/stdlib/network/tls_session.py)
 runs the TLS session source with a gated test provider. It holds a worker
 across reconnect and checks release order with normal and zero cleanup
 budgets. The default command uses no network.
 
 ```sh
-python -B tests/harness/phase30_7.py --compiler dist/meo.exe
+python -B tests/stdlib/network/tls_session.py --compiler dist/meo.exe
 ```
 
 On WSL Linux, use the installed Linux compiler path. Only with explicit
@@ -173,14 +181,14 @@ bound to IPv4 loopback. It requires OpenSSL and Clang sanitizer runtimes.
 
 ## Negative controls and retained evidence
 
-`tests/harness/check_negative_controls.py` verifies that the allocator probe
+`tests/infrastructure/check_negative_controls.py` verifies that the allocator probe
 explicitly reports an intentional 7-byte live allocation and exits with its
 dedicated failure status. It also runs a rejected compile against a
 pre-existing output and requires the output bytes to stay unchanged while the
 first language diagnostic is reported.
 
 Dependency-check negative controls remain in
-`tests/harness/check_architecture.py`: it injects forbidden and unapproved
+`tests/infrastructure/check_architecture.py`: it injects forbidden and unapproved
 edges, an obsolete exception and stale artifacts, and requires each to fail
 for the intended reason.
 
@@ -193,7 +201,7 @@ path and a missing unwind runtime both left the full first-failure record.
 
 ## Live task inspection
 
-Run `python tests/harness/debug_tasks_tests.py --compiler dist/meo.exe`
+Run `python tests/tooling/debugger/debug_tasks_tests.py --compiler dist/meo.exe`
 with the native compiler and optionally `--lldb-dap`. The probe creates a
 CLI package and uses the scheduler's heap accounting. It compares normal
 execution, source stops with inspection enabled and disabled, and detach
@@ -204,7 +212,7 @@ a first-inspection time and task memory reads. Use `--compare` with an
 original 13.14 compiler to compare the same requests, including the
 formerly truncated recursive stack.
 
-Run `python tests/harness/debug_task_pages_tests.py --compiler dist/meo.exe`
+Run `python tests/tooling/debugger/debug_task_pages_tests.py --compiler dist/meo.exe`
 to inspect 17 tasks, 36 frames, 131 fields, a cycle, nested lists, maps,
 sets, captured values and UTF-8 continuations. The project replaces a
 weak target between stops and checks weak collection removal, expired
@@ -218,7 +226,7 @@ and adapter cleanup without an engine.
 
 ## Ownership debugger profile
 
-Run `python tests/harness/debug_ownership_tests.py --compiler dist/meo.exe`
+Run `python tests/tooling/debugger/debug_ownership_tests.py --compiler dist/meo.exe`
 with the matching native compiler path on each host. Use `--lldb-dap` for a
 non-default adapter. This creates a CLI project and compares inspection off
 and on across five stops. One stop asks only for counts and a scalar.
@@ -263,15 +271,15 @@ reference inputs. Run the following against a private installation.
 Use the platform executable suffix on Windows.
 
 ```text
-python -B tests/harness/native_bind_tests.py --compiler <install>/meo --inputs dist
-python -B tests/harness/native_bind_matrix.py --compiler <install>/meo --inputs dist --output <scratch>/matrix
-python -B tests/harness/phase21_scratch.py --compiler <install>/meo --probe <scratch>/matrix/tracked_release --inputs dist
-python -B tests/harness/phase21_distribution.py --compiler <install>/meo --reference <previous>/meo-bind --inputs dist
+python -B tests/interop/bindings/native_bind_tests.py --compiler <install>/meo --inputs dist
+python -B tests/interop/bindings/native_bind_matrix.py --compiler <install>/meo --inputs dist --output <scratch>/matrix
+python -B tests/interop/author/bind_scratch.py --compiler <install>/meo --probe <scratch>/matrix/tracked_release --inputs dist
+python -B tests/interop/author/bind_distribution.py --compiler <install>/meo --reference <previous>/meo-bind --inputs dist
 ```
 
 The matrix builds a separate allocation-tracked executable. Pass
 `--reference <previous>/meo-bind` for the corresponding C++ matrix.
-On Linux and macOS run `tests/harness/phase21_rules.py` with `--compiler`,
+On Linux and macOS run `tests/interop/author/bind_rules.py` with `--compiler`,
 `--reference`, `--candidate` and `--sanitize`. macOS does not run LeakSanitizer.
 The default instrumented author checks runtime invariants. Report a
 supplementary `--release-probe` run separately. It retains allocation
@@ -287,7 +295,7 @@ To verify a packaged build from a checkout, use Python 3.12 and the matching
 sources. For example, in PowerShell with the four staged files in `release`:
 
 ```powershell
-python tests/harness/check_release_candidate.py --archive release/meo-0.1.0-windows-x64.zip --vsix release/meo-0.1.0.vsix --engine --editor --code "$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin\code.cmd"
+python tests/distribution/release/check_release_candidate.py --archive release/meo-0.1.0-windows-x64.zip --vsix release/meo-0.1.0.vsix --engine --editor --code "$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin\code.cmd"
 ```
 
 For Linux or macOS, substitute the host tarball and an absolute path to
@@ -306,9 +314,9 @@ The [CI guide](releases.md) explains how these archives are staged.
 Full regression commands include:
 
 ```text
-python tests/harness/run.py
-python tests/fixtures/package_build_tests.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
-python tests/harness/stdlib_distribution.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
+python tests/infrastructure/run.py
+python tests/stdlib/packages/package_build_tests.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
+python tests/stdlib/packages/stdlib_distribution.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
 ```
 
 Allocation-failure sweeps and ASan lanes are separate evidence, not part of

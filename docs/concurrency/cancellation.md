@@ -98,7 +98,7 @@ callback waiter reuses its registration slot. Cancellation revokes delivery
 while outstanding access stays charged. A detached counter holds no
 managed references and the last refund releases it.
 
-The [capacity regression](../../tests/fixtures/async_capacity.meo) holds
+The [capacity regression](../../tests/concurrency/tasks/providers/async_capacity.meo) holds
 three cancelled requests and six bytes under four-slot and eight-byte
 process limits. It checks the byte ceiling before filling the remaining
 slots. A second isolate uses the last slot and two bytes. The first can

@@ -39,5 +39,5 @@ To repeat the same test in a temporary directory with a limit of 64 open
 descriptors and the host leak detector, run from the repository root
 
 ```sh
-python3 tests/fixtures/native_scratch_tests.py --compiler "$(command -v meo)" --cc "$(command -v clang)" --leaks
+python3 tests/interop/providers/native_scratch_tests.py --compiler "$(command -v meo)" --cc "$(command -v clang)" --leaks
 ```

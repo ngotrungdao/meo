@@ -150,9 +150,9 @@ normal `main` remains valid during test analysis and compilation; C entry
 selection is still limited to the real entry module.
 
 The real-project regression is
-[test_command_tests.py](../../tests/harness/test_command_tests.py), registered
+[test_command_tests.py](../../tests/tooling/cli/test_command_tests.py), registered
 as `test-command` in the quick tier. The
-[Test Explorer regression](../../tests/harness/debug_test_explorer_tests.py)
+[Test Explorer regression](../../tests/tooling/debugger/debug_test_explorer_tests.py)
 checks the CLI, cancellation, artifact preservation and real DAP breakpoints.
 The [installed extension test](../../tests/vscode/extension_host_test.js)
 exercises the editor profiles and refresh behavior.

@@ -101,13 +101,13 @@ def coverage(entries):
         if not any(line.split("(", 1)[0].endswith(" " + function) and not line.startswith(" ")
                    for line in path.read_text(encoding="utf8").splitlines()):
             raise ValueError("missing implementation " + implementation)
-        test = "phase21_commands"
+        test = "bind_commands"
         if implementation == "main.support":
-            test = "phase21_candidate"
+            test = "bind_candidate"
         elif module in {"calls","profiles","render","resources","sites","record_policy",
                         "protocols","template","queue","replies","main"}:
-            test = "phase21_rules"
-        if not (HERE.parents[2]/"tests"/"harness"/(test+".py")).is_file():
+            test = "bind_rules"
+        if not (HERE.parents[2] / "tests/interop/author" / (test + ".py")).is_file():
             raise ValueError("missing regression " + test)
         for label in labels.split():
             if "implementation" in entries[label]:

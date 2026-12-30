@@ -17,7 +17,7 @@ python scripts/build_bind.py --candidate-compiler dist/meo --output development/
 
 The builder copies the manifest, lock and Meo source into a fresh directory,
 runs the offline locked build and checks help before atomic replacement.
-Run tests/harness/phase21_bootstrap.py with --compiler to exercise failures.
+Run tests/interop/author/bind_bootstrap.py with --compiler to exercise failures.
 Keep the previous executable and matching reviews together for rollback.
 
 The installed Meo tool inspects C prototypes, record
@@ -62,7 +62,7 @@ and fails when a rule loses its mapping. A mapping alone cannot
 certify complete compatibility. Neither Python nor this file
 is consulted by the running candidate.
 
-Run `tests/harness/phase21_rules.py` with `--compiler`, `--reference` and
+Run `tests/interop/author/bind_rules.py` with `--compiler`, `--reference` and
 `--candidate`. Add `--sanitize` on Linux and macOS. It compares independent
 inspections and contracts, reruns the decision engine with allocation
 tracking and verifies rollback. It also tests call projections, event
@@ -77,12 +77,12 @@ That mode retains allocation tracking, zero-live-byte checks, output
 comparisons and rollback tests. It omits the per-operation invariant
 checks. Report each mode separately.
 
-Use `tests/harness/phase21_commands.py` with `--compiler`, `--reference`
+Use `tests/interop/author/bind_commands.py` with `--compiler`, `--reference`
 and `--candidate` pointing to separate executables. The candidate harness
 runs the core scenarios on the instrumented Meo sources. Run both harnesses
 for the full rejection matrix and real static and shared library launches. This includes
 a real locked consumer of generated public constants. Pass
-`--contracts-only` to `phase21_candidate.py` to restrict its tracked
+`--contracts-only` to `tests/interop/author/bind_candidate.py` to restrict its tracked
 command checks to contract and discovery fixtures after a full run.
 The normal command harness compares the lifetime example and rejects
 33 individual mutations plus duplicate binding names and success codes.
@@ -99,19 +99,19 @@ failure. Do not run against a directory tree being modified concurrently.
 From the repository root, build a separate reference using
 scripts.build_bind_reference.build with an empty work directory and incremental=False.
 Keep the three generated includes in that directory for fingerprinting.
-Run tests/harness/phase21_tests.py with explicit --compiler, --reference,
+Run tests/interop/author/bind_tests.py with explicit --compiler, --reference,
 --candidate, --generated, --inputs and --report paths. Use --instrumented
 with the tracked Meo executable from the native matrix. The instrumented program is
 a test artifact. Its timing includes allocation tracking and validation.
 
-tests/harness/phase21_documents.py builds a fresh CLI containing the same
+tests/interop/author/bind_documents.py builds a fresh CLI containing the same
 parser, document and integer code. Supply --compiler and optionally
 --reference. It checks a relocated sibling path without invoking the
 inspection command. It uses the C++ reference to create a report,
 compares its exact pretty bytes and hashes the compact pre-ID object.
 It also verifies the typed receipt against the Windows 21.1 digest.
 
-tests/harness/phase21_reference.py takes --clang, --reference and --report.
+tests/interop/author/bind_reference.py takes --clang, --reference and --report.
 It measures dynamic table constructions and peak simultaneously live tables
 in a separate temporary copy. These counts exclude STL buffer allocations.
 Compare like builds on the same host. Review repeated median regressions

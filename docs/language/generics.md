@@ -259,8 +259,8 @@ class Observer<T : object> {
 
 ## Regression coverage
 
-- [Explicit and inferred call tests](../../tests/harness/phase34.py)
-- [Generic argument matrix](../../tests/harness/generic_matrix.py)
+- [Explicit and inferred call tests](../../tests/language/generics/collection_arguments.py)
+- [Generic argument matrix](../../tests/language/generics/generic_matrix.py)
 
 ---
 

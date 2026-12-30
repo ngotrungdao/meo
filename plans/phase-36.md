@@ -12,7 +12,7 @@ through `?.`. Bind `Item w_item = this?.e_item;` before `use(w_item);`.
 A receiver remains separate. Indexed weak results, construction in fresh
 owning slots and explicit native contracts keep their existing semantics.
 
-The [project regression](../tests/harness/phase36.py) covers ordinary,
+The [project regression](../tests/language/ownership/arguments.py) covers ordinary,
 method, generic, callable and constructor arguments, collection operations,
 analysis and lowering, published outputs, LSP edits and allocation failures.
 Native report analysis now checks scalar and layout borrows even when the
@@ -57,7 +57,7 @@ and release holds are unchanged.
 
 ### Navigation review
 
-The [fixtures and protocol](../tests/fixtures/documentation/README.md) preserve
+The [fixtures and protocol](../tests/documentation/navigation/README.md) preserve
 the baseline reader, reviewer report, original order, answers, hashes and
 logs alongside both new sessions. The source base was
 `0574f75b9cc54cfc74ee8fe74ee4fe0e87086755` with a pending roadmap edit.
@@ -167,7 +167,7 @@ attention were not measured. A broad search can find a page by accident.
 - [x] Before cleaning build output, recover the original `questions.txt`,
   `answers.tsv`, `log.jsonl`, `report.md` and `walk.py` from the ignored
   `dist/navigation35/` directory. Preserve a sanitized, versioned question
-  set, rubric and baseline under `tests/fixtures/documentation/`. Keep
+  set, rubric and baseline under `tests/documentation/navigation/`. Keep
   answers and reviewer notes outside the reader's permitted search scope.
   Strip local paths and record the source revision and handbook file hashes.
   If an artifact is unavailable, identify the missing evidence and label a
@@ -315,7 +315,7 @@ Every rejection explains the actual violated rule and shows a legal alternative.
 - [x] Inventory the method table in [expression analysis](../compiler/src/sema/sema_expressions.c),
   special validation paths, indexed reads and writes, iteration, constructors
   and applicable type capabilities. Compare with lowering, runtime and
-  [collection fixtures](../tests/fixtures/phase34.json). Record omissions or
+  [collection fixtures](../tests/language/generics/collection_arguments.json). Record omissions or
   mismatches separately from proposals for new functionality.
 - [x] Organize [collections](../docs/language/collections.md) by List, Map
   and Set. Provide an alphabetical lookup table linked to detailed sections.
@@ -351,7 +351,7 @@ and link back from the other topic. Preserve exceptions and negative cases.
 | Q7, Q9 | [Functions](../docs/language/functions.md) and [copying](../docs/memory/copying.md) | Initial absence versus expiry during argument evaluation. A live derived instance copied as its base throws, while narrowing to the exact derived type succeeds. |
 | Q22 | [Iteration](../docs/language/iteration.md) | Updating an existing value versus structural mutation through an alias. Include embedded replacement and automatic weak expiry. |
 | Q24 | [Interfaces](../docs/language/interfaces.md) | Apply the same compatibility check to `is` and switch patterns. Show a proof lost on assignment or capture. Link from switch syntax. |
-| Q26 | [Atomic blocks](../docs/concurrency/atomic.md) | A yielding override is legal outside a restricted context. Dispatch through a base view that may reach it fails inside atomic. Link from virtual methods and use the paired [Phase 32 cases](../tests/fixtures/phase32.json). |
+| Q26 | [Atomic blocks](../docs/concurrency/atomic.md) | A yielding override is legal outside a restricted context. Dispatch through a base view that may reach it fails inside atomic. Link from virtual methods and use the paired [Phase 32 cases](../tests/language/semantic_rules.json). |
 | Q29 | [Tasks](../docs/concurrency/tasks.md) | Immediate await does not permit strong socket capture. Link to the [accepted stream pattern](../docs/guides/socket-handoff.md) and preserve ownership. |
 | Q32 | [Channels](../docs/concurrency/channels.md) | Read the same immutable receive result under a Received guard. Reject an unrelated result or a read after a join reached on failure. Distinguish a received nullable payload from no delivery. |
 | Q34 | [Async operations](../docs/concurrency/async.md) | Cancellation revokes delivery. Native storage remains charged until final access and acknowledgement. Link to shutdown and cleanup. |
@@ -397,14 +397,14 @@ and the generated release handbook preserve those routes.
 
 | Concern | Implementation entry point | Regression starting point |
 | --- | --- | --- |
-| Ordinary arguments and specialization | [Argument discovery](../compiler/src/sema/sema_specialization.c) | [Generic and collection projects](../tests/harness/phase34.py) |
-| Finality and native pointer eligibility | [Native argument binding](../compiler/src/sema/sema.c) and [write validation](../compiler/src/sema/sema_validation.c) | [Final values](../tests/harness/final_tests.py) and new parity cases |
-| Nullable flow and receive guards | [Flow proofs](../compiler/src/sema/sema_flow.c) and [path traversal](../compiler/src/sema/sema_paths.c) | [Nullable projects](../tests/harness/phase33.py) and [channel cases](../tests/harness/phase31_channels.py) |
-| Virtual effects | [Effect analysis](../compiler/src/effects) | [Restricted calls](../tests/harness/phase32.py) |
-| Command publication | [Shared driver](../driver/common) | [CLI projects](../tests/harness/driver_commands_tests.py) |
+| Ordinary arguments and specialization | [Argument discovery](../compiler/src/sema/sema_specialization.c) | [Generic and collection projects](../tests/language/generics/collection_arguments.py) |
+| Finality and native pointer eligibility | [Native argument binding](../compiler/src/sema/sema.c) and [write validation](../compiler/src/sema/sema_validation.c) | [Final values](../tests/language/variables/final_tests.py) and new parity cases |
+| Nullable flow and receive guards | [Flow proofs](../compiler/src/sema/sema_flow.c) and [path traversal](../compiler/src/sema/sema_paths.c) | [Nullable projects](../tests/language/nullable/promotion.py) and [channel cases](../tests/concurrency/channels/check_channels.py) |
+| Virtual effects | [Effect analysis](../compiler/src/effects) | [Restricted calls](../tests/language/semantic_rules.py) |
+| Command publication | [Shared driver](../driver/common) | [CLI projects](../tests/tooling/cli/driver_commands_tests.py) |
 
 - [x] Extend [documentation checks](../scripts/check_docs.py) and
-  [negative controls](../tests/harness/documentation_tests.py) to catch broken
+  [negative controls](../tests/documentation/handbook.py) to catch broken
   source, fixture and rule links. Verify named implementation symbols during
   review. Keep the contributor table descriptive. Normative rules remain in
   their existing references.
@@ -466,14 +466,14 @@ Do not claim a pre-Phase 35 comparison or generalize a single reader's score.
   and the single Windows guard. Stop on an alarm.
 
 ```text
-python -B tests/harness/run_quick.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
-python -B tests/harness/check_architecture.py
-python -B tests/harness/final_tests.py --compiler dist/meo.exe
-python -B tests/harness/phase32.py --compiler dist/meo.exe
-python -B tests/harness/phase33.py --compiler dist/meo.exe
-python -B tests/harness/phase34.py --compiler dist/meo.exe
+python -B tests/run.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
+python -B tests/infrastructure/check_architecture.py
+python -B tests/language/variables/final_tests.py --compiler dist/meo.exe
+python -B tests/language/semantic_rules.py --compiler dist/meo.exe
+python -B tests/language/nullable/promotion.py --compiler dist/meo.exe
+python -B tests/language/generics/collection_arguments.py --compiler dist/meo.exe
 python -B scripts/check_docs.py
-python -B tests/harness/documentation_tests.py
+python -B tests/documentation/handbook.py
 python -B scripts/check_doc_examples.py --compiler dist/meo.exe
 ```
 

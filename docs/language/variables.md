@@ -131,7 +131,7 @@ that already occurred remain visible.
 
 For `??=`, check the destination again before storing. If the right side
 populated the same slot, keep that value and release the unused result.
-The [assignment regression](../../tests/fixtures/assignment_initialization.meo)
+The [assignment regression](../../tests/language/variables/runtime/assignment_initialization.meo)
 covers these rules, including self-assignment and weak expiration.
 
 ## Property and parameter prefixes

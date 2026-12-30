@@ -72,7 +72,7 @@ frame shows the active source statement. Constructors, methods and
 static initializers include their owning type. A failed task retains the
 original trace. Each observer separately records the await sites through
 which the error reached it. For example, the
-[await fixture](../../tests/fixtures/trace_await.meo) produces the following
+[await fixture](../../tests/concurrency/tasks/runtime/trace_await.meo) produces the following
 diagnostic with paths shortened here.
 
 ```text

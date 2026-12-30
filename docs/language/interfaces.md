@@ -21,7 +21,7 @@ If several interfaces require the same method name and arity, one method must sa
 them all. Incompatible signatures, including different named parameter labels,
 are rejected when the abstract class combines the interfaces. Generic bounds
 may differ if the implementation accepts every type each interface permits.
-See [shared interface dispatch and weak lifetime](../../tests/fixtures/inheritance_contracts.meo).
+See [shared interface dispatch and weak lifetime](../../tests/language/expressions/runtime/inheritance_contracts.meo).
 
 ```meo
 // stdout: Gâu!
@@ -81,7 +81,7 @@ For example, inside `if (w_base is Score<int64>)` followed by
 and `w_base?.label()` and still read fields declared by `Base`. A function
 taking `Score<T>` can infer `int64` there. Multiple matching specializations
 require enough evidence to distinguish them or explicit type arguments.
-See the [working example](../../tests/fixtures/smart_views.meo).
+See the [working example](../../tests/language/nullable/runtime/smart_views.meo).
 
 The declared type still controls assignment. Assigning a new `Base` to
 `w_base` clears all the old proofs. The inner proof survives a join only when every
@@ -150,8 +150,8 @@ string describeGuarded(Animal w_pet, string? v_prefix) {
 Both guards leave a single continuing path. The string is present and the
 weak reference can still expire. Separate branches can also establish
 compatible views, such as two subclasses sharing a base or interface.
-See [guard clauses](../../tests/fixtures/branch_guards.meo) and
-[control transfers](../../tests/fixtures/branch_exits.meo).
+See [guard clauses](../../tests/language/control/runtime/branch_guards.meo) and
+[control transfers](../../tests/language/expressions/runtime/branch_exits.meo).
 
 A `while` test narrows the body on every iteration. After the loop, a
 proof must hold both when the test fails and on every reachable `break`.
@@ -211,7 +211,7 @@ with `true` or `false` has the corresponding effect, in either operand order.
 For example, the `else` branch of `if (!(w_pet is Dog))` can use the Dog
 view. A failed type test alone cannot establish a live target or a different
 class. When multiple paths reach a branch, only shared type proofs survive.
-The [Boolean examples](../../tests/fixtures/smart_boolean.meo) also show
+The [Boolean examples](../../tests/language/nullable/runtime/smart_boolean.meo) also show
 why repeated type tests must still check for weak expiration.
 
 Smart casts do not propagate into closure captures or apply to fields or collection elements. Constructor `this` cannot escape through a cast. See [83_object_casts](../../examples/83_object_casts/main.meo).

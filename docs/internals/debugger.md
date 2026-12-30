@@ -62,7 +62,7 @@ The debugger must preserve the language contract:
 
 ## Regression coverage
 
-- [Ownership inspection tests](../../tests/harness/debug_ownership_tests.py)
+- [Ownership inspection tests](../../tests/tooling/debugger/debug_ownership_tests.py)
 
 ---
 

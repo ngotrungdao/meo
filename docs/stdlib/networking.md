@@ -38,7 +38,7 @@ without IPv6 brackets, a port, a boolean selecting verified TLS or plain TCP,
 a CA file path (empty selects system defaults) and a positive millisecond
 deadline to `connectAsync`. Preserve the original hostname for verification.
 Use a single task per session. Each operation takes its own remaining time
-budget. The [client example](../../tests/fixtures/phase24/live.meo) also
+budget. The [client example](../../tests/stdlib/network/loopback/live.meo) also
 shows a WebSocket upgrade with a caller-owned inbox.
 
 - `readAsync(queue, maximum, ms)` appends at most 16 KiB to an

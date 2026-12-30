@@ -75,8 +75,8 @@ destroys owned children. Count excludes automatically removed entries.
 
 A weak key identifies one particular object. Once its owner goes out of
 scope, the map removes the entry. Looking for a null key is still legal.
-This example combines the [lookup and expiry cases](../../tests/fixtures/phase34.json)
-from the [collection project tests](../../tests/harness/phase34.py).
+This example combines the [lookup and expiry cases](../../tests/language/generics/collection_arguments.json)
+from the [collection project tests](../../tests/language/generics/collection_arguments.py).
 
 ```meo
 // stdout: true\n0\nfalse

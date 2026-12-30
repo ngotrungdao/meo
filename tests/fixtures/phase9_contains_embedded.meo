@@ -1,3 +1,0 @@
-void main() {
-    bool v_found = "ab".contains("b");
-}

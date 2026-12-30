@@ -137,9 +137,9 @@ lookup. Copy the result into a stable local before testing it.
 A `tryTo` result remains nullable even when that particular conversion
 always succeeds. A contextual hint can use its underlying type. The same
 callable availability rule governs inference and code generation.
-[Regression cases](../../tests/fixtures/type_consistency.meo) compare
+[Regression cases](../../tests/language/expressions/runtime/type_consistency.meo) compare
 explicit and inferred calls, nullable equality, callable results and weak
-interface expiration. The [generic matrix](../../tests/harness/generic_matrix.py)
+interface expiration. The [generic matrix](../../tests/language/generics/generic_matrix.py)
 checks type arguments independently of expression conversion.
 
 Runtime-backed collection tags still require separate classification in
@@ -272,7 +272,7 @@ not give the holder an additional permission or extend the channel lifetime.
 
 ### Generic compatibility matrix
 
-The [matrix runner](../../tests/harness/generic_matrix.py) tests the table
+The [matrix runner](../../tests/language/generics/generic_matrix.py) tests the table
 above against all seven built-in bounds. It forces explicit substitutions
 in free functions, static methods, callable aliases, classes and interfaces.
 Additional cases exercise named class and interface bounds, inherited
@@ -337,8 +337,8 @@ permits. Reject narrower or unprovable contracts.
   invariant arguments after substitution, including enclosing and later
   parameters. Layout checks can wait until forward-declared fields are known.
   These proofs never change ownership or extend a weak lifetime. See the
-  [combined constraint test](../../tests/fixtures/generic_unified_constraints.meo)
-  and [compiler cleanup test](../../tests/fixtures/generic_unified_cleanup.meo).
+  [combined constraint test](../../tests/language/generics/runtime/generic_unified_constraints.meo)
+  and [compiler cleanup test](../../tests/memory/allocations/runtime/generic_unified_cleanup.meo).
 - [Semantic inference](../../compiler/src/sema/sema_inference.c) binds arguments
   and matches type patterns for ordinary calls, methods and callable signatures.
   Collections supply element types and ownership from their storage descriptors.
@@ -346,8 +346,8 @@ permits. Reject narrower or unprovable contracts.
   contextual hints and full value types. Generic arguments and switch
   results use the full types, including nullable storage, weak access
   and map lookup results. Pattern bindings are scoped to each switch arm.
-  The [standalone semantic test](../../tests/fixtures/semantic_expression_probe.c)
-  links without the C backend. The [runtime cases](../../tests/fixtures/generic_expression_types.meo)
+  The [standalone semantic test](../../tests/language/expressions/providers/semantic_expression_probe.c)
+  links without the C backend. The [runtime cases](../../tests/language/generics/runtime/generic_expression_types.meo)
   check single evaluation, receiver lifetime and managed values.
 - [Specialization](../../compiler/src/frontend/generic_instances.c) keys each
   declaration by its ordered argument tuple. Forward-declared value types use
@@ -358,9 +358,9 @@ permits. Reject narrower or unprovable contracts.
   by generic interface dispatch. Each implementation must match its specialized
   interface signature. Once discovery finishes, lowering can reuse instances
   but cannot create new ones. The standalone test inspects the resolved calls
-  before emitting C. The [runtime test](../../tests/fixtures/generic_discovery.meo)
+  before emitting C. The [runtime test](../../tests/language/generics/runtime/generic_discovery.meo)
   covers nested dispatch and a list element supplying a generic result type.
-- The [shared type test](../../tests/fixtures/generic_shared_types.meo) combines
+- The [shared type test](../../tests/language/generics/runtime/generic_shared_types.meo) combines
   explicit and inferred calls, a class, an interface, a bound method,
   a callable alias and a list.
 
@@ -372,8 +372,8 @@ as calls. A specialized method retains its enclosing type arguments.
 Capture analysis selects only free bindings and clears ownership on copied
 callable handles. [C generation](../../compiler/src/lowering/emit_c_closure.c)
 constructs the environment and emits cleanup. See the
-[callable tests](../../tests/fixtures/generic_callable_context.meo)
-and [module tests](../../tests/fixtures/modules/generic_callable_app/main.meo).
+[callable tests](../../tests/language/generics/runtime/generic_callable_context.meo)
+and [module tests](../../tests/language/modules/projects/generic_callable_app/main.meo).
 
 ### Declaration rules
 
@@ -383,12 +383,12 @@ and [module tests](../../tests/fixtures/modules/generic_callable_app/main.meo).
 | Class | Value and object bounds can appear on separate parameters | Check each field, constructor, method and static property after substitution |
 | Interface | Any value or object constraint family | Check each concrete argument against all bounds |
 
-The [generic class and copy test](../../tests/fixtures/generic_class_struct.meo)
+The [generic class and copy test](../../tests/language/generics/runtime/generic_class_struct.meo)
 checks nested nullable storage, deep collection copies, child replacement,
 weak expiry and embedded child destruction. The
-[managed lifetime test](../../tests/fixtures/generic_managed_lifetime.meo)
+[managed lifetime test](../../tests/language/generics/runtime/generic_managed_lifetime.meo)
 checks closure expiry, partial construction, replacement and static storage
-per specialization. The [native checks](../../tests/fixtures/native_type_capability_tests.py)
+per specialization. The [native checks](../../tests/interop/providers/native_type_capability_tests.py)
 apply the same pointer restrictions to generic classes and C records.
 
 Generic resource ownership transfer remains a separate design decision.
@@ -430,7 +430,7 @@ including class instances and weak links to nested collections.
 A class field cannot store a record inside a collection either.
 Value keys and `hashable` use `map_key_supported`. A channel and both
 endpoint directions validate their payload through the same recursive
-check as `message`. See the [snapshot test](../../tests/fixtures/channel_collections.meo).
+check as `message`. See the [snapshot test](../../tests/concurrency/channels/runtime/channel_collections.meo).
 
 ## Capture, suspension and communication
 
@@ -457,7 +457,7 @@ task can capture or return a header-backed C record only if its entire
 by-value layout is pointer-free. The same capture restriction applies
 to closures and includes nullable records and nested collection elements.
 Copy an eligible field into a local first. An isolate cannot capture or
-return any C record. See [communication checks](../../tests/harness/phase30_6.py). A raw address stored
+return any C record. See [communication checks](../../tests/concurrency/channels/completion_types.py). A raw address stored
 across a yield has no runtime lifetime guarantee. A scoped native access
 cannot be extended this way.
 

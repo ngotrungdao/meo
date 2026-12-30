@@ -37,11 +37,11 @@ jobs:
         run: python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
       - name: Run quick tier
         run: |
-          python3 tests/harness/run_quick.py \
+          python3 tests/run.py \
             --compiler "$RUNNER_TEMP/meo-install/meo" \
             --cc /usr/bin/clang
       - name: Run analysis probes
-        run: python3 tests/harness/phase11_context.py --save "$RUNNER_TEMP/analysis-context"
+        run: python3 tests/compiler/analysis/frontend_context.py --save "$RUNNER_TEMP/analysis-context"
       - name: Check documentation
         run: python3 scripts/check_docs.py
       - name: Bundle self-contained Linux Clang toolchain
@@ -50,7 +50,7 @@ jobs:
             --install "$RUNNER_TEMP/meo-install" \
             --clang /usr/bin/clang --lld /usr/bin/ld.lld --gcc /usr/bin/gcc
           python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
-          python3 tests/harness/check_bundled_toolchain.py \
+          python3 tests/distribution/release/check_bundled_toolchain.py \
             --compiler "$RUNNER_TEMP/meo-install/meo"
       - name: Build locked Meo author tool
         id: build_author
@@ -118,17 +118,17 @@ jobs:
         run: python scripts\distribution.py --verify dist --source-root .
       - name: Run quick tier
         run: |
-          python tests\harness\run_quick.py `
+          python tests/run.py `
             --compiler "$PWD\dist\meo.exe" `
             --cc "$PWD\dist\llvm\bin\clang.exe"
       - name: Run analysis probes
         run: |
-          python tests\harness\phase11_context.py `
+          python tests/compiler/analysis/frontend_context.py `
             --save "$env:RUNNER_TEMP\analysis-context" --llvm-root dist
       - name: Check documentation
         run: python scripts\check_docs.py
       - name: Check VS Code command provider
-        run: python tests/harness/check_meo_vscode_commands.py --compiler dist/meo.exe
+        run: python tests/tooling/editor/check_meo_vscode_commands.py --compiler dist/meo.exe
       - name: Build locked Meo author tool
         id: build_author
         shell: pwsh
@@ -164,11 +164,11 @@ jobs:
         run: python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
       - name: Run quick tier
         run: |
-          python3 tests/harness/run_quick.py \
+          python3 tests/run.py \
             --compiler "$RUNNER_TEMP/meo-install/meo" \
             --cc /usr/bin/clang
       - name: Run analysis probes
-        run: python3 tests/harness/phase11_context.py --save "$RUNNER_TEMP/analysis-context"
+        run: python3 tests/compiler/analysis/frontend_context.py --save "$RUNNER_TEMP/analysis-context"
       - name: Check documentation
         run: python3 scripts/check_docs.py
       - name: Verify host Xcode prerequisites

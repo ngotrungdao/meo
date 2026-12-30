@@ -72,7 +72,7 @@ string requiredName(string? v_name) {
 
 Prefix `!` negates a non-null Boolean. Postfix `!` is unsupported.
 A successful `is` test narrows the weak reference's type
-without extending its lifetime. The [cast lifetime test](../../tests/fixtures/nullable_cast_lifetime.meo)
+without extending its lifetime. The [cast lifetime test](../../tests/language/nullable/runtime/nullable_cast_lifetime.meo)
 shows how a copied string survives suspension while the weak target expires.
 
 ### Throwing on absence
@@ -100,7 +100,7 @@ both values are absent. The `throw` form is limited to a coalescing fallback.
 For a weak receiver, extract a nullable value first. For example,
 `w_user?.name() ?? throw MissingName("user expired")` returns a string.
 A raw weak reference cannot be unwrapped into an owner. See the
-[lifetime and cleanup example](../../tests/fixtures/coalesce_throw.meo).
+[lifetime and cleanup example](../../tests/language/nullable/runtime/coalesce_throw.meo).
 
 ### Conditional assignment
 
@@ -122,8 +122,8 @@ use `??=` with a compatible reference but can expire immediately afterward.
 The assignment checks the receiver and slot again after evaluating the
 fallback. If the receiver expired or another write filled the slot, the
 staged value is discarded. Strong owners, embedded owners, resources and
-indexed destinations are excluded. See [nullable promotion](../../tests/fixtures/nullable_promotion.meo)
-and [revalidation after suspension](../../tests/fixtures/nullable_revalidate.meo).
+indexed destinations are excluded. See [nullable promotion](../../tests/language/nullable/runtime/nullable_promotion.meo)
+and [revalidation after suspension](../../tests/language/nullable/runtime/nullable_revalidate.meo).
 
 Nullable fields, parameters, and return values use value semantics. A present value can be assigned to its nullable counterpart. Assign `null` to clear it. Equality distinguishes absence from `0`, `false`, and `""`. Use `??` to provide a fallback when an expression might yield null.
 

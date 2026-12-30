@@ -49,7 +49,7 @@ Meo is an experimental, statically typed systems language with these goals:
   Keep `final` contextual and limited to value bindings. Check writes before
   lowering, including native copyback and receiver mutation. Preserve ordinary
   weak expiry, copy and cleanup behavior. Run
-  `python tests/harness/final_tests.py --compiler dist/meo.exe` for these changes.
+  `python tests/language/variables/final_tests.py --compiler dist/meo.exe` for these changes.
 - **Keep public contracts stable.** Do not change the public compiler API,
   ownership rules or ABI unless an approved work order explicitly requires it.
 - **Keep the layering honest.**
@@ -84,11 +84,13 @@ Meo is an experimental, statically typed systems language with these goals:
   after source changes and `python scripts/sync_toml.py --check` for the
   package copy of tomlc17. Update the vendor source and regenerate the
   copy with `python scripts/sync_toml.py` when necessary.
-- Run `python tests/harness/phase20_tests.py --compiler dist/meo.exe`
+- Run `python tests/stdlib/packages/installed_packages_tests.py --compiler dist/meo.exe`
   against the installed packages. Keep parser ownership and host adapters
   in packages and binding policy in author tools.
 
 ## Testing and verification
+
+Start with the [test placement guide](tests/README.md#where-to-add-a-regression).
 
 - Test on **Windows x64 and Linux through WSL**. Run those test groups
   sequentially, not concurrently. If a change affects both platforms, a change
@@ -101,7 +103,7 @@ Meo is an experimental, statically typed systems language with these goals:
   requested.
 - Start ordinary changes with the lightweight tier:
   ```text
-  python tests/harness/run_quick.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
+  python tests/run.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
   ```
   The tier definitions and prerequisites live in the
   [test inventory](tests/test_inventory.json) and
@@ -114,12 +116,12 @@ Meo is an experimental, statically typed systems language with these goals:
   the relevant CLI path. Check arguments, working directory, output or exit
   status as applicable. Do not rely only on a raw single-file
   `meo file.meo` or `--emit-c` fixture. Extend
-  [driver_commands_tests.py](tests/harness/driver_commands_tests.py) or add a
+  [driver_commands_tests.py](tests/tooling/cli/driver_commands_tests.py) or add a
   focused harness following the same rule. Low-level compiler/runtime tests
   remain required when the raw interface is the subject.
 - Dependency or boundary changes require:
   ```text
-  python -B tests/harness/check_architecture.py
+  python -B tests/infrastructure/check_architecture.py
   ```
   Review and add policy edges individually; never regenerate the policy from
   an unreviewed report.

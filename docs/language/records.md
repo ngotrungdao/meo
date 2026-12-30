@@ -30,7 +30,7 @@ Envelope payload(int64 v_id) {
 }
 ```
 
-The [complete example](../../tests/harness/struct_data_tests.py) sends
+The [complete example](../../tests/language/records/struct_data_tests.py) sends
 `Envelope` through a channel and then clears the sender's list. The receiver
 still reads the original entry. See [channel snapshots](../concurrency/channels.md#using-channels)
 for the byte budget, cancellation and receive rules.

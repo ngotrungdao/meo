@@ -5,7 +5,7 @@
 ## Choosing how work runs
 
 An ordinary Meo call can suspend its caller all the way up the stack.
-For example, the [jobs package](../../tests/fixtures/modules/jobs/jobs.meo)
+For example, the [jobs package](../../tests/language/modules/projects/jobs/jobs.meo)
 returns a string from a bounded file read. Its caller can wait inline or
 own a task to overlap the read with other work.
 
@@ -39,11 +39,11 @@ thread runs the main isolate. Worker migration remains a design goal.
 
 | Rule | Implementation and evidence | Consequence for packages |
 | --- | --- | --- |
-| [Task ownership](../concurrency/tasks.md#using-tasks) | [Capture and result checks](../../compiler/src/sema/sema_capabilities.c), [await and cancellation](../../runtime/concurrency/task_runtime/00_meo_task_runtime.inc), [lifetime](../../tests/fixtures/task_lifetime.meo) and [failure](../../tests/fixtures/task_failure.meo) | A strong local or embedded field owns the task. No detach or owner return. Await copies the retained result or raises the stored failure. An expired weak observation differs from cancellation during a wait. |
-| [Suspension through calls](../concurrency/tasks.md#suspension-in-cleanup) | [Effect analysis](../../compiler/src/effects/sema_effects.c) follows helpers to `runAsync`, `waitReady`, blocking channels and other suspension points. The [CLI regression](../../tests/harness/async_smoke_tests.py) crosses a package boundary. | Put suspending shutdown in ordinary control flow. Keep `finally` and `atomic` nonsuspending even when data is already available. Atomicity applies within one isolate. |
-| [Isolate separation](../concurrency/isolates.md#using-isolates) | [Worker assignment and scheduling](../../runtime/concurrency/isolate_runtime/02_meo_isolate_scheduler.inc), [one-worker fixture](../../tests/fixtures/channel_isolates.meo) and [invalid capture](../../tests/fixtures/reject_isolate_capture.meo) | Isolates use separate heaps and statics. Ordinary objects, handles, native pointers and C records cannot cross. Unhandled worker failure arrives as `IsolateException`. |
-| [Channel snapshots](../concurrency/channels.md#using-channels) | [Queue, cancellation and close](../../runtime/concurrency/channel_runtime/01_meo_channel_runtime.inc), [record collections](../../tests/fixtures/channel_collections.meo), [lifetime](../../tests/fixtures/channel_lifetime.meo) and [rendezvous](../../tests/fixtures/channel_rendezvous.meo) | Keep the strong local owner alive. Capture the endpoint and send a record to copy its fields and embedded collections. Close to drain accepted messages. Destroying the owner discards queued messages and expires endpoints. Committed delivery survives cancellation. |
-| [Native final access](../concurrency/async.md#operation-lifecycle) | [Revocation and retirement](../../runtime/async/async_operation_runtime/00_meo_async_operation_runtime.inc), [operation](../../tests/fixtures/async_operation_probe.h) and [backend](../../tests/fixtures/async_backend_probe.h) probes | Revoking delivery detaches the waiter. Reclaim queued work only when removal proves it cannot start. Running work retains storage until acknowledgement. A late result must never update a new owner. |
+| [Task ownership](../concurrency/tasks.md#using-tasks) | [Capture and result checks](../../compiler/src/sema/sema_capabilities.c), [await and cancellation](../../runtime/concurrency/task_runtime/00_meo_task_runtime.inc), [lifetime](../../tests/concurrency/tasks/runtime/task_lifetime.meo) and [failure](../../tests/concurrency/tasks/runtime/task_failure.meo) | A strong local or embedded field owns the task. No detach or owner return. Await copies the retained result or raises the stored failure. An expired weak observation differs from cancellation during a wait. |
+| [Suspension through calls](../concurrency/tasks.md#suspension-in-cleanup) | [Effect analysis](../../compiler/src/effects/sema_effects.c) follows helpers to `runAsync`, `waitReady`, blocking channels and other suspension points. The [CLI regression](../../tests/concurrency/tasks/async_smoke_tests.py) crosses a package boundary. | Put suspending shutdown in ordinary control flow. Keep `finally` and `atomic` nonsuspending even when data is already available. Atomicity applies within one isolate. |
+| [Isolate separation](../concurrency/isolates.md#using-isolates) | [Worker assignment and scheduling](../../runtime/concurrency/isolate_runtime/02_meo_isolate_scheduler.inc), [one-worker fixture](../../tests/concurrency/channels/runtime/channel_isolates.meo) and [invalid capture](../../tests/concurrency/isolates/invalid/reject_isolate_capture.meo) | Isolates use separate heaps and statics. Ordinary objects, handles, native pointers and C records cannot cross. Unhandled worker failure arrives as `IsolateException`. |
+| [Channel snapshots](../concurrency/channels.md#using-channels) | [Queue, cancellation and close](../../runtime/concurrency/channel_runtime/01_meo_channel_runtime.inc), [record collections](../../tests/concurrency/channels/runtime/channel_collections.meo), [lifetime](../../tests/concurrency/channels/runtime/channel_lifetime.meo) and [rendezvous](../../tests/concurrency/channels/runtime/channel_rendezvous.meo) | Keep the strong local owner alive. Capture the endpoint and send a record to copy its fields and embedded collections. Close to drain accepted messages. Destroying the owner discards queued messages and expires endpoints. Committed delivery survives cancellation. |
+| [Native final access](../concurrency/async.md#operation-lifecycle) | [Revocation and retirement](../../runtime/async/async_operation_runtime/00_meo_async_operation_runtime.inc), [operation](../../tests/concurrency/tasks/providers/async_operation_probe.h) and [backend](../../tests/concurrency/tasks/providers/async_backend_probe.h) probes | Revoking delivery detaches the waiter. Reclaim queued work only when removal proves it cannot start. Running work retains storage until acknowledgement. A late result must never update a new owner. |
 
 ## Package and application findings
 
@@ -72,7 +72,7 @@ one scratch buffer. A stalled peer can delay the other. The current
 [capability table](../language/type-capabilities.md) restricts TCP streams
 and listeners to strong locals. The compiler requires a
 [direct factory initializer](../../compiler/src/sema/sema_specialization.c).
-The [compile-only check](../../tests/harness/async_smoke_tests.py) accepts
+The [compile-only check](../../tests/concurrency/tasks/async_smoke_tests.py) accepts
 a peer in the source and then tries
 `Task<void> s_handler = async { s_peer.close(); };`. As required, the
 compiler rejects the capture of the strong owner. The generic diagnostic

@@ -200,7 +200,7 @@ to `runAsync` and rejects them in cleanup and atomic regions. Synchronous
 operations with ordinary value signatures remain callable. The directory
 output and binary buffer arguments are scoped borrows.
 
-The [independence test](../../tests/fixtures/package_independence_tests.py)
+The [independence test](../../tests/stdlib/packages/package_independence_tests.py)
 runs the renamed package against an unchanged compiler. It exercises
 directory commit and failure, exclusive rename, asynchronous reads and
 removal alongside the earlier binary and text checks. See the
@@ -208,9 +208,9 @@ verification log for host coverage.
 
 ## Windows regression coverage
 
-The [error fixture](../../tests/fixtures/filesystem_adapter_errors.meo)
+The [error fixture](../../tests/stdlib/filesystem/runtime/filesystem_adapter_errors.meo)
 compares both callable overloads and a direct read across standard and
-legacy imports. The [read harness](../../tests/fixtures/filesystem_tests.py)
+legacy imports. The [read harness](../../tests/stdlib/filesystem/filesystem_tests.py)
 injects combined read and close failures and close-only failures, then
 repeats the combined error under single and persistent allocation faults.
 The audit lists the remaining
@@ -225,7 +225,7 @@ requires exclusive creation of the destination. macOS uses `renamex_np`
 with `RENAME_EXCL` and Linux uses `renameat2` with `RENAME_NOREPLACE`.
 The runtime reports failure without retrying with a replacing rename.
 
-Run [the POSIX filesystem suite](../../tests/harness/run_linux_filesystem_tests.py)
+Run [the POSIX filesystem suite](../../tests/platform/linux/run_linux_filesystem_tests.py)
 on both hosts. It checks descriptor balance, allocation failures, interrupted
 I/O and competing renames. When a filesystem rejects invalid UTF-8 names
 at creation, the probe supplies a malformed directory entry to verify that

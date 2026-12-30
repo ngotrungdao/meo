@@ -77,7 +77,7 @@ Use the existing [package operation contract](readiness.md#package-operations)
 first. `NativeBuffer.runAsync` supports scoped blocking work on staged bytes
 with optional read-only local resources and separate error storage. It suspends through wrappers,
 so it cannot be reached from atomic blocks or cleanup. The existing
-[byteops example](../../tests/fixtures/modules/byteops/byteops.meo) is a
+[byteops example](../../tests/language/modules/projects/byteops/byteops.meo) is a
 reference for this path.
 
 | Stage | Runtime responsibility | Package responsibility |
@@ -268,7 +268,7 @@ The offline review tool reads these settings from the declaring package.
 For `inspect` and `generate` it uses the nearest enclosing `meo.toml` within
 the review root. Changes to that manifest invalidate earlier reviews.
 For private headers in distinct packages, use the same names in independent
-units only. The [delivery fixture](../../tests/harness/native_delivery_tests.py)
+units only. The [delivery fixture](../../tests/interop/projects/native_delivery_tests.py)
 checks two such units using different values of `FEATURE`.
 
 ### Independent C units and embedded providers

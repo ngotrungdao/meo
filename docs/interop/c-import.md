@@ -321,7 +321,7 @@ described in the FFI design.
 
 ## Regression coverage
 
-- [Native project tests](../../tests/harness/native_project_tests.py)
+- [Native project tests](../../tests/interop/projects/native_project_tests.py)
 
 ---
 

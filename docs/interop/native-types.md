@@ -403,7 +403,7 @@ any required release remain the caller's responsibility.
 
 ## Regression coverage
 
-- [Native type tests](../../tests/harness/native_types_tests.py)
+- [Native type tests](../../tests/interop/providers/native_types_tests.py)
 
 ## Scalar copyback
 

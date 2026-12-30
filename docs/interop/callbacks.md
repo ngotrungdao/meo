@@ -123,7 +123,7 @@ bridge constructs a private value for each complete group of UTF-8 views.
 The field order is declaration order. A handler may copy an element into
 a local and compare its fields. A missing field, nullable field, nested
 record, weak reference or owner is ineligible. This encoding is input-only.
-See the [complete example](../../tests/fixtures/reply18_text/main.meo).
+See the [complete example](../../tests/interop/replies/reply18_text/main.meo).
 
 A collection answer adds a final `w_` parameter to a Boolean handler.
 The bridge owns this initially empty list, map or set. Only its handler
@@ -160,7 +160,7 @@ int64 number(Item w_item) { return w_item?.v_number ?? -1; }
 
 Pass a matching existing local owner or weak local. Observe an embedded
 child through a weak local. An expired observer reads as null. An unknown
-ID stops dispatch before any field read. See the [C layouts and ownership rules](#ordered-reply-abi) and the [working examples](../../tests/fixtures/reply17/main.meo).
+ID stops dispatch before any field read. See the [C layouts and ownership rules](#ordered-reply-abi) and the [working examples](../../tests/interop/replies/reply17/main.meo).
 
 ## Retained native callbacks
 
@@ -207,7 +207,7 @@ Meo handler or an enclosing strong local initialized with a
 `void Function(int64)` closure. Only the Meo owner borrows this local.
 The registration never receives the environment. Close disconnects the
 handler before stop. The native queue remains valid until acknowledgement.
-See the [two-subscription example](../../tests/fixtures/events162/api.meo).
+See the [two-subscription example](../../tests/interop/events/events162/api.meo).
 The external-only types `c_callback_int64` and `c_callback_done` describe
 the adapter and acknowledgment, not general-purpose C function pointers.
 Use a native shim for other provider signatures.
@@ -230,8 +230,8 @@ Use a native shim for other provider signatures.
   impossible. This can happen inside stop or later on another thread.
   Do not touch the context afterward. Shutdown waits for acknowledgment.
 
-See the [Meo fixture](../../tests/fixtures/callback_int64.meo) and
-[C provider](../../tests/fixtures/callback_int64_provider.c) for a working pair.
+See the [Meo fixture](../../tests/interop/callbacks/providers/callback_int64.meo) and
+[C provider](../../tests/interop/callbacks/providers/callback_int64_provider.c) for a working pair.
 
 ### Ordered reply ABI
 
@@ -347,7 +347,7 @@ No managed struct layout crosses the C interface.
    cancellation every buffer and the count retain their prior contents.
    An ID output selects a live matching individual registration. C cannot
    keep it beyond the provider call.
-7. For larger streams use an explicit [chunk adapter](../../tests/fixtures/reply18/provider.c).
+7. For larger streams use an explicit [chunk adapter](../../tests/interop/replies/reply18/provider.c).
    Submit complete UTF-8 scalars only. The provider must handle a split
    scalar between reads, require forward progress, stop at the first error
    and commit its own unpublished staging only at end of input. A successful

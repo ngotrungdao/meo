@@ -108,12 +108,12 @@ slots. Collection types themselves remain invariant.
 
 A derived constructor may place `super(...);` first. Its arguments can use constructor parameters. The base constructor completes before the derived constructor body runs. If the base accepts zero arguments, the compiler supplies an omitted `super();`. A derived class can also use default construction when its base can be constructed without arguments.
 
-Every instance starts with its [field defaults](../../tests/fixtures/construction_defaults.meo),
+Every instance starts with its [field defaults](../../tests/language/classes/runtime/construction_defaults.meo),
 including inherited defaults, even when no constructor is declared. For
 example, an enum field starts at its first member in a local object, an
 embedded child and an embedded list element alike.
 
-During [embedded replacement](../../tests/fixtures/construction_partial.meo),
+During [embedded replacement](../../tests/language/classes/runtime/construction_partial.meo),
 the new child has a temporary owner until construction succeeds. If a base
 or derived constructor throws, cleanup releases the unfinished object and
 its attached children. A failed replacement leaves the previous child in

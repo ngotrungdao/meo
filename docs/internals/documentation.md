@@ -18,9 +18,9 @@ For each collection method, add a [method row](../language/collections.md#built-
 with every receiver and result type. Keep the detailed contract in its
 receiver section. For a changed diagnostic, update the failing CLI example,
 its regression and the [source map](semantic-analysis.md#rule-and-test-map).
-Run `python -B tests/harness/documentation_tests.py` for negative controls.
+Run `python -B tests/documentation/handbook.py` for negative controls.
 
-After a major rewrite, repeat the manual [navigation evaluation](../../tests/fixtures/documentation/README.md).
+After a major rewrite, repeat the manual [navigation evaluation](../../tests/documentation/navigation/README.md).
 Use independent fresh readers and keep grading separate from retrieval.
 
 ## Add a topic
@@ -41,7 +41,7 @@ project examples with a leading comment inside that block. Use
 rejection. The first line may specify `// project: hello` if the module
 is not `sample`. Use literal `\n` between expected output lines.
 The checker strips these control comments before compiling. Use
-`// fixture: tests/harness/...` for programs requiring a separate test
+`// fixture: tests/language/...` for programs requiring a separate test
 harness. Mark programs that depend on unavailable inputs with
 `// requires: <host, package or provider>`. These are reported separately.
 For a self-contained console example, follow the expected output with
@@ -55,7 +55,7 @@ Run these from the repository root with the matching installed compiler.
 
 ```text
 python -B scripts/check_docs.py
-python -B tests/harness/documentation_tests.py
+python -B tests/documentation/handbook.py
 python -B scripts/check_doc_examples.py --compiler dist/meo.exe
 ```
 

@@ -29,7 +29,7 @@ zero inline result bytes. Only the submitting stream backend can claim the
 record. The owner replaces its ID guard with direct disposal before
 delivery, so failed delivery still releases the private allocation.
 
-The [operation probe](../../tests/fixtures/async_operation_probe.h) also
+The [operation probe](../../tests/concurrency/tasks/providers/async_operation_probe.h) also
 uses an independent storage type. It checks rejected submission, queued
 and running cancellation, ready discard, wrong result shape, successful
 and failed claims, overflow and repeated notices. Each accepted record
@@ -90,7 +90,7 @@ For blocking work the runtime joins the pool before optional adapter
 cleanup. Registration ends only after the pending count reaches zero.
 An uncooperative provider can still delay shutdown.
 
-The [independent adapters](../../tests/fixtures/async_backend_probe.h)
+The [independent adapters](../../tests/concurrency/tasks/providers/async_backend_probe.h)
 exercise admission failure, inline completion, an acknowledgement inside
 cancellation, wrong-provider notices, queue saturation, queued removal,
 running cancellation and a timeout acknowledged during drain. The
@@ -236,7 +236,7 @@ contain a provider that stops responding.
    budget is per child. OS completion can take longer. Forced exit
    cannot run arbitrary provider cleanup or undo external effects.
 
-The [executable regression](../../tests/fixtures/modules/async_provider/main.meo)
+The [executable regression](../../tests/language/modules/projects/async_provider/main.meo)
 uses a one-byte reply and a bounded warning. It intentionally withholds
 acknowledgement inside the first helper, observes the missed exit deadline,
 then runs a cooperative helper. This is an opt-in package pattern. Existing
@@ -327,7 +327,7 @@ both after final access.
 | Retained callbacks | Readiness descriptor with a prepaid waiter | Detach the waiter under lock. The registration and queue stay charged until the provider acknowledges stop. |
 | Socket test adapter | Completion descriptor and cancellation hook | Keep native buffers until the reactor or completion port confirms final access. |
 
-The [mixed test](../../tests/fixtures/modules/async_mixed/main.meo) fills its two
+The [mixed test](../../tests/language/modules/projects/async_mixed/main.meo) fills its two
 isolate slots with a callback and a TCP watch under a three-slot process limit. A file read reports `busy`. After
 the watch is cancelled a file read succeeds and the original callback
 still delivers exactly once. Shutdown drains each registered provider and

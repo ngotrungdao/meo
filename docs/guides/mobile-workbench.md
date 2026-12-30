@@ -59,7 +59,7 @@ $bundle = (Resolve-Path dist/wb-android).Path
 gradle --offline -p applications/workbench/mobile/android "-PmeoBundle=$bundle" assembleDebug
 $apk = Get-ChildItem applications/workbench/mobile/android/build/outputs/apk/debug/*.apk
 adb -s $serial install $apk.FullName
-python -B tests/harness/phase25e_mobile.py --emulator $serial
+python -B tests/integration/mobile/workbench_mobile.py --emulator $serial
 ```
 
 The Gradle app includes SDL's Java sources from the same archive,
@@ -85,7 +85,7 @@ python3 -B applications/workbench/mobile/build.py --compiler "$MEO" \
 id=$(xcrun simctl create MeoWorkbench com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro com.apple.CoreSimulator.SimRuntime.iOS-26-3)
 xcrun simctl bootstatus "$id" -b
 xcrun simctl install "$id" dist/wb-ios/Workbench.app
-python3 -B tests/harness/phase25e_mobile.py --simulator "$id"
+python3 -B tests/integration/mobile/workbench_mobile.py --simulator "$id"
 ```
 
 For ordinary use omit `--checks`, install the new bundle and run
@@ -127,7 +127,7 @@ When finished use `xcrun simctl shutdown "$id"` and
 
 ## Evidence and limits
 
-The [mobile harness](../../tests/harness/phase25e_mobile.py) checks
+The [mobile harness](../../tests/integration/mobile/workbench_mobile.py) checks
 application events independently of automation success. Both targets use
 real software key taps. An opt-in diagnostic action also drives the
 platform composition protocol on the actual input connection or first

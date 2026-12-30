@@ -8,7 +8,7 @@
 ownership, type compatibility, suspension and cleanup. A closure, task or
 isolate declared inside that block needs its own `unsafe` block for native
 calls. Ordinary calls and resource factories both require direct positional
-arguments. See the [declaration tests](../../tests/fixtures/external_declaration_cases.json).
+arguments. See the [declaration tests](../../tests/interop/providers/external_declaration_cases.json).
 
 | Boundary | Meo checks or manages | Binding author and C provider must ensure |
 |---|---|---|

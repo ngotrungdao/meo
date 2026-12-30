@@ -36,7 +36,7 @@ overrides text RGB and height until `end(Scope.Style)` or unwind.
 
 ## Controls and styling
 
-The [controls project](../../tests/fixtures/phase25d/appearance.meo) builds
+The [controls project](../../tests/integration/graphics/nuklear/appearance.meo) builds
 a complete frame in both storage modes. Keep application values across
 frames. A control returns its current value or an activation for this frame.
 Open a row before submitting controls. Only end a conditional scope if it opened.
@@ -171,7 +171,7 @@ glyph starts with a byte giving the number of segments (1–32), then
 four bytes per segment for x0, y0, x1, y1. Coordinates 0–255 span the
 cell from the top left. Zero segments means a blank. A count of 255
 marks a missing glyph. No trailing bytes are accepted. The
-[consumer](../../tests/fixtures/phase25d/consumer.meo) shows the complete
+[consumer](../../tests/integration/graphics/nuklear/consumer.meo) shows the complete
 copy and commit sequence. Rebake at the desired size for a new resolution.
 
 Query `atlasWidth(image)` and `atlasHeight(image)` for the active or
@@ -213,17 +213,17 @@ Windows and Linux link the provider statically. On macOS, copy the staged
 
 ```text
 python -B packages/typography/prepare.py --compiler dist/meo.exe --cache dist/phase25text myapp/vendor/typography
-python -B tests/harness/phase25text.py --compiler dist/meo.exe --cache dist/phase25text
+python -B tests/language/text/text.py --compiler dist/meo.exe --cache dist/phase25text
 ```
 
 Use the path to the installed compiler on your host. Add
 `typography = { path = "vendor/typography" }` under `[dependencies]`.
 Use a trusted font you have permission to distribute. No font is bundled.
-The [Meo project](../../tests/fixtures/phase25text/main.meo) uses three
+The [Meo project](../../tests/language/text/text/main.meo) uses three
 test faces from the pinned HarfBuzz source in a temporary directory.
 Pass `--vendor applications/workbench/vendor` to the test with matching
 [staged GUI packages](workbench.md) to run the
-[Nuklear caption example](../../tests/fixtures/phase25text/label.meo) too.
+[Nuklear caption example](../../tests/language/text/text/label.meo) too.
 
 ```meo
 // With import typography as ty; and import std.filesystem;
@@ -297,7 +297,7 @@ The test uses Source Sans Pro and Amiri.
 Run the entry-point check against matching staged packages.
 
 ```text
-python -B tests/harness/phase25_workflows.py --compiler dist/meo.exe --vendor applications/workbench/vendor
+python -B tests/stdlib/packages/packages_workflows.py --compiler dist/meo.exe --vendor applications/workbench/vendor
 ```
 
 ## Backend consumption
@@ -342,18 +342,18 @@ Nuklear avoids relying on recovery from failure partway through native panel
 creation. The counts include the 66,576-byte owner, both bitmap slots and
 the 40-byte storage descriptor. Fixed mode includes 15 bytes for alignment.
 
-Run the [manual harness](../../tests/harness/phase25d.py) from the repository root
+Run the [manual harness](../../tests/integration/graphics/nuklear.py) from the repository root
 
 ```text
-python -B tests/harness/phase25d.py --compiler dist/meo.exe --header dist/phase15.1/inputs/nuklear.h
+python -B tests/integration/graphics/nuklear.py --compiler dist/meo.exe --header dist/phase15.1/inputs/nuklear.h
 ```
 
-It creates a CLI project, builds the demo, [controls project](../../tests/fixtures/phase25d/appearance.meo),
-[interaction checks](../../tests/fixtures/phase25d/interaction.meo)
-and [consumer](../../tests/fixtures/phase25d/consumer.meo),
+It creates a CLI project, builds the demo, [controls project](../../tests/integration/graphics/nuklear/appearance.meo),
+[interaction checks](../../tests/integration/graphics/nuklear/interaction.meo)
+and [consumer](../../tests/integration/graphics/nuklear/consumer.meo),
 runs `meo check`, runs release through `meo run`, launches debug and verifies rollback after a
-configuration mismatch. The [native replay](../../tests/fixtures/phase25d/probe.c)
-uses the [15.8 cases](../../tests/fixtures/nuklear158/main.meo) for one click,
+configuration mismatch. The [native replay](../../tests/integration/graphics/nuklear/probe.c)
+uses the [15.8 cases](../../tests/integration/graphics/nuklear158/main.meo) for one click,
 `aé` (61 C3 A9), collapse, reopen and rejected input. The 25F.1 cases
 cover column bounds after resize, selection and deselection, clipping,
 scroll retention, shrinking data, empty lists and recovery after widget
@@ -376,7 +376,7 @@ checks keyboard and clipboard routing separately with dummy video.
 | WSL Linux x64 | Pass | Pass | Pass | Both ledgers zero, ASan and UBSan clean |
 | macOS arm64 (experimental) | Pass | Pass | Pass | Both ledgers zero, ASan and UBSan clean |
 
-The [tracked Meo scenario](../../tests/fixtures/phase25d/lifetime.meo)
+The [tracked Meo scenario](../../tests/integration/graphics/nuklear/lifetime.meo)
 counts managed allocation attempts and tests each site under single and
 persistent failure. Before the move to caller-owned classes it peaked
 at 26,462 managed bytes and exercised 191 sites (382 runs).

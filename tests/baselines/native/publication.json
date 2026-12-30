@@ -682,67 +682,67 @@
       "lines": 153,
       "sha256": "34e75a61439ba13e686f58f03b77af44e497aa55940e85a771644ffb5d5e7b4f"
     },
-    "tests/fixtures/analysis_project_probe.c": {
+    "tests/compiler/analysis/providers/analysis_project_probe.c": {
       "bytes": 5184,
       "lines": 121,
       "sha256": "bb85c51b5b2bbf401aae0f941f2389b9b4e620feb6d3d9ecc0ee573f81ceaa6f"
     },
-    "tests/fixtures/lvgl159/provider.c": {
+    "tests/interop/providers/lvgl159/provider.c": {
       "bytes": 11033,
       "lines": 340,
       "sha256": "d17b7f99262448be370255de56aebca843c07c1a8077be2b128e03fd00a39995"
     },
-    "tests/fixtures/lvgl159/recipe.py": {
+    "tests/interop/providers/lvgl159/recipe.py": {
       "bytes": 4864,
       "lines": 83,
       "sha256": "77297d76b262fec90e20a62fc1709647ad382284c44b1867f0a8bd9cdb236ef2"
     },
-    "tests/fixtures/lvgl159/tree.h": {
+    "tests/interop/providers/lvgl159/tree.h": {
       "bytes": 531,
       "lines": 15,
       "sha256": "c0546f2164a43a581e5cb0151ceab0f2634b2dc2b8b550bdfed5c3212227ce26"
     },
-    "tests/fixtures/lvgl159/vendor.py": {
+    "tests/interop/providers/lvgl159/vendor.py": {
       "bytes": 4538,
       "lines": 98,
       "sha256": "c443f1b989fb996c0d65442bfc6ff7ae2c426124e645acd592f8afc0590af177"
     },
-    "tests/fixtures/native_desktop/desktop.m": {
+    "tests/interop/projects/native_desktop/desktop.m": {
       "bytes": 2505,
       "lines": 62,
       "sha256": "b844cb3a325c5d20b3e044e0de18c5c283a8130226df44c47dcb252c05986462"
     },
-    "tests/fixtures/native_desktop/desktop.py": {
+    "tests/interop/projects/native_desktop/desktop.py": {
       "bytes": 4261,
       "lines": 98,
       "sha256": "5ed8f9d79083f94d9427d296fc0ab3643234c74f1cfb261745bafe3fa45a961f"
     },
-    "tests/fixtures/nuklear158/generate.py": {
+    "tests/integration/graphics/nuklear158/generate.py": {
       "bytes": 6139,
       "lines": 111,
       "sha256": "c568f37cb948d3f01f85f437b0d1857949ee27ea309ed0bb51f1845d90f352bc"
     },
-    "tests/fixtures/nuklear158/provider.c": {
+    "tests/integration/graphics/nuklear158/provider.c": {
       "bytes": 2970,
       "lines": 106,
       "sha256": "8a2e562c923c105fecfb56fade09ae845010bb377f6b8160898cd1d3c2f32cc6"
     },
-    "tests/fixtures/nuklear158/render.h": {
+    "tests/integration/graphics/nuklear158/render.h": {
       "bytes": 5283,
       "lines": 125,
       "sha256": "74068ecab834c21b5d93c553358fc5c6ea66d8fd1abab482aee3609b97afdd7a"
     },
-    "tests/harness/native_contract_probe.py": {
+    "tests/interop/providers/native_contract_probe.py": {
       "bytes": 6252,
       "lines": 121,
       "sha256": "28047aabe6661acaddf9907bc2a132975e75aede8e16dc441603782b7ce884d5"
     },
-    "tests/harness/native_publication_tests.py": {
+    "tests/interop/projects/native_publication_tests.py": {
       "bytes": 18089,
       "lines": 369,
       "sha256": "40a802f218b25dd62cdb0641b53875cefafdc0b07d33733e211670007a89ea25"
     },
-    "tests/harness/phase11_context.py": {
+    "tests/compiler/analysis/frontend_context.py": {
       "bytes": 6797,
       "lines": 146,
       "sha256": "15b0cc4e8939678cd6735e7d6c45e74e38e3ebfa198054b35169db1ed12a98c0"

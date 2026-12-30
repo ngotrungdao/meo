@@ -117,27 +117,27 @@ indefinitely.
 
 ## What the offline checks measure
 
-Run the [Phase 31 harness](../../tests/harness/phase31_channels.py) against
+Run the [Phase 31 harness](../../tests/concurrency/channels/check_channels.py) against
 the matching compiler and installed packages. Follow the
 [verification guide](../internals/verification.md) and run the two hosts sequentially.
 
 ```text
-python -B tests/harness/phase31_channels.py --compiler dist/meo.exe
+python -B tests/concurrency/channels/check_channels.py --compiler dist/meo.exe
 ```
 
-* The [static root fixture](../../tests/fixtures/phase31/channels/roots.meo)
+* The [static root fixture](../../tests/memory/ownership/ownership_audit/channels/roots.meo)
   gives the parent and each child a separate managed list and a unique
-  native token. The [provider](../../tests/fixtures/phase28d/provider.c)
+  native token. The [provider](../../tests/interop/resources/permanent_fields/provider.c)
   holds the last token across cancellation. The probe checks each release,
   descendant drain and native operations independently of tracked bytes.
-* [Channel transitions](../../tests/fixtures/phase31/channels/transitions.meo)
+* [Channel transitions](../../tests/memory/ownership/ownership_audit/channels/transitions.meo)
   exercise a cancelled waiter before and after commitment, close, draining
-  and unread data on owner loss. The [queue probe](../../tests/fixtures/phase31/channels/account.c)
+  and unread data on owner loss. The [queue probe](../../tests/memory/ownership/ownership_audit/channels/account.c)
   checks both ends of each queue while holding the pool lock. It reports
   the largest sampled accepted and pending payload charges separately.
   The samples describe those transitions. Peak process memory requires
   a separate measurement.
-* A [copying child](../../tests/fixtures/phase31/channels/transfer.meo)
+* A [copying child](../../tests/memory/ownership/ownership_audit/channels/transfer.meo)
   has a parked sender and receiver during each fault window. The harness
   denies allocations during construction and delivery separately and
   repeats each denial persistently. Enqueue links an existing operation.

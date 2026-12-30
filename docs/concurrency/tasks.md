@@ -96,11 +96,11 @@ channel access. Launching a separate task does not run its body inline.
 
 These checks apply even when the program has no other runnable task.
 User-defined enum methods participate in the same analysis as ordinary
-functions. The [restricted call tests](../../tests/harness/phase30_2.py)
+functions. The [restricted call tests](../../tests/language/control/restricted_calls.py)
 cover expressions passed to constructors in both `finally` and `atomic`.
 An ordinary caller may suspend while computing an argument to `new`.
 [Construction](../memory/lifetime.md#construction-cd) itself always excludes
-suspension and isolate creation. The [construction tests](../../tests/harness/phase31_atomic.py)
+suspension and isolate creation. The [construction tests](../../tests/memory/ownership/ownership_audit_atomic.py)
 cover field initializers and base calls, including `super(...)` arguments,
 implicit calls and compiler-supplied constructors.
 
@@ -147,17 +147,17 @@ without an initializer. Constructors can assign simple names other than
 arms contribute possible targets. A missing assignment retains the incoming
 state, which starts unknown. Calls and loops in constructors disable this
 proof. Each construction uses its own bound arguments, including reordered
-named arguments. See the [constructor example](../../tests/fixtures/suspension_constructor.meo).
+named arguments. See the [constructor example](../../tests/concurrency/coroutines/runtime/suspension_constructor.meo).
 
 A direct assignment can replace a target independently of other fields
-and owners. See the [field example](../../tests/fixtures/suspension_fields.meo).
+and owners. See the [field example](../../tests/concurrency/coroutines/runtime/suspension_fields.meo).
 
 Meo rejects direct strong arguments. A weak alias exposes the owner,
 so the compiler conservatively treats a callback read through it as
 potentially suspending. Copy the callable value before exposing the owner
 when a non-suspending target must be proven. See the
-[callback example](../../tests/fixtures/suspension_weak.meo) and
-[rejected weak call](../../tests/fixtures/reject_suspend_weak_alias.meo).
+[callback example](../../tests/concurrency/coroutines/runtime/suspension_weak.meo) and
+[rejected weak call](../../tests/concurrency/coroutines/invalid/reject_suspend_weak_alias.meo).
 
 Calling an instance method
 or binding it as a callback also exposes its receiver. The method may

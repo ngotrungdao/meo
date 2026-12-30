@@ -1,0 +1,298 @@
+{
+  "compiler/analysis/frontend_context.py": [
+    "compiler/analysis/analysis_project/src/analysisprobe/main.meo",
+    "compiler/analysis/analysis_project/src/support/lib.meo"
+  ],
+  "concurrency/channels/check_channels.py": [
+    "memory/ownership/ownership_audit/channels/account.c",
+    "memory/ownership/ownership_audit/channels/payload.meo",
+    "memory/ownership/ownership_audit/channels/roots.meo",
+    "memory/ownership/ownership_audit/channels/transfer.meo",
+    "memory/ownership/ownership_audit/channels/transitions.meo"
+  ],
+  "concurrency/tasks/contention.py": [
+    "concurrency/tasks/contention/main.meo"
+  ],
+  "integration/graphics/nuklear.py": [
+    "integration/graphics/nuklear/lifetime.meo"
+  ],
+  "integration/graphics/sdl_performance.py": [
+    "integration/graphics/sdl/performance.meo"
+  ],
+  "integration/graphics/workbench.py": [
+    "integration/graphics/workbench/counter.meo",
+    "integration/graphics/workbench/replay.meo",
+    "integration/graphics/workbench/traversal.meo"
+  ],
+  "integration/graphics/workbench_performance.py": [
+    "integration/graphics/workbench/performance.meo",
+    "integration/graphics/workbench/reference.c"
+  ],
+  "interop/abi/abi_v2_tests.py": [
+    "interop/abi/abi_v2/client.c"
+  ],
+  "interop/author/bind_host.py": [
+    "interop/author/bind/host.meo"
+  ],
+  "interop/bindings/native_adapters_tests.py": [
+    "interop/bindings/adapters145/events.h"
+  ],
+  "interop/events/native_deferred_tests.py": [
+    "interop/events/deferred165/account.c",
+    "interop/events/deferred165/api.meo",
+    "interop/events/deferred165/direct.meo",
+    "interop/events/deferred165/directions.meo",
+    "interop/events/deferred165/provider.c",
+    "interop/events/deferred165/provider.h",
+    "interop/events/deferred165/reference.c"
+  ],
+  "interop/events/native_event_queue_tests.py": [
+    "interop/events/events161/account.c",
+    "interop/events/events161/api.meo",
+    "interop/events/events161/provider.c",
+    "interop/events/events161/vendor.h"
+  ],
+  "interop/events/native_event_registration_tests.py": [
+    "interop/events/events162/account.c",
+    "interop/events/events162/api.meo",
+    "interop/events/events162/barriers.meo",
+    "interop/events/events162/provider.c",
+    "interop/events/events162/vendor.h"
+  ],
+  "interop/events/native_events_tests.py": [
+    "interop/events/events157/api.meo",
+    "interop/events/events157/barriers.meo",
+    "interop/events/events157/provider.c",
+    "interop/events/events157/vendor.h"
+  ],
+  "interop/events/native_retained_tests.py": [
+    "interop/events/retained146/barriers.h",
+    "interop/events/retained146/barriers.meo"
+  ],
+  "interop/projects/native_desktop.py": [
+    "interop/projects/native_desktop/desktop.m"
+  ],
+  "interop/projects/native_desktop_tests.py": [
+    "platform/apple/swift152g/client.c",
+    "platform/apple/swift152g/control.c",
+    "platform/apple/swift152g/main.meo",
+    "platform/apple/swift152g/probe.meo",
+    "platform/apple/window152h/client.c",
+    "platform/apple/window152h/config.json",
+    "platform/apple/window152h/control.c",
+    "platform/apple/window152h/desktop.m",
+    "platform/apple/window152h/events.h",
+    "platform/apple/window152h/main.meo",
+    "platform/apple/window152h/probe.meo",
+    "platform/apple/window152h/support.h",
+    "platform/apple/window152h/widget.h",
+    "platform/apple/window152h/widget.meo"
+  ],
+  "interop/providers/native_arrays_tests.py": [
+    "interop/bindings/arrays145/adapter.c",
+    "interop/bindings/arrays145/api.h",
+    "interop/bindings/arrays145/main.meo"
+  ],
+  "interop/providers/native_call_plan_tests.py": [
+    "interop/bindings/calls163/account.c",
+    "interop/bindings/calls163/api.meo",
+    "interop/bindings/calls163/provider.c",
+    "interop/bindings/calls163/reference.c"
+  ],
+  "interop/providers/native_curl_tests.py": [
+    "interop/providers/curl146/adapter.c"
+  ],
+  "interop/providers/native_fixed_fields_tests.py": [
+    "interop/bindings/fixed164b/account.c",
+    "interop/bindings/fixed164b/api.meo",
+    "interop/bindings/fixed164b/direct.meo",
+    "interop/bindings/fixed164b/provider.c",
+    "interop/bindings/fixed164b/vendor.h"
+  ],
+  "interop/providers/native_lvgl_tests.py": [
+    "interop/providers/lvgl159/account.c",
+    "interop/providers/lvgl159/api.meo",
+    "interop/providers/lvgl159/interrupt.meo",
+    "interop/providers/lvgl159/main.meo",
+    "interop/providers/lvgl159/provider.c"
+  ],
+  "interop/providers/native_nuklear_tests.py": [
+    "integration/graphics/nuklear158/api.meo",
+    "integration/graphics/nuklear158/interrupt.meo",
+    "integration/graphics/nuklear158/main.meo",
+    "integration/graphics/nuklear158/provider.c"
+  ],
+  "interop/providers/native_sync_tests.py": [
+    "interop/replies/sync166/account.c",
+    "interop/replies/sync166/direct.meo",
+    "interop/replies/sync166/probe.meo",
+    "interop/replies/sync166/provider.c",
+    "interop/replies/sync166/provider.h"
+  ],
+  "interop/providers/native_types_tests.py": [
+    "interop/bindings/types164/account.c",
+    "interop/bindings/types164/api.meo",
+    "interop/bindings/types164/direct.meo",
+    "interop/bindings/types164/provider.c",
+    "interop/bindings/types164/reference.c",
+    "interop/bindings/types164/vendor.h"
+  ],
+  "interop/replies/native_ordered_reply_tests.py": [
+    "interop/replies/reply17/account.c",
+    "interop/replies/reply17/main.meo",
+    "interop/replies/reply17/provider.c",
+    "interop/replies/reply17/provider.h",
+    "interop/replies/reply17/reference.c"
+  ],
+  "interop/replies/native_reply_lifetime_tests.py": [
+    "interop/replies/reply18_lifetime/account.c",
+    "interop/replies/reply18_lifetime/main.meo",
+    "interop/replies/reply18_lifetime/provider.c",
+    "interop/replies/reply18_lifetime/provider.h"
+  ],
+  "interop/replies/native_reply_tests.py": [
+    "interop/replies/replies1510/account.c",
+    "interop/replies/replies1510/api.meo",
+    "interop/replies/replies1510/main.meo"
+  ],
+  "interop/replies/native_reply_text_tests.py": [
+    "interop/replies/reply18/account.c",
+    "interop/replies/reply18/ledger.h",
+    "interop/replies/reply18/main.meo",
+    "interop/replies/reply18/provider.c",
+    "interop/replies/reply18/provider.h",
+    "interop/replies/reply18/reference.c",
+    "interop/replies/reply18_text/account.c",
+    "interop/replies/reply18_text/main.meo",
+    "interop/replies/reply18_text/provider.c",
+    "interop/replies/reply18_text/provider.h",
+    "interop/replies/reply18_text/reference.c"
+  ],
+  "interop/replies/native_scalar_reply_tests.py": [
+    "interop/replies/scalar166a/account.c",
+    "interop/replies/scalar166a/main.meo",
+    "interop/replies/scalar166a/provider.c"
+  ],
+  "interop/resources/native_resources_tests.py": [
+    "interop/resources/resources156/api.meo",
+    "interop/resources/resources156/provider.c",
+    "interop/resources/resources156/vendor.h"
+  ],
+  "interop/resources/permanent_fields.py": [
+    "interop/resources/permanent_fields/account.c",
+    "interop/resources/permanent_fields/lifetime.meo",
+    "interop/resources/permanent_fields/provider.c",
+    "interop/resources/permanent_fields/provider.h"
+  ],
+  "language/modules/projects/async_library/main.meo": [
+    "language/modules/projects/byteops/byteops.meo"
+  ],
+  "language/modules/static_collection_modules/app/main.meo": [
+    "language/modules/static_collection_modules/storage/main.meo"
+  ],
+  "language/text/text.py": [
+    "language/text/text/lifetime.meo",
+    "language/text/text/main.meo"
+  ],
+  "platform/apple/native_objc_baseline.py": [
+    "platform/apple/objc152fa/control.c",
+    "platform/apple/objc152fa/reference.m",
+    "platform/apple/objc152fa/types.h"
+  ],
+  "platform/apple/native_objc_binding_tests.py": [
+    "platform/apple/objc152fc/client.c",
+    "platform/apple/objc152fc/config.json",
+    "platform/apple/objc152fc/control.c",
+    "platform/apple/objc152fc/first/profile.h",
+    "platform/apple/objc152fc/main.meo",
+    "platform/apple/objc152fc/second/profile.h",
+    "platform/apple/objc152fc/support.h",
+    "platform/apple/objc152fc/widget.h"
+  ],
+  "platform/apple/native_objc_delegate_tests.py": [
+    "platform/apple/objc152fe/client.c",
+    "platform/apple/objc152fe/config.json",
+    "platform/apple/objc152fe/control.c",
+    "platform/apple/objc152fe/ledger.h",
+    "platform/apple/objc152fe/main.meo",
+    "platform/apple/objc152fe/panels.meo",
+    "platform/apple/objc152fe/probe.meo",
+    "platform/apple/objc152fe/support.h"
+  ],
+  "platform/apple/native_objc_dispatch_tests.py": [
+    "platform/apple/objc152fb/client.c",
+    "platform/apple/objc152fb/main.meo"
+  ],
+  "platform/apple/native_objc_final_tests.py": [
+    "platform/apple/objc152ff/audit.h",
+    "platform/apple/objc152ff/client.c",
+    "platform/apple/objc152ff/config.json",
+    "platform/apple/objc152ff/control.c",
+    "platform/apple/objc152ff/main.meo",
+    "platform/apple/objc152ff/notices.meo",
+    "platform/apple/objc152ff/probe.meo",
+    "platform/apple/objc152ff/support.h",
+    "platform/apple/objc152fh/api.h",
+    "platform/apple/objc152fh/config.json",
+    "platform/apple/objc152fh/control.c",
+    "platform/apple/objc152fh/desktop.m",
+    "platform/apple/objc152fh/desktop.meo",
+    "platform/apple/objc152fh/main.meo",
+    "platform/apple/objc152fh/probe.meo",
+    "platform/apple/objc152fh/reference.m",
+    "platform/apple/objc152fh/support.h",
+    "platform/apple/objc152fi/audit.h",
+    "platform/apple/objc152fi/client.c",
+    "platform/apple/objc152fi/config.json",
+    "platform/apple/objc152fi/control.c",
+    "platform/apple/objc152fi/main.meo",
+    "platform/apple/objc152fi/ordinary.meo",
+    "platform/apple/objc152fi/probe.meo",
+    "platform/apple/objc152fi/support.h"
+  ],
+  "platform/apple/native_objc_ownership_tests.py": [
+    "platform/apple/objc152fd/audit.h",
+    "platform/apple/objc152fd/client.c",
+    "platform/apple/objc152fd/config.json",
+    "platform/apple/objc152fd/control.c",
+    "platform/apple/objc152fd/main.meo",
+    "platform/apple/objc152fd/probe.meo",
+    "platform/apple/objc152fd/support.h",
+    "platform/apple/objc152fd/ticket.h",
+    "platform/apple/objc152fd/tokens.meo"
+  ],
+  "platform/apple/native_objc_project_tests.py": [
+    "platform/apple/objc152f/client.c",
+    "platform/apple/objc152f/control.c",
+    "platform/apple/objc152f/main.meo"
+  ],
+  "stdlib/packages/installed_packages_tests.py": [
+    "stdlib/packages/installed_packages/archive.meo",
+    "stdlib/packages/installed_packages/boundaries.meo",
+    "stdlib/packages/installed_packages/destinations.meo",
+    "stdlib/packages/installed_packages/documents.meo",
+    "stdlib/packages/installed_packages/host.meo",
+    "stdlib/packages/installed_packages/index.meo",
+    "stdlib/packages/installed_packages/inspect.meo",
+    "stdlib/packages/installed_packages/lifetime.meo",
+    "stdlib/packages/installed_packages/profile.meo",
+    "stdlib/packages/installed_packages/recipes.meo",
+    "stdlib/packages/installed_packages/release.meo",
+    "stdlib/packages/installed_packages/stream.meo",
+    "stdlib/packages/installed_packages/values.meo"
+  ],
+  "stdlib/packages/library_projects_tests.py": [
+    "stdlib/packages/library_projects/types.h",
+    "stdlib/packages/library_projects/values.meo"
+  ],
+  "stdlib/regex/regex_tests.py": [
+    "stdlib/regex/regex/baseline.meo",
+    "stdlib/regex/regex/fault.meo",
+    "stdlib/regex/regex/profile.meo",
+    "stdlib/regex/regex/scale.meo"
+  ],
+  "stdlib/utilities/algorithms_tests.py": [
+    "stdlib/utilities/codec/pipe_c.meo",
+    "stdlib/utilities/codec/sock_c.meo"
+  ]
+}

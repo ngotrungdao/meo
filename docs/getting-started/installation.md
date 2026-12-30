@@ -28,7 +28,7 @@ working installation.
 ### Offline archive checks
 
 The corrected local Windows candidate includes a
-[PowerShell check](../../tests/harness/release_windows_offline.ps1).
+[PowerShell check](../../tests/platform/windows/release_windows_offline.ps1).
 On a fresh Windows x64 system, use a 64-bit PowerShell session permitted
 to run the reviewed script. Keep security protections enabled. Copy the
 ZIP and script into the same folder. Compare their hashes against the
@@ -47,7 +47,7 @@ It performs no live network tests. Keep the final result, OS build and
 digest with the machine's provisioning record. An isolated run on a
 development host does not count as a fresh Windows installation.
 
-On Linux, the [minimal filesystem check](../../tests/harness/release_minimal_linux.sh)
+On Linux, the [minimal filesystem check](../../tests/platform/linux/release_minimal_linux.sh)
 uses bubblewrap on the host. Pass the absolute path to the extracted
 installation. The private network namespace and filesystem contain no
 external compiler, debugger, Python, Git or libcurl.
@@ -217,7 +217,7 @@ To create a self-contained release-style installation on Linux, stage the
 toolchain beside the built compiler with
 `python3 scripts/package_posix_toolchain.py --platform linux --install /tmp/meo-linux --clang /usr/bin/clang --lld /usr/bin/ld.lld --gcc /usr/bin/gcc`,
 then check it with
-`python3 tests/harness/check_bundled_toolchain.py --compiler /tmp/meo-linux/meo`.
+`python3 tests/distribution/release/check_bundled_toolchain.py --compiler /tmp/meo-linux/meo`.
 
 ### macOS arm64
 
@@ -225,7 +225,7 @@ then check it with
 mkdir -p /tmp/meo-macos
 python3 scripts/build.py --clang /usr/bin/clang --output /tmp/meo-macos/meo
 python3 scripts/distribution.py --verify /tmp/meo-macos --source-root .
-python3 tests/harness/run_macos_cli_tests.py --compiler /tmp/meo-macos/meo \
+python3 tests/platform/apple/run_macos_cli_tests.py --compiler /tmp/meo-macos/meo \
   --clang /usr/bin/clang --cc /usr/bin/clang
 ```
 

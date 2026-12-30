@@ -12,8 +12,10 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 WRAPPER = Path(__file__).with_name("stdio_wrapper.c")
-sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
-from test_support import build_windows_executable
+
+if not __package__:
+    sys.path.append(str(ROOT))
+from tests.support.test_support import build_windows_executable
 
 
 HEADER = """\

@@ -41,9 +41,9 @@ Use the [rule and test map](semantic-analysis.md#rule-and-test-map) to trace an 
 - [Emitted runtime fragments](../../runtime),
   [compiler build script](../../scripts/build.py), and
   [shared compiler source lists](../../scripts/compiler_sources.py).
-- [Regression harness](../../tests/harness/run.py),
-  [allocation and cleanup probes](../../tests/harness/run_probes.py), and
-  [ASan runner](../../tests/harness/run_asan_tests.py).
+- [Regression harness](../../tests/infrastructure/run.py),
+  [allocation and cleanup probes](../../tests/compiler/probes/run_probes.py), and
+  [ASan runner](../../tests/memory/allocations/run_asan_tests.py).
 
 The primary verified host targets Windows x64; Linux x86-64/arm64 and macOS
 arm64 have experimental driver paths and focused evidence. Native

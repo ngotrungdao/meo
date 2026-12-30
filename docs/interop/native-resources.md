@@ -405,7 +405,7 @@ the statement, then the database. No additional strong reference is created.
 The declaration enforces release order. It cannot verify which native
 handles a C library actually uses. Existing C signatures, pointer lifetime
 rules and release contracts still apply. See the
-[composition fixture](../../tests/fixtures/native_composition.meo).
+[composition fixture](../../tests/interop/providers/runtime/native_composition.meo).
 
 ---
 

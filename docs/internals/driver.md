@@ -39,7 +39,7 @@ use requires it.
 Keep filesystem, path, signal, process and console handling in
 [host adapters](../../driver/host). Reuse the package plan for run and
 debug. Preserve published artifacts when a replacement fails.
-[Driver command tests](../../tests/harness/driver_commands_tests.py)
+[Driver command tests](../../tests/tooling/cli/driver_commands_tests.py)
 exercise the public workflow.
 
 ---

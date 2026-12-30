@@ -77,7 +77,7 @@ The `Release` workflow builds and verifies all three host platforms, packages:
 - `meo-<version>.vsix` — VS Code extension;
 - `artifacts.json`, `LICENSE` and `SHA256SUMS`.
 
-Linux and macOS also run `tests/harness/check_bundled_toolchain.py` on the
+Linux and macOS also run `tests/distribution/release/check_bundled_toolchain.py` on the
 staged toolchain. Both CI and release use `scripts/release_archive.py` and
 run the same installed workflow. Publication waits for all three hosts,
 downloads the four original files and runs `scripts/check_release.py --assets`
@@ -100,8 +100,8 @@ The workflows call the same scripts used locally. A minimal pre-PR check is:
 ```text
 python scripts/build.py
 python scripts/distribution.py --verify dist --source-root .
-python tests/harness/run_quick.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
-python tests/harness/phase11_context.py --save C:\temp\meo-analysis --llvm-root dist
+python tests/run.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
+python tests/compiler/analysis/frontend_context.py --save C:\temp\meo-analysis --llvm-root dist
 python scripts/check_docs.py
 python scripts/check_release.py --tag v0.1.0
 ```
@@ -149,7 +149,7 @@ refused to replace the previous tools. Do not redistribute that local copy.
 
 ## Acceptance and recovery
 
-The [archive gate](../../tests/harness/check_release_candidate.py) extracted
+The [archive gate](../../tests/distribution/release/check_release_candidate.py) extracted
 each archive to a new path, checked installed native headers and prebuilt
 code, created a CLI project, and ran check, build, run, test and debug
 builds. Rejected edits preserved the release image, debug image and sidecar.
@@ -219,8 +219,8 @@ candidate. They were not repeated for the doctor correction.
 | Worker calls completed/started | blocked | 98/98 | 95/95 |
 | Borrowed bytes returned/borrowed | blocked | 545680/545680 | 496528/496528 |
 
-These medians use three runs with the same [25A](../../tests/harness/phase25a_memory.py)
-and [24A](../../tests/harness/phase24_tests.py) workloads. Regex includes
+These medians use three runs with the same [25A](../../tests/stdlib/regex/regex_memory.py)
+and [24A](../../tests/stdlib/network/loopback_tests.py) workloads. Regex includes
 startup for 32 iterations. The mask workload decodes sixteen 65,535-byte
 frames. Compare the [optimized allocation baseline](../roadmap.md#open-work-and-approval-gates)
 and [24A measurements](../roadmap.md#open-work-and-approval-gates).
@@ -233,7 +233,7 @@ zero tracked allocations and bytes. The regex workload stayed at 1,265
 attempts and 5,480 peak tracked bytes. The file search project checked
 interrupt, timeout, 38 sampled failure sites and retry.
 
-The [stream check](../../tests/harness/phase20_tests.py) now rejects child
+The [stream check](../../tests/stdlib/packages/installed_packages_tests.py) now rejects child
 cleanup diagnostics even if a subprocess returns success and zero bytes.
 On a pre-fix Mac build it reproduced group termination error 1. A temporary
 diagnostic build saw 75 exits become waitable on the first delayed check.

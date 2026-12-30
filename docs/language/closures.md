@@ -16,7 +16,7 @@ from elsewhere grants no additional access to the caller.
 
 The usual ownership rules still apply. Class references captured through
 `w_` remain weak. Enum receivers are copied by value. See the
-[closure visibility example](../../tests/fixtures/closure_visibility.meo).
+[closure visibility example](../../tests/language/functions/runtime/closure_visibility.meo).
 
 ## Callable ownership
 
@@ -66,7 +66,7 @@ Read s_read = () {
 };
 ```
 
-See the [call and lifetime tests](../../tests/harness/phase30_9.py).
+See the [call and lifetime tests](../../tests/language/nullable/optional_calls.py).
 
 A strong callable local such as `Reader s_read = () { return v_text; };`
 keeps its original environment until scope exit. Reassignment is rejected
@@ -99,7 +99,7 @@ cannot capture `v_error` or read `v_error.v_message` through a capture.
 Copy eligible fields into locals in the handler first. Captured copies keep
 their ordinary value semantics through return, rethrow and unwinding.
 A handle to a closure still expires when its owner leaves scope, including
-on a throw. See the [capture and expiry tests](../../tests/harness/phase30_5.py).
+on a throw. See the [capture and expiry tests](../../tests/language/functions/capture_payloads.py).
 
 - Callable signatures use aliases such as `alias Unary = int64 Function(int64);`; a named function reference and a lambda such as `(int64 v_value) { return v_value + v_delta; }` have that callable type. Calls use `callback(args)`, and weak/nullable callbacks use `callback?.(args)`. A call that may be skipped because the callback is weak/expired produces a nullable result; invoking a live strong local closure produces its declared result type.
 - Capturing lambdas are compiler-generated callable objects. Capture primitives and value types by copy (a snapshot at closure creation) and weak references as weak references; strong owners and embedded objects cannot be captured, and locals cannot be captured by reference. Nested closures capture values through each enclosing closure as needed, and take their own snapshots when created. A capturing closure is owned by a function-local strong callable (`Callback s_callback = lambda`) or created directly in an embedded callable field (`this?.e_callback.create(lambda)`); it cannot be transferred or returned. Captured weak fields use normal validation. Invocation keeps its execution frame independent if the closure destroys itself.

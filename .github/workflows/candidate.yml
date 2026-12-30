@@ -56,7 +56,7 @@ jobs:
         run: |
           $extra = @()
           if ($env:ADAPTER) { $extra = @("--lldb-dap", $env:ADAPTER) }
-          python tests/harness/check_release_candidate.py --archive "$env:ARCHIVE" --vsix "$env:VSIX" --engine @extra
+          python tests/distribution/release/check_release_candidate.py --archive "$env:ARCHIVE" --vsix "$env:VSIX" --engine @extra
       - name: Install VS Code on Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -79,11 +79,11 @@ jobs:
         if: runner.os != 'Linux'
         shell: pwsh
         run: |
-          python tests/harness/check_release_candidate.py --archive "$env:ARCHIVE" --vsix "$env:VSIX" --editor --code "$env:VSCODE_CLI"
+          python tests/distribution/release/check_release_candidate.py --archive "$env:ARCHIVE" --vsix "$env:VSIX" --editor --code "$env:VSCODE_CLI"
       - name: Run both installed editor hosts under Xvfb
         if: runner.os == 'Linux'
         run: |
           curl -fsSL --retry 2 https://update.code.visualstudio.com/latest/linux-x64/stable -o "$RUNNER_TEMP/code.tar.gz"
           tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/code.tar.gz"
-          xvfb-run -a python3 tests/harness/check_release_candidate.py --archive "$ARCHIVE" --vsix "$VSIX" \
+          xvfb-run -a python3 tests/distribution/release/check_release_candidate.py --archive "$ARCHIVE" --vsix "$VSIX" \
             --editor --code "$RUNNER_TEMP/VSCode-linux-x64/bin/code" --lldb-dap "$ADAPTER"

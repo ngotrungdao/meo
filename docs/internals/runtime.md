@@ -10,9 +10,9 @@ and the [verification tiers](verification.md).
 ## Implementation and evidence
 
 - [Runtime fragments](../../runtime) are embedded in generated C.
-- [Allocation probe](../../tests/fixtures/allocation_probe.c),
-  [cleanup probes](../../tests/harness/run_probes.py), and
-  [ASan runner](../../tests/harness/run_asan_tests.py) exercise failure and
+- [Allocation probe](../../tests/memory/allocations/providers/allocation_probe.c),
+  [cleanup probes](../../tests/compiler/probes/run_probes.py), and
+  [ASan runner](../../tests/memory/allocations/run_asan_tests.py) exercise failure and
   cleanup paths; they do not prove memory safety.
 - Internal library-runtime groundwork groups ownership, exception, process,
   console and generated static state by runtime instance. Probes exercise
@@ -33,7 +33,7 @@ following cross-links. Bucket collisions require exact pointer matches.
 The registry walks remain bounded and the index uses no heap allocation.
 The pass drops its index before returning. This keeps validation usable
 when one document owns many separate objects. The
-[class and record tests](../../tests/harness/struct_data_tests.py)
+[class and record tests](../../tests/language/records/struct_data_tests.py)
 exercise collisions and expiry with 257 objects and weak map keys.
 
 ### Experimental coroutine-state groundwork
@@ -60,7 +60,7 @@ With this boundary active, a runtime fatal latches the isolate failure.
 The caller must drain `meo_co_fatal_peer()` on each peer's own stack, finish
 off-stack and retire every registered state before `meo_co_shutdown()` can
 release statics. No forced interruption or stack disposal occurs during a
-blocked native call. The [generated-stack probe](../../tests/harness/run_coroutine_state_probe.py)
+blocked native call. The [generated-stack probe](../../tests/concurrency/coroutines/run_coroutine_state_probe.py)
 supplies the switch backend and test scheduler. This is not arbitrary
 preemption, production task scheduling or recovery from runtime corruption.
 
@@ -279,7 +279,7 @@ claim the result and resolve the weak destination.
 File and package work share the [scoped wait](scheduler.md).
 For the counted audit, create a scratch directory. The runner copies the
 allocation probe into a temporary subdirectory for each case and removes
-that case's files on exit. Run `python3 tests/harness/run_runtime_cases.py`
+that case's files on exit. Run `python3 tests/runtime/cases/run_runtime_cases.py`
 with `--compiler ./meo --cc /usr/bin/clang --scratch scratch --async-audit`,
 adjusting paths for the local toolchain. Use `--test-case async_file_pool`
 to restrict the audit to one fixture.

@@ -5,13 +5,13 @@
 ## Objective-C behind a C interface
 
 A Mac package author can keep Foundation code in a prebuilt arm64 dylib.
-The [badge example](../../tests/fixtures/objc152f/badge.meo) exposes
+The [badge example](../../tests/platform/apple/objc152f/badge.meo) exposes
 `snapshot(string v_label, int64 v_value)`. It creates a native badge, sets
 its number, copies it and closes the original before reading the copy.
 The example accepts nonnegative values that fit a C `int`. A negative
 result identifies a native error. Meo checks the conversion before the call.
 
-For the example, run this in [the fixture directory](../../tests/fixtures/objc152f)
+For the example, run this in [the fixture directory](../../tests/platform/apple/objc152f)
 on an arm64 Mac with Apple developer tools installed.
 
 ```sh
@@ -63,7 +63,7 @@ to the loading image. Check the dylib's exported C names and deployment
 dependencies when preparing each release. Frameworks required only by the
 dylib stay out of the application's manifest.
 
-Each successful factory returns one owner. The [private C declarations](../../tests/fixtures/objc152f/badge.h)
+Each successful factory returns one owner. The [private C declarations](../../tests/platform/apple/objc152f/badge.h)
 use synchronous borrows. The adapter copies the label before returning,
 dispatches its own native block on the entry thread and revokes its event
 ticket before releasing the payload. Only a number can survive close.
@@ -77,13 +77,13 @@ background event delivery and a window loop are outside this example.
 
 ### Private typed dispatch trial
 
-The [experimental package test](../../tests/harness/native_objc_dispatch_tests.py)
+The [experimental package test](../../tests/platform/apple/native_objc_dispatch_tests.py)
 uses the same `headers` and `libraries` settings. On macOS arm64 an
 author can compile the [private dispatch library](../../scripts/objc/dispatch.m)
 into the provider with hidden visibility, manual reference counting and
 Objective-C exceptions enabled. The consumer sees the package's
-[C interface](../../tests/fixtures/objc152fb/trial.h) and
-[Meo wrapper](../../tests/fixtures/objc152fb/trial.meo). Only the author
+[C interface](../../tests/platform/apple/objc152fb/trial.h) and
+[Meo wrapper](../../tests/platform/apple/objc152fb/trial.meo). Only the author
 needs the Objective-C sources. The sample includes test-only fault inputs.
 
 The [dispatch interface](../../scripts/objc/dispatch.h) requires a reviewed
@@ -103,7 +103,7 @@ generation. They require a trusted local input tree and a selected Apple
 developer toolchain. The experimental profile targets macOS arm64 with a
 deployment minimum of 11.0. No package build hook runs the generator.
 
-Start with the [author configuration](../../tests/fixtures/objc152fc/config.json).
+Start with the [author configuration](../../tests/platform/apple/objc152fc/config.json).
 `headers` lists the declaration headers in import order. `include_dirs`
 lists package-local paths in search order and `defines` maps macro names
 to integer values. `module` names the Meo library. Use `wrapper` for
@@ -114,11 +114,11 @@ dependencies under source control. The optional `control` file is for
 portable testing. These settings belong to the author file, outside
 `meo.toml`.
 
-For the [sample](../../tests/fixtures/objc152fc), run the inspection from
+For the [sample](../../tests/platform/apple/objc152fc), run the inspection from
 the repository root. Give each inspection a fresh output name.
 
 ```text
-python -B scripts/native_review.py --compiler <meo> --root tests/fixtures/objc152fc inspect-objc config.json draft.json
+python -B scripts/native_review.py --compiler <meo> --root tests/platform/apple/objc152fc inspect-objc config.json draft.json
 ```
 
 1. Save a copy of `draft.json` as `review.json`. Keep `inventory` intact.
@@ -136,17 +136,17 @@ python -B scripts/native_review.py --compiler <meo> --root tests/fixtures/objc15
    Generated names include the class, `c` or `i` and every selector
    component. For example, `-add:to:` becomes `mb_DemoButton_i_add_to_`.
    Choose distinct `mb_` names in `binding` if normalized names collide.
-   Keep the [Meo wrapper](../../tests/fixtures/objc152fc/buttons.meo) in
+   Keep the [Meo wrapper](../../tests/platform/apple/objc152fc/buttons.meo) in
    sync with the chosen names.
 
 ```text
-python -B scripts/native_review.py --compiler <meo> --root tests/fixtures/objc152fc generate-objc config.json releases --review review.json
+python -B scripts/native_review.py --compiler <meo> --root tests/platform/apple/objc152fc generate-objc config.json releases --review review.json
 ```
 
 The [generated calls](../../scripts/objc/bindings.py) use the private
 dispatch trial above. For each scalar-only session class, supply an internal
 `void *mb_borrow_ClassName(void *session)` function as in the
-[sample provider](../../tests/fixtures/objc152fc/button.m). It borrows
+[sample provider](../../tests/platform/apple/objc152fc/button.m). It borrows
 the exact live receiver from a package-owned session for one synchronous
 call. Keep the matching acquisition and release private to the package.
 Use a strong `NativeResource` in Meo, pass it only inside `unsafe` and
@@ -170,9 +170,9 @@ for platform coverage and failure cases.
 
 ### Review Objective-C object ownership
 
-The optional `owners` entry in the [author JSON](../../tests/fixtures/objc152fd/config.json)
+The optional `owners` entry in the [author JSON](../../tests/platform/apple/objc152fd/config.json)
 enables typed owner generation. It leaves the package manifest unchanged.
-For the [ticket example](../../tests/fixtures/objc152fd/ticket.h), bind the
+For the [ticket example](../../tests/platform/apple/objc152fd/ticket.h), bind the
 twelve `DemoTicket` methods and exclude the four `UnknownTicket` methods.
 The same inspection, review and generation commands apply.
 
@@ -240,12 +240,12 @@ unsafe {
   handle requires another to remain open. These are provider promises
   that header inspection alone cannot establish.
 
-See the [Meo wrapper](../../tests/fixtures/objc152fd/tokens.meo) and
+See the [Meo wrapper](../../tests/platform/apple/objc152fd/tokens.meo) and
 ownership evidence.
 
 ### Bind an inherited method or native delegate
 
-The [panel example](../../tests/fixtures/objc152fe/config.json) adds two
+The [panel example](../../tests/platform/apple/objc152fe/config.json) adds two
 optional entries to a reviewed owner in the author JSON. This example
 shows the entry for one class.
 
@@ -267,7 +267,7 @@ shows the entry for one class.
 }
 ```
 
-Select the [declaration header](../../tests/fixtures/objc152fe/panel.h)
+Select the [declaration header](../../tests/platform/apple/objc152fe/panel.h)
 containing the superclass and sealed subclass. One reviewed superclass
 between the subclass and `NSObject` is supported. Review each inherited
 fixed-signature instance method on the subclass, including property
@@ -323,7 +323,7 @@ contract. See the delegate verification record.
 ### Bridge a reviewed block
 
 Use the same inspection and generation commands with the
-[notification fixture](../../tests/fixtures/objc152ff/config.json).
+[notification fixture](../../tests/platform/apple/objc152ff/config.json).
 The author's JSON describes class methods. Add a `blocks` entry for
 each provider with the exact Objective-C selectors, including colons.
 
@@ -349,7 +349,7 @@ accepting the generated contract. The header alone cannot prove them.
 
 The generator emits a start and stop pair for the existing executable
 [NativeCallback contract](callbacks.md#retained-native-callbacks).
-Keep both private. The [Meo wrapper](../../tests/fixtures/objc152ff/notices.meo)
+Keep both private. The [Meo wrapper](../../tests/platform/apple/objc152ff/notices.meo)
 can use a noncapturing handler inside an unsafe boundary.
 
 ```meo
@@ -386,7 +386,7 @@ and thread checks.
 
 ### Select Apple framework providers
 
-The [desktop example](../../tests/fixtures/objc152fh/config.json) adds
+The [desktop example](../../tests/platform/apple/objc152fh/config.json) adds
 `"frameworks":["AppKit","Metal"]` to the author's configuration.
 Foundation is linked by default. Only those two optional names are
 accepted, once each. The author builds the library on macOS arm64.
@@ -395,7 +395,7 @@ use the ordinary package path. The provider still needs the relevant
 system frameworks, hardware and session on the target Mac.
 
 The framework checks use
-handwritten native code for multi-step UI and GPU work. The [ordinary example](../../tests/fixtures/objc152fi/ordinary.meo)
+handwritten native code for multi-step UI and GPU work. The [ordinary example](../../tests/platform/apple/objc152fi/ordinary.meo)
 uses generated entry points for all eleven reviewed operations.
 A nullable byte input is a presence flag and a copied byte valid
 only during the call. For a reviewed borrowed result the adapter tests
@@ -406,9 +406,9 @@ before publishing an update.
 
 ## Swift through a C provider
 
-The [Meter example](../../tests/fixtures/swift152g) uses the Apple Swift
+The [Meter example](../../tests/platform/apple/swift152g) uses the Apple Swift
 compiler on the author's Mac. The author emits private `@c` declarations
-and a Clang header. A small [C facade](../../tests/fixtures/swift152g/bridge.c)
+and a Clang header. A small [C facade](../../tests/platform/apple/swift152g/bridge.c)
 includes that generated header and the reviewed header. A symbol list
 limits the library to four C names. The Swift object, Swift symbol
 names, throwing functions and ARC operations stay private.
@@ -422,14 +422,14 @@ names, throwing functions and ARC operations stay private.
 
 The Meo package uses an incomplete external struct, `c_owned`,
 `c_inout`, `nativebuffer`, `c_take_if_ne(-4)` and explicit `transfer`.
-The [wrapper](../../tests/fixtures/swift152g/meter.meo) tests the transfer
+The [wrapper](../../tests/platform/apple/swift152g/meter.meo) tests the transfer
 status and owner state before reusing a handle. Keep the status contract
 exact. Any additional failure code would require review of the transfer
 predicate. A non-owning Swift back reference prevents a cycle. Bytes
 belong to the caller and stay valid after the Swift object is released.
 A Meo view into the output expires on a size-changing resize.
 
-Use [the author build](../../tests/harness/native_desktop_tests.py) with
+Use [the author build](../../tests/interop/projects/native_desktop_tests.py) with
 Apple Swift 6.4.2 and the macOS SDK. Target arm64, set a relative
 `@loader_path/libbindings.dylib` identity and check the Swift runtime
 dependencies before publishing. Deliver `meo.toml`, the two Meo sources,
@@ -442,7 +442,7 @@ supply a provider built for that system. No direct Swift ABI is exposed.
 
 ## Window provider lifecycle
 
-The [widget package](../../tests/fixtures/window152h) uses the same
+The [widget package](../../tests/platform/apple/window152h) uses the same
 Objective-C author review for an AppKit window, a software control and
 a Meo resource owner. Construct the owner on the entry thread. Draw
 synchronously. Poll one copied integer at a time after native dispatch.

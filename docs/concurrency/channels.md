@@ -111,7 +111,7 @@ void main() {
 }
 ```
 
-See the [nested collection fixture](../../tests/fixtures/channel_collections.meo)
+See the [nested collection fixture](../../tests/concurrency/channels/runtime/channel_collections.meo)
 for an isolate producer, a cancelled sender and destination replacement.
 
 The first constructor argument bounds buffered message count; zero requires

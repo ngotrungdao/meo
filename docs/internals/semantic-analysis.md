@@ -12,11 +12,11 @@ between check and build warrants a review of specialization and lowering.
 
 | Symptom | Start in | Regression evidence |
 | --- | --- | --- |
-| Wrong source or line | [Source locations](../../compiler/src/source) | [Diagnostic probes](../../tests/harness/phase11_diagnostics.py) |
-| Proof lost after a guard | [Flow traversal](../../compiler/src/sema/sema_paths.c) | [Nullable projects](../../tests/harness/phase33.py) |
-| Different overload or storage check | [Semantic checks](../../compiler/src/sema) | [Generic and collection projects](../../tests/harness/phase34.py) |
-| Unsafe virtual dispatch in a restricted context | [Effect analysis](../../compiler/src/effects) | [Call-site checks](../../tests/harness/phase32.py) |
-| Incorrect transfer or expired view | [Ownership analysis](../../compiler/src/ownership) | [Lifetime projects](../../tests/harness/phase31_lifetimes.py) |
+| Wrong source or line | [Source locations](../../compiler/src/source) | [Diagnostic probes](../../tests/compiler/analysis/frontend_diagnostics.py) |
+| Proof lost after a guard | [Flow traversal](../../compiler/src/sema/sema_paths.c) | [Nullable projects](../../tests/language/nullable/promotion.py) |
+| Different overload or storage check | [Semantic checks](../../compiler/src/sema) | [Generic and collection projects](../../tests/language/generics/collection_arguments.py) |
+| Unsafe virtual dispatch in a restricted context | [Effect analysis](../../compiler/src/effects) | [Call-site checks](../../tests/language/semantic_rules.py) |
+| Incorrect transfer or expired view | [Ownership analysis](../../compiler/src/ownership) | [Lifetime projects](../../tests/memory/ownership/ownership_audit_lifetimes.py) |
 
 ## Rule and test map
 
@@ -25,15 +25,15 @@ before changing a rule. The following names are search targets.
 
 | Rule | Where to start | First check and regression |
 | --- | --- | --- |
-| [Arguments](../language/type-capabilities.md#parameters-and-results) | [Specialization](../../compiler/src/sema/sema_specialization.c) `require_explicit_reference` | Inspect the actual binding before conversion in [call projects](../../tests/harness/phase36.py) and [generic calls](../../tests/harness/phase34.py). |
-| [Final writes](../language/variables.md#final-values) and [C pointers](../interop/native-types.md) | [Validation](../../compiler/src/sema/sema_validation.c) `final_write` and [binding](../../compiler/src/sema/sema.c) `validate_native_local` | Distinguish a field from a writable local in [final tests](../../tests/harness/final_tests.py) and [native parity](../../tests/harness/phase36.py). |
-| [Copies](../memory/copying.md) and [task capture](../concurrency/tasks.md) | [Capabilities](../../compiler/src/sema/sema_capabilities.c) `class_copy_depth` and `require_capture` | Check the class layout and capture role against [type capabilities](../language/type-capabilities.md) and [projects](../../tests/harness/phase32.py). |
-| [Collections](../language/collections.md) and [iteration](../language/iteration.md) | [Methods](../../compiler/src/sema/sema_expressions.c) `builtin_method_signature` and [loops](../../compiler/src/sema/sema_iteration.c) `resolve_iteration` | Check receiver and element roles in [collection cases](../../tests/fixtures/phase34.json). |
-| [Nullable](../language/nullable.md) and [receive proofs](../concurrency/channels.md) | [Flow](../../compiler/src/sema/sema_flow.c) `require_received` and [paths](../../compiler/src/sema/sema_paths.c) | Compare binding IDs at joins in [nullable](../../tests/harness/phase33.py) and [channel projects](../../tests/harness/phase31_channels.py). |
-| [Patterns](../language/interfaces.md) and [virtual effects](../concurrency/atomic.md#virtual-dispatch) | [Switch](../../compiler/src/sema/sema_switch.c) `validate_switch` and [effects](../../compiler/src/effects/sema_effects.c) `prepare_dispatch_targets` | Check compatible types and possible targets in [paired projects](../../tests/fixtures/phase32.json). |
-| [Transfer](../interop/native-results.md) | [Native arguments](../../compiler/src/sema/sema.c) `bind_native_arguments` | Compare open-owner and borrower paths in [native lifetime tests](../../tests/harness/native_lifetime_tests.py). |
-| [Cancellation](../concurrency/async.md) | [Operation runtime](../../runtime/async/async_operation_runtime/00_meo_async_operation_runtime.inc) `meo_io_cancel` | Separate delivery from final provider access in [async smoke tests](../../tests/harness/async_smoke_tests.py). |
-| [Publication](../tooling/cli.md#publication-and-failure) | [Package compiler](../../driver/common/package_compile.c) `package_run_build` | Compare published bytes and child exit status in [command projects](../../tests/harness/driver_commands_tests.py). |
+| [Arguments](../language/type-capabilities.md#parameters-and-results) | [Specialization](../../compiler/src/sema/sema_specialization.c) `require_explicit_reference` | Inspect the actual binding before conversion in [call projects](../../tests/language/ownership/arguments.py) and [generic calls](../../tests/language/generics/collection_arguments.py). |
+| [Final writes](../language/variables.md#final-values) and [C pointers](../interop/native-types.md) | [Validation](../../compiler/src/sema/sema_validation.c) `final_write` and [binding](../../compiler/src/sema/sema.c) `validate_native_local` | Distinguish a field from a writable local in [final tests](../../tests/language/variables/final_tests.py) and [native parity](../../tests/language/ownership/arguments.py). |
+| [Copies](../memory/copying.md) and [task capture](../concurrency/tasks.md) | [Capabilities](../../compiler/src/sema/sema_capabilities.c) `class_copy_depth` and `require_capture` | Check the class layout and capture role against [type capabilities](../language/type-capabilities.md) and [projects](../../tests/language/semantic_rules.py). |
+| [Collections](../language/collections.md) and [iteration](../language/iteration.md) | [Methods](../../compiler/src/sema/sema_expressions.c) `builtin_method_signature` and [loops](../../compiler/src/sema/sema_iteration.c) `resolve_iteration` | Check receiver and element roles in [collection cases](../../tests/language/generics/collection_arguments.json). |
+| [Nullable](../language/nullable.md) and [receive proofs](../concurrency/channels.md) | [Flow](../../compiler/src/sema/sema_flow.c) `require_received` and [paths](../../compiler/src/sema/sema_paths.c) | Compare binding IDs at joins in [nullable](../../tests/language/nullable/promotion.py) and [channel projects](../../tests/concurrency/channels/check_channels.py). |
+| [Patterns](../language/interfaces.md) and [virtual effects](../concurrency/atomic.md#virtual-dispatch) | [Switch](../../compiler/src/sema/sema_switch.c) `validate_switch` and [effects](../../compiler/src/effects/sema_effects.c) `prepare_dispatch_targets` | Check compatible types and possible targets in [paired projects](../../tests/language/semantic_rules.json). |
+| [Transfer](../interop/native-results.md) | [Native arguments](../../compiler/src/sema/sema.c) `bind_native_arguments` | Compare open-owner and borrower paths in [native lifetime tests](../../tests/interop/providers/native_lifetime_tests.py). |
+| [Cancellation](../concurrency/async.md) | [Operation runtime](../../runtime/async/async_operation_runtime/00_meo_async_operation_runtime.inc) `meo_io_cancel` | Separate delivery from final provider access in [async smoke tests](../../tests/concurrency/tasks/async_smoke_tests.py). |
+| [Publication](../tooling/cli.md#publication-and-failure) | [Package compiler](../../driver/common/package_compile.c) `package_run_build` | Compare published bytes and child exit status in [command projects](../../tests/tooling/cli/driver_commands_tests.py). |
 
 ## Implementation boundary
 
@@ -81,7 +81,7 @@ A narrowed lookup copies the ID. Re-emitting a finalizer after leaving
 its scope reuses the ID with a fresh lookup binding. A different declaration
 with the same spelling still triggers the existing duplicate-name rule.
 Discovery and C emission share task capture descriptors when a task result
-is known. The [semantic probe](../../tests/fixtures/semantic_expression_probe.c)
+is known. The [semantic probe](../../tests/language/expressions/providers/semantic_expression_probe.c)
 checks rebinding, specialization isolation, captures and narrowed views.
 
 ## Shared flow state
@@ -120,7 +120,7 @@ distinct matching specializations across those views and applies the
 existing ambiguity checks. Nested arguments and collection storage remain
 invariant. No fact proves liveness or changes the weak access operator.
 
-The [multi-view regression](../../tests/fixtures/smart_views.meo) covers
+The [multi-view regression](../../tests/language/nullable/runtime/smart_views.meo) covers
 inferred and explicit calls, class fields, assignment and expiry after
 the owner clears an embedded child. Its rejection cases check reassignment,
 scope exit, wrong specialization, ambiguity and unsafe member access.
@@ -170,7 +170,7 @@ before committing. A non-null fallback proves presence for the remainder
 of the block until a write. A possibly absent fallback supplies no proof.
 Facts about block-local declarations expire at scope exit. A skipped loop,
 switch arm or interrupted try body cannot promote a later read.
-[Managed copy tests](../../tests/fixtures/nullable_managed_flow.meo) cover
+[Managed copy tests](../../tests/language/nullable/runtime/nullable_managed_flow.meo) cover
 nested strings, weak handles, interrupted fallback and discarded copies.
 
 ## Branch merging and guard clauses
@@ -226,9 +226,9 @@ can limit repeated calls to allocation failures. Provisional cursor summaries ex
 specialization discovery. Final flow analysis checks the complete dispatch
 set. Unknown steps keep all exception routes.
 A return or uncaught throw contributes to neither header nor normal exit.
-See [condition tests](../../tests/fixtures/loop_guards.meo),
-[exit tests](../../tests/fixtures/loop_exits.meo) and
-[dependent invalidations](../../tests/fixtures/reject_loop_cascade.meo).
+See [condition tests](../../tests/language/control/runtime/loop_guards.meo),
+[exit tests](../../tests/language/control/runtime/loop_exits.meo) and
+[dependent invalidations](../../tests/language/control/invalid/reject_loop_cascade.meo).
 
 Before typing the body, the walker allows implicit exceptions around stores. A switch consumes its own
 breaks and forwards continues. A finally block runs before an exit resumes.
@@ -256,18 +256,18 @@ declaration, pattern, iteration and catch binding rules with discovery,
 without evaluating initializers or acquiring runtime ownership. On every
 exit it drops proofs for bindings leaving scope before joining outer facts.
 
-The [nested coverage tests](../../tests/fixtures/nested_coverage.meo)
+The [nested coverage tests](../../tests/language/collections/runtime/nested_coverage.meo)
 exercise Booleans, local enums, function results and changes
-to generic arguments on a back edge. A [nullable function result](../../tests/fixtures/reject_coverage_call.meo)
-can still be unmatched after both Boolean cases. A [store](../../tests/fixtures/reject_coverage_reset.meo)
+to generic arguments on a back edge. A [nullable function result](../../tests/language/expressions/invalid/reject_coverage_call.meo)
+can still be unmatched after both Boolean cases. A [store](../../tests/language/expressions/invalid/reject_coverage_reset.meo)
 cancels the earlier presence proof.
 
 Expression inference, specialization discovery and [both C switch forms](../../compiler/src/lowering/emit_c_switch.c)
 apply the same arm facts. Expression arms contribute a result without
 promoting the enclosing scope. Generated code evaluates the subject once.
 Each arm owns its pattern copies and weak handles until automatic cleanup.
-See [weak expiry](../../tests/fixtures/pattern_flow.meo) and
-[nullable exits and managed copies](../../tests/fixtures/pattern_exits.meo).
+See [weak expiry](../../tests/language/control/runtime/pattern_flow.meo) and
+[nullable exits and managed copies](../../tests/language/control/runtime/pattern_exits.meo).
 
 ## Exception and cleanup control flow
 
@@ -293,7 +293,7 @@ exception. Record allocation can raise `OutOfMemoryException` even for an
 empty payload. Managed copies and weak acquisitions can also fail this way.
 A checked cast can raise `InvalidCastException`. Recognized primitive and
 enum conversions contribute their own conversion errors. User methods
-with similar names still have unknown effects. See [typed handlers](../../tests/fixtures/typed_handlers.meo).
+with similar names still have unknown effects. See [typed handlers](../../tests/language/numbers/runtime/typed_handlers.meo).
 
 The walker applies cleanup separately to each exit. Normal cleanup resumes
 the pending route with the resulting facts. A throwing finalizer prevents
@@ -309,12 +309,12 @@ and nested cleanup. These points cover changes between runtime checkpoints.
 An unreachable write or a skipped `??=` cannot clear a proof. Clearing a
 binding and restoring it later still leaves an interruption point between
 the two stores. Cancellation and fatal unwinding never feed a catch or
-create a normal continuation. See [finalizer entries](../../tests/fixtures/cleanup_entries.meo)
-and [interrupted restoration](../../tests/fixtures/reject_typed_handler_restore.meo).
+create a normal continuation. See [finalizer entries](../../tests/memory/allocations/runtime/cleanup_entries.meo)
+and [interrupted restoration](../../tests/language/numbers/invalid/reject_typed_handler_restore.meo).
 
-See [failed assignments and guards](../../tests/fixtures/protected_flow.meo),
-[nested cleanup and jumps](../../tests/fixtures/protected_exits.meo) and
-[managed copy failure](../../tests/fixtures/reject_protected_copy.meo).
+See [failed assignments and guards](../../tests/language/classes/runtime/protected_flow.meo),
+[nested cleanup and jumps](../../tests/language/classes/runtime/protected_exits.meo) and
+[managed copy failure](../../tests/language/classes/invalid/reject_protected_copy.meo).
 
 ## Suspension, captures and mutation
 
@@ -362,7 +362,7 @@ cleanup resumes that exit. A cleanup throw propagates instead.
 The compiler arena owns snapshots. Loop passes reuse temporary slots by
 nesting depth and copy surviving results into the enclosing analysis.
 No runtime owner or native ABI changes. Resource analysis unions possible
-states. The [independent probe](../../tests/fixtures/flow_paths_probe.h)
+states. The [independent probe](../../tests/language/control/providers/flow_paths_probe.h)
 intersects proofs to test the same traversal with different merge rules.
 
 ---

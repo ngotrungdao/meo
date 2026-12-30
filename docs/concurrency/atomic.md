@@ -8,7 +8,7 @@ A non-yielding base implementation can have an override that yields.
 An ordinary call outside restricted contexts may reach that override.
 Inside `atomic`, even `w_base?.work()` fails analysis if a possible target
 suspends or its effects are unknown. The base body alone cannot establish
-safety. Compare the [paired dispatch tests](../../tests/fixtures/phase32.json)
+safety. Compare the [paired dispatch tests](../../tests/language/semantic_rules.json)
 and [class rules](../language/classes.md).
 
 ## Using atomic blocks
@@ -29,7 +29,7 @@ the previous depth. Changes already made remain visible after an exception.
 Cancellation and termination checkpoints stay active. A new `async` task
 waits for a scheduling opportunity after the outermost block. If its owner
 leaves scope first, it can be cancelled before it starts. The
-[nested exit example](../../tests/fixtures/phase31_atomic.meo) checks both
+[nested exit example](../../tests/memory/ownership/runtime/phase31_atomic.meo) checks both
 lifetimes and counts native releases after each exit.
 
 The compiler checks direct and indirect calls using the same target analysis

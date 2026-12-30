@@ -24,7 +24,7 @@ opportunity. Cancellation checkpoints remain active throughout construction.
 Ordinary native calls still require `unsafe`. An enclosing
 [`atomic` block](../concurrency/atomic.md#using-atomic-blocks) or static initializer
 also requires the native `atomic_safe` promise. See the
-[construction and cancellation tests](../../tests/harness/phase31_atomic.py).
+[construction and cancellation tests](../../tests/memory/ownership/ownership_audit_atomic.py).
 
 ### Destruction (OD)
 

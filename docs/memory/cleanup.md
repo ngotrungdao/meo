@@ -56,8 +56,8 @@ corrupted stacks and invariant failures that call `abort()` can interrupt it.
 
 ## Regression coverage
 
-- [Worker cleanup](../../tests/harness/phase31_workers.py)
-- [Channel lifetimes](../../tests/harness/phase31_channels.py)
+- [Worker cleanup](../../tests/memory/ownership/ownership_audit_workers.py)
+- [Channel lifetimes](../../tests/concurrency/channels/check_channels.py)
 
 ---
 

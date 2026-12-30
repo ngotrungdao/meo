@@ -235,7 +235,7 @@ for this review. An external Xcode SDK is outside the author's include roots.
 
 ```text
 python packages/sdl/inventory.py --compiler COMPILER --package applications/sdl_window/vendor/sdl --out REPORT
-python tests/harness/phase25c.py --compiler COMPILER --package applications/sdl_window/vendor/sdl
+python tests/integration/graphics/sdl.py --compiler COMPILER --package applications/sdl_window/vendor/sdl
 ```
 
 Add `--desktop` to the harness command for a short visible window test.
@@ -262,7 +262,7 @@ The [workbench](workbench.md) exercises this path with copied GUI frames.
 | WSL Ubuntu x64 | Passed | X11, two displays | Counters, ASan, UBSan and Linux leak detection |
 | Experimental macOS arm64 | Passed | Cocoa, one display | Counters, ASan and UBSan, no LSan |
 
-The [project harness](../../tests/harness/phase25c.py) creates a CLI project,
+The [project harness](../../tests/integration/graphics/sdl.py) creates a CLI project,
 builds and runs it first without SDL, then adds the local dependency. It
 checks clipped and scaled colors, pitched RGBA and BGRA uploads, updates,
 stale and foreign texture rejection, two simultaneous windows, survival after
@@ -274,7 +274,7 @@ after renderer recreation, presentation and close. Missing and incompatible
 shared libraries must preserve the previous executable and leave no extra
 build entries.
 
-The [native tests](../../tests/fixtures/phase25c/lifetime.c) simulate owner
+The [native tests](../../tests/integration/graphics/sdl/lifetime.c) simulate owner
 allocation, subsystem, window and renderer failures plus a version mismatch.
 They repeat each rejection with an existing client and check rendering after
 failed fullscreen, minimize and restore requests. A delayed quit wakes a
@@ -307,7 +307,7 @@ UIKit entry points, safe-area viewport, virtual keyboards and lifecycle.
 
 ## Desktop performance
 
-The [benchmark](../../tests/harness/phase25c_performance.py) builds a
+The [benchmark](../../tests/integration/graphics/sdl_performance.py) builds a
 temporary release project with `meo create cli lake`, `meo build` and
 `meo run`. It uses the demo's [drawing code](../../applications/sdl_window/src/lake/scene.meo)
 with a fixed 800 × 448 sunset, one reused 7 × 7 RGBA star texture and
@@ -316,12 +316,12 @@ repository root with the same prepared package as the demo. Supply a new
 path to save the raw samples.
 
 ```text
-python -B tests/harness/phase25c_performance.py --compiler COMPILER --package applications/sdl_window/vendor/sdl --desktop --out lake.json
+python -B tests/integration/graphics/sdl_performance.py --compiler COMPILER --package applications/sdl_window/vendor/sdl --desktop --out lake.json
 ```
 
 Omit `--desktop` for dummy video only. Use `python3` on POSIX. Keep the
 window at its original size and avoid interacting with it during the run.
-The [measurement fixture](../../tests/fixtures/phase25c/performance.meo)
+The [measurement fixture](../../tests/integration/graphics/sdl/performance.meo)
 checks the SDL version, pixel dimensions and reference pixels in the sky,
 sun and foreground. The untimed CLI pass and separate instrumented dummy
 run precede three direct launches per driver. Each launch starts a fresh
@@ -344,7 +344,7 @@ process with normal OS caches.
   Windows and reports cycles per elapsed second. CPU frequency can vary,
   so the report keeps cycles separate from time.
 - **Peak memory** is the largest process high-water mark across the three
-  launches, sampled after window teardown. The [native helpers](../../tests/fixtures/phase25c/metrics.c)
+  launches, sampled after window teardown. The [native helpers](../../tests/integration/graphics/sdl/metrics.c)
   use Windows peak working set, Linux `VmHWM` and macOS `ru_maxrss`. Each
   OS accounts for shared pages differently. These figures include runtime
   and library memory. The allocation probe reports managed bytes separately.

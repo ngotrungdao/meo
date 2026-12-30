@@ -28,7 +28,7 @@
         "set",
         "sorted"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_changes"
     },
     "bindings.exact_reply_slot": {
@@ -40,7 +40,7 @@
       "primitives": [
         "dict"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_exact_reply_slot"
     },
     "bindings.integer": {
@@ -52,7 +52,7 @@
       "primitives": [
         "str"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_integer"
     },
     "bindings.lower": {
@@ -68,7 +68,7 @@
         "sorted",
         "zip"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_lower"
     },
     "bindings.lower_type": {
@@ -80,7 +80,7 @@
       "primitives": [
         "dict"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_lower_type"
     },
     "bindings.member": {
@@ -92,7 +92,7 @@
       "primitives": [
         "len"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_member"
     },
     "bindings.ordered_binding": {
@@ -108,7 +108,7 @@
         "len",
         "zip"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_ordered_binding"
     },
     "bindings.ordered_slot": {
@@ -118,7 +118,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_ordered_slot"
     },
     "bindings.plan": {
@@ -134,7 +134,7 @@
         "set",
         "str"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_plan"
     },
     "bindings.pointee": {
@@ -144,7 +144,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_pointee"
     },
     "bindings.preview": {
@@ -154,7 +154,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_preview"
     },
     "bindings.record_checks": {
@@ -164,11 +164,11 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_record_checks"
     },
     "bindings.render": {
-      "body": "e183c60f526df437a69ced9a9c5a29c01ee89ce976de45f7ceb0f94054443d2c",
+      "body": "c26c437c3919f7e77edbdc147440a14b9d45455021384346442c1404046fa22a",
       "implementation": "render.renderBindings",
       "line": 399,
       "nested": [],
@@ -179,7 +179,7 @@
         "len",
         "sorted"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_render"
     },
     "bindings.reply_binding": {
@@ -196,7 +196,7 @@
         "len",
         "zip"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_reply_binding"
     },
     "bindings.reviewed_calls": {
@@ -209,7 +209,7 @@
         "set",
         "sorted"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_reviewed_calls"
     },
     "bindings.tagged_result": {
@@ -219,7 +219,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_tagged_result"
     },
     "calls.CallPlan.__init__": {
@@ -232,7 +232,7 @@
         "set",
         "sorted"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_CallPlan"
     },
     "calls.CallPlan.construct": {
@@ -246,7 +246,7 @@
       "primitives": [
         "all"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_construct"
     },
     "calls.CallPlan.emit": {
@@ -256,7 +256,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_emit"
     },
     "calls.CallPlan.function": {
@@ -266,7 +266,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_function"
     },
     "calls.CallPlan.render": {
@@ -276,7 +276,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_render_calls"
     },
     "calls.CallPlan.wrapper": {
@@ -288,7 +288,7 @@
       "primitives": [
         "len"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_wrapper"
     },
     "calls.Projection.__init__": {
@@ -300,7 +300,7 @@
       "primitives": [
         "type"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_Projection"
     },
     "calls.Projection.call": {
@@ -316,7 +316,7 @@
         "type",
         "zip"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_call"
     },
     "calls.Projection.fixed": {
@@ -326,7 +326,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_fixed"
     },
     "calls.Projection.guard": {
@@ -336,7 +336,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_guard"
     },
     "calls.Projection.operand": {
@@ -352,7 +352,7 @@
         "len",
         "type"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_operand"
     },
     "calls.Projection.parameter": {
@@ -362,7 +362,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_parameter"
     },
     "calls.Projection.receiver": {
@@ -372,7 +372,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_receiver"
     },
     "calls.constant": {
@@ -385,7 +385,7 @@
         "str",
         "type"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_constant"
     },
     "calls.name": {
@@ -395,7 +395,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_name"
     },
     "calls.signature": {
@@ -407,7 +407,7 @@
       "primitives": [
         "all"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_call_signature"
     },
     "contracts.c_int": {
@@ -419,7 +419,7 @@
       "primitives": [
         "type"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_c_int"
     },
     "contracts.check_call": {
@@ -433,7 +433,7 @@
         "len",
         "set"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_check_call"
     },
     "contracts.check_releases": {
@@ -447,7 +447,7 @@
         "len",
         "zip"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_check_releases"
     },
     "contracts.choice": {
@@ -457,7 +457,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_choice"
     },
     "contracts.const_pointee": {
@@ -469,7 +469,7 @@
       "primitives": [
         "any"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_const_pointee"
     },
     "contracts.draft_decisions": {
@@ -482,7 +482,7 @@
         "dict",
         "sorted"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_draft_decisions"
     },
     "contracts.expand": {
@@ -497,7 +497,7 @@
         "sorted",
         "type"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_expand"
     },
     "contracts.explanation": {
@@ -507,7 +507,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_explanation"
     },
     "contracts.fields": {
@@ -520,7 +520,7 @@
         "set",
         "sorted"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_fields"
     },
     "contracts.final_declarations": {
@@ -532,7 +532,7 @@
       "primitives": [
         "sorted"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_final_declarations"
     },
     "contracts.fixed_variadic": {
@@ -546,7 +546,7 @@
         "dict",
         "len"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_fixed_variadic"
     },
     "contracts.macro_prototype": {
@@ -560,7 +560,7 @@
         "dict",
         "len"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_macro_prototype"
     },
     "contracts.ordered_reply": {
@@ -577,7 +577,7 @@
         "set",
         "type"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_ordered_reply"
     },
     "contracts.parent_index": {
@@ -590,7 +590,7 @@
         "len",
         "type"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_parent_index"
     },
     "contracts.predicate": {
@@ -600,7 +600,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_predicate"
     },
     "contracts.require": {
@@ -610,7 +610,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_require"
     },
     "contracts.resolve": {
@@ -623,7 +623,7 @@
         "dict",
         "sorted"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_resolve"
     },
     "contracts.reviewed_function": {
@@ -641,7 +641,7 @@
         "len",
         "zip"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_reviewed_function"
     },
     "contracts.scalar": {
@@ -651,7 +651,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_scalar"
     },
     "contracts.selection": {
@@ -663,7 +663,7 @@
       "primitives": [
         "set"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_selection"
     },
     "contracts.slot": {
@@ -677,7 +677,7 @@
         "any",
         "type"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_slot"
     },
     "contracts.snapshot_types": {
@@ -690,7 +690,7 @@
         "all",
         "len"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_snapshot_types"
     },
     "contracts.validate_buffer": {
@@ -703,7 +703,7 @@
         "len",
         "type"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_validate_buffer"
     },
     "discovery.Sources.__init__": {
@@ -717,7 +717,7 @@
       "primitives": [
         "any"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "locations"
     },
     "discovery.Sources.expand": {
@@ -727,7 +727,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_expand_locations"
     },
     "discovery.Sources.key": {
@@ -737,7 +737,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "identify"
     },
     "discovery.Sources.macros": {
@@ -753,7 +753,7 @@
         "int",
         "len"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "macros"
     },
     "discovery.Sources.missing": {
@@ -769,7 +769,7 @@
         "enumerate",
         "set"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "missing"
     },
     "discovery.Sources.origin": {
@@ -779,7 +779,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_origin"
     },
     "discovery.Sources.point": {
@@ -791,7 +791,7 @@
       "primitives": [
         "dict"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_point"
     },
     "discovery.Sources.site": {
@@ -803,7 +803,7 @@
       "primitives": [
         "dict"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_site"
     },
     "discovery.attributes": {
@@ -813,7 +813,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_attributes"
     },
     "discovery.collect": {
@@ -823,7 +823,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_collect"
     },
     "discovery.discover": {
@@ -848,7 +848,7 @@
         "sorted",
         "zip"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_discover"
     },
     "discovery.enum_members": {
@@ -861,7 +861,7 @@
         "dict",
         "int"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_enum_members"
     },
     "discovery.restriction": {
@@ -873,7 +873,7 @@
       "primitives": [
         "enumerate"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_restriction"
     },
     "discovery.where": {
@@ -883,7 +883,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_where"
     },
     "events.adapter": {
@@ -900,7 +900,7 @@
         "range",
         "str"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_events_adapter"
     },
     "events.callback": {
@@ -912,7 +912,7 @@
       "primitives": [
         "len"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_callback"
     },
     "events.fragments": {
@@ -927,7 +927,7 @@
         "dict",
         "zip"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_fragments"
     },
     "events.layout": {
@@ -945,7 +945,7 @@
         "set",
         "type"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_layout"
     },
     "events.plain": {
@@ -955,7 +955,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_plain"
     },
     "events.prototype": {
@@ -965,7 +965,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_prototype"
     },
     "events.queue_template": {
@@ -979,7 +979,7 @@
         "len",
         "str"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_queue_template"
     },
     "events.record_pointer": {
@@ -991,7 +991,7 @@
       "primitives": [
         "dict"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_record_pointer"
     },
     "events.review": {
@@ -1005,7 +1005,7 @@
         "len",
         "set"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_review"
     },
     "records.add_accessors": {
@@ -1018,7 +1018,7 @@
         "len",
         "type"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_add_accessors"
     },
     "records.checked_path": {
@@ -1034,7 +1034,7 @@
         "next",
         "type"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_checked_path"
     },
     "records.declare": {
@@ -1047,7 +1047,7 @@
         "len",
         "type"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_declare"
     },
     "records.record": {
@@ -1060,7 +1060,7 @@
         "all",
         "len"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_record"
     },
     "records.record_name": {
@@ -1070,11 +1070,11 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_record_name"
     },
     "resources.byte_adapter": {
-      "body": "92ca6eb3e6c1e2f094f62b01a40059416f6c46357796bfb30912850a0748e056",
+      "body": "133c1d3869db3aa055f4a3913cd886e9ef30c947570544feae5c2c2ce726539c",
       "implementation": "resources.bytePlan",
       "line": 74,
       "nested": [],
@@ -1087,7 +1087,7 @@
         "range",
         "type"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_byte_adapter"
     },
     "resources.identifier": {
@@ -1097,7 +1097,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_identifier"
     },
     "resources.owner_class": {
@@ -1113,7 +1113,7 @@
         "reversed",
         "zip"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_owner_class"
     },
     "resources.support_header": {
@@ -1126,7 +1126,7 @@
         "str",
         "type"
       ],
-      "regression": "phase21_candidate",
+      "regression": "bind_candidate",
       "target": "r_support_header"
     },
     "review.signature": {
@@ -1138,7 +1138,7 @@
       "primitives": [
         "enumerate"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_signature"
     },
     "types.alias_tags": {
@@ -1148,7 +1148,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_alias_tags"
     },
     "types.children": {
@@ -1158,7 +1158,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_children"
     },
     "types.describe": {
@@ -1171,7 +1171,7 @@
         "dict",
         "len"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_describe"
     },
     "types.layouts": {
@@ -1187,7 +1187,7 @@
         "dict",
         "int"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "layouts"
     },
     "types.probe_types": {
@@ -1209,7 +1209,7 @@
         "sorted",
         "str"
       ],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "types"
     },
     "types.type_nodes": {
@@ -1219,7 +1219,7 @@
       "nested": [],
       "patterns": [],
       "primitives": [],
-      "regression": "phase21_commands",
+      "regression": "bind_commands",
       "target": "r_type_nodes"
     },
     "workers.adapter": {
@@ -1240,7 +1240,7 @@
         "str",
         "type"
       ],
-      "regression": "phase21_rules",
+      "regression": "bind_rules",
       "target": "r_workers_adapter"
     }
   },

@@ -5,8 +5,8 @@
 ## Native readiness declarations
 
 A named module with a native provider can declare its owner types and
-operations in one module-level block. The following [Signal fixture](../../tests/fixtures/ready_source.meo)
-uses a [private C provider](../../tests/fixtures/ready_signal.h).
+operations in one module-level block. The following [Signal fixture](../../tests/concurrency/tasks/runtime/ready_source.meo)
+uses a [private C provider](../../tests/concurrency/tasks/providers/ready_signal.h).
 
 ```meo
 extern "C" readiness {
@@ -84,8 +84,8 @@ and [scoped worker execution](../../runtime/async/async_library_runtime.h).
 Exercise early completion, rejection, timeout, cancellation before and
 after worker start, late completion, invalidated destinations and shutdown.
 Check outstanding jobs, reserved bytes, handles and release counts. The
-[package fixture](../../tests/fixtures/modules/async_library/main.meo)
-and [backend probe](../../tests/fixtures/async_backend_probe.h) cover
+[package fixture](../../tests/language/modules/projects/async_library/main.meo)
+and [backend probe](../../tests/concurrency/tasks/providers/async_backend_probe.h) cover
 different layers. Internal backend hooks remain private.
 
 ## Local readiness registrations
@@ -232,7 +232,7 @@ continue to use `text`, `size` and `number`.
 
 The same strong-local, suspension, cancellation and cleanup rules apply.
 See the host review and the
-[non-network provider](../../tests/fixtures/ready_signal.h).
+[non-network provider](../../tests/concurrency/tasks/providers/ready_signal.h).
 
 ### Readiness provider contract
 
@@ -269,8 +269,8 @@ withdrawal and avoid blocking. Child-process readiness remains separate.
 
 An ordinary module defines the public types, encodes its input in a strong
 local `NativeBuffer` and decodes the completed prefix. See the
-[byteops package](../../tests/fixtures/modules/byteops/byteops.meo) and its
-[native provider](../../tests/fixtures/async_library_provider.c). Neither
+[byteops package](../../tests/language/modules/projects/byteops/byteops.meo) and its
+[native provider](../../tests/stdlib/packages/providers/async_library_provider.c). Neither
 needs scheduler headers, registration or an operation-specific compiler hook.
 
 ```meo
@@ -308,7 +308,7 @@ then take, in order,
    the context nor its callback may escape. The runtime supplies this
    parameter automatically.
 
-For example, the [pair fixture](../../tests/fixtures/modules/byteops/byteops.meo)
+For example, the [pair fixture](../../tests/language/modules/projects/byteops/byteops.meo)
 uses `s_data.runAsync(pair_step, s_first, s_second, s_error, v_ms)`.
 The timeout is always last. Failed admission unwinds any handles already
 attached. A close revokes delivery and defers physical release of each

@@ -148,7 +148,7 @@ defers physical release until final access. See [resource ownership](../memory/l
 
 ## Regression coverage
 
-- [Scheduling and cancellation tests](../../tests/harness/async_smoke_tests.py)
+- [Scheduling and cancellation tests](../../tests/concurrency/tasks/async_smoke_tests.py)
 
 ---
 

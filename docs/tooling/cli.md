@@ -27,7 +27,7 @@ The driver keeps a previous successful build when a later build fails.
 Use `meo check [path]` for analysis without publishing an executable.
 `meo build` publishes on success. A failed rebuild preserves the previous
 executable. `meo run` rebuilds first and returns failure without launching
-that stale executable. See [driver tests](../../tests/harness/driver_commands_tests.py).
+that stale executable. See [driver tests](../../tests/tooling/cli/driver_commands_tests.py).
 
 ## Test selection
 

@@ -40,8 +40,8 @@ original strong binding remain permanent.
 
 ## Cleanup experiment
 
-The [test program](../../tests/fixtures/phase28/handoff.meo) opens a
-loopback pair. A [test-only C harness](../../tests/fixtures/phase28/handoff.c)
+The [test program](../../tests/concurrency/tasks/scheduler/handoff.meo) opens a
+loopback pair. A [test-only C harness](../../tests/concurrency/tasks/scheduler/handoff.c)
 simulates the move on the existing task runtime. It locates the accepted
 stream on this fixture's owner stack. A compiler implementation would
 need the exact source slot from ownership analysis. No syntax, implicit
@@ -53,7 +53,7 @@ address. The revised harness kept an empty cleanup entry in that slot
 and attached the stream to the task environment. Preserving the slot
 fixed the cleanup failure, but the stream still changed owners.
 
-The [runner](../../tests/harness/phase28.py) checks each run independently.
+The [runner](../../tests/concurrency/tasks/scheduler.py) checks each run independently.
 
 | Path | Expected move | Handler enters | Read registration |
 | --- | --- | --- | --- |

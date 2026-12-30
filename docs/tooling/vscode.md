@@ -39,8 +39,8 @@ through the same **Meo** output actions.
 The editor asset and command-provider checks run without VS Code:
 
 ```text
-python tests/harness/check_meo_editor.py --compiler dist/meo.exe
-python tests/harness/check_meo_vscode_commands.py --compiler dist/meo.exe
+python tests/tooling/editor/check_meo_editor.py --compiler dist/meo.exe
+python tests/tooling/editor/check_meo_vscode_commands.py --compiler dist/meo.exe
 ```
 
 The LSP and debugger each have a desktop acceptance test. Both install
@@ -60,8 +60,8 @@ Check the adapter with `meo debug --adapter-path` if launch fails. See
 
 ## Test Explorer
 
-Run `python tests/harness/debug_test_explorer_tests.py --compiler dist/meo.exe`
-and `python tests/harness/check_meo_extension_host.py --compiler dist/meo.exe`
+Run `python tests/tooling/debugger/debug_test_explorer_tests.py --compiler dist/meo.exe`
+and `python tests/tooling/editor/check_meo_extension_host.py --compiler dist/meo.exe`
 sequentially, substituting the native compiler path on each platform. The
 first harness accepts `--lldb-dap` and the second accepts `--code`. Both
 create application projects. The first checks selection, interrupted runners

@@ -119,12 +119,12 @@ on each host. Substitute the installed compiler path on POSIX.
 
 ```text
 python -B packages/nuklear_sdl/make_kit.py --compiler dist/meo.exe --header dist/phase15.1/inputs/nuklear.h --cache dist/phase25c dist/gui
-python -B tests/harness/phase25g.py --compiler dist/meo.exe --kit dist/gui/meo-gui-0.4.0-windows-x64.pyz --debugger
+python -B tests/integration/graphics/gui.py --compiler dist/meo.exe --kit dist/gui/meo-gui-0.4.0-windows-x64.pyz --debugger
 ```
 
 The builder reuses the pinned offline package recipes. Choose a fresh
 output name by using a new directory for another build of the same
-version. The [regression](../../tests/harness/phase25g.py) runs a
+version. The [regression](../../tests/integration/graphics/gui.py) runs a
 temporary project with SDL dummy video, checks debug and release,
 relocates the deployed app, and injects stale packages, missing libraries,
 source errors and allocation failures. The optional `--debugger` flag

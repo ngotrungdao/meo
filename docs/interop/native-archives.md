@@ -251,7 +251,7 @@ identity of dylibs at launch.
 
 ## Regression coverage
 
-- [Archive project tests](../../tests/harness/native_archive_project_tests.py)
+- [Archive project tests](../../tests/interop/projects/native_archive_project_tests.py)
 
 ---
 

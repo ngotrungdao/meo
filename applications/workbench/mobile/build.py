@@ -88,7 +88,7 @@ def android(args, work):
         folder.mkdir(parents=True)
         shutil.copyfile(objects / "libSDL3.so", folder / "libSDL3.so")
         includes = [unit, work / "nuklear/native", ROOT / "packages/sdl/native",
-                    args.compiler.parent / "stdlib", args.source / "include", ROOT / "tests/fixtures"]
+                    args.compiler.parent / "stdlib", args.source / "include", ROOT / "tests/integration/mobile/providers"]
         run(clang, "-std=gnu11", "-shared", "-fPIC", "-Wl,--no-undefined", "-Wl,-soname,libmain.so",
             *["-D" + f for f in FEATURES], *(["-DWB_CHECKS"] if args.checks else []),
             *["-I" + str(p) for p in includes],

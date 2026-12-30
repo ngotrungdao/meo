@@ -10,7 +10,7 @@ get_filename_component(ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 add_executable(Workbench MACOSX_BUNDLE entry.c program_host.c ui_owner.c sdl_owner.c ios.m)
 set_target_properties(Workbench PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist")
 target_include_directories(Workbench PRIVATE "${UNIT}" "${UNIT}/../nuklear/native" "${STDLIB}"
-    "${ROOT}/packages/sdl/native" "${ROOT}/tests/fixtures")
+    "${ROOT}/packages/sdl/native" "${ROOT}/tests/integration/mobile/providers")
 target_compile_definitions(Workbench PRIVATE NK_INCLUDE_FIXED_TYPES=1 NK_INCLUDE_VERTEX_BUFFER_OUTPUT=1 NK_UINT_DRAW_INDEX=1)
 if(WB_CHECKS)
     target_compile_definitions(Workbench PRIVATE WB_CHECKS=1)

@@ -173,9 +173,9 @@ All regex code ships as Meo. The [Unicode table](../../stdlib/regex/src/regex/un
 retains the Unicode License v3. Maintainers can verify it with
 `python scripts/generate_regex_unicode.py --check` using a Python build
 with Unicode 17.0.0. Consumers do not run the generator. The
-[project tests](../../tests/harness/phase25a_tests.py) use Python's regex
+[project tests](../../tests/stdlib/regex/regex_tests.py) use Python's regex
 module as an independent reference only on the shared subset. The
-[memory checks](../../tests/harness/phase25a_memory.py) use the runtime
+[memory checks](../../tests/stdlib/regex/regex_memory.py) use the runtime
 allocation ledger and small deterministic failure sweeps.
 
 ---

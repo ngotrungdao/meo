@@ -90,15 +90,15 @@ the method signatures and an internal C bridge. No public C ABI changed.
 
 ### Regression coverage
 
-[Runtime selection](../../tests/harness/runtime_selection.py) checks
+[Runtime selection](../../tests/runtime/cases/runtime_selection.py) checks
 dead calls and a live method chain without imports. The Windows
-[package tests](../../tests/fixtures/standard_package_tests.py) replace
+[package tests](../../tests/stdlib/packages/standard_package_tests.py) replace
 the header in a private installation, check explicit and implicit use,
 then remove it to distinguish a missing provider from a core-only call.
 
 Windows, Linux WSL and macOS passed 24 string and conversion cases,
 runtime selection, the UTF-8 suite and frozen C and C++ clients.
-[Counted UTF-8](../../tests/fixtures/utf8_counted.meo) exercises search,
+[Counted UTF-8](../../tests/language/text/runtime/utf8_counted.meo) exercises search,
 repetition, slicing and replacement across an embedded zero and multibyte
 scalars. Its fault sweep covered 130 allocation sites in both modes.
 The search and transformation fixture covered 353 sites in both modes.
@@ -134,9 +134,9 @@ minimum including its sign. The runtime copies the occupied bytes into
 the tracked destination during one synchronous append. No pointer to
 the array escapes and no intermediate managed string needs cleanup.
 
-The [conversion matrix](../../tests/fixtures/conversion_matrix.meo)
+The [conversion matrix](../../tests/language/expressions/runtime/conversion_matrix.meo)
 checks both extremes through direct formatting and interpolation.
-[Allocation-free cases](../../tests/fixtures/conversion_parse_noalloc.meo)
+[Allocation-free cases](../../tests/language/syntax/runtime/conversion_parse_noalloc.meo)
 cover overflow, narrow ranges and negative zero. The Windows package
 suite removes the integer header in a private installation to check
 that parsing, formatting and interpolation require the installed provider.
@@ -173,7 +173,7 @@ Nonfinite output retains the host C library's spelling. Parsing rejects
 those spellings. Programs without reachable text operations omit the
 decimal code. Only floating-point conversions need the decimal adapter.
 
-The [numeric probe](../../tests/fixtures/numeric_conversion_probe.c)
+The [numeric probe](../../tests/language/numbers/providers/numeric_conversion_probe.c)
 passed on Windows, Linux WSL and macOS under four rounding modes and
 a comma-decimal locale. It checks exact bit patterns, round trips,
 embedded zero bytes, long midpoints, nonfinite output and preservation
@@ -227,12 +227,12 @@ DerivedCoreProperties, DerivedNormalizationProps, PropList, WordBreakProperty,
 emoji-data, NormalizationTest and WordBreakTest text files and license.txt
 in one directory. Flatten the auxiliary and emoji directories. Run
 `scripts/generate_unicode_case.py` and `scripts/generate_unicode_extensions.py`
-with that directory, then run `tests/harness/run_unicode_conformance.py`
+with that directory, then run `tests/language/text/run_unicode_conformance.py`
 with the compiler, Clang and data directory as positional arguments.
 
 The [generator](../../scripts/generate_unicode_case.py) now writes
 [ordinary C tables](../../stdlib/text/native/unicode/unicode_case_data.h)
-with the Unicode license. Revision 30 updates the data shipped with the original extraction. The [scalar probe](../../tests/fixtures/unicode_case_probe.c)
+with the Unicode license. Revision 30 updates the data shipped with the original extraction. The [scalar probe](../../tests/language/text/providers/unicode_case_probe.c)
 checks binary search against a linear walk of the same tables for every
 valid scalar, including encoded output for mapped characters. The Meo
 fixtures exercise context, expansion, unmatched suffixes and allocation
@@ -250,7 +250,7 @@ header and verified that trimming still worked and folding failed to build.
 
 ## Unicode and temporary cleanup
 
-The [scalar probe](../../tests/fixtures/unicode_case_probe.c) exercises
+The [scalar probe](../../tests/language/text/providers/unicode_case_probe.c) exercises
 all 1,112,064 Unicode scalar values. It checks UTF-8 width, validation,
 decoding and rejection of every nonempty truncated prefix. It excludes
 surrogates and rejects values above U+10FFFF. A linear walk of each shipped
@@ -261,9 +261,9 @@ agreed on all entries in the shipped Unicode 16.0 tables, expanded by
 source scalar (1,460 lower, 1,552 upper, 1,479 title and 1,557 fold).
 This comparison covers listed mappings only. Context-dependent final sigma,
 combining marks, expansions and non-normalized comparisons are covered by
-[language examples](../../tests/fixtures/unicode_case.meo).
+[language examples](../../tests/language/text/runtime/unicode_case.meo).
 
-The [temporary cleanup fixture](../../tests/fixtures/unicode_temporary_cleanup.meo)
+The [temporary cleanup fixture](../../tests/memory/allocations/runtime/unicode_temporary_cleanup.meo)
 returns a slice of a transformed temporary, throws during reassignment,
 checks the original values in the handler and finally block, then tests
 nullable failure and a successful supplementary character conversion.
@@ -291,7 +291,7 @@ operations share the big integer representation, multiplication and shift.
 Mixed calls retain each required implementation once. The source-only
 fallback continues to include whole selected headers.
 
-[Generated C tests](../../tests/harness/runtime_selection.py) check both
+[Generated C tests](../../tests/runtime/cases/runtime_selection.py) check both
 inclusion and omission, including dead functions and mixed calls.
 
 ---

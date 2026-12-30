@@ -114,13 +114,13 @@ From a source checkout, stage the
 pinned inputs under `dist`. Supply
 `phase15.1/inputs/nuklear.h`, `phase15.1/upstream/lvgl.tar.gz` and
 `sqlite-amalgamation-3550000.zip` there. The
-[publication harness](../../tests/harness/native_publication_tests.py)
+[publication harness](../../tests/interop/projects/native_publication_tests.py)
 requires the author tools, Python, a matching extracted compiler and
 `llvm-ar.exe` on Windows or Clang and `ar` on POSIX. Use a fresh output
 directory. It publishes only after the requested checks pass.
 
 ```text
-python -B tests/harness/native_publication_tests.py --compiler <meo> --inputs dist --output <new-directory>
+python -B tests/interop/projects/native_publication_tests.py --compiler <meo> --inputs dist --output <new-directory>
 ```
 
 Use `--sample database`, `--sample canvas` or `--sample widgets` for
@@ -224,7 +224,7 @@ package generation is unchanged.
 ## Generate a package
 
 Use `generate-package` for a **self-contained library** with an author-written
-public API. The [created-project fixture](../../tests/harness/native_generation_tests.py)
+public API. The [created-project fixture](../../tests/interop/bindings/native_generation_tests.py)
 shows the complete workflow. This example expects `example/VERSION`,
 `example/vendor.h`, `example/provider.c`, `example/src/example/api.meo`
 and this `example/meo.toml` under the review root.
@@ -352,7 +352,7 @@ Run `meo update` from the application first. The generation step checks
 the existing lock with `meo build --locked --offline` in a disposable copy.
 It also links the all-symbol probe. Neither step runs the provider.
 
-The [example project](../../tests/harness/native_bundle_tests.py) uses
+The [example project](../../tests/interop/projects/native_bundle_tests.py) uses
 `consumer`, `adapter` and `base`. Its `delivery.json` is author input,
 separate from `meo.toml`. List only files approved for redistribution.
 Paths are relative to the review root. Use empty arrays when appropriate.

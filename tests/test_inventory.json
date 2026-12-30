@@ -2,7 +2,32 @@
   "schema": 1,
   "entries": [
     {
+      "id": "inventory-check",
+      "topics": ["tooling"],
+      "subsystem": "Test infrastructure",
+      "rules": ["37.7", "37.8"],
+      "targets": ["host"],
+      "prerequisites": ["Python 3.9+", "source checkout"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS inventory or runner controls",
+      "command": ["{python}", "-B", "tests/check_inventory.py"]
+    },
+    {
+      "id": "inventory-controls",
+      "topics": ["tooling"],
+      "subsystem": "Test infrastructure",
+      "rules": ["37.7", "37.8"],
+      "targets": ["host"],
+      "prerequisites": ["Python 3.9+", "source checkout"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS inventory or runner controls",
+      "command": ["{python}", "-B", "tests/runner_tests.py"]
+    },
+    {
       "id": "phase36-quick",
+      "topics": ["language", "ownership", "interop"],
       "subsystem": "Argument ownership and native pointer diagnostics",
       "rules": ["36.1", "36.2", "36.3"],
       "targets": ["Windows", "Linux"],
@@ -10,10 +35,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS explicit weak arguments and native locals",
-      "command": ["{python}", "-B", "tests/harness/phase36.py", "--compiler", "{compiler}", "--quick"]
+      "command": ["{python}", "-B", "tests/language/ownership/arguments.py", "--compiler", "{compiler}", "--quick"]
     },
     {
       "id": "phase36",
+      "topics": ["language", "ownership", "interop"],
       "subsystem": "Argument ownership and native pointer diagnostics",
       "rules": ["36.1", "36.2", "36.3"],
       "targets": ["Windows", "Linux"],
@@ -21,10 +47,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS call boundaries, editor recovery, rollback and cleanup",
-      "command": ["{python}", "-B", "tests/harness/phase36.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/language/ownership/arguments.py", "--compiler", "{compiler}"]
     },
     {
       "id": "navigation-fixtures",
+      "topics": ["documentation", "tooling"],
       "subsystem": "Documentation",
       "rules": ["36.8"],
       "targets": ["Windows", "Linux"],
@@ -36,10 +63,12 @@
     },
     {
       "id": "navigation-review",
+      "topics": ["documentation", "tooling"],
+      "gate": "review",
       "subsystem": "Documentation",
       "rules": ["36.8"],
       "targets": ["Windows", "Linux"],
-      "prerequisites": ["Python 3.9+", "source checkout", "two fresh readers following tests/fixtures/documentation/README.md"],
+      "prerequisites": ["Python 3.9+", "source checkout", "two fresh readers following tests/documentation/navigation/README.md"],
       "cost": "minutes",
       "tier": "manual",
       "expected": "Review both fresh reader sessions and compare metrics against the baseline",
@@ -47,6 +76,7 @@
     },
     {
       "id": "documentation-checks",
+      "topics": ["documentation", "tooling"],
       "subsystem": "Documentation",
       "rules": ["35.9"],
       "targets": ["Windows", "Linux"],
@@ -54,10 +84,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS handbook checks or marked CLI examples",
-      "command": ["{python}", "-B", "tests/harness/documentation_tests.py"]
+      "command": ["{python}", "-B", "tests/documentation/handbook.py"]
     },
     {
       "id": "documentation-quick",
+      "topics": ["documentation", "tooling"],
       "subsystem": "Documentation",
       "rules": ["35.9"],
       "targets": ["Windows", "Linux"],
@@ -69,6 +100,7 @@
     },
     {
       "id": "documentation-examples",
+      "topics": ["documentation", "tooling"],
       "subsystem": "Documentation",
       "rules": ["35.9"],
       "targets": ["Windows", "Linux"],
@@ -80,6 +112,7 @@
     },
     {
       "id": "class-only",
+      "topics": ["language", "classes", "records"],
       "subsystem": "Class-only aggregates",
       "rules": ["Class ownership", "Final values", "Ownership"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -87,10 +120,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS caller-owned results, embedded mutation, channel snapshots, derived class copies, weak expiry, declaration diagnostics and rollback",
-      "command": ["{python}", "-B", "tests/harness/struct_data_tests.py", "--compiler", "{compiler}", "--only", "project"]
+      "command": ["{python}", "-B", "tests/language/records/struct_data_tests.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
       "id": "class-only-cleanup",
+      "topics": ["language", "classes", "records", "memory"],
       "subsystem": "Class-only runtime and compiler cleanup",
       "rules": ["Class ownership", "Final values", "Ownership"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -98,10 +132,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS project and compiler rejection, recovery and zero tracked allocations under allocation failures",
-      "command": ["{python}", "-B", "tests/harness/struct_data_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/language/records/struct_data_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase28d",
+      "topics": ["memory", "ownership", "interop"],
       "subsystem": "Permanent native resource ownership",
       "rules": ["28D.1", "28D.2", "28D.3", "28D.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -109,10 +144,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS direct field acquisition, checked worker access, cancellation, release counts and rollback",
-      "command": ["{python}", "-B", "tests/harness/phase28d.py", "--compiler", "{compiler}", "--only", "project"]
+      "command": ["{python}", "-B", "tests/interop/resources/permanent_fields.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
       "id": "phase34-quick",
+      "topics": ["language", "generics", "collections"],
       "subsystem": "Generic calls, static members and collection arguments",
       "rules": ["34.1", "34.2", "34.3", "34.4", "34.5", "34.6", "34.7", "34.8", "34.9"],
       "targets": ["Windows", "Linux"],
@@ -120,10 +156,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS Phase 34 projects 6",
-      "command": ["{python}", "-B", "tests/harness/phase34.py", "--compiler", "{compiler}", "--only", "quick"]
+      "command": ["{python}", "-B", "tests/language/generics/collection_arguments.py", "--compiler", "{compiler}", "--only", "quick"]
     },
     {
       "id": "phase34",
+      "topics": ["language", "generics", "collections"],
       "subsystem": "Generic calls, static members and collection arguments",
       "rules": ["34.1", "34.2", "34.3", "34.4", "34.5", "34.6", "34.7", "34.8", "34.9"],
       "targets": ["Windows", "Linux"],
@@ -131,10 +168,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS Phase 34 projects and allocation audits",
-      "command": ["{python}", "-B", "tests/harness/phase34.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/language/generics/collection_arguments.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase33-quick",
+      "topics": ["language", "nullable"],
       "subsystem": "Nullable values and presence analysis",
       "rules": ["33.1", "33.2", "33.3", "33.4", "33.5", "33.6", "33.7", "33.8", "33.9"],
       "targets": ["Windows", "Linux"],
@@ -142,10 +180,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS Phase 33 projects 6",
-      "command": ["{python}", "-B", "tests/harness/phase33.py", "--compiler", "{compiler}", "--only", "quick"]
+      "command": ["{python}", "-B", "tests/language/nullable/promotion.py", "--compiler", "{compiler}", "--only", "quick"]
     },
     {
       "id": "phase33",
+      "topics": ["language", "nullable"],
       "subsystem": "Nullable values and presence analysis",
       "rules": ["33.1", "33.2", "33.3", "33.4", "33.5", "33.6", "33.7", "33.8", "33.9"],
       "targets": ["Windows", "Linux"],
@@ -153,10 +192,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS Phase 33 projects and allocation audits",
-      "command": ["{python}", "-B", "tests/harness/phase33.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/language/nullable/promotion.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase32-quick",
+      "topics": ["language", "expressions", "records", "compiler"],
       "subsystem": "Language rules and semantic enforcement",
       "rules": ["32.1", "32.2", "32.3", "32.4", "32.5", "32.6", "32.7", "32.8", "32.9"],
       "targets": ["Windows", "Linux"],
@@ -164,10 +204,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS Phase 32 project checks 6",
-      "command": ["{python}", "-B", "tests/harness/phase32.py", "--compiler", "{compiler}", "--only", "quick"]
+      "command": ["{python}", "-B", "tests/language/semantic_rules.py", "--compiler", "{compiler}", "--only", "quick"]
     },
     {
       "id": "phase32",
+      "topics": ["language", "expressions", "records", "compiler"],
       "subsystem": "Language rules and semantic enforcement",
       "rules": ["32.1", "32.2", "32.3", "32.4", "32.5", "32.6", "32.7", "32.8", "32.9"],
       "targets": ["Windows", "Linux"],
@@ -175,10 +216,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS Phase 32 project checks and allocation audits",
-      "command": ["{python}", "-B", "tests/harness/phase32.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/language/semantic_rules.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase31",
+      "topics": ["concurrency", "memory", "ownership"],
       "subsystem": "Ownership, suspension and deterministic cleanup",
       "rules": ["31.1", "31.2", "31.3", "31.4", "31.5", "31.6", "31.7", "31.8", "31.9"],
       "targets": ["Windows", "Linux"],
@@ -186,10 +228,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS Phase 31 offline checks 6",
-      "command": ["{python}", "-B", "tests/harness/phase31.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/memory/ownership/ownership_audit.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase30-12",
+      "topics": ["language", "memory"],
       "subsystem": "Phase 30 regression and cleanup",
       "rules": ["30.12"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -197,10 +240,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS Phase 30 offline checks 15",
-      "command": ["{python}", "-B", "tests/harness/phase30_12.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/memory/allocations/offline_contracts.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase30",
+      "topics": ["concurrency", "language", "records"],
       "subsystem": "Checked channel receive results",
       "rules": ["30.1"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -208,10 +252,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS receive project and rollback",
-      "command": ["{python}", "-B", "tests/harness/phase30.py", "--compiler", "{compiler}", "--only", "project"]
+      "command": ["{python}", "-B", "tests/concurrency/channels/receive_result.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
       "id": "phase30-2",
+      "topics": ["concurrency", "memory"],
       "subsystem": "Atomic and cleanup suspension checks",
       "rules": ["30.2"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -219,10 +264,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS atomic and cleanup project, debug, release and rollback",
-      "command": ["{python}", "-B", "tests/harness/phase30_2.py", "--compiler", "{compiler}", "--only", "project"]
+      "command": ["{python}", "-B", "tests/language/control/restricted_calls.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
       "id": "phase30-3",
+      "topics": ["interop", "memory"],
       "subsystem": "Native release effects and unsafe boundaries",
       "rules": ["30.3"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -230,10 +276,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS native destruction, unsafe boundaries and rollback",
-      "command": ["{python}", "-B", "tests/harness/phase30_3.py", "--compiler", "{compiler}", "--only", "project"]
+      "command": ["{python}", "-B", "tests/language/records/destruction_effects.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
       "id": "phase30-4",
+      "topics": ["language", "ownership", "memory"],
       "subsystem": "Parameter lifetimes and scoped borrows",
       "rules": ["30.4", "30.11"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -241,10 +288,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS scoped borrows, directory staging and rollback",
-      "command": ["{python}", "-B", "tests/harness/phase30_4.py", "--compiler", "{compiler}", "--only", "project"]
+      "command": ["{python}", "-B", "tests/language/ownership/buffer_borrows.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
       "id": "phase30-5",
+      "topics": ["language", "expressions", "memory"],
       "subsystem": "Closure and exception captures",
       "rules": ["30.5"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -252,10 +300,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS exception captures, callable expiry and rollback",
-      "command": ["{python}", "-B", "tests/harness/phase30_5.py", "--compiler", "{compiler}", "--only", "project"]
+      "command": ["{python}", "-B", "tests/language/functions/capture_payloads.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
       "id": "phase30-6",
+      "topics": ["concurrency"],
       "subsystem": "Tasks, isolates and channel snapshots",
       "rules": ["30.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -263,10 +312,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS isolate roots, repeated awaits, snapshots and rollback",
-      "command": ["{python}", "-B", "tests/harness/phase30_6.py", "--compiler", "{compiler}", "--only", "project"]
+      "command": ["{python}", "-B", "tests/concurrency/channels/completion_types.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
       "id": "phase30-8",
+      "topics": ["language", "classes", "records"],
       "subsystem": "Class copy policy and record boundaries",
       "rules": ["30.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -274,10 +324,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS class copy policy, conversion boundaries and rollback",
-      "command": ["{python}", "-B", "tests/harness/phase30_8.py", "--compiler", "{compiler}", "--only", "project"]
+      "command": ["{python}", "-B", "tests/language/records/record_copy.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
       "id": "phase30-9",
+      "topics": ["language", "nullable", "memory"],
       "subsystem": "Optional calls and handle lifetimes",
       "rules": ["30.9"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -285,10 +336,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS optional calls, lifetime diagnostics and rollback",
-      "command": ["{python}", "-B", "tests/harness/phase30_9.py", "--compiler", "{compiler}", "--only", "project"]
+      "command": ["{python}", "-B", "tests/language/nullable/optional_calls.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
       "id": "phase30-10",
+      "topics": ["language", "collections", "expressions"],
       "subsystem": "Checked enum conversions and weak collection replacement",
       "rules": ["30.10"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -296,10 +348,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS enum conversions, explicit removal and rollback",
-      "command": ["{python}", "-B", "tests/harness/phase30_10.py", "--compiler", "{compiler}", "--only", "project"]
+      "command": ["{python}", "-B", "tests/language/numbers/enum_conversions.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
       "id": "phase29",
+      "topics": ["language", "classes", "ownership"],
       "subsystem": "Class ownership and inheritance",
       "rules": ["29.1", "29.2", "29.3", "29.4", "29.5", "29.6", "29.7", "29.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -307,10 +360,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS class project, release, debug, rejection, rollback and native release counts",
-      "command": ["{python}", "-B", "tests/harness/phase29.py", "--compiler", "{compiler}", "--only", "project"]
+      "command": ["{python}", "-B", "tests/language/classes/dispatch.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
       "id": "phase28c",
+      "topics": ["interop", "memory", "ownership"],
       "subsystem": "Unsafe native resource transfers",
       "rules": ["28C.1", "28C.2", "28C.3"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -318,10 +372,12 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS checked transfers, rejection at the source line, ownership checks, rollback and release counts",
-      "command": ["{python}", "-B", "tests/harness/phase28c.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/resources/transfer.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase28b",
+      "topics": ["concurrency"],
+      "gate": "stress",
       "subsystem": "Concurrency hardening and scaling",
       "rules": ["28B.1", "28B.2", "28B.3", "28B.4", "28B.5", "28B.6", "28B.7"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -329,10 +385,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS project, live ledger, offline runtime and equal-work comparisons. Run search and loopback separately.",
-      "command": ["{python}", "-B", "tests/harness/phase28b.py", "--compiler", "{compiler}", "--stress"]
+      "command": ["{python}", "-B", "tests/concurrency/tasks/contention.py", "--compiler", "{compiler}", "--stress"]
     },
     {
       "id": "static-tcp-map",
+      "topics": ["concurrency", "stdlib"],
       "subsystem": "Direct acceptance into static TCP stream maps",
       "rules": ["28.9"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -340,10 +397,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS CLI, rejection, rollback and zero tracked allocations. Live TCP requires --loopback.",
-      "command": ["{python}", "-B", "tests/harness/stream_map.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/language/collections/stream_map.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase28",
+      "topics": ["concurrency", "memory"],
       "subsystem": "Bounded concurrency and resource accounting",
       "rules": ["28.2", "28.3", "28.5", "28.7", "28.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -351,10 +409,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS scheduler and project probes with zero tracked bytes. POSIX socket trial requires separate explicit loopback approval.",
-      "command": ["{python}", "-B", "tests/harness/phase28.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+      "command": ["{python}", "-B", "tests/concurrency/tasks/scheduler.py", "--compiler", "{compiler}", "--cc", "{cc}"]
     },
     {
       "id": "phase26-profile",
+      "topics": ["integration"],
       "subsystem": "Offline application measurements",
       "rules": ["26.7", "26.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -362,10 +421,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Four fresh release child measurements, checked output and peak process bytes",
-      "command": ["{python}", "-B", "tests/harness/phase26_profile.py", "--compiler", "{compiler}", "--data", "{root}/dist/data", "--gui", "{root}/applications/workbench/vendor"]
+      "command": ["{python}", "-B", "tests/integration/database/database_profile.py", "--compiler", "{compiler}", "--data", "{root}/dist/data", "--gui", "{root}/applications/workbench/vendor"]
     },
     {
       "id": "phase26-data",
+      "topics": ["integration"],
       "subsystem": "SQLite, database GUI, bounded service and inference",
       "rules": ["26.3", "26.4", "26.5", "26.6", "26.7", "26.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -373,10 +433,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS debug and release projects, rejection, rollback and zero tracked resources. Live service requests require --live.",
-      "command": ["{python}", "-B", "tests/harness/phase26_data.py", "--compiler", "{compiler}", "--data", "{root}/dist/data", "--gui", "{root}/applications/workbench/vendor"]
+      "command": ["{python}", "-B", "tests/integration/database/database_data.py", "--compiler", "{compiler}", "--data", "{root}/dist/data", "--gui", "{root}/applications/workbench/vendor"]
     },
     {
       "id": "phase25-workflows",
+      "topics": ["integration"],
       "subsystem": "Nuklear application method coverage",
       "rules": ["25G.5", "25G.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -384,10 +445,12 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS all public Context methods entered through real projects",
-      "command": ["{python}", "-B", "tests/harness/phase25_workflows.py", "--compiler", "{compiler}", "--vendor", "{root}/applications/workbench/vendor"]
+      "command": ["{python}", "-B", "tests/stdlib/packages/packages_workflows.py", "--compiler", "{compiler}", "--vendor", "{root}/applications/workbench/vendor"]
     },
     {
       "id": "phase26-rest",
+      "topics": ["integration"],
+      "gate": "live-tcp",
       "subsystem": "REST client CLI",
       "rules": ["26.2", "24A interrupted upload and stale connection recovery"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -395,10 +458,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS authenticated JSON and binary transfers, no replay, atomic publication, deadline recovery and balanced resources",
-      "command": ["{python}", "-B", "tests/harness/phase26_rest.py", "--compiler", "{compiler}", "--loopback"]
+      "command": ["{python}", "-B", "tests/integration/database/database_rest.py", "--compiler", "{compiler}", "--loopback"]
     },
     {
       "id": "phase26-search",
+      "topics": ["integration"],
       "subsystem": "File-search CLI",
       "rules": ["26.1", "25A.10.1", "scoped interruption and allocation cleanup"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -406,10 +470,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS project search, JSON, limits, signal and timeout cleanup, allocation denial and retry",
-      "command": ["{python}", "-B", "tests/harness/phase26_search.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/integration/database/database_search.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase25e",
+      "topics": ["integration"],
       "subsystem": "Desktop GUI integration",
       "rules": ["25E.1", "25E.2", "25E.3", "25E.4", "25E.5.4", "25F.2.1", "25F.2.2", "25F.3.4", "25F.5.2", "25F.5.3", "25G.3", "25G.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -417,10 +482,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS CLI and debug replay, form focus, table filtering and sorting, reference pixels, atlas rollback, failure sweep and restart",
-      "command": ["{python}", "-B", "tests/harness/phase25e.py", "--compiler", "{compiler}", "--vendor", "{root}/applications/workbench/vendor"]
+      "command": ["{python}", "-B", "tests/integration/graphics/workbench.py", "--compiler", "{compiler}", "--vendor", "{root}/applications/workbench/vendor"]
     },
     {
       "id": "phase25e-performance",
+      "topics": ["integration"],
       "subsystem": "Desktop Meo and C GUI comparison",
       "rules": ["25E.5.1", "25E.5.2", "25E.5.3"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -428,10 +494,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Three bounded runs per implementation with startup, first frame, steady state, input, idle and memory measurements",
-      "command": ["{python}", "-B", "tests/harness/phase25e_performance.py", "--compiler", "{compiler}", "--vendor", "{root}/applications/workbench/vendor"]
+      "command": ["{python}", "-B", "tests/integration/graphics/workbench_performance.py", "--compiler", "{compiler}", "--vendor", "{root}/applications/workbench/vendor"]
     },
     {
       "id": "phase25d",
+      "topics": ["integration"],
       "subsystem": "Headless Nuklear package",
       "rules": ["25D.1", "25D.2", "25D.3", "25D.4", "25D.5", "25F.1", "25F.2", "25F.3", "25F.4", "25F.5.3", "25G.3", "25G.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -439,10 +506,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS headless release/debug projects, virtual rows, forms, desktop panels, menus, scoped styles, canvas and scalable fonts with zero tracked Meo and native allocations",
-      "command": ["{python}", "-B", "tests/harness/phase25d.py", "--compiler", "{compiler}", "--header", "{root}/dist/phase15.1/inputs/nuklear.h"]
+      "command": ["{python}", "-B", "tests/integration/graphics/nuklear.py", "--compiler", "{compiler}", "--header", "{root}/dist/phase15.1/inputs/nuklear.h"]
     },
     {
       "id": "phase25text",
+      "topics": ["integration"],
       "subsystem": "OpenType rendering and editable text",
       "rules": ["25F.6", "25G.5"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -450,10 +518,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS TTF and OTF rendering, visual clusters, rollback and zero tracked allocations",
-      "command": ["{python}", "-B", "tests/harness/phase25text.py", "--compiler", "{compiler}", "--cache", "{root}/dist/phase25text", "--vendor", "{root}/applications/workbench/vendor"]
+      "command": ["{python}", "-B", "tests/language/text/text.py", "--compiler", "{compiler}", "--cache", "{root}/dist/phase25text", "--vendor", "{root}/applications/workbench/vendor"]
     },
     {
       "id": "phase25f",
+      "topics": ["integration"],
       "subsystem": "Nuklear application inventory",
       "rules": ["25F.5.1", "25G.1", "25G.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -461,10 +530,11 @@
       "cost": "seconds",
       "tier": "manual",
       "expected": "PASS one decision per pinned upstream name, valid Meo method references and complete Context inventory",
-      "command": ["{python}", "-B", "tests/harness/phase25f.py", "--header", "{root}/dist/phase15.1/inputs/nuklear.h", "--list"]
+      "command": ["{python}", "-B", "tests/integration/graphics/application_api.py", "--header", "{root}/dist/phase15.1/inputs/nuklear.h", "--list"]
     },
     {
       "id": "phase25g",
+      "topics": ["integration"],
       "subsystem": "Offline Nuklear desktop starter",
       "rules": ["25G.2"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -472,10 +542,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS project, source breakpoint, relocated deployment, failure preservation and zero tracked allocations",
-      "command": ["{python}", "-B", "tests/harness/phase25g.py", "--compiler", "{compiler}", "--kit", "{root}/dist/gui/starter.pyz", "--debugger"]
+      "command": ["{python}", "-B", "tests/integration/graphics/gui.py", "--compiler", "{compiler}", "--kit", "{root}/dist/gui/starter.pyz", "--debugger"]
     },
     {
       "id": "phase25c",
+      "topics": ["integration"],
       "subsystem": "SDL3 desktop package",
       "rules": ["25C.1", "25C.2", "25C.3", "25C.4", "25C.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -483,10 +554,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS release/debug scaled pixels, resize, input replay, texture lifetime, renderer recovery, rollback and zero tracked Meo and SDL allocations",
-      "command": ["{python}", "-B", "tests/harness/phase25c.py", "--compiler", "{compiler}", "--package", "{root}/applications/sdl_window/vendor/sdl"]
+      "command": ["{python}", "-B", "tests/integration/graphics/sdl.py", "--compiler", "{compiler}", "--package", "{root}/applications/sdl_window/vendor/sdl"]
     },
     {
       "id": "phase25c-performance",
+      "topics": ["integration"],
       "subsystem": "SDL3 desktop performance",
       "rules": ["25C.6.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -494,10 +566,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS release lake scene, reference pixels, zero tracked allocations, startup, idle CPU, frame median and p95, executable bytes and peak resident memory",
-      "command": ["{python}", "-B", "tests/harness/phase25c_performance.py", "--compiler", "{compiler}", "--package", "{root}/applications/sdl_window/vendor/sdl"]
+      "command": ["{python}", "-B", "tests/integration/graphics/sdl_performance.py", "--compiler", "{compiler}", "--package", "{root}/applications/sdl_window/vendor/sdl"]
     },
     {
       "id": "phase25b",
+      "topics": ["integration"],
       "subsystem": "mobile library desktop baseline",
       "rules": ["25B.2", "25B.6", "allocation cleanup"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -505,10 +578,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS shared CLI, C and C++ clients, string collections, heap rollback and teardown",
-      "command": ["{python}", "-B", "tests/harness/phase25b.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/integration/mobile/mobile.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase25a",
+      "topics": ["stdlib"],
       "subsystem": "std.regex",
       "rules": ["25A.1-25A.10", "Unicode spans and ordered Thompson matching"],
       "targets": ["host"],
@@ -516,10 +590,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS source boundary, debug and release differential cases, search and rollback",
-      "command": ["{python}", "-B", "tests/harness/phase25a_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/stdlib/regex/regex_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase25a-memory",
+      "topics": ["stdlib", "memory"],
       "subsystem": "std.regex",
       "rules": ["25A.2.5", "25A.9", "allocation failure and retry"],
       "targets": ["host"],
@@ -527,10 +602,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS regex allocation faults, zero live allocations, clean retry and baseline comparison",
-      "command": ["{python}", "-B", "tests/harness/phase25a_memory.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/stdlib/regex/regex_memory.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase25",
+      "topics": ["integration"],
       "subsystem": "developer experience and offline packages",
       "rules": ["25.1-25.7", "25.9"],
       "targets": ["host"],
@@ -538,10 +614,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "PASS Phase 25 ms and six startup/build measurements",
-      "command": ["{python}", "-B", "tests/harness/phase25_tests.py", "--compiler", "{compiler}", "--cache", "{dist}/phase25-cache"]
+      "command": ["{python}", "-B", "tests/stdlib/packages/packages_tests.py", "--compiler", "{compiler}", "--cache", "{dist}/phase25-cache"]
     },
     {
       "id": "architecture",
+      "topics": ["compiler"],
       "subsystem": "compiler boundaries",
       "rules": ["11.3.5", "dependency ownership"],
       "targets": ["host"],
@@ -549,10 +626,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS inputs, dependencies, policy entries, forbidden edges and stale artifacts",
-      "command": ["{python}", "-B", "tests/harness/check_architecture.py"]
+      "command": ["{python}", "-B", "tests/infrastructure/check_architecture.py"]
     },
     {
       "id": "driver-commands",
+      "topics": ["tooling"],
       "subsystem": "driver CLI",
       "rules": ["developer entry commands", "process ownership"],
       "targets": ["host"],
@@ -560,10 +638,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS driver create/run commands",
-      "command": ["{python}", "tests/harness/driver_commands_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+      "command": ["{python}", "tests/tooling/cli/driver_commands_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
     },
     {
       "id": "check-command",
+      "topics": ["tooling"],
       "subsystem": "driver CLI",
       "rules": ["LSP Phase L2", "meo check"],
       "targets": ["host"],
@@ -571,10 +650,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS meo check project/source acceptance and diagnostics",
-      "command": ["{python}", "tests/harness/check_command_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "tests/tooling/cli/check_command_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "test-command",
+      "topics": ["tooling"],
       "subsystem": "driver CLI",
       "rules": ["developer entry commands", "meo test"],
       "targets": ["host"],
@@ -582,10 +662,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS meo test discovery, runner, failure reports and path handling",
-      "command": ["{python}", "tests/harness/test_command_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "tests/tooling/cli/test_command_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "async-smoke",
+      "topics": ["runtime", "concurrency"],
       "subsystem": "language runtime",
       "rules": ["async runtime", "package suspension checks", "CI smoke"],
       "targets": ["host"],
@@ -593,10 +674,11 @@
       "cost": "minutes",
       "tier": "quick",
       "expected": "PASS non-network async runtime smoke",
-      "command": ["{python}", "tests/harness/async_smoke_tests.py", "--compiler", "{compiler}", "--cc", "{cc}", "--scratch", "{scratch}/async-smoke"]
+      "command": ["{python}", "tests/concurrency/tasks/async_smoke_tests.py", "--compiler", "{compiler}", "--cc", "{cc}", "--scratch", "{scratch}/async-smoke"]
     },
     {
       "id": "lsp-server-core",
+      "topics": ["tooling"],
       "subsystem": "language server",
       "rules": ["LSP Phase L3"],
       "targets": ["host"],
@@ -604,10 +686,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS LSP server core framing, documents and diagnostics",
-      "command": ["{python}", "tests/harness/lsp_protocol_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "tests/tooling/lsp/lsp_protocol_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "lsp-navigation",
+      "topics": ["tooling"],
       "subsystem": "language server",
       "rules": ["LSP Phase L4"],
       "targets": ["host"],
@@ -615,10 +698,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS LSP navigation definition, hover and document symbols",
-      "command": ["{python}", "tests/harness/lsp_feature_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "tests/tooling/lsp/lsp_feature_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "lsp-cursor",
+      "topics": ["tooling"],
       "subsystem": "language server",
       "rules": ["13.7"],
       "targets": ["host"],
@@ -626,10 +710,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS compiler-backed completion and signature help",
-      "command": ["{python}", "tests/harness/lsp_cursor_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "tests/tooling/lsp/lsp_cursor_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "lsp-presentation",
+      "topics": ["tooling"],
       "subsystem": "language server",
       "rules": ["13.12"],
       "targets": ["host"],
@@ -637,10 +722,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS semantic tokens, hints, import checks and source formatting",
-      "command": ["{python}", "tests/harness/lsp_presentation_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+      "command": ["{python}", "tests/tooling/lsp/lsp_presentation_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
     },
     {
       "id": "lsp-rename",
+      "topics": ["tooling"],
       "subsystem": "language server",
       "rules": ["13.8"],
       "targets": ["host"],
@@ -648,10 +734,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS semantic rename, rejection, preview and undo",
-      "command": ["{python}", "tests/harness/lsp_rename_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "tests/tooling/lsp/lsp_rename_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "lsp-reuse",
+      "topics": ["tooling"],
       "subsystem": "language server",
       "rules": ["13.3"],
       "targets": ["host"],
@@ -659,10 +746,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS LSP reuse and cancellation",
-      "command": ["{python}", "tests/harness/lsp_reuse_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "tests/tooling/lsp/lsp_reuse_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "labeled-loops",
+      "topics": ["language", "expressions"],
       "subsystem": "control flow",
       "rules": ["13.9A.1–13.9A.6"],
       "targets": ["host"],
@@ -670,10 +758,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS labeled loop cleanup",
-      "command": ["{python}", "tests/harness/labeled_loop_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+      "command": ["{python}", "tests/language/control/labeled_loop_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
     },
     {
       "id": "debug-map-contract",
+      "topics": ["tooling"],
       "subsystem": "compiler debug map",
       "rules": ["debugger debug-location contract"],
       "targets": ["host"],
@@ -681,10 +770,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS debug-map contract",
-      "command": ["{python}", "tests/harness/debug_map_tests.py", "--cc", "{cc}"]
+      "command": ["{python}", "tests/tooling/debugger/debug_map_tests.py", "--cc", "{cc}"]
     },
     {
       "id": "meo-editor-assets",
+      "topics": ["tooling"],
       "subsystem": "editor integration",
       "rules": ["Milestone 8 Phase 1", "generated TextMate grammar"],
       "targets": ["host"],
@@ -692,10 +782,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS Meo VS Code editor assets",
-      "command": ["{python}", "tests/harness/check_meo_editor.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "tests/tooling/editor/check_meo_editor.py", "--compiler", "{compiler}"]
     },
     {
       "id": "runtime-fragments",
+      "topics": ["runtime"],
       "subsystem": "runtime generators",
       "rules": ["11.14.5"],
       "targets": ["host"],
@@ -707,6 +798,7 @@
     },
     {
       "id": "embedded-snapshot",
+      "topics": ["stdlib", "compiler"],
       "subsystem": "standard-package snapshot",
       "rules": ["11.14.5"],
       "targets": ["host"],
@@ -718,6 +810,7 @@
     },
     {
       "id": "default-bindings",
+      "topics": ["compiler"],
       "subsystem": "standard bindings",
       "rules": ["provider and binding identity"],
       "targets": ["host", "installed stdlib"],
@@ -725,10 +818,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS default bindings",
-      "command": ["{python}", "tests/harness/check_default_bindings.py", "--stdlib", "{stdlib}"]
+      "command": ["{python}", "tests/interop/bindings/check_default_bindings.py", "--stdlib", "{stdlib}"]
     },
     {
       "id": "distribution-manifest",
+      "topics": ["tooling"],
       "subsystem": "distribution",
       "rules": ["11.17.3"],
       "targets": ["host", "installed distribution"],
@@ -740,6 +834,7 @@
     },
     {
       "id": "external-declarations",
+      "topics": ["interop", "compiler"],
       "subsystem": "native contracts",
       "rules": ["external ABI", "first-error diagnostics"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -747,10 +842,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS external declarations and unsafe calls",
-      "command": ["{python}", "tests/fixtures/external_declaration_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "tests/interop/providers/external_declaration_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "negative-controls",
+      "topics": ["compiler"],
       "subsystem": "verification controls",
       "rules": ["11.18.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -758,10 +854,11 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS intentional leak detection and failed-build output preservation",
-      "command": ["{python}", "tests/harness/check_negative_controls.py", "--compiler", "{compiler}", "--cc", "{cc}", "--sysroot", "{install}/mingw"]
+      "command": ["{python}", "tests/infrastructure/check_negative_controls.py", "--compiler", "{compiler}", "--cc", "{cc}", "--sysroot", "{install}/mingw"]
     },
     {
       "id": "debug-locations",
+      "topics": ["tooling"],
       "subsystem": "debugger",
       "rules": ["13.1"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -769,10 +866,11 @@
       "cost": "seconds",
       "tier": "engine",
       "expected": "Source ranges, native lines, rejected builds and matrix locations",
-      "command": ["{python}", "-B", "tests/harness/debug_locations_tests.py", "--compiler", "{compiler}", "--lldb-dap", "{lldb}"]
+      "command": ["{python}", "-B", "tests/tooling/debugger/debug_locations_tests.py", "--compiler", "{compiler}", "--lldb-dap", "{lldb}"]
     },
     {
       "id": "debug-client-contract",
+      "topics": ["tooling"],
       "subsystem": "debugger",
       "rules": ["13.1"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -780,10 +878,11 @@
       "cost": "seconds",
       "tier": "engine",
       "expected": "Editor-shaped DAP traffic, root selection and shutdown",
-      "command": ["{python}", "-B", "tests/harness/debug_client_contract_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/tooling/debugger/debug_client_contract_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "debug-dap",
+      "topics": ["tooling"],
       "subsystem": "debugger",
       "rules": ["13.5"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -791,10 +890,11 @@
       "cost": "seconds",
       "tier": "engine",
       "expected": "Adapter selection, launch, exit and error paths",
-      "command": ["{python}", "-B", "tests/harness/debug_dap_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/tooling/debugger/debug_dap_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "debug-stepping",
+      "topics": ["tooling"],
       "subsystem": "debugger",
       "rules": ["13.1"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -802,10 +902,11 @@
       "cost": "minutes",
       "tier": "engine",
       "expected": "Source stepping, handlers, labeled loops and cleanup",
-      "command": ["{python}", "-B", "tests/harness/debug_stepping_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/tooling/debugger/debug_stepping_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "debug-evaluate",
+      "topics": ["tooling"],
       "subsystem": "debugger",
       "rules": ["13.10"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -813,10 +914,11 @@
       "cost": "seconds",
       "tier": "engine",
       "expected": "Read-only evaluation and unchanged allocator ledger",
-      "command": ["{python}", "-B", "tests/harness/debug_evaluate_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/tooling/debugger/debug_evaluate_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "debug-view",
+      "topics": ["tooling"],
       "subsystem": "debugger",
       "rules": ["13.11"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -824,10 +926,11 @@
       "cost": "seconds",
       "tier": "engine",
       "expected": "Meo frames, mapped locals and scalar values",
-      "command": ["{python}", "-B", "tests/harness/debug_view_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/tooling/debugger/debug_view_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "debug-ownership",
+      "topics": ["tooling"],
       "subsystem": "debugger",
       "rules": ["13.11B"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -835,10 +938,11 @@
       "cost": "seconds",
       "tier": "engine",
       "expected": "Registry validation, weak expiry and release order",
-      "command": ["{python}", "-B", "tests/harness/debug_ownership_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/tooling/debugger/debug_ownership_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "debug-exception",
+      "topics": ["tooling"],
       "subsystem": "debugger",
       "rules": ["13.12"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -846,10 +950,11 @@
       "cost": "seconds",
       "tier": "engine",
       "expected": "Caught, uncaught and filtered exception stops",
-      "command": ["{python}", "-B", "tests/harness/debug_exception_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/tooling/debugger/debug_exception_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "debug-tasks",
+      "topics": ["tooling"],
       "subsystem": "debugger",
       "rules": ["13.14"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -857,10 +962,11 @@
       "cost": "seconds",
       "tier": "engine",
       "expected": "Task waits, cancellation, isolate separation and shutdown",
-      "command": ["{python}", "-B", "tests/harness/debug_tasks_tests.py", "--compiler", "{compiler}", "--profile"]
+      "command": ["{python}", "-B", "tests/tooling/debugger/debug_tasks_tests.py", "--compiler", "{compiler}", "--profile"]
     },
     {
       "id": "debug-task-pages",
+      "topics": ["tooling"],
       "subsystem": "debugger",
       "rules": ["13.14B"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -868,10 +974,11 @@
       "cost": "seconds",
       "tier": "engine",
       "expected": "Paged type graph, live captures, native resource order and heap counters",
-      "command": ["{python}", "-B", "tests/harness/debug_task_pages_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/tooling/debugger/debug_task_pages_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "vscode-lsp-host",
+      "topics": ["tooling"],
       "subsystem": "editor",
       "rules": ["13.15.3"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -879,10 +986,11 @@
       "cost": "minutes",
       "tier": "editor",
       "expected": "Installed language client, commands, terminal and server recovery",
-      "command": ["{python}", "-B", "tests/harness/check_meo_lsp_extension_host.py", "--compiler", "{compiler}", "--vsix", "{vsix}", "--code", "{code}"]
+      "command": ["{python}", "-B", "tests/tooling/lsp/check_meo_lsp_extension_host.py", "--compiler", "{compiler}", "--vsix", "{vsix}", "--code", "{code}"]
     },
     {
       "id": "vscode-debug-host",
+      "topics": ["tooling"],
       "subsystem": "editor",
       "rules": ["13.15.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -890,10 +998,11 @@
       "cost": "minutes",
       "tier": "editor",
       "expected": "Installed breakpoint, step, watch, tasks and Test Explorer",
-      "command": ["{python}", "-B", "tests/harness/check_meo_extension_host.py", "--compiler", "{compiler}", "--vsix", "{vsix}", "--code", "{code}"]
+      "command": ["{python}", "-B", "tests/tooling/editor/check_meo_extension_host.py", "--compiler", "{compiler}", "--vsix", "{vsix}", "--code", "{code}"]
     },
     {
       "id": "test-explorer",
+      "topics": ["tooling"],
       "subsystem": "test runner and debugger",
       "rules": ["13.13"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -901,10 +1010,11 @@
       "cost": "minutes",
       "tier": "engine",
       "expected": "PASS Test Explorer discovery, overlays, selection, outcomes, cancellation, DAP and application preservation",
-      "command": ["{python}", "-B", "tests/harness/debug_test_explorer_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/tooling/debugger/debug_test_explorer_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "context-leaks",
+      "topics": ["compiler", "memory"],
       "subsystem": "compiler isolation and analysis API",
       "rules": ["11.4", "11.16"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -912,10 +1022,11 @@
       "cost": "minutes",
       "tier": "standard",
       "expected": "PASS context probes and analysis probe with final 0",
-      "command": ["{python}", "tests/harness/phase11_context.py", "--save", "{scratch}/context", "--llvm-root", "{dist}"]
+      "command": ["{python}", "tests/compiler/analysis/frontend_context.py", "--save", "{scratch}/context", "--llvm-root", "{dist}"]
     },
     {
       "id": "diagnostics-parity",
+      "topics": ["compiler"],
       "subsystem": "diagnostics",
       "rules": ["11.6", "11.16.5"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -923,10 +1034,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "first-error parity and zero tracked bytes",
-      "command": ["{python}", "tests/harness/phase11_diagnostics.py", "--help"]
+      "command": ["{python}", "tests/compiler/analysis/frontend_diagnostics.py", "--help"]
     },
     {
       "id": "native-projects",
+      "topics": ["interop"],
       "subsystem": "native packages and editor analysis",
       "rules": ["14.1", "14.6.9", "native analysis, header validation and rollback"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -934,10 +1046,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "PASS four direct and dependency providers, check, LSP, run and native rollback",
-      "command": ["{python}", "-B", "tests/harness/native_project_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_project_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-adapter-link",
+      "topics": ["interop"],
       "subsystem": "native packages and editor analysis",
       "rules": ["15.1.2", "15.1.4", "15.2.1", "15.2.2", "15.2.3", "15.2.4", "15.2.5"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -945,10 +1058,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Reject missing externs, run C-only and direct callers, check shared selection, provider failures, rollback and repair",
-      "command": ["{python}", "-B", "tests/harness/native_project_tests.py", "--compiler", "{compiler}", "--adapter-link", "--report", "{scratch}/adapter.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_project_tests.py", "--compiler", "{compiler}", "--adapter-link", "--report", "{scratch}/adapter.json"]
     },
     {
       "id": "native-archive-projects",
+      "topics": ["interop"],
       "subsystem": "native packages and editor analysis",
       "rules": ["15.2A.3", "15.2A.4", "15.2A.5", "15.2A.6", "15.2A.8", "15.2E.1B", "15.2E.1F"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -956,10 +1070,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Link ordinary and thin archives with a shared provider, leave unused members untouched, reject invalid providers and repair all output modes",
-      "command": ["{python}", "-B", "tests/harness/native_archive_project_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/archives.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_archive_project_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/archives.json"]
     },
     {
       "id": "native-desktop-swift",
+      "topics": ["interop"],
       "subsystem": "Swift C provider",
       "rules": ["15.2G.1", "15.2G.2", "15.2G.3", "15.2G.4", "15.2G.5", "15.2G.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -967,10 +1082,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Compare a Swift provider on Mac and portable C controls, caller buffers, guarded transfer, teardown and offline repair.",
-      "command": ["{python}", "-B", "tests/harness/native_desktop_tests.py", "--suite", "swift", "--compiler", "{compiler}", "--report", "{scratch}/desktop-swift.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_desktop_tests.py", "--suite", "swift", "--compiler", "{compiler}", "--report", "{scratch}/desktop-swift.json"]
     },
     {
       "id": "native-desktop-window",
+      "topics": ["interop"],
       "subsystem": "AppKit window",
       "rules": ["15.2H.1", "15.2H.2", "15.2H.3", "15.2H.5", "15.2H.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -978,10 +1094,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Verify bounded drawing, copied events, cancellation and offscreen release. Other hosts use software controls.",
-      "command": ["{python}", "-B", "tests/harness/native_desktop_tests.py", "--suite", "window", "--compiler", "{compiler}", "--report", "{scratch}/desktop-window.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_desktop_tests.py", "--suite", "window", "--compiler", "{compiler}", "--report", "{scratch}/desktop-window.json"]
     },
     {
       "id": "native-desktop-focused",
+      "topics": ["interop"],
       "subsystem": "AppKit window",
       "rules": ["15.2H.4"],
       "targets": ["macOS"],
@@ -989,10 +1106,11 @@
       "cost": "minutes",
       "tier": "desktop",
       "expected": "Require a focused Mac window, injected input, visible drawing, resize, close and reopen in release and debug.",
-      "command": ["{python}", "-B", "tests/harness/native_desktop_tests.py", "--suite", "focused", "--compiler", "{compiler}", "--report", "{scratch}/desktop-focused.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_desktop_tests.py", "--suite", "focused", "--compiler", "{compiler}", "--report", "{scratch}/desktop-focused.json"]
     },
     {
       "id": "native-desktop-installation",
+      "topics": ["interop"],
       "subsystem": "desktop candidate",
       "rules": ["15.2I.1", "15.2I.2", "15.2I.3", "15.2I.4", "15.2I.5", "15.2I.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1000,10 +1118,11 @@
       "cost": "minutes",
       "tier": "candidate",
       "expected": "Check an isolated installation, CLI, LSP, debug adapter and shutdown.",
-      "command": ["{python}", "-B", "tests/harness/native_release_review.py", "--group", "installation", "--compiler", "{compiler}", "--report", "{scratch}/desktop-installation.json"]
+      "command": ["{python}", "-B", "tests/distribution/release/native_release_review.py", "--group", "installation", "--compiler", "{compiler}", "--report", "{scratch}/desktop-installation.json"]
     },
     {
       "id": "native-desktop-packages",
+      "topics": ["interop"],
       "subsystem": "desktop candidate",
       "rules": ["15.2I.1", "15.2I.2", "15.2I.3", "15.2I.4", "15.2I.5", "15.2I.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1011,10 +1130,11 @@
       "cost": "minutes",
       "tier": "candidate",
       "expected": "Check SDK frameworks, native archives, converted bitcode and C client rollback.",
-      "command": ["{python}", "-B", "tests/harness/native_release_review.py", "--group", "packages", "--compiler", "{compiler}", "--report", "{scratch}/desktop-packages.json"]
+      "command": ["{python}", "-B", "tests/distribution/release/native_release_review.py", "--group", "packages", "--compiler", "{compiler}", "--report", "{scratch}/desktop-packages.json"]
     },
     {
       "id": "native-desktop-reuse",
+      "topics": ["interop"],
       "subsystem": "desktop candidate",
       "rules": ["15.2I.1", "15.2I.2", "15.2I.3", "15.2I.4", "15.2I.5", "15.2I.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1022,10 +1142,11 @@
       "cost": "minutes",
       "tier": "candidate",
       "expected": "Check compiler reuse across rejection, output identity and the allocation ledger.",
-      "command": ["{python}", "-B", "tests/harness/native_release_review.py", "--group", "reuse", "--compiler", "{compiler}", "--report", "{scratch}/desktop-reuse.json"]
+      "command": ["{python}", "-B", "tests/distribution/release/native_release_review.py", "--group", "reuse", "--compiler", "{compiler}", "--report", "{scratch}/desktop-reuse.json"]
     },
     {
       "id": "native-desktop-apple",
+      "topics": ["interop"],
       "subsystem": "desktop candidate",
       "rules": ["15.2I.1", "15.2I.2", "15.2I.3", "15.2I.4", "15.2I.5", "15.2I.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1033,10 +1154,11 @@
       "cost": "minutes",
       "tier": "candidate",
       "expected": "Repeat the original and generated Apple providers with portable controls on other hosts.",
-      "command": ["{python}", "-B", "tests/harness/native_release_review.py", "--group", "apple", "--compiler", "{compiler}", "--report", "{scratch}/desktop-apple.json"]
+      "command": ["{python}", "-B", "tests/distribution/release/native_release_review.py", "--group", "apple", "--compiler", "{compiler}", "--report", "{scratch}/desktop-apple.json"]
     },
     {
       "id": "native-objc-bindings",
+      "topics": ["interop"],
       "subsystem": "package-owned native resources",
       "rules": ["15.2F.C.1", "15.2F.C.2", "15.2F.C.3", "15.2F.C.4", "15.2F.C.5", "15.2F.C.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1044,10 +1166,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Review Objective-C headers, publish a complete generation, reject stale inputs and interruptions, compare relocated outputs and exercise an offline consumer with allocation failures.",
-      "command": ["{python}", "-B", "tests/harness/native_objc_binding_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/bindings.json"]
+      "command": ["{python}", "-B", "tests/platform/apple/native_objc_binding_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/bindings.json"]
     },
     {
       "id": "native-objc-ownership",
+      "topics": ["interop"],
       "subsystem": "package-owned native resources",
       "rules": ["15.2F.D.1", "15.2F.D.2", "15.2F.D.3", "15.2F.D.4", "15.2F.D.5", "15.2F.D.6", "15.2F.D.7"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1055,10 +1178,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Check generated retained, copied, transferred and initialized owners, byte snapshots, cancellation, stale views and independent object and allocation balances.",
-      "command": ["{python}", "-B", "tests/harness/native_objc_ownership_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/owners.json"]
+      "command": ["{python}", "-B", "tests/platform/apple/native_objc_ownership_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/owners.json"]
     },
     {
       "id": "native-objc-delegates",
+      "topics": ["interop"],
       "subsystem": "package-owned native resources",
       "rules": ["15.2F.E.1", "15.2F.E.2", "15.2F.E.3", "15.2F.E.4", "15.2F.E.5", "15.2F.E.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1066,10 +1190,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Compare inherited dispatch, protocol requirements and native-only delegate registration, replacement and teardown with independent controls.",
-      "command": ["{python}", "-B", "tests/harness/native_objc_delegate_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/delegates.json"]
+      "command": ["{python}", "-B", "tests/platform/apple/native_objc_delegate_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/delegates.json"]
     },
     {
       "id": "native-objc-blocks",
+      "topics": ["interop"],
       "subsystem": "package-owned native resources",
       "rules": ["15.2F.F.1", "15.2F.F.2", "15.2F.F.3", "15.2F.F.4", "15.2F.F.5", "15.2F.F.6", "15.2F.F.7", "15.2F.G.1", "15.2F.G.2", "15.2F.G.3", "15.2F.G.4", "15.2F.G.5", "15.2F.G.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1077,10 +1202,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Verify native replies, copied block notifications, wrong threads, delayed disarm, cancellation, shutdown and allocation failures.",
-      "command": ["{python}", "-B", "tests/harness/native_objc_final_tests.py", "--compiler", "{compiler}", "--suite", "blocks", "--report", "{scratch}/blocks.json"]
+      "command": ["{python}", "-B", "tests/platform/apple/native_objc_final_tests.py", "--compiler", "{compiler}", "--suite", "blocks", "--report", "{scratch}/blocks.json"]
     },
     {
       "id": "native-objc-frameworks",
+      "topics": ["interop"],
       "subsystem": "package-owned native resources",
       "rules": ["15.2F.H.1", "15.2F.H.2", "15.2F.H.3", "15.2F.H.4", "15.2F.H.5", "15.2F.H.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1088,10 +1214,11 @@
       "cost": "minutes",
       "tier": "hardware",
       "expected": "Compare offscreen AppKit, Foundation and hardware Metal on the Mac, and portable CPU controls elsewhere. No visible window.",
-      "command": ["{python}", "-B", "tests/harness/native_objc_final_tests.py", "--compiler", "{compiler}", "--suite", "frameworks", "--report", "{scratch}/frameworks.json"]
+      "command": ["{python}", "-B", "tests/platform/apple/native_objc_final_tests.py", "--compiler", "{compiler}", "--suite", "frameworks", "--report", "{scratch}/frameworks.json"]
     },
     {
       "id": "native-objc-ordinary",
+      "topics": ["interop"],
       "subsystem": "package-owned native resources",
       "rules": ["15.2F.I.1", "15.2F.I.2", "15.2F.I.3", "15.2F.I.4", "15.2F.I.5", "15.2F.I.6", "15.2F.I.7"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1099,10 +1226,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Exercise the frozen eleven operations, allocation ledger, release inspection and matched performance budgets.",
-      "command": ["{python}", "-B", "tests/harness/native_objc_final_tests.py", "--compiler", "{compiler}", "--suite", "ordinary", "--report", "{scratch}/ordinary.json"]
+      "command": ["{python}", "-B", "tests/platform/apple/native_objc_final_tests.py", "--compiler", "{compiler}", "--suite", "ordinary", "--report", "{scratch}/ordinary.json"]
     },
     {
       "id": "native-objc-dispatch",
+      "topics": ["interop"],
       "subsystem": "package-owned native resources",
       "rules": ["15.2F.B.1", "15.2F.B.2", "15.2F.B.3", "15.2F.B.4", "15.2F.B.5", "15.2F.B.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1110,10 +1238,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Compare six reviewed typed calls with a fresh reference, independent C and a relocated Meo project. Reject unsafe calls, contain exceptions and verify balanced lifetime counters on every exit.",
-      "command": ["{python}", "-B", "tests/harness/native_objc_dispatch_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/dispatch.json"]
+      "command": ["{python}", "-B", "tests/platform/apple/native_objc_dispatch_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/dispatch.json"]
     },
     {
       "id": "native-objc-baseline",
+      "topics": ["interop"],
       "subsystem": "package-owned native resources",
       "rules": ["15.2F.A.1", "15.2F.A.2", "15.2F.A.3", "15.2F.A.4", "15.2F.A.5", "15.2F.A.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1121,10 +1250,11 @@
       "cost": "seconds",
       "tier": "matrix",
       "expected": "Check the frozen selector list, C controls and clean badge exports, then compare Clang calls and runtime encodings on Apple arm64",
-      "command": ["{python}", "-B", "tests/harness/native_objc_baseline.py", "--compiler", "{compiler}", "--report", "{scratch}/objc-abi.json"]
+      "command": ["{python}", "-B", "tests/platform/apple/native_objc_baseline.py", "--compiler", "{compiler}", "--report", "{scratch}/objc-abi.json"]
     },
     {
       "id": "native-objc-projects",
+      "topics": ["interop"],
       "subsystem": "package-owned native resources",
       "rules": ["15.2F.1", "15.2F.2", "15.2F.3", "15.2F.4", "15.2F.5", "15.2F.6", "15.2F.A.1"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1132,10 +1262,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Compare the portable C control and Mac Objective-C badge through independent C and relocated Meo callers, inject owner failures, verify zero resource balances and preserve previous products",
-      "command": ["{python}", "-B", "tests/harness/native_objc_project_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/badge.json"]
+      "command": ["{python}", "-B", "tests/platform/apple/native_objc_project_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/badge.json"]
     },
     {
       "id": "native-archive-expansion",
+      "topics": ["interop"],
       "subsystem": "native archive capture and linking",
       "rules": ["15.2E.1A", "15.2E.1B", "15.2E.1C", "15.2E.1D", "15.2E.1F"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1143,10 +1274,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Relocate a consumer, verify lazy selection across equivalent archive layouts, reject invalid members, preserve output and repair",
-      "command": ["{python}", "-B", "tests/harness/native_archive_expansion_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/expanded.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_archive_expansion_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/expanded.json"]
     },
     {
       "id": "native-bitcode-archives",
+      "topics": ["interop"],
       "subsystem": "offline native author tooling",
       "rules": ["15.2E.1E", "15.2E.1F"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1154,10 +1286,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Verify mixed bitcode and reviewed native members through independent C and Meo callers and inject conversion failures",
-      "command": ["{python}", "-B", "tests/harness/native_bitcode_archive_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/mixed.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_bitcode_archive_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/mixed.json"]
     },
     {
       "id": "native-bitcode-preparation",
+      "topics": ["interop"],
       "subsystem": "offline native author tooling",
       "rules": ["15.2E.1", "15.2E.2", "15.2E.3", "15.2E.4", "15.2E.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1165,10 +1298,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Check the original IR profile, convert captured bytes, inspect native providers and recover from failed or interrupted preparation",
-      "command": ["{python}", "-B", "tests/harness/native_bitcode_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/bitcode.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_bitcode_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/bitcode.json"]
     },
     {
       "id": "native-bitcode-projects",
+      "topics": ["interop"],
       "subsystem": "native archive linking",
       "rules": ["15.2E.1", "15.2E.4", "15.2E.5", "15.2E.6", "15.2E.1E", "15.2E.1F"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1176,10 +1310,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Compare native and prepared C providers, exports, arithmetic and floating point in relocated offline applications and C clients",
-      "command": ["{python}", "-B", "tests/harness/native_bitcode_project_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/bitcode-projects.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_bitcode_project_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/bitcode-projects.json"]
     },
     {
       "id": "native-thin-review",
+      "topics": ["interop"],
       "subsystem": "native package review",
       "rules": ["15.2D.1", "15.2D.2", "15.2D.3", "15.2E.1B", "15.2E.1C"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1187,10 +1322,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Pin the selected archive and external members, detect drift after relocation and preserve outputs on failure",
-      "command": ["{python}", "-B", "tests/harness/native_thin_review_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_thin_review_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-thin-parser",
+      "topics": ["interop"],
       "subsystem": "native archive reader",
       "rules": ["15.2D.2", "15.2D.4", "15.2D.6", "15.2E.1A", "15.2E.1B", "15.2E.1C", "15.2E.1D", "15.2E.1F"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1198,10 +1334,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Check truncation, nesting and logical offsets, inject host and staging failures, retry with zero tracked buffers, handles or mappings",
-      "command": ["{python}", "-B", "tests/harness/native_contract_probe.py", "--cc", "{cc}", "--thin"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_contract_probe.py", "--cc", "{cc}", "--thin"]
     },
     {
       "id": "macos-thin-archive-projects",
+      "topics": ["platform"],
       "subsystem": "macOS archive linking",
       "rules": ["15.2D.1", "15.2D.2", "15.2D.4", "15.2D.5"],
       "targets": ["macOS"],
@@ -1209,10 +1346,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Compare ordinary and thin archives, reject malformed members and verify capture, lazy linking and rollback in all output modes",
-      "command": ["{python}", "-B", "tests/harness/native_archive_project_tests.py", "--thin", "--compiler", "{compiler}", "--report", "{scratch}/thin.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_archive_project_tests.py", "--thin", "--compiler", "{compiler}", "--report", "{scratch}/thin.json"]
     },
     {
       "id": "macos-thin-archive-origin",
+      "topics": ["platform"],
       "subsystem": "macOS archive linking",
       "rules": ["15.2D.4", "15.2D.6"],
       "targets": ["macOS"],
@@ -1220,10 +1358,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Fail member capture and staging, cancel before publication and check all tracked allocations, descriptors and output repairs",
-      "command": ["{python}", "-B", "tests/harness/run_macos_package_tests.py", "--thin-archive-only", "--compiler", "{compiler}", "--cc", "/usr/bin/clang", "--reference-cc", "/usr/bin/clang"]
+      "command": ["{python}", "-B", "tests/platform/apple/run_macos_package_tests.py", "--thin-archive-only", "--compiler", "{compiler}", "--cc", "/usr/bin/clang", "--reference-cc", "/usr/bin/clang"]
     },
     {
       "id": "macos-archive-origin",
+      "topics": ["platform"],
       "subsystem": "macOS archive linking",
       "rules": ["15.2A.1", "15.2A.2", "15.2A.3", "15.2A.7"],
       "targets": ["macOS"],
@@ -1231,10 +1370,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Reject a competing definition or modified input, reap an interrupted link, preserve artifacts and release all tracked resources",
-      "command": ["{python}", "-B", "tests/harness/run_macos_package_tests.py", "--archive-only", "--compiler", "{compiler}", "--cc", "/usr/bin/clang", "--reference-cc", "/usr/bin/clang"]
+      "command": ["{python}", "-B", "tests/platform/apple/run_macos_package_tests.py", "--archive-only", "--compiler", "{compiler}", "--cc", "/usr/bin/clang", "--reference-cc", "/usr/bin/clang"]
     },
     {
       "id": "native-framework-projects",
+      "topics": ["interop"],
       "subsystem": "native packages and editor analysis",
       "rules": ["15.2B.1", "15.2B.2", "15.2B.3", "15.2B.5", "15.2B.7", "15.2C.1", "15.2C.4", "15.2C.5"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1242,10 +1382,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Render four pixels, verify shared providers, SDK selection, direct and umbrella bindings, debug UUIDs and rollback on macOS",
-      "command": ["{python}", "-B", "tests/harness/native_framework_project_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/frameworks.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_framework_project_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/frameworks.json"]
     },
     {
       "id": "macos-framework-archive-origin",
+      "topics": ["platform"],
       "subsystem": "macOS archive linking",
       "rules": ["15.2B.1", "15.2B.2", "15.2B.3", "15.2B.4", "15.2B.6", "15.2C.2", "15.2C.3", "15.2C.4", "15.2C.6"],
       "targets": ["macOS"],
@@ -1253,10 +1394,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Check SDK slices, embedded libraries and diagnostics, cancel staging and linking and unwind allocation and read failures",
-      "command": ["{python}", "-B", "tests/harness/run_macos_package_tests.py", "--framework-archive-only", "--compiler", "{compiler}", "--cc", "/usr/bin/clang", "--reference-cc", "/usr/bin/clang"]
+      "command": ["{python}", "-B", "tests/platform/apple/run_macos_package_tests.py", "--framework-archive-only", "--compiler", "{compiler}", "--cc", "/usr/bin/clang", "--reference-cc", "/usr/bin/clang"]
     },
     {
       "id": "native-unit-command-length",
+      "topics": ["interop"],
       "subsystem": "native package driver",
       "rules": ["15.2.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1264,10 +1406,11 @@
       "cost": "seconds",
       "tier": "matrix",
       "expected": "Four real units print 9 and Clang parses 384 dry-run inputs without leaving staging files",
-      "command": ["{python}", "-B", "tests/harness/native_unit_length.py", "--compiler", "{compiler}", "--report", "{scratch}/unit-length.json"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_unit_length.py", "--compiler", "{compiler}", "--report", "{scratch}/unit-length.json"]
     },
     {
       "id": "native-bind",
+      "topics": ["interop"],
       "subsystem": "installed native author",
       "rules": ["16.8.1", "16.8.2", "16.8.3", "16.8.4", "16.8.5", "16.8.6", "16.8.7", "16.8.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1275,10 +1418,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Relocated author and consumer without Python on PATH, exact generated files, rollback and zero live resources.",
-      "command": ["{python}", "-B", "tests/harness/native_bind_tests.py", "--compiler", "{compiler}", "--inputs", "{dist}", "--report", "{scratch}/native-bind.json"]
+      "command": ["{python}", "-B", "tests/interop/bindings/native_bind_tests.py", "--compiler", "{compiler}", "--inputs", "{dist}", "--report", "{scratch}/native-bind.json"]
     },
     {
       "id": "native-publication",
+      "topics": ["interop"],
       "subsystem": "offline package delivery",
       "rules": ["15.11.1", "15.11.2", "15.11.3", "15.11.4", "15.11.5"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1286,10 +1430,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Byte-identical reviewed archives in relocated roots, interruption recovery and offline project consumers. Desktop and sanitizer probes require explicit flags.",
-      "command": ["{python}", "-B", "tests/harness/native_publication_tests.py", "--compiler", "{compiler}", "--inputs", "{dist}", "--output", "{scratch}/verified"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_publication_tests.py", "--compiler", "{compiler}", "--inputs", "{dist}", "--output", "{scratch}/verified"]
     },
     {
       "id": "native-replies",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["15.10.1", "15.10.2", "15.10.3"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1297,10 +1442,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Compare fixed replies and bounded native snapshots with Meo-controlled stepping, cancellation, throws and allocation failures. Require balanced handles and zero live tracked bytes.",
-      "command": ["{python}", "-B", "tests/harness/native_reply_tests.py", "--compiler", "{compiler}", "--sqlite", "{dist}/sqlite-amalgamation-3550000.zip", "--if-available", "--report", "{scratch}/replies.json"]
+      "command": ["{python}", "-B", "tests/interop/replies/native_reply_tests.py", "--compiler", "{compiler}", "--sqlite", "{dist}/sqlite-amalgamation-3550000.zip", "--if-available", "--report", "{scratch}/replies.json"]
     },
     {
       "id": "native-sync",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["16.6.1", "16.6.2", "16.6.3", "16.6.4", "16.6.5", "16.6.6", "16.6.7", "16.6.7a", "16.6.7b", "16.6.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1308,10 +1454,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Compare handwritten and generated SQLite replies, diagnostics, call scope, scheduler isolation and cleanup before propagation.",
-      "command": ["{python}", "-B", "tests/harness/native_sync_tests.py", "--compiler", "{compiler}", "--sqlite", "{dist}/sqlite-amalgamation-3550000.zip", "--report", "{scratch}/sync.json"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_sync_tests.py", "--compiler", "{compiler}", "--sqlite", "{dist}/sqlite-amalgamation-3550000.zip", "--report", "{scratch}/sync.json"]
     },
     {
       "id": "native-bundle",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["16.7.1", "16.7.2", "16.7.3", "16.7.4", "16.7.5", "16.7.6", "16.7.7", "16.7.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1319,10 +1466,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Compare locked handwritten and generated native plans, delivery, rollback and consumers from relocated installations.",
-      "command": ["{python}", "-B", "tests/harness/native_bundle_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/bundle.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_bundle_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/bundle.json"]
     },
     {
       "id": "native-scalar-replies",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["16.6A.1", "16.6A.2", "16.6A.3", "16.6A.4", "16.6A.5"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1330,10 +1478,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Run all 144 scalar reply pairs, verify exact C types, Unicode guards, diagnostics, rollback and zero live bytes.",
-      "command": ["{python}", "-B", "tests/harness/native_scalar_reply_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/scalar.json"]
+      "command": ["{python}", "-B", "tests/interop/replies/native_scalar_reply_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/scalar.json"]
     },
     {
       "id": "native-ordered-replies",
+      "topics": ["interop"],
       "subsystem": "compiler and native author tooling",
       "rules": ["17.1.1", "17.1.2", "17.1.3", "17.1.4", "17.1.5", "17.1.6", "17.1.7", "17.1.8", "17.2.1", "17.2.2", "17.2.3", "17.2.4", "17.2.5", "17.2.6", "17.2.7", "17.2.8", "17.3.1", "17.3.2", "17.3.3", "17.3.4", "17.3.5", "17.3.6", "17.3.7", "17.3.8", "17.4.1", "17.4.2", "17.4.3", "17.4.4", "17.4.5", "17.4.6", "17.4.7", "17.4.8", "17.5.1", "17.5.2", "17.5.3", "17.5.4", "17.5.5", "17.5.6", "17.5.7", "17.5.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1341,10 +1490,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Check ordered callbacks, by-value records, UTF-8 copies, snapshots, weak IDs, rollback and every allocation failure.",
-      "command": ["{python}", "-B", "tests/harness/native_ordered_reply_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/ordered.json"]
+      "command": ["{python}", "-B", "tests/interop/replies/native_ordered_reply_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/ordered.json"]
     },
     {
       "id": "phase20-baseline",
+      "topics": ["interop"],
       "subsystem": "binding author reference",
       "rules": ["20.1"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1352,10 +1502,11 @@
       "cost": "seconds",
       "tier": "manual",
       "expected": "14 command errors, help, known support output and negative controls",
-      "command": ["{python}", "-B", "tests/harness/phase20_baseline.py", "--compiler", "{compiler}", "--report", "dist/phase20/reference.json"]
+      "command": ["{python}", "-B", "tests/stdlib/packages/installed_packages_baseline.py", "--compiler", "{compiler}", "--report", "dist/phase20/reference.json"]
     },
     {
       "id": "phase21-distribution",
+      "topics": ["tooling"],
       "subsystem": "native author tool",
       "rules": ["21.14"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1363,10 +1514,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Fingerprint, extract, run samples, reject stale reviews and restore the previous installation",
-      "command": ["{python}", "-B", "tests/harness/phase21_distribution.py", "--compiler", "{compiler}", "--reference", "reference", "--inputs", "dist"]
+      "command": ["{python}", "-B", "tests/interop/author/bind_distribution.py", "--compiler", "{compiler}", "--reference", "reference", "--inputs", "dist"]
     },
     {
       "id": "phase21-scratch",
+      "topics": ["tooling"],
       "subsystem": "native author tool",
       "rules": ["21.14"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1374,10 +1526,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Single and persistent allocation denial with zero live bytes, no abandoned scratch and retry",
-      "command": ["{python}", "-B", "tests/harness/phase21_scratch.py", "--compiler", "{compiler}", "--probe", "{scratch}/matrix/tracked_release", "--inputs", "dist"]
+      "command": ["{python}", "-B", "tests/interop/author/bind_scratch.py", "--compiler", "{compiler}", "--probe", "{scratch}/matrix/tracked_release", "--inputs", "dist"]
     },
     {
       "id": "phase21-bootstrap",
+      "topics": ["tooling"],
       "subsystem": "native author tool",
       "rules": ["21.14"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1385,10 +1538,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Isolated candidate build, atomic replacement rollback and consumer",
-      "command": ["{python}", "-B", "tests/harness/phase21_bootstrap.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/author/bind_bootstrap.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase21-package",
+      "topics": ["tooling"],
       "subsystem": "native author tool",
       "rules": ["21.11"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1396,10 +1550,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Checked generated package, deterministic archive, failed publication and retry",
-      "command": ["{python}", "-B", "tests/harness/phase21_package.py", "--compiler", "{compiler}", "--candidate", "development/meo-bind"]
+      "command": ["{python}", "-B", "tests/interop/author/bind_package.py", "--compiler", "{compiler}", "--candidate", "development/meo-bind"]
     },
     {
       "id": "phase21-metrics",
+      "topics": ["tooling"],
       "subsystem": "native author tool",
       "rules": ["21.13"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1407,10 +1562,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Paired startup, support and header timings with matching uninstrumented outputs",
-      "command": ["{python}", "-B", "tests/harness/phase21_metrics.py", "--compiler", "{compiler}", "--reference", "reference", "--candidate", "development/meo-bind"]
+      "command": ["{python}", "-B", "tests/interop/author/bind_metrics.py", "--compiler", "{compiler}", "--reference", "reference", "--candidate", "development/meo-bind"]
     },
     {
       "id": "phase21-release",
+      "topics": ["tooling"],
       "subsystem": "native author tool",
       "rules": ["21.12"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1418,10 +1574,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Independent receipt verification and relocated content rejection",
-      "command": ["{python}", "-B", "tests/harness/phase21_release.py", "--compiler", "{compiler}", "--reference", "reference", "--candidate", "development/meo-bind"]
+      "command": ["{python}", "-B", "tests/interop/author/bind_release.py", "--compiler", "{compiler}", "--reference", "reference", "--candidate", "development/meo-bind"]
     },
     {
       "id": "phase21-samples",
+      "topics": ["tooling"],
       "subsystem": "native author tool",
       "rules": ["21.13"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1429,10 +1586,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Offline database, canvas and widgets consumer checks with pinned inputs",
-      "command": ["{python}", "-B", "tests/harness/phase21_samples.py", "--compiler", "{compiler}", "--candidate", "development/meo-bind", "--inputs", "dist"]
+      "command": ["{python}", "-B", "tests/interop/author/bind_samples.py", "--compiler", "{compiler}", "--candidate", "development/meo-bind", "--inputs", "dist"]
     },
     {
       "id": "phase21-rules",
+      "topics": ["tooling"],
       "subsystem": "native author tool",
       "rules": ["21.5", "21.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1440,10 +1598,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Declaration groups, adapter previews, private call plans, review rollback and zero tracked allocations",
-      "command": ["{python}", "-B", "tests/harness/phase21_rules.py", "--compiler", "{compiler}", "--reference", "reference", "--candidate", "development/meo-bind"]
+      "command": ["{python}", "-B", "tests/interop/author/bind_rules.py", "--compiler", "{compiler}", "--reference", "reference", "--candidate", "development/meo-bind"]
     },
     {
       "id": "phase21-commands",
+      "topics": ["tooling"],
       "subsystem": "native author tool",
       "rules": ["21.5", "21.6", "21.7", "21.8", "21.9", "21.10"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1451,10 +1610,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Clang reports, lifetime reviews and rejection, scalar generation, constant assertions, native pins, archive traversal and image rollback",
-      "command": ["{python}", "-B", "tests/harness/phase21_commands.py", "--compiler", "{compiler}", "--reference", "reference", "--candidate", "development/meo-bind"]
+      "command": ["{python}", "-B", "tests/interop/author/bind_commands.py", "--compiler", "{compiler}", "--reference", "reference", "--candidate", "development/meo-bind"]
     },
     {
       "id": "phase21-host",
+      "topics": ["tooling"],
       "subsystem": "native author tool",
       "rules": ["21.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1462,10 +1622,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Child capture, scoped interrupts, descendant cleanup, private workspace and verified publication",
-      "command": ["{python}", "-B", "tests/harness/phase21_host.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/author/bind_host.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase21-documents",
+      "topics": ["tooling"],
       "subsystem": "native author tool",
       "rules": ["21.2", "21.3"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1473,10 +1634,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Relocation, document traversal, exact numeric boundaries, receipt identity and cleanup",
-      "command": ["{python}", "-B", "tests/harness/phase21_documents.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/author/bind_documents.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase21-candidate",
+      "topics": ["tooling"],
       "subsystem": "native author tool",
       "rules": ["21.1", "21.2"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1484,10 +1646,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Locked candidate, differential support output, C consumer and allocation denial",
-      "command": ["{python}", "-B", "tests/harness/phase21_candidate.py", "--compiler", "{compiler}", "--reference", "dist/phase21/reference", "--generated", "dist/phase21/reference-build", "--inputs", "dist", "--out", "dist/phase21/candidate"]
+      "command": ["{python}", "-B", "tests/interop/author/bind_candidate.py", "--compiler", "{compiler}", "--reference", "dist/phase21/reference", "--generated", "dist/phase21/reference-build", "--inputs", "dist", "--out", "dist/phase21/candidate"]
     },
     {
       "id": "phase20-foundations",
+      "topics": ["stdlib"],
       "subsystem": "standard packages",
       "rules": ["20.2", "20.3", "20.4", "20.5", "20.6", "20.7", "20.8", "20.9", "20.10", "20.11", "20.12", "20.13"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1495,10 +1658,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Installed projects, checked ownership, deterministic artifacts, rejection and rollback",
-      "command": ["{python}", "-B", "tests/harness/phase20_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/stdlib/packages/installed_packages_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase22-wave-a",
+      "topics": ["stdlib"],
       "subsystem": "standard packages",
       "rules": ["22.1", "22.2", "22.3", "22.4", "22.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1506,10 +1670,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Installed debug and release projects, time and byte vectors, allocation denial and zero live allocations",
-      "command": ["{python}", "-B", "tests/harness/phase22_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/stdlib/utilities/codec_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase22-wave-b",
+      "topics": ["stdlib"],
       "subsystem": "standard packages",
       "rules": ["22.6", "22.7", "22.10", "22.11", "22.12", "22.13"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1517,10 +1682,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Installed debug and release projects, decimal vectors, documents, CLI, assertions and logs, allocation denial and zero live allocations",
-      "command": ["{python}", "-B", "tests/harness/phase22b_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/stdlib/utilities/logging_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase24b-offline",
+      "topics": ["stdlib"],
       "subsystem": "standard packages",
       "rules": ["24B.1", "24B.2", "24B.3", "24B.4", "24B.5"],
       "targets": ["Linux", "macOS"],
@@ -1528,10 +1694,12 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "WebSocket byte oracle, debug/release parity, legacy digest failures and zero live tracked bytes",
-      "command": ["{python}", "-B", "tests/harness/phase24_tests.py", "--compiler", "{compiler}", "--offline", "--sanitize"]
+      "command": ["{python}", "-B", "tests/stdlib/network/loopback_tests.py", "--compiler", "{compiler}", "--offline", "--sanitize"]
     },
     {
       "id": "phase24-services",
+      "topics": ["stdlib"],
+      "gate": "live-tcp",
       "subsystem": "standard packages",
       "rules": ["24.1", "24.2", "24.3", "24.4", "24.5", "24.6", "24.7", "24.8", "24.9", "24.10", "24A.1", "24A.2", "24A.3", "24A.4", "24A.5", "24A.6", "24A.7", "24B.5", "24B.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1539,10 +1707,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Bounded networking, TLS rejection, failure injection, runtime loading and balanced transport resources",
-      "command": ["{python}", "-B", "tests/harness/phase24_tests.py", "--compiler", "{compiler}", "--loopback"]
+      "command": ["{python}", "-B", "tests/stdlib/network/loopback_tests.py", "--compiler", "{compiler}", "--loopback"]
     },
     {
       "id": "phase23-usability",
+      "topics": ["language", "ownership", "stdlib"],
       "subsystem": "language and ownership",
       "rules": ["23.1", "23.2", "23.3", "23.4", "23.5", "23.6", "23.7", "23.8", "23.9", "23.10"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1550,10 +1719,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Installed projects, CLI and LSP diagnostics, ABI headers, offline resources and allocation denial",
-      "command": ["{python}", "-B", "tests/harness/phase23_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/stdlib/packages/library_projects_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "phase22-wave-c",
+      "topics": ["stdlib"],
       "subsystem": "standard packages",
       "rules": ["22.5", "22.9", "22.14"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1561,10 +1731,11 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Installed debug and release projects, value algorithms, buffered files, pipes, compile-only socket, staged allocation profiles and utility, allocation denial and zero live allocations",
-      "command": ["{python}", "-B", "tests/harness/phase22c_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/stdlib/utilities/algorithms_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "final-values",
+      "topics": ["language", "expressions"],
       "subsystem": "compiler and editor",
       "rules": ["19A"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1572,10 +1743,12 @@
       "cost": "minutes",
       "tier": "manual",
       "expected": "Final declarations, cross-package reads, rejection and allocation denial",
-      "command": ["{python}", "-B", "tests/harness/final_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/language/variables/final_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-practical-baseline",
+      "topics": ["interop"],
+      "gate": "historical",
       "subsystem": "compiler and native author tooling",
       "rules": ["19.1.1", "19.2.1"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1583,10 +1756,11 @@
       "cost": "seconds",
       "tier": "manual",
       "expected": "Compare ordinary and rejected synchronous reductions and account for a copied frame.",
-      "command": ["{python}", "-B", "tests/harness/native_practical_tests.py", "--compiler", "{compiler}", "--baseline"]
+      "command": ["{python}", "-B", "tests/interop/practical.py", "--compiler", "{compiler}", "--baseline"]
     },
     {
       "id": "native-practical",
+      "topics": ["interop"],
       "subsystem": "compiler and native author tooling",
       "rules": ["19.1", "19.2"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1594,10 +1768,11 @@
       "cost": "seconds",
       "tier": "manual",
       "expected": "Compare ordinary and admitted synchronous reductions and account for copied and borrowed frames.",
-      "command": ["{python}", "-B", "tests/harness/native_practical_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/practical.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-reply-lifetime",
+      "topics": ["interop"],
       "subsystem": "compiler and native author tooling",
       "rules": ["18.4B.5", "18.4D.5", "18.5.1", "18.5.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1605,10 +1780,11 @@
       "cost": "seconds",
       "tier": "matrix",
       "expected": "Recheck weak arguments after receiver expiry and reject invalid final scalars and arithmetic overflow.",
-      "command": ["{python}", "-B", "tests/harness/native_reply_lifetime_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/replies/native_reply_lifetime_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-reply-layout",
+      "topics": ["interop"],
       "subsystem": "compiler and native author tooling",
       "rules": ["18.2.1", "18.2.3", "18.2.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1616,10 +1792,11 @@
       "cost": "seconds",
       "tier": "matrix",
       "expected": "Check nested records, aggregate layout caps, stack use and header drift.",
-      "command": ["{python}", "-B", "tests/harness/native_reply_layout_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/layout.json"]
+      "command": ["{python}", "-B", "tests/interop/replies/native_reply_layout_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/layout.json"]
     },
     {
       "id": "native-reply-tools",
+      "topics": ["interop"],
       "subsystem": "compiler and native author tooling",
       "rules": ["18.9.3", "18.9.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1627,10 +1804,11 @@
       "cost": "seconds",
       "tier": "matrix",
       "expected": "Check closure references, repair and signature help in a real callback project.",
-      "command": ["{python}", "-B", "tests/harness/native_reply_tools_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/replies/native_reply_tools_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-reply-text",
+      "topics": ["interop"],
       "subsystem": "compiler and native author tooling",
       "rules": ["18.4C.2", "18.4C.3", "18.4C.4", "18.4C.5"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1638,10 +1816,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Verify text-only record snapshots, field order, early source release and failure cleanup.",
-      "command": ["{python}", "-B", "tests/harness/native_reply_text_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/text.json"]
+      "command": ["{python}", "-B", "tests/interop/replies/native_reply_text_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/text.json"]
     },
     {
       "id": "native-advanced-replies",
+      "topics": ["interop"],
       "subsystem": "compiler and native author tooling",
       "rules": ["18.1", "18.2", "18.3", "18.4A", "18.4B", "18.4C", "18.4D", "18.4E", "18.4F", "18.5", "18.6", "18.9"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1649,10 +1828,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Check expanded prototypes, budgets, typed snapshots, weak ID lifetimes and transactional replies under allocation failure.",
-      "command": ["{python}", "-B", "tests/harness/native_advanced_reply_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/advanced.json"]
+      "command": ["{python}", "-B", "tests/interop/replies/native_advanced_reply_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/advanced.json"]
     },
     {
       "id": "native-records",
+      "topics": ["interop"],
       "subsystem": "compiler and offline native author tooling",
       "rules": ["16.4.1", "16.4.1a", "16.4.1b", "16.4.2", "16.4.3", "16.4.3a", "16.4.4", "16.4.5", "16.4.6", "16.4.7", "16.4.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1660,10 +1840,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Compare handwritten imports, C target layout and generated bindings. Check precise diagnostics, complete rollback and zero final allocations.",
-      "command": ["{python}", "-B", "tests/harness/native_types_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/native-records.json"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_types_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/native-records.json"]
     },
     {
       "id": "native-fixed-fields",
+      "topics": ["interop"],
       "subsystem": "compiler and offline native author tooling",
       "rules": ["16.4.3b"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1671,10 +1852,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Check inline C arrays, independent value copies, bounds and narrowing cleanup, diagnostics, header drift and binding generation.",
-      "command": ["{python}", "-B", "tests/harness/native_fixed_fields_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/native-fixed-fields.json"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_fixed_fields_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/native-fixed-fields.json"]
     },
     {
       "id": "native-deferred",
+      "topics": ["interop"],
       "subsystem": "compiler and offline native author tooling",
       "rules": ["16.5.1", "16.5.2", "16.5.2a", "16.5.2b", "16.5.3", "16.5.4", "16.5.5", "16.5.6", "16.5.6a", "16.5.7", "16.5.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1682,10 +1864,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Compare direct and generated native staging, cancellation, final access, stale IDs and complete cleanup.",
-      "command": ["{python}", "-B", "tests/harness/native_deferred_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/native-deferred.json"]
+      "command": ["{python}", "-B", "tests/interop/events/native_deferred_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/native-deferred.json"]
     },
     {
       "id": "native-call-plans",
+      "topics": ["interop"],
       "subsystem": "offline native author tooling",
       "rules": ["16.3.1", "16.3.2", "16.3.3", "16.3.4", "16.3.5", "16.3.6", "16.3.7", "16.3.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1693,10 +1876,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Compare staged construction with the handwritten oracle, checked conversions, transfer, rollback, first errors, cancellation and allocation failures.",
-      "command": ["{python}", "-B", "tests/harness/native_call_plan_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/call-plans.json"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_call_plan_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/call-plans.json"]
     },
     {
       "id": "native-lvgl",
+      "topics": ["interop"],
       "subsystem": "independent native package",
       "rules": ["15.9.1", "15.9.2", "15.9.3", "15.9.4", "16.3.7", "16.3.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1704,10 +1888,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Verify the headless counter, stale clicks and tokens, recursive deletion, partial setup, cancellation, in-flight flush and rollback. Desktop presentation requires --desktop.",
-      "command": ["{python}", "-B", "tests/harness/native_lvgl_tests.py", "--compiler", "{compiler}", "--archive", "{dist}/phase15.1/upstream/lvgl.tar.gz", "--if-available", "--report", "{scratch}/lvgl.json"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_lvgl_tests.py", "--compiler", "{compiler}", "--archive", "{dist}/phase15.1/upstream/lvgl.tar.gz", "--if-available", "--report", "{scratch}/lvgl.json"]
     },
     {
       "id": "native-nuklear",
+      "topics": ["interop"],
       "subsystem": "independent native package",
       "rules": ["15.8.1", "15.8.2", "15.8.3", "15.8.4", "16.3.7", "16.3.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1715,10 +1900,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Headless counter, UTF-8 editor, pixels, cancellation, failure injection and rollback. Desktop presentation requires an explicit --desktop run.",
-      "command": ["{python}", "-B", "tests/harness/native_nuklear_tests.py", "--compiler", "{compiler}", "--header", "{dist}/phase15.1/inputs/nuklear.h", "--if-available", "--report", "{scratch}/nuklear.json"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_nuklear_tests.py", "--compiler", "{compiler}", "--header", "{dist}/phase15.1/inputs/nuklear.h", "--if-available", "--report", "{scratch}/nuklear.json"]
     },
     {
       "id": "native-event-registrations",
+      "topics": ["interop"],
       "subsystem": "offline native author tooling",
       "rules": ["16.2.1", "16.2.2", "16.2.3", "16.2.4", "16.2.5", "16.2.6", "16.2.7", "16.2.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1726,10 +1912,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Independent registration and dispatch, generation and budget limits, failed starts, cancellation, delayed acknowledgement, shutdown and library rejection.",
-      "command": ["{python}", "-B", "tests/harness/native_event_registration_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/event-registrations.json"]
+      "command": ["{python}", "-B", "tests/interop/events/native_event_registration_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/event-registrations.json"]
     },
     {
       "id": "native-event-queues",
+      "topics": ["interop"],
       "subsystem": "offline native author tooling",
       "rules": ["16.1.1", "16.1.2", "16.1.3", "16.1.4", "16.1.5", "16.1.6", "16.1.7", "16.1.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1737,10 +1924,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Configured FIFO, copied bytes and UTF-8, coalescing, limits, racing wake and teardown. Supply --widgets for LVGL.",
-      "command": ["{python}", "-B", "tests/harness/native_event_queue_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/event-queues.json"]
+      "command": ["{python}", "-B", "tests/interop/events/native_event_queue_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/event-queues.json"]
     },
     {
       "id": "native-generated-events",
+      "topics": ["interop"],
       "subsystem": "offline native author tooling",
       "rules": ["15.7.1", "15.7.2", "15.7.3", "15.7.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1748,10 +1936,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Verify copied FIFO delivery, stale rejection, overlap, failed start, cancellation and shutdown after the final native post with no live allocations",
-      "command": ["{python}", "-B", "tests/harness/native_events_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/generated-events.json"]
+      "command": ["{python}", "-B", "tests/interop/events/native_events_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/generated-events.json"]
     },
     {
       "id": "native-generated-resources",
+      "topics": ["interop"],
       "subsystem": "offline native author tooling",
       "rules": ["15.6.1", "15.6.2", "15.6.3", "15.6.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1759,10 +1948,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Check generated resource dependencies, conditional transfer, child invalidation, staged byte outputs, retained storage and zero live allocations after faults",
-      "command": ["{python}", "-B", "tests/harness/native_resources_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/generated-resources.json"]
+      "command": ["{python}", "-B", "tests/interop/resources/native_resources_tests.py", "--compiler", "{compiler}", "--report", "{scratch}/generated-resources.json"]
     },
     {
       "id": "native-package-generation",
+      "topics": ["interop"],
       "subsystem": "offline native author tooling",
       "rules": ["15.5.1", "15.5.2", "15.5.3", "15.5.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1770,10 +1960,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Validate and publish private declarations and C adapters, preserve previous package on failure and execute the generated SQLite control when staged",
-      "command": ["{python}", "-B", "tests/harness/native_generation_tests.py", "--compiler", "{compiler}", "--sqlite", "{dist}/sqlite-amalgamation-3550000.zip", "--if-available", "--report", "{scratch}/generated-sqlite.json"]
+      "command": ["{python}", "-B", "tests/interop/bindings/native_generation_tests.py", "--compiler", "{compiler}", "--sqlite", "{dist}/sqlite-amalgamation-3550000.zip", "--if-available", "--report", "{scratch}/generated-sqlite.json"]
     },
     {
       "id": "native-author-review",
+      "topics": ["interop"],
       "subsystem": "offline native author tooling",
       "rules": ["15.4.1", "15.4.2", "15.4.3", "15.4.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1781,10 +1972,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Verify per-slot ownership decisions, copy versus retention, release dependencies, upgrade diff and rollback",
-      "command": ["{python}", "-B", "tests/harness/native_author_tests.py", "--compiler", "{compiler}", "--inputs", "{dist}/phase15.1/inputs", "--if-available"]
+      "command": ["{python}", "-B", "tests/interop/bindings/native_author_tests.py", "--compiler", "{compiler}", "--inputs", "{dist}/phase15.1/inputs", "--if-available"]
     },
     {
       "id": "native-configured-headers",
+      "topics": ["interop"],
       "subsystem": "offline native author tooling",
       "rules": ["15.3.1", "15.3.2", "15.3.3", "15.3.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1792,10 +1984,11 @@
       "cost": "seconds",
       "tier": "matrix",
       "expected": "Discover only configured public symbols, verify target ABI, run reviewed project and preserve artifacts on rejection",
-      "command": ["{python}", "-B", "tests/harness/native_configured_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_configured_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-public-headers",
+      "topics": ["interop"],
       "subsystem": "offline native author tooling",
       "rules": ["15.1.1", "15.1.3", "15.1.4", "15.3.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1803,10 +1996,11 @@
       "cost": "seconds",
       "tier": "matrix",
       "expected": "Compare 31 pinned signatures and 16 additional workflow functions with configured discovery, skip only if headers are absent",
-      "command": ["{python}", "-B", "tests/harness/native_discovery_tests.py", "--compiler", "{compiler}", "--inputs", "{dist}/phase15.1/inputs", "--if-available", "--report", "{scratch}/headers.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_discovery_tests.py", "--compiler", "{compiler}", "--inputs", "{dist}/phase15.1/inputs", "--if-available", "--report", "{scratch}/headers.json"]
     },
     {
       "id": "native-delivery",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1814,10 +2008,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Two consumers, deterministic reviewed bindings, pin drift and atomic staging",
-      "command": ["{python}", "-B", "tests/harness/native_delivery_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_delivery_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-alias",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.5.2", "14.5.3"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1825,10 +2020,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Named tags, anonymous typedef chains, external names, collisions and rollback",
-      "command": ["{python}", "-B", "tests/harness/native_alias_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_alias_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-constants",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.5.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1836,10 +2032,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Target enumerators and integer macros, signedness, width, value and drift",
-      "command": ["{python}", "-B", "tests/harness/native_constants_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_constants_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-arrays",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.5.5"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1847,10 +2044,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Nested fixed arrays copied by value and layout drift rejected",
-      "command": ["{python}", "-B", "tests/harness/native_arrays_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_arrays_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-retained",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.6.1", "14.6.2", "14.6.3", "14.6.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1858,10 +2056,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Four scalar slots, barrier-controlled admission, close, drain and refund",
-      "command": ["{python}", "-B", "tests/harness/native_retained_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/events/native_retained_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-worker",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.6.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1869,10 +2068,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Offline worker and readiness cancellation, leases, release and stale completion",
-      "command": ["{python}", "-B", "tests/harness/native_worker_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/events/native_worker_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-curl",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.6.5", "14.6.7", "14.6.8", "15.10.1", "15.10.3"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1880,10 +2080,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Bounded C replies, local file, immediate callback rejection and rollback",
-      "command": ["{python}", "-B", "tests/harness/native_curl_tests.py", "--compiler", "{compiler}", "--require-real"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_curl_tests.py", "--compiler", "{compiler}", "--require-real"]
     },
     {
       "id": "native-adapters",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.5.7", "14.5.8", "14.6.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1891,10 +2092,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Event teardown, fixed C calls and contained C++ exceptions",
-      "command": ["{python}", "-B", "tests/harness/native_adapters_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/bindings/native_adapters_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-frozen-clients",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.5.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1902,10 +2104,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Original ABI v2 C and C++ clients against current exports",
-      "command": ["{python}", "-B", "tests/harness/native_frozen_clients.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/abi/native_frozen_clients.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-lifetimes",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.3", "14.5.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1913,10 +2116,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Checked handles, staged output, SQLite copies, busy close and resource flow",
-      "command": ["{python}", "-B", "tests/harness/native_lifetime_tests.py", "--compiler", "{compiler}", "--flow"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_lifetime_tests.py", "--compiler", "{compiler}", "--flow"]
     },
     {
       "id": "native-releases",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.3.9"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1924,10 +2128,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Consuming releases, cancellation and failure cleanup",
-      "command": ["{python}", "-B", "tests/fixtures/native_release_status_tests.py", "--compiler", "{compiler}", "--cc", "{cc}", "--no-sockets"]
+      "command": ["{python}", "-B", "tests/interop/resources/native_release_status_tests.py", "--compiler", "{compiler}", "--cc", "{cc}", "--no-sockets"]
     },
     {
       "id": "native-transfers",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.3.7"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1935,10 +2140,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Partial and duplicate outputs, immediate reuse and allocation cleanup",
-      "command": ["{python}", "-B", "tests/fixtures/native_transfer_outputs_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+      "command": ["{python}", "-B", "tests/interop/resources/native_transfer_outputs_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
     },
     {
       "id": "native-units",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.2.1"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1946,10 +2152,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Independent definitions, ABI mismatches and rollback",
-      "command": ["{python}", "-B", "tests/harness/native_unit_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_unit_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-providers",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.2.6"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1957,10 +2164,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Type header controls and prebuilt target, symbol and prototype checks",
-      "command": ["{python}", "-B", "tests/harness/native_binding_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/bindings/native_binding_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-unit-lifetimes",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.2.7"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1968,10 +2176,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Borrowed link inputs restored and no live allocations or temporary files",
-      "command": ["{python}", "-B", "tests/harness/native_contract_probe.py", "--cc", "{cc}"]
+      "command": ["{python}", "-B", "tests/interop/providers/native_contract_probe.py", "--cc", "{cc}"]
     },
     {
       "id": "native-unit-independence",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.2.7"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1979,10 +2188,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "Independent units and selective mixed providers in a library and application",
-      "command": ["{python}", "-B", "tests/fixtures/package_independence_tests.py", "--units-only", "--compiler", "{compiler}", "--cc", "{cc}"]
+      "command": ["{python}", "-B", "tests/stdlib/packages/package_independence_tests.py", "--units-only", "--compiler", "{compiler}", "--cc", "{cc}"]
     },
     {
       "id": "native-system-libraries",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.6.8", "15.1.3", "15.1.4"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -1990,10 +2200,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "SQLite scalar 42, failed prepare, copy and release counts, macOS SDK zlib, library and project output",
-      "command": ["{python}", "-B", "tests/harness/native_system_libraries.py", "--compiler", "{compiler}", "--report", "{scratch}/sqlite.json"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_system_libraries.py", "--compiler", "{compiler}", "--report", "{scratch}/sqlite.json"]
     },
     {
       "id": "native-real-packages",
+      "topics": ["interop"],
       "subsystem": "native packages",
       "rules": ["14.2.8", "14.6.8"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -2001,10 +2212,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "SQLite and zlib through an extracted distribution with host exclusions",
-      "command": ["{python}", "-B", "tests/harness/native_real_packages.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/interop/projects/native_real_packages.py", "--compiler", "{compiler}"]
     },
     {
       "id": "native-resource-flow",
+      "topics": ["interop"],
       "subsystem": "ownership",
       "rules": ["11.10", "native ownership"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -2012,10 +2224,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "PASS resource flow 91 diagnostics and 47 accepted cases",
-      "command": ["{python}", "tests/fixtures/native_resource_flow_tests.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "tests/interop/resources/native_resource_flow_tests.py", "--compiler", "{compiler}"]
     },
     {
       "id": "cli-status",
+      "topics": ["tooling"],
       "subsystem": "driver and runtime",
       "rules": ["CLI status", "allocation cleanup"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -2023,10 +2236,11 @@
       "cost": "minutes",
       "tier": "fault",
       "expected": "PASS CLI statuses and allocation failures",
-      "command": ["{python}", "tests/fixtures/cli_status_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+      "command": ["{python}", "tests/tooling/cli/cli_status_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
     },
     {
       "id": "package-builds",
+      "topics": ["tooling"],
       "subsystem": "packages",
       "rules": ["11.15", "provider identity", "atomic output"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -2034,10 +2248,11 @@
       "cost": "tens of minutes",
       "tier": "matrix",
       "expected": "PASS package builds and failure handling",
-      "command": ["{python}", "tests/fixtures/package_build_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+      "command": ["{python}", "tests/stdlib/packages/package_build_tests.py", "--compiler", "{compiler}", "--cc", "{cc}"]
     },
     {
       "id": "stdlib-distribution",
+      "topics": ["stdlib"],
       "subsystem": "distribution",
       "rules": ["11.17", "provider identity"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -2045,10 +2260,11 @@
       "cost": "minutes",
       "tier": "matrix",
       "expected": "PASS standard library distribution, package loading and rollback",
-      "command": ["{python}", "tests/harness/stdlib_distribution.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+      "command": ["{python}", "tests/stdlib/packages/stdlib_distribution.py", "--compiler", "{compiler}", "--cc", "{cc}"]
     },
     {
       "id": "class-copy-fault-sweep",
+      "topics": ["language", "classes", "memory"],
       "subsystem": "class copy",
       "rules": ["class copy", "allocation cleanup"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -2056,10 +2272,11 @@
       "cost": "tens of minutes",
       "tier": "fault",
       "expected": "PASS copy cases and zero final tracked bytes at every allocation site",
-      "command": ["{python}", "tests/harness/class_copy.py", "--compiler", "{compiler}", "--save", "{scratch}/class-copy"]
+      "command": ["{python}", "tests/language/classes/class_copy.py", "--compiler", "{compiler}", "--save", "{scratch}/class-copy"]
     },
     {
       "id": "generic-matrix",
+      "topics": ["language", "generics"],
       "subsystem": "generics",
       "rules": ["generic inference and constraints"],
       "targets": ["Windows", "Linux", "macOS"],
@@ -2067,10 +2284,11 @@
       "cost": "tens of minutes",
       "tier": "scale",
       "expected": "PASS generic matrix counts",
-      "command": ["{python}", "tests/harness/generic_matrix.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "tests/language/generics/generic_matrix.py", "--compiler", "{compiler}"]
     },
     {
       "id": "linux-cli-platform",
+      "topics": ["platform"],
       "subsystem": "platform driver",
       "rules": ["Linux host", "allocation cleanup"],
       "targets": ["Linux"],
@@ -2078,10 +2296,11 @@
       "cost": "tens of minutes",
       "tier": "platform",
       "expected": "PASS Linux CLI and native cleanup",
-      "command": ["{python}", "tests/harness/run_linux_cli_tests.py", "--clang", "/usr/bin/clang", "--cc", "/usr/bin/gcc"]
+      "command": ["{python}", "tests/platform/linux/run_linux_cli_tests.py", "--clang", "/usr/bin/clang", "--cc", "/usr/bin/gcc"]
     },
     {
       "id": "macos-cli-platform",
+      "topics": ["platform"],
       "subsystem": "platform driver",
       "rules": ["macOS host", "allocation cleanup"],
       "targets": ["macOS arm64"],
@@ -2089,10 +2308,11 @@
       "cost": "tens of minutes",
       "tier": "platform",
       "expected": "PASS macOS CLI tests",
-      "command": ["{python}", "tests/harness/run_macos_cli_tests.py", "--compiler", "{compiler}", "--clang", "/usr/bin/clang", "--cc", "/usr/bin/clang"]
+      "command": ["{python}", "tests/platform/apple/run_macos_cli_tests.py", "--compiler", "{compiler}", "--clang", "/usr/bin/clang", "--cc", "/usr/bin/clang"]
     },
     {
       "id": "android-platform",
+      "topics": ["platform"],
       "subsystem": "platform driver",
       "rules": ["Android targets", "NDK toolchain"],
       "targets": ["Android x86_64", "Android arm64"],
@@ -2100,7 +2320,139 @@
       "cost": "tens of minutes",
       "tier": "platform",
       "expected": "PASS Android feasibility and driver tests when KVM is available",
-      "command": ["{python}", "tests/harness/run_android_feasibility.py", "--help"]
+      "command": ["{python}", "tests/platform/android/run_android_feasibility.py", "--help"]
+    },
+    {
+      "id": "readiness-withdrawal",
+      "topics": ["concurrency", "memory"],
+      "subsystem": "deferred release",
+      "rules": ["deferred release"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang", "Linux ASan and UBSan"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS readiness withdrawal",
+      "command": ["{python}", "-B", "tests/concurrency/tasks/check_withdrawal.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "text-contains",
+      "topics": ["language", "stdlib"],
+      "subsystem": "counted UTF-8 and resolution",
+      "rules": ["counted UTF-8 and resolution"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang", "Linux ASan and UBSan"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS counted UTF-8",
+      "command": ["{python}", "-B", "tests/language/text/check_contains_runtime.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "text-fallback",
+      "topics": ["compiler"],
+      "subsystem": "Intrinsic fallback and output preservation",
+      "rules": ["text-fallback"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS Intrinsic fallback and output preservation",
+      "command": ["{python}", "-B", "tests/compiler/analysis/check_fallback.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "text-private-provider",
+      "topics": ["stdlib"],
+      "subsystem": "Private helper validation and restoration",
+      "rules": ["text-private-provider"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS Private helper validation and restoration",
+      "command": ["{python}", "-B", "tests/language/modules/check_private_dependency.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "text-declaration",
+      "topics": ["stdlib"],
+      "subsystem": "Typed declaration and output preservation",
+      "rules": ["text-declaration"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS Typed declaration and output preservation",
+      "command": ["{python}", "-B", "tests/language/text/check_contains_declaration.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "text-adapter",
+      "topics": ["stdlib"],
+      "subsystem": "Selected trim implementation and restoration",
+      "rules": ["text-adapter"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS Selected trim implementation and restoration",
+      "command": ["{python}", "-B", "tests/language/text/check_trim_replacement.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+    },
+    {
+      "id": "text-flow",
+      "topics": ["language"],
+      "subsystem": "Throw ordering and atomic flow",
+      "rules": ["text-flow"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS Throw ordering and atomic flow",
+      "command": ["{python}", "-B", "tests/language/control/check_flow.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+    },
+    {
+      "id": "text-owned",
+      "topics": ["ownership"],
+      "subsystem": "Tracked trim result ownership",
+      "rules": ["text-owned"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS Tracked trim result ownership",
+      "command": ["{python}", "-B", "tests/language/text/check_trim_owned.py", "--compiler", "{compiler}", "--cc", "{cc}"]
+    },
+    {
+      "id": "runtime-emissions",
+      "topics": ["runtime"],
+      "subsystem": "Runtime families, regenerated headers and emitted programs",
+      "rules": ["runtime-emissions"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS Runtime families, regenerated headers and emitted programs",
+      "command": ["{python}", "-B", "tests/compiler/analysis/frontend_runtime.py", "--compiler", "{compiler}", "--save", "{scratch}/emissions"]
+    },
+    {
+      "id": "resolved-program",
+      "topics": ["compiler"],
+      "subsystem": "Deterministic resolved program dumps",
+      "rules": ["resolved-program"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang", "select --id context-leaks in the same run"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS Deterministic resolved program dumps",
+      "command": ["{python}", "-B", "tests/compiler/analysis/frontend_program.py", "--probe", "{scratch}/context/compiler_context_probe.exe", "--save", "{scratch}/program"]
+    },
+    {
+      "id": "effect-diagnostics",
+      "topics": ["compiler"],
+      "subsystem": "Check-only and emitted effect diagnostics",
+      "rules": ["effect-diagnostics"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang", "select --id context-leaks in the same run"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS Check-only and emitted effect diagnostics",
+      "command": ["{python}", "-B", "tests/compiler/analysis/frontend_effects.py", "--compiler", "{compiler}", "--probe", "{scratch}/context/compiler_context_probe.exe", "--save", "{scratch}/effects"]
     }
   ]
 }

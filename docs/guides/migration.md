@@ -94,7 +94,7 @@ int64 read(Receiver<Row> v_rx) {
 
 Here zero is the application's fallback. Use a nullable result if zero is
 a valid ID that callers must distinguish from an empty channel. See the
-[project cases](../../tests/fixtures/phase32.json) for complete callers.
+[project cases](../../tests/language/semantic_rules.json) for complete callers.
 
 ## Identify the boundary before choosing a record
 
@@ -133,7 +133,7 @@ void apply(Cache w_cache, Row v_row) {
 Row read(Entry w_entry) { return Row(w_entry?.v_id ?? 0); }
 ```
 
-The [complete CLI example](../../tests/harness/struct_data_tests.py)
+The [complete CLI example](../../tests/language/records/struct_data_tests.py)
 sends a `Row` through a channel before calling `apply`. A `List<Row>`
 field in `Cache` would be invalid, as would `List<embed Entry>` in
 `Row`. Keep `Row` out of class method signatures and bodies as well.
@@ -151,7 +151,7 @@ update a manager from that reply. These top-level functions keep the
 database and UI objects on their respective sides of the channel.
 A method can still return the scalar or string needed to build a message.
 
-The [copy probe](../../tests/harness/phase30_8.py) keeps the original and
+The [copy probe](../../tests/language/records/record_copy.py) keeps the original and
 zero, one or four extra copies live together. It measures assignments
 without a send or receive. Windows x64 and WSL Linux x64 produced the same measurements.
 

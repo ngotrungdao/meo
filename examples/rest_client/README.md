@@ -57,7 +57,7 @@ Only use a common token when both destinations should receive it.
 From the repository root, replace `<compiler>` with the installed executable.
 
 ```text
-python -B tests/harness/phase26_rest.py --compiler <compiler>
+python -B tests/integration/database/database_rest.py --compiler <compiler>
 ```
 
 This creates a temporary project, checks and builds it, runs help and
@@ -66,10 +66,10 @@ TCP, append `--loopback` to test transfers. The harness creates a temporary
 localhost certificate using PowerShell 7 on Windows or OpenSSL on POSIX.
 It uses test credentials and two temporary servers on ephemeral ports.
 
-The [harness](../../tests/harness/phase26_rest.py) checks the received
+The [harness](../../tests/integration/database/database_rest.py) checks the received
 JSON and authorization header, exact binary output across HTTP chunks,
 certificate and hostname failures, redirects, size limits, truncation,
-timeouts and failed publication. The [recovery program](../../tests/fixtures/phase26/rest_recovery.meo)
+timeouts and failed publication. The [recovery program](../../tests/integration/database/database/rest_recovery.meo)
 shares the same exchange code. It confirms connection reuse, observes a
 stale socket and an interrupted upload, then checks that a new request
 works after each failure. The server counts upload prefixes and rejects

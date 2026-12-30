@@ -37,7 +37,7 @@ for lifecycle, error, and concurrency requirements.
 
 For Android, build this package with the Linux-hosted driver and an Android NDK
 API 35 backend, selecting `--target android-x86_64` or `--target android-arm64`.
-The [Android sandbox probe](../../tests/harness/run_android_sandbox_probe.py)
+The [Android sandbox probe](../../tests/platform/android/run_android_sandbox_probe.py)
 can package the resulting bundle in a disposable app, call it through JNI,
 check the result, and uninstall the app. Pass `--library-bundle` with the
 printed bundle directory, plus `--ndk`, `--sdk`, `--java-home`, `--adb`,

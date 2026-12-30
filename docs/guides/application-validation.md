@@ -106,10 +106,10 @@ The model owns mutable scratch space and must stay with one caller.
 ## Verification and findings
 
 ```text
-python -B tests/harness/phase26_data.py --compiler dist/meo.exe --data dist/data --gui applications/workbench/vendor
+python -B tests/integration/database/database_data.py --compiler dist/meo.exe --data dist/data --gui applications/workbench/vendor
 ```
 
-The [regression](../../tests/harness/phase26_data.py) builds release and
+The [regression](../../tests/integration/database/database_data.py) builds release and
 debug projects, checks persisted rows independently, compares known
 predictions and verifies the previous executable survives a bad build.
 Append `--live` only with explicit approval. It runs a split POST while
@@ -117,7 +117,7 @@ another client stalls, checks refusal of a third client, verifies event
 order and persisted contents, then checks a single GET and malformed input.
 The default skips live requests.
 
-The [allocation probe](../../tests/fixtures/phase26/data.meo) deliberately
+The [allocation probe](../../tests/integration/database/database/data.meo) deliberately
 leaves a live statement and model for lexical destruction. It covers a
 constraint error and rollback, cancellation, failed creation of each native
 owner, and one-shot and persistent failures at managed allocation sites.
@@ -158,12 +158,12 @@ the probe. The precompiled SQLite engine has its own counters.
 
 ## Measurement procedure
 
-Run the [release sampler](../../tests/harness/phase26_profile.py) once
+Run the [release sampler](../../tests/integration/database/database_profile.py) once
 with the same inputs as the regression. Add `--desktop-kit` followed by
 the matching kit path to show and close one native counter frame.
 
 ```text
-python -B tests/harness/phase26_profile.py --compiler dist/meo.exe --data dist/data --gui applications/workbench/vendor
+python -B tests/integration/database/database_profile.py --compiler dist/meo.exe --data dist/data --gui applications/workbench/vendor
 ```
 
 The sampler times one new release process from launch through exit,

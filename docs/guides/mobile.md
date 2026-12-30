@@ -64,7 +64,7 @@ resolution and scheduling effects. They do not isolate copy bandwidth.
 | Android Emulator x86_64 | 52.50 | 1.275 | 91.80 |
 | iOS Simulator arm64 | 1.00 | 0.594 | 72.00 |
 
-The [fault harness](../../tests/harness/phase25b_faults.py) injects one-shot
+The [fault harness](../../tests/integration/mobile/mobile_faults.py) injects one-shot
 and persistent failure at each of 82 allocations, starting with context
 creation. It checks output slots, disposes failed contexts, joins the
 exclusion worker, checks reentry and requires a clean retry. Windows
@@ -76,7 +76,7 @@ The ordinary Windows consumer tested the actual DLL.
 
 The mobile sweeps run in separate processes. Each mobile app also ran
 twice through its lifecycle checks, once with the ordinary library and
-once with [in-app counters](../../tests/fixtures/shared_ui_ledger.c).
+once with [in-app counters](../../tests/integration/mobile/providers/shared_ui_ledger.c).
 The diagnostic library requires at least one tracked allocation, balanced
 allocation and free counts, and zero live blocks and bytes at each context
 destruction. This relies on the examples using one context at a time on
@@ -116,7 +116,7 @@ unconfirmed. A clean allocation ledger alone cannot establish child reaping.
 ## Mobile package matrix
 
 All 27 installed package imports compiled and linked for Android x86_64
-and iOS Simulator arm64. The [matrix probe](../../tests/harness/phase25b_matrix.py)
+and iOS Simulator arm64. The [matrix probe](../../tests/integration/mobile/mobile_matrix.py)
 prints direct standard imports for each node. Follow those edges to the
 provider groups below. An unused import can be eliminated, so only executed
 operations qualify as usable. Other mobile architectures have build evidence
@@ -157,7 +157,7 @@ The table lists possible providers before unused code is removed.
 | tls | filesystem, native, process, text, tls |
 | toml | math, native, text, toml |
 
-The [offline provider probe](../../tests/fixtures/mobile_trust.c) checks the
+The [offline provider probe](../../tests/integration/mobile/providers/mobile_trust.c) checks the
 [Linux TLS adapter](../../stdlib/tls/native/linux/provider.h) before any
 socket is opened. WSL initialized default roots and rejected a missing
 custom CA file. Android rejected both options because `libssl.so.3` could
@@ -201,7 +201,7 @@ and free. Failed growth must refund both heap reservations.
 UIKit calls lifecycle hooks synchronously on its main thread after launch.
 Once the launch task is gone, the wrapper saves and restores callback-local
 exception state. Host frames have no scheduler stack or cancellation budget.
-The [regression](../../tests/fixtures/mobile_callback.c) invokes the bridge
+The [regression](../../tests/interop/callbacks/providers/mobile_callback.c) invokes the bridge
 twice with a list, exception and finally block, checking live allocations
 after each call. Suspending, launching tasks or starting new statics after
 scheduler shutdown is outside the verified hook surface.
@@ -220,9 +220,9 @@ with a fresh checkout or an isolated build directory. Run one target at a
 time. Use the appropriate installed executable for `COMPILER`.
 
 ```sh
-python3 tests/harness/phase25b.py --compiler "$COMPILER"
-python3 tests/fixtures/abi_upgrade_tests.py --compiler "$COMPILER" --cc /usr/bin/clang
-python3 tests/harness/phase25b_faults.py --compiler "$COMPILER"
+python3 tests/integration/mobile/mobile.py --compiler "$COMPILER"
+python3 tests/interop/abi/abi_upgrade_tests.py --compiler "$COMPILER" --cc /usr/bin/clang
+python3 tests/integration/mobile/mobile_faults.py --compiler "$COMPILER"
 ```
 
 On Windows use bundled Clang with `--sysroot` pointing to the matching MinGW
@@ -239,7 +239,7 @@ Copy the resulting directory to Windows and run the following using the
 matching Windows installation.
 
 ```powershell
-python tests/harness/phase25b_faults.py --compiler $COMPILER --unit transfer
+python tests/integration/mobile/mobile_faults.py --compiler $COMPILER --unit transfer
 ```
 
 ### Android
@@ -249,10 +249,10 @@ Linux package. Use new destination directories. The first command exercises
 the driver and the next two stage the app libraries and extra shell clients.
 
 ```sh
-python3 tests/harness/run_android_driver_tests.py --compiler "$COMPILER" --ndk "$NDK"
-python3 tests/harness/phase25b_android.py --compiler "$COMPILER" --ndk "$NDK" --output libs
-python3 tests/harness/phase25b_android_vectors.py --compiler "$COMPILER" --ndk "$NDK" --output vectors
-python3 tests/harness/phase25b_matrix.py --compiler "$COMPILER" --ndk "$NDK"
+python3 tests/platform/android/run_android_driver_tests.py --compiler "$COMPILER" --ndk "$NDK"
+python3 tests/integration/mobile/mobile_android.py --compiler "$COMPILER" --ndk "$NDK" --output libs
+python3 tests/integration/mobile/mobile_android_vectors.py --compiler "$COMPILER" --ndk "$NDK" --output vectors
+python3 tests/integration/mobile/mobile_matrix.py --compiler "$COMPILER" --ndk "$NDK"
 ```
 
 Transfer only the output directories to the Gradle host as needed. Set
@@ -262,7 +262,7 @@ uses the existing calculator wrapper. On Windows use `gradlew.bat`.
 
 ```sh
 sh examples/94_android_calculator/gradlew -p applications/android_consumer -PmeoBundles="$PWD/libs" assembleDebug
-python3 tests/harness/phase25b_emulator.py --sdk "$ANDROID_HOME" --avd "$AVD" --vectors vectors --apk applications/android_consumer/build/outputs/apk/debug/SharedConsumer-debug.apk
+python3 tests/integration/mobile/mobile_emulator.py --sdk "$ANDROID_HOME" --avd "$AVD" --vectors vectors --apk applications/android_consumer/build/outputs/apk/debug/SharedConsumer-debug.apk
 ```
 
 Use an available x86_64 test AVD with sufficient physical and commit headroom.
@@ -295,13 +295,13 @@ SDKs and an available disposable iPhone simulator. The deployment floor
 for this experiment is iOS 15.0.
 
 ```sh
-python3 tests/harness/run_ios_simulator_tests.py --compiler "$COMPILER" --clang /usr/bin/clang
-python3 tests/harness/phase25b_ios.py --compiler "$COMPILER"
-python3 tests/harness/phase25b_vectors.py --compiler "$COMPILER" --clang /usr/bin/clang
-python3 tests/harness/phase25b_matrix.py --compiler "$COMPILER"
+python3 tests/platform/apple/run_ios_simulator_tests.py --compiler "$COMPILER" --clang /usr/bin/clang
+python3 tests/integration/mobile/mobile_ios.py --compiler "$COMPILER"
+python3 tests/integration/mobile/mobile_vectors.py --compiler "$COMPILER" --clang /usr/bin/clang
+python3 tests/integration/mobile/mobile_matrix.py --compiler "$COMPILER"
 ```
 
-The [SDK probe](../../tests/harness/phase25b_ios.py) compiles a separate object
+The [SDK probe](../../tests/integration/mobile/mobile_ios.py) compiles a separate object
 for each target, packages an XCFramework, selects its headers and archive by
 platform metadata, links Swift and Objective-C, and rejects the device archive
 in a simulator link. It launches only the simulator app, then repeats the

@@ -4,9 +4,9 @@
 
 ## Generate records and checked accessors
 
-See the [review decisions](../../tests/harness/native_types_tests.py),
-[provider](../../tests/fixtures/types164/vendor.h) and
-[Meo caller](../../tests/fixtures/types164/api.meo). The examples below
+See the [review decisions](../../tests/interop/providers/native_types_tests.py),
+[provider](../../tests/interop/bindings/types164/vendor.h) and
+[Meo caller](../../tests/interop/bindings/types164/api.meo). The examples below
 are offline author decisions. The consumer uses ordinary V1 imports.
 
 - For a named, naturally laid out C struct passed or returned by value,
@@ -64,8 +64,8 @@ manual adapter.
 
 ## Generate resource owners
 
-Use the [review decisions](../../tests/harness/native_resources_tests.py)
-and [provider](../../tests/fixtures/resources156/vendor.h) as a complete
+Use the [review decisions](../../tests/interop/resources/native_resources_tests.py)
+and [provider](../../tests/interop/resources/resources156/vendor.h) as a complete
 example. The author JSON is consumed offline. These options do not change
 `meo.toml` or add language syntax.
 
@@ -99,7 +99,7 @@ It returns zero on success, the original C status on failure,
 field is already open. A failed attempt unwinds newly acquired fields
 in reverse order in `finally`. An already-open group stays intact.
 Call `close()` explicitly or let Meo destroy the owner. The
-[example caller](../../tests/fixtures/resources156/api.meo) also tests
+[example caller](../../tests/interop/resources/resources156/api.meo) also tests
 scope exit after an exception.
 
 For independent owners, the existing `take` decision emits `c_take_always`
@@ -149,8 +149,8 @@ and the destination stays unchanged. The temporary stage is always freed.
 ## Generate a deferred worker
 
 Use [runAsync](../internals/scheduler.md) with an independent native
-resource for each worker. The [example decisions](../../tests/harness/native_deferred_tests.py)
-wrap [six fixed hooks](../../tests/fixtures/deferred165/provider.h). On
+resource for each worker. The [example decisions](../../tests/interop/events/native_deferred_tests.py)
+wrap [six fixed hooks](../../tests/interop/events/deferred165/provider.h). On
 `reserveSlot` supply the following `worker` object. Each other hook needs
 `{"worker_for":"reserveSlot"}`. Inspect all six in the same review.
 
@@ -210,7 +210,7 @@ copies at different addresses. Only the session counter is atomic.
 - **Dynamic children.** Choose 1 through 65,536 slots. Call `start`, then
   `track` with the native child and a nonzero package type ID. Keep the
   returned key. On failure the parent still owes cleanup. `lookup` checks
-  domain, session, type, slot and generation. The [native deletion hook](../../tests/fixtures/resources156/registry.h)
+  domain, session, type, slot and generation. The [native deletion hook](../../tests/interop/resources/resources156/registry.h)
   calls `deleted` synchronously before freeing or reusing storage, even
   with event delivery disabled. A full registry refuses new keys.
   Exhausted slots stay retired for the session. Session exhaustion blocks
@@ -224,7 +224,7 @@ copies at different addresses. Only the session counter is atomic.
   cancellation requests `close`. New access and replacement are refused.
   On return, detach ends all outstanding use before the copy is freed.
   Detach and disposal must be allocation-free and cannot fail. Keep the
-  enclosing owner alive until the outer call returns. [Example hooks](../../tests/fixtures/resources156/storage.h)
+  enclosing owner alive until the outer call returns. [Example hooks](../../tests/interop/resources/resources156/storage.h)
   cover failed replacement, embedded zeros and cancellation.
 
 The author supplies the library-specific hooks. An ordinary Meo borrow
@@ -239,7 +239,7 @@ Use this desktop executable profile for notifications that can wait
 until the owning task polls. Keep decisions requiring an immediate
 answer in C. The version 1 example below uses four integer snapshots.
 For larger queues or counted data, see [version 2](#configure-a-larger-queue-or-a-counted-payload).
-Both profiles use three ordinary C provider functions. See the [example header](../../tests/fixtures/events157/vendor.h).
+Both profiles use three ordinary C provider functions. See the [example header](../../tests/interop/events/events157/vendor.h).
 
 ```c
 struct Stream;
@@ -295,7 +295,7 @@ Use the generated start, stop and dispatcher with a strong local
 [`NativeCallback`](callbacks.md#retained-native-callbacks).
 Keep it on the entry thread and owning task for the session. Use the
 following pattern inside an `unsafe` block. The
-[complete consumer](../../tests/fixtures/events157/api.meo) exercises
+[complete consumer](../../tests/interop/events/events157/api.meo) exercises
 a throwing handler, a suspended handler and task cancellation.
 
 ```meo
@@ -349,7 +349,7 @@ if (s_feed.isOpen()) {
 
 Existing event decisions default to version 1. To select version 2,
 keep the outer review schema at 1 and replace the `events` object.
-This example uses the [counted notice](../../tests/fixtures/events161/vendor.h).
+This example uses the [counted notice](../../tests/interop/events/events161/vendor.h).
 Keep the same `event_for` entries for detach and validation.
 
 ```json
@@ -395,7 +395,7 @@ Keep the same `event_for` entries for detach and validation.
   with length zero. Native code must provide that many stable readable
   bytes through callback return. Raw bytes may contain any value. UTF-8
   is validated over the exact length, including embedded zero bytes.
-- The [handler](../../tests/fixtures/events161/api.meo) receives the
+- The [handler](../../tests/interop/events/events161/api.meo) receives the
   length as its final argument. Inside `unsafe`, `FeedByte(v_turn, v_index)`
   reads a copied byte as 0–255. A wrong or expired turn, wrong thread or
   invalid index yields -1. Copy explicitly into owned storage for later
@@ -418,7 +418,7 @@ accounting and the LVGL burst example.
 For a provider that can hold several subscriptions, use version 3 of
 the offline event decision. In the version 2 example above, change
 `version` to 3, add `"registrations": 2` and set `capacity` to 4 and
-`byte_budget` to 1232. The [sample provider](../../tests/fixtures/events162/provider.c)
+`byte_budget` to 1232. The [sample provider](../../tests/interop/events/events162/provider.c)
 uses the same object key on both streams. The provider must validate
 each key against the supplied stream and keep each context separate.
 
@@ -471,7 +471,7 @@ return 0;
   or after close. A delayed acknowledgement keeps that slot and its
   charge reserved without blocking the other owners.
 
-See the [two-owner Meo example](../../tests/fixtures/events162/api.meo)
+See the [two-owner Meo example](../../tests/interop/events/events162/api.meo)
 and verification record.
 Generated dispatch requires an executable scheduler. Exporting a callback
 owner across the C boundary remains unsupported.

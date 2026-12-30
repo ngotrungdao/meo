@@ -1,2 +1,0 @@
-class Pair<T : unmanaged> { T v_item; }
-void main() { Pair<string> s_pair = new Pair<string>(); }

@@ -13,7 +13,7 @@ compiles it into the target archive. Changes to author tools or native
 inputs require a fresh inspection and review. Consumers still use the
 normal package commands.
 
-The [board recipe](../../tests/harness/native_call_plan_tests.py) binds an
+The [board recipe](../../tests/interop/providers/native_call_plan_tests.py) binds an
 independent C provider. Its constructor follows this pattern.
 
 ```python
@@ -74,13 +74,13 @@ of the boundary between generated calls and provider policy.
 
 ## Exercise an immediate-mode package
 
-The [canvas example](../../tests/fixtures/nuklear158/api.meo) wraps a fixed
+The [canvas example](../../tests/integration/graphics/nuklear158/api.meo) wraps a fixed
 Nuklear v4.13.4 context. Start with the exact `nuklear.h` identified in
 the input record. The harness accepts
 a local copy and performs no downloads. Use an installed Meo toolchain.
 
 ```text
-python -B tests/harness/native_nuklear_tests.py --compiler <meo> --header <path-to-nuklear.h> --report <report.json>
+python -B tests/interop/providers/native_nuklear_tests.py --compiler <meo> --header <path-to-nuklear.h> --report <report.json>
 ```
 
 The default run is headless. Add `--desktop` to display one frame while
@@ -90,11 +90,11 @@ and system Clang on macOS. Add `--sanitize` on Linux or macOS to instrument
 the separately compiled allocation probes. The test runs in a temporary
 workspace and keeps the report if requested.
 
-The [offline recipe](../../tests/fixtures/nuklear158/generate.py) selects
+The [offline recipe](../../tests/integration/graphics/nuklear158/generate.py) selects
 the vendor signatures, feature flags and arguments that point into the
 panel. It emits narrow calls and feeds the resulting header through
 `inspect`, `review` and `generate-package`. Only the implementation unit
-includes the toolkit. The [Meo application](../../tests/fixtures/nuklear158/main.meo)
+includes the toolkit. The [Meo application](../../tests/integration/graphics/nuklear158/main.meo)
 imports the resulting package and uses `Panel.frame`, `Panel.text` and
 `Panel.writeFrame`. The package returns a copied string and publishes
 RGB pixels after successful conversion. The demo accepts one pointer
@@ -106,21 +106,21 @@ ownership, what still requires manual work and the desktop test scope.
 
 ## Exercise a persistent object tree
 
-The [widgets package](../../tests/fixtures/lvgl159/api.meo) uses a
+The [widgets package](../../tests/interop/providers/lvgl159/api.meo) uses a
 host-local LVGL v9.6.1 archive, three child keys and a generated event
 queue. Supply the original pinned source tarball
 and an installed Meo compiler. The test harness never downloads code.
 
 ```text
-python -B tests/harness/native_lvgl_tests.py --compiler <meo> --archive <lvgl.tar.gz> --report <report.json>
+python -B tests/interop/providers/native_lvgl_tests.py --compiler <meo> --archive <lvgl.tar.gz> --report <report.json>
 ```
 
 The offline author step checks the archive digest, builds the software
 renderer with bundled Clang, and uses the bundled `llvm-ar.exe` on
-Windows or `/usr/bin/ar` on POSIX. The [recipe](../../tests/fixtures/lvgl159/recipe.py)
+Windows or `/usr/bin/ar` on POSIX. The [recipe](../../tests/interop/providers/lvgl159/recipe.py)
 checks signatures, generates the child registry, selects the copied
 event fields and publishes the target-specific package. The
-[client](../../tests/fixtures/lvgl159/main.meo) needs only the package
+[client](../../tests/interop/providers/lvgl159/main.meo) needs only the package
 and installed toolchain. It supplies a Meo function for the counter.
 
 The default test is headless. Use `--desktop` with the same prerequisites
@@ -147,9 +147,9 @@ writer accepted or whether a visitor should stop.
   [bounded events](binding-adapters.md#generate-bounded-events) with explicit handling of
   full and closed queues. Never queue the address of a borrowed event.
 - **Meo decides whether to continue.** Prefer a cursor or poll API.
-  The [SQLite package](../../tests/fixtures/replies1510/api.meo) calls
+  The [SQLite package](../../tests/interop/replies/replies1510/api.meo) calls
   `sqlite3_step`, checks its status and copies one integer. Only then
-  does it invoke the [client's predicate](../../tests/fixtures/replies1510/main.meo).
+  does it invoke the [client's predicate](../../tests/interop/replies/replies1510/main.meo).
   Stopping at 5 leaves 7 unread. Returning or throwing releases the
   statement before its database. No callback enters Meo from C.
 
@@ -173,9 +173,9 @@ local libcurl with file support. It reads a temporary file only. The
 third command compares handwritten and generated SQLite packages.
 
 ```text
-python -B tests/harness/native_reply_tests.py --compiler <meo> --sqlite <sqlite-amalgamation-3550000.zip> --report <report.json>
-python -B tests/harness/native_curl_tests.py --compiler <meo> --require-real
-python -B tests/harness/native_sync_tests.py --compiler <meo> --sqlite <sqlite-amalgamation-3550000.zip> --report <sync.json>
+python -B tests/interop/replies/native_reply_tests.py --compiler <meo> --sqlite <sqlite-amalgamation-3550000.zip> --report <report.json>
+python -B tests/interop/providers/native_curl_tests.py --compiler <meo> --require-real
+python -B tests/interop/providers/native_sync_tests.py --compiler <meo> --sqlite <sqlite-amalgamation-3550000.zip> --report <sync.json>
 ```
 
 The SQLite test uses Clang and `ar` on POSIX. Add `--sanitize` there to
@@ -191,14 +191,14 @@ only after confirming the [provider obligations](callbacks.md#ordered-reply-abi)
 {"borrow":{"access":"read","unit":"bytes","stable":true,"retain":false,"release":"after-dispatch"}}
 ```
 
-The [project test](../../tests/harness/native_practical_tests.py) shows the
+The [project test](../../tests/interop/practical.py) shows the
 typed header, handler and independent consumer. A writable byte pointer
 or a different count type requires a corrected declaration or adapter.
 
 
 Use a fixed C prototype for a named handler or a scoped closure. The provider
 can compute its inputs independently. For example, this review matches
-the [two-input comparator](../../tests/fixtures/reply17/provider.h) whose
+the [two-input comparator](../../tests/interop/replies/reply17/provider.h) whose
 provider takes one seed and returns its own status.
 
 ```json
@@ -234,8 +234,8 @@ adapter for a type that cannot be identified by the generator. A
 handwritten declaration can also use an explicit C typedef mapping.
 
 Add the matching contract inside `reply` for each kind present. Omit
-contracts for unused kinds. See [all example decisions](../../tests/harness/native_ordered_reply_tests.py)
-and the [Meo handlers](../../tests/fixtures/reply17/main.meo).
+contracts for unused kinds. See [all example decisions](../../tests/interop/replies/native_ordered_reply_tests.py)
+and the [Meo handlers](../../tests/interop/replies/reply17/main.meo).
 
 | Slot spelling | Required review field and exact value |
 | --- | --- |
@@ -243,8 +243,8 @@ and the [Meo handlers](../../tests/fixtures/reply17/main.meo).
 | `copy List<int64>`, `copy Map<int64, int64>`, `copy Set<int64>` | `"snapshots": {"direction":"input","count":"per-array","order":"insertion","limit":1024,"duplicate":"reject","ownership":"copy","release":"after-dispatch"}` |
 | `weak Item` | `"handles": {"owner":"caller","lifetime":"call","access":"weak-read","expired":"null","unknown":"stop","retain":false,"forward":false}` |
 
-The [advanced decisions](../../tests/harness/native_advanced_reply_tests.py)
-match the [tested declarations](../../tests/fixtures/reply18/main.meo).
+The [advanced decisions](../../tests/interop/replies/native_advanced_reply_tests.py)
+match the [tested declarations](../../tests/interop/replies/reply18/main.meo).
 Use `"limits":{"bytes":2048,"entries":1025}` inside `reply` to generate
 `limits(2048, 1025)`. Match `text.limit` to the bytes and `snapshots.limit`
 to the entries. Omit `limits` to preserve the original defaults.
@@ -259,7 +259,7 @@ a Boolean. Its success is distinct from the C entry status and provider
 return. Review the [capacities and lifetime](callbacks.md#ordered-reply-abi)
 before accepting a header.
 
-For [lists of text records](../../tests/harness/native_reply_text_tests.py),
+For [lists of text records](../../tests/interop/replies/native_reply_text_tests.py),
 set `inputs` to `["copy List<Label>"]` and add
 `"text_records":{"Label":["v_title","v_detail"]}` inside `reply`.
 Keep the `text` and `snapshots` contracts. The generator emits
@@ -298,7 +298,7 @@ Inspect the provider header and verify its behavior. Use this entry in
 }
 ```
 
-The [C prototype](../../tests/fixtures/scalar166a/scalar.h) must match
+The [C prototype](../../tests/interop/replies/scalar166a/scalar.h) must match
 `_Bool scalar_accept(int64_t, int (*)(uint64_t, int64_t, _Bool *), uint64_t)`.
 The generator emits a direct binding.
 
@@ -326,7 +326,7 @@ remain pinned to `int64` in both positions.
 
 The SQLite scalar function
 needs the customer's first answer to calculate its second input. The
-[provider](../../tests/fixtures/sync166/provider.c) translates the
+[provider](../../tests/interop/replies/sync166/provider.c) translates the
 library's callback convention to this exact C prototype.
 
 ```c
@@ -350,7 +350,7 @@ only after checking the provider implementation.
 }
 ```
 
-This generates a private declaration matching the [handwritten project](../../tests/fixtures/sync166/direct.meo). The compiler supplies
+This generates a private declaration matching the [handwritten project](../../tests/interop/replies/sync166/direct.meo). The compiler supplies
 the callback and integer ticket. A handwritten native adapter is still
 needed for a provider with a different ABI. Each invocation must end
 before the next one begins. On status 0 consume the answer. On status 1
@@ -400,7 +400,7 @@ override the text rule as follows.
 The caller must keep the bytes stable until the parent closes and all
 native access ends. Exclude this binding if the package cannot do that.
 A [call-scoped string](../language/README.md) or a temporary buffer is
-insufficient. The [LVGL test](../../tests/harness/native_author_tests.py)
+insufficient. The [LVGL test](../../tests/interop/bindings/native_author_tests.py)
 restricts both setters to non-null text and omits the nullable refresh
 operation. It inspects the real headers and runs an independent C control.
 

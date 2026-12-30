@@ -232,7 +232,7 @@ The main implementation points are:
 
 ## Verification
 
-The regression harness is [class_copy.py](../../tests/harness/class_copy.py).
+The regression harness is [class_copy.py](../../tests/language/classes/class_copy.py).
 It covers the runnable [example](../../examples/100_class_copy/main.meo),
 nested owned collections, static state, nullable strings, weak observations,
 live weak sources, live weak parameters, null and expired fallback sources,
@@ -243,7 +243,7 @@ positive case also injects every allocation failure once and persistently
 and requires zero final tracked bytes. The harness is part of the normal
 Windows, Linux WSL and macOS CLI test entry points.
 
-The [copy policy project](../../tests/harness/phase30_8.py) covers
+The [copy policy project](../../tests/language/records/record_copy.py) covers
 `noncopyable` across package imports, generic specializations, inherited
 and embedded state, weak fallback and runtime exact-type checks.
 

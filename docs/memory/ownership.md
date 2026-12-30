@@ -128,8 +128,8 @@ No need for a new `out`, `ref`, move, region, or borrow language feature to impl
 
 ## Regression coverage
 
-- [Class and record tests](../../tests/harness/struct_data_tests.py)
-- [Lifetime checks](../../tests/harness/phase31_lifetimes.py)
+- [Class and record tests](../../tests/language/records/struct_data_tests.py)
+- [Lifetime checks](../../tests/memory/ownership/ownership_audit_lifetimes.py)
 
 ---
 

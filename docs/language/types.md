@@ -250,7 +250,7 @@ members and `null`. Calls, variable reads and strings with substitutions
 cannot serve as case labels. Numeric labels that represent the same
 value at the subject's precision are duplicates. For example, `-1` and
 `-2` are distinct, while `0` and `-0` match the same value.
-See the [indexed iterator and switch example](../../tests/fixtures/indexed_iteration_switch.meo).
+See the [indexed iterator and switch example](../../tests/language/collections/runtime/indexed_iteration_switch.meo).
 
 A switch on `bool?` needs a null arm or a default in addition to both
 Boolean cases to cover every value. A statement may leave a path unmatched.

@@ -23,7 +23,7 @@ one million integer iterations, the same work split between two isolates,
 and the sum of 64 owner-drop to cleanup intervals. The clock can report
 zero for sub-millisecond intervals.
 
-The [project tests](../../tests/harness/phase28.py) also run fixture
+The [project tests](../../tests/concurrency/tasks/scheduler.py) also run fixture
 modes in a temporary project. The files and sample modes create, truncate and remove
 `result.txt`. The pipes mode starts its own binary as a child and moves a
 line through asynchronous pipe and console operations. Use a disposable

@@ -5,11 +5,11 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-FIXTURES = ROOT / "tests/fixtures"
+FIXTURES = ROOT / "tests"
 RECORD = ROOT / "tests/baselines/native"
-sys.path[:0] = [str(p) for p in (ROOT / "tests/harness", ROOT / "scripts",
-                                  FIXTURES / "nuklear158", FIXTURES / "lvgl159")]
-from native_generation_tests import SQLITE, sqlite_decisions
+sys.path[:0] = [str(p) for p in (ROOT, ROOT / "scripts",
+                                  FIXTURES / "integration/graphics/nuklear158", FIXTURES / "interop/providers/lvgl159")]
+from tests.interop.bindings.native_generation_tests import SQLITE, sqlite_decisions
 from native_bindings import reviewed_calls
 import generate as panel
 import recipe as tree
@@ -59,10 +59,10 @@ def recipes():
     return dict(
         database=dict(version="3.55.0", files={"api.meo": SQLITE}, functions=sqlite_decisions(),
                       sha256="c3408626159420e3096ff78825648787eb92e3e1250ecbae1ea096cfeb1fd782"),
-        canvas=sample("nuklear158", "4.13.4", options, ["api.meo", "provider.c", "render.h"],
+        canvas=sample("integration/graphics/nuklear158", "4.13.4", options, ["api.meo", "provider.c", "render.h"],
                       sha256=nk["input_sha256"], defines=nk["defines"], plan=calls.data,
                       declarations=header.splitlines()[:8]),
-        widgets=sample("lvgl159", "9.6.1", tree.decisions(), ["api.meo", "provider.c", "tree.h"],
+        widgets=sample("interop/providers/lvgl159", "9.6.1", tree.decisions(), ["api.meo", "provider.c", "tree.h"],
                        sha256=vendor.PIN["input_sha256"], flags=vendor.FLAGS, units=vendor.UNITS,
                        plan=tree.calls(Recipe)))
 

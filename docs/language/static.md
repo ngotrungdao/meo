@@ -43,8 +43,8 @@ and [isolates](../concurrency/isolates.md).
 
 ## Regression coverage
 
-- [Static access tests](../../tests/harness/phase32.py)
-- [Static collections](../../tests/harness/phase34.py)
+- [Static access tests](../../tests/language/semantic_rules.py)
+- [Static collections](../../tests/language/generics/collection_arguments.py)
 
 ---
 

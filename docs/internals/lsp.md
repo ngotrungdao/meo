@@ -190,7 +190,7 @@ are per open document and can restart after close. The editor checks client
 identity, root revision and document version, forwards cancellation tokens,
 and ignores late responses after removing pending requests.
 
-The [Python harness](../../tests/harness/lsp_reuse_tests.py) creates and
+The [Python harness](../../tests/tooling/lsp/lsp_reuse_tests.py) creates and
 builds a two-file `lsp_features` CLI project. It opens the main file, then
 performs four full-text edits, each followed by three hovers, one definition
 and one symbol query. `MEO_LSP_TRACE_ANALYSIS` counts calls on stderr.
@@ -286,7 +286,7 @@ unchanged. The private query leaves the public analysis ABI unchanged.
   parameters, 127 bytes per explicit type argument and a 4095-byte signature
   label. These limits do not change accepted Meo programs.
 
-[Real-project tests](../../tests/harness/lsp_cursor_tests.py) cover the
+[Real-project tests](../../tests/tooling/lsp/lsp_cursor_tests.py) cover the
 providers, changed scopes, weak access, private members, module aliases,
 standard calls and preserved output after a rejected build. With
 `MEO_LSP_TEST` enabled, the reuse harness also injects a symbol capture
@@ -355,7 +355,7 @@ editor version, so clients must still handle disk changes after delivery.
 Temporary project state, snapshots, replacement buffers, index and JSON
 are request-owned and released on rejection, cancellation or completion.
 
-[Project tests](../../tests/harness/lsp_rename_tests.py) exercise UTF-16 edits,
+[Project tests](../../tests/tooling/lsp/lsp_rename_tests.py) exercise UTF-16 edits,
 closed files, named arguments, aliases, collisions, stale sources and rebuilds.
 With `MEO_LSP_TEST` enabled, `--inject` also tests index truncation and failed
 verification allocation. The installed extension test previews a multi-file
@@ -444,25 +444,25 @@ editors/vscode -> editor presentation only
 
 ## Verification
 
-`tests/fixtures/analysis_probe.c` checks declaration/reference occurrence
+`tests/compiler/analysis/providers/analysis_probe.c` checks declaration/reference occurrence
 ownership and declaration coverage of source-backed symbols.
-`tests/fixtures/analysis_service_probe.c` checks service overrides, snapshot
+`tests/compiler/analysis/providers/analysis_service_probe.c` checks service overrides, snapshot
 lifetime after service destruction and zero-final-allocation cleanup.
-`tests/fixtures/semantic_analysis_probe.c` checks locals, parameters, enum
+`tests/compiler/analysis/providers/semantic_analysis_probe.c` checks locals, parameters, enum
 members, fields, function/method/type references, resolved types, function/local
 shadowing and two source files in one module. All run through
-`tests/harness/phase11_context.py`. `tests/harness/check_command_tests.py`
+`tests/compiler/analysis/frontend_context.py`. `tests/tooling/cli/check_command_tests.py`
 creates a real `meo create cli` project, checks success/rejection parity with
 the normal build first diagnostic, checks path variants and reports, and
 verifies that no build directory or project file is created. Existing debugger
-tests cover the JSON move. `tests/harness/lsp_protocol_tests.py` drives the
+tests cover the JSON move. `tests/tooling/lsp/lsp_protocol_tests.py` drives the
 stdio server with a scripted client: initialize/lifecycle, full-sync edits,
 UTF-16 diagnostic positions, versioned publication/clearing, close, shutdown
-and malformed input. `tests/harness/lsp_feature_tests.py` covers local,
+and malformed input. `tests/tooling/lsp/lsp_feature_tests.py` covers local,
 parameter, member, cross-file function and type navigation, typed hover,
 document symbols, CRLF plus non-ASCII identifiers, cancellation notifications
 and diagnostics after invalid/restored edits.
-`tests/harness/check_meo_lsp_extension_host.py` installs the VSIX in a real
+`tests/tooling/lsp/check_meo_lsp_extension_host.py` installs the VSIX in a real
 desktop VS Code extension host on Windows, Linux or experimental macOS and verifies inline diagnostics, cross-file
 definition, typed hover, edit clearing and compiler-path restart recovery.
 The [installed workflow](verification.md#tests) also checks

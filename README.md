@@ -17,6 +17,7 @@ experimental; Android and embedded targets have feasibility evidence only.
 - [CI/CD and releases](docs/internals/releases.md)
 - [Testing Meo projects](docs/tooling/testing.md)
 - [Language specification](docs/language/principles.md)
+- [Where to add and run compiler tests](tests/README.md#where-to-add-a-regression)
 - [Verification tiers and test inventory](docs/internals/verification.md)
 
 See the [topic index](docs/README.md#find-a-topic) for language rules,

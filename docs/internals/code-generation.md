@@ -22,8 +22,8 @@ regenerate derived artifacts. See [verification](verification.md).
 
 ## Regression coverage
 
-- [Project publication tests](../../tests/harness/driver_commands_tests.py)
-- [Class and record lowering](../../tests/harness/struct_data_tests.py)
+- [Project publication tests](../../tests/tooling/cli/driver_commands_tests.py)
+- [Class and record lowering](../../tests/language/records/struct_data_tests.py)
 
 ---
 

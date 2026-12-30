@@ -15,8 +15,8 @@ dependencies. The [workbench](workbench.md#build-and-launch) demonstrates
 forms and a table. The package has gaps in application behavior and
 does not provide every upstream C entry point.
 
-The [inventory](../../tests/harness/phase25f.py) checks the 173 public
-`Context` methods and requires a [review decision](../../tests/fixtures/phase25f/coverage.txt)
+The [inventory](../../tests/integration/graphics/application_api.py) checks the 173 public
+`Context` methods and requires a [review decision](../../tests/integration/graphics/application_api/coverage.txt)
 for each of the pinned header's 567 distinct `NK_API` function names,
 including declarations behind disabled features. Constructors and macros
 are outside the counts. The checker rejects missing, duplicate or misplaced
@@ -24,7 +24,7 @@ names and references to unknown methods. Run it with `--list` to look up
 an operation, its Meo methods and any limitations.
 
 ```text
-python -B tests/harness/phase25f.py --header dist/phase15.1/inputs/nuklear.h --list
+python -B tests/integration/graphics/application_api.py --header dist/phase15.1/inputs/nuklear.h --list
 ```
 
 | Decision | Names | Meaning | Example |
@@ -37,7 +37,7 @@ python -B tests/harness/phase25f.py --header dist/phase15.1/inputs/nuklear.h --l
 These are review decisions by C name. Multiple variants can represent a
 single capability. A single Meo method such as `field` can cover several
 operations. The check verifies the inventory.
-The [workflow check](../../tests/harness/phase25_workflows.py) instruments
+The [workflow check](../../tests/stdlib/packages/packages_workflows.py) instruments
 a temporary package copy and requires all 173 methods to run in real CLI
 projects. This measures reachability. Use the per-operation review for
 limits and the behavior tests for expected results. The
@@ -45,10 +45,10 @@ limits and the behavior tests for expected results. The
 tracks behavioral tests and installation separately.
 
 The [panel](../../applications/nuklear_headless/src/panel/main.meo),
-[second consumer](../../tests/fixtures/phase25d/consumer.meo),
-[native replay](../../tests/fixtures/phase25d/probe.c),
-[SDL replay](../../tests/fixtures/phase25e/replay.meo) and
-[allocation tests](../../tests/fixtures/phase25d/lifetime.meo) exercise the
+[second consumer](../../tests/integration/graphics/nuklear/consumer.meo),
+[native replay](../../tests/integration/graphics/nuklear/probe.c),
+[SDL replay](../../tests/integration/graphics/workbench/replay.meo) and
+[allocation tests](../../tests/integration/graphics/nuklear/lifetime.meo) exercise the
 application operations below. Exclusions apply to this package version.
 
 | Family and upstream count | Meo equivalents and coverage | Boundaries and reasons |
@@ -246,7 +246,7 @@ siblings in the same frame and share a renderer, input and frame limits.
 They do not create SDL windows. The stock SDL session opens its own
 single root before calling the view. Use a context with an application
 frame loop when submitting several top-level panels. For an example see the
-[two-panel CLI regression](../../tests/fixtures/phase25d/consumer.meo).
+[two-panel CLI regression](../../tests/integration/graphics/nuklear/consumer.meo).
 
 - Between frames call `focusWindow`, `setWindowBounds`, `collapse` or
   `closeWindow` by name. Read `isFocused`, `isCollapsed` and `isClosed`.

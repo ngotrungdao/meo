@@ -26,6 +26,8 @@ records verification, exclusions and the original scope.
 
 | Phase | Result | Current reference |
 | --- | --- | --- |
+| 38 | [Feature-owned suites and placement guide](../tests/README.md), repaired probes and inventory checks | [Migration and host verification](../plans/phase-38.md#implementation-record) |
+| 37 | [Test selection by topic](../tests/README.md), shared test support and native fixture repairs | [Results and remaining ownership review](../plans/phase-37.md#implementation-record) |
 | 36 | [Call arguments](language/type-capabilities.md#passing-arguments), native pointer checks and [symbol lookup](language/symbols.md) | [Verification and navigation review](../plans/phase-36.md#implementation-record) |
 | 35 | Handbook consolidation, native baseline relocation and tested CLI examples | [Maintenance](internals/documentation.md) |
 | 34 | Generic calls and collection operands checked consistently, literal null rejected in weak storage | [Collections](language/collections.md) |

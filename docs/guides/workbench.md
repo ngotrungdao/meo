@@ -6,7 +6,7 @@ The [workbench](../../applications/workbench/src/workbench/view.meo) combines
 the independent [SDL](sdl.md) and [Nuklear](nuklear.md) desktop packages through
 [a Meo session](../../packages/nuklear_sdl/src/nuklear_sdl/session.meo).
 Use the [desktop starter](gui.md) for a minimal editable counter.
-The [one-frame fixture](../../tests/fixtures/phase25e/counter.meo) tests the renderer.
+The [one-frame fixture](../../tests/integration/graphics/workbench/counter.meo) tests the renderer.
 The workbench adds an integer calculator, a 24-value chart, a UTF-8 note,
 an optional read-only file preview, a light theme, a configurable counter step
 and a desktop table with two filters.
@@ -174,21 +174,21 @@ copy the note or append clipboard text using touch controls between frames.
 From the root with the staged vendor directory run
 
 ```text
-python -B tests/harness/phase25e.py --compiler dist/meo.exe --vendor applications/workbench/vendor --desktop
-python -B tests/harness/phase25e_performance.py --compiler dist/meo.exe --vendor applications/workbench/vendor --desktop --out results.json
+python -B tests/integration/graphics/workbench.py --compiler dist/meo.exe --vendor applications/workbench/vendor --desktop
+python -B tests/integration/graphics/workbench_performance.py --compiler dist/meo.exe --vendor applications/workbench/vendor --desktop --out results.json
 ```
 
 Use the installed executable path on each target. Omit `--desktop` for
-dummy video only. The [project harness](../../tests/harness/phase25e.py)
+dummy video only. The [project harness](../../tests/integration/graphics/workbench.py)
 starts with `meo create cli workbench`, builds and launches the counter,
-[keyboard traversal form](../../tests/fixtures/phase25e/traversal.meo) and
-[replay](../../tests/fixtures/phase25e/replay.meo) in release and debug, runs
+[keyboard traversal form](../../tests/integration/graphics/workbench/traversal.meo) and
+[replay](../../tests/integration/graphics/workbench/replay.meo) in release and debug, runs
 through `meo run` and checks that a rejection preserves the prior executable.
 The separate visible launch opens and closes the actual workbench.
-The [pixel test](../../tests/fixtures/phase25e/checks.c) compares a 20 × 20
+The [pixel test](../../tests/integration/graphics/workbench/checks.c) compares a 20 × 20
 reference mask at 2× scale and checks renderer state on success and rejection.
 The first successful presentation after fault injection must also match
-the [complete reference frame](../../tests/fixtures/phase25e/panel.png).
+the [complete reference frame](../../tests/integration/graphics/workbench/panel.png).
 
 | Host and build tools | Build / link | Dummy replay and cleanup | 25E visible launch |
 | --- | --- | --- | --- |
@@ -213,7 +213,7 @@ It also checks calculator results and cancellation, denied access and a
 permitted sample read. The desktop tests use dummy video for clipboard
 checks to leave the system clipboard alone.
 
-The [instrumented lifecycle](../../tests/fixtures/phase25e/ledger.meo)
+The [instrumented lifecycle](../../tests/integration/graphics/workbench/ledger.meo)
 denies atlas upload, presentation and geometry submission, retries, renders
 and recreates the renderer. One live window, renderer and atlas remain
 during steady drawing. The native checks verify that textures disappear
@@ -246,14 +246,14 @@ overhead. The timing builds use separate process peak-memory measurements.
 
 ## Desktop comparison
 
-The [measurement harness](../../tests/harness/phase25e_performance.py)
-alternates three launches of the [Meo project](../../tests/fixtures/phase25e/performance.meo)
-and [C reference](../../tests/fixtures/phase25e/reference.c) per host. Both
+The [measurement harness](../../tests/integration/graphics/workbench_performance.py)
+alternates three launches of the [Meo project](../../tests/integration/graphics/workbench/performance.meo)
+and [C reference](../../tests/integration/graphics/workbench/reference.c) per host. Both
 use the same native adapters, SDL 3.4.22 software renderer, Nuklear v4.13.4
 fixed storage, 320 × 240 logical window, one button and checked buffer
 copies. The normal Meo project uses Clang's default optimization level.
 The reference uses explicit `-O0` with assertions enabled. Both use the same
-[monotonic and process clocks](../../tests/fixtures/phase25c/metrics.c).
+[monotonic and process clocks](../../tests/integration/graphics/sdl/metrics.c).
 The raw observations
 include every measured frame.
 

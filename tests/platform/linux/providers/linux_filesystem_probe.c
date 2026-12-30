@@ -1,0 +1,260 @@
+/* Include the POSIX signal declarations used by the embedded release reporter
+   before any system header selects the strict C99 feature set. */
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE 1
+#elif !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+#ifdef __linux__
+extern int ftruncate(int, off_t);
+extern int mkstemp(char *);
+extern long syscall(long, ...);
+#endif
+
+static int live_file = -1;
+static DIR *live_directory;
+static int registered;
+static int interrupted;
+static int write_interrupted;
+static unsigned directory_reads;
+
+static int fault(const char *name) {
+    const char *selected = getenv("MEO_FS_FAULT");
+    return selected && !strcmp(selected, name);
+}
+
+static void check_file(void) {
+    if (live_file >= 0 || live_directory) {
+        fputs("filesystem descriptor leaked\n", stderr);
+        _exit(97);
+    }
+}
+
+static void register_checks(void) {
+    if (!registered) {
+        if (atexit(check_file))
+            _exit(99);
+        registered = 1;
+    }
+}
+
+static void track_file(int file) {
+    if (live_file >= 0) {
+        fputs("unexpected concurrent filesystem descriptors\n", stderr);
+        _exit(97);
+    }
+    live_file = file;
+    register_checks();
+}
+
+static int probe_open(const char *path, int flags, ...) {
+    va_list arguments;
+    va_start(arguments, flags);
+    int mode = va_arg(arguments, int);
+    va_end(arguments);
+    if (fault("open")) {
+        errno = EACCES;
+        return -1;
+    }
+    int file = open(path, flags, mode);
+    if (file >= 0)
+        track_file(file);
+    return file;
+}
+
+static int probe_mkstemp(char *pattern) {
+    if (fault("save-open")) {
+        errno = EACCES;
+        return -1;
+    }
+    int file = mkstemp(pattern);
+    if (file >= 0)
+        track_file(file);
+    return file;
+}
+
+static int probe_rename(const char *source, const char *destination) {
+    if (fault("save-rename") || fault("save-rename-close") || fault("save-rename-cleanup")) {
+        errno = EIO;
+        return -1;
+    }
+    return rename(source, destination);
+}
+
+#ifdef __APPLE__
+static int probe_renamex_np(const char *source, const char *destination, unsigned flags) {
+    if (fault("rename-unsupported")) {
+        errno = ENOSYS;
+        return -1;
+    }
+    return renamex_np(source, destination, flags);
+}
+#define renamex_np probe_renamex_np
+#else
+static long probe_syscall(long number, ...) {
+    va_list arguments;
+    va_start(arguments, number);
+    int from_dir = va_arg(arguments, int);
+    const char *source = va_arg(arguments, const char *);
+    int to_dir = va_arg(arguments, int);
+    const char *destination = va_arg(arguments, const char *);
+    unsigned flags = va_arg(arguments, unsigned);
+    va_end(arguments);
+    if (fault("rename-unsupported")) {
+        errno = ENOSYS;
+        return -1;
+    }
+    return syscall(number, from_dir, source, to_dir, destination, flags);
+}
+#define syscall probe_syscall
+#endif
+
+static int probe_unlink(const char *path) {
+    if (fault("save-rename-cleanup") && strstr(path, ".meosave-")) {
+        errno = EACCES;
+        return -1;
+    }
+    return unlink(path);
+}
+
+static DIR *probe_opendir(const char *path) {
+    if (fault("list-open")) {
+        errno = EACCES;
+        return NULL;
+    }
+    DIR *directory = opendir(path);
+    if (directory) {
+        if (live_directory) {
+            fputs("unexpected concurrent directory handles\n", stderr);
+            _exit(97);
+        }
+        live_directory = directory;
+        register_checks();
+    }
+    return directory;
+}
+
+static struct dirent *probe_readdir(DIR *directory) {
+    if ((fault("list-next") || fault("list-next-close")) && directory_reads++ >= 3) {
+        errno = EIO;
+        return NULL;
+    }
+    if (fault("invalid-name") && !directory_reads++) {
+        static struct dirent invalid;
+        invalid.d_name[0] = (char)0xff;
+        return &invalid;
+    }
+    return readdir(directory);
+}
+
+static int probe_closedir(DIR *directory) {
+    if (directory != live_directory) {
+        fputs("unexpected directory close\n", stderr);
+        _exit(97);
+    }
+    live_directory = NULL;
+    int status = closedir(directory);
+    if (!status && (fault("list-close") || fault("list-next-close"))) {
+        errno = EIO;
+        return -1;
+    }
+    return status;
+}
+
+static ssize_t probe_read(int file, void *buffer, size_t count) {
+    if (fault("read-close")) {
+        errno = EIO;
+        return -1;
+    }
+    if (fault("interrupted") && !interrupted++) {
+        errno = EINTR;
+        return -1;
+    }
+    if (fault("short-read") && count > 1)
+        count = 1;
+    return read(file, buffer, count);
+}
+
+static ssize_t probe_write(int file, const void *buffer, size_t count) {
+    if (file != live_file) return write(file, buffer, count);
+    if (fault("write-close")) {
+        errno = EIO;
+        return -1;
+    }
+    if (fault("interrupted-write") && !write_interrupted++) {
+        errno = EINTR;
+        return -1;
+    }
+    if (fault("short-write") && count > 1)
+        count = 1;
+    if (fault("zero-write"))
+        return 0;
+    return write(file, buffer, count);
+}
+
+static int probe_fstat(int file, struct stat *info) {
+    if (fault("type-close")) {
+        errno = EIO;
+        return -1;
+    }
+    return fstat(file, info);
+}
+
+static int probe_ftruncate(int file, off_t length) {
+    if (fault("truncate")) {
+        errno = EACCES;
+        return -1;
+    }
+    return ftruncate(file, length);
+}
+
+static int probe_close(int file) {
+    if (file != live_file) {
+        fputs("unexpected filesystem close\n", stderr);
+        _exit(97);
+    }
+    live_file = -1;
+    int status = close(file);
+    if (!status && (fault("close") || fault("read-close") ||
+                    fault("write-close") || fault("type-close") || fault("save-rename-close"))) {
+        errno = EIO;
+        return -1;
+    }
+    return status;
+}
+
+#define open probe_open
+#define read probe_read
+#define write probe_write
+#define close probe_close
+#define fstat probe_fstat
+#define ftruncate probe_ftruncate
+#define mkstemp probe_mkstemp
+#define rename probe_rename
+#define unlink probe_unlink
+#define opendir probe_opendir
+#define readdir probe_readdir
+#define closedir probe_closedir
+#ifdef MEO_FS_DIRECT_PROBE
+#include "../../../../stdlib/filesystem/native/filesystem.h"
+#include "../../../stdlib/filesystem/providers/filesystem_path_probe.h"
+int main(void) {
+    const char malformed[] = {(char)0xc0, (char)0xaf};
+    const char nul[] = {'a', 0, 'b'};
+    return !rejects_path(malformed, sizeof malformed, EILSEQ) ||
+           !rejects_path(nul, sizeof nul, EINVAL) || !rejects_path("", 0, EINVAL);
+}
+#else
+#include "../../../memory/allocations/providers/allocation_probe.c"
+#endif

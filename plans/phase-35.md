@@ -408,10 +408,10 @@ check. Automated checks complement manual semantic review.
   the package guard and stop on an alarm. Run all consumers of moved data.
 
 ```text
-python -B tests/harness/run_quick.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
+python -B tests/run.py --compiler dist/meo.exe --cc dist/llvm/bin/clang.exe
 python -B scripts/check_docs.py
 python -B scripts/check_doc_examples.py --compiler dist/meo.exe
-python -B tests/harness/check_architecture.py
+python -B tests/infrastructure/check_architecture.py
 ```
 
 The example checker is a proposed deliverable of 35.9. Use the current

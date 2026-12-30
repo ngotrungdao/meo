@@ -60,12 +60,12 @@ scratch are additional. Use modest chunk sizes.
   writeFile writes at a byte offset and drains the queue using reported
   progress. It does not truncate a longer file. Use filesystem publication
   helpers when replacement must be atomic.
-- [Pipe example](../../tests/fixtures/phase22/pipe_c.meo) uses the child's
+- [Pipe example](../../tests/stdlib/utilities/codec/pipe_c.meo) uses the child's
   existing readiness and timeout API. readPipe selects stdout or stderr.
   A negative read means EOF and zero means no progress. writePipe consumes
   only bytes acknowledged by the child transport. For larger exchanges,
   service both output streams while feeding stdin to avoid blocking.
-- [Socket example](../../tests/fixtures/phase22/sock_c.meo) keeps TcpStream
+- [Socket example](../../tests/stdlib/utilities/codec/sock_c.meo) keeps TcpStream
   and its native scratch buffer in strong locals. peek stages an outbound
   chunk and consume acknowledges the actual write count. After readAsync,
   writeAll copies the received range. Scoped parameters never cross a

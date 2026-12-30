@@ -77,7 +77,7 @@ Arguments are evaluated from left to right as written at the call site,
 then passed to the matching parameter slots. A label does not read or
 assign a local with the same name. In `pick(v_n / 3, v_keep = v_n == 12, v_n = v_n / 2)`,
 an input of 12 supplies the positional value 4, Boolean true and named
-value 6. The local remains 12. See the [runnable example](../../tests/fixtures/named_equals.meo).
+value 6. The local remains 12. See the [runnable example](../../tests/language/functions/runtime/named_equals.meo).
 
 **Migration from earlier versions.** Replace `x` with `*` and arithmetical
 uses of `:` with `/`. Colons remain part of enum and flags declarations,
@@ -91,7 +91,7 @@ value. Calling `v_bound(argument())` evaluates the argument before checking
 whether the bound receiver is still live. An explicit optional invocation
 `v_bound?.(argument())` checks availability first and skips the argument
 if absent. Otherwise arguments run in written order and the saved target
-is checked again before dispatch. Neither form keeps the object alive. See the [invocation example](../../tests/fixtures/invocation_consistency.meo).
+is checked again before dispatch. Neither form keeps the object alive. See the [invocation example](../../tests/language/expressions/runtime/invocation_consistency.meo).
 
 ---
 

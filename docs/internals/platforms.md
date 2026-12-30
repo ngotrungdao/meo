@@ -37,11 +37,11 @@ hashing and secure randomness still depend on lower-level host services.
 
 The [ordered callback ABI](../interop/callbacks.md#ordered-reply-abi)
 uses each host's Clang record layout and calling convention. The
-[callback regression](../../tests/harness/native_ordered_reply_tests.py)
+[callback regression](../../tests/interop/replies/native_ordered_reply_tests.py)
 covers Windows x64, WSL Linux x64 and experimental macOS arm64.
-The [advanced regression](../../tests/harness/native_advanced_reply_tests.py)
+The [advanced regression](../../tests/interop/replies/native_advanced_reply_tests.py)
 measures Clang frames and exercises copied collections and staged outputs.
-The [text-record project](../../tests/harness/native_reply_text_tests.py)
+The [text-record project](../../tests/interop/replies/native_reply_text_tests.py)
 checks the flat UTF-8 view ABI and cleanup after partial construction.
 The 8 KiB direct record and 20 KiB aggregate bounds apply on all three
 desktop targets. No mobile or embedded callback support is implied.

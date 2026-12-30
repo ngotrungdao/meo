@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 
-FIX = Path("tests/fixtures/documentation")
+FIX = Path("tests/documentation/navigation")
 OUT = Path("dist/navigation36")
 
 
