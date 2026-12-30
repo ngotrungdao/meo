@@ -1,27 +1,63 @@
-# Iteration and collection extensibility
+# Iteration and user-defined indexing
 
-> **Status:** current · **Authority:** normative language design · **Owner:** iteration and collections
+> **Status:** current · **Authority:** language rules · **Owner:** language design
 
-Code fragments that call `print` assume `import std.console { print };` at the top of the file.
+## Iterating lists
 
-Phase 7.7.2 resolves the built-in forms before C generation. Phase 7.7.3 shares binding and cleanup across those forms. Phase 7.7.4 adds explicit user-defined traversal. Phase 7.7.5 lets generic functions infer the item type from an iterable source. Phase 7.7.6 guards active sources and invalidates stale selections. Phase 7.7.7 integrates iteration with control flow and suspension checks. Phase 7.7.8 adds opt-in indexing. See the [collection examples](#collection-examples) and [final audit](#final-consolidation-audit). Follow the [7.7 checklist](../history/legacy-roadmap.md#phase-77--user-defined-iteration-and-collection-extensibility).
+```meo
+for (Nút w_nút in s_các_nút) {
+    print(w_nút?.v_giá_trị ?? 0);
+}
+```
 
-## Implementation audit
+`for (T w_item in source)` works with `List<embed T>` and `List<weak T>`. Use `for (T v_item in source)` with `List<T>` to copy each value. The type must match the element type and the body must use braces. The source is evaluated once. Iteration follows index order. An empty or absent list runs no iterations. If the original list is destroyed or replaced during the body, iteration ends before the next element.
 
-| Area | Current implementation | Invariant |
-|---|---|---|
-| Syntax | [Parser](../../compiler/src/frontend/parser_statements.c) reads one or two typed bindings, a source expression and a braced body. | Keep existing loop syntax and binding prefixes. |
-| Types | [Collection shapes](../../compiler/src/types/sema_types.c) describe one or two members with their storage mode, nested collection tag and referent. [Iteration resolution](../../compiler/src/sema/sema_iteration.c) binds iteration variables. | Keep member compatibility shared with generic inference. |
-| Resolution | [Iteration resolution](../../compiler/src/sema/sema_iteration.c) validates sources and binding types. [C lowering](../../compiler/src/lowering/emit_c_statement_control.c) consumes the resolved descriptor. | Expand custom loops before C generation and keep direct built-in access. |
-| Runtime | [Lists](../../runtime/collections/embedded_runtime.h) and [maps including sets](../../runtime/collections/map_runtime.h) register active positions, adjust them on automatic removal and unlink them during cleanup. | Preserve ordering, weak expiration, mutation checks and cleanup cost. |
-| Control flow | [Loop analysis](../../compiler/src/sema/sema_paths.c) visits the source once and merges exhaustion, breaks and back edges. [Suspension analysis](../../compiler/src/lowering/emit_c_suspension.c) follows recorded calls. | Include implicit construction, advancement and item access in effect and failure analysis. |
-| Generics | [Discovery](../../compiler/src/sema/sema_specialization.c) visits the source and binds the declared loop variables. | Resolve protocol operations and their concrete targets before sealing specializations. |
+Each reference iteration creates a scoped weak binding. If its target dies during the body, that binding becomes null. A copy stored in another weak binding can outlive the loop and expires when its target is destroyed. Fallthrough, `continue`, `break`, and `return` clean up the iteration binding automatically.
 
-Existing [syntax](syntax.md), [type capabilities](type-capabilities.md),
-[ownership](ownership.md) and [control flow](control-flow.md) govern this
-design. An iteration capability grants traversal only. Indexing, mutation,
-hashing, copying, message eligibility, resource transfer and C exposure
-each require their own permission.
+Explicitly appending or removing elements in an actively iterated list raises a runtime error, including when a method or another weak reference attempts the change. Updating an object's fields and replacing a value or a live weak entry at an existing index are allowed. Nested loops may read the same list. Structural changes can resume once every loop over that list has exited.
+
+## User-defined iteration
+
+Declare `class Range iterates RangeCursor` to enable a single typed
+binding in `for (int64 v_number in s_numbers)`. Each loop constructs
+a fresh `RangeCursor` with `constructor(Range w_range)`. Its
+`bool moveNext()` selects the next item and `int64 current()` reads it.
+Adding an optional `string currentValue()` allows
+`for (int64 v_number, string v_label in s_numbers)`. The one-binding form
+never calls the second method. Both accessors must read the position
+established by `moveNext()`. An interface can also declare `iterates`. See the
+[complete range](../../examples/98_iterator_range/main.meo) and
+[iterator protocol](#user-defined-iterator-protocol). The [collection examples](#collection-examples) combine traversal with indexed access and generic copying.
+
+Keep the position in the cursor. During traversal, assigning a source
+field or structurally modifying its owned collections raises a runtime
+error, even through an alias. If automatic weak removal changes the
+underlying collection, a custom loop stops before publishing another
+item. See [active sources](#active-iteration-sources).
+
+### Generic traversal
+
+Generic functions and methods infer item types from weak iterable sources.
+Use `S : iterable<T>` for one item or `S : iterable<K, V>` for map entries or paired custom cursors.
+A source can also have a named bound, as in `S : Named & iterable<T>`.
+
+```meo
+void show<T : value, S : iterable<T>>(S w_source) {
+    for (T v_item in w_source) { print(v_item); }
+}
+```
+
+For a list of strings, both `show(s_words)` and
+`show<string, List<string>>(s_words)` use the same list traversal.
+See [generic iteration](#generic-iteration) for map keys,
+weak object items and user-defined collections.
+
+## Indexing syntax
+
+Declare `indexed` on a class or interface to support `s_source[key]`
+through `get(key)`. A matching `void set(key, value)` enables assignment.
+Use `w_source?.[key]` for weak receivers. See the [indexing contract](#user-defined-indexing)
+for examples, evaluation order and ownership rules.
 
 ## Source and binding compatibility
 
@@ -222,7 +258,7 @@ See the [built-in](../../tests/fixtures/iterator_generic.meo),
 | User-defined source changes | Allow scalar and string writes only for proven snapshots after construction. Protect structural edits and invalidate selections on automatic removal. |
 | Call, suspension or re-entry | Recheck the source and selection before further access. Never retain a raw storage address across the boundary. |
 
-### Active sources in 7.7.6
+### Active iteration sources
 
 The [loop expansion](../../compiler/src/sema/sema_iteration.c) evaluates
 the source once. Its hidden weak slot registers with the original object
@@ -354,7 +390,7 @@ or cleanup.
 [Suspension analysis](../../compiler/src/effects/sema_effects.c)
 checks implicit calls transitively in atomic blocks and finalizers.
 In ordinary loops, source evaluation, `moveNext()` and `current()` can
-suspend. The cursor [constructor](ownership.md#construction-cd) cannot.
+suspend. The cursor [constructor](../memory/lifetime.md#construction-cd) cannot.
 The compiler evaluates the effects of a built-in source only at entry.
 Reassigning a callable in the body cannot change the
 [already evaluated source](../../tests/fixtures/iterator_once.meo).
@@ -429,102 +465,6 @@ handling apply. Conditional indexed assignment (`??=`) is unsupported.
 See [generic dispatch](../../tests/fixtures/indexed_generic.meo) and
 [receiver expiry](../../tests/fixtures/indexed_expiry.meo).
 
-## Implementation and verification boundaries
+---
 
-### Built-in resolution in 7.7.2
-
-Every concrete built-in loop gets a compiler-owned descriptor before specialization
-is sealed, including loops in functions without generic calls. It records
-the enum or collection, map storage when applicable, the requested binding
-count and each selected member's type, nested shape and referent. A map
-with one binding selects only its key. A set uses map storage with one
-member. Unknown sources and native handles cannot opt in through a tag.
-
-Flow analysis can visit a nested loop before its source is resolved.
-During that pass it uses the written types without caching a provisional
-result. Discovery checks the concrete source and supplies the validated
-types to the body. Generic object parameters use the same referent
-resolution as collection declarations and require a weak loop binding.
-
-The descriptor contains no runtime handles. Built-in operations and
-cleanup follow the existing storage paths. Enum traversal remains
-allocation-free. Custom operations use ordinary method effects
-and scoped cleanup after expansion.
-
-The [semantic probe](../../tests/fixtures/semantic_expression_probe.c)
-checks resolution independently of C emission. The [generic regression](../../tests/fixtures/iteration_resolution.meo)
-compares inferred and explicit calls for value and reference elements.
-
-### Built-in traversal in 7.7.3
-
-[Loop generation](../../compiler/src/lowering/emit_c_statement_control.c)
-uses one body and exit path for every built-in source. Enum traversal reads
-static metadata directly. Collection traversal observes the source once
-and checks the weak target before each step. Lists read the current index.
-Maps and sets read an ordered entry once and copy only the requested
-components. Nested collections follow their declared weak or embedded
-storage mode.
-
-Each item uses the same binding and cleanup logic. Values follow normal
-storage copy rules. Weak elements copy the handle and embedded elements
-produce a weak observation. Each component is tracked before the next
-copy can fail. The step cleanup point sits above the collection registration
-so a continue releases the current items and preserves the cursor. Loop
-exit also releases the registration. Enum items need no registration or
-separate step cleanup point.
-
-The [enum regression](../../tests/fixtures/iteration_enum_noalloc.meo)
-requires zero allocations and checks declaration order across continue
-and break. The [nested cleanup regression](../../tests/fixtures/iteration_scopes.meo)
-expires a weak element and throws across enum, list, map and set loops.
-The handler immediately mutates the collections to check that active
-registrations were released.
-
-### Final consolidation audit
-
-The 7.7.10 audit found two duplicated decisions. Direct loops and
-`iterable<T>` inference selected the cursor result separately. Type
-probes and generic discovery also decoded indexed access independently.
-
-[Iteration resolution](../../compiler/src/sema/sema_iteration.c) now
-uses `iteration_shape` for both concrete object loops and constraints.
-It preserves storage kind until binding, where embedded items become
-weak observations. Enums retain their declaration-order path. For a
-custom source the compiler expands the validated contract into ordinary
-scoped calls. Built-in loops keep direct storage access.
-
-[Index resolution](../../compiler/src/symbols/sema_lookup.c) checks the
-receiver and returns the chosen method or the built-in key and item
-types. Probes leave the tree unchanged. Discovery alone rewrites custom
-index expressions. Indexing a map selects the value even though a
-single-binding loop over the same map selects its key.
-
-| Verification area | Regression coverage |
-|---|---|
-| Enum, list, map, set and nested bindings | [Enum allocation count](../../tests/fixtures/iteration_enum_noalloc.meo), [nested cleanup](../../tests/fixtures/iteration_scopes.meo), [generic binding types](../../tests/fixtures/iteration_resolution.meo) |
-| Weak and embedded identity | [Inferred and explicit keys, embedded set and nested expiration](../../tests/fixtures/iteration_identity.meo), [wrong map element](../../tests/fixtures/reject_iteration_identity.meo) |
-| Custom protocols | [Generic interface](../../tests/fixtures/iterator_generic_class.meo), [managed values](../../tests/fixtures/indexed_managed.meo), [ambiguous index contracts](../../tests/fixtures/reject_indexed_ambiguous.meo) |
-| Ownership and mutation | [Replacement](../../tests/fixtures/iterator_lifetime.meo), [stale selection](../../tests/fixtures/iterator_invalidation.meo), [expired write receiver](../../tests/fixtures/indexed_expiry.meo) |
-| Nonlocal exits | [Throw](../../tests/fixtures/iterator_unwind.meo), [cancellation](../../tests/fixtures/iterator_cancel.meo), [fatal cleanup](../../tests/fixtures/iterator_fatal.meo) |
-
-### Scope and verification
-
-Core work covers resolution, traversal, binding lifetime and enforceable
-safety rules. Ranges, stacks, queues and algorithms belong in examples or
-libraries. User-defined indexing has a separate access contract.
-Defer asynchronous iteration until the 7.8 runtime contract is understood.
-Keep runtime type reclassification and collection API extraction in 8.1
-and 8.7. Generators, general operator overloading and custom hashing are
-outside this phase.
-
-Use [list iteration](../../tests/fixtures/list_iteration.meo),
-[nested expiration](../../tests/fixtures/weak_expiration_nested_iteration.meo)
-and [binding rejection](../../tests/fixtures/reject_list_iteration_type.meo)
-as baseline cases. Add paired positive and negative tests for each new
-contract, including null items, zero steps, nested cursors, stale reads,
-suspending accessors, early exits and failure after the first pair copy.
-Compare explicit and inferred generic calls with concrete code. Check
-release counts, active registrations and allocations after every exit.
-Repeat single and persistent allocation failures, sanitizers, leak checks
-and C interoperability tests on Linux WSL and macOS before marking
-implementation complete.
+[Language reference](README.md) · [Documentation index](../README.md)

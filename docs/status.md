@@ -1,0 +1,35 @@
+# Implementation status
+
+> **Status:** current · **Authority:** implementation status · **Owner:** project
+
+Meo is an experimental systems language. Windows x64 is the primary
+verified host. WSL Linux x64 is tested separately. See the
+[platform matrix](internals/platforms.md#current-platform-matrix) for
+experimental targets, prerequisites and limits. Passing one host does
+not establish support on another.
+
+## What you can use
+
+| Area | Current behavior | Boundary |
+| --- | --- | --- |
+| [Projects](getting-started/projects.md) | CLI and library projects, local packages and standard imports | [Offline snapshots](tooling/dependencies.md) are separate from direct Git dependencies, which the driver rejects. |
+| [Ownership](memory/ownership.md) | Deterministic single-owner trees and weak views | A weak view cannot become an owner. |
+| [Classes](language/classes.md) | Inheritance, interfaces, construction and explicit copying | Ordinary struct declarations are rejected. Use [records](language/records.md) at eligible boundaries. |
+| [Values](language/nullable.md) | Nullable storage, flow-sensitive reads and checked conversions | A presence proof can be invalidated. |
+| [Generics](language/generics.md) | Concrete specialization, bounds and inference | Bodies are checked as specializations are used. |
+| [Collections](language/collections.md) | Lists, maps, sets, nested storage and identity lookup | Storing literal null in weak entries is rejected. Dynamic expiry still needs runtime checks. |
+| [Concurrency](concurrency/README.md) | Cooperative tasks, isolates and typed channels | Isolate state is independent. Messages must meet the channel contract. |
+| [Interop](interop/README.md) | C imports, exports and native packages | Native code remains an explicit trust boundary. |
+| [Tooling](tooling/README.md) | Project checks, tests, formatting, language server and debugger | Debugging requires host tools and a matching editor setup. |
+
+## Installation and release limits
+
+Use `meo --version` and `meo doctor` to inspect an installation. Keep the
+compiler, [standard packages](stdlib/packages.md) and toolchain together.
+The local candidate is unsigned. Public release remains blocked pending
+[release review](internals/releases.md). Do not disable host protections.
+See the [migration guide](guides/migration.md) for older source.
+
+The [roadmap](roadmap.md) tracks open work. The
+[verification guide](internals/verification.md) describes evidence and
+test scope.

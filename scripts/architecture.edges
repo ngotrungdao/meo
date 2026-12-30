@@ -1,4 +1,4 @@
-# Reviewed at 55811e5. See docs/design/phase-11-boundaries.md. No wildcards.
+# Reviewed at 55811e5. See docs/internals/compiler.md. No wildcards.
 
 # Existing header bridges
 include compiler/src/core/compiler_modules.c compiler/src/embedded_basic.h

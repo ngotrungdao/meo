@@ -29,5 +29,5 @@ modes in a temporary project. The files and sample modes create, truncate and re
 line through asynchronous pipe and console operations. Use a disposable
 directory for these checks.
 
-See [the package guide](../../docs/guides/concurrency-audit.md) and the
+See [the package guide](../../docs/guides/concurrency.md) and the
 [paired HTTP client](../rest_client/README.md) for request ownership.

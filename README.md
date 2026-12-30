@@ -10,18 +10,17 @@ experimental; Android and embedded targets have feasibility evidence only.
 ## Start here
 
 - [Documentation index](docs/README.md)
-- [Current implementation status](docs/guides/status.md)
-- [Installation and builds](docs/guides/installation.md)
-- [Example catalogue](docs/guides/examples.md)
-- [Contributing and repository workflow](docs/guides/contributing.md)
-- [CI/CD and releases](docs/guides/ci-cd.md)
-- [Testing Meo projects](docs/guides/testing.md)
-- [Language specification](docs/language/specification.md)
-- [Verification tiers and test inventory](docs/guides/verification.md)
+- [Current implementation status](docs/status.md)
+- [Installation and builds](docs/getting-started/installation.md)
+- [Example catalogue](docs/getting-started/examples.md)
+- [Contributing and repository workflow](docs/internals/contributing.md)
+- [CI/CD and releases](docs/internals/releases.md)
+- [Testing Meo projects](docs/tooling/testing.md)
+- [Language specification](docs/language/principles.md)
+- [Verification tiers and test inventory](docs/internals/verification.md)
 
-Current installation commands, platform limits and verification procedures are
-kept in the linked guides. Historical phase records and design decision logs
-are retained under [docs/records](docs/records/README.md) and
-[docs/history](docs/history/) and are not current setup instructions.
+See the [topic index](docs/README.md#find-a-topic) for language rules,
+ownership and native integration. [The roadmap](docs/roadmap.md) tracks open work.
+Contributors should start with [AGENTS.md](AGENTS.md).
 
 Licensed under the [Apache License 2.0](LICENSE).

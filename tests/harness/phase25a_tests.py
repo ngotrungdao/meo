@@ -178,7 +178,7 @@ def search(compiler, root):
 
 
 def tutorial(compiler, root):
-    guide = (ROOT / "docs/guides/regex.md").read_text(encoding="utf8")
+    guide = (ROOT / "docs/stdlib/regex.md").read_text(encoding="utf8")
     source = guide.split("```meo\n", 1)[1].split("```", 1)[0]
     invoke(root, compiler, "create", "cli", "tags")
     app = root / "tags"

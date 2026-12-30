@@ -32,7 +32,7 @@ Copy-Item "$BUNDLE\calculator.dll" .\calculator.dll
 
 Deploy `calculator.dll` alongside the executable.
 The program checks UTF-8 and binary buffer results, releases them, and prints `42`. It also
-shows how to inspect exception details. See the [C export contract](../../docs/design/syntax.md#c-library-exports)
+shows how to inspect exception details. See the [C export contract](../../docs/interop/c-export.md#c-library-exports)
 for lifecycle, error, and concurrency requirements.
 
 For Android, build this package with the Linux-hosted driver and an Android NDK

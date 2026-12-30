@@ -6,7 +6,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests/fixtures"
-RECORD = ROOT / "docs/records/phase-15"
+RECORD = ROOT / "tests/baselines/native"
 sys.path[:0] = [str(p) for p in (ROOT / "tests/harness", ROOT / "scripts",
                                   FIXTURES / "nuklear158", FIXTURES / "lvgl159")]
 from native_generation_tests import SQLITE, sqlite_decisions

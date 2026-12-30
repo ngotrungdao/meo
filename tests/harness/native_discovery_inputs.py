@@ -8,7 +8,7 @@ import tarfile
 import tempfile
 
 
-PINS = Path(__file__).resolve().parents[2] / "docs/records/phase-15/windows-discovery.json"
+PINS = Path(__file__).resolve().parents[2] / "tests/baselines/native/windows-discovery.json"
 TREE = "8455d8ade835a533a73535e2c9dd7d5347cf14711a983e594edeba78ba881d84"
 
 

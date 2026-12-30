@@ -148,7 +148,7 @@ def account(p, image, sanitize):
 
 def widgets(compiler, root, archive):
     host = {"win32": "windows", "linux": "linux", "darwin": "macos"}[sys.platform]
-    baseline = json.loads((ROOT / "docs/records/phase-15/publication.json").read_bytes())["hosts"][host]["widgets"]
+    baseline = json.loads((ROOT / "tests/baselines/native/publication.json").read_bytes())["hosts"][host]["widgets"]
     require(hashlib.sha256(archive.read_bytes()).hexdigest() == baseline["archive_sha256"],
             "expected the verified 15.11 widgets.zip for this host")
     with zipfile.ZipFile(archive) as z:

@@ -56,7 +56,7 @@ rejects links, special entries and nonportable components. It cannot prevent
 concurrent replacement. The walk allows 32 levels below the root, 4,096
 entries and 1 MiB of relative names. Each file is limited to 64 KiB and
 64 matches. The entire search allows 4,096 matches and 2 MiB of formatted
-text or JSON before the JSON line terminator. The [regex engine limits](../../docs/guides/regex.md)
+text or JSON before the JSON line terminator. The [regex engine limits](../../docs/stdlib/regex.md)
 also apply.
 
 The search owns one compiled pattern in regex mode. Each file's contents

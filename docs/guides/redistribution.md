@@ -1,6 +1,6 @@
-# Meo 0.1.0 distribution inventory
+# Redistribution and notices
 
-> **Status:** current · **Authority:** candidate inventory · **Owner:** tooling and distribution
+> **Status:** current · **Authority:** usage guide · **Owner:** applications
 
 This is an unsigned local test candidate. Public distribution remains
 blocked pending the security review, third-party source and notice review,
@@ -64,3 +64,7 @@ SQLite, Genann and font files. Keep their separate package notices and
 pins together. Recheck the actual fonts, SDKs and target-specific runtimes
 before shipping an application. Desktop and mobile hardware checks remain
 separate from compiler distribution.
+
+---
+
+[Application guides](README.md) · [Documentation index](../README.md)

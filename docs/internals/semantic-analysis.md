@@ -1,0 +1,353 @@
+# Semantic analysis and flow facts
+
+> **Status:** current · **Authority:** implementation · **Owner:** compiler team
+
+## Trace a diagnostic
+
+Start with a minimal project and compare `meo check` with `meo build`.
+Keep the first diagnostic, input path and source span. Check whether the
+same program fails when a generic argument is explicit, a nullable read
+follows a guard or a receiver is accessed through a weak view. A difference
+between check and build warrants a review of specialization and lowering.
+
+| Symptom | Start in | Regression evidence |
+| --- | --- | --- |
+| Wrong source or line | [Source locations](../../compiler/src/source) | [Diagnostic probes](../../tests/harness/phase11_diagnostics.py) |
+| Proof lost after a guard | [Flow traversal](../../compiler/src/sema/sema_paths.c) | [Nullable projects](../../tests/harness/phase33.py) |
+| Different overload or storage check | [Semantic checks](../../compiler/src/sema) | [Generic and collection projects](../../tests/harness/phase34.py) |
+| Unsafe virtual dispatch in a restricted context | [Effect analysis](../../compiler/src/effects) | [Call-site checks](../../tests/harness/phase32.py) |
+| Incorrect transfer or expired view | [Ownership analysis](../../compiler/src/ownership) | [Lifetime projects](../../tests/harness/phase31_lifetimes.py) |
+
+## Implementation boundary
+
+Resolve binding identities before consuming facts. Build reusable control
+flow over existing statements and expressions in semantic analysis.
+Record facts at each use for type checking, generic discovery and lowering.
+When specialization adds a body, analyze it in its own context before
+sealing specializations. Never choose a new generic target during C emission.
+
+Use finite fact sets per body and reschedule a loop or dependent block
+only when its input changes. Reuse or bound temporary state across
+iterations. Do not allocate per runtime iteration or generate repeated
+cleanup while computing a fixed point. Report diagnostics against the
+converged state. Release compiler analysis storage with its compilation
+on success, diagnostics and allocation failure.
+
+Keep C emission responsible for evaluation order, concrete storage,
+temporary handles, runtime guards and unwinding. Migrate one analysis
+at a time with regression comparisons. Resource release and suspension
+effects depend on resolved operations and must remain enforced throughout
+the migration. The prefix `!` operator leaves the public C ABI and
+runtime ownership model unchanged.
+
+## Stable binding identities
+
+Implemented in 7.6.1.3. A [BindingId](../../compiler/src/core/compiler_internal.h#L251)
+identifies one lexical declaration within a single compilation. Compare
+identities for equality only. Never serialize them, order them by address,
+or emit them into generated C. They are independent of runtime instances,
+loop iterations and resource generations.
+
+| Declaration | Identity source |
+|---|---|
+| Local, owner, observer or first iteration variable | Address of the declaration token in its concrete statement |
+| Second iteration variable | Address of the separate iteration-value token |
+| Catch or switch pattern variable | Address of its binding token, including nested destructuring |
+| Parameter | Concrete function's parameter descriptor |
+| Implicit receiver | Concrete function containing the receiver |
+| Closure, task or isolate capture | Its own capture descriptor, separate from the source |
+
+[Binding creation](../../compiler/src/symbols/sema_lookup.c#L52) uses existing
+compiler-owned nodes. No identity table, runtime handle or independent
+allocation is needed. Each specialization has its own parsed declarations.
+A narrowed lookup copies the ID. Re-emitting a finalizer after leaving
+its scope reuses the ID with a fresh lookup binding. A different declaration
+with the same spelling still triggers the existing duplicate-name rule.
+Discovery and C emission share task capture descriptors when a task result
+is known. The [semantic probe](../../tests/fixtures/semantic_expression_probe.c)
+checks rebinding, specialization isolation, captures and narrowed views.
+
+## Shared flow state
+
+In 7.6.1.4, [semantic flow state](../../compiler/src/sema/sema_flow.c)
+replaces mutable smart-cast pointers on individual bindings. Lexical lookup
+resolves names. Both specialization discovery and C lowering use the same
+operations on the resulting declaration IDs. They still traverse bodies
+separately. No fact contains a runtime reference.
+
+A snapshot shares an immutable chain of changes. The newest entry for an ID
+wins. A cleared entry hides an older proof. Taking a snapshot or restoring
+one for the other arm requires no allocation. Adding a proof or invalidating
+a known one uses compilation storage, released on success or failure.
+[Lambda scopes](../../compiler/src/symbols/sema_lookup.c#L147) save the outer
+state and start empty, including during inference probes.
+
+Each arm starts with the proofs from its corresponding condition outcome.
+Only continuing paths contribute to the join. An empty snapshot still
+describes a possible path. Suspension analysis retains its own facts.
+
+## Effective weak references
+
+In 7.6.2, a direct positive `is` test builds an effective read for the
+declaration ID. [Lookup](../../compiler/src/symbols/sema_lookup.c) reuses that
+read throughout its scope. The declared binding remains the assignment
+destination and the source of capture contracts. Clearing a binding hides
+all its proven views. A sibling branch starts with the original snapshot.
+
+A more specific class includes its base and implemented interfaces.
+Independent views remain available for member lookup and weak conversions.
+A proven concrete subtype keeps priority when a later test adds an
+interface. Otherwise the direct test supplies the primary read type.
+[Generic inference](../../compiler/src/sema/sema_inference.c) collects
+distinct matching specializations across those views and applies the
+existing ambiguity checks. Nested arguments and collection storage remain
+invariant. No fact proves liveness or changes the weak access operator.
+
+The [multi-view regression](../../tests/fixtures/smart_views.meo) covers
+inferred and explicit calls, class fields, assignment and expiry after
+the owner clears an embedded child. Its rejection cases check reassignment,
+scope exit, wrong specialization, ambiguity and unsafe member access.
+
+## Boolean condition outcomes
+
+In 7.6.3, [condition analysis](../../compiler/src/sema/sema_flow.c) splits
+a snapshot into true and false outcomes. A direct test contributes a
+positive view only on success. Prefix `!` and comparisons to Boolean
+literals can exchange the outcomes. Resource analysis shares this
+normalization, including for `!s_resource.isOpen()`.
+
+Discovery and lowering temporarily install the true state for the right
+operand of `&&` and the false state for `||`. Both restore the incoming
+snapshot after that operand. An `if` starts each arm from the corresponding
+outcome of the full condition. For alternatives, retain shared supertypes
+and interfaces. Ignore impossible paths from Boolean constants and tests
+requiring two unrelated concrete classes. Keep checking source expressions
+on skipped paths. Never fold a redundant weak test to true.
+
+The compiler arena holds cached prefix results for the same lexical scope
+and incoming proof state. Runtime evaluation still proceeds left to right.
+Only the selected right operand runs and its temporary cleanup stays
+inside that branch.
+
+## Nullable value promotion
+
+7.6.4 records a presence proof against a nullable local or parameter's
+declaration ID. The success edge of `!= null` and the failure edge of
+`== null` prove presence, including reversed comparisons. A join requires
+presence on every reachable incoming edge. Tests of mutable fields,
+collection elements and weak handles never supply this proof.
+
+[Semantic reads](../../compiler/src/sema/sema_expressions.c) expose the
+payload type to generic inference. [Lowering](../../compiler/src/lowering/emit_c_expressions.c)
+keeps the optional representation and the original presence bit for null
+comparisons and `??`. Managed reads still use ordinary copy and cleanup.
+The declaration,
+capture contract and native pointer rules stay unchanged.
+
+A direct store replaces the old proof on successful commit. A proven
+present source establishes presence for a stable local or parameter.
+An absent or possibly absent source clears the fact. A failed evaluation
+does not commit the store. Conditional assignment evaluates its
+fallback once on absence and [rechecks the destination](../../compiler/src/lowering/emit_c_assignment.c)
+before committing. A non-null fallback proves presence for the remainder
+of the block until a write. A possibly absent fallback supplies no proof.
+Facts about block-local declarations expire at scope exit. A skipped loop,
+switch arm or interrupted try body cannot promote a later read.
+[Managed copy tests](../../tests/fixtures/nullable_managed_flow.meo) cover
+nested strings, weak handles, interrupted fallback and discarded copies.
+
+## Branch merging and guard clauses
+
+In 7.6.5, [generic discovery](../../compiler/src/sema/sema_specialization.c)
+and [C lowering](../../compiler/src/lowering/emit_c_statements.c) use the
+same [exit and join rules](../../compiler/src/sema/sema_flow.c). Both check
+all source statements, including unreachable ones. Only a normal exit
+feeds the following statement. A function that requires a result cannot
+finish with a normal exit.
+
+An `if` merges the final snapshots of reachable, continuing arms. An omitted
+`else` starts with the false condition outcome. If one arm stops, the other
+supplies the continuation. If both stop, subsequent statements cannot
+reopen that path. Each changed binding contributes its latest proof only.
+Independent proofs retain common base classes, interface views and nullable
+presence. A write in a terminating arm cannot erase a continuing proof.
+
+A switch consumes its own breaks. Continue still targets the enclosing
+loop. A finalizer that cannot finish normally prevents the pending exit
+from resuming. Inlined cleanup starts with the protected region's
+conservative facts so a guard at one return site cannot change its generic
+specializations. The compiler still checks weak liveness at each use.
+
+## Loop control flow
+
+Since 7.6.6 both typing passes use [shared control planning](../../compiler/src/sema/sema_flow.c)
+before checking a loop. The shared walker starts with the entry proofs.
+A back edge can remove a proof or weaken a type view. It triggers another
+pass only when the incoming path fails to imply a required fact. This
+allows one lost proof to expose another write on a later iteration.
+The walker tracks declarations by binding ID. Nested switch subjects
+use semantic type inference without emitting C. Generic probes use private
+expression copies so a provisional type cannot fix the call site's
+specialization before the loop header stabilizes.
+
+A `while` condition uses the stable header. The true outcome supplies
+body facts and the false outcome joins reachable breaks. A `for` source
+uses the original entry state once. Exhaustion includes an empty source.
+Iteration bindings exist only in the body and follow ordinary scope cleanup.
+[Iteration effects](../language/iteration.md#control-flow-and-effects) distinguish
+one-time source evaluation from per-step item acquisition. A failed copy
+after `continue` reaches a handler with the merged loop facts.
+During discovery, resolve loops in a protected body before planning its
+handlers. Restore the entry facts for that analysis so an exception
+computing the source sees the state before the loop body runs.
+An enclosing loop can reach a nested traversal first. Follow declared
+storage through fields and built-in indexes without evaluating expressions
+or committing speculative bindings. Follow unambiguous weak return types
+and use the same item-copy test as the resolved plan. Keep constructor
+failures at entry. A [cursor proof](../language/iteration.md#control-flow-and-effects)
+can limit repeated calls to allocation failures. Provisional cursor summaries expire after
+specialization discovery. Final flow analysis checks the complete dispatch
+set. Unknown steps keep all exception routes.
+A return or uncaught throw contributes to neither header nor normal exit.
+See [condition tests](../../tests/fixtures/loop_guards.meo),
+[exit tests](../../tests/fixtures/loop_exits.meo) and
+[dependent invalidations](../../tests/fixtures/reject_loop_cascade.meo).
+
+Before typing the body, the walker allows implicit exceptions around stores. A switch consumes its own
+breaks and forwards continues. A finally block runs before an exit resumes.
+During convergence, initialization, assignment and `??=` use the same
+source presence rule. For a switch expression, join the arms that return
+values. A possibly absent arm prevents promotion. Weak type tests never extend the target lifetime.
+
+## Switch and pattern flow
+
+In 7.6.7 [control planning](../../compiler/src/sema/sema_flow.c) computes
+each arm from the same input. A successful type pattern refines a direct
+weak local or parameter. It gives no guarantee that the target stays live.
+A non-null constant match proves a nullable local present.
+After a null arm, the default and unmatched paths also know it is present.
+A Boolean pattern selects the corresponding condition outcome, including
+when a default represents the other outcome.
+
+The [walker](../../compiler/src/sema/sema_paths.c) merges reachable normal
+exits and switch breaks. A return, throw or enclosing loop continue cannot
+supply a fact to the next statement. An unmatched path participates unless
+coverage rules exclude it. A nullable Boolean needs its null case too.
+Nested switches use the same subject type and coverage rules as outer
+switches. The walker enters a lexical scope for each block. It shares
+declaration, pattern, iteration and catch binding rules with discovery,
+without evaluating initializers or acquiring runtime ownership. On every
+exit it drops proofs for bindings leaving scope before joining outer facts.
+
+The [nested coverage tests](../../tests/fixtures/nested_coverage.meo)
+exercise Booleans, local enums, function results and changes
+to generic arguments on a back edge. A [nullable function result](../../tests/fixtures/reject_coverage_call.meo)
+can still be unmatched after both Boolean cases. A [store](../../tests/fixtures/reject_coverage_reset.meo)
+cancels the earlier presence proof.
+
+Expression inference, specialization discovery and [both C switch forms](../../compiler/src/lowering/emit_c_switch.c)
+apply the same arm facts. Expression arms contribute a result without
+promoting the enclosing scope. Generated code evaluates the subject once.
+Each arm owns its pattern copies and weak handles until automatic cleanup.
+See [weak expiry](../../tests/fixtures/pattern_flow.meo) and
+[nullable exits and managed copies](../../tests/fixtures/pattern_exits.meo).
+
+## Exception and cleanup control flow
+
+In 7.6.8 the [shared walker](../../compiler/src/sema/sema_paths.c)
+separates normal completion, failure, return, break and continue. Generic
+discovery and [C lowering](../../compiler/src/lowering/emit_c_exceptions.c)
+use the same [protected-region plan](../../compiler/src/sema/sema_flow.c).
+
+A local store commits after evaluation. An exception during staging sees
+the earlier value. A subsequent failing operation sees the committed
+store. A managed copy or weak handle acquisition can fail during staging.
+A short-circuit operand contributes a possible failure only on paths that
+reach it. An already-present local skips the fallback of `??=`.
+
+Each protected region groups failure paths by exception type. A typed
+catch joins only the matching group and any unknown failures. A catch-all
+receives the remaining groups. A handler's own throws bypass its siblings.
+A rethrow preserves the caught type when known. Unresolved calls retain
+an unknown failure path, including one that can escape a typed catch.
+
+The compiler separates argument evaluation from throwing the constructed
+exception. Record allocation can raise `OutOfMemoryException` even for an
+empty payload. Managed copies and weak acquisitions can also fail this way.
+A checked cast can raise `InvalidCastException`. Recognized primitive and
+enum conversions contribute their own conversion errors. User methods
+with similar names still have unknown effects. See [typed handlers](../../tests/fixtures/typed_handlers.meo).
+
+The walker applies cleanup separately to each exit. Normal cleanup resumes
+the pending route with the resulting facts. A throwing finalizer prevents
+a pending return or jump from resuming. Existing runtime rules decide
+priority when an exception, cancellation or fatal failure is pending.
+A pending exception keeps its type when cleanup reports a secondary
+exception. Cleanup writes before that second failure still affect the
+state observed by the outer handler.
+
+All emitted copies of a finalizer share the intersection of proofs at
+region entry and after reachable local stores, including handler writes
+and nested cleanup. These points cover changes between runtime checkpoints.
+An unreachable write or a skipped `??=` cannot clear a proof. Clearing a
+binding and restoring it later still leaves an interruption point between
+the two stores. Cancellation and fatal unwinding never feed a catch or
+create a normal continuation. See [finalizer entries](../../tests/fixtures/cleanup_entries.meo)
+and [interrupted restoration](../../tests/fixtures/reject_typed_handler_restore.meo).
+
+See [failed assignments and guards](../../tests/fixtures/protected_flow.meo),
+[nested cleanup and jumps](../../tests/fixtures/protected_exits.meo) and
+[managed copy failure](../../tests/fixtures/reject_protected_copy.meo).
+
+## Suspension, captures and mutation
+
+A local proof describes a particular slot. A non-null value stays present
+across `yield()` and `await` if the slot is unchanged. A weak local tested
+with `is Dog` can still select Dog methods after suspension. The owner may
+have destroyed the dog in the meantime. Every weak access still checks
+for expiration. Reassigning the local ends the old proof.
+
+| Boundary | What the compiler can rely on |
+| --- | --- |
+| Yield, await or a call that can run other code | Keep stable local facts. Drop the entry assumption that the method receiver is live. A subsequent `this?.v_number` can be absent. |
+| Embedded replacement or destruction | An alias can identify the receiver. Recheck weak targets even when the operation occurs in an atomic block. |
+| Field, static or indexed read | A later read can observe different storage. Save a local snapshot to test and use the same value. |
+| Closure, task or isolate creation | Apply capture eligibility first. Start each body with independent bindings of their declared types. Repeat any necessary guards inside the body. |
+| Resource or native operation | Preserve release contracts, move checks, generation checks and existing suspension restrictions. A type proof grants no ownership or permission to escape. |
+
+The generic discovery scan records possible receiver invalidation even
+when it can skip specialization for an entire expression, including a
+nested call on the right of an assignment. When discovery is required,
+it processes arguments before applying the call effect. Creating a
+closure does not execute its body.
+
+Atomic blocks still enforce suspension restrictions. Native calls still
+require the existing unsafe context and an explicit `atomic_safe` promise
+inside atomic blocks. That promise does not establish receiver liveness.
+
+## Shared control flow
+
+The compiler uses the [path API](../../compiler/src/sema/flow.h)
+and [shared traversal](../../compiler/src/sema/sema_paths.c). A null `FlowPath`
+means unreachable. A non-null path can carry zero proofs. Only normal paths
+reach the next statement. Other compiler passes still validate source code.
+
+Each exit kind joins independently. The first reachable input is copied.
+Later inputs use the analysis's monotone merge and report whether facts
+changed. A switch consumes break and forwards continue. Loops join normal
+and continue paths into the loop head until stable. False conditions,
+exhaustion and breaks reach the following statement. Return and throw
+propagate outward. Smart casts use type-specific handler inputs. Resource analysis
+conservatively shares the throw state. Uncaught throws propagate outward.
+A finally block runs separately for each incoming exit kind. Only normal
+cleanup resumes that exit. A cleanup throw propagates instead.
+
+The compiler arena owns snapshots. Loop passes reuse temporary slots by
+nesting depth and copy surviving results into the enclosing analysis.
+No runtime owner or native ABI changes. Resource analysis unions possible
+states. The [independent probe](../../tests/fixtures/flow_paths_probe.h)
+intersects proofs to test the same traversal with different merge rules.
+
+---
+
+[Compiler and contributor guide](README.md) · [Documentation index](../README.md)

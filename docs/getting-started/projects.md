@@ -1,0 +1,85 @@
+# Projects and libraries
+
+> **Status:** current · **Authority:** tutorial · **Owner:** onboarding
+
+## Write a library and try the consumer
+
+```text
+cd ..
+meo create lib arithmetic
+cd arithmetic/example
+meo test
+meo run
+```
+
+Expect one passing test and then 42. Tests require an application package. Read the parent library's public
+`doubleValue`, the example's test module and the example's relative path in
+`meo.toml`. Change the test's expected result, check that the failure names
+the test, then restore it. Keep source, tests, manifests and reviewed locks
+under version control. To clean, stop builds and debug sessions, confirm each
+project root and inspect its own generated `build/` directory. Remove only that
+directory after verifying its resolved location, contents and absence of links
+or junctions. Keep dependencies, user files, locks and other projects intact.
+Rebuild from source. There is no recursive workspace clean command.
+
+## Ownership recipes
+
+- Keep plain data in `v_` values. The arithmetic example passes and returns
+  integers by value. Checked multiplication can fail on overflow.
+- Create an `s_` owner in the smallest scope that covers each use. Pass a
+  `w_` observation to code that does not own it. Handle expiry with the
+  language's checked nullable access. See the
+  [generic consumer](../../examples/97_generic_catalog/app/src/app/main.meo)
+  for a map, a caller-owned book and expiry after scope exit.
+- Use an `e_` embedded child when the enclosing object owns the lifetime.
+  Keep independent objects under separate owners. Never cache a borrowed
+  address or rely on a weak reference to extend a lifetime.
+- For native integrations document who releases each handle, failed
+  initialization and cancellation. Exercise success and rejection with
+  tracked allocations and check external resource counters separately.
+  Follow the [language rules](../language/principles.md).
+
+### Package manifests
+
+Packages add a local-only layer over the directory-module and import rules above. Each package has a `meo.toml` manifest and a required `src` directory at its root. A library may have an empty `src`; an application still requires its selected entry file. A package explicitly declares whether it is an application or a library.
+
+For platform-specific application and shared library support see the [platform matrix](../internals/platforms.md) and [C export requirements](../interop/c-export.md). Direct Git dependencies are unsupported.
+
+For local-only applications, `meo update` can create or refresh a `meo.lock` graph. If one exists, builds reject dependency-graph changes until it is updated; local source edits do not make it stale. `meo build --locked` requires a current lockfile, and `--offline` is accepted for local-only builds. Targeted updates and Git dependency fetching are not yet implemented.
+
+Package names follow Meo module-identifier rules, including supported Unicode identifiers. Package and module names are case-sensitive; module declarations must match directory names exactly. The build tool reports an error if the host filesystem cannot represent or distinguish required names, including case-insensitive path conflicts, or if a required directory or output name is invalid.
+
+Discover modules in immediate subdirectories of `src`; a directory is a module only if it directly contains at least one `.meo` file. Empty directories and directories without directly contained `.meo` files are not modules; importing one reports a missing module. Nested module discovery is deferred. For example, `.meo` files directly inside `src/geometry` belong to `module geometry;`. Discover visible module names to detect collisions, but compile and validate only the entry module and modules reachable from it through imports.
+
+For reachable modules, every directly contained `.meo` file must declare the directory's module name. Missing or mismatched declarations are errors identifying the file. A missing import reports the importing file and requested module; a visible-name collision reports both package locations. Non-`.meo` files and nested directories are ignored for module discovery.
+
+Process a module's source files in lexicographic UTF-8 filename byte order, without locale-dependent sorting. This is compiler processing order, not an initialization order.
+
+After resolving symbolic links, the application entry and module source files must remain within their package's canonical `src` directory. Dependency paths may point to other packages.
+
+The following illustrates the manifest shape:
+
+```toml
+[package]
+name = "shop"
+kind = "application"
+version = "0.1.0" # optional metadata
+# entry = "src/shop/main.meo" # optional override
+
+[dependencies]
+geometry = { path = "../geometry" }
+```
+
+An application defaults to `src/<package-name>/main.meo` and can override its entry with a `.meo` file directly inside one of its own `src/<module>/` directories. An override must be relative to the declaring manifest; absolute paths are rejected. A library declares `kind = "library"` and has no application entry. The optional version is release metadata and does not participate in dependency matching. Installed standard library packages must declare the positive integer `package.stdlib_revision`. Applications omit it. See [compiler compatibility](../stdlib/packages.md).
+
+The reader supports TOML 1.0 syntax and then validates the Meo schema. The `[package]` table is required, with required string fields `name` and `kind`; `version` and application `entry` are optional strings. The `[dependencies]` table is optional; each dependency entry requires a `path` string. Equivalent TOML table forms are accepted.
+
+Manifest validation is strict: invalid TOML, missing required fields, unknown fields, incorrect field types, invalid package kinds, dependency-name mismatches and library application entries are errors. Diagnostics identify the manifest path and offending field where possible. Version-format rules are deferred.
+
+Each dependency `path` is a nonempty string naming a package directory containing `meo.toml`, not the manifest file itself. Paths must be relative to the declaring manifest and may use `..` to reach other packages; absolute paths are rejected. A missing directory or manifest is an error. A dependency key must match the target package's declared name. Dependencies must be library packages. A package's identity is its canonical filesystem location, including resolved symbolic links. Within a build, a shared dependency at the same canonical location is built once; different locations remain distinct even if their package names match. Missing packages and dependency cycles are errors; dependency and source resolution must be deterministic.
+
+A package can import its own modules and those of its directly declared dependencies, but does not automatically gain access to transitive dependencies. Module identities are package-scoped, so different packages can each have a `helpers` module when those modules are in separate visibility scopes. If two different modules named `helpers` are visible to the same package, that collision is an error even if neither module is imported. For example, an app directly depending on two libraries that each expose `helpers` has a collision. Existing import syntax is retained.
+
+---
+
+[Getting started](README.md) · [Documentation index](../README.md)

@@ -12,7 +12,6 @@ from check_docs import normalize_anchor
 from package_vscode_extension import read_package
 
 ROOT = Path(__file__).resolve().parents[1]
-START = ROOT / "docs/guides/release-0.1.0.md"
 STYLE = """
 body{font:17px/1.55 system-ui,sans-serif;background:#fbfcfa;color:#1b2d36;margin:0}
 header{background:#133441;color:white;padding:18px 5%;position:sticky;top:0}
@@ -27,9 +26,10 @@ blockquote{color:#47616b;margin-left:0}li{margin:.3em 0}"""
 
 def build(root):
     version = read_package()["version"]
-    pages = {p.resolve() for folder in ("docs/guides", "docs/language", "docs/architecture", "examples")
+    pages = {p.resolve() for folder in ("docs", "examples")
              for p in (ROOT / folder).rglob("*.md") if "vendor" not in p.parts}
-    pages.add(START)
+    providers = (ROOT / "stdlib/providers.toml").read_text(encoding="utf8")
+    revision = re.search(r"(?m)^stdlib_revision\s*=\s*(\d+)", providers)[1]
     rendered = {}
     anchors = {}
     for path in sorted(pages):
@@ -42,9 +42,9 @@ def build(root):
         target = root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         base = os.path.relpath(root, target.parent).replace("\\", "/")
-        links = [("index.html", "Meo " + version), ("docs/guides/installation.html", "Install"),
-                 ("docs/guides/developer-workflow.html", "Tutorial"), ("api.html", "API"),
-                 ("docs/guides/application-validation.html", "Examples")]
+        links = [("index.html", "Meo " + version), ("docs/getting-started/installation.html", "Install"),
+                 ("docs/getting-started/first-program.html", "Tutorial"), ("api.html", "API"),
+                 ("docs/getting-started/examples.html", "Examples")]
         nav = "".join(f'<a href="{base}/{url}">{label}</a>' for url, label in links)
         target.write_text('<!doctype html><html lang="en"><meta charset="utf-8">'
                           '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -80,9 +80,9 @@ def build(root):
             names.extend(re.findall(r"^public\s+([^\n{]+)", f.read_text(encoding="utf8"), re.M))
         api.append(f"<h2>std.{escape(pkg.parent.name)}</h2><pre>" + escape("\n".join(names)) + "</pre>")
     emit("api.html", "API", "".join(api) + "<h2>Guides and examples</h2><ul>" + "".join(listing) + "</ul>")
-    emit("index.html", "Release", f'<h1>Meo {version}</h1><p>Local candidate · Standard library revision 65</p>'
-         '<h2>Start here</h2><p><a href="docs/guides/release-0.1.0.html">Installation, compatibility, migration and known issues</a></p>'
-         '<p><a href="docs/language/specification.html">Language specification</a> · '
+    emit("index.html", "Release", f'<h1>Meo {version}</h1><p>Local candidate · Standard library revision {revision}</p>'
+         '<h2>Start here</h2><p><a href="docs/README.html">Documentation and support</a></p>'
+         '<p><a href="docs/language/principles.html">Language specification</a> · '
          '<a href="docs/guides/redistribution.html">Redistribution</a></p><h2>Handbook</h2><ul>' + "".join(listing) + "</ul>")
     for page in root.rglob("*.html"):
         for ref in re.findall(r'href="([^"]+)"', page.read_text(encoding="utf8")):

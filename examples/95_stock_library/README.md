@@ -36,7 +36,7 @@ The output is `widget: 5`. The consumer checks the ABI, isolated contexts,
 range errors and extreme inputs, and releases the returned string and both
 contexts, including on failure. Buffers belong to the library and must be
 released with its `buffer_release`; contexts must be destroyed before
-unloading it. See the [C export contract](../../docs/design/syntax.md#c-library-exports).
+unloading it. See the [C export contract](../../docs/interop/c-export.md#c-library-exports).
 
 The Linux-hosted experimental driver also builds this package for Android API
 35 with `--target android-x86_64` or `--target android-arm64` and the matching
@@ -44,7 +44,7 @@ NDK backend. The Android driver harness cross-builds this consumer for both
 ABIs and runs it when a matching device or emulator is supplied. The Android
 sandbox probe can also run the same consumer through JNI using
 `--stock-library-bundle`. For a reusable Android Studio project, see the
-[Android calculator example](../94_android_calculator/).
+[Android calculator example](../94_android_calculator).
 This stock example has no native providers. If another package uses shared
 providers, deploy those separately under their loader names; they are not
 included in the Meo bundle.

@@ -58,7 +58,7 @@ adapter paths in **Meo** and checks for `--no-lldbinit` before launch.
 Use the matching compiler and extension. A nonempty `MEO_LLDB_DAP` overrides
 automatic discovery. Windows full packages include LLDB. Linux uses host
 LLDB and macOS checks active Xcode first.
-See the [debugger roadmap](../../docs/architecture/debugger-roadmap.md)
+See the [debugger architecture](../../docs/internals/debugger.md)
 for LLDB requirements.
 
 While paused, select a frame in **Call Stack** and compare **Variables**

@@ -12,7 +12,7 @@ from native_discovery_inputs import digest
 from native_generation_tests import ROOT, put
 
 HERE = Path(__file__).parent
-RECORD = ROOT / "docs/records/phase-15"
+RECORD = ROOT / "tests/baselines/native"
 PIN = json.loads((RECORD / "windows-headers.json").read_bytes())["packages"]["lv"]
 FLAGS = ["-std=c99", "-DLV_CONF_SKIP=1", "-DLV_MEM_SIZE=524288"]
 SANITIZE = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer"]

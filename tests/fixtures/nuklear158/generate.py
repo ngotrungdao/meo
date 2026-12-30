@@ -13,7 +13,7 @@ from native_bindings import reviewed_calls
 from native_generation_tests import ROOT, put
 
 HERE = Path(__file__).parent
-RECORDS = ROOT / "docs/records/phase-15"
+RECORDS = ROOT / "tests/baselines/native"
 FEATURES = ("NK_INCLUDE_FIXED_TYPES", "NK_INCLUDE_DEFAULT_ALLOCATOR", "NK_INCLUDE_VERTEX_BUFFER_OUTPUT")
 
 # The four hidden operations are lifecycle steps, called by the owner only.

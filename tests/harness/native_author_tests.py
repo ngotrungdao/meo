@@ -276,7 +276,7 @@ def labels(compiler, work, inputs):
     verify_inputs(inputs)
     root = work / "headers"
     shutil.copytree(inputs, root)
-    pin = json.loads((ROOT / "docs/records/phase-15/windows-discovery.json").read_bytes())["packages"]["lv"]
+    pin = json.loads((ROOT / "tests/baselines/native/windows-discovery.json").read_bytes())["packages"]["lv"]
     put(root / "lvgl/meo.toml", '[package]\nname="example"\nkind="library"\n[native]\n'
         'defines={' + pin["defines"] + '}\n')
     put(root / "lvgl/VERSION", "9.6.1\n")

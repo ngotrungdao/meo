@@ -2,6 +2,39 @@
   "schema": 1,
   "entries": [
     {
+      "id": "documentation-checks",
+      "subsystem": "Documentation",
+      "rules": ["35.9"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS handbook checks or marked CLI examples",
+      "command": ["{python}", "-B", "tests/harness/documentation_tests.py"]
+    },
+    {
+      "id": "documentation-quick",
+      "subsystem": "Documentation",
+      "rules": ["35.9"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS handbook checks or marked CLI examples",
+      "command": ["{python}", "-B", "scripts/check_doc_examples.py", "--compiler", "{compiler}", "--quick"]
+    },
+    {
+      "id": "documentation-examples",
+      "subsystem": "Documentation",
+      "rules": ["35.9"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo and Clang"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS handbook checks or marked CLI examples",
+      "command": ["{python}", "-B", "scripts/check_doc_examples.py", "--compiler", "{compiler}"]
+    },
+    {
       "id": "class-only",
       "subsystem": "Class-only aggregates",
       "rules": ["Class ownership", "Final values", "Ownership"],

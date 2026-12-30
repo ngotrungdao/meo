@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check all Markdown links, heading anchors and current-to-history links."""
+"""Check handbook navigation, topic ownership, metadata and local references."""
 
 import argparse
 from pathlib import Path
@@ -10,9 +10,6 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parent.parent
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\n]+)\)")
 HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
-# The archive has no exceptions today. Add (source, target, reason) only when
-# a retained historical record cannot be repaired without changing its evidence.
-ARCHIVE_EXCEPTIONS = set()
 
 
 def lines_outside_fences(path):
@@ -50,7 +47,6 @@ def heading_slugs(path):
         text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
         text = re.sub(r"<[^>]+>", "", text).replace("&amp;", "&")
         slug = re.sub(r"[^\w\s-]", "", text.lower(), flags=re.UNICODE).replace(" ", "-")
-        slug = normalize_anchor(slug)
         base = slug
         suffix = 0
         while slug in result:
@@ -75,61 +71,97 @@ def markdown_link_refs(path):
             yield path.parent / unquote(file_part), unquote(fragment), line
 
 
-def markdown_links(path):
-    """Compatibility helper used by docs_inventory: yield local Path targets."""
-    for target, fragment, _ in markdown_link_refs(path):
-        if target == path and fragment:
+def check(root, current=False):
+    docs = root / "docs"
+    pages = set(docs.rglob("*.md"))
+    paths = pages | {root / "README.md", root / "AGENTS.md", docs / "README.md"}
+    if not current:
+        paths.update((root / "plans").rglob("*.md"))
+        for folder in ("examples", "editors", "tests/platform"):
+            paths.update(p for p in (root / folder).rglob("README.md")
+                         if not {"vendor", "node_modules", "build"} & set(p.parts)
+                         and "docs/" in p.read_text(encoding="utf-8"))
+    problems = []
+    titles = {}
+    anchors = {}
+    navigation = {}
+    revision = re.search(r"(?m)^stdlib_revision\s*=\s*(\d+)",
+                         (root / "stdlib/providers.toml").read_text(encoding="utf-8"))[1]
+    package_index = docs / "stdlib/packages.md"
+    manifests = list((root / "stdlib").glob("*/meo.toml"))
+    if manifests:
+        paths.add(package_index)
+        if package_index.is_file():
+            catalog = package_index.read_text(encoding="utf-8")
+            imports = re.findall(r"(?m)^\| `std\.([a-z0-9_]+)` \|", catalog)
+            if sorted(imports) != sorted(p.parent.name for p in manifests):
+                problems.append((package_index, "package directory differs from standard manifests"))
+    for source in sorted(paths):
+        if not source.is_file():
+            problems.append((source, "missing source"))
             continue
-        yield target
-
-
-def is_current(source):
-    relative = source.relative_to(ROOT).as_posix()
-    if relative in {"README.md", "AGENTS.md", "urgent_refactor.md"}:
-        return True
-    if relative in {"docs/README.md", "docs/roadmap.md"}:
-        return True
-    return relative.startswith(("docs/guides/", "docs/language/", "docs/architecture/"))
+        content = source.read_text(encoding="utf-8")
+        lines = content.splitlines()
+        if source in pages:
+            if not lines or not lines[0].startswith("# "):
+                problems.append((source, "missing topic title"))
+            else:
+                topic = lines[0][2:].strip().casefold()
+                if topic in titles:
+                    problems.append((source, f"duplicate topic also in {titles[topic]}"))
+                titles[topic] = source
+            if len(lines) < 3 or not re.fullmatch(
+                    r"> \*\*Status:\*\* current · \*\*Authority:\*\* .+ · \*\*Owner:\*\* .+", lines[2]):
+                problems.append((source, "missing or invalid handbook metadata"))
+            if len(lines) > 500:
+                print(f"REVIEW {source.relative_to(root)} has {len(lines)} lines")
+            if re.search(r"\]\(" + re.escape(source.name) + r"\)", content):
+                problems.append((source, "link to same page needs an anchor"))
+            if re.match(r"(phase-\d|wave-)", source.name):
+                problems.append((source, "use a topic name instead of a development phase"))
+            for match in re.finditer(r"(?im)(?:current (?:stdlib|standard library) revision |^stdlib_revision\s*=\s*)(\d+)", content):
+                if match[1] != revision:
+                    problems.append((source, f"current package revision is {revision}"))
+        navigation[source] = set()
+        for target, fragment, _ in markdown_link_refs(source):
+            target = target.resolve()
+            if not target.is_relative_to(root):
+                problems.append((source, f"target outside repository {target}"))
+                continue
+            relative = target.relative_to(root).as_posix()
+            if relative.startswith(("docs/history/", "docs/records/", "docs/architecture/")) or relative in {
+                    "urgent_refactor.md", "docs/language/syntax.md", "docs/language/master-specification.md"}:
+                problems.append((source, f"retired target {relative}"))
+            elif not target.exists():
+                problems.append((source, f"missing target {relative}"))
+            elif fragment and target.suffix.lower() == ".md":
+                if target not in anchors:
+                    anchors[target] = heading_slugs(target)
+                if fragment not in anchors[target]:
+                    problems.append((source, f"missing anchor {relative}#{fragment}"))
+            elif fragment and target.is_file() and re.fullmatch(r"L\d+", fragment):
+                if not 1 <= int(fragment[1:]) <= len(target.read_bytes().splitlines()):
+                    problems.append((source, f"invalid source line {relative}#{fragment}"))
+            navigation[source].add(target)
+    for page in sorted(pages - {docs / "README.md"}):
+        folder = page.parent.parent if page.name == "README.md" else page.parent
+        index = folder / "README.md"
+        if page not in navigation.get(index, set()):
+            problems.append((page, f"missing navigation from {index.relative_to(root)}"))
+    return len(paths), problems
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--all", action="store_true", help="Compatibility flag; all docs are checked by default")
-    parser.add_argument("--current", action="store_true", help="Only check current guides, language and architecture")
+    parser.add_argument("--all", action="store_true", help="Include plans and linked project READMEs (default)")
+    parser.add_argument("--current", action="store_true", help="Only the handbook and root entry points")
     args = parser.parse_args()
-    everything = [ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "urgent_refactor.md",
-                  *sorted((ROOT / "docs").rglob("*.md"))]
-    paths = [path for path in everything if is_current(path)] if args.current else everything
-    problems = []
-    slug_cache = {}
-    for source in paths:
-        if not source.is_file():
-            problems.append((source, "missing source"))
-            continue
-        relative_source = source.relative_to(ROOT).as_posix()
-        for target, fragment, line in markdown_link_refs(source):
-            if not target.exists():
-                if (relative_source, target.as_posix()) not in ARCHIVE_EXCEPTIONS:
-                    problems.append((source, f"missing target {target}"))
-                continue
-            if fragment and target.is_file() and target.suffix.lower() == ".md":
-                if target not in slug_cache:
-                    slug_cache[target] = heading_slugs(target)
-                if normalize_anchor(fragment) not in {normalize_anchor(slot) for slot in slug_cache[target]}:
-                    problems.append((source, f"missing anchor {target}#{fragment}"))
-            try:
-                relative_target = target.resolve().relative_to(ROOT.resolve()).as_posix()
-            except ValueError:
-                continue
-            if is_current(source) and relative_target.startswith(("docs/history/", "docs/records/")):
-                label = line.lower()
-                if not any(word in label for word in ("historical", "history", "evidence", "record", "baseline", "audit", "phase-")):
-                    problems.append((source, f"unlabeled historical link {target}"))
+    count, problems = check(ROOT, args.current)
     for source, problem in problems:
         print(f"{source.relative_to(ROOT)}: {problem}")
     if problems:
         raise SystemExit(1)
-    print(f"PASS {len(paths)} documentation files have valid local targets, anchors and labels")
+    print(f"PASS {count} documentation files, navigation, topics, metadata and links")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ import tempfile
 from native_discovery_inputs import verify_inputs
 
 ROOT = Path(__file__).resolve().parents[2]
-RECORDS = ROOT / "docs/records/phase-15"
+RECORDS = ROOT / "tests/baselines/native"
 sys.path.insert(0, str(ROOT / "scripts"))
 import native_review as review
 

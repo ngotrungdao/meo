@@ -1,8 +1,8 @@
-# SDL3 desktop package
+# SDL applications
 
-> **Status:** current · **Authority:** package guide · **Owner:** platform integration
+> **Status:** current · **Authority:** usage guide · **Owner:** applications
 
-The [Phase 25C](../roadmap.md#phase-25c--sdl3-external-package) desktop
+The [open work](../roadmap.md#open-work-and-approval-gates) desktop
 preview provides [Meo Window and Event classes](../../packages/sdl/src/sdl/api.meo)
 and an [eight-second lake example](../../applications/sdl_window/src/lake/main.meo).
 Resize the window to redraw the scene. Press Space, click the left mouse
@@ -14,7 +14,7 @@ SDL is an external path dependency. A clean CLI project needs no SDL files.
 
 ## Prepare an offline project
 
-Use the [installation guide](installation.md) for Meo. Obtain the exact files
+Use the [installation guide](../getting-started/installation.md) for Meo. Obtain the exact files
 below from the [SDL 3.4.22 release](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22).
 Place them in a local cache. Keep the original archives for offline rebuilds.
 
@@ -91,6 +91,7 @@ On non-Apple hosts SDL identifies the thread initializing video as its main
 thread. Callers are responsible for choosing the actual entry thread.
 
 ```meo
+// requires: SDL package and desktop session
 import sdl;
 void main() {
     sdl.Window s_view = new sdl.Window("Méo", 320, 200, false);
@@ -153,6 +154,7 @@ Pass it back to the same window to draw, update or release the texture.
 Copying an ID does not copy the image or extend its lifetime.
 
 ```meo
+// requires: SDL package and desktop session
 import sdl;
 void main() {
     sdl.Window s_view = new sdl.Window("Pixels", 320, 200, false);
@@ -347,9 +349,9 @@ process with normal OS caches.
   OS accounts for shared pages differently. These figures include runtime
   and library memory. The allocation probe reports managed bytes separately.
 
-### Phase 25C.6.4 baseline
+### Measured SDL baseline
 
-The [raw measurement record](../records/phase-25/sdl-performance.json)
+The raw measurement record
 includes every launch, frame duration, idle counter, library size and the
 shared scene checksum. These observations describe a bounded workload on
 these machines. They establish a baseline without imposing timing thresholds.
@@ -382,3 +384,7 @@ the compiler and the SDK are excluded. Each separate diagnostic run peaked
 at 6,068 tracked Meo bytes and finished with zero tracked Meo bytes,
 SDL blocks, SDL bytes and native resources. These checks cover dummy video.
 The visible memory figures are process peaks and cannot establish leak freedom.
+
+---
+
+[Application guides](README.md) · [Documentation index](../README.md)

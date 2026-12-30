@@ -20,7 +20,7 @@ Both commands accept `--token-file FILE` and `--ca FILE`. Put one bearer
 token in a private file outside the project, with an optional LF or CRLF
 ending. The file can contain up to 2 KiB. Pass only its path to the CLI.
 HTTPS uses the platform trust store by default. For a private endpoint,
-pass a [trusted CA file](../../docs/guides/phase-24.md) containing one PEM
+pass a [trusted CA file](../../docs/stdlib/networking.md) containing one PEM
 certificate under 16 KiB with `--ca`. Only anonymous requests
 to `http://127.0.0.1` may use plain HTTP. The client follows no redirects
 and never retries a request automatically. If a POST is interrupted,
@@ -100,4 +100,4 @@ Linux also enabled LeakSanitizer. Both POSIX hosts counted four connections
 opened and four closed during recovery. Windows has no independent
 socket counter here. The ledger excludes provider-private allocations
 and does not measure process memory. These local checks leave the
-[24A release review](../../docs/roadmap.md#24a-verification-checkpoint) open.
+[24A release review](../../docs/roadmap.md#open-work-and-approval-gates) open.

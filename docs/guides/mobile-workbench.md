@@ -1,6 +1,6 @@
 # Mobile workbench
 
-> **Status:** current · **Authority:** integration guide · **Owner:** platform integration
+> **Status:** current · **Authority:** usage guide · **Owner:** applications
 
 The [shared view](../../applications/workbench/src/workbench/view.meo)
 runs on [desktop](workbench.md), Android Emulator and iOS Simulator.
@@ -13,7 +13,7 @@ remain outside this result.
 
 ## Build inputs
 
-Start with an [installed compiler and meo-bind](installation.md) on each
+Start with an [installed compiler and meo-bind](../getting-started/installation.md) on each
 build host, Python 3.9+, CMake 3.31.10 and make. Put the exact
 [SDL 3.4.22 source archive](sdl.md#prepare-an-offline-project) in a
 dedicated, initially empty cache directory. Use the pinned
@@ -189,3 +189,7 @@ allocation failures. No forced GPU loss or low-memory kill was tested
 on mobile. Platform internals, third-party allocations, the Java heap
 and GPU memory are outside the mobile ledger. Repeat on physical devices
 using the [release checklist](workbench.md#device-and-release-checklist).
+
+---
+
+[Application guides](README.md) · [Documentation index](../README.md)

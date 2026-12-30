@@ -1,11 +1,11 @@
-# Meo desktop workbench
+# Desktop workbench
 
-> **Status:** current · **Authority:** integration guide · **Owner:** platform integration
+> **Status:** current · **Authority:** usage guide · **Owner:** applications
 
 The [workbench](../../applications/workbench/src/workbench/view.meo) combines
 the independent [SDL](sdl.md) and [Nuklear](nuklear.md) desktop packages through
 [a Meo session](../../packages/nuklear_sdl/src/nuklear_sdl/session.meo).
-Use the [desktop starter](gui-starter.md) for a minimal editable counter.
+Use the [desktop starter](gui.md) for a minimal editable counter.
 The [one-frame fixture](../../tests/fixtures/phase25e/counter.meo) tests the renderer.
 The workbench adds an integer calculator, a 24-value chart, a UTF-8 note,
 an optional read-only file preview, a light theme, a configurable counter step
@@ -13,7 +13,7 @@ and a desktop table with two filters.
 
 ## Build and launch
 
-Use a matching [installed Meo and meo-bind](installation.md), Python 3.9+
+Use a matching [installed Meo and meo-bind](../getting-started/installation.md), Python 3.9+
 and the unmodified [Nuklear header](nuklear.md#source-and-abi) and
 [SDL 3.4.22 archives](sdl.md). The [preparation script](../../packages/nuklear_sdl/prepare.py)
 checks both pins through their package recipes and publishes three sibling
@@ -112,7 +112,7 @@ view and survives renderer recreation.
    An unbalanced scope rejects conversion. Exceptions unwind through
    `clear`. Reentering a frame, polling, closing or changing the registry
    during layout raises `GuiError`.
-4. Conversion produces [copied vertices, indices and batches](nuklear.md#backend-consumption).
+4. Conversion produces [copied vertices, indices and batches](nuklear-rendering.md#backend-consumption).
    Each batch maps its image through the session's registry. The adapter
    validates the entire element range and unpacked vertices before submission.
    It transforms positions with pixel width / window width and pixel height /
@@ -142,13 +142,13 @@ application callback after shutdown.
 
 Use `subImage(parent, x, y, width, height)` between frames to share
 part of an upload with another widget. Pass the result to a control,
-cursor or [skin](nuklear.md#texture-regions-skins-and-cursors).
+cursor or [skin](nuklear-rendering.md#texture-regions-skins-and-cursors).
 `removeSubImage(region)` releases the region and leaves the SDL texture
 live. Removing the parent or recreating the renderer retires all its
 regions. Recreate them from the new upload after a reset.
 
 Between frames, `useStrokes(data, first, count, fallback, height)` bakes
-and uploads a [scalable face](nuklear.md#scalable-stroke-fonts). The session
+and uploads a [scalable face](nuklear-rendering.md#scalable-stroke-fonts). The session
 activates it only after a successful upload, releases the previous texture
 and reuploads the active atlas after renderer loss. Retain the source if
 you want to rebake it at another resolution.
@@ -165,7 +165,7 @@ For [forms](nuklear.md#editing-and-forms), Tab and Shift+Tab move focus.
 Escape restores the focused field's original text. Enter commits a single
 line or inserts LF in a multiline field. Control+Enter or Command+Enter
 commits either mode. Multiline fields accept LF in pasted text.
-The demo's bitmap font has [limited coverage](nuklear.md#text-style-and-atlas).
+The demo's bitmap font has [limited coverage](nuklear-rendering.md#text-style-and-atlas).
 There is no shaping or IME candidate positioning. Mobile users can
 copy the note or append clipboard text using touch controls between frames.
 
@@ -232,7 +232,7 @@ managed allocation attempts. The lifecycle peaked at 19,859 managed bytes
 with 1,792 live between frames. Exact-length vertex and index copies are
 released per frame. Fixed Nuklear storage retained 2,016,295 requested
 native bytes including the two atlas slots, arena, owner and output buffers
-in the 25E benchmark. The [current measurements](nuklear.md#storage-and-verification)
+in the 25E benchmark. The [current measurements](nuklear-rendering.md#storage-and-verification)
 include another 48 bytes for lists, 2,888 bytes for forms, 680 bytes
 for desktop layout, drawing and atlas metadata, 2,424 bytes for input
 and focus state, 1,080 bytes for regions and cursors and 9,296 bytes
@@ -254,7 +254,7 @@ fixed storage, 320 × 240 logical window, one button and checked buffer
 copies. The normal Meo project uses Clang's default optimization level.
 The reference uses explicit `-O0` with assertions enabled. Both use the same
 [monotonic and process clocks](../../tests/fixtures/phase25c/metrics.c).
-The [raw observations](../records/phase-25/workbench-performance.json)
+The raw observations
 include every measured frame.
 
 Startup runs from process launch to the ready marker after window and
@@ -297,6 +297,10 @@ in Phase 26.4. They do not establish a general language speed ratio.
   suppression, text input, clipboard denial, lifecycle and restart with
   native resource counts. Record SDK, OS, architecture, display scale,
   signing and distribution status.
-* Before Phase 27 publication recheck ABI pins, generated bindings, notices,
+* Before publication recheck ABI pins, generated bindings, notices,
   clean-machine deployment, signatures and native memory outside the
   ledgers. Keep macOS experimental until its release criteria are met.
+
+---
+
+[Application guides](README.md) · [Documentation index](../README.md)

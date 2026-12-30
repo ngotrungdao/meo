@@ -544,4 +544,4 @@ capture attempts. On-device fixture completion remains unverified.
 
 For the earlier firmware attempt, which reported partial output through `3`,
 and the broader platform context, see
-[platform support](../../../docs/implementation/platform-support.md#pico-2-rp2350-feasibility-experiments).
+[platform support](../../../docs/internals/platforms.md).

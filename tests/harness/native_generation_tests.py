@@ -276,7 +276,7 @@ def sqlite(compiler, root, archive):
     require(len(output) == 12 and output[0] == "3055000" and int(output[8]) > 0 and
             output[1:8] == ["true", "true", "0", "true", "false", "0", "true"], output)
     host = {"win32": "windows", "linux": "linux", "darwin": "macos"}[sys.platform]
-    baseline = json.loads((ROOT / f"docs/records/phase-15/{host}-sqlite.json").read_bytes())["scalar"]
+    baseline = json.loads((ROOT / f"tests/baselines/native/{host}-sqlite.json").read_bytes())["scalar"]
     # Count live owners and successful status-bearing close calls. A second
     # close must return null, so it cannot count as another provider call.
     metrics = dict(result=int(output[11]), shutdown_status=int(output[9]), sqlite_live_bytes=int(output[10]),

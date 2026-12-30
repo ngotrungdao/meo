@@ -1,11 +1,11 @@
-# Why V1 keeps accepted TCP streams local
+# Keeping accepted sockets local
 
-> **Status:** current · **Authority:** experiment report · **Owner:** language and runtime
+> **Status:** current · **Authority:** usage guide · **Owner:** applications
 
 V1 rules out moving an accepted stream into a handler task.
-The [ownership rules](../language/ownership.md#3-ownership-and-lifetime)
+The [ownership rules](../memory/ownership.md)
 bind a strong local permanently to its declaring scope. The
-[TCP rules](../language/syntax.md#built-in-tcp) require the accepting
+[TCP rules](../stdlib/networking.md) require the accepting
 function to construct the stream directly in that local. Even if the
 function awaits the handler before returning, the move itself would
 change the owner.
@@ -13,10 +13,10 @@ change the owner.
 The [note service](../../applications/note_service/src/note_service/main.meo)
 keeps both streams in the accepting function. It closes the listener
 before draining, sends copied jobs to the database isolate and writes
-the replies through its own streams. The [audit](concurrency-audit.md#why-the-note-service-alternates-reads)
+the replies through its own streams. The [audit](concurrency.md#why-the-note-service-alternates-reads)
 describes the capture restriction.
 
-The [static TCP map trial](../language/syntax.md#static-tcp-stream-maps)
+The [static TCP map trial](../stdlib/networking.md#static-tcp-stream-maps)
 constructs accepted streams directly in their final owner. It does not
 move an existing strong local. The note service still uses local streams.
 
@@ -76,3 +76,7 @@ live networking was excluded.
 
 The results establish cleanup behavior for the simulated paths only.
 The compiler continues to reject capture of the strong stream.
+
+---
+
+[Application guides](README.md) · [Documentation index](../README.md)

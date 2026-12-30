@@ -1,6 +1,6 @@
-# Phase 26 application validation
+# Application validation
 
-> **Status:** current · **Authority:** integration guide · **Owner:** platform integration
+> **Status:** current · **Authority:** usage guide · **Owner:** applications
 
 The [search CLI](../../examples/regex_search/README.md) and
 [REST client](../../examples/rest_client/README.md) exercise traversal,
@@ -10,9 +10,9 @@ The desktop targets are Windows x64, Linux x64 and experimental macOS arm64.
 
 ## Build the examples
 
-Start with an [installed compiler](installation.md) on PATH. Prepare the
+Start with an [installed compiler](../getting-started/installation.md) on PATH. Prepare the
 [workbench packages](workbench.md#build-and-launch) or use the `vendor`
-directory from a freshly created [0.4.0 GUI starter](gui-starter.md).
+directory from a freshly created [0.4.0 GUI starter](gui.md).
 Set aside a fresh working directory for each run. The
 [offline builder](../../packages/prepare_data.py) verifies the SHA-256
 pins before compiling SQLite and staging Genann source and its zlib license.
@@ -70,8 +70,7 @@ launch and lets the user switch between them. It has no native file dialog.
 A database isolate owns both connections and serializes whole commands.
 The UI polls for a reply after frame cleanup, keeps at most one request
 outstanding and ignores stale results after a switch. The demo delays
-database work to check that frames continue. See the [concurrency
-guide](phase-28.md) for shutdown and cancellation behavior.
+database work to check that frames continue. See the [concurrency guide](../concurrency/async.md) for shutdown and cancellation behavior.
 
 ## Bounded HTTP service
 
@@ -196,3 +195,7 @@ The native Cocoa sample again had the highest process peak. The earlier
 within each host. Isolating the renderer and window-system costs needs
 separate profiling. No per-frame leak or language overhead can be inferred
 from these high-water marks.
+
+---
+
+[Application guides](README.md) · [Documentation index](../README.md)

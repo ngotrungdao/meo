@@ -1,5 +1,7 @@
 # Meo working guide
 
+Start with the [topic index](docs/README.md#find-a-topic) and the [documentation guide](docs/internals/documentation.md) for handbook changes.
+
 ## Language design philosophy
 
 Meo is an experimental, statically typed systems language with these goals:
@@ -18,7 +20,7 @@ Meo is an experimental, statically typed systems language with these goals:
   Debug and release builds must have identical observable arithmetic and
   floating-point semantics.
 - **Design first.** The
-  [V1 rule hierarchy](docs/language/specification.md#which-rule-governs)
+  [V1 rule hierarchy](docs/language/principles.md#which-rule-governs)
   governs conflicts. Compare the documented rule, implementation and tests
   before changing either design or behavior. Do not silently invent syntax or
   change ownership, concurrency or ABI rules.
@@ -43,7 +45,7 @@ Meo is an experimental, statically typed systems language with these goals:
   [CompilerContext](compiler/src/core/context/compiler_context.h). Do not retain
   callbacks, sources or graph pointers across compilations. Restore borrowed
   state before freeing scratch or arena storage.
-- **Preserve [final value semantics](docs/language/syntax.md#final-values).**
+- **Preserve [final value semantics](docs/language/variables.md#final-values).**
   Keep `final` contextual and limited to value bindings. Check writes before
   lowering, including native copyback and receiver mutation. Preserve ordinary
   weak expiry, copy and cleanup behavior. Run
@@ -103,8 +105,8 @@ Meo is an experimental, statically typed systems language with these goals:
   ```
   The tier definitions and prerequisites live in the
   [test inventory](tests/test_inventory.json) and
-  [verification guide](docs/guides/verification.md). Use the current
-  [installation guide](docs/guides/installation.md) for setup commands, never a
+  [verification guide](docs/internals/verification.md). Use the current
+  [installation guide](docs/getting-started/installation.md) for setup commands, never a
   historical phase record.
 - **Required new regression path:** every user-facing change or bug fix must
   add or update a regression test that creates a real project with
@@ -125,11 +127,11 @@ Meo is an experimental, statically typed systems language with these goals:
   ```text
   python scripts/check_docs.py
   ```
-  Current docs and historical records use their own metadata/banner rules.
+  Run `python -B scripts/check_doc_examples.py --compiler dist/meo.exe` for example changes.
 - Distribution, package or build-profile changes also run the relevant
   distribution verification and quick tier. Report passed, failed, skipped and
   unsupported checks separately.
 - Current implementation scope and platform claims are in
-  [status](docs/guides/status.md) and the
-  [platform matrix](docs/architecture/platform-support.md#current-platform-matrix).
+  [status](docs/status.md) and the
+  [platform matrix](docs/internals/platforms.md#current-platform-matrix).
   Do not claim broad platform support from a successful host build.

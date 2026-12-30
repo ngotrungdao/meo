@@ -203,7 +203,7 @@ def sample(compiler, binary, env, work, inputs, name, baseline, *, queue_probe=N
         from native_event_queue_tests import queued_consumer, HERE
         from native_generation_tests import ROOT
         host = {"win32": "windows", "linux": "linux", "darwin": "macos"}[sys.platform]
-        baseline = json.loads((ROOT / "docs/records/phase-15/publication.json").read_bytes())
+        baseline = json.loads((ROOT / "tests/baselines/native/publication.json").read_bytes())
         api = (p.pkg / "src/widgets/api.meo").read_text()
         queue = Project(compiler, work / "queue", name, "tree.h", "provider.c", api + (HERE / "burst.meo").read_text())
         for filename in ("tree.h", "tree.a", "meo.toml", "VERSION"):
